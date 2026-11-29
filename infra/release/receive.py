@@ -13,6 +13,7 @@ import tempfile
 
 RELEASES = Path("/srv/dacho-releases")
 LOCK = RELEASES / ".deploy.lock"
+CACHE = Path("/var/cache/dacho-deploy")
 PROMOTE = "/usr/local/sbin/dacho-promote-release"
 LIMIT = 128 * 1024 * 1024
 
@@ -44,13 +45,14 @@ def prepare(release):
     for required in (server / "dist/server.js", server / "package-lock.json", release / "web/index.html"):
         if not required.is_file():
             raise ValueError(f"Missing release file: {required.relative_to(release)}")
-    env = {**os.environ, "npm_config_cache": "/var/cache/dacho-deploy/npm",
-           "PIP_CACHE_DIR": "/var/cache/dacho-deploy/pip",
+    env = {**os.environ, "npm_config_cache": str(CACHE / "npm"),
+           "PIP_CACHE_DIR": str(CACHE / "pip"),
            "PATH": "/usr/local/bin:/usr/bin:/bin"}
     subprocess.run(["/usr/local/bin/npm", "ci", "--omit=dev", "--no-audit", "--no-fund"],
                    cwd=server, env=env, check=True)
-    for env, requirements in ((".venv", "requirements.txt"), (".boostcamp-venv", "boostcamp-requirements.txt")):
-        path = worker / env
+    for venv_name, requirements in ((".venv", "requirements.txt"),
+                                    (".boostcamp-venv", "boostcamp-requirements.txt")):
+        path = worker / venv_name
         subprocess.run(["/usr/bin/python3", "-m", "venv", str(path)], check=True)
         subprocess.run([str(path / "bin/python"), "-m", "pip", "install", "-r", str(worker / requirements)], env=env, check=True)
 

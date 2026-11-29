@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import promote
-from receive import extract_bundle
+from receive import extract_bundle, prepare
 
 
 def bundle(name, kind=tarfile.REGTYPE):
@@ -35,6 +35,20 @@ class ReleaseTests(unittest.TestCase):
                                ("web/symlink", tarfile.SYMTYPE)):
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     extract_bundle(bundle(name, kind), root)
+
+    def test_prepare_passes_environment_to_both_worker_installs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in ("server/dist/server.js", "server/package-lock.json", "web/index.html"):
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+            with patch("receive.subprocess.run") as run:
+                prepare(root)
+            installs = [kwargs["env"] for args, kwargs in run.call_args_list if "pip" in args[0]]
+            self.assertEqual(len(installs), 2)
+            self.assertEqual(installs[0], installs[1])
+            self.assertIsInstance(installs[0]["PATH"], str)
 
     def test_first_release_and_following_release_restore_on_failure(self):
         with tempfile.TemporaryDirectory() as directory:
