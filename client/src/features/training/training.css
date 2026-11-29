@@ -1,4 +1,7 @@
 .training-page { --training-accent: #6f9fe7; }
+@media (max-width: 380px) {
+  .training-page .page-tabs { --tab-gap: 4px; justify-content: space-between; }
+}
 .training-page > .page-body > section,
 .training-page .boostcamp-overview > section { margin-block-start: 0; }
 .training-page > .page-body > section:not(.dashboard-panel) { padding-block-start: 0; border-block-start: 0; }
