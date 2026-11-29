@@ -3,8 +3,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
 import { amount, createOnce, dayOf, object, scopedPage, serialize, today, validDay } from "../nutrition/data.js";
-import { number, select, text, uuid, type Page } from "../nutrition/notion.js";
-import { notionFor } from "../nutrition/settings.js";
+import { number, select, text, uuid, type Page } from "../integrations/notion/client.js";
+import { notionFor } from "../integrations/notion/connection.js";
 import { registerBodyRoutes } from "./body.js";
 import { marker, saveSource, saveTarget, settingsFor, validateSource } from "./settings.js";
 

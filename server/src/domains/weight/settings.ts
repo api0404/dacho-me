@@ -1,6 +1,6 @@
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
-import { Notion } from "../nutrition/notion.js";
+import { Notion } from "../integrations/notion/client.js";
 
 export const defaultTarget = 85;
 export const marker = "dacho.me Messungs-ID";

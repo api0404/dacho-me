@@ -14,7 +14,7 @@ const { db } = await import(build + "/src/shared/database.js");
 const { buildApp } = await import(build + "/src/app.js");
 const { hashPassword } = await import(build + "/src/shared/security.js");
 const { sentEmails } = await import(build + "/src/domains/identity/email.js");
-const { ensureConnection, seal } = await import(build + "/src/domains/boostcamp/storage.js");
+const { ensureConnection, seal } = await import(build + "/src/domains/integrations/connection-store.js");
 
 test("private defaults, verified account changes, support and tenant-scoped JSON exports", async t => {
   const app = await buildApp();

@@ -1,5 +1,5 @@
 import { HttpError } from "../../shared/errors.js";
-import { Notion, NotionError, dateFilter, number, plain, relation, select, text, uuid, type Page, type Json } from "./notion.js";
+import { Notion, NotionError, dateFilter, number, plain, relation, select, text, uuid, type Page, type Json } from "../integrations/notion/client.js";
 import { goalFields, requestProperty, saveSources, type Sources } from "./settings.js";
 
 const vienna = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" });

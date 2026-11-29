@@ -1,6 +1,7 @@
 import { db } from "../../shared/database.js";
-import { uuid } from "./notion.js";
-import { notionFor, ownerIdentity, saveSources, sourcesFor, validateSources } from "./settings.js";
+import { uuid } from "../integrations/notion/client.js";
+import { notionFor } from "../integrations/notion/connection.js";
+import { ownerIdentity, saveSources, sourcesFor, validateSources } from "./settings.js";
 import { defaultGoals, foodItem, range, setGoals, today } from "./data.js";
 
 try {

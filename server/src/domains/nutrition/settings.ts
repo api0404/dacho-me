@@ -1,8 +1,7 @@
 import { db } from "../../shared/database.js";
 import { adminEmail } from "../../shared/config.js";
 import { HttpError } from "../../shared/errors.js";
-import { connection, unseal } from "../boostcamp/storage.js";
-import { Notion, uuid } from "./notion.js";
+import { Notion, uuid } from "../integrations/notion/client.js";
 
 db.exec(`CREATE TABLE IF NOT EXISTS nutrition_settings (
   user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
@@ -12,10 +11,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS nutrition_settings (
 export interface Sources { catalog: string; entries: string; daily: string; goals: string | null }
 export function sourcesFor(userId: string) {
   return db.prepare<[string], Sources>("SELECT catalog, entries, daily, goals FROM nutrition_settings WHERE user_id=?").get(userId);
-}
-export function notionFor(userId: string) {
-  const secret = connection(userId)?.notion_secret;
-  return secret ? new Notion(unseal(userId, "notion", secret)) : null;
 }
 export function assertSourcesOwned(userId: string, sources: Sources) {
   const ids = [sources.catalog, sources.entries, sources.daily, sources.goals];

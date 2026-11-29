@@ -3,8 +3,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { amount, dayOf, object, scopedPage, serialize, today, validDay } from "../nutrition/data.js";
-import { NotionError, number, plain, text, uuid, type Notion, type Page } from "../nutrition/notion.js";
-import { notionFor } from "../nutrition/settings.js";
+import { NotionError, number, plain, text, uuid, type Notion, type Page } from "../integrations/notion/client.js";
+import { notionFor } from "../integrations/notion/connection.js";
 import { bodySourceFor, saveBodySource } from "./settings.js";
 
 

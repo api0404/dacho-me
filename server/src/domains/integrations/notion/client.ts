@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { HttpError } from "../../shared/errors.js";
+import { HttpError } from "../../../shared/errors.js";
 
 export type Json = Record<string, unknown>;
 type Text = { plain_text?: string; text?: { content: string } };

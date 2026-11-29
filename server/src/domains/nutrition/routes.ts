@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
-import { assertSourcesOwned, notionFor, saveSources, sourcesFor, validateSources } from "./settings.js";
-import { uuid } from "./notion.js";
+import { notionFor } from "../integrations/notion/connection.js";
+import { assertSourcesOwned, saveSources, sourcesFor, validateSources } from "./settings.js";
+import { uuid } from "../integrations/notion/client.js";
 import {
   createEntry, dayOf, editEntry, entryItem, foodItem, foodProperties, object, range, readGoals,
   scopedPage, serialize, setDayComplete, setGoals, shift, summarize, today, validDay,

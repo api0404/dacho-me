@@ -13,6 +13,7 @@ const { buildApp } = await import(`${build}/src/app.js`);
 const { db } = await import(`${build}/src/shared/database.js`);
 const { hashPassword } = await import(`${build}/src/shared/security.js`);
 const storage = await import(`${build}/src/domains/boostcamp/storage.js`);
+const connections = await import(`${build}/src/domains/integrations/connection-store.js`);
 const app = await buildApp();
 after(async () => { await app.close(); db.close(); await rm(root, { recursive: true, force: true }); });
 
@@ -46,11 +47,11 @@ test("automatic intervals are per-account and cannot be set below twenty minutes
   assert.equal((await request(20.5)).statusCode, 400);
   assert.equal((await request(20)).json().intervalMinutes, 20);
   assert.equal((await request(45)).json().intervalMinutes, 45);
-  assert.equal(storage.connection("schedule-owner").next_run, null);
+  assert.equal(connections.connection("schedule-owner").next_run, null);
   assert.equal((await app.inject({ url: "/boostcamp/status", headers: second })).json().intervalMinutes, 20);
   const owner = "schedule-owner";
   db.prepare("UPDATE boostcamp_connections SET notion_secret=?, boostcamp_secret=? WHERE user_id=?")
-    .run(storage.seal(owner, "notion", "mock-notion"), storage.seal(owner, "boostcamp", "mock-boostcamp"), owner);
+    .run(connections.seal(owner, "notion", "mock-notion"), connections.seal(owner, "boostcamp", "mock-boostcamp"), owner);
   const before = Date.now();
   const saved = (await request(90)).json();
   assert.equal(saved.intervalMinutes, 90);
@@ -61,11 +62,11 @@ test("automatic intervals are per-account and cannot be set below twenty minutes
 test("credentials, status, and state are isolated to the signed-in account", async () => {
   const alice = await account("alice"), bob = await account("bob");
   const source = "7d272bd0-007e-4c5e-9f37-15a877413928";
-  storage.ensureConnection("alice");
-  const encrypted = storage.seal("alice", "notion", "private-token");
+  connections.ensureConnection("alice");
+  const encrypted = connections.seal("alice", "notion", "private-token");
   db.prepare("UPDATE boostcamp_connections SET notion_source=?,notion_secret=? WHERE user_id=?").run(source, encrypted, "alice");
-  assert.equal(storage.unseal("alice", "notion", encrypted), "private-token");
-  assert.throws(() => storage.unseal("bob", "notion", encrypted));
+  assert.equal(connections.unseal("alice", "notion", encrypted), "private-token");
+  assert.throws(() => connections.unseal("bob", "notion", encrypted));
   assert.notEqual(storage.stateDirectory("alice", source), storage.stateDirectory("bob", source));
   const own = await app.inject({ url: "/boostcamp/status", headers: alice });
   assert.equal(own.json().dataSource, source);
@@ -78,7 +79,7 @@ test("credentials, status, and state are isolated to the signed-in account", asy
   assert.equal(duplicate.statusCode, 409);
   const disconnected = await app.inject({ method: "DELETE", url: "/boostcamp/connection", headers: bob });
   assert.equal(disconnected.statusCode, 200);
-  assert.equal(storage.connection("alice").notion_secret, encrypted);
+  assert.equal(connections.connection("alice").notion_secret, encrypted);
 });
 
 test("latest workout finish time survives an empty check and stays account-scoped", async () => {
@@ -86,7 +87,7 @@ test("latest workout finish time survives an empty check and stays account-scope
   const owner = "latest-owner";
   const url = "/boostcamp/status";
   const saved = (finishedAt) => storage.recordSuccessfulSync(owner, null, {}, finishedAt, "scheduled");
-  storage.ensureConnection(owner);
+  connections.ensureConnection(owner);
   assert.equal((await app.inject({ url, headers: first })).json().latestWorkoutFinishedAt, null);
   saved("2026-11-20T18:40:55+01:00");
   saved(null);
@@ -101,7 +102,7 @@ test("recent workouts and run history are bounded, retain verified details and s
   const owner = await account("activity-owner"), other = await account("activity-other");
   const userId = "activity-owner";
   const url = "/boostcamp/status";
-  storage.ensureConnection(userId);
+  connections.ensureConnection(userId);
   for (let i = 1; i <= 8; i++) {
     const time = new Date(Date.UTC(2026, 10, i)).toISOString();
     storage.recordSuccessfulSync(userId, null, { attention: false }, time, "scheduled", [

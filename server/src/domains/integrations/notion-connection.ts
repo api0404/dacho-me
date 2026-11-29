@@ -6,8 +6,9 @@ import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
 import { changeBoostcampConnection } from "../boostcamp/routes.js";
-import { connection, ensureConnection, schedule, seal } from "../boostcamp/storage.js";
-import { Notion } from "../nutrition/notion.js";
+import { schedule } from "../boostcamp/storage.js";
+import { clearNotionToken, hasNotionConnection, saveNotionToken } from "./notion/connection.js";
+import { Notion } from "./notion/client.js";
 
 export async function registerNotionConnection(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
@@ -18,7 +19,7 @@ export async function registerNotionConnection(app: FastifyInstance) {
   registerNotionSetup(app);
   registerNotionActivity(app);
   app.get("/account/notion", async request => ({
-    connected: !!connection(request.principal!.id)?.notion_secret,
+    connected: hasNotionConnection(request.principal!.id),
   }));
   app.put<{ Body: { token?: string } }>("/account/notion", async request => {
     const userId = request.principal!.id;
@@ -30,9 +31,7 @@ export async function registerNotionConnection(app: FastifyInstance) {
       // Verify the credential independently. Individual data sources are validated in each module.
       await new Notion(candidate).request("/users/me");
       db.transaction(() => {
-        ensureConnection(userId);
-        db.prepare("UPDATE boostcamp_connections SET notion_secret=?,last_error=NULL WHERE user_id=?")
-          .run(seal(userId, "notion", candidate), userId);
+        saveNotionToken(userId, candidate);
         schedule(userId);
       })();
     });
@@ -41,7 +40,7 @@ export async function registerNotionConnection(app: FastifyInstance) {
   app.delete("/account/notion", async request => {
     const userId = request.principal!.id;
     await changeBoostcampConnection(userId, async () => {
-      db.prepare("UPDATE boostcamp_connections SET notion_secret=NULL,next_run=NULL,last_error=NULL WHERE user_id=?").run(userId);
+      clearNotionToken(userId);
     });
     return { connected: false };
   });

@@ -4,9 +4,10 @@ import { HttpError } from "../../shared/errors.js";
 import { changeBoostcampConnection, attachTrainingLog } from "../boostcamp/routes.js";
 import { modulesFor } from "../identity/modules.js";
 import { createOnce, serialize } from "../nutrition/data.js";
-import { NotionError, plain, text, uuid, type Json, type Notion } from "../nutrition/notion.js";
+import { NotionError, plain, text, uuid, type Json, type Notion } from "./notion/client.js";
+import { notionFor } from "./notion/connection.js";
 import {
-  catalogFields, dailyFields, entryFields, goalFields, notionFor, requestProperty, saveSources, sourcesFor, validateSources,
+  catalogFields, dailyFields, entryFields, goalFields, requestProperty, saveSources, sourcesFor, validateSources,
 } from "../nutrition/settings.js";
 import { saveTrainingPlan, trainingSettings, validateTrainingPlan } from "../training/routes.js";
 import { readBodySchema } from "../weight/body.js";

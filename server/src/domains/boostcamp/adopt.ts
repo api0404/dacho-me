@@ -2,7 +2,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { adminEmail } from "../../shared/config.js";
 import { db } from "../../shared/database.js";
-import { connection, intervalMs, legacySource, minimumIntervalMinutes, seal, stateDirectory } from "./storage.js";
+import { connection, minimumIntervalMinutes, seal } from "../integrations/connection-store.js";
+import { sealNotionToken } from "../integrations/notion/connection.js";
+import { intervalMs, legacySource, stateDirectory } from "./storage.js";
 
 const chunks: Buffer[] = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
@@ -35,7 +37,7 @@ if (!existing?.notion_source) {
     VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET notion_source=excluded.notion_source,
     notion_secret=excluded.notion_secret, boostcamp_secret=excluded.boostcamp_secret, cutoff=excluded.cutoff,
     next_run=excluded.next_run,last_attempt=excluded.last_attempt,last_success=excluded.last_success,summary=excluded.summary`)
-    .run(owner.id, legacySource, seal(owner.id, "notion", legacy.notionToken), seal(owner.id, "boostcamp", legacy.refreshToken),
+    .run(owner.id, legacySource, sealNotionToken(owner.id, legacy.notionToken), seal(owner.id, "boostcamp", legacy.refreshToken),
          "2026-11-20", Date.now() + intervalMs(existing?.interval_minutes ?? minimumIntervalMinutes), lastAttempt, lastSuccess,
          lastSuccess ? JSON.stringify({ workouts, create, update, unchanged, attention }) : null);
 }

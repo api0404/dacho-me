@@ -3,10 +3,12 @@ import rateLimit from "@fastify/rate-limit";
 import { requireAnyModule } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
 import { sourcesFor, validateSources } from "../nutrition/settings.js";
-import { Notion } from "../nutrition/notion.js";
+import { Notion } from "../integrations/notion/client.js";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
-import { connection, ensureConnection, intervalMs, legacySource, minimumIntervalMinutes, recordFailedSync, recordSuccessfulSync, schedule, seal, rememberStateDirectory, syncActivity, unseal, type Connection, type SyncTrigger } from "./storage.js";
+import { connection, ensureConnection, minimumIntervalMinutes, seal, unseal, type Connection } from "../integrations/connection-store.js";
+import { notionTokenFor, sealNotionToken, unsealNotionToken } from "../integrations/notion/connection.js";
+import { intervalMs, legacySource, recordFailedSync, recordSuccessfulSync, schedule, rememberStateDirectory, syncActivity, type SyncTrigger } from "./storage.js";
 import { worker } from "./worker.js";
 
 const changing = new Set<string>();
@@ -73,7 +75,7 @@ function launch(row: Connection, trigger: SyncTrigger) {
         operation: "sync",
         dataSource,
         stateDirectory: rememberStateDirectory(userId, dataSource),
-        notionToken: unseal(userId, "notion", row.notion_secret!),
+        notionToken: unsealNotionToken(userId, row.notion_secret!),
         refreshToken: unseal(userId, "boostcamp", row.boostcamp_secret!),
         cutoff: row.cutoff,
       }, 12 * 60 * 1000);
@@ -115,8 +117,7 @@ export async function attachTrainingLog(userId: string, source: string, token?: 
     throw new HttpError(409, "This training log belongs to the existing server sync.");
   const taken = db.prepare("SELECT 1 FROM boostcamp_connections WHERE notion_source=? AND user_id<>?").get(source, userId);
   if (taken) throw new HttpError(409, "This Notion data source already has a sync connection.");
-  const savedSecret = connection(userId)?.notion_secret;
-  const notionToken = token?.trim() ?? (savedSecret ? unseal(userId, "notion", savedSecret) : null);
+  const notionToken = token?.trim() ?? notionTokenFor(userId);
   if (!notionToken) throw new HttpError(409, "Connect Notion in Account settings first.");
   const nutritionSources = token && modulesFor(userId).nutrition ? sourcesFor(userId) : null;
   if (nutritionSources) await validateSources(new Notion(notionToken), nutritionSources);
@@ -129,7 +130,7 @@ export async function attachTrainingLog(userId: string, source: string, token?: 
       latest_workout_finished_at=CASE WHEN notion_source=? THEN latest_workout_finished_at ELSE NULL END,
       summary=CASE WHEN notion_source=? THEN summary ELSE NULL END,
       activity=CASE WHEN notion_source=? THEN activity ELSE NULL END WHERE user_id=?`)
-      .run(source, seal(userId, "notion", notionToken), source, source, source, source, userId);
+      .run(source, sealNotionToken(userId, notionToken), source, source, source, source, userId);
   } catch (error) {
     if ((error as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE")
       throw new HttpError(409, "This Notion data source already has a sync connection.");

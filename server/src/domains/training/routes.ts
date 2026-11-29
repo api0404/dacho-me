@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
-import { connection, legacySource } from "../boostcamp/storage.js";
+import { legacySource } from "../boostcamp/storage.js";
+import { connection } from "../integrations/connection-store.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { NotionError, uuid, type Notion, type Page } from "../nutrition/notion.js";
-import { notionFor } from "../nutrition/settings.js";
+import { NotionError, uuid, type Notion, type Page } from "../integrations/notion/client.js";
+import { notionFor } from "../integrations/notion/connection.js";
 import { programFrom, sessionsFrom } from "./model.js";
 
 db.exec(`CREATE TABLE IF NOT EXISTS training_settings (

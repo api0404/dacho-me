@@ -12,7 +12,7 @@ const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
 const { db } = await import(build + "/src/shared/database.js");
 const { buildApp } = await import(build + "/src/app.js");
 const { hashPassword } = await import(build + "/src/shared/security.js");
-const { ensureConnection, seal } = await import(build + "/src/domains/boostcamp/storage.js");
+const { ensureConnection, seal } = await import(build + "/src/domains/integrations/connection-store.js");
 
 test("AI Activity is opt-in, scoped to the tenant, and returns first reported reads", async t => {
   const account = "activity-owner", second = "activity-other", password = "fixture password for activity";

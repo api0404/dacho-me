@@ -1,4 +1,4 @@
-import { plain, type Page } from "../nutrition/notion.js";
+import { plain, type Page } from "../integrations/notion/client.js";
 
 export const normalize = (value: string) => value.normalize("NFKD").replace(/\p{Diacritic}/gu, "")
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

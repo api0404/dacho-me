@@ -13,7 +13,8 @@ const { buildApp } = await import(build + "/src/app.js");
 const { db } = await import(build + "/src/shared/database.js");
 const { hashPassword } = await import(build + "/src/shared/security.js");
 const { setModules } = await import(build + "/src/domains/identity/modules.js");
-const { ensureConnection, seal, legacySource } = await import(build + "/src/domains/boostcamp/storage.js");
+const { ensureConnection, seal } = await import(build + "/src/domains/integrations/connection-store.js");
+const { legacySource } = await import(build + "/src/domains/boostcamp/storage.js");
 
 const planSource = "421c198e-f614-8155-982a-000b12e74f50";
 const text = value => ({ type: "rich_text", rich_text: [{ plain_text: value }] });
