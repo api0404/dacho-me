@@ -6,9 +6,7 @@
   <meta name="robots" content="noindex">
   <title>File</title>
   <style>
-    :root { color-scheme:dark; --bg:#0f1011; --text:#ececed; --muted:#9b9b9f; --faint:#6f7074; --line:#242528; --panel:#151617; }
-    * { box-sizing:border-box; }
-    body { background:var(--bg); color:var(--text); font:15px/1.55 system-ui,sans-serif; margin:0; }
+    {{STANDALONE_STYLE}}
     main { margin:auto; max-width:900px; padding:54px 20px 80px; }
     header { border-bottom:1px solid var(--line); margin-bottom:24px; padding-bottom:22px; }
     h1 { font-size:clamp(1.8rem,6vw,2.8rem); margin:0 0 8px; overflow-wrap:anywhere; }
@@ -21,8 +19,6 @@
     dt { color:var(--faint); font-size:.8rem; text-transform:uppercase; }
     dd { overflow-wrap:anywhere; }
     .actions { display:flex; flex-wrap:wrap; gap:10px; }
-    .actions a { border:1px solid var(--faint); color:var(--text); padding:9px 13px; text-decoration:none; }
-    .actions a:hover { border-color:var(--text); }
     @media(max-width:540px) { dl { grid-template-columns:1fr; } main { padding-top:32px; } }
   </style>
 </head>
@@ -31,7 +27,7 @@
     <header><h1>{{TITLE}}</h1><p>{{SUMMARY}}</p></header>
     <section class="preview">{{PREVIEW}}</section>
     <dl>{{METADATA}}</dl>
-    <div class="actions"><a href="{{RAW_URL}}">Open raw</a><a href="{{DOWNLOAD_URL}}">Download</a></div>
+    <div class="actions"><a class="page-action" href="{{RAW_URL}}">Open raw</a><a class="page-action" href="{{DOWNLOAD_URL}}">Download</a></div>
   </main>
 </body>
 </html>

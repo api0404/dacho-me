@@ -1,3 +1,4 @@
+import { standaloneStyle } from "../../shared/standalone-style.js";
 import { randomBytes } from "node:crypto";
 import { badRequest } from "../../shared/errors.js";
 import type * as Models from "../../shared/types.js";
@@ -50,4 +51,4 @@ export const publicLink = (record: Models.LinkRecord) => ({
   url: `https://s.dacho.me/${record.slug}`,
 });
 
-export const shortNotFoundPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Missing</title><style>:root{color-scheme:dark}body{background:#0f1011;color:#ececed;font:15px/1.6 system-ui,sans-serif;margin:0}main{margin:auto;max-width:620px;padding:15vh 24px}h1{font-size:2.4rem;margin:0 0 8px}p{color:#9b9b9f}a{color:inherit}</style></head><body><main><h1>link not found</h1><p>This short link does not exist or has expired.</p><a href="https://dacho.me/">dacho.me</a></main></body></html>`;
+export const shortNotFoundPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Missing</title><style>${standaloneStyle}main{margin:auto;max-width:620px;padding:15vh 24px}h1{font-size:2.4rem;margin:0 0 8px}p{color:var(--muted)}</style></head><body><main><h1>link not found</h1><p>This short link does not exist or has expired.</p><a href="https://dacho.me/">dacho.me</a></main></body></html>`;

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { standaloneStyle } from "../../shared/standalone-style.js";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { id, secureEqual, tokenHash } from "../../shared/security.js";
@@ -26,7 +27,7 @@ for (const value of redirects) {
 }
 const secret = () => randomBytes(32).toString("base64url");
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title><style>body{font:16px/1.6 system-ui;margin:0;background:#101112;color:#eee}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}a{color:inherit}button{font:inherit;padding:10px 18px;margin:12px 8px 12px 0;cursor:pointer}li{margin:12px 0}small{color:#aaa}section{border-top:1px solid #555;padding:16px 0}</style></head><body><main>${body}</main></body></html>`;
+const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title><style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}</style></head><body><main>${body}</main></body></html>`;
 function html(reply: FastifyReply, title: string, body: string) {
   return reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
     .header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff")
