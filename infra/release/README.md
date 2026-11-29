@@ -23,8 +23,9 @@ sudo bash bootstrap.sh deploy.pub
 
 Bootstrap installs a forced SSH command for `dacho-deploy` and permits that
 account to invoke only the root-owned release promoter through sudo. The
-receiver installs Node and Python dependencies as `dacho-deploy`. Bootstrap
-does not switch the live application.
+receiver installs Node and Python dependencies as `dacho-deploy`. On a server that already uses an SSH allowlist, bootstrap adds
+the deploy account, keeps all existing entries, validates the config, and
+reloads SSH. Bootstrap leaves the live application running.
 
 ## Release and recovery
 

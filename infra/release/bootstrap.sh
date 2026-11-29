@@ -7,6 +7,7 @@ if [[ $EUID != 0 || $# != 1 ]]; then
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 key=$(<"$1")
+key=${key%$'\r'}
 [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [a-zA-Z0-9_.@-]+)?$ ]]
 for tool in /usr/local/bin/node /usr/local/bin/npm /usr/bin/python3 /usr/bin/ffmpeg /usr/bin/exiftool; do
     [[ -x $tool ]] || { echo "Missing $tool" >&2; exit 1; }
@@ -30,4 +31,26 @@ printf '%s\n' 'dacho-deploy ALL=(root) NOPASSWD: /usr/local/sbin/dacho-promote-r
 install -o root -g root -m 0440 "$sudo_rule" /etc/sudoers.d/dacho-release
 printf 'restrict,command="/usr/local/libexec/dacho-receive-release" %s\n' "$key" > "$auth_file"
 install -o root -g root -m 0644 "$auth_file" /var/lib/dacho-deploy/.ssh/authorized_keys
+ssh_allowlist() {
+    /usr/sbin/sshd -T | awk '$1 == "allowusers" { for (i = 2; i <= NF; i++) print $i }'
+}
+
+allowed=$(ssh_allowlist)
+if [[ -n $allowed ]] && ! grep -Fxq dacho-deploy <<<"$allowed"; then
+    drop_in=/etc/ssh/sshd_config.d/01-dacho-deploy.conf
+    if [[ -e $drop_in || -L $drop_in ]]; then
+        echo "Review the existing $drop_in before continuing." >&2
+        exit 1
+    fi
+    printf '%s\n' 'AllowUsers dacho-deploy' > "$auth_file"
+    install -o root -g root -m 0644 "$auth_file" "$drop_in"
+    if ! /usr/sbin/sshd -t || ! effective=$(ssh_allowlist) \
+        || ! grep -Fxq dacho-deploy <<<"$effective" \
+        || ! diff -q <(LC_ALL=C sort -u <<<"$effective") <(printf '%s\n' "$allowed" dacho-deploy | LC_ALL=C sort -u) \
+        || ! /usr/bin/systemctl reload ssh.service; then
+        rm -f -- "$drop_in"
+        echo "Could not add dacho-deploy to SSH. The original allowlist was preserved." >&2
+        exit 1
+    fi
+fi
 echo "dacho-deploy is ready. Production has not been switched."
