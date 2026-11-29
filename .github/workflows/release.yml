@@ -39,7 +39,7 @@ jobs:
         run: |
           npm run check
           MORPH_PYTHON="$RUNNER_TEMP/morph/bin/python" npm test
-          node --test client/tests/weight-model.test.mjs
+          node --experimental-strip-types --test client/tests/weight-model.test.mjs
           (cd worker && "$RUNNER_TEMP/morph/bin/python" -B -m unittest discover -s tests -p test_engine.py)
           (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
           python3 infra/release/test_release.py
