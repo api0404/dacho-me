@@ -36,7 +36,7 @@ class ReleaseTests(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     extract_bundle(bundle(name, kind), root)
 
-    def test_prepare_passes_environment_to_both_worker_installs(self):
+    def test_prepare_passes_environment_to_boostcamp_install(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for path in ("server/dist/server.js", "server/package-lock.json", "web/index.html"):
@@ -45,10 +45,11 @@ class ReleaseTests(unittest.TestCase):
                 file.touch()
             with patch("receive.subprocess.run") as run:
                 prepare(root)
-            installs = [kwargs["env"] for args, kwargs in run.call_args_list if "pip" in args[0]]
-            self.assertEqual(len(installs), 2)
-            self.assertEqual(installs[0], installs[1])
-            self.assertIsInstance(installs[0]["PATH"], str)
+            installs = [(args[0], kwargs["env"]) for args, kwargs in run.call_args_list if "pip" in args[0]]
+            self.assertEqual(len(installs), 1)
+            command, env = installs[0]
+            self.assertEqual(Path(command[-1]).name, "boostcamp-requirements.txt")
+            self.assertIsInstance(env["PATH"], str)
 
     def test_first_release_and_following_release_restore_on_failure(self):
         with tempfile.TemporaryDirectory() as directory:

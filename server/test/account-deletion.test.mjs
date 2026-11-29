@@ -11,6 +11,21 @@ process.env.ADMIN_EMAIL = "owner@example.test";
 process.env.EMAIL_TRANSPORT = "test";
 const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
 const { db } = await import(build + "/src/shared/database.js");
+// Reproduce the schema left by a legacy production database before startup.
+db.exec(`
+  CREATE TABLE landmark_projects (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT, image_name TEXT NOT NULL,
+    image_original_name TEXT NOT NULL, image_mime TEXT NOT NULL, image_size INTEGER NOT NULL,
+    image_width INTEGER NOT NULL, image_height INTEGER NOT NULL, project_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, user_id TEXT REFERENCES user(id)
+  );
+  CREATE TABLE landmark_project_images (
+    project_id TEXT NOT NULL REFERENCES landmark_projects(id) ON DELETE CASCADE,
+    view TEXT NOT NULL, image_name TEXT NOT NULL, image_original_name TEXT NOT NULL,
+    image_mime TEXT NOT NULL, image_size INTEGER NOT NULL, image_width INTEGER NOT NULL,
+    image_height INTEGER NOT NULL, PRIMARY KEY(project_id,view)
+  );
+`);
 const { buildApp } = await import(build + "/src/app.js");
 const { hashPassword } = await import(build + "/src/shared/security.js");
 const { rememberStateDirectory } = await import(build + "/src/domains/boostcamp/storage.js");
@@ -96,6 +111,10 @@ test("self and admin deletion revoke access, remove owned data, and protect the 
   db.prepare("INSERT INTO weight_settings (user_id) VALUES (?)").run("self-delete");
   const key = await request("POST", "/api-keys", self, { name: "Test key" });
   assert.equal(key.statusCode, 201, key.body);
+
+  const exported = (await request("GET", "/account/export/account", self)).json().data;
+  assert.deepEqual(exported.atlasProjects, [{ id: "tenant-project", slug: null, name: "Project", createdAt: now, updatedAt: now, project: {} }]);
+  assert.deepEqual((await request("GET", "/account/export/account", survivor)).json().data.atlasProjects, []);
 
   const selfDelete = (cookie, value = password) => request("DELETE", "/account/delete", cookie, { password: value });
   assert.equal((await selfDelete(null)).statusCode, 401);

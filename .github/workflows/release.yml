@@ -31,16 +31,12 @@ jobs:
           sudo apt-get install -y ffmpeg libimage-exiftool-perl python3-venv
           npm --prefix server ci
           npm --prefix client ci
-          python3 -m venv "$RUNNER_TEMP/morph"
-          "$RUNNER_TEMP/morph/bin/python" -m pip install -r worker/requirements.txt
           python3 -m venv "$RUNNER_TEMP/boostcamp"
           "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
       - name: Verify source and build release
         run: |
           npm run check
-          MORPH_PYTHON="$RUNNER_TEMP/morph/bin/python" npm test
-          node --experimental-strip-types --test client/tests/*-model.test.mjs
-          (cd worker && "$RUNNER_TEMP/morph/bin/python" -B -m unittest discover -s tests -p test_engine.py)
+          npm test
           (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
           python3 infra/release/test_release.py
           npm --prefix client run build

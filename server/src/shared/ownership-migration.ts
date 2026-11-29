@@ -8,7 +8,6 @@ const ownedTables = [
   "pending_uploads",
   "bundles",
   "short_links",
-  "landmark_projects",
 ];
 
 export const migrateOwnership = async (db: Database) => {

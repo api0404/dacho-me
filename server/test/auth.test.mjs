@@ -154,7 +154,9 @@ const addInvite = (
 test("private APIs reject unauthenticated requests", async () => {
   assert.equal((await request("/files")).status, 401);
   assert.equal((await request("/links")).status, 401);
-  assert.equal((await request("/landmark-api/projects")).status, 401);
+  assert.equal((await request("/landmark-api/projects")).status, 410);
+  assert.equal((await request("/landmark-api", { method: "POST" })).status, 410);
+  assert.equal(db.prepare("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('landmark_projects','landmark_project_images')").pluck().get(), 0);
   assert.equal(
     (await request("/media/convert-heic", { method: "POST" })).status,
     401,
@@ -317,7 +319,7 @@ test("invite modules, profile editing, admin grants, and session revocation", as
   assert.equal((await request("/files", { headers: { cookie: bobCookie } })).status, 200);
   assert.equal((await request("/media/convert-heic", { method: "POST", headers: { cookie: bobCookie, "content-type": "image/heic" }, body: Buffer.from("not a heic") })).status, 400);
   assert.equal((await request("/bundle/bob-private-bundle", { headers: { cookie: bobCookie, host: "f.dacho.me" } })).status, 200);
-  assert.equal((await request("/landmark-api/projects", { headers: { cookie: bobCookie } })).status, 403);
+  assert.equal((await request("/landmark-api/projects", { headers: { cookie: bobCookie } })).status, 410);
   assert.equal((await request("/page-session?module=atlas", { headers: { cookie: bobCookie } })).status, 403);
   assert.equal((await request("/page-session?module=nutrition", { headers: { cookie: bobCookie } })).status, 403);
   assert.equal((await request("/nutrition/settings", { headers: { cookie: bobCookie } })).status, 403);
@@ -445,10 +447,10 @@ test("invite modules, profile editing, admin grants, and session revocation", as
   assert.equal((await request("/boostcamp/status", { headers: { cookie: bobCookie } })).status, 403);
   assert.equal((await request("/files", { headers: { cookie: bobCookie } })).status, 403);
   assert.equal((await request("/bundle/bob-private-bundle", { headers: { cookie: bobCookie, host: "f.dacho.me" } })).status, 403);
-  assert.equal((await request("/landmark-api/projects", { headers: { cookie: bobCookie } })).status, 200);
+  assert.equal((await request("/landmark-api/projects", { headers: { cookie: bobCookie } })).status, 410);
   assert.equal((await request("/page-session?module=files", { headers: { cookie: bobCookie } })).status, 403);
   assert.equal((await request(`/admin/users/${bobId}/sessions`, { method: "DELETE", headers: { cookie: adminCookie } })).status, 200);
-  assert.equal((await request("/landmark-api/projects", { headers: { cookie: bobCookie } })).status, 401);
+  assert.equal((await request("/landmark-api/projects", { headers: { cookie: bobCookie } })).status, 410);
 });
 
 test("owned resources cannot be read or mutated cross-user", async () => {
@@ -521,122 +523,6 @@ test("file sorting is stable across pages and scoped to the owner", async () => 
   assert.deepEqual(await list("sort=name"), ["sort-b", "sort-c", "sort-a"]);
   assert.deepEqual(await list("sort=constructor"), ["sort-a", "sort-c", "sort-b"]);
 });
-test("landmark photo replacement is explicit, revisioned, and ownership checked", async () => {
-  const admin = db
-    .prepare("SELECT id FROM user WHERE email='admin@example.com'")
-    .get();
-  const initialState = {
-    schemaVersion: 2,
-    measurementSpec: { schema: "dacho-faceiq-landmarking-spec", version: 1 },
-    view: "front",
-    image: { filename: "old.png", width: 10, height: 10 },
-    landmarks: { Tr: { x: 4, y: 5 } },
-  };
-  const initialProject = {
-    schemaVersion: 2,
-    measurementSpec: initialState.measurementSpec,
-    activeView: "front",
-    views: { front: initialState },
-  };
-  db.prepare(
-    "INSERT INTO landmark_projects (id,slug,name,image_name,image_original_name,image_mime,image_size,image_width,image_height,project_json,revision,created_at,updated_at,user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-  ).run(
-    "admin-landmarks",
-    "admin-landmarks-test",
-    "Admin landmarks",
-    "old.png",
-    "old.png",
-    "image/png",
-    8,
-    10,
-    10,
-    JSON.stringify(initialProject),
-    1,
-    now(),
-    now(),
-    admin.id,
-  );
-  db.prepare(
-    "INSERT INTO landmark_project_images (project_id,view,image_name,image_original_name,image_mime,image_size,image_width,image_height) VALUES (?,?,?,?,?,?,?,?)",
-  ).run(
-    "admin-landmarks",
-    "front",
-    "old.png",
-    "old.png",
-    "image/png",
-    8,
-    10,
-    10,
-  );
-
-  const aliceCookie = await signIn("alice@example.com", "long enough password");
-  assert.equal(
-    (
-      await request("/landmark-api/projects/admin-landmarks", {
-        headers: { cookie: aliceCookie },
-      })
-    ).status,
-    404,
-  );
-  assert.equal(
-    (
-      await request("/landmark-api/projects/admin-landmarks/views/front", {
-        method: "PUT",
-        headers: { cookie: aliceCookie },
-      })
-    ).status,
-    404,
-  );
-
-  const replacementState = {
-    ...initialState,
-    image: { filename: "replacement.png", width: 20, height: 30 },
-    landmarks: {},
-  };
-  const replacementProject = {
-    ...initialProject,
-    views: { front: replacementState },
-  };
-  const upload = multipartBody(
-    {
-      view: "front",
-      revision: "1",
-      project: JSON.stringify(replacementProject),
-    },
-    {
-      name: "replacement.png",
-      type: "image/png",
-      data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    },
-  );
-  const adminCookie = await signIn(
-    "admin@example.com",
-    "correct horse battery",
-  );
-  const result = await json(
-    "/landmark-api/projects/admin-landmarks/views/front",
-    {
-      method: "PUT",
-      headers: {
-        cookie: adminCookie,
-        "content-type": `multipart/form-data; boundary=${upload.boundary}`,
-      },
-      body: upload.body,
-    },
-  );
-  assert.equal(result.response.status, 200);
-  assert.equal(result.body.project.revision, 2);
-  assert.deepEqual(result.body.project.project.views.front.landmarks, {});
-  const stored = db
-    .prepare(
-      "SELECT image_original_name,image_width,image_height FROM landmark_project_images WHERE project_id=? AND view='front'",
-    )
-    .get("admin-landmarks");
-  assert.equal(stored.image_original_name, "replacement.png");
-  assert.equal(stored.image_width, 20);
-  assert.equal(stored.image_height, 30);
-});
-
 test("revoking all sessions invalidates the current session", async () => {
   const cookie = await signIn("alice@example.com", "long enough password");
   assert.equal(

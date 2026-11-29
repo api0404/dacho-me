@@ -1,3 +1,4 @@
+import { archivedImageBytes } from "../identity/archived-projects.js";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -99,13 +100,7 @@ export const storage = async () => {
         )
         .get()!.total,
     ) +
-    Number(
-      db
-        .prepare<unknown[], { total: number }>(
-          "SELECT COALESCE(SUM(image_size),0) total FROM landmark_project_images",
-        )
-        .get()!.total,
-    );
+    archivedImageBytes();
   const reserved = Number(
     db
       .prepare<unknown[], { total: number }>(

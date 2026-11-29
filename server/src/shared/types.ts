@@ -6,20 +6,6 @@ export interface Principal {
   name: string;
 }
 export type Visibility = "public" | "private" | "protected";
-export type View = "front" | "profile";
-export interface ProjectView {
-  view: View;
-  image: { filename: string; width: number; height: number };
-  landmarks: Record<string, { x: number; y: number }>;
-  [key: string]: unknown;
-}
-export interface ProjectDocument {
-  schemaVersion: 2;
-  measurementSpec: { schema: "dacho-faceiq-landmarking-spec"; version: 1 };
-  activeView: View;
-  views: Record<string, ProjectView>;
-  [key: string]: unknown;
-}
 export interface MutationBody {
   name?: string;
   type?: string;
@@ -39,8 +25,6 @@ export interface MutationBody {
   maxUses?: number;
   expiresIn?: number;
   modules?: { files: boolean; atlas: boolean };
-  revision?: number;
-  project?: ProjectDocument;
 }
 export interface ApiRoute {
   Params: Record<string, string>;
@@ -101,29 +85,6 @@ export interface PendingUpload extends Omit<
   temp_name: string;
   expected_size: number;
   received_size: number;
-}
-export interface ProjectImageRecord {
-  project_id: string;
-  view: View;
-  image_name: string;
-  image_original_name: string;
-  image_mime: string;
-  image_size: number;
-  image_width: number;
-  image_height: number;
-}
-export interface ProjectRecord extends Omit<
-  ProjectImageRecord,
-  "project_id" | "view"
-> {
-  id: string;
-  slug: string;
-  name: string;
-  project_json: string;
-  revision: number;
-  created_at: number;
-  updated_at: number;
-  user_id: string;
 }
 export interface FinalizeOptions {
   temporary: string;

@@ -5,6 +5,7 @@ import { streamParser } from "../../shared/streams.js";
 import type { ApiRoute } from "../../shared/types.js";
 import { requireAnyModule } from "../identity/authorization.js";
 export async function registerMediaRoutes(app: FastifyInstance) {
+  // Existing grants still authorize the standalone media converter.
   app.addHook("onRequest", requireAnyModule("files", "atlas"));
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", streamParser);

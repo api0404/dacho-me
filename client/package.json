@@ -7,10 +7,9 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test landmarking/tests/*.test.mjs",
-    "test:browser": "node tests/frontend-smoke.mjs && node landmarking/tests/browser-smoke.mjs",
-    "test:morph-browser": "node landmarking/tests/morph-browser.mjs",
-    "check": "vue-tsc --noEmit && node --check landmarking/geometry/geometry.js && node --check landmarking/geometry/coordinates.js && node --check landmarking/geometry/transforms.js && node --check landmarking/geometry/frankfort.js && node --check landmarking/geometry/reference-planes.js && node --check landmarking/geometry/derived.js && node --check landmarking/geometry/measurements.js && node --check landmarking/geometry/harmony.js && node --check landmarking/export/project.js && node --check landmarking/export/annotated-image.js"
+    "test": "node --experimental-strip-types --test tests/*-model.test.mjs",
+    "test:browser": "node tests/frontend-smoke.mjs",
+    "check": "vue-tsc --noEmit"
   },
   "dependencies": {
     "vue": "^3.5.21"

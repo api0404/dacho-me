@@ -10,6 +10,7 @@ import { notionFor } from "../integrations/notion/connection.js";
 import { sourcesFor } from "../nutrition/settings.js";
 import { requireBrowser } from "./authorization.js";
 import { ownedPublicPages } from "./public-pages.js";
+import { archivedProjects } from "./archived-projects.js";
 import { modulesFor } from "./modules.js";
 
 function accountData(user: string) {
@@ -29,10 +30,7 @@ function accountData(user: string) {
       WHERE b.user_id=? AND f.user_id=? ORDER BY bf.bundle_id,bf.position`).all(user, user),
     shortLinks: db.prepare(`SELECT id,slug,name,target,created_at AS createdAt,expires_at AS expiresAt,
       access_count AS accessCount FROM short_links WHERE user_id=? ORDER BY created_at`).all(user),
-    atlasProjects: db.prepare<[string], { project: string; [key: string]: unknown }>(
-      `SELECT id,slug,name,project_json AS project,created_at AS createdAt,updated_at AS updatedAt
-       FROM landmark_projects WHERE user_id=? ORDER BY created_at`,
-    ).all(user).map(({ project, ...row }) => ({ ...row, project: JSON.parse(project) as unknown })),
+    atlasProjects: archivedProjects(user),
   };
 }
 

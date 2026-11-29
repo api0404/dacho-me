@@ -4,7 +4,6 @@ import { selfDeletePath, withAccountWrite } from "../domains/identity/account-de
 import { sessionPrincipal } from "../domains/identity/authorization.js";
 import { registerBoostcampRoutes } from "../domains/boostcamp/routes.js";
 import { registerIdentityRoutes } from "../domains/identity/routes.js";
-import { registerLandmarkRoutes } from "../domains/landmarks/routes.js";
 import { registerLibraryRoutes } from "../domains/library/routes.js";
 import { registerMediaRoutes } from "../domains/media/routes.js";
 import { registerNutritionRoutes } from "../domains/nutrition/routes.js";
@@ -12,6 +11,8 @@ import { registerNotionConnection } from "../domains/integrations/notion-connect
 import { registerWeightRoutes } from "../domains/weight/routes.js";
 import { registerTrainingRoutes } from "../domains/training/routes.js";
 import { HttpError } from "../shared/errors.js";
+const retiredPaths = ["/landmark-api", "/landmark-api/*"];
+
 export async function registerMainHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
     route.constraints = { ...route.constraints, host: /^dacho\.me(?::\d+)?$/i };
@@ -25,6 +26,9 @@ export async function registerMainHost(app: FastifyInstance) {
   });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
+    if (retiredPaths.includes(request.routeOptions.url ?? "")) {
+      return reply.code(410).send({ error: "Atlas has been retired." });
+    }
     if (request.url.startsWith("/auth/")) return;
     if (
       !["GET", "HEAD"].includes(request.method) &&
@@ -59,10 +63,10 @@ export async function registerMainHost(app: FastifyInstance) {
       return reply.code(result.status).send(result.body);
     },
   });
+  for (const url of retiredPaths) app.all(url, async (_request, reply) => reply.code(410).send());
   await app.register(registerIdentityRoutes);
   await app.register(registerBoostcampRoutes);
   await app.register(registerLibraryRoutes);
-  await app.register(registerLandmarkRoutes);
   await app.register(registerNutritionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);

@@ -50,11 +50,10 @@ def prepare(release):
            "PATH": "/usr/local/bin:/usr/bin:/bin"}
     subprocess.run(["/usr/local/bin/npm", "ci", "--omit=dev", "--no-audit", "--no-fund"],
                    cwd=server, env=env, check=True)
-    for venv_name, requirements in ((".venv", "requirements.txt"),
-                                    (".boostcamp-venv", "boostcamp-requirements.txt")):
-        path = worker / venv_name
-        subprocess.run(["/usr/bin/python3", "-m", "venv", str(path)], check=True)
-        subprocess.run([str(path / "bin/python"), "-m", "pip", "install", "-r", str(worker / requirements)], env=env, check=True)
+    path = worker / ".boostcamp-venv"
+    subprocess.run(["python3", "-m", "venv", str(path)], env=env, check=True)
+    subprocess.run([str(path / "bin/python"), "-m", "pip", "install", "-r",
+                    str(worker / "boostcamp-requirements.txt")], env=env, check=True)
 
 
 def main():

@@ -77,8 +77,6 @@ while IFS= read -r source; do
   install -D -m 644 "$source" "/opt/dacho-me/$relative"
 done < <(find "$server_dir/dist" -type f -print)
 /usr/local/bin/npm ci --omit=dev --prefix /opt/dacho-me
-python3 -m venv /opt/dacho-me/dist/worker/.venv
-/opt/dacho-me/dist/worker/.venv/bin/pip install -r /opt/dacho-me/dist/worker/requirements.txt
 if [[ -f /opt/dacho-me/dist/worker/boostcamp-requirements.txt ]]; then
   python3 -m venv /opt/dacho-me/dist/worker/.boostcamp-venv
   /opt/dacho-me/dist/worker/.boostcamp-venv/bin/python -m pip install -r /opt/dacho-me/dist/worker/boostcamp-requirements.txt

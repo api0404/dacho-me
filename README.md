@@ -1,6 +1,6 @@
 # dacho.me
 
-dacho.me is a personal site and a set of private tools. The frontend is a Vue and TypeScript single-page app built with Vite. The Fastify backend uses SQLite and Better Auth, with Python subprocesses for Boostcamp sync and Atlas image deformation.
+dacho.me is a personal site and a set of private tools. The frontend is a Vue and TypeScript single-page app built with Vite. The Fastify backend uses SQLite and Better Auth, with a Python subprocess for Boostcamp sync.
 
 | Area | Where to find it |
 | --- | --- |
@@ -17,10 +17,9 @@ The main site serves the SPA and API. `f.dacho.me` delivers files under their ex
 | Path | Responsibility |
 | --- | --- |
 | [client/src/features](client/src/features) | Vue screens for the site, account, library, training, nutrition, and weight. |
-| [client/landmarking](client/landmarking) | Atlas geometry, measurements, reference profiles, and export code. The old `/landmarking` public route is retired. |
 | [server/src/domains](server/src/domains) | Fastify routes and services grouped by feature. The shared Notion client and connection access are under [integrations/notion](server/src/domains/integrations/notion). |
 | [server/src/hosts](server/src/hosts) | Routing for the main site, file delivery, short links, and MCP. |
-| [worker](worker) | The Boostcamp importer in `syncworkouts/` and the Atlas morph engine. Each has its own Python requirements. |
+| [worker](worker) | The Boostcamp importer in `syncworkouts/`. |
 | [infra](infra) | Nginx configuration, systemd, and VPS release scripts. |
 
 ## Local development
@@ -45,28 +44,24 @@ The API listens on `127.0.0.1:8787`. For a direct smoke check, run `curl -H 'Hos
 ### Python workers
 
 ```bash
-python3 -m venv worker/.venv
-worker/.venv/bin/python -m pip install -r worker/requirements.txt
 
 python3 -m venv local-data/boostcamp-venv
 local-data/boostcamp-venv/bin/python -m pip install -r worker/boostcamp-requirements.txt
 ```
 
-Use the Atlas environment for morph tests. Set `MORPH_PYTHON` to its Python executable when needed. For a live Boostcamp worker in a local build, create its environment at `server/dist/worker/.boostcamp-venv` after building. The server build recreates `server/dist`. See the [Atlas worker notes](worker/README.md) and [Boostcamp runbook](infra/boostcamp-runbook.md) for integration details.
+For a live Boostcamp worker in a local build, create its environment at `server/dist/worker/.boostcamp-venv` after building. The server build recreates `server/dist`. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for integration details.
 
 ## Build and test
 
 ```bash
 npm run check
 npm run build
-MORPH_PYTHON="$PWD/worker/.venv/bin/python" npm test
-node --experimental-strip-types --test client/tests/weight-model.test.mjs
-(cd worker && .venv/bin/python -B -m unittest discover -s tests -p test_engine.py)
+npm test
 (cd worker && ../local-data/boostcamp-venv/bin/python -B -m unittest discover -s tests -p test_recent_workouts.py)
 python3 infra/release/test_release.py
 ```
 
-`npm test` builds and tests the backend and runs the client’s Atlas unit suite. The extra commands cover the Weight model, both Python workers, and release rollback. The [GitHub workflow](.github/workflows/release.yml) runs these checks on Linux. Backend tests use temporary databases and mock external integrations.
+`npm test` builds and tests the backend and runs the client’s model tests. The extra commands cover the Boostcamp worker and release rollback. The [GitHub workflow](.github/workflows/release.yml) runs these checks on Linux. Backend tests use temporary databases and mock external integrations.
 
 ## Release to production
 

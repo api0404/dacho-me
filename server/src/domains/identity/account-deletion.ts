@@ -1,3 +1,4 @@
+import { archivedImageNames, archivedImageReferenced, deleteArchivedProjects } from "./archived-projects.js";
 import { ownsHomepage } from "./public-pages.js";
 import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -66,7 +67,6 @@ const safeName = (name: string) => !!name && name !== "." && name !== ".." && !/
 const stillReferenced = {
   upload: db.prepare("SELECT 1 FROM files WHERE stored_name=? OR poster_name=?"),
   pending: db.prepare("SELECT 1 FROM pending_uploads WHERE temp_name=?"),
-  landmark: db.prepare("SELECT 1 FROM landmark_projects WHERE image_name=? UNION ALL SELECT 1 FROM landmark_project_images WHERE image_name=?"),
 };
 
 let cleanupTask: Promise<void> | undefined;
@@ -85,7 +85,7 @@ export function cleanupAccountFiles(): Promise<void> {
           continue;
         }
         const referenced = directory === "upload" ? stillReferenced.upload.get(name, name)
-          : directory === "landmark" ? stillReferenced.landmark.get(name, name)
+          : directory === "landmark" ? archivedImageReferenced(name)
           : directory === "pending" ? stillReferenced.pending.get(name) : false;
         if (!referenced) await rm(path.join(directories[directory], name), { force: true, recursive: directory === "boostcamp" });
         done.run(directory, name);
@@ -103,9 +103,6 @@ const queueOwnedFiles = db.prepare(`
   SELECT 'upload',stored_name FROM files WHERE user_id=@user
   UNION ALL SELECT 'upload',poster_name FROM files WHERE user_id=@user AND poster_name IS NOT NULL
   UNION ALL SELECT 'pending',temp_name FROM pending_uploads WHERE user_id=@user
-  UNION ALL SELECT 'landmark',image_name FROM landmark_projects WHERE user_id=@user
-  UNION ALL SELECT 'landmark',i.image_name FROM landmark_project_images i
-    JOIN landmark_projects p ON p.id=i.project_id WHERE p.user_id=@user
 `);
 
 const removeOwnedRows = [
@@ -114,7 +111,6 @@ const removeOwnedRows = [
   db.prepare("DELETE FROM short_links WHERE user_id=?"),
   db.prepare("DELETE FROM pending_uploads WHERE user_id=?"),
   db.prepare("DELETE FROM files WHERE user_id=?"),
-  db.prepare("DELETE FROM landmark_projects WHERE user_id=?"),
   db.prepare("DELETE FROM verification WHERE value=? AND identifier LIKE 'reset-password:%'"),
 ];
 const passwordFor = db.prepare<[string, string], { password: string | null }>(
@@ -140,6 +136,7 @@ const deleteAccount = db.transaction((actorId: string, sessionId: string, target
     throw new HttpError(409, "This account is updating data. Wait for any uploads or other changes to finish, then try again.");
 
   queueOwnedFiles.run({ user: targetId });
+  for (const name of archivedImageNames(targetId)) queue.run("landmark", name);
   queue.run("avatar", avatarFileName(targetId));
   const syncSources = db.prepare<[string, string], { source: string }>(`
     SELECT source FROM boostcamp_local_scopes WHERE user_id=?
@@ -147,6 +144,7 @@ const deleteAccount = db.transaction((actorId: string, sessionId: string, target
   `).all(targetId, targetId);
   for (const { source } of syncSources) queue.run("boostcamp", path.basename(stateDirectory(targetId, source)));
   for (const statement of removeOwnedRows) statement.run(targetId);
+  deleteArchivedProjects(targetId);
   // SQLite cascades remove sessions, credentials, API keys and linked settings.
   db.prepare("DELETE FROM user WHERE id=?").run(targetId);
 });

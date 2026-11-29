@@ -1,5 +1,6 @@
 import { db } from "../../shared/database.js";
 
+// Keep the retired Atlas flag in stored grants and existing API payloads.
 export const moduleNames = ["files", "atlas", "boostcamp", "nutrition", "weight"] as const;
 export type ModuleName = typeof moduleNames[number];
 export type ModuleGrants = Record<ModuleName, boolean>;
