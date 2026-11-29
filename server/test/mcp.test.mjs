@@ -1,0 +1,265 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { before, after } from "node:test";
+
+const root = await mkdtemp(path.join(os.tmpdir(), "dacho-mcp-test-"));
+process.env.UPLOAD_DIR = path.join(root, "uploads");
+process.env.BETTER_AUTH_SECRET = "mcp-test-secret-with-at-least-thirty-two-characters";
+process.env.EMAIL_TRANSPORT = "test";
+process.env.NODE_ENV = "production";
+const buildRoot = process.env.DACHO_TEST_BUILD_DIR || "../dist";
+const { buildApp } = await import(`${buildRoot}/src/app.js`);
+const { db } = await import(`${buildRoot}/src/shared/database.js`);
+const { hashPassword, tokenHash } = await import(`${buildRoot}/src/shared/security.js`);
+const { setModules } = await import(`${buildRoot}/src/domains/identity/modules.js`);
+const { issuer, resource, clientId } = await import(`${buildRoot}/src/domains/integrations/oauth.js`);
+const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+let app, aliceCookie, bobCookie;
+let sequence = 0;
+const req = (url, options = {}) => app.inject({ url, ...options, headers: { host: "dacho.me", "x-real-ip": `198.51.${Math.floor(++sequence / 250)}.${sequence % 250}`, ...options.headers } });
+const form = (url, body, headers = {}) => req(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, payload: new URLSearchParams(body).toString() });
+async function login(email) {
+  const response = await req("/auth/sign-in/email", { method: "POST", headers: { origin: issuer, "content-type": "application/json" }, payload: { email, password: "correct horse battery" } });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.headers["set-cookie"].find((value) => value.includes("session_token=")).split(";")[0];
+}
+function authorizationParams(scope = "files:read collections:read links:write") {
+  const verifier = randomBytes(32).toString("base64url");
+  return { verifier, query: { client_id: clientId, redirect_uri: redirect, response_type: "code", scope, resource, state: "opaque-state", code_challenge_method: "S256", code_challenge: createHash("sha256").update(verifier).digest("base64url") } };
+}
+async function authorize(cookie = aliceCookie, scope) {
+  const { verifier, query } = authorizationParams(scope);
+  const response = await req(`/oauth/authorize?${new URLSearchParams(query)}`, { headers: { cookie } });
+  assert.equal(response.statusCode, 200, response.body);
+  const consent = response.body.match(/name="consent" value="([^"]+)"/)[1];
+  const approved = await form("/oauth/authorize", { consent, decision: "allow" }, { cookie, origin: issuer });
+  assert.equal(approved.statusCode, 302, approved.body);
+  const location = new URL(approved.headers.location);
+  assert.equal(location.searchParams.get("state"), "opaque-state");
+  assert.equal(location.searchParams.get("iss"), issuer);
+  return { code: location.searchParams.get("code"), verifier, consent };
+}
+const exchange = ({ code, verifier }, overrides = {}) => form("/oauth/token", { grant_type: "authorization_code", client_id: clientId, code, code_verifier: verifier, redirect_uri: redirect, resource, ...overrides });
+async function connect(cookie = aliceCookie, scope) {
+  const result = await exchange(await authorize(cookie, scope));
+  assert.equal(result.statusCode, 200, result.body);
+  return result.json();
+}
+const rpc = (token, method, params, headers = {}) => req("/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, payload: { jsonrpc: "2.0", id: ++sequence, method, ...(params ? { params } : {}) } });
+async function call(token, name, args = {}) {
+  const response = await rpc(token, "tools/call", { name, arguments: args });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json().result;
+}
+before(async () => {
+  const password = await hashPassword("correct horse battery");
+  for (const name of ["alice", "bob"]) {
+    db.prepare("INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,?,?)").run(name, name, `${name}@example.com`, Date.now(), Date.now());
+    db.prepare("INSERT INTO account (id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES (?,?,'credential',?,?,?,?)").run(name, name, name, password, Date.now(), Date.now());
+    setModules(name, { files: true, atlas: false });
+  }
+  const addFile = db.prepare("INSERT INTO files (id,stored_name,original_name,mime,size,created_at,expires_at,visibility,password_hash,user_id) VALUES (?,?,?,'image/png',123,?,?,?,?,?)");
+  addFile.run("alice-one", "alice-one.png", "Screenshot 100%.png", Date.parse("2026-09-20T10:00:00Z"), null, "private", null, "alice");
+  addFile.run("alice-two", "alice-two.png", "Screenshot two.png", Date.parse("2026-09-21T10:00:00Z"), null, "protected", "secret-password-hash", "alice");
+  addFile.run("alice-old", "alice-old.png", "Expired.png", 1, 2, "public", null, "alice");
+  addFile.run("bob-one", "bob-one.png", "Bob secret.png", Date.now(), null, "private", null, "bob");
+  const addCollection = db.prepare("INSERT INTO bundles (id,name,created_at,visibility,user_id) VALUES (?,?,?,'private',?)");
+  addCollection.run("alice-collection", "Alice screenshots", Date.now(), "alice");
+  addCollection.run("bob-collection", "Bob private", Date.now(), "bob");
+  db.prepare("INSERT INTO bundle_files (bundle_id,file_id,position) VALUES ('alice-collection',?,?)").run("alice-one", 0);
+  db.prepare("INSERT INTO bundle_files (bundle_id,file_id,position) VALUES ('alice-collection',?,?)").run("alice-two", 1);
+  // Defend even against an inconsistent pre-existing cross-owner membership.
+  db.prepare("INSERT INTO bundle_files (bundle_id,file_id,position) VALUES ('alice-collection','bob-one',2)").run();
+  app = await buildApp();
+  aliceCookie = await login("alice@example.com");
+  bobCookie = await login("bob@example.com");
+});
+after(async () => { await app?.close(); db.close(); await rm(root, { recursive: true, force: true }); });
+
+test("OAuth discovery, unauthenticated challenge, and host/origin isolation", async () => {
+  const meta = await req("/.well-known/oauth-protected-resource/mcp");
+  assert.equal(meta.json().resource, resource);
+  assert.equal(meta.headers["cache-control"], "no-store");
+  const auth = (await req("/.well-known/oauth-authorization-server")).json();
+  assert.deepEqual(auth.code_challenge_methods_supported, ["S256"]);
+  assert.deepEqual(auth.token_endpoint_auth_methods_supported, ["none"]);
+  const response = await rpc(null, "tools/list");
+  assert.equal(response.statusCode, 401);
+  assert.match(response.headers["www-authenticate"], /oauth-protected-resource\/mcp/);
+  assert.equal((await rpc(null, "tools/list", null, { cookie: aliceCookie })).statusCode, 401);
+  assert.equal((await req("/.well-known/oauth-authorization-server", { headers: { host: "f.dacho.me" } })).statusCode, 404);
+  assert.equal((await rpc(null, "tools/list", null, { origin: "https://evil.example" })).statusCode, 403);
+});
+
+test("consent requires login, validated redirects, session binding, and same-origin approval", async () => {
+  const { query } = authorizationParams();
+  const url = `/oauth/authorize?${new URLSearchParams(query)}`;
+  const anonymous = await req(url);
+  assert.equal(anonymous.statusCode, 302);
+  assert.equal(new URL(anonymous.headers.location, issuer).searchParams.get("next"), url);
+  const invalid = await req(`/oauth/authorize?${new URLSearchParams({ ...query, redirect_uri: "https://evil.example" })}`);
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.headers.location, undefined);
+  const consentPage = await req(url, { headers: { cookie: aliceCookie } });
+  assert.match(consentPage.body, /Create public short links/);
+  assert.match(consentPage.body, /<title>Connect<\/title>/);
+  const consent = consentPage.body.match(/name="consent" value="([^"]+)"/)[1];
+  assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie })).statusCode, 403);
+  assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: bobCookie, origin: issuer })).statusCode, 400);
+  const denied = await form("/oauth/authorize", { consent, decision: "deny" }, { cookie: aliceCookie, origin: issuer });
+  assert.equal(new URL(denied.headers.location).searchParams.get("error"), "access_denied");
+  assert.equal(new URL(denied.headers.location).searchParams.get("iss"), issuer);
+  assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer })).statusCode, 400);
+});
+
+test("authorization codes enforce PKCE, client, resource, redirect URI, and single use", async () => {
+  const grant = await authorize();
+  for (const override of [{ code_verifier: "x".repeat(43) }, { redirect_uri: "https://evil.example" }, { client_id: "other" }, { resource: "https://other.example/mcp" }]) {
+    assert.equal((await exchange(grant, override)).statusCode, 400);
+  }
+  const tokens = await exchange(grant);
+  assert.equal(tokens.statusCode, 200, tokens.body);
+  assert.equal(tokens.json().expires_in, 3600);
+  assert.equal((await exchange(grant)).statusCode, 400);
+  assert.equal(db.prepare("SELECT 1 FROM mcp_oauth_tokens WHERE hash=?").get(tokens.json().access_token), undefined);
+});
+
+test("MCP initialization and discovery expose exactly the intended tools", async () => {
+  const tokens = await connect();
+  const initialized = await rpc(tokens.access_token, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  assert.equal(initialized.statusCode, 200, initialized.body);
+  assert.equal(initialized.json().result.serverInfo.name, "dacho-me");
+  const discovery = await rpc(tokens.access_token, "tools/list");
+  const tools = discovery.json().result.tools;
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ["create_short_link", "get_collection", "get_file", "list_collections", "search_files"]);
+  assert.equal(tools.find((tool) => tool.name === "create_short_link").annotations.readOnlyHint, false);
+  assert.equal(tools.find((tool) => tool.name === "search_files").annotations.readOnlyHint, true);
+  const get = await req("/mcp", { headers: { authorization: `Bearer ${tokens.access_token}` } });
+  assert.equal(get.statusCode, 405);
+  assert.equal(discovery.headers["cache-control"], "no-store");
+});
+
+test("file and collection tools enforce ownership, expiry, bounded pagination, and metadata-only results", async () => {
+  const { access_token: token } = await connect();
+  const first = (await call(token, "search_files", { limit: 1 })).structuredContent;
+  assert.equal(first.total, 2);
+  assert.equal(first.nextOffset, 1);
+  const second = (await call(token, "search_files", { limit: 1, offset: first.nextOffset })).structuredContent;
+  assert.notEqual(first.items[0].id, second.items[0].id);
+  assert.equal(second.nextOffset, null);
+  assert.equal((await call(token, "search_files", { query: "100%" })).structuredContent.total, 1);
+  assert.equal((await call(token, "search_files", { query: "' OR 1=1 --" })).structuredContent.total, 0);
+  assert.equal((await call(token, "search_files", { created_after: "2026-09-21T00:00:00Z", created_before: "2026-09-22T00:00:00Z" })).structuredContent.total, 1);
+  assert.equal((await call(token, "search_files", { limit: 51 })).isError, true);
+  for (const file_id of ["bob-one", "alice-old", "missing"]) assert.equal((await call(token, "get_file", { file_id })).isError, true);
+  const own = (await call(token, "get_file", { file_id: "alice-one" })).structuredContent.file;
+  assert.equal(own.access, "owner_session_required");
+  assert.equal(own.visibility, "private");
+  const listed = (await call(token, "list_collections")).structuredContent;
+  assert.equal(listed.total, 1);
+  assert.equal(listed.items[0].fileCount, 2);
+  const collection = (await call(token, "get_collection", { collection_id: "alice-collection", limit: 1 })).structuredContent;
+  assert.equal(collection.files.total, 2);
+  assert.equal(collection.files.nextOffset, 1);
+  assert.equal((await call(token, "get_collection", { collection_id: "bob-collection" })).isError, true);
+  assert.doesNotMatch(JSON.stringify({ first, second, own, listed, collection }), /password_hash|secret-password|stored_name|storage|bob-one/);
+});
+
+test("scopes prevent writes; short links reuse validation and do not expose private file contents", async () => {
+  const read = await connect(aliceCookie, "files:read");
+  assert.equal((await call(read.access_token, "search_files")).structuredContent.total, 2);
+  const denied = await call(read.access_token, "create_short_link", { target: "https://example.com" });
+  assert.equal(denied.isError, true);
+  assert.match(denied._meta["mcp/www_authenticate"][0], /links:write/);
+  assert.equal((await call(read.access_token, "list_collections")).isError, true);
+  const write = await connect(aliceCookie, "links:write");
+  const created = await call(write.access_token, "create_short_link", { target: "https://f.dacho.me/raw/alice-one.png", slug: "mcp-test-link", expiry: "1h" });
+  assert.equal(created.structuredContent.link.url, "https://s.dacho.me/mcp-test-link");
+  assert.equal(db.prepare("SELECT user_id FROM short_links WHERE slug='mcp-test-link'").get().user_id, "alice");
+  assert.equal(db.prepare("SELECT visibility FROM files WHERE id='alice-one'").get().visibility, "private");
+  assert.equal((await call(write.access_token, "create_short_link", { target: "https://example.com", slug: "mcp-test-link" })).isError, true);
+  for (const target of ["javascript:alert(1)", "https://user:password@example.com", "https://s.dacho.me/loop"]) {
+    assert.equal((await call(write.access_token, "create_short_link", { target })).isError, true);
+  }
+});
+
+test("rotating refresh tokens reject replay and revoke the entire connection", async () => {
+  const tokens = await connect();
+  const refreshBody = { grant_type: "refresh_token", client_id: clientId, resource, refresh_token: tokens.refresh_token };
+  const refreshed = await form("/oauth/token", refreshBody);
+  assert.equal(refreshed.statusCode, 200, refreshed.body);
+  assert.notEqual(refreshed.json().refresh_token, tokens.refresh_token);
+  assert.equal((await rpc(refreshed.json().access_token, "tools/list")).statusCode, 200);
+  assert.equal((await form("/oauth/token", refreshBody)).statusCode, 400);
+  assert.equal((await rpc(refreshed.json().access_token, "tools/list")).statusCode, 401);
+  assert.equal((await rpc(tokens.access_token, "tools/list")).statusCode, 401);
+});
+
+test("expiration, module removal, and revocation invalidate access immediately", async () => {
+  const expired = await connect();
+  db.prepare("UPDATE mcp_oauth_tokens SET expires_at=1 WHERE hash=?").run(tokenHash(expired.access_token));
+  assert.equal((await rpc(expired.access_token, "tools/list")).statusCode, 401);
+  const tokens = await connect();
+  setModules("alice", { files: false, atlas: false });
+  assert.equal((await rpc(tokens.access_token, "tools/list")).statusCode, 403);
+  setModules("alice", { files: true, atlas: false });
+  const grantId = db.prepare("SELECT grant_id FROM mcp_oauth_tokens WHERE hash=?").get(tokenHash(tokens.access_token)).grant_id;
+  assert.equal((await form("/oauth/connections/revoke", { id: grantId }, { cookie: aliceCookie })).statusCode, 403);
+  await form("/oauth/connections/revoke", { id: grantId }, { cookie: bobCookie, origin: issuer });
+  assert.equal((await rpc(tokens.access_token, "tools/list")).statusCode, 200);
+  const connections = await req("/oauth/connections", { headers: { cookie: aliceCookie } });
+  assert.match(connections.body, /Revoke connection/);
+  assert.doesNotMatch(connections.body, new RegExp(tokens.access_token));
+  await form("/oauth/connections/revoke", { id: grantId }, { cookie: aliceCookie, origin: issuer });
+  assert.equal((await rpc(tokens.access_token, "tools/list")).statusCode, 401);
+  assert.equal((await form("/oauth/token", { grant_type: "refresh_token", client_id: clientId, resource, refresh_token: tokens.refresh_token })).statusCode, 400);
+  const other = await connect();
+  assert.equal((await form("/oauth/revoke", { client_id: clientId, token: other.refresh_token })).statusCode, 200);
+  assert.equal((await rpc(other.access_token, "tools/list")).statusCode, 401);
+});
+
+test("official MCP client completes initialization, notification, discovery, and tool invocation", async () => {
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const tokens = await connect();
+  const transport = new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { authorization: `Bearer ${tokens.access_token}` } },
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      const body = await request.text();
+      const response = await req(url.pathname + url.search, {
+        method: request.method, headers: Object.fromEntries(request.headers), ...(body ? { payload: body } : {}),
+      });
+      return new Response(response.rawPayload, { status: response.statusCode, headers: response.headers });
+    },
+  });
+  const client = new Client({ name: "dacho-integration-test", version: "1" });
+  try {
+    await client.connect(transport);
+    assert.equal((await client.listTools()).tools.length, 5);
+    const result = await client.callTool({ name: "search_files", arguments: { query: "Screenshot" } });
+    assert.equal(result.structuredContent.total, 2);
+  } finally { await client.close(); }
+});
+
+test("expired codes and consent requests fail; body limits and rate limits apply", async () => {
+  const expired = await authorize();
+  db.prepare("UPDATE mcp_oauth_codes SET expires_at=1 WHERE hash=?").run(tokenHash(expired.code));
+  assert.equal((await exchange(expired)).statusCode, 400);
+  const { query } = authorizationParams();
+  const response = await req(`/oauth/authorize?${new URLSearchParams(query)}`, { headers: { cookie: aliceCookie } });
+  const consent = response.body.match(/name="consent" value="([^"]+)"/)[1];
+  db.prepare("UPDATE mcp_oauth_pending SET expires_at=1 WHERE hash=?").run(tokenHash(consent));
+  assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer })).statusCode, 400);
+  const tokens = await connect();
+  const oversized = await rpc(tokens.access_token, "tools/call", { name: "search_files", arguments: { query: "x".repeat(70_000) } });
+  assert.equal(oversized.statusCode, 413);
+  for (let count = 0; count < 120; count++) {
+    assert.equal((await req("/.well-known/oauth-authorization-server", { headers: { "x-real-ip": "203.0.113.200" } })).statusCode, 200);
+  }
+  assert.equal((await req("/.well-known/oauth-authorization-server", { headers: { "x-real-ip": "203.0.113.200" } })).statusCode, 429);
+});

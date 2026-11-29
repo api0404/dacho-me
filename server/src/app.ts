@@ -1,0 +1,51 @@
+import Fastify from "fastify";
+import { registerFileDeliveryHost } from "./hosts/file-delivery.js";
+import { registerIntegrationHost } from "./hosts/integrations.js";
+import { registerMainHost } from "./hosts/main.js";
+import { registerShortLinkHost } from "./hosts/short-links.js";
+import { HttpError } from "./shared/errors.js";
+export async function buildApp() {
+  const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 0 });
+  app.decorateRequest("current", null);
+  app.decorateRequest("principal", null);
+  app.addHook("onSend", async (request, reply, payload) => {
+    // A rejected streaming upload may still have unread bytes. Do not let the
+    // client reuse that connection for its next request.
+    if (!request.raw.complete) reply.header("Connection", "close");
+    return payload;
+  });
+  app.setErrorHandler((error, _request, reply) => {
+    const status =
+      error instanceof HttpError
+        ? error.status
+        : (error as { statusCode?: number }).statusCode || 500;
+    if (status >= 500 && !(error instanceof HttpError)) console.error(error);
+    return reply
+      .code(status)
+      .header("Cache-Control", "no-store")
+      .send({
+        error:
+          error instanceof HttpError
+            ? error.message
+            : status === 400
+              ? "Invalid request."
+              : status === 413
+                ? "Request is too large."
+                : status < 500
+                  ? (error as Error).message
+                  : "Request failed.",
+        ...(error instanceof HttpError && error.current
+          ? { current: error.current }
+          : {}),
+      });
+  });
+  app.setNotFoundHandler((_request, reply) =>
+    reply.code(404).send({ error: "Not found" }),
+  );
+  app.get("/health", async () => ({ ok: true }));
+  await app.register(registerMainHost);
+  await app.register(registerIntegrationHost);
+  await app.register(registerFileDeliveryHost);
+  await app.register(registerShortLinkHost);
+  return app;
+}

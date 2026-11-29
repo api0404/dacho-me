@@ -1,0 +1,9 @@
+{
+  "name": "dacho-me",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "check": "npm --prefix server run check && npm --prefix client run check",
+    "test": "npm --prefix server test && npm --prefix client test"
+  }
+}

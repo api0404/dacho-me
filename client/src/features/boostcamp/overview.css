@@ -1,0 +1,54 @@
+.boostcamp-overview .sync-health {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  padding: 3px 9px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.boostcamp-overview :is(.sync-health[data-tone="good"], .history-outcome[data-outcome="success"]) { color: #8ac69a; }
+.boostcamp-overview :is(.sync-health[data-tone="warning"], .history-outcome[data-outcome="review"]) { color: #dfbd7e; }
+.boostcamp-overview .history-outcome[data-outcome="failed"] { color: var(--danger); }
+
+.boostcamp-overview .sync-timing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(6px, 1.5vw, 10px);
+  margin: 0;
+}
+.boostcamp-overview .sync-timing > div { padding: clamp(8px, 1.65vw, 13px); }
+.boostcamp-overview .sync-timing dt,
+.boostcamp-overview .sync-timing dd { color: var(--muted); font-size: 0.84rem; margin: 0; }
+.boostcamp-overview .sync-timing strong {
+  display: block;
+  color: var(--text);
+  font-size: clamp(1.3rem, 3vw, 1.7rem);
+  line-height: 1.2;
+  margin-block: 4px 2px;
+  font-variant-numeric: tabular-nums;
+}
+.boostcamp-overview .sync-counts { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0; }
+.boostcamp-overview .actions { margin-top: 12px; }
+.boostcamp-overview :is(.sync-now, .actions .module-link) { min-height: 44px; }
+.boostcamp-overview .sync-list {
+  list-style: none;
+  padding: 0 var(--dashboard-panel-padding);
+  margin: 0;
+}
+.boostcamp-overview .sync-list li {
+  display: grid;
+  gap: 2px;
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+}
+.boostcamp-overview .sync-list li + li { border-top: 1px solid var(--line); }
+.boostcamp-overview .sync-list span,
+.boostcamp-overview .sync-panel-note { color: var(--muted); font-size: 0.84rem; }
+.boostcamp-overview .sync-panel-note { margin: 0; padding: 10px var(--dashboard-panel-padding); }
+.boostcamp-overview .sync-list .sync-history-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.boostcamp-overview .history-review { grid-column: 1 / -1; }

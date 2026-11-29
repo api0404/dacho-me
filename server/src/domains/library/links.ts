@@ -1,0 +1,53 @@
+import { randomBytes } from "node:crypto";
+import { badRequest } from "../../shared/errors.js";
+import type * as Models from "../../shared/types.js";
+
+const alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export const randomSlug = (length = 8) => {
+  const bytes = randomBytes(length);
+  return [...bytes].map((byte) => alphabet[byte % alphabet.length]).join("");
+};
+
+export const validSlug = (value: unknown) => {
+  const slug = String(value || "").trim();
+  if (!/^[A-Za-z0-9_-]{3,64}$/.test(slug))
+    throw badRequest(
+      "Custom slugs need 3 to 64 letters, numbers, hyphens, or underscores.",
+    );
+  if (slug.toLowerCase() === "health")
+    throw badRequest("That slug is reserved.");
+  return slug;
+};
+
+export const normalizeTarget = (value: unknown) => {
+  let target;
+  try {
+    target = new URL(String(value || "").trim());
+  } catch {
+    throw badRequest("Enter a valid destination URL.");
+  }
+  if (!["http:", "https:"].includes(target.protocol))
+    throw badRequest("Only HTTP and HTTPS links are supported.");
+  if (target.username || target.password)
+    throw badRequest("URLs containing credentials are not supported.");
+  if (target.hostname.toLowerCase() === "s.dacho.me")
+    throw badRequest("A short link cannot point back to s.dacho.me.");
+  if (target.href.length > 2048)
+    throw badRequest("The destination URL is too long.");
+  return target.href;
+};
+
+export const publicLink = (record: Models.LinkRecord) => ({
+  id: record.id,
+  slug: record.slug,
+  name: record.name,
+  target: record.target,
+  createdAt: record.created_at,
+  expiresAt: record.expires_at,
+  accessCount: record.access_count,
+  lastAccessedAt: record.last_accessed_at,
+  url: `https://s.dacho.me/${record.slug}`,
+});
+
+export const shortNotFoundPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Missing</title><style>:root{color-scheme:dark}body{background:#0f1011;color:#ececed;font:15px/1.6 system-ui,sans-serif;margin:0}main{margin:auto;max-width:620px;padding:15vh 24px}h1{font-size:2.4rem;margin:0 0 8px}p{color:#9b9b9f}a{color:inherit}</style></head><body><main><h1>link not found</h1><p>This short link does not exist or has expired.</p><a href="https://dacho.me/">dacho.me</a></main></body></html>`;

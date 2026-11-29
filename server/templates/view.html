@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <meta name="robots" content="noindex">
+  <title>File</title>
+  <style>
+    :root { color-scheme:dark; --bg:#0f1011; --text:#ececed; --muted:#9b9b9f; --faint:#6f7074; --line:#242528; --panel:#151617; }
+    * { box-sizing:border-box; }
+    body { background:var(--bg); color:var(--text); font:15px/1.55 system-ui,sans-serif; margin:0; }
+    main { margin:auto; max-width:900px; padding:54px 20px 80px; }
+    header { border-bottom:1px solid var(--line); margin-bottom:24px; padding-bottom:22px; }
+    h1 { font-size:clamp(1.8rem,6vw,2.8rem); margin:0 0 8px; overflow-wrap:anywhere; }
+    p { color:var(--muted); margin:0; }
+    .preview { align-items:center; background:#080808; display:flex; justify-content:center; min-height:240px; }
+    .preview img,.preview video { display:block; max-height:70vh; max-width:100%; object-fit:contain; }
+    .file-placeholder { color:var(--faint); padding:80px 20px; text-align:center; }
+    dl { display:grid; gap:1px; grid-template-columns:repeat(2,minmax(0,1fr)); margin:24px 0; }
+    dt,dd { background:var(--panel); margin:0; padding:11px 13px; }
+    dt { color:var(--faint); font-size:.8rem; text-transform:uppercase; }
+    dd { overflow-wrap:anywhere; }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; }
+    .actions a { border:1px solid var(--faint); color:var(--text); padding:9px 13px; text-decoration:none; }
+    .actions a:hover { border-color:var(--text); }
+    @media(max-width:540px) { dl { grid-template-columns:1fr; } main { padding-top:32px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>{{TITLE}}</h1><p>{{SUMMARY}}</p></header>
+    <section class="preview">{{PREVIEW}}</section>
+    <dl>{{METADATA}}</dl>
+    <div class="actions"><a href="{{RAW_URL}}">Open raw</a><a href="{{DOWNLOAD_URL}}">Download</a></div>
+  </main>
+</body>
+</html>

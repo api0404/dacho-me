@@ -1,0 +1,29 @@
+node_modules/
+client/dist/
+local-data/
+*.log
+server/dist/
+server/.morph-test-dist/
+client/.morph-review-dist/
+
+# Local configuration and runtime state
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.token
+*.pem
+*.key
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local build and review outputs
+client/dist-*/
+server/dist-*/
+.*-dist/

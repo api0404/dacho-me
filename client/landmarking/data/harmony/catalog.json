@@ -1,0 +1,13 @@
+{
+  "schema": "dacho-harmony-reference-catalog",
+  "version": 1,
+  "defaultProfileId": "faceiq-white-male-v1",
+  "profiles": [
+    {
+      "id": "faceiq-white-male-v1",
+      "label": "White/Caucasian male · FaceIQ",
+      "population": "White/Caucasian male",
+      "path": "/landmarking/data/harmony/faceiq-white-male-v1.json"
+    }
+  ]
+}

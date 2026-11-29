@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 320, height: 860 } });
+const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
+const series = "squat-barbell";
+const slot = { id: "slot", name: "High-Bar Squat (Barbell)", sets: 3, reps: [8,10], rir: [2,3], muscle: "Quadrizeps", version: "2026-11-23" };
+const sessions = [23, 20].map((day, i) => ({
+  id: "workout:" + day, day: "2026-11-" + day, startedAt: "2026-11-" + day + "T19:05:00Z",
+  split: i ? "Limbs A" : "Limbs B", inferred: false, orderSource: "program", title: "Week 3 · Day 4", program: "Gym", count: 1,
+  exercises: [{ series, name: slot.name, target: i ? null : slot, mode: "barbell", perSide: false,
+    sets: [{ id: "set" + day, order: 1, reps: 9, load: i ? 80 : 90, rir: null, note: "" }] }],
+}));
+const source = "421c198e-f614-8155-982a-000b12e74f50";
+const settings = { connected: true, logSource: "log", planSource: source };
+await page.route("**/api/training/analytics", route => route.fulfill({
+  json: { ...settings, sessions, omitted: 0,
+    program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
+}));
+let saved;
+await page.route("**/api/training/settings", route => {
+  if (route.request().method() === "PUT") saved = route.request().postDataJSON().source;
+  return route.fulfill({ json: settings });
+});
+await page.route("**/api/boostcamp/status", route => route.fulfill({ json: {
+  notionConnected: true, boostcampConnected: true, dataSource: "log", intervalMinutes: 20, running: false,
+} }));
+await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "test", name: "Test", role: "admin" } } }));
+try {
+  await page.goto(base + "/training");
+  const nav = page.getByRole("navigation", { name: "Training" });
+  await page.getByRole("heading", { name: "Recent top sets" }).waitFor();
+  await page.getByText("90 kg", { exact: true }).first().waitFor();
+  assert.equal(await page.getByRole("heading", { name: "Sync status" }).count(), 0);
+  assert.equal(await page.getByLabel("Measure").count(), 0);
+  await page.getByRole("link", { name: "Analyze exercise" }).click();
+  await page.getByRole("heading", { name: "Exercise analysis" }).waitFor();
+  await page.getByLabel("Compare recorded training days").check();
+  assert.equal(await page.locator(".training-day-comparison dt").allTextContents().then(items => items.join(",")), "Limbs A,Limbs B");
+  const chart = page.locator("canvas");
+  await chart.focus();
+  await chart.press("ArrowLeft");
+  await page.locator("figcaption").getByText("80 kg", { exact: true }).waitFor();
+  await page.getByLabel("Measure").selectOption("estimate");
+  await page.locator("figcaption").getByText("117 kg", { exact: true }).waitFor();
+  await page.getByLabel("Measure").selectOption("volume");
+  await page.locator("figcaption").getByText("810 kg·reps", { exact: true }).waitFor();
+  await page.getByLabel("Date range").selectOption("30");
+  await page.getByLabel("Date range").selectOption("0");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await nav.getByRole("link", { name: "Program" }).click();
+  await page.getByRole("heading", { name: "Current program" }).waitFor();
+  await page.getByText("Quadrizeps", { exact: true }).waitFor();
+  assert.equal(await page.getByText(/^Updated /).count(), 1);
+  await page.getByText(/Technique focus/).waitFor();
+  assert.equal(await page.getByText(/— RIR/).count(), 0);
+  await nav.getByRole("link", { name: "Sessions" }).click();
+  await page.getByRole("button", { name: /Limbs B/ }).first().click();
+  await page.getByText(/Current target/).waitFor();
+  await page.getByText(/Exercise order follows/).waitFor();
+  await page.getByRole("cell", { name: "90 kg", exact: true }).waitFor();
+  await page.getByRole("link", { name: slot.name }).click();
+  await page.getByRole("heading", { name: "Logged sets" }).waitFor();
+  assert.equal(await page.getByRole("table").count(), 2);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("heading", { name: "Sync status" }).waitFor();
+  assert.equal(await page.getByText("Recent synced workouts").count(), 0);
+  const input = page.getByLabel("Plan data source ID");
+  await input.waitFor();
+  assert.equal(await input.inputValue(), source);
+  await page.getByRole("button", { name: "Save plan source" }).click();
+  await page.getByText("Training plan saved.").waitFor();
+  assert.equal(saved, source);
+  assert.equal(new URL(page.url()).pathname, "/training/settings");
+  console.log("Training tabs, progression, historical drilldown and plan settings passed");
+} finally {
+  await browser.close();
+}

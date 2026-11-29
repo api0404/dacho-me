@@ -1,0 +1,165 @@
+.dashboard-page {
+  --dashboard-panel-radius: 14px;
+  --dashboard-control-radius: 9px;
+  --dashboard-panel-padding: clamp(11px, 2vw, 16px);
+  --dashboard-gap: clamp(12px, 2vw, 18px);
+  --dashboard-section-space: clamp(16px, 3vw, 24px);
+}
+
+.dashboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 9px;
+}
+
+.dashboard-page .dashboard-heading h2,
+.dashboard-page .dashboard-heading p { margin: 0; }
+.dashboard-page .dashboard-heading h2 {
+  color: var(--text);
+  font-size: 1.08rem;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dashboard-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+  align-items: start;
+  gap: var(--dashboard-gap);
+  margin-top: var(--dashboard-section-space);
+}
+
+.dashboard-page .dashboard-panel {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--dashboard-panel-radius);
+  overflow: hidden;
+}
+
+.dashboard-panel-header {
+  padding: 11px var(--dashboard-panel-padding) 9px;
+  border-bottom: 1px solid var(--line);
+}
+.dashboard-panel-header .dashboard-heading:last-child { margin-bottom: 0; }
+
+.dashboard-stat {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+}
+
+@media (max-width: 700px) {
+  .dashboard-panels { grid-template-columns: minmax(0, 1fr); }
+}
+
+body.app-surface {
+  --control: #444548;
+  --panel-hover: #191a1c;
+  font-size: 15px;
+}
+
+:is(.dashboard-page, .account-page) a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+:is(.dashboard-page, .account-page) :where(input, select, textarea, button, .module-link, .file-button) {
+  border-radius: var(--dashboard-control-radius, 9px);
+}
+
+:is(.dashboard-page, .account-page) :where(button, input, select, textarea) {
+  border: 1px solid var(--control);
+  color: var(--text);
+  font: inherit;
+}
+:is(.dashboard-page, .account-page) :where(input, select, textarea) {
+  background: var(--bg);
+  padding: 8px 10px;
+}
+:is(.dashboard-page, .account-page) :where(button, input, select) { min-height: 40px; }
+:is(.dashboard-page, .account-page) textarea { resize: vertical; }
+:is(.dashboard-page, .account-page) button {
+  background: transparent;
+  cursor: pointer;
+  padding: 8px 10px;
+}
+:is(.dashboard-page, .account-page) :where(button, .module-link, .file-button):hover { background: var(--panel-hover); }
+:is(.dashboard-page, .account-page) :where(a, button, input, select, textarea):focus-visible,
+.dashboard-page .file-button:focus-within {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+:is(.dashboard-page, .account-page) button:disabled { cursor: not-allowed; opacity: 0.5; }
+:is(.dashboard-page, .account-page) .danger { color: var(--danger); }
+.account-page button { width: max-content; }
+
+.dashboard-page h2 {
+  color: var(--text);
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 9px;
+}
+
+.dashboard-page .dashboard-primary {
+  color: var(--bg);
+  background: var(--text);
+  border-color: var(--text);
+}
+.dashboard-page .dashboard-primary:not(:disabled):hover { background: #ccc; }
+
+.dashboard-stack { display: grid; align-content: start; gap: var(--dashboard-gap); min-width: 0; }
+.dashboard-page .dashboard-inset { padding: var(--dashboard-panel-padding); }
+.dashboard-page .dashboard-popovers { overflow: visible; }
+
+.account-page section {
+  border-top: 1px solid var(--line);
+  margin-top: var(--page-section-gap);
+  padding-top: var(--page-section-inset);
+}
+.account-page p { color: var(--muted); }
+.account-page form {
+  display: grid;
+  gap: 16px;
+  max-width: 430px;
+}
+.account-page section > p + form { margin-top: 18px; }
+.account-page label small { color: var(--faint); font-size: 0.85rem; }
+.account-page label {
+  color: var(--muted);
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+.account-page .status {
+  color: var(--muted);
+  min-height: 1.5em;
+}
+.account-page .row {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+.account-page .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-page .muted, .account-page .module-off { color: var(--muted); }
+.account-page :is(.file-button, .module-link) { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 13px; border: 1px solid var(--control); background: transparent; color: var(--text); cursor: pointer; font-size: inherit; text-decoration: none; }
+.account-page .file-button input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; overflow: hidden; padding: 0; }
+.account-page .row small { display: block; color: var(--muted); }
+.account-page fieldset { border: 1px solid var(--line); margin: 0; padding: 12px; }
+.account-page legend { color: var(--muted); padding: 0 5px; }
+.account-page .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: inherit; }
+.account-page .check input { width: 17px; height: 17px; min-height: 0; margin: 0; accent-color: #d9c26d; }
+.account-page fieldset .check { display: flex; margin: 8px 0; }

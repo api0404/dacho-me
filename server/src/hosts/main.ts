@@ -1,0 +1,71 @@
+import type { FastifyInstance } from "fastify";
+import { auth, requestHeaders, sessionFor } from "../domains/identity/auth.js";
+import { selfDeletePath, withAccountWrite } from "../domains/identity/account-deletion.js";
+import { sessionPrincipal } from "../domains/identity/authorization.js";
+import { registerBoostcampRoutes } from "../domains/boostcamp/routes.js";
+import { registerIdentityRoutes } from "../domains/identity/routes.js";
+import { registerLandmarkRoutes } from "../domains/landmarks/routes.js";
+import { registerLibraryRoutes } from "../domains/library/routes.js";
+import { registerMediaRoutes } from "../domains/media/routes.js";
+import { registerNutritionRoutes } from "../domains/nutrition/routes.js";
+import { registerNotionConnection } from "../domains/integrations/notion-connection.js";
+import { registerWeightRoutes } from "../domains/weight/routes.js";
+import { registerTrainingRoutes } from "../domains/training/routes.js";
+import { HttpError } from "../shared/errors.js";
+export async function registerMainHost(app: FastifyInstance) {
+  app.addHook("onRoute", (route) => {
+    route.constraints = { ...route.constraints, host: /^dacho\.me(?::\d+)?$/i };
+    if (route.url === selfDeletePath) return;
+    const handler = route.handler;
+    route.handler = function (request, reply) {
+      if (!request.principal || request.method === "GET" || request.method === "HEAD")
+        return handler.call(this, request, reply);
+      return withAccountWrite(request.principal.id, () => handler.call(this, request, reply));
+    };
+  });
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (request.url.startsWith("/auth/")) return;
+    if (
+      !["GET", "HEAD"].includes(request.method) &&
+      !request.headers["x-api-key"] &&
+      request.headers.origin !== "https://dacho.me"
+    )
+      throw new HttpError(403, "Invalid request origin.");
+    request.current = await sessionFor(request);
+    request.principal = sessionPrincipal(request.current);
+  });
+  app.route({
+    method: ["GET", "POST"],
+    url: "/auth/*",
+    bodyLimit: 64 * 1024,
+    handler: async (request, reply) => {
+      const headers = requestHeaders(request);
+      headers.delete("content-length");
+      const result = await auth.handler(
+        new Request(new URL(request.url, "https://dacho.me"), {
+          method: request.method,
+          headers,
+          ...(request.method !== "GET" && request.body !== undefined
+            ? { body: JSON.stringify(request.body) }
+            : {}),
+        }),
+      );
+      result.headers.forEach((value, key) => {
+        if (key !== "set-cookie") reply.header(key, value);
+      });
+      const cookies = result.headers.getSetCookie();
+      if (cookies.length) reply.header("set-cookie", cookies);
+      return reply.code(result.status).send(result.body);
+    },
+  });
+  await app.register(registerIdentityRoutes);
+  await app.register(registerBoostcampRoutes);
+  await app.register(registerLibraryRoutes);
+  await app.register(registerLandmarkRoutes);
+  await app.register(registerNutritionRoutes);
+  await app.register(registerWeightRoutes);
+  await app.register(registerTrainingRoutes);
+  await app.register(registerNotionConnection);
+  await app.register(registerMediaRoutes);
+}

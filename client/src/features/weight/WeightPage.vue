@@ -1,0 +1,336 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { apiJson } from "../../shared/api";
+import JsonExportButton from "../../shared/JsonExportButton.vue";
+import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
+import { formatDay, today } from "../nutrition/types";
+import BodySettings from "./BodySettings.vue";
+import BodyMeasurements from "./BodyMeasurements.vue";
+import WeightChart from "./WeightChart.vue";
+import WeightSettingsPanel from "./WeightSettings.vue";
+import { byDate, dailyValues, dayNumber, fitWeightTrend, kgText, projectTarget, projectWeight, projectionHorizons, ranges, rollingTrend, startOfRange, summary, DAY_MS,
+  type Measurement, type ProjectionHorizon, type Range, type WeightSettings } from "./model";
+import "../account/account.css";
+import "./weight.css";
+
+const view = new URLSearchParams(location.search).get("view");
+const showBody = view === "body";
+const showSettings = view === "settings";
+const settings = ref<WeightSettings>();
+const measurements = ref<Measurement[]>([]);
+const omitted = ref(0);
+const currentDay = ref(today());
+const range = ref<Range>("30D");
+const horizon = ref<ProjectionHorizon | 0>(0);
+const kg = ref<number | null>(null);
+const day = ref(currentDay.value);
+const time = ref("");
+const includeTime = ref(false);
+const editing = ref<Measurement>();
+const editingTarget = ref(false);
+const target = ref(85);
+const targetInput = ref<HTMLInputElement>();
+const busy = ref(false);
+const loading = ref(true);
+const error = ref("");
+const feedback = ref("");
+let timer: ReturnType<typeof setInterval> | undefined;
+let requestId = 0;
+let booking: { key: string; id: string } | undefined;
+
+const configured = computed(() => !!(settings.value?.source && settings.value.connected));
+const ordered = computed(() => byDate(measurements.value.filter(entry => entry.day <= currentDay.value)));
+const days = computed(() => dailyValues(ordered.value));
+const now = computed(() => dayNumber(currentDay.value));
+const latest = computed(() => ordered.value.at(-1));
+const stats = computed(() => summary(days.value, now.value));
+const start = computed(() => startOfRange(range.value, currentDay.value, ordered.value[0]?.day));
+const shown = computed(() => ordered.value.filter(entry => dayNumber(entry.day) >= start.value));
+const trend = computed(() => rollingTrend(days.value).filter(point => point.x >= start.value));
+const fittedTrend = computed(() => fitWeightTrend(days.value, now.value));
+const projection = computed(() => horizon.value && fittedTrend.value
+  ? projectWeight(fittedTrend.value, now.value, horizon.value) : null);
+const goalDate = computed(() => fittedTrend.value && settings.value
+  ? projectTarget(fittedTrend.value, now.value, settings.value.target) : null);
+const goalRate = computed(() => fittedTrend.value?.weeklyRate ?? stats.value.weekly);
+const forecastDate = (value: number) => formatDay(new Date(Math.floor(value) * DAY_MS).toISOString().slice(0, 10));
+const forecastRate = new Intl.NumberFormat(undefined, {
+  signDisplay: "always", minimumFractionDigits: 1, maximumFractionDigits: 2,
+});
+const goalGap = computed(() => latest.value && settings.value ? settings.value.target - latest.value.kg : null);
+const reversed = computed(() => [...ordered.value].reverse());
+const weeklyLabel = computed(() => {
+  const rate = stats.value.weekly;
+  return rate === null ? "—" : (rate > 0 ? "+" : "") + kgText(Math.abs(rate) < 0.005 ? 0 : rate) + " kg";
+});
+const sourceNames: Record<string, string> = { Manuell: "Manual", "Smart-Waage": "Smart scale", ChatGPT: "ChatGPT", Import: "Import" };
+const failure = (cause: unknown) => cause instanceof Error ? cause.message : "Could not update Weight.";
+
+async function load(quiet = false) {
+  const request = ++requestId;
+  if (!quiet) {
+    loading.value = true;
+    error.value = "";
+  }
+  if (day.value === currentDay.value && !kg.value) day.value = today();
+  currentDay.value = today();
+  try {
+    if (!settings.value) {
+      const config = await apiJson<WeightSettings>("/weight/settings");
+      if (request !== requestId) return;
+      settings.value = config;
+      target.value = config.target;
+    }
+    if (!configured.value) return;
+    const result = await apiJson<{ measurements: Measurement[]; omitted: number }>("/weight/measurements");
+    if (request !== requestId) return;
+    measurements.value = result.measurements;
+    omitted.value = result.omitted;
+    error.value = "";
+  } catch (cause) {
+    if (request === requestId) error.value = failure(cause);
+  } finally {
+    if (request === requestId) loading.value = false;
+  }
+}
+
+
+
+async function add() {
+  if (busy.value || kg.value === null || !configured.value) return;
+  const values = { kg: kg.value, day: day.value, time: includeTime.value ? time.value : "" };
+  const key = JSON.stringify(values);
+  if (booking?.key !== key) booking = { key, id: crypto.randomUUID() };
+  busy.value = true;
+  feedback.value = "";
+  error.value = "";
+  try {
+    ++requestId;
+    loading.value = false;
+    const created = await apiJson<Measurement>("/weight/measurements", {
+      method: "POST", body: JSON.stringify({ ...values, booking: booking.id }),
+    });
+    measurements.value = [...measurements.value.filter(entry => entry.id !== created.id), created];
+    booking = undefined;
+    kg.value = null;
+    time.value = "";
+    feedback.value = "Measurement saved.";
+  } catch (cause) { error.value = failure(cause); }
+  finally { busy.value = false; }
+}
+
+async function edit() {
+  if (!editing.value || busy.value) return;
+  const entry = { ...editing.value };
+  busy.value = true;
+  error.value = "";
+  feedback.value = "";
+  try {
+    ++requestId;
+    loading.value = false;
+    const saved = await apiJson<Measurement>("/weight/measurements/" + entry.id, { method: "PATCH", body: JSON.stringify(entry) });
+    measurements.value = measurements.value.map(item => item.id === saved.id ? saved : item);
+    editing.value = undefined;
+    feedback.value = "Measurement updated.";
+  } catch (cause) { error.value = failure(cause); }
+  finally { busy.value = false; }
+}
+
+async function remove(entry: Measurement) {
+  if (busy.value || !confirm("Remove the " + kgText(entry.kg) + " kg measurement from " + formatDay(entry.day) + "?")) return;
+  busy.value = true;
+  error.value = "";
+  feedback.value = "";
+  try {
+    ++requestId;
+    loading.value = false;
+    await apiJson("/weight/measurements/" + entry.id + "?revision=" + encodeURIComponent(entry.revision), { method: "DELETE" });
+    measurements.value = measurements.value.filter(item => item.id !== entry.id);
+    if (editing.value?.id === entry.id) editing.value = undefined;
+    feedback.value = "Measurement removed.";
+  } catch (cause) { error.value = failure(cause); }
+  finally { busy.value = false; }
+}
+
+async function openTarget() {
+  target.value = settings.value?.target ?? 85;
+  editingTarget.value = true;
+  await nextTick();
+  targetInput.value?.focus();
+}
+
+async function saveTarget() {
+  if (!settings.value || busy.value) return;
+  busy.value = true;
+  error.value = "";
+  feedback.value = "";
+  try {
+    const value = await apiJson<{ target: number }>("/weight/target", { method: "PUT", body: JSON.stringify({ target: target.value }) });
+    settings.value.target = value.target;
+    editingTarget.value = false;
+    feedback.value = "Target updated.";
+  } catch (cause) { error.value = failure(cause); }
+  finally { busy.value = false; }
+}
+
+function refreshVisible() {
+  if (!document.hidden && !busy.value && !loading.value && !editing.value && configured.value) void load(true);
+}
+onMounted(() => {
+  document.title = "Weight";
+  document.body.className = "app-surface";
+  if (showBody || showSettings) return;
+  timer = setInterval(refreshVisible, 35_000);
+  window.addEventListener("focus", refreshVisible);
+  document.addEventListener("visibilitychange", refreshVisible);
+  void load();
+});
+onUnmounted(() => {
+  clearInterval(timer);
+  window.removeEventListener("focus", refreshVisible);
+  document.removeEventListener("visibilitychange", refreshVisible);
+});
+</script>
+
+<template>
+  <main class="account-page dashboard-page weight-page page-grid site-frame">
+    <h1 class="page-title">Weight</h1>
+    <nav class="page-subhead weight-nav" aria-label="Weight">
+      <a href="/weight" :aria-current="!showBody && !showSettings ? 'page' : undefined">Weight</a>
+      <a href="/weight?view=body" :aria-current="showBody ? 'page' : undefined">Body measurements</a>
+      <a href="/weight?view=settings" :aria-current="showSettings ? 'page' : undefined">Settings</a>
+    </nav>
+    <div v-if="showSettings" class="page-body dashboard-stack">
+      <WeightSettingsPanel />
+      <BodySettings />
+    </div>
+    <BodyMeasurements v-else-if="showBody" />
+    <div v-else class="page-body">
+      <JsonExportButton v-if="configured" scope="weight" />
+      <p v-if="feedback" class="weight-feedback" role="status">{{ feedback }}</p>
+      <p v-if="error" class="weight-error" role="alert">{{ error }} <button type="button" @click="load()">Refresh</button></p>
+      <section v-if="!settings"><p role="status">{{ loading ? "Loading weight tracking…" : "Weight tracking is unavailable." }}</p></section>
+
+      <section v-if="settings && !configured" class="dashboard-panel dashboard-inset">
+        <h2>Connect Weight</h2><p><a href="/weight?view=settings">Connect your weight table in Settings</a> to begin logging.</p>
+      </section>
+
+      <template v-if="configured && settings">
+        <section class="dashboard-panel weight-overview" aria-labelledby="weight-overview-heading">
+          <div class="weight-overview-content">
+            <div class="dashboard-heading">
+              <h2 id="weight-overview-heading">Overview</h2>
+              <a href="/weight?view=settings">Connection settings</a>
+            </div>
+            <div class="weight-latest">
+              <div><span>Latest weight</span><strong>{{ latest ? kgText(latest.kg) + " kg" : "—" }}</strong></div>
+              <div v-if="latest" class="weight-date">
+                <span v-if="latest.source" class="weight-source">{{ sourceNames[latest.source] ?? latest.source }}</span>
+                <time :datetime="latest.stamp">{{ formatDay(latest.day) }}<template v-if="latest.time"> · {{ latest.time }}</template></time>
+              </div>
+            </div>
+            <p v-if="loading && !latest" role="status">Loading measurements…</p>
+            <p v-else-if="!latest && !error" class="weight-empty-info">No measurements recorded yet.</p>
+            <dl class="weight-stats">
+              <div><dt>7-day average</dt><dd>{{ stats.average === null ? "—" : kgText(stats.average) + " kg" }}</dd></div>
+              <div><dt>Est. weekly change</dt><dd>{{ weeklyLabel }}</dd></div>
+              <div><dt>Target</dt><dd>{{ kgText(settings.target) }} kg <button type="button" class="weight-link" aria-label="Edit target weight" @click="openTarget">Edit</button></dd></div>
+              <div><dt>{{ goalGap === null || goalGap === 0 ? "Difference to target" : goalGap > 0 ? "Below target" : "Above target" }}</dt>
+                <dd>{{ goalGap === null ? "—" : kgText(Math.abs(goalGap)) + " kg" }}</dd></div>
+            </dl>
+            <form v-if="editingTarget" class="weight-target-form" @submit.prevent="saveTarget">
+              <label>Target weight (kg)<input ref="targetInput" v-model.number="target" type="number" inputmode="decimal" min="1" max="1000" step="any" required></label>
+              <button class="weight-primary" :disabled="busy">Save target</button>
+              <button type="button" @click="editingTarget = false">Cancel</button>
+            </form>
+          </div>
+          <div class="weight-log">
+            <div class="dashboard-heading">
+              <h2>Log weight</h2>
+              <button class="weight-link" type="button" :aria-expanded="includeTime" aria-controls="weight-manual-time" @click="includeTime = !includeTime">{{ includeTime ? "Remove time" : "Add time" }}</button>
+            </div>
+            <form class="weight-log-form weight-add-form" :class="{ 'with-time': includeTime }" @submit.prevent="add">
+              <label>Weight (kg)<input v-model.number="kg" type="number" inputmode="decimal" min="1" max="1000" step="any" placeholder="kg" required></label>
+              <label>Date<input v-model="day" type="date" :max="currentDay" required></label>
+              <label v-show="includeTime" id="weight-manual-time">Time (optional)<input v-model="time" type="time" :disabled="!includeTime"></label>
+              <button type="submit" class="weight-primary" :disabled="busy || loading">{{ busy ? "Saving…" : "Add" }}</button>
+            </form>
+          </div>
+          <div class="weight-target-projection" role="status">
+            <div class="weight-target-projection-heading">
+              <h3>Projected target date</h3>
+              <span v-if="goalGap !== 0 && typeof goalDate === 'number'">Estimate</span>
+            </div>
+            <strong v-if="goalGap === 0">Goal reached</strong>
+            <strong v-else-if="typeof goalDate === 'number'">{{ forecastDate(goalDate) }}</strong>
+            <strong v-else>Estimate unavailable</strong>
+            <p>Goal: {{ kgText(settings.target) }} kg<span v-if="goalRate !== null"> · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span></p>
+            <p v-if="goalGap !== 0">
+              <template v-if="typeof goalDate === 'number'">If the recent rate continues.</template>
+              <template v-else-if="goalDate === 'away'">The recent trend is moving away from your goal.</template>
+              <template v-else-if="goalDate === 'beyond'">At this rate, your goal is more than a year away.</template>
+              <template v-else>A date needs a steady trend across at least seven weigh-in days over three weeks.</template>
+            </p>
+          </div>
+        </section>
+
+        <section class="dashboard-panel weight-trend" aria-labelledby="weight-trend-heading">
+          <header class="dashboard-panel-header">
+            <div class="dashboard-heading">
+              <h2 id="weight-trend-heading">Weight trend</h2>
+              <div class="weight-ranges" aria-label="Chart range" role="group">
+                <button v-for="item in ranges" :key="item" type="button" :aria-pressed="range === item" @click="range = item">{{ item }}</button>
+              </div>
+            </div>
+          </header>
+          <div class="weight-projection">
+            <label><span id="weight-projection-label">Projection</span>
+              <select v-model="horizon" aria-labelledby="weight-projection-label">
+                <option :value="0">Off</option>
+                <option v-for="days in projectionHorizons" :key="days" :value="days">{{ days }} days</option>
+              </select>
+            </label>
+            <div v-if="horizon && !projection" class="weight-projection-note" role="status">
+              Projection needs a steady recent trend with at least seven weigh-in days over three weeks.
+            </div>
+            <div v-else-if="projection" class="weight-projection-note" role="status">
+              <strong>About {{ kgText(Math.round(projection[1].kg * 10) / 10) }} kg on {{ forecastDate(projection[1].x) }}</strong>
+              <span class="weight-projection-caveat">Simple extrapolation of recent measurements. Actual weight may differ.</span>
+            </div>
+          </div>
+          <WeightChart v-if="shown.length" :measurements="shown" :trend="trend" :start="start" :end="now + 1" :target="settings.target" :projection="projection ?? undefined" />
+          <p v-else class="weight-empty-info">{{ loading ? "Loading weight trend…" : measurements.length ? "No measurements in this range." : "Your trend will appear after you log your first measurement." }}</p>
+          <p v-if="omitted" class="weight-empty-info">{{ omitted }} {{ omitted === 1 ? "measurement is" : "measurements are" }} missing a valid date or weight in Notion.</p>
+        </section>
+
+        <section class="dashboard-panel weight-history" aria-labelledby="weight-history-heading">
+          <header class="dashboard-panel-header">
+            <div class="dashboard-heading"><h2 id="weight-history-heading">Measurements</h2><span v-if="reversed.length">{{ reversed.length }} logged</span></div>
+          </header>
+          <p v-if="!reversed.length" class="weight-empty-info">{{ loading ? "Loading measurements…" : "Measurements you log will appear here." }}</p>
+          <div v-else class="weight-list-scroll" role="region" aria-label="Recorded measurements" tabindex="0">
+            <ul>
+              <li v-for="entry in reversed" :key="entry.id">
+                <div class="weight-entry">
+                  <div><strong>{{ kgText(entry.kg) }} kg</strong><small><time :datetime="entry.stamp">{{ formatDay(entry.day) }}<template v-if="entry.time"> · {{ entry.time }}</template></time><template v-if="entry.source"> · {{ sourceNames[entry.source] ?? entry.source }}</template></small></div>
+                  <div class="actions">
+                    <button type="button" class="weight-link" :aria-label="'Edit measurement ' + kgText(entry.kg) + ' kg'" :disabled="busy" @click="editing = { ...entry }">Edit</button>
+                    <button type="button" class="weight-link danger" :aria-label="'Remove measurement ' + kgText(entry.kg) + ' kg'" :disabled="busy" @click="remove(entry)">Remove</button>
+                  </div>
+                </div>
+                <form v-if="editing?.id === entry.id" class="weight-log-form with-time weight-edit" @submit.prevent="edit">
+                  <label>Weight (kg)<input v-model.number="editing.kg" type="number" inputmode="decimal" min="1" max="1000" step="any" required></label>
+                  <label>Date<input v-model="editing.day" type="date" :max="currentDay" required></label>
+                  <label>Time (optional)<input v-model="editing.time" type="time"></label>
+                  <div class="actions"><button type="submit" class="weight-primary" :disabled="busy">Save</button><button type="button" @click="editing = undefined">Cancel</button></div>
+                </form>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </template>
+    </div>
+    <NotionAnalysisPrompt v-if="!showSettings && !showBody && configured"
+      mode="weight" />
+  </main>
+</template>

@@ -1,0 +1,44 @@
+import rateLimit from "@fastify/rate-limit";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { FastifyInstance } from "fastify";
+import { authenticateMcp, issuer, registerOAuth } from "../domains/integrations/oauth.js";
+import { createMcpServer } from "../domains/integrations/tools.js";
+import { HttpError } from "../shared/errors.js";
+
+// Isolated from browser APIs: bearer authentication does not weaken their
+// session/origin checks and browser cookies never authorize MCP calls.
+export async function registerIntegrationHost(app: FastifyInstance) {
+  app.addHook("onRoute", (route) => {
+    route.constraints = { ...route.constraints, host: /^dacho\.me(?::\d+)?$/i };
+  });
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header("Cache-Control", "no-store").header("Pragma", "no-cache");
+    if (request.headers.origin && request.headers.origin !== issuer)
+      throw new HttpError(403, "Invalid request origin.");
+  });
+  await app.register(rateLimit, {
+    max: 120, timeWindow: "1 minute",
+    keyGenerator: (request) => String(request.headers["x-real-ip"] || request.ip),
+  });
+  await app.register(registerOAuth);
+  app.route({
+    method: ["POST", "GET", "DELETE"], url: "/mcp", bodyLimit: 64 * 1024,
+    handler: async (request, reply) => {
+      const authorization = authenticateMcp(request, reply);
+      if (!authorization) return;
+      // Stateless JSON responses: no persistent session or SSE stream required.
+      if (request.method !== "POST") return reply.header("Allow", "POST").code(405).send({ error: "Method not allowed." });
+      const server = createMcpServer(authorization);
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      await server.connect(transport);
+      reply.hijack();
+      reply.raw.setHeader("Cache-Control", "no-store");
+      reply.raw.setHeader("Pragma", "no-cache");
+      try {
+        await transport.handleRequest(request.raw, reply.raw, request.body);
+      } finally {
+        await server.close();
+      }
+    },
+  });
+}

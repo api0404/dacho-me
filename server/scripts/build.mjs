@@ -1,0 +1,30 @@
+import { cp, mkdir, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const serverRoot = new URL("../", import.meta.url);
+const outputName = process.env.DACHO_BUILD_DIR || "dist";
+if (!/^(?:dist(?:-[A-Za-z0-9_-]+)?|\.?[A-Za-z0-9_-]+-dist)$/.test(outputName)) {
+  throw new Error("DACHO_BUILD_DIR must name a generated build directory.");
+}
+const output = new URL(`${outputName}/`, serverRoot);
+// Only generated output is removed; source, SQLite, and uploads live elsewhere.
+await rm(output, { recursive: true, force: true });
+execFileSync(
+  process.execPath,
+  [
+    fileURLToPath(new URL("node_modules/typescript/bin/tsc", serverRoot)),
+    "-p",
+    "tsconfig.json",
+    "--outDir",
+    outputName,
+  ],
+  { cwd: serverRoot, stdio: "inherit" },
+);
+await mkdir(new URL("templates/", output), { recursive: true });
+await cp(new URL("templates/", serverRoot), new URL("templates/", output), {
+  recursive: true,
+});
+await cp(new URL("../worker/", serverRoot), new URL("worker/", output), {
+  recursive: true,
+  filter: (source) => !source.split(/[\\/]/).some(part => part === ".venv" || part === "__pycache__" || part === "tests"),
+});

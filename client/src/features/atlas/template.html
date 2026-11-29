@@ -1,0 +1,721 @@
+    <a class="skip-link" href="#workspace">Skip to workspace</a>
+    <header class="site-header">
+      <a class="brand" href="/">Atlas</a>
+      <div class="header-title">
+        <strong id="header-project-name">Facial landmarking</strong
+        ><span class="save-state" id="save-state">not saved</span>
+      </div>
+      <div class="header-actions">
+        <button class="header-button" id="open-morph" type="button" disabled title="Simulate movements on a saved side photo">morph</button>
+        <button class="header-button" id="review-workflow" type="button">
+          finish mapping</button
+        ><button
+          class="header-button hidden"
+          id="toggle-review-preview"
+          type="button"
+        >
+          hide image</button
+        ><button class="header-button" id="show-projects" type="button">
+          projects</button
+        ><button
+          class="mobile-panel-button"
+          id="mobile-controls"
+          type="button"
+          aria-expanded="false"
+        >
+          controls
+        </button>
+      </div>
+    </header>
+
+    <main id="workspace" class="workspace">
+      <aside
+        class="panel left-panel"
+        id="left-panel"
+        aria-label="Image and landmarks"
+      >
+        <section class="panel-section setup-section">
+          <div class="section-heading">
+            <h2>Project photos</h2>
+            <span id="image-summary">No photo</span>
+          </div>
+          <label class="drop-zone" id="drop-zone">
+            <input
+              id="file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+            />
+            <strong id="image-action-title"
+              >Choose or drop a front photo</strong
+            >
+            <span>JPEG, PNG, WebP, HEIC · paste also works</span>
+          </label>
+          <p class="privacy-note">
+            Editing happens in your browser. Saved projects and source images
+            are stored privately for cross-device access.
+          </p>
+          <div class="view-switcher" aria-label="Project photos">
+            <button type="button" data-view="front" class="active">
+              <span>Front</span><small id="front-view-status">Missing</small>
+            </button>
+            <button type="button" data-view="profile">
+              <span>Side</span><small id="profile-view-status">Missing</small>
+            </button>
+          </div>
+          <div id="profile-facing-wrap" class="field-row hidden">
+            <label for="profile-facing">Side faces</label>
+            <select id="profile-facing">
+              <option value="right">Right</option>
+              <option value="left">Left</option>
+            </select>
+          </div>
+          <label class="paired-view-button hidden" id="paired-view-button"
+            ><span>Add side photo</span
+            ><input
+              id="paired-view-file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+          /></label>
+          <button
+            class="replace-view-button hidden"
+            id="replace-view"
+            type="button"
+          >
+            Replace front photo…
+          </button>
+        </section>
+
+        <section class="panel-section landmark-section">
+          <div class="section-heading">
+            <h2>Landmarks</h2>
+            <span id="landmark-progress">0 / 33</span>
+          </div>
+          <div class="mapping-prompt" id="mapping-prompt">
+            <span>Start here</span
+            ><strong id="mapping-prompt-title">Choose a photo</strong>
+            <p id="mapping-prompt-copy">
+              Add a photo, then place each highlighted landmark on the image.
+            </p>
+          </div>
+          <div class="landmark-filter">
+            <input
+              id="landmark-search"
+              type="search"
+              placeholder="Find a point…"
+              aria-label="Find a landmark"
+            /><select id="landmark-status-filter" aria-label="Filter landmarks">
+              <option value="all">All</option>
+              <option value="missing">Missing</option>
+              <option value="placed">Placed</option>
+              <option value="current-measurement">
+                Used by current measurement
+              </option></select
+            ><button id="next-missing" type="button">next missing</button>
+          </div>
+          <label class="check auto-advance"
+            ><input id="auto-advance" type="checkbox" checked /> Select the next
+            missing point automatically</label
+          >
+          <div
+            class="landmark-list"
+            id="landmark-list"
+            role="listbox"
+            aria-label="Landmarks"
+          ></div>
+        </section>
+
+        <details class="panel-section compact-section" open>
+          <summary>Orientation</summary>
+          <label class="field"
+            ><span
+              >Analysis rotation
+              <output id="rotation-output">0.0°</output></span
+            ><input
+              id="rotation"
+              type="range"
+              min="-45"
+              max="45"
+              step="0.1"
+              value="0"
+          /></label>
+          <label class="check"
+            ><input id="analysis-flip" type="checkbox" /> Flip analysis X</label
+          >
+          <button id="align-reference" type="button">
+            Align from placed reference
+          </button>
+          <p class="hint" id="alignment-help">
+            Uses Tr–Me as the facial midline.
+          </p>
+        </details>
+
+        <details
+          class="panel-section compact-section hidden"
+          id="frankfort-panel"
+          open
+        >
+          <summary>Frankfort estimate</summary>
+          <dl class="setting-readout">
+            <div>
+              <dt>Method</dt>
+              <dd>Exocanthion–Tragion</dd>
+            </div>
+            <div>
+              <dt>Source</dt>
+              <dd id="frankfort-source">Population default</dd>
+            </div>
+          </dl>
+          <label class="field"
+            ><span>Population offset</span
+            ><span class="number-with-unit"
+              ><input
+                id="frankfort-offset"
+                type="number"
+                min="-90"
+                max="90"
+                step="0.1"
+                inputmode="decimal"
+                value="17.6"
+              /><span>°</span></span
+            ></label
+          >
+          <label class="field"
+            ><span>Note / source</span
+            ><textarea
+              id="frankfort-note"
+              rows="2"
+              placeholder="Study, cephalogram, CBCT, or individual measurement"
+            ></textarea>
+          </label>
+          <label class="check"
+            ><input id="show-estimated-fh" type="checkbox" checked /> Show
+            Estimated FH (Ex–Trg)</label
+          >
+          <label class="field"
+            ><span>Measurement reference</span
+            ><select id="profile-reference-plane">
+              <option value="analysis-horizontal">Analysis horizontal</option>
+              <option value="estimated-fh">Estimated FH (Ex–Trg)</option>
+              <option value="trg-or">Trg–Or photographic reference</option>
+            </select></label
+          >
+          <p class="hint" id="frankfort-result">
+            Place Ex and Trg to calculate the estimate.
+          </p>
+          <p class="hint">
+            Population-based estimate only; not the true skeletal Frankfort
+            plane.
+          </p>
+        </details>
+
+        <details class="panel-section compact-section" open>
+          <summary>Calibration</summary>
+          <label class="field"
+            ><span>Mode</span
+            ><select id="calibration-mode">
+              <option value="none">None</option>
+              <option value="known-distance">Known landmark distance</option>
+              <option value="ipd">Known interpupillary distance</option>
+            </select></label
+          >
+          <div id="known-distance-fields" class="hidden calibration-fields">
+            <label class="field"
+              ><span>Point A</span
+              ><select id="calibration-a"></select
+            ></label>
+            <label class="field"
+              ><span>Point B</span
+              ><select id="calibration-b"></select
+            ></label>
+          </div>
+          <label id="reference-mm-wrap" class="field hidden"
+            ><span id="reference-mm-label">Distance (mm)</span
+            ><input
+              id="reference-mm"
+              type="number"
+              min="0.1"
+              max="500"
+              step="0.1"
+              inputmode="decimal"
+          /></label>
+          <p class="hint" id="calibration-result">
+            Measurements use image pixels.
+          </p>
+        </details>
+      </aside>
+
+      <div
+        class="panel-resizer left-resizer"
+        id="left-resizer"
+        role="separator"
+        aria-label="Resize landmark controls"
+        aria-orientation="vertical"
+        aria-valuemin="220"
+        aria-valuemax="420"
+        tabindex="0"
+        title="Drag to resize · double-click to reset"
+      ></div>
+
+      <section class="viewer-column" aria-label="Image viewer">
+        <section
+          class="workflow-guide"
+          id="workflow-guide"
+          aria-label="Project workflow"
+        >
+          <ol class="workflow-steps">
+            <li id="guide-step-photo"><span>1</span>Photos</li>
+            <li id="guide-step-map"><span>2</span>Map</li>
+            <li id="guide-step-review"><span>3</span>Review</li>
+          </ol>
+          <div class="workflow-next">
+            <div>
+              <strong id="guide-title">Add a photo</strong
+              ><span id="guide-copy"
+                >Start with a clear front photo; a side photo can be added
+                later.</span
+              >
+            </div>
+            <button id="guide-action" type="button">Choose photo</button>
+          </div>
+        </section>
+        <div class="viewer-toolbar">
+          <div class="tool-group zoom-tools">
+            <button id="fit-view" type="button">fit</button>
+            <div class="zoom-control">
+              <button id="zoom-out" type="button" aria-label="Zoom out">
+                −</button
+              ><output id="zoom-output">—</output
+              ><button id="zoom-in" type="button" aria-label="Zoom in">
+                +
+              </button>
+            </div>
+            <button id="actual-size" type="button">100%</button>
+          </div>
+          <div class="tool-group">
+            <span class="edit-lock-status" id="edit-lock-status"
+              >Landmarks editable</span
+            >
+            <button id="undo" type="button" disabled>undo</button>
+            <button id="review-mode" type="button">review</button>
+          </div>
+        </div>
+        <div
+          class="viewport empty"
+          id="viewport"
+          tabindex="0"
+          aria-label="Interactive landmark image viewer"
+        >
+          <canvas id="canvas"></canvas>
+          <div class="empty-state" id="empty-state">
+            <strong>Add a face photograph to begin</strong>
+            <span
+              >Drop it here, choose a file, or paste from the clipboard.</span
+            >
+          </div>
+          <div class="viewer-status" id="viewer-status" aria-live="polite">
+            Ready
+          </div>
+        </div>
+        <div class="shortcut-strip" aria-label="Keyboard shortcuts">
+          <span><kbd>click</kbd> place</span><span><kbd>drag</kbd> move</span
+          ><span><kbd>space</kbd> pan</span><span><kbd>arrows</kbd> 1 px</span
+          ><span><kbd>shift</kbd> + arrow 0.1 px</span
+          ><span><kbd>enter</kbd> next</span><span><kbd>H</kbd> hide</span>
+        </div>
+      </section>
+
+      <div
+        class="panel-resizer right-resizer"
+        id="right-resizer"
+        role="separator"
+        aria-label="Resize measurements panel"
+        aria-orientation="vertical"
+        aria-valuemin="260"
+        aria-valuemax="560"
+        tabindex="0"
+        title="Drag to resize · double-click to reset"
+      ></div>
+
+      <aside
+        class="panel right-panel"
+        id="right-panel"
+        aria-label="Coordinates, measurements, and export"
+      >
+        <section class="panel-section selected-section">
+          <div class="section-heading">
+            <h2>Selected point</h2>
+            <button
+              id="delete-point"
+              class="text-button danger"
+              type="button"
+              disabled
+            >
+              remove
+            </button>
+          </div>
+          <div id="selected-empty" class="empty-copy">
+            Select a landmark from the list.
+          </div>
+          <div id="selected-details" class="hidden">
+            <div class="selected-name">
+              <strong id="selected-id"></strong><span id="selected-name"></span>
+            </div>
+            <p id="selected-description" class="hint"></p>
+            <dl class="coordinates">
+              <div>
+                <dt>Original x</dt>
+                <dd id="coord-x">—</dd>
+              </div>
+              <div>
+                <dt>Original y</dt>
+                <dd id="coord-y">—</dd>
+              </div>
+              <div>
+                <dt>Normalized x</dt>
+                <dd id="coord-nx">—</dd>
+              </div>
+              <div>
+                <dt>Normalized y</dt>
+                <dd id="coord-ny">—</dd>
+              </div>
+              <div>
+                <dt>Anatomical x</dt>
+                <dd id="coord-ax">—</dd>
+              </div>
+              <div>
+                <dt>Anatomical y</dt>
+                <dd id="coord-ay">—</dd>
+              </div>
+            </dl>
+            <p class="landmark-meta"><span id="selected-group"></span></p>
+            <div id="selected-used-by" class="used-by"></div>
+          </div>
+        </section>
+
+        <section class="panel-section overlays-section">
+          <div class="section-heading">
+            <h2>Overlay</h2>
+            <button id="hide-overlay" class="text-button" type="button">
+              hide all
+            </button>
+          </div>
+          <div class="toggle-grid">
+            <label class="check"
+              ><input id="show-points" type="checkbox" checked /> Points</label
+            >
+            <label class="check"
+              ><input id="show-labels" type="checkbox" checked /> Labels</label
+            >
+            <label class="check"
+              ><input id="show-lines" type="checkbox" checked /> Reference
+              lines</label
+            >
+            <label class="check"
+              ><input id="show-measurements" type="checkbox" />
+              Measurements</label
+            >
+            <label class="check hidden" id="n-perpendicular-toggle"
+              ><input id="show-n-perpendicular" type="checkbox" /> Show
+              N′-perp</label
+            >
+            <label class="check"
+              ><input id="show-derived" type="checkbox" /> Derived
+              constructions</label
+            >
+          </div>
+          <details class="accent-settings">
+            <summary>Appearance colors</summary>
+            <div class="accent-fields">
+              <span class="accent-group">Interface &amp; overlays</span>
+              <label
+                ><span>Selection / landmarks</span
+                ><input
+                  id="accent-primary"
+                  type="color"
+                  value="#f2b84b" /></label
+              ><label
+                ><span>Measurements / curve</span
+                ><input id="accent-secondary" type="color" value="#72beff"
+              /></label>
+              <span class="accent-group">Score ranges</span>
+              <label
+                ><span>9.5–10</span
+                ><input
+                  id="score-excellent"
+                  type="color"
+                  value="#78b98d" /></label
+              ><label
+                ><span>8–9.49</span
+                ><input id="score-good" type="color" value="#d2ae5f" /></label
+              ><label
+                ><span>6–7.99</span
+                ><input id="score-fair" type="color" value="#d28b5f" /></label
+              ><label
+                ><span>Below 6</span
+                ><input id="score-low" type="color" value="#ca7b7b" /></label
+              ><label
+                ><span>Supporting</span
+                ><input id="score-supporting" type="color" value="#96979b"
+              /></label>
+              <span class="accent-group">Curve details</span>
+              <label
+                ><span>Ideal range</span
+                ><input
+                  id="harmony-range"
+                  type="color"
+                  value="#f2b84b" /></label
+              ><label
+                ><span>Current value</span
+                ><input id="harmony-current" type="color" value="#ececed"
+              /></label>
+              <button id="reset-accents" class="text-button" type="button">
+                reset all colors
+              </button>
+            </div>
+          </details>
+        </section>
+
+        <section class="panel-section measurements-section">
+          <div class="section-heading">
+            <h2>Measurements</h2>
+            <span id="measurement-count">0 available</span>
+          </div>
+          <div class="harmony-reference hidden" id="harmony-reference">
+            <span>Reference ranges</span
+            ><strong id="harmony-reference-name"
+              >White/Caucasian male · FaceIQ</strong
+            >
+          </div>
+          <div class="measurement-filter">
+            <input
+              id="measurement-search"
+              type="search"
+              placeholder="Find a measurement…"
+              aria-label="Find a measurement"
+            /><select
+              id="measurement-status-filter"
+              aria-label="Filter measurements"
+            >
+              <option value="all">All</option>
+              <option value="available">Available</option>
+              <option value="incomplete">Incomplete</option>
+              <option value="harmony">Harmony</option>
+              <option value="supporting">Supporting</option>
+            </select>
+          </div>
+          <div id="measurements-list" class="measurements-list">
+            <p class="empty-copy">
+              Place the required landmarks to calculate measurements.
+            </p>
+          </div>
+          <p class="measurement-note">
+            Photographic measurements can be affected by perspective, camera
+            distance, lens distortion, and head orientation.
+          </p>
+        </section>
+
+        <section class="panel-section export-section">
+          <h2>Export</h2>
+          <div class="export-actions">
+            <button id="export-json" type="button" disabled>Export JSON</button
+            ><button id="export-png" type="button" disabled>
+              Annotated PNG
+            </button>
+          </div>
+          <div class="project-actions">
+            <button
+              id="save-project"
+              class="text-button"
+              type="button"
+              disabled
+            >
+              save project</button
+            ><label class="text-button file-button"
+              >load project<input
+                id="load-project"
+                type="file"
+                accept="application/json,.json"
+            /></label>
+          </div>
+          <p class="hint">
+            JSON contains coordinates and measurements, never the image.
+          </p>
+        </section>
+      </aside>
+    </main>
+    <section
+      class="project-home"
+      id="project-home"
+      aria-labelledby="projects-title"
+    >
+      <div class="project-home-inner">
+        <div class="project-home-head">
+          <div>
+            <span class="eyebrow">Private workspace</span>
+            <h1 id="projects-title">Facial landmarking</h1>
+            <p>
+              Map a front photo, an optional side photo, then review the
+              available ratios.
+            </p>
+          </div>
+          <button id="close-projects" class="text-button hidden" type="button">
+            close
+          </button>
+        </div>
+        <form id="signin-form" class="signin-card hidden">
+          <h2>Sign in</h2>
+          <p>Use your dacho.me account.</p>
+          <label class="field"
+            ><span>Password</span
+            ><input
+              id="signin-password"
+              type="password"
+              autocomplete="current-password"
+              required
+          /></label>
+          <button type="submit">Sign in</button>
+          <p class="status" id="signin-status" aria-live="polite"></p>
+        </form>
+        <div id="project-browser" class="hidden">
+          <div class="project-toolbar">
+            <button
+              class="new-project-button"
+              id="start-new-project"
+              type="button"
+            >
+              Start new project</button
+            ><button id="signout" class="text-button" type="button">
+              sign out
+            </button>
+          </div>
+          <div class="saved-projects-heading">
+            <h2>Saved projects</h2>
+            <span>Continue where you left off</span>
+          </div>
+          <div id="project-list" class="project-list"></div>
+        </div>
+      </div>
+    </section>
+    <dialog id="conflict-dialog">
+      <h2>Newer version found</h2>
+      <p>
+        This project changed on another device. Your unsaved edits have not
+        overwritten it.
+      </p>
+      <div class="dialog-actions">
+        <button id="reload-server" type="button">Load server version</button
+        ><button id="duplicate-conflict" type="button">
+          Keep mine as a copy
+        </button>
+      </div>
+    </dialog>
+    <dialog id="new-project-dialog" class="new-project-dialog">
+      <form id="new-project-form">
+        <span class="dialog-step">New project</span>
+        <h2>Add project photos</h2>
+        <p>Choose at least one photo. You can add the other view later.</p>
+        <div class="project-photo-dropins">
+          <label class="project-photo-dropin"
+            ><input
+              id="new-project-file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+            /><span class="dropin-view">Front</span
+            ><strong id="new-front-label">Drop or choose a front photo</strong
+            ><small>Recommended starting view</small></label
+          ><label class="project-photo-dropin"
+            ><input
+              id="new-profile-project-file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+            /><span class="dropin-view">Side</span
+            ><strong id="new-side-label">Drop or choose a side photo</strong
+            ><small>Optional</small></label
+          >
+        </div>
+        <label class="field"
+          ><span>Project name</span
+          ><input
+            id="new-project-name"
+            type="text"
+            maxlength="100"
+            autocomplete="off"
+            placeholder="Taken from the first filename"
+        /></label>
+        <p class="form-error hidden" id="new-project-error" role="alert">
+          Choose a front or side photo to continue.
+        </p>
+        <div class="dialog-actions">
+          <button id="cancel-new-project" type="button">Cancel</button
+          ><button id="create-new-project" type="submit" disabled>
+            Create project
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="replace-view-dialog">
+      <h2 id="replace-view-title">Replace photo?</h2>
+      <p id="replace-view-warning">
+        This permanently replaces this source photo and clears its landmarks,
+        calibration, and alignment. The other photo is not changed.
+      </p>
+      <div class="dialog-actions">
+        <button id="cancel-replace-view" type="button">Cancel</button
+        ><label class="dialog-file-button"
+          >Choose replacement…<input
+            id="replace-view-file"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+        /></label>
+      </div>
+    </dialog>
+    <dialog id="harmony-dialog" class="harmony-dialog">
+      <div class="harmony-dialog-head">
+        <div>
+          <span class="dialog-step" id="harmony-profile-label"
+            >White/Caucasian male · FaceIQ</span
+          >
+          <h2 id="harmony-title">Harmony curve</h2>
+        </div>
+        <button
+          class="text-button harmony-close"
+          id="close-harmony"
+          type="button"
+          aria-label="Close curve details"
+        >
+          close
+        </button>
+      </div>
+      <div class="harmony-result" id="harmony-result"></div>
+      <div class="harmony-chart-head">
+        <strong>Harmony score curve</strong
+        ><span>Normalized score function · not a population distribution</span>
+      </div>
+      <div class="harmony-chart-wrap">
+        <span class="harmony-y-axis">Harmony score / 10</span
+        ><svg
+          id="harmony-chart"
+          viewBox="0 0 640 300"
+          role="img"
+          aria-labelledby="harmony-chart-title harmony-chart-description"
+        >
+          <title id="harmony-chart-title">Harmony score curve</title>
+          <desc id="harmony-chart-description">
+            A normalized score function showing the reference plateau and
+            current measurement.
+          </desc>
+        </svg>
+      </div>
+      <div class="harmony-axis">
+        <span id="harmony-min"></span><span id="harmony-ideal-label"></span
+        ><span id="harmony-max"></span>
+      </div>
+      <p class="harmony-note" id="harmony-note"></p>
+      <div class="dialog-actions">
+        <button id="show-harmony-construction" type="button">
+          Show on image</button
+        ><button id="done-harmony" type="button">Done</button>
+      </div>
+    </dialog>
+    <div class="mobile-backdrop" id="mobile-backdrop"></div>
+    <div class="toast hidden" id="toast" role="status"></div>

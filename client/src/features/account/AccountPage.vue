@@ -1,0 +1,248 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { apiJson, requestJson } from "../../shared/api";
+import type { AccountProfile, AuthSessionResponse, BrowserSession } from "../../shared/types";
+import BoostcampSettings from "../boostcamp/BoostcampSettings.vue";
+import NotionSettings from "./NotionSettings.vue";
+import { browserSession } from "../../shared/browserSession";
+import { signInUrl, signOutBrowser } from "../../shared/session";
+import AccountIntegrations from "./AccountIntegrations.vue";
+import DeleteAccountDialog from "./DeleteAccountDialog.vue";
+import AccountSecurity from "./AccountSecurity.vue";
+import JsonExportButton from "../../shared/JsonExportButton.vue";
+import "./account.css";
+
+type PublicMode = "signin" | "signup" | "forgot" | "reset" | "verify";
+const pathMode: Record<string, PublicMode> = { "/sign-up": "signup", "/forgot-password": "forgot", "/reset-password": "reset", "/verify-email": "verify" };
+const pathname = window.location.pathname;
+const mode = computed(() => pathMode[pathname] || "signin");
+const session = ref<AuthSessionResponse | null>(null);
+const sessions = ref<BrowserSession[]>([]);
+const sessionsLoaded = ref(false);
+const profile = ref<AccountProfile | null>(null);
+const profileForm = ref({ name: "" });
+const accountPanels = [
+  { key: "profile", label: "Profile" }, { key: "security", label: "Security" },
+  { key: "connections", label: "Connections" }, { key: "data", label: "Data" },
+] as const;
+type AccountPanel = (typeof accountPanels)[number]["key"];
+const accountPanel = ref<AccountPanel>("profile");
+const legacyAnchors = new Map<string, AccountPanel>([
+  ["integrations", "connections"], ["boostcamp", "connections"], ["training-sync", "connections"],
+  ["notion-connection", "connections"], ["account-security", "security"], ["delete-account", "data"],
+]);
+async function selectAccountPanel() {
+  const target = location.hash.slice(1);
+  const panel = accountPanels.find(item => item.key === target)?.key;
+  const legacy = legacyAnchors.get(target);
+  accountPanel.value = panel ?? legacy ?? "profile";
+  if (legacy) {
+    await nextTick();
+    document.getElementById(target)?.scrollIntoView();
+  }
+}
+window.addEventListener("hashchange", selectAccountPanel);
+onBeforeUnmount(() => window.removeEventListener("hashchange", selectAccountPanel));
+const avatarVersion = ref(0);
+const notionRevision = ref(0);
+const deleting = ref(false);
+const deleted = () => location.replace("/sign-in?deleted=1");
+const avatarUrl = computed(() => {
+  const image = profile.value?.image;
+  return image ? `${image}${image.includes("?") ? "&" : "?"}v=${avatarVersion.value}` : "";
+});
+const query = new URLSearchParams(location.search);
+const deniedModule = query.get("access");
+const status = ref(
+  query.get("deleted") === "1" ? "Your account was deleted."
+  : query.get("reason") === "session" ? "Sign in again to continue."
+  : deniedModule === "files" ? "Files is not enabled for this account."
+  : deniedModule === "boostcamp" ? "Training is not enabled for this account."
+  : deniedModule === "nutrition" ? "Nutrition is not enabled for this account."
+  : deniedModule === "weight" ? "Weight is not enabled for this account."
+  : deniedModule === "admin" ? "Administrator access is required." : ""
+);
+const busy = ref(false);
+const signin = ref({ email: "", password: "" });
+const signup = ref({ name: "", email: "", password: "", invite: new URLSearchParams(location.search).get("invite") || "" });
+const forgotEmail = ref(""); const resetPassword = ref("");
+const verificationKey = "dacho-verification-email";
+const verificationEmail = ref("");
+if (mode.value === "verify") {
+  try { verificationEmail.value = sessionStorage.getItem(verificationKey) || ""; } catch {}
+}
+
+const safeNext = () => {
+  const value = new URLSearchParams(location.search).get("next");
+  if (!value?.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/account";
+  const target = new URL(value, location.origin);
+  return target.origin === location.origin ? `${target.pathname}${target.search}${target.hash}` : "/account";
+};
+const run = async (action: () => Promise<void>, done = "Done.") => { busy.value = true; status.value = "Working…"; try { await action(); status.value = done; } catch (error) { status.value = error instanceof Error ? error.message : "Request failed."; } finally { busy.value = false; } };
+async function loadAccount() {
+  session.value = await browserSession();
+  if (!session.value?.user) {
+    if (pathname === "/account")
+      location.replace(signInUrl(true));
+    return;
+  }
+  if (location.pathname === "/sign-in") { location.href = safeNext(); return; }
+  if (location.pathname !== "/account") return;
+  profile.value = await apiJson<AccountProfile>("/account/profile");
+  await selectAccountPanel();
+  profileForm.value = { name: profile.value.name };
+}
+const submitSignin = () => run(async () => { await requestJson("/auth/sign-in/email", { method: "POST", body: JSON.stringify({ ...signin.value, rememberMe: true }) }); location.href = safeNext(); });
+const submitSignup = () => run(async () => {
+  await requestJson("/auth/sign-up/email", {
+    method: "POST", headers: { "x-invite-token": signup.value.invite },
+    body: JSON.stringify({ name: signup.value.name, email: signup.value.email, password: signup.value.password }),
+  });
+  try { sessionStorage.setItem(verificationKey, signup.value.email); } catch {}
+  location.replace("/verify-email");
+});
+const resendVerification = () => run(async () => {
+  await requestJson("/auth/send-verification-email", {
+    method: "POST", body: JSON.stringify({ email: verificationEmail.value, callbackURL: "https://dacho.me/sign-in" }),
+  });
+}, "If that address is waiting for verification, we sent a new link.");
+const submitForgot = () => run(async () => { await requestJson("/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email: forgotEmail.value, redirectTo: "https://dacho.me/reset-password" }) }); }, "If the account exists, a reset link has been sent.");
+const submitReset = () => run(async () => { await requestJson("/auth/reset-password", { method: "POST", body: JSON.stringify({ newPassword: resetPassword.value, token: new URLSearchParams(location.search).get("token") }) }); }, "Password reset. You can now sign in.");
+async function loadSessions() {
+  sessions.value = await requestJson<BrowserSession[]>("/auth/list-sessions", { cache: "no-store" });
+  sessionsLoaded.value = true;
+}
+const showSessions = () => run(loadSessions, "");
+const signOutEverywhere = () => run(async () => {
+  await requestJson("/auth/revoke-sessions", { method: "POST", body: "{}" });
+  await signOutBrowser();
+}, "");
+const revokeSession = (token: string) => run(async () => {
+  await requestJson("/auth/revoke-session", { method: "POST", body: JSON.stringify({ token }) });
+  await loadSessions();
+}, "Session revoked.");
+const saveProfile = () => run(async () => {
+  profile.value = await apiJson<AccountProfile>("/account/profile", { method: "PATCH", body: JSON.stringify(profileForm.value) });
+  profileForm.value = { name: profile.value.name };
+  if (session.value?.user) session.value.user.name = profile.value.name;
+}, "Profile saved.");
+const uploadAvatar = (event: Event) => run(async () => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) throw new Error("Choose a JPEG, PNG, or WebP image up to 2 MB.");
+  const result = await apiJson<{ image: string }>("/account/avatar", { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+  if (profile.value) profile.value.image = result.image;
+  avatarVersion.value++;
+  input.value = "";
+}, "Profile image updated.");
+const removeAvatar = () => run(async () => { await apiJson("/account/avatar", { method: "DELETE" }); if (profile.value) profile.value.image = null; }, "Profile image removed.");
+const authTitles = { signin: "Login", signup: "Signup", forgot: "Recovery", reset: "Reset", verify: "Verify" };
+onMounted(() => { document.title = pathname === "/account" ? "Account" : authTitles[mode.value]; document.body.className = "app-surface"; void loadAccount().catch((error: unknown) => { status.value = error instanceof Error ? error.message : "Could not load account."; }); });
+</script>
+
+<template>
+  <main class="account-page page-grid site-frame" :class="{ 'dashboard-page': pathname === '/account' }">
+    <h1 class="page-title">{{ pathname === '/account' ? 'Account' : { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', reset: 'Choose a new password', verify: 'Verify email' }[mode] }}</h1>
+    <nav v-if="pathname === '/account' && profile" class="page-subhead account-nav" aria-label="Account sections">
+      <a v-for="panel in accountPanels" :key="panel.key" :href="'#' + panel.key"
+        :aria-current="accountPanel === panel.key ? 'location' : undefined">{{ panel.label }}</a>
+    </nav>
+    <div class="page-body">
+      <p v-if="status" class="status" role="status">{{ status }}</p>
+
+      <template v-if="pathname === '/account' && session?.user && profile">
+        <div v-show="accountPanel === 'profile'" class="dashboard-stack">
+          <section class="account-profile dashboard-panel dashboard-inset">
+            <div class="profile-heading">
+              <img v-if="avatarUrl" class="avatar" :src="avatarUrl" alt="Your profile image">
+              <div v-else class="avatar avatar-placeholder" aria-hidden="true">{{ profile.name.slice(0, 1).toUpperCase() }}</div>
+              <div><h2>{{ profile.name }}</h2><p class="muted">{{ profile.email }}</p></div>
+            </div>
+            <div class="profile-photo-controls">
+              <div class="actions">
+                <label class="file-button">Change photo
+                  <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="busy" @change="uploadAvatar">
+                </label>
+                <button v-if="profile.image" type="button" :disabled="busy" @click="removeAvatar">Remove photo</button>
+              </div>
+              <p class="muted">Used on your public pages · JPEG, PNG, or WebP · up to 2 MB</p>
+            </div>
+            <form class="account-full-field" @submit.prevent="saveProfile">
+              <label>Account name<input v-model.trim="profileForm.name" maxlength="80" autocomplete="name" required></label>
+              <button class="dashboard-primary" :disabled="busy">Save account name</button>
+            </form>
+          </section>
+          <section class="dashboard-panel dashboard-inset">
+            <h2>Your pages</h2>
+            <p>Manage your public addresses, links, and featured items.</p>
+            <a class="module-link" href="/pages">Open Pages</a>
+          </section>
+          <section class="dashboard-panel dashboard-inset">
+            <h2>App access</h2>
+            <div class="actions">
+              <a v-if="profile.modules.files" class="module-link" href="/files">Files</a>
+              <a v-if="profile.modules.nutrition" class="module-link" href="/nutrition">Nutrition</a>
+              <a v-if="profile.modules.weight" class="module-link" href="/weight">Weight</a>
+              <a v-if="profile.modules.boostcamp" class="module-link" href="/training">Training</a>
+              <p v-if="!profile.modules.files && !profile.modules.nutrition && !profile.modules.weight && !profile.modules.boostcamp" class="muted">No app modules are enabled.</p>
+            </div>
+          </section>
+        </div>
+
+        <div v-show="accountPanel === 'security'" class="dashboard-stack">
+          <AccountSecurity :can-change-email="profile.canChangeEmail === true" :email="profile.email" />
+          <section class="dashboard-panel dashboard-inset account-sessions">
+            <h2>Active sessions</h2>
+            <div v-if="sessionsLoaded">
+              <div v-for="item in sessions" :key="item.token" class="row">
+                <span>{{ item.userAgent || 'Unknown client' }}<small>{{ new Date(item.createdAt).toLocaleString() }}</small></span>
+                <button type="button" :disabled="busy" @click="revokeSession(item.token)">Revoke</button>
+              </div>
+              <p v-if="!sessions.length">No active sessions.</p>
+            </div>
+            <div class="actions">
+              <button v-if="!sessionsLoaded" type="button" :disabled="busy" @click="showSessions">Show active sessions</button>
+              <button class="danger" type="button" :disabled="busy" @click="signOutEverywhere">Sign out everywhere</button>
+            </div>
+          </section>
+        </div>
+
+        <div v-show="accountPanel === 'connections'" class="account-settings-stack dashboard-stack">
+          <NotionSettings v-if="profile.modules.boostcamp || profile.modules.nutrition || profile.modules.weight" @changed="notionRevision++" />
+          <BoostcampSettings v-if="profile.modules.boostcamp" :key="'boostcamp-' + notionRevision" />
+          <AccountIntegrations :can-upload="profile.modules.files" />
+        </div>
+
+        <div v-show="accountPanel === 'data'" class="dashboard-stack">
+          <section class="dashboard-panel dashboard-inset">
+            <h2>Download account data</h2>
+            <p class="muted">Export your profile, public pages, file metadata, collections, links and saved projects. Original files are available in Files and tracking records have separate JSON exports.</p>
+            <JsonExportButton scope="account" label="Download account JSON" />
+          </section>
+          <section v-if="profile.canDelete" id="delete-account" class="dashboard-panel dashboard-inset">
+            <h2>Delete account</h2>
+            <p class="muted">Permanently remove your dacho.me account and its data.</p>
+            <div class="actions"><button type="button" class="danger" @click="deleting = true">Delete my account</button></div>
+          </section>
+          <DeleteAccountDialog v-if="deleting" :email="profile.email" @close="deleting = false" @deleted="deleted" />
+        </div>
+      </template>
+      <template v-else-if="pathname !== '/account'">
+        <section v-if="mode === 'signin'"><form @submit.prevent="submitSignin"><label>Email<input v-model="signin.email" type="email" autocomplete="email" required></label><label>Password<input v-model="signin.password" type="password" autocomplete="current-password" required></label><button :disabled="busy">Sign in</button></form><p><a href="/forgot-password">Forgot password?</a> · <a href="/verify-email">Resend verification</a> · <a href="/sign-up">Create invited account</a></p></section>
+        <section v-else-if="mode === 'signup'"><form @submit.prevent="submitSignup"><label>Name<input v-model="signup.name" autocomplete="name" required></label><label>Email<input v-model="signup.email" type="email" autocomplete="email" required></label><label>Password (12+ characters)<input v-model="signup.password" type="password" minlength="12" autocomplete="new-password" required></label><label>Invite token<input v-model="signup.invite" required></label><button :disabled="busy">Create account</button></form><p>Invite expired or missing? <a href="/support?topic=invite">Request a replacement</a>.</p></section>
+        <section v-else-if="mode === 'forgot'"><form @submit.prevent="submitForgot"><label>Email<input v-model="forgotEmail" type="email" autocomplete="email" required></label><button :disabled="busy">Send reset link</button></form></section>
+        <section v-else-if="mode === 'reset'"><form @submit.prevent="submitReset"><label>New password<input v-model="resetPassword" type="password" minlength="12" autocomplete="new-password" required></label><button :disabled="busy">Reset password</button></form></section>
+        <section v-else>
+          <p>Open the verification link in your inbox to finish setting up your account.</p>
+          <form @submit.prevent="resendVerification">
+            <label>Email<input v-model.trim="verificationEmail" type="email" autocomplete="email" maxlength="254" required></label>
+            <button type="submit" :disabled="busy">Resend verification email</button>
+          </form>
+          <p><a href="/sign-in">Back to sign in</a> · <a href="/support?topic=account">Get help</a></p>
+        </section>
+      </template>
+    </div>
+  </main>
+</template>
+

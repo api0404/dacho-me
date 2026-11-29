@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
+const browser = await chromium.launch();
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  permissions: ["clipboard-read", "clipboard-write"],
+});
+const page = await context.newPage();
+const requests = [];
+const keys = [];
+const user = { id: "1", name: "Niki", email: "niki@example.test", role: "admin" };
+function file(id, name, size, mime) {
+  const url = "https://f.example.test/" + id;
+  return { id, name, size, mime, visibility: "private", url, viewUrl: url, downloadUrl: url + "/download" };
+}
+const files = [
+  file("1", "Report.pdf", 2560, "application/pdf"),
+  file("2", "Photo.jpg", 768, "image/jpeg"),
+];
+await page.route("**/*", async (route) => {
+  const request = route.request();
+  const url = new URL(request.url());
+  switch (url.pathname) {
+    case "/auth/get-session": return route.fulfill({ json: { user } });
+    case "/api/account/profile": return route.fulfill({ json: { ...user, modules: { files: true } } });
+    case "/api/boostcamp/settings": return route.fulfill({ json: {} });
+    case "/api/files": {
+      requests.push(url.searchParams);
+      const offset = Number(url.searchParams.get("offset"));
+      let matches = [...files];
+      if (url.searchParams.get("type") === "image") matches = matches.filter((item) => item.mime.startsWith("image/"));
+      if (url.searchParams.get("sort") === "name") matches.sort((a, b) => a.name.localeCompare(b.name));
+      return route.fulfill({ json: {
+        files: matches.slice(offset, offset + 1), total: matches.length, hasMore: offset + 1 < matches.length,
+        storage: { used: 95, quota: 100, free: 100, minimumFree: 10 },
+      } });
+    }
+    case "/api/bundles": return route.fulfill({ json: { bundles: [{
+      id: "1", name: "Fixture collection", files: [], visibility: "private",
+      url: "https://f.example.test/collection", downloadUrl: "https://f.example.test/collection/download",
+    }] } });
+    case "/api/links": return route.fulfill({ json: { links: [] } });
+    case "/api/api-keys": {
+      if (request.method() !== "POST") return route.fulfill({ json: { apiKeys: keys } });
+      const key = { id: "test-" + keys.length, name: request.postDataJSON().name, createdAt: Date.now() };
+      keys.push(key);
+      return route.fulfill({ json: { ...key, token: "fixture-key" } });
+    }
+    case "/api/api-keys/test-0":
+      keys[0].revokedAt = Date.now();
+      return route.fulfill({ json: { ok: true } });
+    default: return route.continue();
+  }
+});
+
+try {
+  await page.goto(base + "/files");
+  const tabs = page.getByRole("navigation", { name: "Files sections" });
+  await page.getByRole("link", { name: /Report.pdf/ }).waitFor();
+  assert.equal(await tabs.getByText("Library").getAttribute("aria-current"), "location");
+  assert.equal(await page.locator("#storage-warning").isVisible(), true);
+  assert.equal(await page.getByRole("checkbox").count(), 0);
+  assert.equal(await page.locator("#library-search").evaluate((el) => el.getBoundingClientRect().top), await page.getByText("Filters", { exact: true }).evaluate((el) => el.getBoundingClientRect().top));
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Select Report.pdf" }).check();
+  assert.equal(await page.getByText("1 selected", { exact: true }).isVisible(), true);
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  assert.equal(await page.locator("#bulk-bar").isVisible(), false);
+  const actions = page.getByLabel("Actions for Report.pdf");
+  await actions.click();
+  await page.getByRole("button", { name: "Copy link" }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), files[0].url);
+  assert.equal(await page.getByRole("button", { name: "Copy link" }).isVisible(), false);
+  await page.getByRole("button", { name: "Show more" }).click();
+  await page.getByRole("link", { name: /Photo.jpg/ }).waitFor();
+  assert.equal(requests.at(-1).get("offset"), "1");
+  await page.getByText("Filters", { exact: true }).click();
+  await page.getByLabel("Sort by").selectOption("name");
+  await page.waitForFunction(() => document.querySelector(".file-name")?.textContent === "Photo.jpg");
+  assert.equal(requests.at(-1).get("sort"), "name");
+  assert.equal(requests.at(-1).get("offset"), "0");
+  await page.locator("#library-type").selectOption("image");
+  await page.getByRole("button", { name: "Clear Type: Images" }).waitFor();
+  await page.waitForFunction(() => document.querySelector("#library-count")?.textContent === "1 of 1");
+  assert.equal(requests.at(-1).get("type"), "image");
+  await page.getByLabel("Sort by").press("Escape");
+  await page.getByRole("button", { name: "Clear Type: Images" }).click();
+  await page.waitForFunction(() => document.querySelector("#library-count")?.textContent === "1 of 2");
+  await tabs.getByText("Collections").click();
+  await page.getByRole("link", { name: "Fixture collection" }).waitFor();
+  const nested = await page.locator(".bundle").evaluate(el => ({
+    card: getComputedStyle(el).backgroundColor,
+    parent: getComputedStyle(el.closest("#collections")).backgroundColor,
+    radius: getComputedStyle(el).borderTopLeftRadius,
+  }));
+  assert.notEqual(nested.card, nested.parent);
+  assert.equal(nested.radius, "9px");
+  assert.equal(await page.locator("#library").isVisible(), false);
+  await tabs.getByText("Short links").click();
+  await page.locator("#short-form").waitFor();
+  assert.equal(await page.locator("#collections").isVisible(), false);
+  await page.getByRole("link", { name: "Upload", exact: true }).click();
+  await page.getByText("Choose or drop files").waitFor();
+  assert.equal(await page.locator("#links").isVisible(), false);
+  await page.goto(base + "/files#api-keys");
+  await page.waitForURL("**/account#integrations");
+  const integrations = page.locator("#integrations");
+  await integrations.getByRole("heading", { name: "Integrations" }).waitFor();
+  await integrations.getByLabel("Key name").fill("Test iPhone");
+  await integrations.getByRole("button", { name: "Create iPhone key" }).click();
+  const token = integrations.getByLabel("iPhone upload key (shown once)");
+  await token.waitFor();
+  assert.equal(await token.inputValue(), "fixture-key");
+  await integrations.getByRole("button", { name: "Copy key" }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "fixture-key");
+  await integrations.getByRole("button", { name: "Hide key" }).click();
+  assert.equal(await token.count(), 0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await integrations.getByRole("button", { name: "Revoke" }).click();
+  await integrations.getByText("Revoked", { exact: true }).waitFor();
+  await integrations.getByLabel("Key name").fill("Test Desktop");
+  const downloaded = page.waitForEvent("download");
+  await integrations.getByRole("button", { name: "Create ShareX config" }).click();
+  assert.match((await downloaded).suggestedFilename(), /^dacho-test-desktop-.*\.sxcu$/);
+  console.log("Files and Account integrations smoke passed");
+} finally {
+  await browser.close();
+}

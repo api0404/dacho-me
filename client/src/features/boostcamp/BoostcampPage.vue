@@ -1,0 +1,177 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { apiJson } from "../../shared/api";
+import type { BoostcampStatus, ReviewItem } from "./status";
+import "./overview.css";
+
+const status = ref<BoostcampStatus>();
+const message = ref("");
+const statusUnavailable = ref(false);
+const starting = ref(false);
+let refresh: ReturnType<typeof setInterval> | undefined;
+let reading = false;
+let statusGeneration = 0;
+
+const connected = computed(() => status.value?.notionConnected && status.value.dataSource && status.value.boostcampConnected);
+const syncing = computed(() => starting.value || status.value?.running);
+const health = computed(() => {
+  if (statusUnavailable.value) return { text: "Status unavailable", tone: "warning" };
+  if (!connected.value) return { text: "Setup needed", tone: "neutral" };
+  if (syncing.value) return { text: "Syncing", tone: "neutral" };
+  if (status.value?.error) return { text: "Sync failed", tone: "warning" };
+  if (status.value?.result?.attention) return { text: "Needs review", tone: "warning" };
+  if (!status.value?.lastSuccess) return { text: "Awaiting first sync", tone: "neutral" };
+  if (status.value.nextRun && Date.now() - Date.parse(status.value.nextRun) > 120_000)
+    return { text: "Sync overdue", tone: "warning" };
+  return { text: "Healthy", tone: "good" };
+});
+const history = computed(() => status.value?.syncHistory || []);
+const results = { success: "Success", review: "Needs review", failed: "Failed" };
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const calendar = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+const dateAndTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const time = (value: string) => clock.format(new Date(value));
+const date = (value: string) => calendar.format(new Date(value));
+const timestamp = (value: string) => dateAndTime.format(new Date(value));
+const reviewReasons: Record<string, string> = {
+  exercise_identity_conflict: "The exercise could not be matched to its existing Notion rows.",
+  exercise_mapping_conflict: "The exercise matches more than one Notion label.",
+  exercise_unmapped: "The exercise has no matching Notion label.",
+  future_completion_time: "Boostcamp reported a workout that ends in the future.",
+  invalid_completion_time: "Boostcamp supplied an invalid workout date.",
+  no_confirmed_set_measurement: "Boostcamp supplied no confirmed measurement for this set.",
+  retained_without_match: "The existing Notion row has no matching completed Boostcamp set.",
+  separate_side_set: "The left or right entry could not be paired into one set.",
+  set_identity_unresolved: "The set could not be matched safely to an existing Notion row.",
+  workout_identity_collision: "Boostcamp supplied the same ID or program slot for multiple workouts.",
+  workout_identity_conflict: "The workout matches conflicting Notion records.",
+  workout_missing_stable_identity: "The workout has no stable ID or program slot.",
+};
+const reviewLabel = (item: ReviewItem) => [
+  item.date && Number.isFinite(Date.parse(item.date)) ? date(item.date) : "",
+  item.workout,
+  item.exercise,
+  item.number == null ? "" : `${item.code === "retained_without_match" ? "Notion set" : "Boostcamp set"} ${item.number}`,
+].filter(Boolean).join(" · ");
+const notionRow = (id?: string) => id && /^[0-9a-f-]{36}$/i.test(id)
+  ? "https://www.notion.so/" + id.replaceAll("-", "") : null;
+
+async function readStatus() {
+  if (reading || starting.value) return;
+  reading = true;
+  const generation = statusGeneration;
+  try {
+    const next = await apiJson<BoostcampStatus>("/boostcamp/status");
+    if (generation === statusGeneration) {
+      status.value = next;
+      statusUnavailable.value = false;
+    }
+  } catch {
+    if (generation === statusGeneration) statusUnavailable.value = true;
+  } finally {
+    reading = false;
+  }
+}
+async function syncNow() {
+  message.value = "";
+  starting.value = true;
+  statusGeneration++;
+  try {
+    status.value = await apiJson<BoostcampStatus>("/boostcamp/sync", { method: "POST" });
+    statusUnavailable.value = false;
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : "Could not start sync.";
+  } finally {
+    starting.value = false;
+  }
+}
+
+onMounted(() => {
+  void readStatus();
+  refresh = setInterval(() => { if (!document.hidden) void readStatus(); }, 5000);
+});
+onUnmounted(() => { clearInterval(refresh); });
+</script>
+
+<template>
+  <div class="boostcamp-overview dashboard-stack">
+      <section v-if="status" aria-labelledby="sync-heading">
+        <div class="dashboard-heading">
+          <h2 id="sync-heading">Sync status</h2>
+          <span class="sync-health" :data-tone="health.tone" role="status">{{ health.text }}</span>
+        </div>
+        <p v-if="!connected">
+          <template v-if="!status.boostcampConnected"><a href="#boostcamp">Connect Boostcamp</a> to fetch workouts.</template>
+          <template v-if="!status.notionConnected || !status.dataSource"> <a href="#training-notion">Set up Notion</a> as your training log.</template>
+        </p>
+        <template v-else>
+          <dl class="sync-timing">
+            <div class="dashboard-stat">
+              <dt>Last successful sync</dt>
+              <dd><time v-if="status.lastSuccess" :datetime="status.lastSuccess">
+                <strong>{{ time(status.lastSuccess) }}</strong><span>{{ date(status.lastSuccess) }}</span>
+              </time><strong v-else>—</strong></dd>
+            </div>
+            <div class="dashboard-stat">
+              <dt>Next scheduled sync</dt>
+              <dd><time v-if="status.nextRun" :datetime="status.nextRun">
+                <strong>{{ time(status.nextRun) }}</strong><span>{{ date(status.nextRun) }}</span>
+              </time><strong v-else>—</strong></dd>
+              <dd>Every {{ status.intervalMinutes }} minutes</dd>
+            </div>
+          </dl>
+          <p v-if="status.result" class="sync-counts">
+            <span>{{ status.result.create }} added</span>
+            <span>{{ status.result.update }} updated</span>
+            <span>{{ status.result.unchanged }} unchanged</span>
+          </p>
+          <p v-if="status.error" role="status">{{ status.error }}</p>
+          <details v-else-if="status.result?.attention" class="dashboard-panel">
+            <summary>Review sync issues<span v-if="status.result.reviewCount"> ({{ status.result.reviewCount }})</span></summary>
+            <ul v-if="status.result.review?.length" class="sync-list">
+              <li v-for="(item, index) in status.result.review" :key="index">
+                <strong v-if="reviewLabel(item)">{{ reviewLabel(item) }}</strong>
+                <span>{{ reviewReasons[item.code] ?? "Compare this item in Boostcamp and Notion." }}</span>
+                <a v-if="notionRow(item.page)" :href="notionRow(item.page)!" target="_blank" rel="noopener">Open Notion row</a>
+              </li>
+            </ul>
+            <p v-if="(status.result.reviewCount ?? 0) > (status.result.review?.length ?? 0)" class="sync-panel-note">
+              Showing the first {{ status.result.review?.length }} issues.
+            </p>
+            <p v-if="!status.result.review?.length" class="sync-panel-note">
+              This run has no saved details. Use Sync now to check again.
+            </p>
+          </details>
+          <p v-if="message" role="status">{{ message }}</p>
+          <div class="actions">
+            <button class="sync-now dashboard-primary" type="button" :disabled="syncing" @click="syncNow">{{ syncing ? "Syncing…" : "Sync now" }}</button>
+            <a class="module-link" href="#training-sync">Sync settings</a>
+          </div>
+        </template>
+      </section>
+      <p v-else role="status">{{ statusUnavailable ? "Could not load sync status. Retrying…" : "Loading sync status…" }}</p>
+
+      <div v-if="status" class="boostcamp-activity">
+        <details class="dashboard-panel sync-history" aria-labelledby="history-heading">
+          <summary id="history-heading">Sync history <span class="muted">({{ history.length }} runs)</span></summary>
+          <ul v-if="history.length" class="sync-list">
+            <li v-for="(run, index) in history" :key="run.finishedAt + index" class="sync-history-entry">
+              <span><time :datetime="run.finishedAt">{{ timestamp(run.finishedAt) }}</time> · {{ run.trigger === "manual" ? "Manual" : "Scheduled" }}</span>
+              <span class="history-outcome" :data-outcome="run.outcome">{{ results[run.outcome] }}</span>
+              <details v-if="run.review?.length" class="history-review">
+                <summary>Review details<span v-if="run.reviewCount"> ({{ run.reviewCount }})</span></summary>
+                <ul class="sync-list">
+                  <li v-for="(item, detailIndex) in run.review" :key="detailIndex">
+                    <strong v-if="reviewLabel(item)">{{ reviewLabel(item) }}</strong>
+                    <span>{{ reviewReasons[item.code] ?? "Compare this item in Boostcamp and Notion." }}</span>
+                    <a v-if="notionRow(item.page)" :href="notionRow(item.page)!" target="_blank" rel="noopener">Open Notion row</a>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+          <p v-else class="sync-panel-note">Run history will appear after the next sync.</p>
+        </details>
+      </div>
+  </div>
+</template>

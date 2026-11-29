@@ -1,0 +1,37 @@
+[Unit]
+Description=dacho.me application server
+After=network.target
+
+[Service]
+Type=simple
+User=dacho
+Group=dacho
+WorkingDirectory=/opt/dacho-me
+EnvironmentFile=/etc/dacho-me.env
+ExecStart=/usr/local/bin/node --enable-source-maps /opt/dacho-me/dist/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+TasksMax=128
+MemoryMax=2G
+CPUQuota=200%
+ReadWritePaths=/var/lib/dacho-me
+
+[Install]
+WantedBy=multi-user.target
