@@ -1,0 +1,91 @@
+name: Checks and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the tested commit to dacho.me
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.14.0'
+      - name: Install Linux and application dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libimage-exiftool-perl python3-venv
+          npm --prefix server ci
+          npm --prefix client ci
+          python3 -m venv "$RUNNER_TEMP/morph"
+          "$RUNNER_TEMP/morph/bin/python" -m pip install -r worker/requirements.txt
+          python3 -m venv "$RUNNER_TEMP/boostcamp"
+          "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
+      - name: Verify source and build release
+        run: |
+          npm run check
+          MORPH_PYTHON="$RUNNER_TEMP/morph/bin/python" npm test
+          node --test client/tests/weight-model.test.mjs
+          (cd worker && "$RUNNER_TEMP/morph/bin/python" -B -m unittest discover -s tests -p test_engine.py)
+          (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
+          python3 infra/release/test_release.py
+          npm --prefix client run build
+      - name: Package the tested release
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+        run: |
+          bundle="$RUNNER_TEMP/dacho-release"
+          mkdir -p "$bundle/server" "$bundle/web"
+          cp -r server/dist server/package.json server/package-lock.json "$bundle/server/"
+          cp -r client/dist/. "$bundle/web/"
+          tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+        with:
+          name: dacho-release
+          path: ${{ runner.temp }}/dacho-release.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: dacho-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: dacho-release
+      - name: Deploy to dacho.me
+        env:
+          DEPLOY_KEY: ${{ secrets.DACHO_DEPLOY_KEY }}
+          KNOWN_HOST: ${{ vars.DACHO_DEPLOY_KNOWN_HOST }}
+        run: |
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOST"
+          umask 077
+          key_file="$(mktemp)"
+          known_hosts="$(mktemp)"
+          trap 'rm -f -- "$key_file" "$known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key_file"
+          printf '%s\n' "$KNOWN_HOST" > "$known_hosts"
+          ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
+            dacho-deploy@vps.dacho.me "deploy $GITHUB_SHA" < dacho-release.tar.gz
+          printf 'Deployed `%s` to https://dacho.me\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

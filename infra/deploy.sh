@@ -11,6 +11,11 @@ infra_dir="$app_dir/infra"
 web_root=/var/www/dacho.me
 env_file=/etc/dacho-me.env
 
+if [[ -L $web_root || -L /opt/dacho-me ]]; then
+    echo "This server uses versioned releases. Run the GitHub deployment workflow." >&2
+    exit 1
+fi
+
 read_setting() { [[ -f $env_file ]] && sed -n "s/^$1=//p" "$env_file" | head -1 || true; }
 auth_secret=$(read_setting BETTER_AUTH_SECRET); admin_email=$(read_setting ADMIN_EMAIL)
 mailgun_api_key=$(read_setting MAILGUN_API_KEY); mailgun_domain=$(read_setting MAILGUN_DOMAIN)

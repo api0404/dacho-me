@@ -92,12 +92,18 @@ The browser suite expects Playwright Chromium to be installed. `FRONTEND_TEST_UR
 ## Production deploy
 
 ```bash
-sudo bash /home/niki/apps/dacho-me/infra/deploy.sh
+gh workflow run release.yml --ref main -f deploy=true
 ```
 
-Deployment installs dependencies from both lockfiles and builds the TypeScript server and Vite frontend before replacing installed assets. It installs `server/dist/` with production dependencies under `/opt/dacho-me`, copies `client/dist/` into `/var/www/dacho.me`, and restarts systemd with `dist/server.js`. Nginx retains private-page authentication gates and proxies the same API and delivery paths to Fastify on `127.0.0.1:8787`. The separate `f.dacho.me` delivery origin and its response policy are unchanged.
+GitHub runs the checks and deploys the exact commit that passed. The VPS stages
+server and web files in a versioned release under `/srv/dacho-releases`. It
+switches `/opt/dacho-me` and `/var/www/dacho.me`, restarts Fastify, and restores
+the previous release if the server or HTTPS check fails. Secrets, SQLite,
+uploads, and worker state remain in `/etc/dacho-me.env` and `/var/lib/dacho-me`.
+Database migrations must stay compatible with the previous application release.
 
-The deploy script prompts for the admin email and missing Mailgun API settings, writes them to root-only `/etc/dacho-me.env`, moves existing media data once to `/var/lib/dacho-me`, installs the server under `/opt/dacho-me`, and starts `dacho-me.service`. Configure a least-privilege Mailgun domain sending key, verified sending domain, From address, and the domain's US or EU region.
+The [release runbook](infra/release/README.md) covers the one-time VPS setup.
+`infra/deploy.sh` is the legacy provisioner for the original directory layout.
 
 ## ChatGPT Library plugin (MCP)
 
