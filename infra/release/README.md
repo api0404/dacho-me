@@ -31,8 +31,8 @@ does not switch the live application.
 The first release preserves the original directories as
 `/opt/.dacho-me.pre-releases` and `/var/www/.dacho.me.pre-releases`. Later releases
 keep the previous directories in `/srv/dacho-releases`; the live paths are
-symlinks. A failed server or HTTPS check restores the earlier paths. Only use
-the release workflow once these paths become symlinks.
+symlinks. A failed server or HTTPS check restores the earlier paths. Use the
+release workflow for future app releases.
 
 Run releases serially through the workflow. Before deleting old release
 directories, check that they are neither active nor needed for rollback.
