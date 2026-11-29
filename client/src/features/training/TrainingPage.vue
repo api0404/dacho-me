@@ -6,9 +6,9 @@ import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import {
-  bestPoint, dateLabel, eligible, exerciseHistory, loadType, metricLabel, metricUnit, number,
-  periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime,
-  targetLabel, type Analytics, type History, type Metric, type TrainingSettings,
+  bestPoint, dateLabel, eligible, exerciseHistory, latestSetImprovement, loadType, metricLabel, metricUnit, number,
+  periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime, setLabel,
+  targetLabel, type Analytics, type Exercise, type History, type Metric, type SetEntry, type TrainingSettings,
 } from "./model";
 import "./training.css";
 
@@ -73,16 +73,13 @@ const recentWeek = computed(() => {
 const recentSets = computed(() => recentWeek.value.reduce((sum, session) => sum + session.count, 0));
 const updatedPlan = computed(() => data.value?.program.versions.filter(version => /^\d{4}-\d{2}-\d{2}$/.test(version)
   && Number.isFinite(Date.parse(version))).sort().at(-1));
-const preview = computed(() => {
-  if (active !== "Overview") return undefined;
-  for (const item of [...usableSeries.value].sort((a, b) => Number(b.mode === "barbell") - Number(a.mode === "barbell")
-    || b.entries.length - a.entries.length)) {
-    const measure = eligible(item).find(value => value === "load" || value === "reps");
-    if (!measure) continue;
-    const points = progression(item, measure).slice(-6);
-    if (points.length >= 2) return { item, measure, points };
-  }
-});
+const improvement = computed(() => latestSetImprovement(sessions.value, series.value));
+const improvementPercent = new Intl.NumberFormat(undefined, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 });
+const comparedSetLabel = (set: SetEntry, exercise: Exercise) => {
+  const reps = `${number(set.reps)} reps${exercise.perSide ? " / side" : ""}`;
+  const load = setLabel(set, exercise.mode);
+  return exercise.mode === "bodyweight" ? `${reps} at bodyweight` : `${load} × ${reps}`;
+};
 const filteredHistory = computed(() => {
   if (!focused.value) return undefined;
   const start = dateRange.value ? periodStart(dateRange.value) : null;
@@ -249,10 +246,25 @@ onMounted(() => {
           <div><dt>Weekly plan</dt><dd>{{ number(data.program.sets) }}<small>planned sets<span v-if="data.program.days.length"> · {{ data.program.days.length }} days</span></small></dd></div>
         </dl>
 
-        <section v-if="active === 'Overview' && preview" class="dashboard-panel dashboard-inset training-progression training-preview">
-          <div class="training-section-title"><h2>Recent top sets</h2><a :href="exerciseHref(preview.item.id)">Analyze exercise</a></div>
-          <p class="training-preview-label"><strong>{{ preview.item.name }}</strong> · {{ metricLabel(preview.item.mode, preview.measure) }}</p>
-          <TrainingChart :points="preview.points" :unit="metricUnit(preview.measure)" :label="metricLabel(preview.item.mode, preview.measure)" />
+        <section v-if="active === 'Overview' && sessions.length" class="dashboard-panel dashboard-inset training-preview">
+          <div class="training-section-title">
+            <h2>Recent top sets</h2>
+            <a v-if="improvement.best" :href="exerciseHref(improvement.best.exercise.series)">Analyze exercise</a>
+          </div>
+          <template v-if="improvement.best">
+            <p class="training-preview-label"><strong>{{ improvement.best.exercise.name }} · Set {{ improvement.best.order }}</strong></p>
+            <p class="training-preview-label">
+              <strong>{{ comparedSetLabel(improvement.best.current, improvement.best.exercise) }}</strong>
+              · {{ improvementPercent.format(improvement.best.change) }} {{ improvement.best.metric }}
+            </p>
+            <p class="training-preview-label muted">
+              Previously {{ comparedSetLabel(improvement.best.previous, improvement.best.exercise) }}
+              on <a :href="sessionHref(improvement.best.previousSession.id)">{{ dateLabel(sessionDay(improvement.best.previousSession)) }}</a>
+            </p>
+          </template>
+          <p v-else class="training-preview-label muted">
+            {{ improvement.compared ? 'No set improved in the latest workout.' : 'No comparable sets from a previous workout yet.' }}
+          </p>
         </section>
 
         <section v-if="active === 'Exercises'" class="dashboard-panel dashboard-inset training-progression">

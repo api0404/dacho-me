@@ -67,6 +67,66 @@ export function exerciseHistory(sessions: Session[]) {
   return [...result.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
+function numberedSets(sets: SetEntry[]) {
+  const byNumber = new Map<number, SetEntry | null>();
+  for (const set of sets) {
+    if (set.order === null || !Number.isSafeInteger(set.order) || set.order < 1) continue;
+    byNumber.set(set.order, byNumber.has(set.order) ? null : set);
+  }
+  return byNumber;
+}
+
+function compareSets(current: SetEntry, previous: SetEntry, mode: Mode) {
+  if (current.reps === null || previous.reps === null || !Number.isSafeInteger(current.reps)
+    || !Number.isSafeInteger(previous.reps) || current.reps < 1 || previous.reps < 1) return null;
+
+  const repChange = (current.reps - previous.reps) / previous.reps;
+  if (mode === "bodyweight") return { change: repChange, metric: "reps" };
+
+  if (current.load === null || previous.load === null || !Number.isFinite(current.load)
+    || !Number.isFinite(previous.load) || current.load <= 0 || previous.load <= 0) return null;
+  if (mode === "assisted") {
+    if (current.load === previous.load) return { change: repChange, metric: "reps at the same assistance" };
+    if (current.reps === previous.reps) {
+      return { change: (previous.load - current.load) / previous.load, metric: "less assistance" };
+    }
+    return null;
+  }
+
+  const prior = previous.load * previous.reps;
+  return { change: (current.load * current.reps - prior) / prior, metric: "load × reps" };
+}
+
+export function latestSetImprovement(sessions: Session[], histories: History[]) {
+  const latest = sessions[0];
+  let compared = false;
+  let best: {
+    exercise: Exercise; order: number; current: SetEntry; previous: SetEntry;
+    previousSession: Session; change: number; metric: string;
+  } | undefined;
+  if (!latest) return { best, compared };
+
+  for (const exercise of latest.exercises) {
+    const prior = histories.find(history => history.id === exercise.series)
+      ?.entries.find(entry => entry.session.id !== latest.id);
+    if (!prior) continue;
+
+    const previousSets = numberedSets(prior.sets);
+    for (const [order, current] of numberedSets(exercise.sets)) {
+      const previous = previousSets.get(order);
+      if (!current || !previous) continue;
+
+      const result = compareSets(current, previous, exercise.mode);
+      if (!result) continue;
+      compared = true;
+      if (result.change > (best?.change ?? 0)) {
+        best = { exercise, order, current, previous, previousSession: prior.session, ...result };
+      }
+    }
+  }
+  return { best, compared };
+}
+
 export function setLabel(set: SetEntry, mode: Mode) {
   if (mode === "bodyweight" && (set.load === null || set.load === 0)) return "Bodyweight";
   if (set.load === null) return "—";

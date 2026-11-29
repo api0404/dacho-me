@@ -29,8 +29,12 @@ await page.route("**/auth/get-session", route => route.fulfill({ json: { user: {
 try {
   await page.goto(base + "/training");
   const nav = page.getByRole("navigation", { name: "Training" });
-  await page.getByRole("heading", { name: "Recent top sets" }).waitFor();
-  await page.getByText("90 kg", { exact: true }).first().waitFor();
+  const topSets = page.locator(".training-preview");
+  await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
+  await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
+  await topSets.getByText("+12.5% load × reps").waitFor();
+  assert.equal(await topSets.getByRole("link", { name: /2026/ }).getAttribute("href"), "/training?view=sessions&session=workout%3A20");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.getByRole("heading", { name: "Sync status" }).count(), 0);
   assert.equal(await page.getByLabel("Measure").count(), 0);
   await page.getByRole("link", { name: "Analyze exercise" }).click();
