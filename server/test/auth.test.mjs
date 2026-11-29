@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import fs, { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import http from "node:http";
@@ -908,12 +909,21 @@ test("multipart video upload still runs ExifTool and FFmpeg and delivers the res
 });
 
 
-test("admin uploads allow 10 GB, default to 48 hours, and support extending expiry", async () => {
+test("admin uploads allow 10 GB, default to 48 hours, and support extending expiry", async t => {
   const admin = await signIn("admin@example.com", "correct horse battery");
   const member = await signIn("alice@example.com", "long enough password");
   const limit = 10 * 1024 ** 3;
   const start = now();
-  const large = await post("/uploads", { name: "large.zip", size: limit }, admin);
+  // This reservation only tests the upload policy and never writes a 10 GB file.
+  const simulatedDisk = t.mock.method(fs, "statfs", async () => ({ bavail: 64 * 1024 ** 2, bsize: 1024 }));
+  syncBuiltinESMExports();
+  let large;
+  try {
+    large = await post("/uploads", { name: "large.zip", size: limit }, admin);
+  } finally {
+    simulatedDisk.mock.restore();
+    syncBuiltinESMExports();
+  }
   assert.equal(large.response.status, 201, large.response.text);
   const pending = db.prepare("SELECT * FROM pending_uploads WHERE id=?").get(large.body.uploadId);
   assert.equal(pending.expected_size, limit);
