@@ -257,27 +257,31 @@ onMounted(() => {
         <section v-if="active === 'Overview' && sessions.length" class="dashboard-panel dashboard-inset training-preview" aria-labelledby="top-sets-heading">
           <div class="training-section-title">
             <h2 id="top-sets-heading">Recent top sets</h2>
-            <a v-if="selectedImprovement" :href="exerciseHref(selectedImprovement.exercise.series)">Analyze exercise</a>
+            <div v-if="selectedImprovement" class="training-preview-meta">
+              <span v-if="comparison.improvements.length > 1" class="training-preview-position">{{ improvementIndex + 1 }} / {{ comparison.improvements.length }}</span>
+              <a :href="exerciseHref(selectedImprovement.exercise.series)">Analyze exercise</a>
+            </div>
           </div>
-          <div v-if="selectedImprovement" aria-live="polite" aria-atomic="true">
-            <p class="training-preview-label"><strong>{{ selectedImprovement.exercise.name }} · Set {{ selectedImprovement.order }}</strong></p>
-            <p class="training-preview-label">
-              <strong>{{ comparedSetLabel(selectedImprovement.current, selectedImprovement.exercise) }}</strong>
-              · {{ improvementPercent.format(selectedImprovement.change) }} {{ selectedImprovement.metric }}
-            </p>
-            <p class="training-preview-label muted">
-              Previously {{ comparedSetLabel(selectedImprovement.previous, selectedImprovement.exercise) }}
-              on <a :href="sessionHref(selectedImprovement.previousSession.id)">{{ dateLabel(sessionDay(selectedImprovement.previousSession)) }}</a>
-            </p>
+          <div v-if="selectedImprovement" class="training-set-layout" :class="{ 'has-arrows': comparison.improvements.length > 1 }">
+            <button v-if="comparison.improvements.length > 1" class="training-set-arrow" type="button"
+              aria-label="Previous improved set" @click="moveImprovement(-1)">←</button>
+            <div class="training-set-comparison" aria-live="polite" aria-atomic="true">
+              <p class="training-preview-label"><strong>{{ selectedImprovement.exercise.name }} · Set {{ selectedImprovement.order }}</strong></p>
+              <p class="training-preview-label">
+                <strong>{{ comparedSetLabel(selectedImprovement.current, selectedImprovement.exercise) }}</strong>
+                · {{ improvementPercent.format(selectedImprovement.change) }} {{ selectedImprovement.metric }}
+              </p>
+              <p class="training-preview-label muted">
+                Previously {{ comparedSetLabel(selectedImprovement.previous, selectedImprovement.exercise) }}
+                on <a :href="sessionHref(selectedImprovement.previousSession.id)">{{ dateLabel(sessionDay(selectedImprovement.previousSession)) }}</a>
+              </p>
+            </div>
+            <button v-if="comparison.improvements.length > 1" class="training-set-arrow" type="button"
+              aria-label="Next improved set" @click="moveImprovement(1)">→</button>
           </div>
-          <p v-else class="training-preview-label muted">
+          <p v-else class="training-preview-label training-preview-empty muted">
             {{ comparison.compared ? 'No set improved in the latest workout.' : 'No comparable sets from a previous workout yet.' }}
           </p>
-          <div v-if="comparison.improvements.length > 1" class="training-top-set-nav" role="group" aria-label="Browse improved sets">
-            <button type="button" aria-label="Previous improved set" @click="moveImprovement(-1)">←</button>
-            <span>{{ improvementIndex + 1 }} / {{ comparison.improvements.length }}</span>
-            <button type="button" aria-label="Next improved set" @click="moveImprovement(1)">→</button>
-          </div>
         </section>
 
         <section v-if="active === 'Exercises'" class="dashboard-panel dashboard-inset training-progression">

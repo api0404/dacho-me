@@ -36,6 +36,27 @@ try {
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
   await topSets.getByText("+12.5% load × reps").waitFor();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    const layout = await topSets.evaluate(card => {
+      const [left, right] = [...card.querySelectorAll(".training-set-arrow")].map(node => node.getBoundingClientRect());
+      const content = card.querySelector(".training-set-comparison").getBoundingClientRect();
+      const bounds = card.getBoundingClientRect();
+      const previous = card.querySelector(".training-set-comparison > :last-child").getBoundingClientRect();
+      return {
+        leftInset: left.left - bounds.left,
+        rightInset: bounds.right - right.right,
+        contentBetweenArrows: left.right <= content.left && content.right <= right.left,
+        arrowsAligned: left.top === right.top,
+        comparisonInline: Math.abs(previous.top - content.top) < 1,
+      };
+    });
+    assert.ok(layout.leftInset <= 18 && layout.rightInset <= 18, `arrows at card edges at ${width}px`);
+    assert.ok(layout.contentBetweenArrows && layout.arrowsAligned, `comparison between the arrows at ${width}px`);
+    assert.equal(layout.comparisonInline, width === 1280);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.setViewportSize({ width: 320, height: 860 });
   await topSets.getByRole("button", { name: "Next improved set" }).press("Enter");
   await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
   await topSets.getByText("2 / 2", { exact: true }).waitFor();
