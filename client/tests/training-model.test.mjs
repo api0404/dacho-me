@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exerciseHistory, latestSetImprovement } from "../src/features/training/model.ts";
+import { exerciseHistory, latestSetImprovements } from "../src/features/training/model.ts";
 
 const set = (order, load, reps) => ({ id: String(order), order, load, reps, rir: null, note: "" });
 const exercise = (series, mode, ...sets) => ({ series, name: series, mode, perSide: false, target: null, sets });
 const workout = (day, ...exercises) => ({ id: day, day, exercises });
-const compare = (...sessions) => latestSetImprovement(sessions, exerciseHistory(sessions));
+const compare = (...sessions) => latestSetImprovements(sessions, exerciseHistory(sessions));
 
 test("finds the most improved set in the latest workout using the last performance of each exercise", () => {
   const latest = workout("29", exercise("Pull-up", "bodyweight", set(1, null, 8), set(3, null, 6)),
@@ -15,7 +15,10 @@ test("finds the most improved set in the latest workout using the last performan
     exercise("Chest press", "equipment", set(1, 12.5, 13), set(2, 12.5, 10)));
   const older = workout("20", exercise("Chest press", "equipment", set(2, 5, 5)));
 
-  const { best, compared } = compare(latest, unrelated, lastPerformance, older);
+  const { improvements, compared } = compare(latest, unrelated, lastPerformance, older);
+  const [best] = improvements;
+  assert.deepEqual(improvements.map(item => [item.exercise.series, item.order]),
+    [["Pull-up", 3], ["Pull-up", 1], ["Chest press", 2], ["Chest press", 1]]);
   assert.equal(compared, true);
   assert.equal(best.exercise.series, "Pull-up");
   assert.equal(best.order, 3);
@@ -25,7 +28,7 @@ test("finds the most improved set in the latest workout using the last performan
 });
 
 test("ranks loaded sets by load times reps and compares matching set numbers", () => {
-  const { best } = compare(
+  const { improvements: [best] } = compare(
     workout("29", exercise("Incline bench", "barbell", set(1, 45, 8), set(2, 40, 9))),
     workout("22", exercise("Incline bench", "barbell", set(2, 40, 8), set(1, 40, 10))),
   );
@@ -35,7 +38,7 @@ test("ranks loaded sets by load times reps and compares matching set numbers", (
 });
 
 test("handles lower assistance for equal reps and skips incomparable entries", () => {
-  const { best } = compare(
+  const { improvements: [best] } = compare(
     workout("29", exercise("Assisted", "assisted", set(1, 15, 8), set(2, 10, 15)),
       exercise("Press", "equipment", set(1, 100, 20), set(1, 200, 20), set(2, 20, 9), set(null, 100, 20))),
     workout("22", exercise("Assisted", "assisted", set(1, 20, 8), set(2, 30, 7)),
@@ -52,7 +55,7 @@ test("does not reach further back when the previous workout lacks that set", () 
   const previous = workout("22", exercise("Press", "equipment", set(1, 20, 8)));
   const older = workout("17", exercise("Press", "equipment", set(2, 20, 8)));
 
-  assert.deepEqual(compare(latest, previous, older), { best: undefined, compared: false });
+  assert.deepEqual(compare(latest, previous, older), { improvements: [], compared: false });
   assert.deepEqual(compare(latest, workout("22", exercise("Press", "equipment", set(2, 50, 10)))),
-    { best: undefined, compared: true });
+    { improvements: [], compared: true });
 });

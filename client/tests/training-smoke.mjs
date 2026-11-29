@@ -7,9 +7,12 @@ const series = "squat-barbell";
 const slot = { id: "slot", name: "High-Bar Squat (Barbell)", sets: 3, reps: [8,10], rir: [2,3], muscle: "Quadrizeps", version: "2026-11-23" };
 const sessions = [23, 20].map((day, i) => ({
   id: "workout:" + day, day: "2026-11-" + day, startedAt: "2026-11-" + day + "T19:05:00Z",
-  split: i ? "Limbs A" : "Limbs B", inferred: false, orderSource: "program", title: "Week 3 · Day 4", program: "Gym", count: 1,
+  split: i ? "Limbs A" : "Limbs B", inferred: false, orderSource: "program", title: "Week 3 · Day 4", program: "Gym", count: 2,
   exercises: [{ series, name: slot.name, target: i ? null : slot, mode: "barbell", perSide: false,
-    sets: [{ id: "set" + day, order: 1, reps: 9, load: i ? 80 : 90, rir: null, note: "" }] }],
+    sets: [{ id: "set" + day, order: 1, reps: 9, load: i ? 80 : 90, rir: null, note: "" }] },
+  { series: "pull-up", name: "Pull-up", target: null, mode: "bodyweight", perSide: false,
+    sets: [{ id: "pull-up" + day, order: 1, reps: i ? 10 : 11, load: null, rir: null, note: "" }] }],
+
 }));
 const source = "421c198e-f614-8155-982a-000b12e74f50";
 const settings = { connected: true, logSource: "log", planSource: source };
@@ -33,6 +36,16 @@ try {
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
   await topSets.getByText("+12.5% load × reps").waitFor();
+  await topSets.getByRole("button", { name: "Next improved set" }).press("Enter");
+  await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
+  await topSets.getByText("2 / 2", { exact: true }).waitFor();
+  assert.equal(await topSets.getByRole("link", { name: "Analyze exercise" }).getAttribute("href"), "/training?view=exercises&exercise=pull-up");
+  await topSets.getByRole("button", { name: "Next improved set" }).click();
+  await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
+  await topSets.getByRole("button", { name: "Previous improved set" }).click();
+  await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
+  await topSets.getByRole("button", { name: "Previous improved set" }).click();
+  await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
   assert.equal(await topSets.getByRole("link", { name: /2026/ }).getAttribute("href"), "/training?view=sessions&session=workout%3A20");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.getByRole("heading", { name: "Sync status" }).count(), 0);

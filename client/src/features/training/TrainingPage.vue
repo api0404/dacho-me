@@ -9,7 +9,7 @@ import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import {
-  bestPoint, dateLabel, eligible, exerciseHistory, latestSetImprovement, loadType, metricLabel, metricUnit, number,
+  bestPoint, dateLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
   periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime, setLabel,
   targetLabel, type Analytics, type Exercise, type History, type Metric, type SetEntry, type TrainingSettings,
 } from "./model";
@@ -76,7 +76,13 @@ const recentWeek = computed(() => {
 const recentSets = computed(() => recentWeek.value.reduce((sum, session) => sum + session.count, 0));
 const updatedPlan = computed(() => data.value?.program.versions.filter(version => /^\d{4}-\d{2}-\d{2}$/.test(version)
   && Number.isFinite(Date.parse(version))).sort().at(-1));
-const improvement = computed(() => latestSetImprovement(sessions.value, series.value));
+const comparison = computed(() => latestSetImprovements(sessions.value, series.value));
+const improvementIndex = ref(0);
+const selectedImprovement = computed(() => comparison.value.improvements[improvementIndex.value]);
+function moveImprovement(direction: number) {
+  const count = comparison.value.improvements.length;
+  improvementIndex.value = (improvementIndex.value + direction + count) % count;
+}
 const improvementPercent = new Intl.NumberFormat(undefined, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 });
 const comparedSetLabel = (set: SetEntry, exercise: Exercise) => {
   const reps = `${number(set.reps)} reps${exercise.perSide ? " / side" : ""}`;
@@ -248,25 +254,30 @@ onMounted(() => {
           <div><dt>Weekly plan</dt><dd>{{ number(data.program.sets) }}<small>planned sets<span v-if="data.program.days.length"> · {{ data.program.days.length }} days</span></small></dd></div>
         </dl>
 
-        <section v-if="active === 'Overview' && sessions.length" class="dashboard-panel dashboard-inset training-preview">
+        <section v-if="active === 'Overview' && sessions.length" class="dashboard-panel dashboard-inset training-preview" aria-labelledby="top-sets-heading">
           <div class="training-section-title">
-            <h2>Recent top sets</h2>
-            <a v-if="improvement.best" :href="exerciseHref(improvement.best.exercise.series)">Analyze exercise</a>
+            <h2 id="top-sets-heading">Recent top sets</h2>
+            <a v-if="selectedImprovement" :href="exerciseHref(selectedImprovement.exercise.series)">Analyze exercise</a>
           </div>
-          <template v-if="improvement.best">
-            <p class="training-preview-label"><strong>{{ improvement.best.exercise.name }} · Set {{ improvement.best.order }}</strong></p>
+          <div v-if="selectedImprovement" aria-live="polite" aria-atomic="true">
+            <p class="training-preview-label"><strong>{{ selectedImprovement.exercise.name }} · Set {{ selectedImprovement.order }}</strong></p>
             <p class="training-preview-label">
-              <strong>{{ comparedSetLabel(improvement.best.current, improvement.best.exercise) }}</strong>
-              · {{ improvementPercent.format(improvement.best.change) }} {{ improvement.best.metric }}
+              <strong>{{ comparedSetLabel(selectedImprovement.current, selectedImprovement.exercise) }}</strong>
+              · {{ improvementPercent.format(selectedImprovement.change) }} {{ selectedImprovement.metric }}
             </p>
             <p class="training-preview-label muted">
-              Previously {{ comparedSetLabel(improvement.best.previous, improvement.best.exercise) }}
-              on <a :href="sessionHref(improvement.best.previousSession.id)">{{ dateLabel(sessionDay(improvement.best.previousSession)) }}</a>
+              Previously {{ comparedSetLabel(selectedImprovement.previous, selectedImprovement.exercise) }}
+              on <a :href="sessionHref(selectedImprovement.previousSession.id)">{{ dateLabel(sessionDay(selectedImprovement.previousSession)) }}</a>
             </p>
-          </template>
+          </div>
           <p v-else class="training-preview-label muted">
-            {{ improvement.compared ? 'No set improved in the latest workout.' : 'No comparable sets from a previous workout yet.' }}
+            {{ comparison.compared ? 'No set improved in the latest workout.' : 'No comparable sets from a previous workout yet.' }}
           </p>
+          <div v-if="comparison.improvements.length > 1" class="training-top-set-nav" role="group" aria-label="Browse improved sets">
+            <button type="button" aria-label="Previous improved set" @click="moveImprovement(-1)">←</button>
+            <span>{{ improvementIndex + 1 }} / {{ comparison.improvements.length }}</span>
+            <button type="button" aria-label="Next improved set" @click="moveImprovement(1)">→</button>
+          </div>
         </section>
 
         <section v-if="active === 'Exercises'" class="dashboard-panel dashboard-inset training-progression">

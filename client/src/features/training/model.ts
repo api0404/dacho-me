@@ -97,14 +97,14 @@ function compareSets(current: SetEntry, previous: SetEntry, mode: Mode) {
   return { change: (current.load * current.reps - prior) / prior, metric: "load × reps" };
 }
 
-export function latestSetImprovement(sessions: Session[], histories: History[]) {
+export function latestSetImprovements(sessions: Session[], histories: History[]) {
   const latest = sessions[0];
   let compared = false;
-  let best: {
+  const improvements: {
     exercise: Exercise; order: number; current: SetEntry; previous: SetEntry;
     previousSession: Session; change: number; metric: string;
-  } | undefined;
-  if (!latest) return { best, compared };
+  }[] = [];
+  if (!latest) return { improvements, compared };
 
   for (const exercise of latest.exercises) {
     const prior = histories.find(history => history.id === exercise.series)
@@ -119,12 +119,13 @@ export function latestSetImprovement(sessions: Session[], histories: History[]) 
       const result = compareSets(current, previous, exercise.mode);
       if (!result) continue;
       compared = true;
-      if (result.change > (best?.change ?? 0)) {
-        best = { exercise, order, current, previous, previousSession: prior.session, ...result };
+      if (result.change > 0) {
+        improvements.push({ exercise, order, current, previous, previousSession: prior.session, ...result });
       }
     }
   }
-  return { best, compared };
+  improvements.sort((a, b) => b.change - a.change);
+  return { improvements, compared };
 }
 
 export function setLabel(set: SetEntry, mode: Mode) {
