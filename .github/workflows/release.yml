@@ -7,21 +7,50 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy the tested commit to dacho.me
+        description: Promote the verified package to production (false verifies the package only)
         type: boolean
         default: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  find-package:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+      name: ${{ steps.find.outputs.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Find the package for this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 infra/release/candidate.py find
+
   check:
+    needs: find-package
+    if: |
+      ${{ !cancelled() && (needs.find-package.result == 'skipped' ||
+        (needs.find-package.result == 'success' && needs.find-package.outputs.run_id == '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Classify changes since the last fully checked main commit
+        if: github.event_name == 'push'
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 infra/release/candidate.py scope
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.14.0'
@@ -29,10 +58,6 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libimage-exiftool-perl python3-venv
       - name: Build server and client
         run: |
           (npm --prefix server ci && npm --prefix server run build) &
@@ -44,36 +69,19 @@ jobs:
           wait "$server" || failed=1
           wait "$client" || failed=1
           exit "$failed"
-      - name: Run backend, browser, and Python checks in parallel
-        run: |
-          (npm --prefix server run test:built) > "$RUNNER_TEMP/backend.log" 2>&1 &
-          backend=$!
-          (
-            cd client
-            npm test
-            npx playwright install --with-deps --only-shell chromium
-            npm run test:browser
-          ) > "$RUNNER_TEMP/browser.log" 2>&1 &
-          browser=$!
-          (
-            python3 -m venv "$RUNNER_TEMP/boostcamp"
-            "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
-            (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
-            python3 infra/release/test_release.py
-          ) > "$RUNNER_TEMP/python.log" 2>&1 &
-          python=$!
-
-          failed=0
-          for check in "backend:$backend" "browser:$browser" "python:$python"; do
-            wait "${check#*:}" || failed=1
-            name="${check%%:*}"
-            echo "::group::$name"
-            cat "$RUNNER_TEMP/$name.log"
-            echo "::endgroup::"
-          done
-          exit "$failed"
+      - name: Install headless Chromium for the Training check
+        if: steps.scope.outputs.fast == 'true'
+        working-directory: client
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Verify the Training UI
+        if: steps.scope.outputs.fast == 'true'
+        working-directory: client
+        run: npm run test:browser -- training-smoke.mjs
+      - name: Run full validation before packaging
+        if: steps.scope.outputs.fast != 'true'
+        run: bash infra/release/check.sh
       - name: Package the tested release
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           bundle="$RUNNER_TEMP/dacho-release"
           mkdir -p "$bundle/server" "$bundle/web"
@@ -83,27 +91,44 @@ jobs:
           touch "$bundle/server/dist/worker/requirements.txt"
           tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          name: dacho-release
+          name: dacho-release-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dacho-release.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - name: Run full validation after the Training package is available
+        if: steps.scope.outputs.fast == 'true'
+        env:
+          PLAYWRIGHT_READY: 'true'
+        run: bash infra/release/check.sh
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
-    needs: check
+    needs: [find-package, check]
+    if: |
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      needs.find-package.result == 'success' &&
+      (needs.find-package.outputs.run_id != '' || needs.check.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
-      group: dacho-production
+      group: ${{ inputs.deploy && 'dacho-production' || format('dacho-verify-{0}', github.run_id) }}
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: dacho-release
+          name: ${{ needs.find-package.outputs.name || format('dacho-release-{0}', github.run_attempt) }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.find-package.outputs.run_id || github.run_id }}
+      - name: Verify the downloaded package
+        env:
+          BUILD_RUN: ${{ needs.find-package.outputs.run_id || github.run_id }}
+        run: |
+          tar -tzf dacho-release.tar.gz > /dev/null
+          printf 'Verified package for `%s` from run %s.\n' "$GITHUB_SHA" "$BUILD_RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy to dacho.me
+        if: inputs.deploy
         env:
           DEPLOY_KEY: ${{ secrets.DACHO_DEPLOY_KEY }}
           KNOWN_HOST: ${{ vars.DACHO_DEPLOY_KNOWN_HOST }}

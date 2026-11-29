@@ -1,12 +1,26 @@
 # Production releases
 
 The GitHub **Checks and release** workflow runs on pull requests and pushes to
-`main`. Deployment is opt-in and requires a manual run on `main`.
+`main`. A push to `main` publishes a release package after its required checks
+pass. Start production promotion manually on `main`. The workflow downloads the
+package from the push run for that exact commit and waits if its checks are
+still in progress. If a successful push package has expired, the manual run
+rebuilds and runs full validation. A failed push run must be resolved first.
+
+Training overview template and CSS changes can publish their package after the
+client and server builds and Training browser smoke test pass. The workflow
+compares them with the most recent successful full check of an ancestor on
+`main`. Training logic, shared code, tests, workflow changes, and changes whose
+scope cannot be verified require the full suite before packaging. The full suite
+still runs after packaging a Training UI change.
 
 ```sh
 gh workflow run release.yml --ref main -f deploy=true
 gh run watch
 ```
+
+Run the same command with `-f deploy=false` to validate package selection and
+download without promoting it.
 
 ## One-time VPS setup
 

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The release workflow has built both applications.
+sudo apt-get update
+sudo apt-get install -y ffmpeg libimage-exiftool-perl python3-venv
+
+npm --prefix server run test:built > "$RUNNER_TEMP/backend.log" 2>&1 &
+backend=$!
+(
+  cd client
+  npm test
+  if [[ "${PLAYWRIGHT_READY:-false}" != true ]]; then
+    npx playwright install --with-deps --only-shell chromium
+  fi
+  npm run test:browser
+) > "$RUNNER_TEMP/browser.log" 2>&1 &
+browser=$!
+(
+  python3 -m venv "$RUNNER_TEMP/boostcamp"
+  "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
+  (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
+  python3 -B -m unittest discover -s infra/release -p 'test_*.py'
+) > "$RUNNER_TEMP/python.log" 2>&1 &
+python=$!
+
+failed=0
+for check in "backend:$backend" "browser:$browser" "python:$python"; do
+  wait "${check#*:}" || failed=1
+  name="${check%%:*}"
+  echo "::group::$name"
+  cat "$RUNNER_TEMP/$name.log"
+  echo "::endgroup::"
+done
+exit "$failed"

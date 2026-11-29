@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 
 const directory = new URL("./", import.meta.url);
-const scripts = readdirSync(directory).filter(name => /-(?:smoke|browser)\.mjs$|^notion-onboarding\.mjs$/.test(name));
+const available = readdirSync(directory).filter(name => /-(?:smoke|browser)\.mjs$|^notion-onboarding\.mjs$/.test(name));
+const selected = process.argv.slice(2);
+const unknown = selected.filter(name => !available.includes(name));
+if (unknown.length) throw new Error(`Unknown browser tests: ${unknown.join(", ")}`);
+const scripts = selected.length ? selected : available;
 const server = process.env.FRONTEND_TEST_URL ? undefined : await preview({
   preview: { host: "127.0.0.1", port: 0, proxy: {} },
 });
