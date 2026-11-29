@@ -25,26 +25,53 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.14.0'
-      - name: Install Linux and application dependencies
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install Linux dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg libimage-exiftool-perl python3-venv
-          npm --prefix server ci
-          npm --prefix client ci
-          python3 -m venv "$RUNNER_TEMP/boostcamp"
-          "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
-      - name: Verify source and build release
+      - name: Build server and client
         run: |
-          npm run check
-          npm test
-          (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
-          python3 infra/release/test_release.py
-          npm --prefix client run build
-      - name: Verify browser workflows
-        working-directory: client
+          (npm --prefix server ci && npm --prefix server run build) &
+          server=$!
+          (npm --prefix client ci && npm --prefix client run build) &
+          client=$!
+
+          failed=0
+          wait "$server" || failed=1
+          wait "$client" || failed=1
+          exit "$failed"
+      - name: Run backend, browser, and Python checks in parallel
         run: |
-          npx playwright install --with-deps chromium
-          npm run test:browser
+          (npm --prefix server run test:built) > "$RUNNER_TEMP/backend.log" 2>&1 &
+          backend=$!
+          (
+            cd client
+            npm test
+            npx playwright install --with-deps --only-shell chromium
+            npm run test:browser
+          ) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          (
+            python3 -m venv "$RUNNER_TEMP/boostcamp"
+            "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
+            (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
+            python3 infra/release/test_release.py
+          ) > "$RUNNER_TEMP/python.log" 2>&1 &
+          python=$!
+
+          failed=0
+          for check in "backend:$backend" "browser:$browser" "python:$python"; do
+            wait "${check#*:}" || failed=1
+            name="${check%%:*}"
+            echo "::group::$name"
+            cat "$RUNNER_TEMP/$name.log"
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - name: Package the tested release
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
         run: |

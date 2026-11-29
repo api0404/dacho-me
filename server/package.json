@@ -6,7 +6,8 @@
     "build": "node scripts/build.mjs",
     "start": "node --enable-source-maps dist/server.js",
     "dev": "node scripts/dev.mjs",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && npm run test:built",
+    "test:built": "node --test test/*.test.mjs",
     "check": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
