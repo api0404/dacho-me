@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
+import PageHeader from "../../shared/PageHeader.vue";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { AdminUser, InviteRecord, ModuleGrants } from "../../shared/types";
@@ -69,17 +71,15 @@ const revokeSessions = (user: AdminUser) => {
 
 onMounted(() => {
   document.title = "Admin";
-  document.body.className = "app-surface";
   void refresh().catch((error: unknown) => { status.value = error instanceof Error ? error.message : "Could not load admin data."; });
 });
 </script>
 
 <template>
   <main class="account-page admin-page dashboard-page page-grid site-frame">
-    <h1 class="page-title">Admin</h1>
-    <p class="page-subhead">Invites and user access.</p>
+    <PageHeader title="Admin" subtitle="Invites and user access." />
     <div class="page-body dashboard-stack">
-      <p v-if="status" class="status" role="status">{{ status }}</p>
+      <InlineNotice v-if="status" class="status">{{ status }}</InlineNotice>
       <section class="dashboard-panel dashboard-inset"><h2>Create invite</h2><p class="muted">Choose the modules this link grants. Access can be changed later.</p>
         <form @submit.prevent="createInvite">
           <fieldset><legend>Module access</legend>

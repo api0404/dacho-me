@@ -1,6 +1,6 @@
 .dashboard-page {
-  --dashboard-panel-radius: 14px;
-  --dashboard-control-radius: 9px;
+  --dashboard-panel-radius: var(--panel-radius);
+  --dashboard-control-radius: var(--control-radius);
   --dashboard-panel-padding: clamp(11px, 2vw, 16px);
   --dashboard-gap: clamp(12px, 2vw, 18px);
   --dashboard-section-space: clamp(16px, 3vw, 24px);
@@ -43,6 +43,18 @@
   overflow: hidden;
 }
 
+.site-dialog {
+  width: min(var(--dialog-width, 390px), calc(100% - var(--site-gutter) - var(--site-gutter)));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: var(--dialog-padding, 20px);
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--panel);
+  color: var(--text);
+}
+.site-dialog::backdrop { background: rgb(0 0 0 / .65); }
+
 .dashboard-panel-header {
   padding: 11px var(--dashboard-panel-padding) 9px;
   border-bottom: 1px solid var(--line);
@@ -71,7 +83,7 @@ body.app-surface {
 }
 
 :is(.dashboard-page, .account-page) :where(input, select, textarea, button, .module-link, .file-button) {
-  border-radius: var(--dashboard-control-radius, 9px);
+  border-radius: var(--control-radius);
 }
 
 :is(.dashboard-page, .account-page) :where(button, input, select, textarea) {
@@ -83,7 +95,7 @@ body.app-surface {
   background: var(--bg);
   padding: 8px 10px;
 }
-:is(.dashboard-page, .account-page) :where(button, input, select) { min-height: 40px; }
+:is(.dashboard-page, .account-page) :where(button, input, select) { min-height: var(--control-height); }
 :is(.dashboard-page, .account-page) textarea { resize: vertical; }
 :is(.dashboard-page, .account-page) button {
   background: transparent;
@@ -91,9 +103,9 @@ body.app-surface {
   padding: 8px 10px;
 }
 :is(.dashboard-page, .account-page) :where(button, .module-link, .file-button):hover { background: var(--panel-hover); }
-:is(.dashboard-page, .account-page) :where(a, button, input, select, textarea):focus-visible,
+:is(.dashboard-page, .account-page) :where(a, button, input, select, textarea, summary, canvas):focus-visible,
 .dashboard-page .file-button:focus-within {
-  outline: 2px solid var(--text);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 :is(.dashboard-page, .account-page) button:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -113,7 +125,7 @@ body.app-surface {
   background: var(--text);
   border-color: var(--text);
 }
-.dashboard-page .dashboard-primary:not(:disabled):hover { background: #ccc; }
+.dashboard-page .dashboard-primary:not(:disabled):hover { background: var(--primary-hover); }
 
 .dashboard-stack { display: grid; align-content: start; gap: var(--dashboard-gap); min-width: 0; }
 .dashboard-page .dashboard-inset { padding: var(--dashboard-panel-padding); }
@@ -124,7 +136,7 @@ body.app-surface {
   margin-top: var(--page-section-gap);
   padding-top: var(--page-section-inset);
 }
-.account-page p { color: var(--muted); }
+.account-page p:not(.inline-notice) { color: var(--muted); }
 .account-page form {
   display: grid;
   gap: 16px;
@@ -155,7 +167,7 @@ body.app-surface {
   gap: 8px;
 }
 .account-page .muted, .account-page .module-off { color: var(--muted); }
-.account-page :is(.file-button, .module-link) { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 13px; border: 1px solid var(--control); background: transparent; color: var(--text); cursor: pointer; font-size: inherit; text-decoration: none; }
+.account-page :is(.file-button, .module-link) { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 8px 13px; border: 1px solid var(--control); background: transparent; color: var(--text); cursor: pointer; font-size: inherit; text-decoration: none; }
 .account-page .file-button input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; overflow: hidden; padding: 0; }
 .account-page .row small { display: block; color: var(--muted); }
 .account-page fieldset { border: 1px solid var(--line); margin: 0; padding: 12px; }

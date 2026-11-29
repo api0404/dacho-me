@@ -7,13 +7,20 @@ import { chromium } from "playwright";
 
 const web = fileURLToPath(new URL("../dist", import.meta.url));
 const data = {
+  "/api/account/public-pages": { pages: [], collections: [], canCreateMultiple: false },
+  "/auth/list-sessions": [],
+  "/api/account/notion": { connected: false },
+  "/api/account/notion/setup": { connected: false, areas: [] },
+  "/api/weight/body/settings": { connected: false, source: null },
+  "/api/training/settings": { connected: true, logSource: "log", planSource: "plan" },
   "/api/weight/settings": { connected: false, source: null, target: 85 },
   "/api/nutrition/settings": { connected: false, sources: null },
   "/auth/get-session": { user: { id: "tester", name: "Tester", role: "admin" } },
-  "/api/account/profile": { name: "Tester", email: "test@example.test", modules: { files: true } },
+  "/api/account/profile": { name: "Tester", email: "test@example.test", modules: { files: true, boostcamp: true, nutrition: true, weight: true } },
   "/api/admin/users": { users: [] },
   "/api/admin/invites": { invites: [] },
   "/api/training/analytics": { connected: true, logSource: "log", planSource: "plan", program: { days: [], sets: null, versions: [], omitted: 0 }, sessions: [], omitted: 0 },
+  "/api/boostcamp/settings": {},
   "/api/boostcamp/status": {
     notionConnected: true, boostcampConnected: true, dataSource: "41ec198e-f614-81ac-b748-000b55d149bb", intervalMinutes: 20,
     latestWorkoutFinishedAt: "2026-11-20T17:40:55.000Z", lastSuccess: "2026-11-20T17:42:07.000Z",
@@ -25,6 +32,12 @@ const data = {
 };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  if (url.pathname === "/api/profile") {
+    const slug = url.searchParams.get("slug");
+    const profile = { slug, name: slug ? "Public tester" : "Home tester", path: slug ? "/" + slug : "/", root: !slug };
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(profile));
+    return;
+  }
   if (url.pathname in data) {
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(data[url.pathname]));
     return;
@@ -45,6 +58,9 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 try {
   const base = `http://127.0.0.1:${server.address().port}`;
   const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
   for (const width of [320, 390, 768, 999, 1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 844 });
     const measures = {};
@@ -64,13 +80,13 @@ try {
           body: box(".page-grid > .page-body"),
           subhead: document.querySelector(".page-grid > .page-subhead")
             ? box(".page-grid > .page-subhead") : null,
-          firstSection: box(document.querySelector(".training-summary") ? ".training-summary" : ".page-body > section:first-of-type"),
+          firstContent: box(".page-body > :not([hidden])"),
           accountColumns: getComputedStyle(document.querySelector(".account-settings-stack") || document.body).gridTemplateColumns.split(" ").length,
           trainingColumns: getComputedStyle(document.querySelector(".training-summary") || document.body).display,
           dashboard: document.querySelector("main").classList.contains("dashboard-page"),
           panelRadius: document.querySelector(".dashboard-panel") ?
             getComputedStyle(document.querySelector(".dashboard-panel")).borderTopLeftRadius : null,
-          profileFormColumns: getComputedStyle(document.querySelector(".account-profile-form") || document.body).gridTemplateColumns.split(" ").length,
+          profileColumns: getComputedStyle(document.querySelector(".account-profile") || document.body).gridTemplateColumns.split(" ").length,
           profilePadding: document.querySelector(".account-profile") ?
             parseFloat(getComputedStyle(document.querySelector(".account-profile")).paddingTop) : null,
           noOverflow: document.documentElement.scrollWidth <= innerWidth,
@@ -83,7 +99,7 @@ try {
     else assert.ok(title[2] <= 880);
     assert.equal(measures.account.accountColumns, 1);
     assert.ok(measures.account.profilePadding >= 16);
-    assert.equal(measures.account.profileFormColumns, width >= 760 ? 2 : 1);
+    assert.equal(measures.account.profileColumns, width >= 760 ? 2 : 1);
     assert.equal(measures.training.trainingColumns, "grid");
     assert.ok(Math.abs(title[1] - upload[1]) < 12, `Upload and Files title align at ${width}px`);
     assert.ok(Math.abs(title[0] + title[2] - upload[0] - upload[2]) < 1, `Upload stays inside the shared grid at ${width}px`);
@@ -92,7 +108,7 @@ try {
       assert.deepEqual(layout.header, reference.header, `${route} header at ${width}`);
       assert.deepEqual(layout.title, reference.title, `${route} title at ${width}`);
       assert.deepEqual(layout.body, reference.body, `${route} content container at ${width}`);
-      assert.deepEqual(layout.firstSection.slice(0, 2), reference.firstSection.slice(0, 2), `${route} content start at ${width}`);
+      assert.deepEqual(layout.firstContent.slice(0, 2), reference.firstContent.slice(0, 2), `${route} content start at ${width}`);
       assert.equal(layout.header[0], layout.title[0]);
       assert.equal(layout.header[2], layout.title[2]);
       assert.equal(layout.noOverflow, true);
@@ -116,6 +132,88 @@ try {
     data["/auth/get-session"] = authenticated;
     console.log(`Shared grid aligned at ${width}px (${Math.round(title[2])}px content)`);
   }
+
+  const privateViews = [
+    ["/files", "Files", "#library", "Library"],
+    ["/files#upload", "Files", "#upload", "Library"],
+    ["/files#collections", "Files", "#collections", "Collections"],
+    ["/files#links", "Files", "#links", "Short links"],
+    ["/nutrition", "Nutrition", ".page-body section", "Today"],
+    ["/nutrition#history", "Nutrition", ".page-body section", "History"],
+    ["/nutrition#foods", "Nutrition", ".page-body section", "Foods"],
+    ["/nutrition#settings", "Nutrition", ".page-body section", "Settings"],
+    ["/weight", "Weight", ".page-body section", "Weight"],
+    ["/weight?view=body", "Weight", ".page-body section", "Body measurements"],
+    ["/weight?view=settings", "Weight", "#weight-settings", "Settings"],
+    ["/training", "Training", ".training-summary", "Overview"],
+    ["/training?view=program", "Training", ".training-program", "Program"],
+    ["/training?view=sessions", "Training", ".training-section-title", "Sessions"],
+    ["/training?view=exercises", "Training", ".training-progression", "Exercises"],
+    ["/training/settings", "Training", "#training-notion", "Settings"],
+    ["/account", "Account", ".account-profile", "Profile"],
+    ["/account#security", "Account", ".account-sessions", "Security"],
+    ["/account#connections", "Account", "#notion-connection", "Connections"],
+    ["/account#data", "Account", ".page-body section", "Data"],
+    ["/admin", "Admin", ".page-body section"],
+    ["/pages", "Pages", "#pages-list-title"],
+  ];
+  const publicViews = [
+    ["/", "Home tester", ".profile-home"],
+    ["/tester", "Public tester", ".profile-main"],
+    ["/sign-in", "Sign in", "form"],
+    ["/sign-up", "Create account", "form"],
+    ["/forgot-password", "Reset password", "form"],
+    ["/reset-password", "Choose a new password", "form"],
+    ["/verify-email", "Verify email", "form"],
+    ["/privacy", "Privacy", ".site-information"],
+    ["/support", "Support", "form"],
+    ["/missing/route", "nothing here.", ".missing-page"],
+    ["/landmarking/old-project", "nothing here.", ".missing-page"],
+  ];
+  const admin = data["/auth/get-session"];
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const [session, views] of [[admin, privateViews], [{ user: null }, publicViews]]) {
+      data["/auth/get-session"] = session;
+      for (const [url, title, ready, active] of views) {
+        await page.goto(base + url);
+        await page.getByRole("heading", { level: 1, name: title, exact: true }).waitFor();
+        await page.locator(ready).filter({ visible: true }).first().waitFor();
+        assert.equal(await page.locator("main h1").count(), 1, url);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${url} at ${width}px`);
+        if (active) {
+          const current = page.locator(".page-tabs [aria-current]");
+          assert.equal(await current.count(), 1, url);
+          assert.equal(await current.textContent(), active, url);
+        }
+      }
+    }
+    data["/auth/get-session"] = admin;
+    await page.goto(base + "/files");
+    const shortLinks = page.locator(".page-tabs").getByRole("link", { name: "Short links" });
+    await shortLinks.waitFor();
+    await shortLinks.focus();
+    assert.equal(await shortLinks.evaluate(el => getComputedStyle(el).outlineStyle), "solid");
+    await page.keyboard.press("Enter");
+    await page.locator("#links").waitFor();
+    assert.equal(await page.locator("#links h2").evaluate(el => el === document.activeElement), true);
+    console.log(`Checked ${privateViews.length + publicViews.length} routes and views at ${width}px`);
+  }
+
+  let finishLoading;
+  const loadingBarrier = new Promise(resolve => { finishLoading = resolve; });
+  await page.route("**/api/training/analytics", async route => {
+    await loadingBarrier;
+    await route.fulfill({ status: 503, json: { error: "Training service unavailable." } });
+  });
+  await page.goto(base + "/training");
+  await page.getByRole("status").getByText("Loading training data…").waitFor();
+  finishLoading();
+  await page.getByRole("alert").getByText("Training service unavailable.").waitFor();
+  await page.unroute("**/api/training/analytics");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await page.locator(".training-summary").waitFor();
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
   server.close();

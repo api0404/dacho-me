@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
@@ -139,12 +140,12 @@ onMounted(() => { void run(load); });
 <template>
   <div class="page-body dashboard-stack body-measurements">
       <JsonExportButton v-if="connected" scope="body" />
-    <p v-if="message" role="status">{{ message }}</p>
+    <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">
       <h2>Body measurements</h2><p><a href="/weight?view=settings">Connect your table in Settings</a> to log body measurements.</p>
     </section>
-    <p v-if="connected === undefined && busy" role="status">Loading body measurements…</p>
+    <InlineNotice v-if="connected === undefined && busy">Loading body measurements…</InlineNotice>
     <template v-if="fields.length">
       <section class="dashboard-panel dashboard-inset">
         <h2 ref="formHeading" tabindex="-1">{{ editing ? "Edit measurement session" : "Log a measurement session" }}</h2>

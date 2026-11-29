@@ -42,7 +42,7 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="account-delete-dialog" aria-labelledby="delete-account-title" @cancel="cancel" @close="emit('close')">
+  <dialog ref="dialog" class="site-dialog account-delete-dialog" aria-labelledby="delete-account-title" @cancel="cancel" @close="emit('close')">
     <h2 id="delete-account-title">{{ targetId ? "Delete account" : "Delete your account" }}</h2>
     <p><strong>{{ email }}</strong></p>
     <p>This permanently deletes the dacho.me account, profile, uploaded files, shared links, and app settings. Sessions and access keys are revoked. Data in Notion stays in Notion.</p>

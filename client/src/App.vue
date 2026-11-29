@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watchEffect } from "vue";
 import { pageForPath } from "./shared/page";
 import SiteHeader from "./features/site/SiteHeader.vue";
 const pathname = ref(window.location.pathname);
@@ -33,6 +33,10 @@ const activePage = computed(() => pages[page.value]);
 const wideApp = computed(() =>
   ["nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
 );
+watchEffect(() => {
+  document.body.classList.toggle("app-surface", wideApp.value || page.value === "account");
+  document.body.classList.toggle("public-profile-surface", page.value === "profile");
+});
 </script>
 <template>
   <div class="site-layout" :class="{ 'site-layout-app': wideApp }">

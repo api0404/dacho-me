@@ -1,10 +1,17 @@
 // @ts-nocheck -- behavior-preserving controller; API/domain contracts are typed separately.
+import { convertHeic, sendUploadChunk } from "./upload-api";
 import { apiJson } from "../../shared/api";
-import { browserSession } from "../../shared/browserSession";
-import { recoverBrowserSession, signInUrl } from "../../shared/session";
+import { signInUrl } from "../../shared/session";
 
-export function mountLibrary() {
-      const $ = (selector) => document.querySelector(selector);
+interface LibraryController {
+  start(isAdmin: boolean): void;
+  openLinks(): void;
+  toast(message: string): void;
+  dispose(): void;
+}
+
+export function mountLibrary(root: HTMLElement): LibraryController {
+      const $ = (selector) => root.querySelector(selector);
       const state = {
         files: [],
         fileTotal: 0,
@@ -122,56 +129,7 @@ export function mountLibrary() {
       const api = apiJson;
       const redirectToSignIn = () => location.replace(signInUrl(true));
       const events = new AbortController();
-      const pages = ["library", "upload", "collections", "links"];
       let linksRequested = false;
-      const showView = (focusHeading = false) => {
-        const requested = location.hash.slice(1);
-        if (requested === "api-keys") {
-          location.replace("/account#integrations");
-          return;
-        }
-        const view = pages.includes(requested) ? requested : "library";
-        for (const page of pages) $(`#${page}`).hidden = page !== view;
-        for (const link of $("#files-section-nav").querySelectorAll("a")) {
-          if (link.hash === (view === "upload" ? "#library" : "#" + view)) {
-            link.setAttribute("aria-current", "location");
-          } else {
-            link.removeAttribute("aria-current");
-          }
-        }
-        if (view === "links" && !linksRequested) {
-          linksRequested = true;
-          void loadLinks();
-        }
-        if (focusHeading) {
-          window.scrollTo(0, 0);
-          $(`#${view} h2`).focus({ preventScroll: true });
-        }
-      };
-      const setSignedIn = (signedIn) => {
-        if (!signedIn) {
-          redirectToSignIn();
-          return;
-        }
-        $("#files-section-nav").hidden = false;
-        $("#library-app").hidden = false;
-        $(".files-upload-action").hidden = false;
-        showView();
-        window.addEventListener("hashchange", () => showView(true), { signal: events.signal });
-        void loadFiles();
-      };
-      browserSession()
-        .then((data) => {
-          if (events.signal.aborted) return;
-          if (data?.user?.role === "admin") {
-            $("#upload-limit").textContent = "10 GB";
-            $("#expiry").value = "2d";
-          }
-          setSignedIn(Boolean(data?.user));
-        })
-        .catch((error) => {
-          if (!events.signal.aborted) toast(error.message || "Could not check your session.");
-        });
 
       const renderSelection = () => {
         const selection = $("#selection"),
@@ -265,26 +223,7 @@ export function mountLibrary() {
       const convertHeicFile = async (file) => {
         if (!isHeicFile(file)) return file;
         $("#upload-status").textContent = `Converting ${file.name} to JPEG…`;
-        const response = await fetch("/api/media/convert-heic", {
-          method: "POST",
-          headers: {
-            "Content-Type": file.type || "application/octet-stream",
-            "X-File-Name": encodeURIComponent(file.name || "photo.heic"),
-          },
-          body: file,
-        });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          const message = data?.error || data?.message;
-          if (await recoverBrowserSession("/api/media/convert-heic", response.status, data?.code, message))
-            throw new Error("Sign in again to continue.");
-          throw new Error(message || "HEIC conversion failed.");
-        }
-        const name = `${String(file.name || "photo").replace(/\.(?:heic|heif)$/i, "")}.jpg`;
-        return new File([await response.blob()], name, {
-          type: "image/jpeg",
-          lastModified: file.lastModified || Date.now(),
-        });
+        return convertHeic(file);
       };
       const prepareFiles = async (files, { append = false } = {}) => {
         try {
@@ -337,37 +276,6 @@ export function mountLibrary() {
         ),
       );
 
-      const xhrChunk = (uploadId, blob, offset, onProgress) =>
-        new Promise((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          state.xhr = xhr;
-          xhr.open("PUT", `/api/uploads/${uploadId}`);
-          xhr.setRequestHeader("Upload-Offset", String(offset));
-          xhr.setRequestHeader("Content-Type", "application/octet-stream");
-          xhr.upload.onprogress = (event) => onProgress(event.loaded);
-          xhr.onload = async () => {
-            let data = {};
-            try {
-              data = JSON.parse(xhr.responseText) || {};
-            } catch {}
-            if (xhr.status >= 200 && xhr.status < 300) {
-              resolve(data);
-              return;
-            }
-            try {
-              const recovered = await recoverBrowserSession(
-                "/api/uploads", xhr.status, data.code, data.message || data.error,
-              );
-              reject(new Error(recovered ? "Sign in again to continue." : data.error || `Upload failed (${xhr.status})`));
-            } catch (error) {
-              reject(error);
-            }
-          };
-          xhr.onerror = () => reject(new Error("Connection interrupted."));
-          xhr.onabort = () =>
-            reject(new DOMException("Cancelled", "AbortError"));
-          xhr.send(blob);
-        });
       const readChunk = async (file, start, end) => {
         try {
           return await file.slice(start, end).arrayBuffer();
@@ -430,7 +338,9 @@ export function mountLibrary() {
           let response;
           for (let attempt = 1; attempt <= 3; attempt++) {
             try {
-              response = await xhrChunk(
+              state.xhr = new XMLHttpRequest();
+              response = await sendUploadChunk(
+                state.xhr,
                 session.uploadId,
                 chunk,
                 offset,
@@ -772,7 +682,7 @@ export function mountLibrary() {
           loadBundles();
         } catch (error) {
           if (events.signal.aborted) return;
-          if (error.message.includes("Sign in")) setSignedIn(false);
+          if (error.message.includes("Sign in")) redirectToSignIn();
           else
             $("#file-list").innerHTML =
               `<p class="empty">${escapeHtml(error.message)}</p>`;
@@ -1187,9 +1097,24 @@ export function mountLibrary() {
         }
       });
 
-      return () => {
-        events.abort();
-        clearTimeout(searchTimer);
-        clearTimeout(toast.timer);
+      return {
+        start(isAdmin: boolean) {
+          if (isAdmin) {
+            $("#upload-limit").textContent = "10 GB";
+            $("#expiry").value = "2d";
+          }
+          void loadFiles();
+        },
+        openLinks() {
+          if (linksRequested) return;
+          linksRequested = true;
+          void loadLinks();
+        },
+        toast,
+        dispose() {
+          events.abort();
+          clearTimeout(searchTimer);
+          clearTimeout(toast.timer);
+        },
       };
 }

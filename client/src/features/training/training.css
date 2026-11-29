@@ -1,12 +1,8 @@
 .training-page { --training-accent: #6f9fe7; }
-.training-page .training-tabs { display: flex; flex-wrap: nowrap; gap: clamp(9px, 2.2vw, 27px); font-size: clamp(.78rem, 3.6vw, .9rem); }
-.training-tabs a { text-decoration: none; color: var(--muted); }
-.training-tabs a[aria-current="page"] { color: var(--text); text-decoration: underline; text-underline-offset: 6px; }
 .training-page > .page-body > section,
 .training-page .boostcamp-overview > section { margin-block-start: 0; }
 .training-page > .page-body > section:not(.dashboard-panel) { padding-block-start: 0; border-block-start: 0; }
 .training-page .boostcamp-overview > section:first-child { padding-block-start: 0; border-block-start: 0; }
-.training-tabs a:hover { color: var(--text); }
 .training-page > .page-body > :is(.training-source-note, .dashboard-inset):first-of-type { padding: var(--dashboard-panel-padding); border: 1px solid var(--line); }
 .training-page .training-source-note p { margin: .2rem 0; }
 .training-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 2px 0 5px; }
@@ -61,10 +57,6 @@
 }
 @media (max-width: 680px) {
   .training-program-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 380px) {
-  .training-page .training-tabs { min-width: 0; justify-content: space-between; gap: 4px; }
-  .training-page .training-tabs a { font-size: .78rem; white-space: nowrap; }
 }
 .training-preview .training-preview-label { margin: 6px 0 0; font-size: .875rem; }
 .training-preview-label strong { color: var(--text); }

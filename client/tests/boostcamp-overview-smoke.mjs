@@ -26,6 +26,9 @@ await page.route("**/api/account/profile", route => route.fulfill({
   json: { name: "Tester", email: "test@example.test", modules: { boostcamp: true } },
 }));
 await page.route("**/api/account/notion", route => route.fulfill({ json: { connected: true } }));
+await page.route("**/api/account/notion/setup", route => route.fulfill({
+  json: { areas: [{ key: "training", label: "Training", href: "/training", ready: true }] },
+}));
 let savedSource;
 await page.route("**/api/boostcamp/notion", route => {
   assert.equal(route.request().method(), "PUT");
@@ -77,8 +80,9 @@ try {
   assert.equal(await boostcamp.getByLabel("Boostcamp email").isVisible(), true);
   assert.equal(await boostcamp.getByLabel("Training log data source ID").count(), 0);
   assert.equal(await schedule.getByLabel("Automatic sync interval (minutes)").getAttribute("min"), "20");
-  await page.goto(base + "/account");
-  await page.getByLabel("Notion integration token").waitFor();
+  await page.goto(base + "/account#connections");
+  await page.getByText("Manual setup and connection settings", { exact: true }).click();
+  await page.getByLabel("New integration token").waitFor();
   assert.equal(await page.getByLabel("Training log data source ID").count(), 0);
   console.log("Training settings and central Account credentials smoke passed");
 } finally {

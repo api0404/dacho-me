@@ -61,7 +61,7 @@ npm test
 python3 infra/release/test_release.py
 ```
 
-`npm test` builds and tests the backend and runs the client’s model tests. The extra commands cover the Boostcamp worker and release rollback. The [GitHub workflow](.github/workflows/release.yml) runs these checks on Linux. Backend tests use temporary databases and mock external integrations.
+`npm test` builds and tests the backend and runs the client’s model tests. The extra commands cover the Boostcamp worker and release rollback. After `npm run build`, install Chromium with `cd client && npx playwright install chromium` and run `npm --prefix client run test:browser` from the repository root. The [GitHub workflow](.github/workflows/release.yml) runs these checks on Linux. Backend tests use temporary databases and mock external integrations.
 
 ## Release to production
 

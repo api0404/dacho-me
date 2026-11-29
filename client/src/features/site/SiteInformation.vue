@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
+import PageHeader from "../../shared/PageHeader.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -41,7 +43,7 @@ async function submit() {
 
 <template>
   <main class="account-page page-grid site-frame">
-    <h1 class="page-title">{{ privacy ? "Privacy" : "Support" }}</h1>
+    <PageHeader :title="privacy ? 'Privacy' : 'Support'" />
     <div v-if="privacy" class="page-body dashboard-stack site-information">
       <section>
         <h2>What dacho.me stores</h2>
@@ -72,8 +74,8 @@ async function submit() {
           <label>Message<textarea v-model.trim="details" rows="5" minlength="5" maxlength="3000" required /></label>
           <button type="submit" :disabled="loading">{{ loading ? "Sending…" : "Send message" }}</button>
         </form>
-        <p v-if="sent" role="status">Message sent. Support can reply to the email you provided.</p>
-        <p v-if="error" role="alert">{{ error }}</p>
+        <InlineNotice v-if="sent">Message sent. Support can reply to the email you provided.</InlineNotice>
+        <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
       </section>
     </div>
   </main>

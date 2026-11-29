@@ -33,7 +33,7 @@ try {
   assert.equal(await page.title(), "Nutrition");
   await page.close();
 
-  page = await open("/missing-route");
+  page = await open("/missing/route");
   assert.equal(await page.locator("h1").textContent(), "nothing here.");
   assert.equal(await page.title(), "Missing");
   await page.close();

@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { useLocationHash } from "../../shared/useLocationHash";
+import SectionHeading from "../../shared/SectionHeading.vue";
+import InlineNotice from "../../shared/InlineNotice.vue";
+import PageHeader from "../../shared/PageHeader.vue";
+import PageTabs from "../../shared/PageTabs.vue";
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
@@ -10,7 +15,8 @@ import "./tracker.css";
 
 const tabs = ["Today", "History", "Foods", "Settings"] as const;
 type Tab = typeof tabs[number];
-const currentTab = (): Tab => tabs.find(tab => "#" + tab.toLowerCase() === location.hash) ?? "Today";
+const locationHash = useLocationHash();
+const currentTab = (): Tab => tabs.find(tab => tab.toLowerCase() === locationHash.value) ?? "Today";
 const tab = ref<Tab>(currentTab());
 const day = ref(today());
 const summary = ref<Day>();
@@ -71,6 +77,7 @@ const historyBarMax = computed(() => Math.max(goals.value.kcal, ...tracked.value
 const historyBarWidth = (kcal: number) => (Math.max(0, kcal) / historyBarMax.value * 100) + "%";
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not load nutrition data.";
 
+watch(locationHash, changeTab);
 function changeTab() {
   const next = currentTab();
   if (next === tab.value) return;
@@ -256,8 +263,6 @@ async function saveGoals() {
 }
 onMounted(() => {
   document.title = "Nutrition";
-  document.body.className = "app-surface";
-  window.addEventListener("hashchange", changeTab);
   window.addEventListener("focus", refreshVisible);
   document.addEventListener("visibilitychange", refreshVisible);
   refreshTimer = setInterval(refreshVisible, 35_000);
@@ -265,7 +270,6 @@ onMounted(() => {
 });
 onUnmounted(() => {
   clearInterval(refreshTimer);
-  window.removeEventListener("hashchange", changeTab);
   window.removeEventListener("focus", refreshVisible);
   document.removeEventListener("visibilitychange", refreshVisible);
 });
@@ -273,15 +277,15 @@ onUnmounted(() => {
 
 <template>
   <main class="account-page nutrition-tracker dashboard-page page-grid site-frame">
-    <h1 class="page-title">Nutrition</h1>
-    <nav class="page-subhead nutrition-nav" aria-label="Nutrition">
+    <PageHeader title="Nutrition" />
+    <PageTabs class="nutrition-nav" label="Nutrition">
       <a v-for="option in tabs" :key="option" :href="'#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
-    </nav>
+    </PageTabs>
     <div class="page-body">
       <JsonExportButton v-if="configured && (tab === 'History' || tab === 'Settings')" scope="nutrition" />
-      <p v-if="feedback" class="nutrition-feedback" role="status">{{ feedback }}</p>
-      <p v-if="error" class="nutrition-error" role="alert">{{ error }} <button type="button" @click="load()">Refresh</button></p>
-      <section v-if="!settings"><p role="status">{{ loading ? "Loading nutrition…" : "Nutrition is unavailable." }}</p></section>
+      <InlineNotice v-if="feedback" class="nutrition-feedback">{{ feedback }}</InlineNotice>
+      <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
+      <section v-if="!settings"><InlineNotice>{{ loading ? "Loading nutrition…" : "Nutrition is unavailable." }}</InlineNotice></section>
       <section v-else-if="!configured && tab !== 'Settings'">
         <h2>Connect Nutrition</h2>
         <p><a href="/account#notion-connection">Set up Notion</a> to view and log your meals.</p>
@@ -304,7 +308,7 @@ onUnmounted(() => {
             </p>
           </div>
           <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
-          <p v-if="loading && !summary" class="nutrition-intake-status" role="status">Loading this day…</p>
+          <InlineNotice v-if="loading && !summary" class="nutrition-intake-status">Loading this day…</InlineNotice>
           <p v-else-if="summary && !summary.count" class="nutrition-intake-status">No food logged for this day.</p>
           <p v-else-if="summary?.count" class="nutrition-intake-status">
             {{ dayCompleted ? (summary.partial ? "Day complete · some quantities or nutrition values are uncertain." : "Day complete.") : "Partial log · totals reflect foods and amounts recorded so far." }}
@@ -325,13 +329,12 @@ onUnmounted(() => {
         <div class="nutrition-columns dashboard-panels">
           <section class="nutrition-panel dashboard-panel" aria-labelledby="quick-heading">
             <header class="dashboard-panel-header">
-              <div class="dashboard-heading">
-                <h2 id="quick-heading">Quick add</h2>
+              <SectionHeading heading-id="quick-heading" title="Quick add">
                 <span v-if="quickSearch.trim() && catalogLoaded" class="nutrition-panel-meta" role="status">
                   {{ quickFoods.length }} {{ quickFoods.length === 1 ? "match" : "matches" }}
                 </span>
                 <a v-else href="#foods">Food catalog</a>
-              </div>
+              </SectionHeading>
               <label><span class="visually-hidden">Search foods to add</span><input v-model="quickSearch" class="nutrition-search" type="search" placeholder="Search all foods"></label>
 
             </header>
@@ -357,10 +360,9 @@ onUnmounted(() => {
           </section>
           <section class="nutrition-panel dashboard-panel" aria-labelledby="entries-heading">
             <header class="dashboard-panel-header">
-              <div class="dashboard-heading">
-                <h2 id="entries-heading">{{ day === today() ? "Today’s food" : "Logged food" }}</h2>
+              <SectionHeading heading-id="entries-heading" :title="day === today() ? 'Today’s food' : 'Logged food'">
                 <span v-if="summary?.count">{{ summary.count }} logged</span>
-              </div>
+              </SectionHeading>
             </header>
             <p v-if="summary && !summary.count" class="nutrition-panel-empty">Foods you add will appear here.</p>
             <div v-if="summary?.entries.length" ref="entryList" class="nutrition-scroll" role="region" aria-label="Logged food entries" tabindex="0">
@@ -402,7 +404,7 @@ onUnmounted(() => {
         <div class="dashboard-heading"><h2 id="history-heading">History</h2><div class="actions">
           <button v-for="days in [7, 30]" :key="days" type="button" :aria-pressed="historyDays === days" @click="setRange(days)">{{ days }} days</button>
         </div></div>
-        <p v-if="loading && !history" role="status">Loading history…</p>
+        <InlineNotice v-if="loading && !history">Loading history…</InlineNotice>
         <template v-if="history">
           <div class="nutrition-history-summary">
             <div class="dashboard-stat"><span>Average logged</span><strong>{{ fmt(calorieAverage) }} kcal</strong></div>
@@ -441,7 +443,7 @@ onUnmounted(() => {
       </section>
 
       <section v-if="configured && tab === 'Foods'" aria-labelledby="foods-heading">
-        <div class="dashboard-heading"><h2 id="foods-heading">Food catalog</h2><button type="button" @click="foodDraft = 'new'">Add food</button></div>
+        <SectionHeading heading-id="foods-heading" title="Food catalog"><button type="button" @click="foodDraft = 'new'">Add food</button></SectionHeading>
         <FoodEditor v-if="foodDraft" :key="foodDraft === 'new' ? 'new' : foodDraft.id" :food="foodDraft === 'new' ? undefined : foodDraft"
           :categories="categories" @cancel="foodDraft = undefined" @saved="foodDraft = undefined; feedback = 'Food saved.'; load(false, true)" />
         <div class="nutrition-food-filters">
@@ -449,7 +451,7 @@ onUnmounted(() => {
           <label>Category<select v-model="category"><option value="">All categories</option><option v-for="item in categories" :key="item">{{ item }}</option></select></label>
           <label class="check"><input v-model="favoritesOnly" type="checkbox">Favorites</label>
         </div>
-        <p v-if="loading && !catalogLoaded" role="status">Loading foods…</p>
+        <InlineNotice v-if="loading && !catalogLoaded">Loading foods…</InlineNotice>
         <p v-else-if="!filteredFoods.length">No foods match these filters.</p>
         <ul class="nutrition-list">
           <li v-for="food in filteredFoods" :key="food.id" class="nutrition-catalog-row">

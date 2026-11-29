@@ -3,6 +3,8 @@
   --site-header-height: 64px;
   --site-width: 880px;
   --site-gutter: clamp(16px, 3vw, 24px);
+  --page-title-size: clamp(2.3rem, 7vw, 3.15rem);
+  --page-title-leading: 1.02;
   --page-top: clamp(32px, 4vw, 48px);
   --page-subhead-height: 32px;
   --page-section-gap: clamp(32px, 4vw, 44px);
@@ -15,6 +17,12 @@
   --control: #5f6064;
   --panel: #151617;
   --danger: #d88b8b;
+  --focus-ring: var(--text);
+  --control-height: 40px;
+  --control-radius: 9px;
+  --panel-radius: 14px;
+  --tab-gap: clamp(9px, 3vw, 28px);
+  --primary-hover: #ccc;
 }
 * {
   box-sizing: border-box;
@@ -58,9 +66,9 @@ body {
 .page-grid > .page-title {
   grid-row: 1;
   margin: 0;
-  font-size: clamp(2.3rem, 7vw, 3.15rem);
+  font-size: var(--page-title-size);
   font-weight: 600;
-  line-height: 1.02;
+  line-height: var(--page-title-leading);
   letter-spacing: -0.02em;
 }
 .page-grid > .page-subhead {
@@ -84,6 +92,20 @@ body {
   border-block-start: 0;
 }
 .page-grid > [hidden] { display: none; }
+
+.page-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--tab-gap);
+  min-width: 0;
+}
+.page-grid > .page-tabs { font-size: clamp(.78rem, 3.6vw, .9rem); }
+.page-tabs a { color: var(--muted); text-decoration: none; }
+.page-tabs a:is(:hover, :focus-visible, [aria-current]) { color: var(--text); }
+.page-tabs a[aria-current] { text-decoration: underline; text-underline-offset: 6px; }
+
+.inline-notice { color: var(--muted); }
+.inline-notice[data-tone="error"] { color: var(--danger); }
 
 .route-loading {
   align-items: center;

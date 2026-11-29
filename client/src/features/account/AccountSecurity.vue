@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { ref } from "vue";
 import { requestJson } from "../../shared/api";
 
@@ -60,8 +61,8 @@ async function submit(kind: "password" | "email") {
         <button type="submit" :disabled="!!saving">Request email change</button>
       </form>
     </details>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <InlineNotice v-if="message">{{ message }}</InlineNotice>
+    <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
   </section>
 </template>
 

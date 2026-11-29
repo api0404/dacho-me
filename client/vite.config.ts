@@ -29,7 +29,20 @@ const copyStablePublicAssets = () => {
 
 export default defineConfig({
   plugins: [vue(), copyStablePublicAssets()],
-  build: { outDir: "dist", emptyOutDir: true, sourcemap: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    sourcemap: true,
+    rollupOptions: {
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (/\/src\/shared\/(?:InlineNotice|PageHeader|PageTabs|SectionHeading)\.vue(?:\?|$)/.test(id))
+            return "workspace-ui";
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       "/api": "http://127.0.0.1:8787",

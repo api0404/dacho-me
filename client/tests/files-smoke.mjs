@@ -10,6 +10,7 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const requests = [];
 const keys = [];
+const chunks = [];
 const user = { id: "1", name: "Niki", email: "niki@example.test", role: "admin" };
 function file(id, name, size, mime) {
   const url = "https://f.example.test/" + id;
@@ -41,6 +42,17 @@ await page.route("**/*", async (route) => {
       id: "1", name: "Fixture collection", files: [], visibility: "private",
       url: "https://f.example.test/collection", downloadUrl: "https://f.example.test/collection/download",
     }] } });
+    case "/api/uploads":
+      assert.equal(request.method(), "POST");
+      assert.equal(request.postDataJSON().visibility, "private");
+      return route.fulfill({ status: 201, json: { uploadId: "fixture", offset: 0, chunkSize: 2 } });
+    case "/api/uploads/fixture": {
+      assert.equal(request.method(), "PUT");
+      const offset = Number(request.headers()["upload-offset"]);
+      chunks.push([offset, request.postDataBuffer().toString()]);
+      return route.fulfill({ json: offset === 0 ? { offset: 2, complete: false }
+        : { offset: 4, complete: true, file: file("fixture", "test.txt", 4, "text/plain") } });
+    }
     case "/api/links": return route.fulfill({ json: { links: [] } });
     case "/api/api-keys": {
       if (request.method() !== "POST") return route.fulfill({ json: { apiKeys: keys } });
@@ -104,6 +116,18 @@ try {
   await page.getByRole("link", { name: "Upload", exact: true }).click();
   await page.getByText("Choose or drop files").waitFor();
   assert.equal(await page.locator("#links").isVisible(), false);
+  await page.locator("#file").setInputFiles({ name: "test.txt", mimeType: "text/plain", buffer: Buffer.from("abcd") });
+  await page.getByRole("button", { name: "Upload selected" }).click();
+  const result = page.locator("#result");
+  await result.getByRole("link", { name: /test.txt/ }).waitFor();
+  assert.deepEqual(chunks, [[0, "ab"], [2, "cd"]]);
+  const qr = result.getByRole("button", { name: "QR", exact: true });
+  await qr.click();
+  const dialog = page.getByRole("dialog", { name: "QR code" });
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await qr.evaluate(el => document.activeElement === el), true);
   await page.goto(base + "/files#api-keys");
   await page.waitForURL("**/account#integrations");
   const integrations = page.locator("#integrations");

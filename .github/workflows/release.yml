@@ -40,6 +40,11 @@ jobs:
           (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
           python3 infra/release/test_release.py
           npm --prefix client run build
+      - name: Verify browser workflows
+        working-directory: client
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
       - name: Package the tested release
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
         run: |

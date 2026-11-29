@@ -16,16 +16,12 @@
       .danger {
         color: var(--danger);
       }
-      .files-section-nav,
       .form-actions {
         align-items: center;
         display: flex;
         flex-wrap: wrap;
         gap: 8px 16px;
       }
-      .files-section-nav { gap: 4px 16px; }
-      .files-section-nav a { color: var(--muted); }
-      .files-section-nav a:hover { color: var(--text); }
       p {
         color: var(--muted);
         margin: 0;
@@ -555,17 +551,6 @@
         text-align: center;
         transform: translateX(-50%);
         z-index: 10;
-      }
-      dialog {
-        background: var(--panel);
-        border: 1px solid var(--control);
-        color: var(--text);
-        max-width: calc(100% - 32px);
-        padding: 20px;
-        width: 390px;
-      }
-      dialog::backdrop {
-        background: rgb(0 0 0 / 0.72);
       }
       .qr-head {
         align-items: center;

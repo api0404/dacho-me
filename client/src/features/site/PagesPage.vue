@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
+import PageHeader from "../../shared/PageHeader.vue";
 import { onMounted, ref } from "vue";
 import { browserSession } from "../../shared/browserSession";
 import { signInUrl } from "../../shared/session";
@@ -8,7 +10,6 @@ const name = ref<string>();
 const error = ref("");
 onMounted(async () => {
   document.title = "Pages · dacho.me";
-  document.body.className = "app-surface";
   try {
     const session = await browserSession();
     if (!session?.user) {
@@ -24,12 +25,11 @@ onMounted(async () => {
 
 <template>
   <main class="account-page dashboard-page page-grid site-frame">
-    <h1 class="page-title">Pages</h1>
-    <p class="page-subhead">Create and manage your public pages.</p>
+    <PageHeader title="Pages" subtitle="Create and manage your public pages." />
     <div class="page-body dashboard-stack">
       <PublicPagesEditor v-if="name !== undefined" :name="name" />
-      <p v-else-if="error" role="alert">{{ error }}</p>
-      <p v-else role="status">Loading pages…</p>
+      <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
+      <InlineNotice v-else>Loading pages…</InlineNotice>
     </div>
   </main>
 </template>

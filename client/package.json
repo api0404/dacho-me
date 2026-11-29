@@ -8,7 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*-model.test.mjs",
-    "test:browser": "node tests/frontend-smoke.mjs",
+    "test:browser": "node tests/run-browser-tests.mjs",
     "check": "vue-tsc --noEmit"
   },
   "dependencies": {

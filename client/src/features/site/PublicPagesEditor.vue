@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { usePageItemOrder } from "./usePageItemOrder";
@@ -168,10 +169,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="pages-workspace">
-    <p v-if="!loaded && !error" role="status">Loading your pages…</p>
-    <p v-if="error" class="pages-error" role="alert">{{ error }}</p>
+    <InlineNotice v-if="!loaded && !error">Loading your pages…</InlineNotice>
+    <InlineNotice v-if="error" class="pages-error" tone="error">{{ error }}</InlineNotice>
     <button v-if="!loaded && error" type="button" @click="load">Retry</button>
-    <p v-if="message" role="status">{{ message }}</p>
+    <InlineNotice v-if="message">{{ message }}</InlineNotice>
 
     <section v-if="loaded && !draft" aria-labelledby="pages-list-title">
       <div class="pages-heading">
@@ -240,7 +241,7 @@ onBeforeUnmount(() => {
                 <button v-if="imagePreview" type="button" :disabled="busy" @click="imageSelection++; imageReading = false; imageChange = draft.pageImage ? null : undefined; imageError = ''">Remove image</button>
               </div>
               <small>JPEG, PNG, or WebP up to 2 MB</small>
-              <p v-if="imageError" class="pages-error" role="alert">{{ imageError }}</p>
+              <InlineNotice v-if="imageError" class="pages-error" tone="error">{{ imageError }}</InlineNotice>
             </div>
           </div>
         </div>

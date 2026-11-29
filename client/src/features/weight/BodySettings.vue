@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -37,7 +38,7 @@ onMounted(() => { void save(); });
         <button v-if="settings.source" type="button" :disabled="busy" @click="save(null)">Disconnect</button>
       </div>
     </form>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <InlineNotice v-if="message">{{ message }}</InlineNotice>
+    <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
   </section>
 </template>

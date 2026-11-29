@@ -1,10 +1,3 @@
-.nutrition-tracker .nutrition-nav {
-  display: flex;
-  gap: clamp(16px, 5vw, 34px);
-  flex-wrap: wrap;
-}
-.nutrition-nav a { color: var(--muted); text-decoration: none; }
-.nutrition-nav a[aria-current] { color: var(--text); text-decoration: underline; text-underline-offset: 6px; }
 .nutrition-intake .dashboard-heading p { font-size: 0.82rem; line-height: 1.35; }
 .nutrition-tracker .nutrition-intake-status { margin: 7px 0 0; font-size: 0.82rem; }
 .nutrition-tracker button.nutrition-complete-button {
@@ -166,7 +159,6 @@
 .nutrition-tracker .food-edit h3 { margin: 0; }
 .nutrient-inputs { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .nutrient-inputs input, .nutrient-inputs select { min-width: 0; width: 100%; }
-.nutrition-tracker .nutrition-error { color: var(--danger); }
 .nutrition-tracker .nutrition-feedback { color: #8ac69a; }
 .nutrition-tracker .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

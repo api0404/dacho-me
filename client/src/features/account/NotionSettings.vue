@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -158,8 +159,8 @@ onMounted(() => { void load(); });
       </form>
     </template>
 
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <InlineNotice v-if="message">{{ message }}</InlineNotice>
+    <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
     <button v-if="!areas && !busy" type="button" @click="load">Retry loading setup</button>
   </section>
 </template>

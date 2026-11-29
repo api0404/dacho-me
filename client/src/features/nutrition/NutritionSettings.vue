@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { Settings, Sources } from "./types";
@@ -62,7 +63,7 @@ async function check() {
 <template>
   <section id="nutrition-settings" class="dashboard-panel dashboard-inset">
     <h2>{{ account ? "Nutrition integration" : "Notion connection" }}</h2>
-    <p v-if="!status && !error" role="status">Loading connection settings…</p>
+    <InlineNotice v-if="!status && !error">Loading connection settings…</InlineNotice>
     <template v-if="status">
       <p v-if="status.connected">Using your saved Notion integration.</p>
       <p v-else>Connect Notion using the existing integration settings in <a href="/account#notion-connection">Account</a>.</p>
@@ -77,7 +78,7 @@ async function check() {
         </div>
       </form>
     </template>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="feedback" role="status">{{ feedback }}</p>
+    <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
+    <InlineNotice v-if="feedback">{{ feedback }}</InlineNotice>
   </section>
 </template>

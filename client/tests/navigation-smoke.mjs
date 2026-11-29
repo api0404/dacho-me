@@ -57,7 +57,7 @@ try {
   await account.focus();
   await page.keyboard.press("Enter");
   assert.equal(await account.getAttribute("aria-expanded"), "true");
-  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Weight", "Training", "Account", "Admin"]);
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Weight", "Training", "Account", "Pages", "Admin"]);
   assert.equal(await admin.getAttribute("href"), "/admin");
   assert.equal(await signOut.isVisible(), true);
   await page.keyboard.press("Tab");

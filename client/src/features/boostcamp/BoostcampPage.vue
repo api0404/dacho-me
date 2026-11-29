@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SectionHeading from "../../shared/SectionHeading.vue";
+import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus, ReviewItem } from "./status";
@@ -96,10 +98,9 @@ onUnmounted(() => { clearInterval(refresh); });
 <template>
   <div class="boostcamp-overview dashboard-stack">
       <section v-if="status" aria-labelledby="sync-heading">
-        <div class="dashboard-heading">
-          <h2 id="sync-heading">Sync status</h2>
+        <SectionHeading heading-id="sync-heading" title="Sync status">
           <span class="sync-health" :data-tone="health.tone" role="status">{{ health.text }}</span>
-        </div>
+        </SectionHeading>
         <p v-if="!connected">
           <template v-if="!status.boostcampConnected"><a href="#boostcamp">Connect Boostcamp</a> to fetch workouts.</template>
           <template v-if="!status.notionConnected || !status.dataSource"> <a href="#training-notion">Set up Notion</a> as your training log.</template>
@@ -125,7 +126,7 @@ onUnmounted(() => { clearInterval(refresh); });
             <span>{{ status.result.update }} updated</span>
             <span>{{ status.result.unchanged }} unchanged</span>
           </p>
-          <p v-if="status.error" role="status">{{ status.error }}</p>
+          <InlineNotice v-if="status.error">{{ status.error }}</InlineNotice>
           <details v-else-if="status.result?.attention" class="dashboard-panel">
             <summary>Review sync issues<span v-if="status.result.reviewCount"> ({{ status.result.reviewCount }})</span></summary>
             <ul v-if="status.result.review?.length" class="sync-list">
@@ -142,14 +143,14 @@ onUnmounted(() => { clearInterval(refresh); });
               This run has no saved details. Use Sync now to check again.
             </p>
           </details>
-          <p v-if="message" role="status">{{ message }}</p>
+          <InlineNotice v-if="message">{{ message }}</InlineNotice>
           <div class="actions">
             <button class="sync-now dashboard-primary" type="button" :disabled="syncing" @click="syncNow">{{ syncing ? "Syncing…" : "Sync now" }}</button>
             <a class="module-link" href="#training-sync">Sync settings</a>
           </div>
         </template>
       </section>
-      <p v-else role="status">{{ statusUnavailable ? "Could not load sync status. Retrying…" : "Loading sync status…" }}</p>
+      <InlineNotice v-else>{{ statusUnavailable ? "Could not load sync status. Retrying…" : "Loading sync status…" }}</InlineNotice>
 
       <div v-if="status" class="boostcamp-activity">
         <details class="dashboard-panel sync-history" aria-labelledby="history-heading">

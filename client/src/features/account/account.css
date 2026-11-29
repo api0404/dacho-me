@@ -9,13 +9,12 @@
 }
 .profile-photo-controls { display: grid; gap: 7px; }
 .profile-photo-controls p { margin: 0; font-size: 0.85rem; }
-.account-page :is(.account-profile-form, #nutrition-settings form, #notion-connection form) { max-width: none; }
+.account-page :is(#nutrition-settings form, #notion-connection form) { max-width: none; }
 
 @media (min-width: 760px) {
   .account-page .account-profile { grid-template-columns: minmax(0, 1fr) auto; }
   .profile-photo-controls { justify-items: end; }
   .profile-photo-controls p { text-align: end; }
-  .account-profile-form,
   .account-settings-stack #nutrition-settings form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .account-full-field,
   .account-settings-stack #nutrition-settings form .actions { grid-column: 1 / -1; }
@@ -64,23 +63,10 @@
 
 
 .account-delete-dialog {
-  width: min(100% - 32px, 480px);
-  max-height: calc(100dvh - 32px);
-  overflow: auto;
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  color: var(--text);
+  --dialog-width: 480px;
+  --dialog-padding: 24px;
 }
-.account-delete-dialog::backdrop { background: rgb(0 0 0 / .65); }
 .account-delete-dialog h2 { margin-top: 0; }
 .account-delete-dialog form { display: grid; gap: 12px; }
 .account-delete-dialog .actions { justify-content: flex-end; flex-wrap: wrap; }
 .account-delete-dialog strong { overflow-wrap: anywhere; }
-
-
-.account-page .account-nav { display: flex; flex-wrap: wrap; gap: clamp(16px, 5vw, 34px); }
-.account-nav a { color: var(--muted); text-decoration: none; }
-.account-nav a[aria-current] { color: var(--text); text-decoration: underline; text-underline-offset: 6px; }
-.account-nav a:is(:hover, :focus-visible) { color: var(--text); }

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import InlineNotice from "../../shared/InlineNotice.vue";
+import PageHeader from "../../shared/PageHeader.vue";
+import PageTabs from "../../shared/PageTabs.vue";
 import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
@@ -199,17 +202,16 @@ async function savePlan() {
 }
 onMounted(() => {
   document.title = "Training";
-  document.body.className = "app-surface";
   void load();
 });
 </script>
 
 <template>
   <main class="training-page account-page dashboard-page page-grid site-frame">
-    <h1 class="page-title">Training</h1>
-    <nav class="page-subhead training-tabs" aria-label="Training">
+    <PageHeader title="Training" />
+    <PageTabs class="training-tabs" label="Training">
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'page' : undefined">{{ tab }}</a>
-    </nav>
+    </PageTabs>
     <div class="page-body dashboard-stack">
       <JsonExportButton v-if="(data?.connected && (data.logSource || data.planSource)) || (config?.connected && (config.logSource || config.planSource))" scope="training" />
       <template v-if="settings">
@@ -225,19 +227,19 @@ onMounted(() => {
             <label>Plan data source ID<input v-model.trim="planSource" placeholder="Notion data source ID" maxlength="36" autocomplete="off"></label>
             <div class="actions"><button :disabled="busy || (!config.connected && !!planSource)">Save plan source</button></div>
           </form>
-          <p v-if="settingsMessage" role="status">{{ settingsMessage }}</p>
-          <p v-if="error" role="alert">{{ error }}</p>
+          <InlineNotice v-if="settingsMessage">{{ settingsMessage }}</InlineNotice>
+          <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
         <SyncControls />
       </template>
-      <p v-else-if="error" role="alert">{{ error }} <button type="button" @click="load">Retry</button></p>
-      <p v-else-if="!data" role="status">Loading training data…</p>
+      <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
+      <InlineNotice v-else-if="!data">Loading training data…</InlineNotice>
       <template v-else>
         <section v-if="!data.connected || !data.logSource || !data.planSource || data.logError || data.planError" class="dashboard-stat training-source-note">
           <p v-if="!data.connected || !data.logSource"><a href="/account#notion-connection">Set up a Notion training log</a> to see training history.</p>
           <p v-if="!data.planSource"><a href="/training/settings">Set up the Notion training plan</a> to see the split and targets.</p>
-          <p v-if="data.logError" role="alert">{{ data.logError }}</p>
-          <p v-if="data.planError" role="alert">{{ data.planError }}</p>
+          <InlineNotice v-if="data.logError" tone="error">{{ data.logError }}</InlineNotice>
+          <InlineNotice v-if="data.planError" tone="error">{{ data.planError }}</InlineNotice>
         </section>
 
         <dl v-if="active === 'Overview'" class="training-summary">

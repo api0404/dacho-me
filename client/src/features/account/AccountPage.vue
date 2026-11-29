@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import InlineNotice from "../../shared/InlineNotice.vue";
+import PageHeader from "../../shared/PageHeader.vue";
+import PageTabs from "../../shared/PageTabs.vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { apiJson, requestJson } from "../../shared/api";
 import type { AccountProfile, AuthSessionResponse, BrowserSession } from "../../shared/types";
 import BoostcampSettings from "../boostcamp/BoostcampSettings.vue";
@@ -10,6 +13,7 @@ import AccountIntegrations from "./AccountIntegrations.vue";
 import DeleteAccountDialog from "./DeleteAccountDialog.vue";
 import AccountSecurity from "./AccountSecurity.vue";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
+import { useLocationHash } from "../../shared/useLocationHash";
 import "./account.css";
 
 type PublicMode = "signin" | "signup" | "forgot" | "reset" | "verify";
@@ -31,8 +35,9 @@ const legacyAnchors = new Map<string, AccountPanel>([
   ["integrations", "connections"], ["boostcamp", "connections"], ["training-sync", "connections"],
   ["notion-connection", "connections"], ["account-security", "security"], ["delete-account", "data"],
 ]);
+const accountHash = useLocationHash();
 async function selectAccountPanel() {
-  const target = location.hash.slice(1);
+  const target = accountHash.value;
   const panel = accountPanels.find(item => item.key === target)?.key;
   const legacy = legacyAnchors.get(target);
   accountPanel.value = panel ?? legacy ?? "profile";
@@ -41,8 +46,7 @@ async function selectAccountPanel() {
     document.getElementById(target)?.scrollIntoView();
   }
 }
-window.addEventListener("hashchange", selectAccountPanel);
-onBeforeUnmount(() => window.removeEventListener("hashchange", selectAccountPanel));
+watch(accountHash, selectAccountPanel);
 const avatarVersion = ref(0);
 const notionRevision = ref(0);
 const deleting = ref(false);
@@ -138,18 +142,18 @@ const uploadAvatar = (event: Event) => run(async () => {
 }, "Profile image updated.");
 const removeAvatar = () => run(async () => { await apiJson("/account/avatar", { method: "DELETE" }); if (profile.value) profile.value.image = null; }, "Profile image removed.");
 const authTitles = { signin: "Login", signup: "Signup", forgot: "Recovery", reset: "Reset", verify: "Verify" };
-onMounted(() => { document.title = pathname === "/account" ? "Account" : authTitles[mode.value]; document.body.className = "app-surface"; void loadAccount().catch((error: unknown) => { status.value = error instanceof Error ? error.message : "Could not load account."; }); });
+onMounted(() => { document.title = pathname === "/account" ? "Account" : authTitles[mode.value]; void loadAccount().catch((error: unknown) => { status.value = error instanceof Error ? error.message : "Could not load account."; }); });
 </script>
 
 <template>
   <main class="account-page page-grid site-frame" :class="{ 'dashboard-page': pathname === '/account' }">
-    <h1 class="page-title">{{ pathname === '/account' ? 'Account' : { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', reset: 'Choose a new password', verify: 'Verify email' }[mode] }}</h1>
-    <nav v-if="pathname === '/account' && profile" class="page-subhead account-nav" aria-label="Account sections">
+    <PageHeader :title="pathname === '/account' ? 'Account' : { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', reset: 'Choose a new password', verify: 'Verify email' }[mode]" />
+    <PageTabs v-if="pathname === '/account' && profile" class="account-nav" label="Account sections">
       <a v-for="panel in accountPanels" :key="panel.key" :href="'#' + panel.key"
         :aria-current="accountPanel === panel.key ? 'location' : undefined">{{ panel.label }}</a>
-    </nav>
+    </PageTabs>
     <div class="page-body">
-      <p v-if="status" class="status" role="status">{{ status }}</p>
+      <InlineNotice v-if="status" class="status">{{ status }}</InlineNotice>
 
       <template v-if="pathname === '/account' && session?.user && profile">
         <div v-show="accountPanel === 'profile'" class="dashboard-stack">

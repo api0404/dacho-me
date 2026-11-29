@@ -147,7 +147,6 @@
 .weight-entry { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-block: 5px; }
 .weight-entry small { display: block; color: var(--muted); font-size: 0.8rem; }
 .weight-page .weight-edit { padding-bottom: 12px; }
-.weight-page .weight-error { color: var(--danger); }
 .weight-page .weight-feedback { color: #8ac69a; }
 
 @media (max-width: 540px) {
@@ -219,9 +218,6 @@
   line-height: 1.25;
 }
 
-.weight-nav { display: flex; gap: 24px; }
-.weight-nav a { text-decoration: none; }
-.weight-nav a[aria-current] { color: var(--text); text-decoration: underline; text-underline-offset: 6px; }
 .body-connection summary { cursor: pointer; font-weight: 600; }
 .weight-page .body-reading-form {
   display: grid;
@@ -253,4 +249,3 @@
 .body-session-values dt { color: var(--muted); }
 .body-session-values dd { margin: 0; }
 .body-session-notes { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.weight-nav { gap: clamp(8px, 4vw, 24px); }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
 import type { PublicProfile } from "../../shared/types";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
@@ -31,7 +31,6 @@ function setMetadata(value: PublicProfile) {
   canonical.href = `https://dacho.me${value.path}`;
 }
 onMounted(async () => {
-  document.body.className = "public-profile-surface";
   try {
     profile.value = await apiJson<PublicProfile>(`/profile${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`, { cache: "no-store" });
     setMetadata(profile.value);
@@ -41,7 +40,6 @@ onMounted(async () => {
     document.title = state.value === "missing" ? "Missing" : "Unavailable";
   }
 });
-onBeforeUnmount(() => { document.body.className = ""; });
 </script>
 
 <template>
