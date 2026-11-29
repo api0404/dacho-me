@@ -52,6 +52,8 @@ jobs:
           mkdir -p "$bundle/server" "$bundle/web"
           cp -r server/dist server/package.json server/package-lock.json "$bundle/server/"
           cp -r client/dist/. "$bundle/web/"
+          # Original receivers require this path even after retiring Atlas.
+          touch "$bundle/server/dist/worker/requirements.txt"
           tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
