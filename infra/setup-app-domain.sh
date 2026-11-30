@@ -41,7 +41,9 @@ install -m 644 "$repo/infra/nginx/dacho.me.conf" /etc/nginx/sites-available/dach
 ln -sfn /etc/nginx/sites-available/app.dacho.me.conf /etc/nginx/sites-enabled/app.dacho.me.conf
 nginx -t
 systemctl reload nginx
-curl -fsS --max-time 15 --resolve app.dacho.me:443:127.0.0.1 https://app.dacho.me/auth/get-session >/dev/null
+# nginx reload returns before its new workers necessarily accept TLS connections.
+# Retry briefly while retaining certificate and hostname verification.
+curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --retry-max-time 20 --max-time 15 --resolve app.dacho.me:443:127.0.0.1 https://app.dacho.me/auth/get-session >/dev/null
 # Webroot renewal needs nginx to load the renewed certificate.
 install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy
 printf '#!/bin/sh\nnginx -t && systemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/dacho-nginx
