@@ -6,7 +6,8 @@ The original plist, containing its credential, is deliberately not committed.
 
 The 15-action workflow captures Current Date once, derives start-of-today minus
 seven days and query end at capture plus one day, queries hourly Steps with Fill
-Missing, formats each Repeat Item's Start Date and Value, combines Repeat Results
+Missing, formats each Repeat Item's Start Date as an explicit `HH:00:00` hour label
+(with its UTC offset) and extracts its exact Value, combines Repeat Results
 with newlines, and POSTs the unchanged JSON contract to
 `https://dacho.me/api/activity/sync`. `capturedAt` uses the original capture.
 There are no conditions, accumulated variables, date comparisons, rounding or
@@ -44,3 +45,8 @@ observations or coverage. Future nonzero values, pre-window zeros, malformed
 values, conflicting observations, oversized input and other existing invalid
 payloads remain errors. The temporary download returns HTTP 410 after its fixed
 expiry and uses no-store headers.
+
+The hour-label fix addresses Shortcuts returning an off-hour start date for an
+hourly group. It changes date formatting only; no step rounding or backend
+alignment coercion is introduced. Regression tests cover the reported line-7
+error, valid hour labels, exact step counts and the repeated DST hour.

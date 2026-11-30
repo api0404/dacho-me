@@ -46,7 +46,7 @@ def fix(original):
     repeat_item = {'Value': {'Type': 'Variable', 'VariableName': 'Repeat Item'}, 'WFSerializationType': 'WFTextTokenAttachment'}
     sample_date = action('properties.health.quantity', WFInput=deepcopy(repeat_item), WFContentItemPropertyName='Start Date')
     formatted = one('format.date')
-    params(formatted).update(WFDate=token_text(output(sample_date, 'Start Date')), WFDateFormatStyle='Custom', WFDateFormat="yyyy-MM-dd'T'HH:mm:ssXXX")
+    params(formatted).update(WFDate=token_text(output(sample_date, 'Start Date')), WFDateFormatStyle='Custom', WFDateFormat="yyyy-MM-dd'T'HH':00:00'XXX")
     sample_value = action('properties.health.quantity', WFInput=deepcopy(repeat_item), WFContentItemPropertyName='Value')
     line = one('gettext')
     params(line)['WFTextActionText'] = {'Value': {'string': '\ufffc|\ufffc', 'attachmentsByRange': {

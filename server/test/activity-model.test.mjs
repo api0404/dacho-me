@@ -69,3 +69,15 @@ test("future zero padding does not bypass alignment, timestamp, count, window or
   assert.throws(() => parse(timestamp(start) + "|3\n" + timestamp(start) + "|4\n" + timestamp(capture) + "|0"), /conflicts/);
   assert.throws(() => parse(Array(9151).fill(timestamp(capture) + "|0").join("\n")), /Too many hourly samples/);
 });
+
+
+test("off-hour Health sample labels remain invalid; explicit hour labels preserve exact steps and DST offsets", () => {
+  const capture = Date.parse("2026-11-30T22:32:00+01:00");
+  const samples = Array.from({ length: 6 }, (_, hour) => `2026-11-23T0${hour}:00:00+01:00|0`);
+  const document = { timezone: "Europe/Vienna", windowStart: "2026-11-23T00:00:00+01:00", capturedAt: timestamp(capture) };
+  assert.throws(() => parseActivityBatch(payload({ ...document, samples: [...samples, "2026-11-23T06:17:23+01:00|175"].join("\n") }), capture), /Sample line 7 is not an hourly bucket start/);
+  const batch = parseActivityBatch(payload({ ...document, samples: [...samples, "2026-11-23T06:00:00+01:00|175"].join("\n") }), capture);
+  assert.equal(batch.days.get("2026-11-23").get("2026-11-23T05:00:00.000Z"), 175);
+  const repeated = parseActivityBatch(payload({ timezone: "Europe/Vienna", windowStart: "2026-10-25T00:00:00+02:00", capturedAt: "2026-10-25T04:30:00+01:00", samples: "2026-10-25T02:00:00+02:00|123\n2026-10-25T02:00:00+01:00|456" }), capture);
+  assert.equal(repeated.count, 2);
+});

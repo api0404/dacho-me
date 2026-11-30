@@ -30,6 +30,7 @@ browser=$!
   "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
   (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p 'test_*.py')
   python3 -B -m unittest discover -s infra/release -p 'test_*.py'
+  python3 -B -m unittest discover -s infra/shortcuts -p 'test_*.py'
 ) > "$RUNNER_TEMP/python.log" 2>&1 &
 python=$!
 
