@@ -108,20 +108,7 @@
   border: 1px solid var(--line);
 }
 .library-page .file-preview img { width: 100%; height: 100%; object-fit: cover; }
-.library-page .file-glyph {
-  position: relative;
-  width: 15px;
-  height: 21px;
-  border: 1px solid var(--muted);
-  border-radius: 2px;
-}
-.library-page .file-glyph::after {
-  content: "";
-  position: absolute;
-  inset: 5px 3px auto;
-  height: 4px;
-  border-block: 1px solid var(--muted);
-}
+.library-page .file-preview .app-icon { color: var(--muted); }
 .library-page .file-checkbox {
   width: 17px;
   min-height: 17px;

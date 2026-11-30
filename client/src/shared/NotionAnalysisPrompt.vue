@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./mobile/AppIcon.vue";
 import { computed, nextTick, ref } from "vue";
 import { ApiError, apiJson } from "./api";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
@@ -135,12 +136,12 @@ function onToggle(event: Event) {
 <template>
   <button class="notion-ai-trigger" type="button" :popovertarget="panelId"
     aria-label="Analyze entries with AI" title="Analyze entries with AI">
-    <span aria-hidden="true">✦</span>
+    <AppIcon name="analysis" />
   </button>
   <section :id="panelId" popover="auto" class="notion-ai-panel" :aria-labelledby="panelId + '-title'" @toggle="onToggle">
     <div class="notion-ai-header">
       <h2 :id="panelId + '-title'">Want AI to help analyze your entries?</h2>
-      <button type="button" :popovertarget="panelId" popovertargetaction="hide" aria-label="Close AI help">×</button>
+      <button type="button" :popovertarget="panelId" popovertargetaction="hide" aria-label="Close AI help"><AppIcon name="close" /></button>
     </div>
     <p>Connect the Notion workspace that holds your tables using the official integration for your AI app.</p>
     <ul class="notion-ai-links">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { mobile } from "../../shared/mobile/runtime";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -303,7 +304,7 @@ onBeforeUnmount(() => {
     <dialog class="site-dialog qr-dialog" id="qr-dialog" aria-labelledby="qr-title">
       <div class="qr-head">
         <h2 id="qr-title">QR code</h2>
-        <button id="qr-close" aria-label="Close">×</button>
+        <button id="qr-close" aria-label="Close"><AppIcon name="close" /></button>
       </div>
       <img class="qr-image" id="qr-image" alt="" /><strong id="qr-name"></strong
       ><a class="result-url" id="qr-url" target="_blank" rel="noopener"></a>

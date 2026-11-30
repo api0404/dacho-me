@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { publicSite, appSite } from "../../shared/hosts";
 import SignOutButton from "../account/SignOutButton.vue";
@@ -74,14 +75,7 @@ function closeMenu() {
         <a v-if="publicSite" href="https://app.dacho.me/" class="app-header-action">Open app</a>
         <button class="dacho-theme-toggle" type="button" aria-label="Light mode" :aria-pressed="lightMode"
           :title="lightMode ? 'Switch to dark mode' : 'Switch to light mode'" @click="toggleLightMode">
-          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path v-if="lightMode" d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" />
-            <template v-else>
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" />
-            </template>
-          </svg>
+          <AppIcon :name="lightMode ? 'moon' : 'sun'" :size="21" />
         </button>
         <button
           v-if="!publicSite"
@@ -93,7 +87,7 @@ function closeMenu() {
           :aria-expanded="open"
           @click="open = !open"
         >
-          <span class="dacho-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+          <AppIcon :name="open ? 'close' : 'menu'" />
         </button>
       </div>
       <nav v-if="!publicSite" id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
@@ -113,11 +107,7 @@ function closeMenu() {
             <button ref="accountButton" class="dacho-account-toggle" type="button"
               aria-label="Account menu" aria-controls="dacho-account-links" :aria-expanded="accountOpen"
               @click="accountOpen = !accountOpen">
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none"
-                stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                <circle cx="12" cy="7.5" r="3.5" />
-                <path d="M4.5 21v-1.6a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6V21" />
-              </svg>
+              <AppIcon name="account" :size="21" />
             </button>
             <div id="dacho-account-links" class="dacho-account-links"
               :class="{ 'dacho-account-links-open': accountOpen }">
@@ -219,8 +209,6 @@ function closeMenu() {
   padding: 8px 12px;
 }
 .dacho-menu-toggle { display: none; }
-.dacho-menu-icon { display: grid; gap: 4px; }
-.dacho-menu-icon span { height: 2px; width: 20px; background: currentColor; }
 
 .dacho-account-toggle { display: none; }
 

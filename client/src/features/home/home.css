@@ -66,3 +66,6 @@
 .home-actions textarea { width: 100%; box-sizing: border-box; }
 
 .home-action-buttons > a { grid-column: 1 / -1; }
+
+.home-widget-action { gap: 6px; }
+.home-card-heading > .app-icon { color: var(--muted); }

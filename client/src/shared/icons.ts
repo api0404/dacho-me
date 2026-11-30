@@ -1,0 +1,26 @@
+import { h, render } from "vue";
+import { House, Utensils, Scale, Footprints, Dumbbell, Ellipsis, CalendarDays,
+  ChevronLeft, ChevronRight, Menu, X, Copy, Check, ArrowUpRight, Sun, Moon,
+  UserRound, ChartNoAxesCombined, Plus, Minus, LoaderCircle, Pencil, File, GripVertical } from "@lucide/vue";
+
+// One Lucide set for Vue views and the existing imperative Files controller.
+export const icons = {
+  home: House, nutrition: Utensils, weight: Scale, activity: Footprints,
+  training: Dumbbell, more: Ellipsis, calendar: CalendarDays, back: ChevronLeft,
+  right: ChevronRight, menu: Menu, close: X, copy: Copy, check: Check,
+  external: ArrowUpRight, sun: Sun, moon: Moon, account: UserRound,
+  analysis: ChartNoAxesCombined, add: Plus, minus: Minus, loading: LoaderCircle,
+  edit: Pencil, file: File, grip: GripVertical,
+};
+export type IconName = keyof typeof icons;
+const markup = new Map<string, string>();
+export function iconMarkup(name: IconName, size = 18) {
+  const key = name + ":" + size;
+  if (!markup.has(key)) {
+    const host = document.createElement("div");
+    render(h(icons[name], { size, strokeWidth: 1.8, class: "app-icon", "aria-hidden": "true", focusable: "false" }), host);
+    markup.set(key, host.innerHTML);
+    render(null, host);
+  }
+  return markup.get(key)!;
+}

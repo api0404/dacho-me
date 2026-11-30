@@ -90,11 +90,11 @@ async function runToastAction() {
 <template>
   <template v-if="active">
     <header class="mobile-app-header" :class="{ 'is-standalone': standalone }">
-      <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
+      <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><AppIcon name="back" /></button>
       <a v-else class="app-home" href="/home" aria-label="dacho.me home">d.</a>
       <h1>{{ title }}</h1>
       <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
-      <button type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      <button type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>
     </header>
     <div v-if="offline" class="app-offline" role="status">Offline · loaded content remains available. Changes need a connection.</div>
     <nav v-if="appUser" class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">
@@ -112,6 +112,6 @@ async function runToastAction() {
     </AppSheet>
   </template>
   <div v-if="currentToast" class="app-toast" :class="{ 'with-tabs': active && appUser && !keyboard }" :role="currentToast.tone === 'error' ? 'alert' : 'status'">
-    <span>{{ currentToast.message }}</span><button v-if="currentToast.action" type="button" @click="runToastAction">{{ currentToast.action.label }}</button><button type="button" aria-label="Dismiss notification" @click="currentToast = undefined">×</button>
+    <span>{{ currentToast.message }}</span><button v-if="currentToast.action" type="button" @click="runToastAction">{{ currentToast.action.label }}</button><button type="button" aria-label="Dismiss notification" @click="currentToast = undefined"><AppIcon name="close" :size="18" /></button>
   </div>
 </template>

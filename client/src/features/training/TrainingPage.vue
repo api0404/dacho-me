@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useViewState } from "../../shared/mobile/runtime";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -362,7 +363,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           </div>
           <div v-if="selectedImprovement" class="training-set-layout" :class="{ 'has-arrows': comparison.improvements.length > 1 }">
             <button v-if="comparison.improvements.length > 1" class="training-set-arrow" type="button"
-              aria-label="Previous improved set" @click="moveImprovement(-1)">←</button>
+              aria-label="Previous improved set" @click="moveImprovement(-1)"><AppIcon name="back" :size="18" /></button>
             <div class="training-set-comparison" aria-live="polite" aria-atomic="true">
               <p class="training-preview-label"><strong>{{ selectedImprovement.exercise.name }} · Set {{ selectedImprovement.order }}</strong></p>
               <p class="training-preview-label">
@@ -375,7 +376,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
               </p>
             </div>
             <button v-if="comparison.improvements.length > 1" class="training-set-arrow" type="button"
-              aria-label="Next improved set" @click="moveImprovement(1)">→</button>
+              aria-label="Next improved set" @click="moveImprovement(1)"><AppIcon name="right" :size="18" /></button>
           </div>
           <p v-else class="training-preview-label training-preview-empty muted">
             {{ comparison.compared ? 'No set improved in the latest workout.' : 'No comparable sets from a previous workout yet.' }}
@@ -455,7 +456,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
         <section v-if="active === 'Overview'" class="training-recent">
           <div class="training-section-title"><h2>Recent sessions</h2><a :href="href('Sessions')" @click="follow">All sessions</a></div>
           <ul v-if="sessions.length" class="training-recent-list">
-            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small><span aria-hidden="true">›</span></a></li>
+            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small><AppIcon name="right" :size="18" /></a></li>
           </ul>
           <p v-else class="muted">No workout sessions are available.</p>
         </section>
@@ -467,7 +468,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>
           <article v-for="session in visibleSessions.items" :key="session.id" class="training-session dashboard-panel">
             <button type="button" class="training-expand" :aria-expanded="openSession === session.id" @click="toggleSession(session.id)">
-              <span><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small></span><span aria-hidden="true">{{ openSession === session.id ? '−' : '+' }}</span>
+              <span><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small></span><span aria-hidden="true"><AppIcon :name="openSession === session.id ? 'minus' : 'add'" :size="18" /></span>
             </button>
             <div v-if="openSession === session.id" class="training-session-body">
               <p v-if="session.program || (session.title && session.title !== session.split)" class="muted">{{ [session.program, session.title].filter(Boolean).join(' · ') }}</p>

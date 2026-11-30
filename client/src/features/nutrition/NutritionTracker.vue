@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import { appUser } from "../../shared/mobile/access";
@@ -429,7 +430,7 @@ onActivated(() => { void focusQuickAction(); });
                       <DecimalField v-model="quantities[food.id]" min="0.01" max="100000" required :disabled="pendingFoods.has(food.id)" />
                       <span class="quick-unit" aria-hidden="true">{{ food.unit }}</span>
                     </label>
-                    <button type="submit" class="quick-add-button dashboard-primary" :aria-label="'Add ' + food.name" :disabled="pendingFoods.has(food.id) || visibleSummary?.duplicateDay || !visibleSummary">{{ pendingFoods.has(food.id) ? "…" : "+" }}</button>
+                    <button type="submit" class="quick-add-button dashboard-primary" :aria-label="'Add ' + food.name" :disabled="pendingFoods.has(food.id) || visibleSummary?.duplicateDay || !visibleSummary"><AppIcon :name="pendingFoods.has(food.id) ? 'loading' : 'add'" :class="{ 'icon-spinning': pendingFoods.has(food.id) }" :size="18" /></button>
                   </form>
                 </li>
               </ul>
@@ -456,7 +457,7 @@ onActivated(() => { void focusQuickAction(); });
                     <button type="button" class="nutrition-entry-more" :aria-label="'Details for ' + entryName(entry)"
                       :aria-expanded="expandedEntry === entry.id" :aria-controls="'entry-details-' + entry.id"
                       @click="expandedEntry = expandedEntry === entry.id ? undefined : entry.id">
-                      <span aria-hidden="true">⋯</span>
+                      <AppIcon name="more" />
                     </button>
                   </div>
                   <div v-show="expandedEntry === entry.id" :id="'entry-details-' + entry.id" class="nutrition-entry-details">

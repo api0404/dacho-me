@@ -196,10 +196,10 @@ try {
   assert.ok(trainingReads > beforeSyncReads, "completed sync refreshes the workout before copying");
   assert.match(await page.evaluate(() => window.copiedWorkout), /notion.so\/12345678123412341234000000000000/);
   assert.equal(await page.getByRole("link", { name: "Open ChatGPT", exact: false }).first().getAttribute("href"), "https://chatgpt.com/");
-  await page.getByRole("link", { name: "+ Add food", exact: true }).click();
+  await page.getByRole("link", { name: "Add food", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));
   await tab("Home").click();
-  await page.getByRole("link", { name: "+ Log weight", exact: true }).click();
+  await page.getByRole("link", { name: "Log weight", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('.weight-add-form input[role="spinbutton"]'));
   await tab("Home").click();
 

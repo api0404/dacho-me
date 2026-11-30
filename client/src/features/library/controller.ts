@@ -1,4 +1,5 @@
 // @ts-nocheck -- behavior-preserving controller; API/domain contracts are typed separately.
+import { iconMarkup } from "../../shared/icons";
 import { convertHeic, sendUploadChunk } from "./upload-api";
 import { toast as appToast } from "../../shared/mobile/toast";
 import { mobile } from "../../shared/mobile/runtime";
@@ -175,7 +176,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             const mute = isVideoFile(file)
               ? `<label class="selected-audio"><input type="checkbox" data-mute="${index}"${state.mutedVideos.has(file) ? " checked" : ""}> Upload without sound</label>`
               : "";
-            return `<article class="selected-card"><div class="selected-media">${media}</div><span class="selected-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><span class="selected-meta">${escapeHtml(file.type || "file")} · ${formatBytes(file.size)}</span>${mute}<button class="remove-file" data-remove="${index}" aria-label="Remove ${escapeHtml(file.name)}">×</button></article>`;
+            return `<article class="selected-card"><div class="selected-media">${media}</div><span class="selected-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><span class="selected-meta">${escapeHtml(file.type || "file")} · ${formatBytes(file.size)}</span>${mute}<button class="remove-file" data-remove="${index}" aria-label="Remove ${escapeHtml(file.name)}">${iconMarkup("close", 16)}</button></article>`;
           })
           .join("");
         for (const [file, source] of state.previewUrls)
@@ -523,7 +524,8 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           const clear = document.createElement("button");
           const text = label + ": " + control.selectedOptions[0].textContent;
           clear.type = "button";
-          clear.textContent = text + " ×";
+          clear.textContent = text;
+          clear.insertAdjacentHTML("beforeend", iconMarkup("close", 14));
           clear.setAttribute("aria-label", "Clear " + text);
           clear.onclick = () => {
             control.value = initial;
@@ -577,7 +579,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             : file.posterUrl;
           const preview = previewUrl
             ? `<img loading="lazy" src="${escapeHtml(previewUrl)}" alt="">`
-            : `<span class="file-glyph"></span>`;
+            : iconMarkup("file", 22);
           const expiry = file.expiresAt
             ? " · expires " + new Date(file.expiresAt).toLocaleString()
             : "";
@@ -592,7 +594,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
                 <span class="file-meta">${kind.toUpperCase()} · ${formatBytes(file.size)} · ${escapeHtml(file.visibility + expiry)}</span>
               </span>
             </a>
-            <details class="file-menu"><summary aria-label="Actions for ${name}">⋯</summary>
+            <details class="file-menu"><summary aria-label="Actions for ${name}">${iconMarkup("more", 20)}</summary>
               <div class="file-menu-actions">
                 <button data-copy>Copy link</button>
                 <button data-qr>QR code</button>
@@ -793,7 +795,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
               bundle.files
                 .map(
                   (file) =>
-                    `<span class="bundle-file"><span title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><button data-remove-bundle="${bundle.id}" data-file-id="${file.id}" aria-label="Remove ${escapeHtml(file.name)}">×</button></span>`,
+                    `<span class="bundle-file"><span title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><button data-remove-bundle="${bundle.id}" data-file-id="${file.id}" aria-label="Remove ${escapeHtml(file.name)}">${iconMarkup("close", 16)}</button></span>`,
                 )
                 .join("") || '<span class="meta">Empty collection</span>';
             return `<article class="bundle"><div class="bundle-head"><div><a class="bundle-title" href="${bundle.url}" target="_blank" rel="noopener">${escapeHtml(bundle.name)}</a><div class="meta">${bundle.files.length} item${bundle.files.length === 1 ? "" : "s"} · ${bundle.visibility}${bundle.expiresAt ? ` · expires ${new Date(bundle.expiresAt).toLocaleString()}` : ""}</div></div><div class="card-actions"><button data-copy-bundle-id="${bundle.id}">Copy link</button><button data-qr-bundle-id="${bundle.id}">QR</button><a href="${bundle.downloadUrl}">ZIP</a><button data-rename-bundle="${bundle.id}">Rename</button><button class="danger" data-delete-bundle="${bundle.id}">Delete</button></div></div><div class="options"><label class="field"><span>Visibility</span><select data-bundle-visibility="${bundle.id}"><option value="public"${bundle.visibility === "public" ? " selected" : ""}>Public, unlisted</option><option value="protected"${bundle.visibility === "protected" ? " selected" : ""}>Password protected</option><option value="private"${bundle.visibility === "private" ? " selected" : ""}>Only your account</option></select></label><label class="field"><span>Expires</span><select data-bundle-expiry="${bundle.id}"><option value="permanent"${bundleExpiry(bundle) === "permanent" ? " selected" : ""}>Never</option><option value="1h"${bundleExpiry(bundle) === "1h" ? " selected" : ""}>After 1 hour</option><option value="1d"${bundleExpiry(bundle) === "1d" ? " selected" : ""}>After 24 hours</option><option value="2d"${bundleExpiry(bundle) === "2d" ? " selected" : ""}>After 48 hours</option><option value="7d"${bundleExpiry(bundle) === "7d" ? " selected" : ""}>After 7 days</option><option value="30d"${bundleExpiry(bundle) === "30d" ? " selected" : ""}>After 30 days</option></select></label></div><div class="bundle-files">${files}</div>${choices.length ? `<div class="bundle-add"><label class="field"><span>Add existing media</span><select data-add-select="${bundle.id}">${choices.map((file) => `<option value="${file.id}">${escapeHtml(file.name)}</option>`).join("")}</select></label><button data-add-bundle="${bundle.id}">Add</button></div>` : ""}</article>`;

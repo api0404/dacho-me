@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./mobile/AppIcon.vue";
 import { nextTick, onBeforeUnmount, ref } from "vue";
 const props = defineProps<{ url: string }>();
 const copied = ref(false);
@@ -28,14 +29,7 @@ async function copy() {
   <span class="profile-copy">
     <button class="copy-icon" type="button" aria-label="Copy link"
       :title="copied ? 'Link copied' : 'Copy link'" @click="copy">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path v-if="copied" d="m5 12 4 4L19 6" />
-        <template v-else>
-          <rect x="8" y="8" width="12" height="12" rx="2" />
-          <path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
-        </template>
-      </svg>
+      <AppIcon :name="copied ? 'check' : 'copy'" :size="18" />
     </button>
     <span class="copy-sr-only" role="status">{{ copied ? 'Link copied.' : '' }}</span>
     <input v-if="fallback" ref="field" :value="url" readonly aria-label="Profile URL">

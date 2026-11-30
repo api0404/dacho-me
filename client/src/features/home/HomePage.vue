@@ -103,7 +103,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
       <header class="home-today"><div><h2>{{ day === today() ? 'Today' : 'Daily overview' }}</h2><p>{{ dateLabel }}</p></div><label class="home-date-control" title="Choose overview date"><span class="visually-hidden">Overview date</span><AppIcon name="calendar" /><input :value="day" @change="chooseDay(($event.target as HTMLInputElement).value)" type="date" :max="today()" aria-label="Overview date"></label></header>
       <div class="home-cards">
         <article v-if="available.nutrition" class="home-card home-nutrition" :aria-busy="loading.nutrition">
-          <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><span aria-hidden="true">›</span></a>
+          <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.nutrition && !nutrition" :count="2" label="Loading daily intake…" />
           <template v-else-if="nutrition">
             <p class="home-calories"><strong>{{ count(nutrition.totals.kcal) }}</strong><span v-if="goals"> / {{ count(goals.kcal) }} kcal</span></p>
@@ -113,10 +113,10 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           </template>
           <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
           <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
-          <a class="home-widget-action" :href="'/nutrition?date=' + today() + '&action=quick-add#today'">+ Add food</a>
+          <a class="home-widget-action" :href="'/nutrition?date=' + today() + '&action=quick-add#today'"><AppIcon name="add" :size="16" />Add food</a>
         </article>
         <article v-if="available.weight" class="home-card home-weight" :aria-busy="loading.weight">
-          <a class="home-card-heading" href="/weight"><h3><AppIcon name="weight" />Weight</h3><span aria-hidden="true">›</span></a>
+          <a class="home-card-heading" href="/weight"><h3><AppIcon name="weight" />Weight</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.weight && !weight" :count="2" label="Loading weight…" />
           <template v-else-if="weight?.latest">
             <p class="home-number">{{ kgText(weight.latest.kg) }} <small>kg</small></p>
@@ -126,10 +126,10 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           </template>
           <p v-else class="home-note">{{ errors.weight || (weightSettings?.source ? 'No weight recorded yet.' : 'Connect Weight in Settings.') }}</p>
           <p v-if="measurements && errors.weight" class="home-note" role="status">Could not refresh · showing loaded data.</p>
-          <a class="home-widget-action" href="/weight?action=log#weight">+ Log weight</a>
+          <a class="home-widget-action" href="/weight?action=log#weight"><AppIcon name="add" :size="16" />Log weight</a>
         </article>
         <article v-if="available.training" class="home-card home-activity" :aria-busy="loading.activity">
-          <a class="home-card-heading" href="/training#activity"><h3><AppIcon name="activity" />Activity</h3><span aria-hidden="true">›</span></a>
+          <a class="home-card-heading" href="/training#activity"><h3><AppIcon name="activity" />Activity</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
           <template v-else-if="activity?.connected && activity.source">
             <p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">{{ activityDay ? (completeDay(activityDay) ? 'Steps recorded' : 'Steps so far · partial day') : 'No steps synced for this date' }}</p>
@@ -137,18 +137,18 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           </template>
           <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Training settings.' }}</p>
           <p v-if="activity && errors.activity" class="home-note" role="status">Could not refresh · showing loaded data.</p>
-          <a v-if="activityShortcutUrl" class="home-widget-action" :href="activityShortcutUrl" rel="external" @click="awaitingActivityShortcut = true">Sync activity ↗</a>
+          <a v-if="activityShortcutUrl" class="home-widget-action" :href="activityShortcutUrl" rel="external" @click="awaitingActivityShortcut = true">Sync activity <AppIcon name="external" :size="16" /></a>
           <a v-else class="home-widget-action" href="/training#activity-settings">Set up shortcut</a>
         </article>
         <article v-if="available.training" class="home-card home-training" :aria-busy="loading.training">
-          <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training'"><h3><AppIcon name="training" />Training</h3><span aria-hidden="true">›</span></a>
+          <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training'"><h3><AppIcon name="training" />Training</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.training && !training" :count="2" label="Loading training…" />
           <template v-else-if="training?.connected && training.logSource && workout && !training.logError">
             <p class="home-training-title">{{ trainingTitle }}</p>
             <p v-if="workoutDuration" class="home-note">{{ durationLabel(workoutDuration) }} recorded</p>
             <p v-if="workout.next" class="home-note">Next workout · {{ workout.next.name }} · {{ formatDay(workout.next.day) }}</p>
             <p v-else-if="!workout.logged.length && !workout.planned.length" class="home-note">No dated schedule available.</p>
-            <ol class="home-week" aria-label="Workouts this week"><li v-for="(item, index) in workout.week" :key="item.day"><span>{{ ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index] }}</span><span class="home-day" :class="{ recorded: item.logged, future: item.future }" :aria-label="item.day + (item.logged ? ': workout logged' : ': no workout logged')">{{ item.logged ? '✓' : '–' }}</span></li></ol>
+            <ol class="home-week" aria-label="Workouts this week"><li v-for="(item, index) in workout.week" :key="item.day"><span>{{ ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index] }}</span><span class="home-day" :class="{ recorded: item.logged, future: item.future }" :aria-label="item.day + (item.logged ? ': workout logged' : ': no workout logged')"><AppIcon :name="item.logged ? 'check' : 'minus'" :size="14" /></span></li></ol>
           </template>
           <p v-else class="home-note">{{ errors.training || training?.logError || 'Connect your training log in Settings.' }}</p>
           <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>

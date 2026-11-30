@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
@@ -194,10 +195,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="pages-list-actions" role="group" :aria-label="'Actions for ' + page.name">
             <button type="button" class="pages-edit-icon" aria-label="Edit" title="Edit page" :disabled="busy" @click="edit(page)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
-              </svg>
+              <AppIcon name="edit" :size="18" />
             </button>
             <LivePageLink v-if="urlFor(page)" :href="urlFor(page)" />
             <CopyProfileLink v-if="urlFor(page)" :url="urlFor(page)" />
@@ -207,7 +205,7 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-else-if="draft" aria-labelledby="pages-edit-title">
-      <button class="pages-back" type="button" :disabled="busy" @click="back">← All pages</button>
+      <button class="pages-back" type="button" :disabled="busy" @click="back"><AppIcon name="back" :size="18" /> All pages</button>
       <div class="pages-heading">
         <div>
           <h2 id="pages-edit-title" ref="viewHeading" tabindex="-1">{{ saved ? 'Edit ' + saved.name : 'New page' }}</h2>
@@ -265,7 +263,7 @@ onBeforeUnmount(() => {
                   :disabled="draft.links.length < 2"
                   @pointerdown="linkOrder.start($event, index)" @pointermove="linkOrder.track" @pointerup="linkOrder.finish"
                   @pointercancel="linkOrder.cancel" @lostpointercapture="linkOrder.cancel" @keydown="linkOrder.keyboard($event, index)">
-                  <span aria-hidden="true"></span>
+                  <AppIcon name="grip" :size="18" />
                 </button>
                 <input v-model.trim="link.label" class="link-name" data-item-focus aria-label="Link label" placeholder="Label" maxlength="80" required>
                 <input v-model.trim="link.url" class="link-url" aria-label="Link URL" type="url" placeholder="https://" maxlength="2048" required>
@@ -273,7 +271,7 @@ onBeforeUnmount(() => {
                   <input v-model="link.pinned" type="checkbox" aria-label="Pin link">
                   <span aria-hidden="true">Pin</span>
                 </label>
-                <button type="button" class="link-remove" aria-label="Remove link" title="Remove link" @click="linkOrder.remove(index)">×</button>
+                <button type="button" class="link-remove" aria-label="Remove link" title="Remove link" @click="linkOrder.remove(index)"><AppIcon name="close" :size="18" /></button>
               </li>
             </ul>
             <button v-if="draft.links.length < 15" ref="addLinkButton" class="links-add" type="button" @click="linkOrder.add({ label: '', url: '', pinned: false })">
@@ -295,7 +293,7 @@ onBeforeUnmount(() => {
                   :disabled="draft.featured.length < 2"
                   @pointerdown="featuredOrder.start($event, index)" @pointermove="featuredOrder.track" @pointerup="featuredOrder.finish"
                   @pointercancel="featuredOrder.cancel" @lostpointercapture="featuredOrder.cancel" @keydown="featuredOrder.keyboard($event, index)">
-                  <span aria-hidden="true"></span>
+                  <AppIcon name="grip" :size="18" />
                 </button>
                 <select v-model="item.kind" class="featured-kind" aria-label="Featured item type" data-item-focus>
                   <option value="link">Website or project</option>
@@ -314,7 +312,7 @@ onBeforeUnmount(() => {
                 </select>
                 <input v-model.trim="item.description" class="featured-description" aria-label="Description (optional)"
                   placeholder="Description (optional)" maxlength="180">
-                <button type="button" class="link-remove" aria-label="Remove featured item" title="Remove featured item" @click="featuredOrder.remove(index)">×</button>
+                <button type="button" class="link-remove" aria-label="Remove featured item" title="Remove featured item" @click="featuredOrder.remove(index)"><AppIcon name="close" :size="18" /></button>
               </li>
             </ul>
             <button v-if="draft.featured.length < 6" ref="addFeaturedButton" class="links-add" type="button"
@@ -426,12 +424,7 @@ onBeforeUnmount(() => {
 }
 .link-row .link-grip { display: grid; place-items: center; touch-action: none; cursor: grab; }
 .link-row .link-grip:disabled { cursor: default; opacity: .35; }
-.link-row .link-grip span {
-  width: 10px;
-  height: 15px;
-  background: radial-gradient(circle, var(--muted) 1.15px, transparent 1.5px) 0 0 / 5px 5px;
-  pointer-events: none;
-}
+.link-row .link-grip .app-icon { color: var(--muted); pointer-events: none; }
 .link-row .link-remove { color: var(--muted); font-size: 1.4rem; }
 .link-row .link-remove:is(:hover, :focus-visible) { color: var(--danger); }
 .link-row .link-pin {
