@@ -6,6 +6,7 @@ const context = await browser.newContext({ serviceWorkers: process.env.PWA_ENGIN
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
+let syncRequests = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
 let releaseFirst;
 const firstSave = new Promise(resolve => { releaseFirst = resolve; });
@@ -17,16 +18,23 @@ const food = { id: "food", name: "Test oats", brand: "", category: "Breakfast", 
 const sessions = Array.from({ length: 20 }, (_, i) => ({
   id: "workout:" + i, day: "2026-11-29", startedAt: "2026-11-29T10:00:00Z", completedAt: null, durationSeconds: 5633,
   split: null, title: "Session " + i, inferred: false, count: 1, program: "Gym", orderSource: "boostcamp",
-  exercises: [{ series: "squat", name: "Squat", mode: "barbell", perSide: false, target: null, sets: [{ id: "s" + i, order: 1, load: 50, reps: 8, rir: null, note: "" }] }],
+  exercises: [{ series: "squat", name: "Squat", mode: "barbell", perSide: false, target: null, sets: [{ id: "s" + i, pageId: "12345678-1234-1234-1234-" + String(i).padStart(12, "0"), order: 1, load: 50, reps: 8, rir: null, note: "" }] }],
 }));
 const source = "00000000-0000-0000-0000-000000000001";
 const goals = { kcal: 2000, protein: 150, carbs: 200, fat: 70 };
 const emulateStandalone = process.env.PWA_STANDALONE !== "false";
 if (emulateStandalone) await context.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
+await context.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.copiedWorkout = text; } } }); });
 await context.route("**/*", async route => {
   const req = route.request(), url = new URL(req.url()), path = url.pathname;
   const json = value => route.fulfill({ json: value });
   if (path === "/auth/get-session") return json(authenticated ? { user } : null);
+  if (path === "/api/boostcamp/status") return json({ notionConnected: true, boostcampConnected: true, dataSource: source, running: false, lastSuccess: syncRequests > 1 ? "2026-11-30T18:00:00Z" : null, error: null, result: { create: 0, update: 0, unchanged: 20, attention: false } });
+  if (path === "/api/boostcamp/sync") {
+    syncRequests++;
+    if (syncRequests === 1) return route.fulfill({ status: 429, json: { error: "Sync temporarily unavailable. Try again." } });
+    return json({ notionConnected: true, boostcampConnected: true, dataSource: source, running: true, error: null });
+  }
   if (path === "/api/account/access") return json({ modules: grants });
   if (path === "/api/account/profile") return json({ ...user, modules: grants });
   if (path === "/api/account/public-pages") return json({ pages: [], collections: [], canCreateMultiple: true });
@@ -172,6 +180,27 @@ try {
   await page.locator(".home-nutrition .home-calories strong").getByText("502", { exact: true }).waitFor();
   await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
   assert.equal(await page.locator(".home-card").count(), 4);
+  const syncButton = page.getByRole("button", { name: "Sync Boostcamp", exact: true });
+  const copyWorkout = page.getByRole("button", { name: "Copy workout prompt", exact: true });
+  await syncButton.click();
+  await page.getByRole("alert").filter({ hasText: "Sync temporarily unavailable" }).waitFor();
+  const beforeSyncReads = trainingReads;
+  await syncButton.click();
+  assert.equal(await copyWorkout.isDisabled(), true);
+  await page.locator(".home-actions").getByText("Sync complete · no new or changed sets.", { exact: true }).waitFor();
+
+  await copyWorkout.click();
+  assert.equal(syncRequests, 2);
+  assert.ok(trainingReads > beforeSyncReads, "completed sync refreshes the workout before copying");
+  assert.match(await page.evaluate(() => window.copiedWorkout), /notion.so\/12345678123412341234000000000000/);
+  assert.equal(await page.getByRole("link", { name: "Open ChatGPT", exact: false }).first().getAttribute("href"), "https://chatgpt.com/");
+  await page.getByRole("link", { name: "+ Add food", exact: true }).click();
+  await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));
+  await tab("Home").click();
+  await page.getByRole("link", { name: "+ Log weight", exact: true }).click();
+  await page.waitForFunction(() => document.activeElement?.matches('.weight-add-form input[role="spinbutton"]'));
+  await tab("Home").click();
+
   await page.locator(".home-nutrition .home-card-heading").waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (process.env.PWA_SCREENSHOT) {

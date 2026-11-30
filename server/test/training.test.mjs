@@ -63,6 +63,7 @@ test("reconstructs Boostcamp sessions, preserves missing RIR and keeps comparabl
   assert.equal(latest.inferred, true);
   assert.equal(latest.count, 3);
   assert.equal(latest.exercises[0].sets[0].load, 90);
+  assert.equal(latest.exercises[0].sets[0].pageId, "s1");
   assert.equal(latest.exercises[0].sets[0].rir, null);
   assert.equal(latest.exercises.find(exercise => exercise.name === lunge).sets[0].load, 15);
   assert.equal(latest.exercises.find(exercise => exercise.name === lunge).mode, "dumbbell");

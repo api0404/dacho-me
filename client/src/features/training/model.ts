@@ -10,7 +10,7 @@ export interface Slot {
 }
 type Mode = "barbell" | "dumbbell" | "equipment" | "bodyweight" | "weighted" | "assisted" | "logged";
 export interface SetEntry {
-  id: string; order: number | null; load: number | null; reps: number | null; rir: number | null; note: string;
+  id: string; pageId?: string; order: number | null; load: number | null; reps: number | null; rir: number | null; note: string;
 }
 export interface Exercise {
   series: string; name: string; mode: Mode; perSide: boolean; target: Slot | null; sets: SetEntry[];

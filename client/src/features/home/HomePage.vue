@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import HomeActions from "./HomeActions.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -79,6 +80,7 @@ async function load() {
   ]);
   if (version === revision) { refreshed = Date.now(); reading = false; }
 }
+async function afterSync() { training.value = undefined; await load(); }
 function resume() { if (location.pathname.replace(/\/$/, "") === "/home" && !reading && !document.hidden && Date.now() - refreshed > 30_000) void load(); }
 function changed(event: Event) { if (/^\/api\/(nutrition|weight|activity|boostcamp|training)\//.test((event as CustomEvent<{ path: string }>).detail.path)) refreshed = 0; }
 watch(day, value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return; nutrition.value = undefined; void load(); });
@@ -103,6 +105,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resume); window.r
           </template>
           <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
           <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
+          <a class="home-widget-action" :href="'/nutrition?date=' + today() + '&action=quick-add#today'">+ Add food</a>
         </article>
         <article v-if="available.weight" class="home-card home-weight" :aria-busy="loading.weight">
           <a class="home-card-heading" href="/weight"><h3><AppIcon name="weight" />Weight</h3><span aria-hidden="true">›</span></a>
@@ -115,6 +118,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resume); window.r
           </template>
           <p v-else class="home-note">{{ errors.weight || (weightSettings?.source ? 'No weight recorded yet.' : 'Connect Weight in Settings.') }}</p>
           <p v-if="measurements && errors.weight" class="home-note" role="status">Could not refresh · showing loaded data.</p>
+          <a class="home-widget-action" href="/weight?action=log#weight">+ Log weight</a>
         </article>
         <article v-if="available.training" class="home-card home-activity" :aria-busy="loading.activity">
           <a class="home-card-heading" href="/training#activity"><h3><AppIcon name="activity" />Activity</h3><span aria-hidden="true">›</span></a>
@@ -140,6 +144,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resume); window.r
           <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>
         </article>
       </div>
+      <HomeActions :training="training" :enabled="available.training" :refreshing="!!loading.training" @synced="afterSync" />
       <p v-if="!available.nutrition && !available.weight && !available.training" class="muted">Your enabled tools are in <a href="/more">More</a>. Manage access in Account.</p>
       <button v-if="Object.values(errors).some(Boolean)" type="button" @click="load">Retry summaries</button>
     </div>

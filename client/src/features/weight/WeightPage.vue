@@ -220,6 +220,19 @@ onUnmounted(() => {
   window.removeEventListener("focus", refreshVisible);
   document.removeEventListener("visibilitychange", refreshVisible);
 });
+
+let handledQuickAction = "";
+async function focusQuickAction() {
+  if (url.value.searchParams.get("action") !== "log") { handledQuickAction = ""; return; }
+  if (!(!loading.value && view.value === "weight") || handledQuickAction === url.value.href) return;
+  await nextTick();
+  const field = document.querySelector<HTMLInputElement>('.weight-add-form input[role="spinbutton"]');
+  if (!field) return;
+  handledQuickAction = url.value.href;
+  requestAnimationFrame(() => { field.scrollIntoView({ block: "center" }); field.focus({ preventScroll: true }); });
+}
+watch([() => url.value.href, loading], focusQuickAction);
+onActivated(() => { handledQuickAction = ""; void focusQuickAction(); });
 </script>
 
 <template>

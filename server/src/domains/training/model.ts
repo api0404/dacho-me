@@ -90,7 +90,7 @@ function logRow(page: Page) {
     durationSeconds: typeof source.duration_seconds === "number" && Number.isSafeInteger(source.duration_seconds)
       && source.duration_seconds > 0 ? source.duration_seconds : null,
     session: workout ? "workout:" + workout : completedAt ? "end:" + completedAt : startedAt ? "start:" + startedAt : "set:" + page.id,
-    id, exercise, series, names, startedAt, completedAt, day, note, load, mode, perSide,
+    id, pageId: page.id, exercise, series, names, startedAt, completedAt, day, note, load, mode, perSide,
     split: field(page, "Trainingstag"), title: string(source.title), program: string(source.program),
     exerciseOrder: typeof source.exercise_order === "number" && Number.isSafeInteger(source.exercise_order) && source.exercise_order > 0
       ? source.exercise_order : null,
@@ -142,7 +142,7 @@ export function sessionsFrom(pages: Page[], program: Program) {
         planOrder: candidates.length === 1 ? candidate.order : null,
         series, name: first.exercise, mode: first.mode, perSide: first.perSide, target,
         sets: sets.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(row => ({
-          id: row.id, order: row.order, load: row.load, reps: row.reps, rir: row.rir, note: row.note,
+          id: row.id, pageId: row.pageId, order: row.order, load: row.load, reps: row.reps, rir: row.rir, note: row.note,
         })),
       };
     });

@@ -329,6 +329,19 @@ onUnmounted(() => {
   window.removeEventListener("focus", refreshVisible);
   document.removeEventListener("visibilitychange", refreshVisible);
 });
+
+let handledQuickAction = "";
+async function focusQuickAction() {
+  if (nutritionUrl.value.searchParams.get("action") !== "quick-add") { handledQuickAction = ""; return; }
+  if (!(!loading.value && tab.value === "Today") || handledQuickAction === nutritionUrl.value.href) return;
+  await nextTick();
+  const field = document.querySelector<HTMLInputElement>('[aria-labelledby="quick-heading"] input[type="search"]');
+  if (!field) return;
+  handledQuickAction = nutritionUrl.value.href;
+  requestAnimationFrame(() => { field.scrollIntoView({ block: "center" }); field.focus({ preventScroll: true }); });
+}
+watch([() => nutritionUrl.value.href, loading], focusQuickAction);
+onActivated(() => { handledQuickAction = ""; void focusQuickAction(); });
 </script>
 
 <template>
