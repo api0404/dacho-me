@@ -2,8 +2,14 @@
 set -euo pipefail
 
 # The release workflow has built both applications.
-sudo apt-get update
-sudo apt-get install -y ffmpeg libimage-exiftool-perl python3-venv
+sudo apt-get -o Acquire::Retries=5 update
+
+sudo apt-get \
+  -o Acquire::Retries=5 \
+  -o Acquire::http::Timeout=30 \
+  -o Acquire::https::Timeout=30 \
+  install -y --no-install-recommends \
+  ffmpeg libimage-exiftool-perl python3-venv
 
 npm --prefix server run test:built > "$RUNNER_TEMP/backend.log" 2>&1 &
 backend=$!
