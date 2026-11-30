@@ -95,6 +95,29 @@ try {
     "/api/profile": { name: "A Named Tester", path: "/tester", root: false },
   });
   assert.equal(await page.title(), "A Named Tester · dacho.me");
+  const copyLink = page.getByRole("button", { name: "Copy link" });
+  const profileLinks = page.getByRole("navigation", { name: "Profile links" });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const button = await copyLink.boundingBox();
+    const links = await profileLinks.boundingBox();
+    assert.ok(button.height >= 44);
+    assert.equal(button.y - (links.y + links.height), 24);
+  }
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copyLink.press("Enter");
+  await copyLink.getByText("Copied", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://dacho.me/tester");
+  await page.getByRole("button", { name: "Light mode" }).click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new Error("Clipboard unavailable")) },
+    });
+  });
+  await copyLink.click();
+  const profileUrl = page.getByRole("textbox", { name: "Profile URL" });
+  await profileUrl.waitFor();
+  assert.equal(await profileUrl.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)), "https://dacho.me/tester");
   await page.close();
   let pages = [];
   page = await open("/pages", {

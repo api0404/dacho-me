@@ -43,7 +43,7 @@ body.public-profile-surface {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.public-profile-page .profile-links { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 78px; }
+.public-profile-page .profile-links { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .public-profile-page a { color: var(--muted); text-decoration: none; }
 .public-profile-page a:hover { color: var(--text); }
 .public-profile-page a:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 4px; }
@@ -51,7 +51,6 @@ body.public-profile-surface {
 .public-profile-page .profile-message a { display: inline-block; margin-top: 14px; }
 @media (max-width: 620px) {
   .public-profile-page .profile-main { width: min(100% - 32px, 680px); padding: 42px 0 56px; }
-  .public-profile-page .profile-links { margin-bottom: 56px; }
 }
 
 .public-profile-page .profile-home {
@@ -109,7 +108,8 @@ body.public-profile-surface {
   }
 }
 
-.profile-custom-links, .profile-featured, .profile-share { margin-top: 18px; }
+.profile-custom-links, .profile-featured { margin-top: 18px; }
+.profile-share { margin-top: 24px; }
 .profile-custom-links .profile-pinned-link { color: var(--text); font-weight: 700; }
 .profile-featured h2 { margin: 0 0 8px; font-size: 1rem; }
 .profile-feature-list { display: grid; gap: 8px; }
