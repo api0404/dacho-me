@@ -8,5 +8,5 @@
   "display": "standalone",
   "background_color": "#0f1011",
   "theme_color": "#0f1011",
-  "icons": [{ "src": "/favicon-sun.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }]
+  "icons": [{ "src": "/app-icon-d-v1.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }]
 }
