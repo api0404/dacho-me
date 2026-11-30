@@ -16,7 +16,7 @@
 .training-page .boostcamp-overview > section:first-child { padding-block-start: 0; border-block-start: 0; }
 .training-page > .page-body > :is(.training-source-note, .dashboard-inset):first-of-type { padding: var(--dashboard-panel-padding); border: 1px solid var(--line); }
 .training-page .training-source-note p { margin: .2rem 0; }
-.training-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 2px 0 5px; }
+.training-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 2px 0 5px; }
 .training-summary > div { padding-inline: clamp(8px, 2vw, 22px); min-width: 0; }
 .training-summary > div:first-child { padding-inline-start: 0; }
 .training-summary > div + div { border-inline-start: 1px solid var(--line); }
@@ -120,4 +120,9 @@
 }
 @media (max-width: 680px) {
   .training-session-exercises { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 620px) {
+  .training-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
+  .training-summary > div:nth-child(3) { border-inline-start: 0; padding-inline-start: 0; }
 }

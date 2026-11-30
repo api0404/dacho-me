@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exerciseHistory, latestSetImprovements } from "../src/features/training/model.ts";
+import { durationLabel, exerciseHistory, latestSetImprovements } from "../src/features/training/model.ts";
 
 const set = (order, load, reps) => ({ id: String(order), order, load, reps, rir: null, note: "" });
 const exercise = (series, mode, ...sets) => ({ series, name: series, mode, perSide: false, target: null, sets });
@@ -58,4 +58,13 @@ test("does not reach further back when the previous workout lacks that set", () 
   assert.deepEqual(compare(latest, previous, older), { improvements: [], compared: false });
   assert.deepEqual(compare(latest, workout("22", exercise("Press", "equipment", set(2, 50, 10)))),
     { improvements: [], compared: true });
+});
+
+test("formats recorded workout duration and keeps missing durations unknown", () => {
+  assert.equal(durationLabel(5633), "1h 33m 53s");
+  assert.equal(durationLabel(3600), "1h");
+  assert.equal(durationLabel(60), "1m");
+  assert.equal(durationLabel(8), "8s");
+  for (const value of [undefined, null, 0, -1, Infinity, NaN])
+    assert.equal(durationLabel(value), "—");
 });

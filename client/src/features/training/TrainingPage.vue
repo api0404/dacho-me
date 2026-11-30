@@ -13,7 +13,7 @@ import ActivitySettings from "../activity/ActivitySettings.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import {
-  bestPoint, dateLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
+  bestPoint, dateLabel, durationLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
   periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime, setLabel,
   targetLabel, type Analytics, type Exercise, type History, type Metric, type SetEntry, type TrainingSettings,
 } from "./model";
@@ -95,6 +95,8 @@ const recentWeek = computed(() => {
     return date && date >= start && date <= end;
   });
 });
+const timedSessions = computed(() => recentWeek.value.filter(session => session.durationSeconds != null));
+const recentDuration = computed(() => timedSessions.value.reduce((sum, session) => sum + session.durationSeconds!, 0));
 const recentSets = computed(() => recentWeek.value.reduce((sum, session) => sum + session.count, 0));
 const updatedPlan = computed(() => data.value?.program.versions.filter(version => /^\d{4}-\d{2}-\d{2}$/.test(version)
   && Number.isFinite(Date.parse(version))).sort().at(-1));
@@ -323,6 +325,7 @@ onMounted(() => {
         <dl v-if="active === 'Overview'" class="training-summary">
           <div><dt>Past 7 days</dt><dd>{{ data.logError || !data.connected || !data.logSource ? '—' : recentWeek.length }}<small>sessions logged</small></dd></div>
           <div><dt>Past 7 days</dt><dd>{{ data.logError || !data.connected || !data.logSource ? '—' : recentSets }}<small>working sets logged</small></dd></div>
+          <div><dt>Past 7 days</dt><dd>{{ data.logError || !timedSessions.length ? '—' : durationLabel(recentDuration) }}<small>training time · {{ timedSessions.length }}/{{ recentWeek.length }} sessions recorded</small></dd></div>
           <div><dt>Weekly plan</dt><dd>{{ number(data.program.sets) }}<small>planned sets<span v-if="data.program.days.length"> · {{ data.program.days.length }} days</span></small></dd></div>
         </dl>
 
@@ -429,7 +432,7 @@ onMounted(() => {
         <section v-if="active === 'Overview'" class="training-recent">
           <div class="training-section-title"><h2>Recent sessions</h2><a :href="href('Sessions')" @click="follow">All sessions</a></div>
           <ul v-if="sessions.length" class="training-recent-list">
-            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets<span v-if="session.inferred"> · Split inferred</span></small><span aria-hidden="true">›</span></a></li>
+            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small><span aria-hidden="true">›</span></a></li>
           </ul>
           <p v-else class="muted">No workout sessions are available.</p>
         </section>
@@ -440,7 +443,7 @@ onMounted(() => {
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>
           <article v-for="session in visibleSessions.items" :key="session.id" class="training-session dashboard-panel">
             <button type="button" class="training-expand" :aria-expanded="openSession === session.id" @click="openSession = openSession === session.id ? '' : session.id">
-              <span><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets<span v-if="session.inferred"> · Split inferred</span></small></span><span aria-hidden="true">{{ openSession === session.id ? '−' : '+' }}</span>
+              <span><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small></span><span aria-hidden="true">{{ openSession === session.id ? '−' : '+' }}</span>
             </button>
             <div v-if="openSession === session.id" class="training-session-body">
               <p v-if="session.program || (session.title && session.title !== session.split)" class="muted">{{ [session.program, session.title].filter(Boolean).join(' · ') }}</p>

@@ -32,3 +32,4 @@ class Workout:
     program: str
     sets: tuple[WorkingSet, ...]
     fully_mapped: bool = True
+    duration_seconds: int | None = None

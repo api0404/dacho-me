@@ -13,3 +13,27 @@ The importer prefers valid archived measurements and falls back independently fo
 Analytics reads the full configured Notion log, including historical imports outside the live sync cutoff. Both databases must be shared with the Account Notion integration. The existing owner log defaults to the supplied plan data source. Other accounts choose an ID in Training settings. Reads cache for 90 seconds per account and source and refresh after successful sync.
 
 Session targets reference the current dated plan only when the workout day and exercise resolve to one slot. Unknown RIR stays empty. Estimated 1RM uses logged barbell sets of 1–10 reps, without an RIR adjustment. Machine loads are comparable only on the same equipment and setup.
+
+Workout duration comes from Boostcamp's recorded timer seconds in
+`/api/data/sync/v3/pull`, joined to history by workout ID on every sync. It is
+never inferred from finish timestamps, which can change when a workout is edited.
+`Boostcamp-Quelle.duration_seconds` stores exact seconds on every set. The numeric
+`Trainingsdauer (min)` property is populated on one stable row per workout, with
+other rows empty, so Notion sums and averages count workouts once. Training shows
+session durations and the past seven days' recorded time with coverage. Missing
+durations stay unknown; a temporarily missing value retains a previous duration.
+Malformed, duplicate, or paginated upstream duration responses stop the sync
+before workout writes, rather than silently importing incomplete timing data.
+
+For a duration-only historical backfill of existing rows, preview first and then
+apply using the connected owner's private token directory:
+
+```sh
+PYTHONPATH=worker /path/to/boostcamp-venv/bin/python -B worker/backfill_workout_durations.py --state-directory /path/to/private-state
+PYTHONPATH=worker /path/to/boostcamp-venv/bin/python -B worker/backfill_workout_durations.py --state-directory /path/to/private-state --apply
+```
+
+The backfill matches source workout IDs, adds the duration property, updates only
+sync metadata and duration values, and saves the previous properties in a private
+backup before writing. It creates no rows and leaves the automatic sync cutoff
+unchanged. Repeating it after success should report zero rows to update.

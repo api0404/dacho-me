@@ -56,6 +56,7 @@ def main():
             "reauth" if "refresh rejected" in message or "rejected a fresh" in message
             else "notion_schema" if "Notion property" in message
             else "needs_review" if "outcome unknown" in message or "confirmed Notion rows" in message
+            else "duration_history" if "duration history" in message
             else "upstream"
         )
         response = {"ok": False, "code": code}

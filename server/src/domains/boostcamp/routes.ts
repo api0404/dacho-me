@@ -20,6 +20,7 @@ const messages: Record<string, string> = {
   notion_schema: "This data source does not have the required training-log properties.",
   reauth: "Reconnect Boostcamp in Account settings.",
   needs_review: "The sync could not safely verify previous Notion writes.",
+  duration_history: "Boostcamp did not return complete workout timing. Previous Notion records have been kept.",
   upstream: "Boostcamp or Notion did not return the expected response.",
   worker: "The sync worker did not finish. Try again later.",
 };

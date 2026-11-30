@@ -1,6 +1,7 @@
 from collections import Counter, defaultdict
 
 from .models import Workout, WorkingSet
+from .boostcamp import duration_seconds
 from .normalize import digest
 from .notion import Notion, Page, changed_properties
 from .transport import APIError, SyncError
@@ -93,6 +94,9 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
             seen.update(page.key for page in old)
             continue
         anchor = old[0].meta["workout"] if old else workout.key
+        duration_anchors = [page.key for page in old if page.meta.get("duration_anchor") is True]
+        duration_anchor_key = (duration_anchors[0] if len(duration_anchors) == 1
+                               else min((page.key for page in old), default=None))
         groups = defaultdict(list)
         for entry in workout.sets:
             groups[entry.exercise].append(entry)
@@ -133,6 +137,13 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
                 }
                 if entry.exercise_order is not None:
                     info["exercise_order"] = entry.exercise_order
+                seconds = workout.duration_seconds
+                if seconds is None and page:
+                    seconds = duration_seconds(page.meta.get("duration_seconds"))
+                if seconds is not None:
+                    info["duration_seconds"] = seconds
+                    info["duration_anchor"] = (key == duration_anchor_key if duration_anchor_key
+                                               else entry is workout.sets[0])
                 props = notion.properties(workout, entry, key, info)
                 if page:
                     changed = bool(changed_properties(page, props)) if dry else notion.update(page, props)

@@ -8,6 +8,7 @@ DATA_SOURCE = "41ec198e-f614-81ac-b748-000b55d149bb"
 VERSION = "2026-03-11"
 KEY = "Boostcamp-ID"
 SOURCE = "Boostcamp-Quelle"
+DURATION = "Trainingsdauer (min)"
 BASE_TYPES = {
     "Eintrag": "title", "Datum": "date", "Trainingstag": "select", "Übung": "select",
     "Satznummer": "number", "Gewicht (kg)": "number", "Wiederholungen": "number",
@@ -75,15 +76,15 @@ class Notion:
                 raise SyncError(f"Notion property {name} lacks required select options")
             self.options[name] = values
         missing = {}
-        for name in (KEY, SOURCE):
+        for name, kind in ((KEY, "rich_text"), (SOURCE, "rich_text"), (DURATION, "number")):
             if name not in props:
-                missing[name] = {"rich_text": {}}
-            elif props[name].get("type") != "rich_text":
-                raise SyncError(f"Notion property {name} must have type rich_text")
+                missing[name] = {kind: {}}
+            elif props[name].get("type") != kind:
+                raise SyncError(f"Notion property {name} must have type {kind}")
         if missing and initialize:
             self.send("PATCH", self.path, {"properties": missing})
             return self.schema()
-        return not missing
+        return not any(name in missing for name in (KEY, SOURCE))
 
     def pages(self) -> dict[str, Page]:
         out: dict[str, Page] = {}
@@ -114,6 +115,7 @@ class Notion:
 
     def properties(self, workout, entry, key: str, info: dict) -> dict:
         return {
+            **duration_properties(info),
             "Eintrag": {"title": text_entries(f"{entry.exercise} · Satz {entry.number}")},
             "Datum": {"date": {"start": workout.completed.replace(second=0, microsecond=0).isoformat()}},
             "Trainingstag": {"select": {"name": workout.day} if workout.day else None},
@@ -150,3 +152,11 @@ def changed_properties(page: Page, props: dict) -> dict:
         if current is None or property_value(current, kind) != property_value(desired, kind):
             delta[name] = desired
     return delta
+
+
+def duration_properties(info: dict) -> dict:
+    from .boostcamp import duration_seconds
+    seconds = duration_seconds(info.get("duration_seconds"))
+    if seconds is None:
+        return {}
+    return {DURATION: {"number": seconds / 60 if info.get("duration_anchor") else None}}

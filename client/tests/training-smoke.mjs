@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 320, height: 860 } });
+await page.clock.setFixedTime(new Date("2026-11-24T12:00:00Z"));
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const series = "squat-barbell";
 const slot = { id: "slot", name: "High-Bar Squat (Barbell)", sets: 3, reps: [8,10], rir: [2,3], muscle: "Quadrizeps", version: "2026-11-23" };
 const sessions = [23, 20].map((day, i) => ({
   id: "workout:" + day, day: "2026-11-" + day, startedAt: "2026-11-" + day + "T19:05:00Z",
-  split: i ? "Limbs A" : "Limbs B", inferred: false, orderSource: "program", title: "Week 3 · Day 4", program: "Gym", count: 2,
+  split: i ? "Limbs A" : "Limbs B", inferred: false, orderSource: "program", title: "Week 3 · Day 4", program: "Gym", count: 2, durationSeconds: i ? null : 5633,
   exercises: [{ series, name: slot.name, target: i ? null : slot, mode: "barbell", perSide: false,
     sets: [{ id: "set" + day, order: 1, reps: 9, load: i ? 80 : 90, rir: null, note: "" }] },
   { series: "pull-up", name: "Pull-up", target: null, mode: "bodyweight", perSide: false,
@@ -31,6 +32,9 @@ await page.route("**/api/boostcamp/status", route => route.fulfill({ json: {
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "test", name: "Test", role: "admin" } } }));
 try {
   await page.goto(base + "/training");
+  await page.locator(".training-summary").getByText("1h 33m 53s", { exact: false }).waitFor();
+  await page.getByText("training time · 1/2 sessions recorded", { exact: true }).waitFor();
+  assert.equal(await page.locator(".training-summary > div").count(), 4);
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const nav = page.getByRole("navigation", { name: "Training" });
   const topSets = page.locator(".training-preview");
@@ -98,6 +102,8 @@ try {
     page.waitForRequest("**/api/training/analytics"),
     nav.getByRole("link", { name: "Sessions" }).click(),
   ]);
+  await page.getByRole("button", { name: /Limbs B.*Duration 1h 33m 53s/ }).waitFor();
+  await page.getByRole("button", { name: /Limbs A.*Duration —/ }).waitFor();
   const sessionCards = page.locator(".training-session");
   await sessionCards.nth(1).waitFor();
   for (const width of [1280, 320]) {

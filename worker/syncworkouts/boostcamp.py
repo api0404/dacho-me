@@ -16,6 +16,7 @@ RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 class Boostcamp:
     def __init__(self):
         self.auth = HTTP("Boostcamp authentication")
+        self.data = HTTP("Boostcamp")
 
     def login(self, email: str, password: str) -> str:
         api = BoostcampAPI(timeout=25)
@@ -47,7 +48,21 @@ class Boostcamp:
             save_refresh(renewed)
         offset = datetime.now(timezone).utcoffset() or timedelta()
         api = BoostcampAPI(token=identity, timeout=25)
-        return validate_history(asyncio.run(self.fetch(api, int(offset.total_seconds() / 60))))
+        history = validate_history(asyncio.run(self.fetch(api, int(offset.total_seconds() / 60))))
+        if any(history.values()):
+            durations = self.durations(identity)
+            for workouts in history.values():
+                for workout in workouts:
+                    source_id = str(workout.get("id", ""))
+                    if source_id in durations:
+                        workout["duration_seconds"] = durations[source_id]
+        return history
+
+    def durations(self, identity: str) -> dict[str, int]:
+        result = self.data.send("POST", "https://newapi.boostcamp.app/api/data/sync/v3/pull", {},
+            headers={"Authorization": f"Bearer {identity}", "Origin": "https://www.boostcamp.app",
+                     "Referer": "https://www.boostcamp.app/", "User-Agent": "Mozilla/5.0"})
+        return validate_durations(result)
 
     @staticmethod
     async def fetch(api: BoostcampAPI, offset: int) -> dict:
@@ -93,3 +108,35 @@ def validate_history(result: dict) -> dict:
         if not isinstance(workouts, list) or any(not isinstance(w, dict) for w in workouts):
             raise SyncError("Boostcamp returned an invalid workout list")
     return grouped
+
+
+def duration_seconds(value) -> int | None:
+    # Workout timer seconds, never a timestamp difference or a timed exercise set.
+    return value if type(value) is int and value > 0 else None
+
+
+def validate_durations(result: dict) -> dict[str, int]:
+    try:
+        section = result["data"]["paged"]["program_workout_log"]
+        rows = section["updated"]
+        if type(section["hasMore"]) is not bool or not isinstance(rows, list):
+            raise ValueError
+        if section["hasMore"]:
+            # The upstream cursor contract is undocumented. Do not silently truncate
+            # or overwrite previously recorded durations with incomplete results.
+            raise SyncError("Boostcamp returned paginated duration history; refusing an incomplete sync")
+        durations = {}
+        seen = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError
+            identity = row.get("id")
+            if not isinstance(identity, str) or not identity or identity in seen:
+                raise ValueError
+            seen.add(identity)
+            seconds = duration_seconds(row.get("duration"))
+            if row.get("status") == "done" and seconds is not None:
+                durations[identity] = seconds
+        return durations
+    except (KeyError, TypeError, ValueError):
+        raise SyncError("Boostcamp returned invalid duration history") from None

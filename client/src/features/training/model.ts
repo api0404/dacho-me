@@ -19,6 +19,7 @@ export interface Session {
   id: string; day: string | null; startedAt: string | null; completedAt: string | null;
   split: string | null; inferred: boolean; title: string | null; program: string | null;
   orderSource?: "boostcamp" | "program" | "alphabetical";
+  durationSeconds?: number | null;
   count: number; exercises: Exercise[];
 }
 export interface Analytics extends TrainingSettings {
@@ -54,6 +55,15 @@ export function sessionTime(session: Session) {
   const stamp = session.startedAt ?? session.completedAt;
   if (!stamp) return dateLabel(session.day);
   return `${dateLabel(stamp)} · ${session.startedAt ? "Started" : "Completed"} ${time.format(new Date(stamp))}`;
+}
+
+export function durationLabel(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return "—";
+  const value = Math.round(seconds);
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor(value % 3600 / 60);
+  const remainder = value % 60;
+  return [hours ? `${hours}h` : "", minutes ? `${minutes}m` : "", remainder ? `${remainder}s` : ""].filter(Boolean).join(" ");
 }
 
 export function exerciseHistory(sessions: Session[]) {

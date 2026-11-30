@@ -89,6 +89,23 @@ test("prefers recorded exercise positions and uses plan order for incomplete his
   assert.deepEqual(partial.exercises.map(exercise => exercise.name), [squat, lunge, curl]);
   assert.equal(partial.orderSource, "program");
 });
+
+test("workout duration is counted once per session and conflicts remain unknown", () => {
+  const program = programFrom(slots);
+  const session = (rows) => sessionsFrom(rows, program).sessions[0];
+  const timed = (id, seconds, extra = {}) => logged(id, squat, {
+    metadata: { duration_seconds: seconds, ...extra },
+  });
+  assert.equal(session([timed("a", 5633), timed("b", 5633)]).durationSeconds, 5633);
+  assert.equal(session([timed("a", 5633), logged("b", squat)]).durationSeconds, 5633);
+  assert.equal(session([timed("a", 5633), timed("b", 5000)]).durationSeconds, null);
+  for (const value of [undefined, null, 0, -1, true, "5633", 1.5])
+    assert.equal(session([timed("a", value)]).durationSeconds, null);
+  // A historical edit can make the finish timestamp days later; never derive duration.
+  assert.equal(session([logged("a", squat, {
+    metadata: { completed_at: "2026-11-29T19:00:00Z" },
+  })]).durationSeconds, null);
+});
 test("analytics uses scoped credentials, validates plan settings, paginates and serves partial data", async t => {
   const app = await buildApp();
   const prior = global.fetch;

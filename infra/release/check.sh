@@ -25,7 +25,7 @@ browser=$!
 (
   python3 -m venv "$RUNNER_TEMP/boostcamp"
   "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
-  (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p test_recent_workouts.py)
+  (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p 'test_*.py')
   python3 -B -m unittest discover -s infra/release -p 'test_*.py'
 ) > "$RUNNER_TEMP/python.log" 2>&1 &
 python=$!

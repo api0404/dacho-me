@@ -8,6 +8,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from .models import Workout, WorkingSet
+from .boostcamp import duration_seconds
 from .plan import ASSISTED, DAYS, DAY_NAMES, NAMES, PULL_UP, UNILATERAL, normalized
 from .transport import SyncError
 
@@ -243,7 +244,8 @@ def prepare(history: dict, cutoff: date, zone: ZoneInfo, settings: dict, learned
                                number=source_position)
             key = "id-" + digest(source_id) if source_id else "slot-" + slot
             if sets:
-                result.append(Workout(key, source_id, slot, end, label, title, program, tuple(sets), fully_mapped))
+                result.append(Workout(key, source_id, slot, end, label, title, program, tuple(sets), fully_mapped,
+                                      duration_seconds(raw.get("duration_seconds"))))
 
     keys = Counter(workout.key for workout in result)
     slots = Counter(workout.slot for workout in result if workout.slot)

@@ -87,6 +87,8 @@ function logRow(page: Page) {
   // Keep types of load, per-side conventions, and distinct source exercise IDs separate.
   const series = JSON.stringify([names[0], string(source.exercise_id), mode, perSide]);
   return {
+    durationSeconds: typeof source.duration_seconds === "number" && Number.isSafeInteger(source.duration_seconds)
+      && source.duration_seconds > 0 ? source.duration_seconds : null,
     session: workout ? "workout:" + workout : completedAt ? "end:" + completedAt : startedAt ? "start:" + startedAt : "set:" + page.id,
     id, exercise, series, names, startedAt, completedAt, day, note, load, mode, perSide,
     split: field(page, "Trainingstag"), title: string(source.title), program: string(source.program),
@@ -125,6 +127,8 @@ export function sessionsFrom(pages: Page[], program: Program) {
     const day = unanimous(rows.map(row => row.day));
     const startedAt = unanimous(rows.map(row => row.startedAt));
     const completedAt = unanimous(rows.map(row => row.completedAt));
+    const durations = [...new Set(rows.map(row => row.durationSeconds).filter(value => value !== null))];
+    const durationSeconds = durations.length === 1 ? durations[0] : null;
     const current = program.days.find(planDay => planDay.name === split);
     const exercises = groups.map(([series, sets]) => {
       const first = sets[0];
@@ -150,7 +154,7 @@ export function sessionsFrom(pages: Page[], program: Program) {
       return (rank(a) ?? Infinity) - (rank(b) ?? Infinity) || a.name.localeCompare(b.name);
     });
     return {
-      id, day, orderSource, startedAt, completedAt, split, inferred: !!split && !rawDay && !titleDay,
+      id, day, orderSource, startedAt, completedAt, durationSeconds, split, inferred: !!split && !rawDay && !titleDay,
       title: unanimous(rows.map(row => row.title)), program: unanimous(rows.map(row => row.program)),
       count: rows.length, exercises,
     };
