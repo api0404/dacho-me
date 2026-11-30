@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, KeepAlive, ref, watch, watchEffect } from "vue";
+import { publicSite } from "./shared/hosts";
 import { pageForPath } from "./shared/page";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
@@ -58,7 +59,7 @@ watchEffect(() => {
 <template>
   <div class="site-layout" :class="{ 'site-layout-app': wideApp }">
     <SiteHeader :pathname="pathname" />
-    <MobileAppShell />
+    <MobileAppShell v-if="!publicSite" />
     <main v-if="mobile && isWorkspace(pathname) && !appReady" class="page-grid site-frame"><LoadingSkeleton layout="cards" label="Opening your workspace…" /></main>
     <main v-else-if="blocked" class="page-grid site-frame"><h1>Access unavailable</h1><p>This section is not enabled for your account.</p><a href="/account">Open Account</a></main>
     <Suspense v-else>

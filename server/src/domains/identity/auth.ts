@@ -18,7 +18,7 @@ const inviteReservations = new Map<string, { hash: string; at: number; modules: 
 
 export const auth = betterAuth({
   appName: "dacho.me",
-  baseURL: "https://dacho.me/auth",
+  baseURL: "https://app.dacho.me/auth",
   basePath: "/auth",
   secret: authSecret,
   database: authDb,
@@ -33,7 +33,7 @@ export const auth = betterAuth({
       },
     },
   },
-  trustedOrigins: ["https://dacho.me", "https://f.dacho.me"],
+  trustedOrigins: ["https://app.dacho.me", "https://dacho.me", "https://f.dacho.me"],
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

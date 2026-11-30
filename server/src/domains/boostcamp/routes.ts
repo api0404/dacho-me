@@ -46,7 +46,7 @@ function status(userId: string) {
 }
 
 const origin = (request: FastifyRequest) => {
-  if (request.headers.origin !== "https://dacho.me") throw new HttpError(403, "Invalid request origin.");
+  if (!["https://dacho.me", "https://app.dacho.me"].includes(request.headers.origin || "")) throw new HttpError(403, "Invalid request origin.");
 };
 const uuid = (value: unknown) => {
   if (typeof value !== "string" || !/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value.trim())) {

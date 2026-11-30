@@ -18,7 +18,7 @@ export async function registerShortLinkHost(app: FastifyInstance) {
     });
   });
   app.get("/", async (_req, reply) =>
-    reply.redirect("https://dacho.me/files#links", 302),
+    reply.redirect("https://app.dacho.me/files#links", 302),
   );
   app.get<ApiRoute>("/:slug", async (request, reply) => {
     const slug = request.params.slug;

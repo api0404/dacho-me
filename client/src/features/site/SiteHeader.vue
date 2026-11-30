@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
+import { publicSite, appSite } from "../../shared/hosts";
 import SignOutButton from "../account/SignOutButton.vue";
 import { appUser as user, appGrants as grants, loadAccess } from "../../shared/mobile/access";
 
@@ -36,6 +37,7 @@ function resetMenus() {
 }
 
 onMounted(async () => {
+  if (publicSite) { sessionPending.value = false; return; }
   desktop = window.matchMedia("(min-width: 740px)");
   desktop.addEventListener("change", resetMenus);
   document.addEventListener("pointerdown", closeOutside);
@@ -67,8 +69,9 @@ function closeMenu() {
 <template>
   <header class="dacho-header" @keydown.esc="closeMenu">
     <div class="dacho-header-inner site-frame">
-      <a class="dacho-brand" href="/" :aria-current="pathname === '/' ? 'page' : undefined">Nikolas Dacho</a>
+      <a class="dacho-brand" :href="appSite ? '/home' : '/'" :aria-current="pathname === '/' ? 'page' : undefined">Nikolas Dacho</a>
       <div class="dacho-header-actions">
+        <a v-if="publicSite" href="https://app.dacho.me/" class="app-header-action">Open app</a>
         <button class="dacho-theme-toggle" type="button" aria-label="Light mode" :aria-pressed="lightMode"
           :title="lightMode ? 'Switch to dark mode' : 'Switch to light mode'" @click="toggleLightMode">
           <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
@@ -81,6 +84,7 @@ function closeMenu() {
           </svg>
         </button>
         <button
+          v-if="!publicSite"
           ref="menuButton"
           class="dacho-menu-toggle"
           type="button"
@@ -92,7 +96,7 @@ function closeMenu() {
           <span class="dacho-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
       </div>
-      <nav id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
+      <nav v-if="!publicSite" id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
         <div class="dacho-nav-apps">
           <a v-if="user" href="/home" :aria-current="current('/home')">Home</a>
           <a v-if="grants?.files !== false" href="/files" :aria-current="current('/files')">Files</a>

@@ -111,10 +111,10 @@ const submitSignup = () => run(async () => {
 });
 const resendVerification = () => run(async () => {
   await requestJson("/auth/send-verification-email", {
-    method: "POST", body: JSON.stringify({ email: verificationEmail.value, callbackURL: "https://dacho.me/sign-in" }),
+    method: "POST", body: JSON.stringify({ email: verificationEmail.value, callbackURL: "https://app.dacho.me/sign-in" }),
   });
 }, "If that address is waiting for verification, we sent a new link.");
-const submitForgot = () => run(async () => { await requestJson("/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email: forgotEmail.value, redirectTo: "https://dacho.me/reset-password" }) }); }, "If the account exists, a reset link has been sent.");
+const submitForgot = () => run(async () => { await requestJson("/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email: forgotEmail.value, redirectTo: "https://app.dacho.me/reset-password" }) }); }, "If the account exists, a reset link has been sent.");
 const submitReset = () => run(async () => { await requestJson("/auth/reset-password", { method: "POST", body: JSON.stringify({ newPassword: resetPassword.value, token: new URLSearchParams(location.search).get("token") }) }); }, "Password reset. You can now sign in.");
 async function loadSessions() {
   sessionsLoading.value = true;

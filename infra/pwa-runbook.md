@@ -98,3 +98,22 @@ by a local build or the browser tests.
 References: [WebKit Safari 26](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/),
 [Apple web app configuration](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/ConfiguringWebApplications/ConfiguringWebApplications.html),
 [WebKit home-screen manifests](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## Public/application host split
+
+`dacho.me` serves public profiles and published pages. `app.dacho.me` uses the same
+release, APIs, database and existing shared session cookies. Its root opens Home.
+Legacy application page URLs redirect with their query strings intact; OAuth and
+API integration URLs remain compatible on the public host. Public pages show an
+Open app link and unregister the old public-origin service worker.
+
+After creating the app DNS record (DNS-only during initial certificate setup), run:
+
+```sh
+sudo bash /home/niki/apps/dacho-me/infra/setup-app-domain.sh
+```
+
+The script obtains a separate certificate, backs up both vhosts, validates and
+reloads nginx, installs the renewal reload hook, and restores vhosts on failure.
+Cloudflare proxying can then be enabled with Full (strict) TLS. Add the new app
+host to the iPhone Home Screen; the old installation belongs to a different origin.

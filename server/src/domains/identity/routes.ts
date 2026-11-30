@@ -108,7 +108,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       response.code(201).send({
         invite: {
           id: inviteId,
-          url: `https://dacho.me/sign-up?invite=${encodeURIComponent(token)}`,
+          url: `https://app.dacho.me/sign-up?invite=${encodeURIComponent(token)}`,
           created_at: createdAt,
           expires_at: expiresAt,
           max_uses: maxUses,

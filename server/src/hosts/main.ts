@@ -16,7 +16,7 @@ const retiredPaths = ["/landmark-api", "/landmark-api/*"];
 
 export async function registerMainHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
-    route.constraints = { ...route.constraints, host: /^dacho\.me(?::\d+)?$/i };
+    route.constraints = { ...route.constraints, host: /^(?:app\.)?dacho\.me(?::\d+)?$/i };
     if (route.url === selfDeletePath) return;
     const handler = route.handler;
     route.handler = function (request, reply) {
@@ -35,7 +35,7 @@ export async function registerMainHost(app: FastifyInstance) {
     if (
       !["GET", "HEAD"].includes(request.method) &&
       !request.headers["x-api-key"] &&
-      request.headers.origin !== "https://dacho.me"
+      !["https://dacho.me", "https://app.dacho.me"].includes(request.headers.origin || "")
     )
       throw new HttpError(403, "Invalid request origin.");
     request.current = await sessionFor(request);
@@ -49,7 +49,7 @@ export async function registerMainHost(app: FastifyInstance) {
       const headers = requestHeaders(request);
       headers.delete("content-length");
       const result = await auth.handler(
-        new Request(new URL(request.url, "https://dacho.me"), {
+        new Request(new URL(request.url, request.hostname === "app.dacho.me" ? "https://app.dacho.me" : "https://dacho.me"), {
           method: request.method,
           headers,
           ...(request.method !== "GET" && request.body !== undefined

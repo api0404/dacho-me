@@ -26,7 +26,7 @@ export async function registerSupportRoutes(app: FastifyInstance) {
     const { email, topic, message } = request.body;
     const replyTo = email.trim();
     const details = message.trim();
-    if (request.headers.origin !== "https://dacho.me") throw new HttpError(403, "Invalid request origin.");
+    if (!["https://dacho.me", "https://app.dacho.me"].includes(request.headers.origin || "")) throw new HttpError(403, "Invalid request origin.");
     if (!/^[^\s<>,;:@]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(replyTo) || details.length < 5)
       throw new HttpError(400, "Enter a valid email address and a short message.");
     try {

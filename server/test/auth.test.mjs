@@ -845,3 +845,11 @@ test("admin uploads allow 10 GB, default to 48 hours, and support extending expi
   const stored = db.prepare("SELECT expires_at FROM files WHERE id=?").get(uploaded.body.id);
   assert.ok(Math.abs(stored.expires_at - now() - 604800000) < 5000);
 });
+
+test("application hostname serves authentication and rejects untrusted mutation origins", async () => {
+  assert.equal((await request("/auth/get-session", { headers: { host: "app.dacho.me" } })).status, 200);
+  const body = JSON.stringify({});
+  const headers = { host: "app.dacho.me", origin: "https://app.dacho.me", "content-type": "application/json" };
+  assert.notEqual((await request("/auth/sign-in/email", { method: "POST", headers, body })).status, 403);
+  assert.equal((await request("/account/notion", { method: "PUT", headers: { ...headers, origin: "https://evil.example" }, body })).status, 403);
+});

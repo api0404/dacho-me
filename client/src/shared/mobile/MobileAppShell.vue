@@ -91,7 +91,7 @@ async function runToastAction() {
   <template v-if="active">
     <header class="mobile-app-header" :class="{ 'is-standalone': standalone }">
       <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
-      <a v-else class="app-home" href="/" aria-label="dacho.me home">d.</a>
+      <a v-else class="app-home" href="/home" aria-label="dacho.me home">d.</a>
       <h1>{{ title }}</h1>
       <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
       <button type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>

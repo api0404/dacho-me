@@ -78,7 +78,7 @@ test("private defaults, verified account changes, support and tenant-scoped JSON
     email: "tenant@example.test", topic: "invite", message: "Please send a replacement.",
   }, { origin: "https://other.example.test" })).statusCode, 403);
   assert.equal((await request("POST", "/auth/send-verification-email", null, {
-    email: "unverified@example.test", callbackURL: "https://dacho.me/sign-in",
+    email: "unverified@example.test", callbackURL: "https://app.dacho.me/sign-in",
   })).statusCode, 200);
   assert.equal(sentEmails.at(-1).to, "unverified@example.test");
 
@@ -90,13 +90,13 @@ test("private defaults, verified account changes, support and tenant-scoped JSON
   tenant = cookieOf(changed);
   assert.equal((await request("GET", "/account/profile", older)).statusCode, 401);
 
-  const emailChange = { newEmail: "updated@example.test", callbackURL: "https://dacho.me/account" };
+  const emailChange = { newEmail: "updated@example.test", callbackURL: "https://app.dacho.me/account" };
   assert.equal((await request("POST", "/auth/change-email", owner, emailChange)).statusCode, 403);
   const startEmail = await request("POST", "/auth/change-email", tenant, emailChange);
   assert.equal(startEmail.statusCode, 200, startEmail.body);
   assert.equal(sentEmails.at(-1).to, "tenant@example.test");
   const link = () => {
-    const parsed = new URL(sentEmails.at(-1).text.match(/https:\/\/dacho\.me\/auth\/verify-email[^\s]+/)[0]);
+    const parsed = new URL(sentEmails.at(-1).text.match(/https:\/\/app\.dacho\.me\/auth\/verify-email[^\s]+/)[0]);
     return parsed.pathname + parsed.search;
   };
   const oldAddress = await request("GET", link(), tenant);

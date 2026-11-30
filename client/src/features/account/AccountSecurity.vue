@@ -29,7 +29,7 @@ async function submit(kind: "password" | "email") {
     } else {
       await requestJson("/auth/change-email", {
         method: "POST",
-        body: JSON.stringify({ newEmail: newEmail.value.trim(), callbackURL: "https://dacho.me/account" }),
+        body: JSON.stringify({ newEmail: newEmail.value.trim(), callbackURL: "https://app.dacho.me/account" }),
       });
       newEmail.value = "";
       message.value = "Check your current inbox to approve the change, then verify the new address.";
