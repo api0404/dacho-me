@@ -155,7 +155,9 @@ try {
   assert.equal(manifest.start_url, "/home?launch=app");
   assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"), /viewport-fit=cover/);
   if (process.env.PWA_ENGINE !== "webkit") {
-    await page.evaluate(() => navigator.serviceWorker.ready);
+    const workerUrl = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);
+    assert.ok(workerUrl);
+    assert.match(new URL(workerUrl).searchParams.get("release"), /^\/assets\/.+:[0-9a-f]{16}$/);
     const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys()).map(req => new URL(req.url).pathname)))).flat());
     assert.equal(cached.some(path => /\/(?:api|auth)\//.test(path)), false);
     assert.equal(cached.includes("/account"), false);

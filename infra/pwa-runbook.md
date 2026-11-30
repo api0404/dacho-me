@@ -59,7 +59,8 @@ page-owned export component through a small availability registry.
 
 The manifest launches `/home?launch=app`, uses standalone display and reuses the
 existing 1024px sun icon for both the application and Apple touch icon. The
-service worker is versioned from the build. It caches static assets and a clear
+service worker is versioned from the build. Its registration URL includes the
+application chunk and worker-source version to bypass stale CDN script caches. It caches static assets and a clear
 offline fallback only, never private HTML, APIs, credentials or uploads. Updates
 are offered explicitly and cannot reload the page during a pending tracked save
 or file upload. Failed chunk loads offer a reload instead of silently resetting

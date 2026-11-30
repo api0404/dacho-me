@@ -36,6 +36,11 @@ const copyStablePublicAssets = () => {
 
 export default defineConfig({
   plugins: [vue(), copyStablePublicAssets()],
+  define: {
+    "import.meta.env.DACHO_WORKER_VERSION": JSON.stringify(createHash("sha256")
+      .update(["sw.js", "offline.html", "assets/offline-v1.js", "manifest.json"].map(file =>
+        readFileSync(fileURLToPath(new URL("./public/" + file, import.meta.url)), "utf8")).join("\n")).digest("hex").slice(0, 16)),
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

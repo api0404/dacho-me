@@ -12,7 +12,7 @@ export function registerPwa() {
     } });
   });
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (requested) location.reload(); });
-  void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).then(registration => {
+  void navigator.serviceWorker.register("/sw.js?release=" + encodeURIComponent(new URL(import.meta.url).pathname + ":" + import.meta.env.DACHO_WORKER_VERSION), { scope: "/", updateViaCache: "none" }).then(registration => {
     function available() {
       if (!registration.waiting || !navigator.serviceWorker.controller) return;
       toast("An app update is ready. Reload when you’re ready to leave your current view.", "neutral", {
