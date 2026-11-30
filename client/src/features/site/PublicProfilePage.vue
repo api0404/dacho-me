@@ -45,10 +45,10 @@ onMounted(async () => {
 <template>
   <div class="public-profile-page">
     <main v-if="profile" class="profile-main" :class="{ 'profile-home': profile.root }">
-      <div class="portrait">
+      <div class="portrait" :class="{ 'portrait-uncropped': profile.image && !profile.root }">
         <img
           v-if="profile.image || profile.root"
-          :class="profile.image ? 'portrait-photo' : 'sun-art'"
+          :class="{ 'sun-art': !profile.image }"
           :src="profile.image || '/sun.png'"
           alt=""
         >

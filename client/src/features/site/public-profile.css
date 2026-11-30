@@ -24,9 +24,20 @@ body.public-profile-surface {
   overflow: hidden;
 }
 .public-profile-page .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.public-profile-page .portrait-uncropped {
+  width: min(100%, clamp(11rem, 30vw, 16rem));
+  aspect-ratio: auto;
+  overflow: visible;
+}
+.public-profile-page .portrait-uncropped img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(20rem, 50svh);
+  object-fit: contain;
+}
 .public-profile-page .sun-art { object-position: center; mix-blend-mode: screen; opacity: 0.94; transform: scale(1.025); }
 :root[data-theme="light"] .public-profile-page .sun-art { mix-blend-mode: normal; opacity: 1; }
-.public-profile-page .portrait-photo { border-radius: 50%; }
 .public-profile-page .portrait-initial { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 4rem; }
 .public-profile-page h1 {
   margin: 0 0 8px;
@@ -66,9 +77,6 @@ body.public-profile-surface {
   grid-row: 1;
   width: 100%;
   margin: 0;
-}
-.public-profile-page .profile-home .portrait-photo {
-  border-radius: 0;
 }
 .public-profile-page .profile-home .profile-details {
   grid-column: 1;

@@ -371,8 +371,8 @@ onBeforeUnmount(() => {
 }
 .pages-row-info { min-width: 0; overflow-wrap: anywhere; }
 .pages-row-info p, .pages-workspace small { color: var(--muted); }
-.pages-row-info img, .pages-image img { aspect-ratio: 1; object-fit: cover; border-radius: 8px; width: 48px; }
-.pages-image img { width: 84px; }
+.pages-row-info img { width: 48px; height: 48px; object-fit: contain; }
+.pages-image img { max-width: min(8rem, 100%); max-height: 7rem; width: auto; height: auto; }
 .pages-image { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .pages-image .pages-row-actions { margin-block: 8px 4px; }
 .pages-workspace .pages-back { padding-inline: 0; margin-bottom: 12px; border: 0; background: transparent; }

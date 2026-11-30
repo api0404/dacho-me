@@ -16,6 +16,22 @@ async function open(path, routes = {}) {
   return page;
 }
 
+const testImage = (page, width, height) => page.evaluate(([width, height]) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.toDataURL("image/png");
+}, [width, height]);
+
+async function assertImageProportions(image) {
+  const shape = await image.evaluate(async element => {
+    await element.decode();
+    const { width, height } = element.getBoundingClientRect();
+    return { displayed: width / height, original: element.naturalWidth / element.naturalHeight };
+  });
+  assert.ok(Math.abs(shape.displayed - shape.original) < 0.01, "The image retains its original aspect ratio");
+}
+
 try {
   let page = await open("/", {
     "/api/profile": { name: "Nikolas Dacho", path: "/", root: true, website: "https://dacho.me/" },
@@ -91,14 +107,18 @@ try {
     await page.close();
   }
 
-  page = await open("/tester", {
-    "/api/profile": { name: "A Named Tester", path: "/tester", root: false },
-  });
+  const testProfile = { name: "A Named Tester", path: "/tester", root: false };
+  page = await open("/tester", { "/api/profile": testProfile });
+  testProfile.image = await testImage(page, 300, 900);
+  await page.reload({ waitUntil: "networkidle" });
   assert.equal(await page.title(), "A Named Tester · dacho.me");
   const copyLink = page.getByRole("button", { name: "Copy link" });
   const profileLinks = page.getByRole("navigation", { name: "Profile links" });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
+    const portrait = page.locator("main .portrait img");
+    await assertImageProportions(portrait);
+    assert.equal(await portrait.evaluate(image => getComputedStyle(image).borderRadius), "0px");
     const button = await copyLink.boundingBox();
     const links = await profileLinks.boundingBox();
     assert.ok(button.height >= 44);
@@ -139,11 +159,12 @@ try {
   await page.getByRole("textbox", { name: "Web address" }).fill("my-first-page");
   await page.getByRole("textbox", { name: "Web address" }).fill("");
   await page.getByRole("textbox", { name: "Web address" }).fill("my-page");
+  const uploadImage = await testImage(page, 240, 120);
   await page.locator('input[type="file"]').setInputFiles({
     name: "test.png", mimeType: "image/png",
-    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9YqR8AAAAASUVORK5CYII=", "base64"),
+    buffer: Buffer.from(uploadImage.split(",")[1], "base64"),
   });
-  await page.getByRole("img", { name: "Page image preview" }).waitFor();
+  await assertImageProportions(page.getByRole("img", { name: "Page image preview" }));
   await page.getByRole("button", { name: "Add link", exact: true }).click();
   await page.getByLabel("Link label").fill("Source");
   await page.getByLabel("Link URL").fill("https://example.com/source");
