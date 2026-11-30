@@ -1,5 +1,14 @@
-@media (max-width: 380px) {
-  .training-page .page-tabs { --tab-gap: 0px; justify-content: space-between; }
+/* Keep the shared subheading height when all six tabs do not fit. */
+@media (max-width: 600px) {
+  .training-page .page-tabs {
+    --tab-gap: 9px;
+    flex-wrap: nowrap;
+    justify-content: safe space-between;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .training-page .page-tabs a { flex: 0 0 auto; white-space: nowrap; }
+  .training-page .page-tabs a:focus-visible { outline-offset: -2px; }
 }
 .training-page > .page-body > section,
 .training-page .boostcamp-overview > section { margin-block-start: 0; }
