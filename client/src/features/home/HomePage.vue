@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { activityShortcutUrl } from "../activity/shortcut";
 import HomeActions from "./HomeActions.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -81,12 +82,19 @@ async function load() {
   if (version === revision) { refreshed = Date.now(); reading = false; }
 }
 async function afterSync() { training.value = undefined; await load(); }
+const awaitingActivityShortcut = ref(false);
+function activityShortcutReturned() {
+  if (!awaitingActivityShortcut.value || document.hidden || location.pathname.replace(/\/$/, "") !== "/home") return;
+  awaitingActivityShortcut.value = false;
+  window.dispatchEvent(new Event("dacho:clear-records"));
+  void load();
+}
 function resume() { if (location.pathname.replace(/\/$/, "") === "/home" && !reading && !document.hidden && Date.now() - refreshed > 30_000) void load(); }
 function changed(event: Event) { if (/^\/api\/(nutrition|weight|activity|boostcamp|training)\//.test((event as CustomEvent<{ path: string }>).detail.path)) refreshed = 0; }
 watch(day, value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return; nutrition.value = undefined; void load(); });
-onMounted(() => { void load(); window.addEventListener("dacho:resume", resume); window.addEventListener("dacho:data-changed", changed); });
+onMounted(() => { window.addEventListener("focus", activityShortcutReturned); document.addEventListener("visibilitychange", activityShortcutReturned); void load(); window.addEventListener("dacho:resume", resume); window.addEventListener("dacho:data-changed", changed); });
 onActivated(resume);
-onUnmounted(() => { window.removeEventListener("dacho:resume", resume); window.removeEventListener("dacho:data-changed", changed); });
+onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned); document.removeEventListener("visibilitychange", activityShortcutReturned); window.removeEventListener("dacho:resume", resume); window.removeEventListener("dacho:data-changed", changed); });
 </script>
 <template>
   <main class="home-page page-grid site-frame dashboard-page">
@@ -129,6 +137,8 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resume); window.r
           </template>
           <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Training settings.' }}</p>
           <p v-if="activity && errors.activity" class="home-note" role="status">Could not refresh · showing loaded data.</p>
+          <a v-if="activityShortcutUrl" class="home-widget-action" :href="activityShortcutUrl" rel="external" @click="awaitingActivityShortcut = true">Sync activity ↗</a>
+          <a v-else class="home-widget-action" href="/training#activity-settings">Set up shortcut</a>
         </article>
         <article v-if="available.training" class="home-card home-training" :aria-busy="loading.training">
           <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training'"><h3><AppIcon name="training" />Training</h3><span aria-hidden="true">›</span></a>

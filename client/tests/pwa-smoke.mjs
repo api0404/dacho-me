@@ -7,6 +7,7 @@ const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
 let syncRequests = 0;
+let activityReads = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
 let releaseFirst;
 const firstSave = new Promise(resolve => { releaseFirst = resolve; });
@@ -35,13 +36,14 @@ await context.route("**/*", async route => {
     if (syncRequests === 1) return route.fulfill({ status: 429, json: { error: "Sync temporarily unavailable. Try again." } });
     return json({ notionConnected: true, boostcampConnected: true, dataSource: source, running: true, error: null });
   }
+  if (path === "/api/activity/settings") return json({ connected: true, source, timezone: "Europe/Vienna", keys: [], diagnostics: null, pending: [] });
   if (path === "/api/account/access") return json({ modules: grants });
   if (path === "/api/account/profile") return json({ ...user, modules: grants });
   if (path === "/api/account/public-pages") return json({ pages: [], collections: [], canCreateMultiple: true });
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
   if (path === "/api/weight/settings") return json({ connected: true, source, target: 80 });
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
-  if (path === "/api/activity/history") return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-24", to: "2026-11-30", days: [{ day: "2026-11-30", steps: 8420, capturedAt: "2026-11-30T17:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, 30, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, 30, hour + 1)).toISOString(), steps: hour === 1 ? 8420 : 0, complete: true })) }] });
+  if (path === "/api/activity/history") { activityReads++; return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-24", to: "2026-11-30", days: [{ day: "2026-11-30", steps: 8420, capturedAt: "2026-11-30T17:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, 30, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, 30, hour + 1)).toISOString(), steps: hour === 1 ? 8420 : 0, complete: true })) }] }); }
   if (path === "/api/nutrition/settings") return json({ connected: true, sources: { catalog: source, entries: source, daily: source, goals: source } });
   if (path === "/api/nutrition/goals") return json(goals);
   if (path === "/api/nutrition/foods") return json({ foods: [food] });
@@ -236,6 +238,25 @@ try {
   assert.equal(new URL(page.url()).searchParams.get("date"), "2026-11-29");
   previousWeightReads = weightReads;
 
+
+  await tab("Home").click();
+  await page.getByRole("link", { name: "Set up shortcut", exact: true }).click();
+  await page.getByRole("textbox", { name: "Activity shortcut name", exact: true }).fill("Health & Steps / iPhone");
+  await page.getByRole("button", { name: "Save shortcut", exact: true }).click();
+  await tab("Home").click();
+  const shortcutLink = page.getByRole("link", { name: "Sync activity", exact: false });
+  assert.equal(await shortcutLink.getAttribute("href"), "shortcuts://run-shortcut?name=Health%20%26%20Steps%20%2F%20iPhone");
+  await page.reload();
+  await shortcutLink.waitFor();
+  const beforeActivityReturn = activityReads;
+  // Native Shortcuts cannot run in headless browsers; verify the URL and resume read.
+  await shortcutLink.evaluate(link => link.addEventListener("click", event => event.preventDefault(), { once: true }));
+  await shortcutLink.click();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(() => !document.querySelector('.home-activity[aria-busy="true"]'));
+  assert.ok(activityReads > beforeActivityReturn);
+  await page.waitForFunction(() => !document.querySelector('.home-card[aria-busy="true"]'));
+  previousWeightReads = weightReads;
 
   grants = { files: true, nutrition: true, weight: false, boostcamp: false };
   user.role = "user";

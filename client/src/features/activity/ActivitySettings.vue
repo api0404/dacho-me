@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
+import { activityShortcutName, activityShortcutUrl, saveActivityShortcut } from "./shortcut";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -17,6 +18,11 @@ interface Settings {
 
 const settings = ref<Settings>();
 const source = ref("");
+const shortcutName = ref(activityShortcutName.value);
+function saveShortcut() {
+  try { saveActivityShortcut(shortcutName.value); error.value = ""; notice.value = shortcutName.value.trim() ? "Shortcut saved on this device." : "Shortcut removed from this device."; }
+  catch { error.value = "Could not save the shortcut on this device. Check browser storage permissions."; }
+}
 const page = ref("");
 const keyName = ref("iPhone Shortcut");
 const token = ref("");
@@ -104,6 +110,12 @@ onMounted(() => { void run(read); });
       <h2>Apple Health steps</h2>
       <button type="button" :disabled="busy" @click="run(read)">Refresh sync status</button>
     </div>
+    <form class="activity-settings-group" @submit.prevent="saveShortcut">
+      <h3>Home shortcut</h3>
+      <label>Activity shortcut name<input v-model="shortcutName" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Exact name in Apple Shortcuts"></label>
+      <p class="muted">Saved on this device and browser. Use the exact name from Apple Shortcuts. Leave empty to remove it.</p>
+      <div class="actions"><button type="submit">Save shortcut</button><a v-if="activityShortcutUrl" :href="activityShortcutUrl" rel="external">Run shortcut</a></div>
+    </form>
     <LoadingSkeleton v-if="!settings && !error" layout="form" :count="2" label="Loading Activity settings…" />
     <template v-if="settings">
       <p v-if="!settings.connected">Connect your <a href="/account#notion-connection">Notion integration in Account</a> to store daily steps.</p>
