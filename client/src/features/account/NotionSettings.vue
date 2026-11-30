@@ -27,6 +27,7 @@ const setupEndpoint = endpoint + "/setup";
 function manualLink(area: Area) {
   switch (area.key) {
     case "training": return "/training#settings";
+    case "activity": return "/training#activity-settings";
     case "weight":
     case "body": return "/weight#settings";
     default: return area.href;

@@ -15,17 +15,25 @@ body.public-profile-surface {
   padding: 72px 0;
   text-align: center;
 }
+.public-profile-page .profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(12rem, 29vw, 18rem);
+  align-items: center;
+  column-gap: clamp(2rem, 7vw, 6rem);
+  width: min(880px, calc(100% - 64px));
+  text-align: left;
+}
 .public-profile-page .portrait {
   display: grid;
   place-items: center;
-  width: clamp(9rem, 19vw, 10.5rem);
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
   aspect-ratio: 1;
-  margin: 0 auto 22px;
   overflow: hidden;
 }
 .public-profile-page .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .public-profile-page .portrait-uncropped {
-  width: min(100%, clamp(11rem, 30vw, 16rem));
   aspect-ratio: auto;
   overflow: visible;
 }
@@ -46,53 +54,30 @@ body.public-profile-surface {
   line-height: 1.02;
   letter-spacing: -0.02em;
 }
-.public-profile-page .profile-bio {
-  max-width: 38rem;
-  margin: 0 auto 30px;
-  color: var(--muted);
-  font-size: 0.98rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.public-profile-page .profile-links { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .public-profile-page a { color: var(--muted); text-decoration: none; }
 .public-profile-page a:hover { color: var(--text); }
 .public-profile-page a:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 4px; }
 .public-profile-page .profile-message p { color: var(--muted); }
 .public-profile-page .profile-message a { display: inline-block; margin-top: 14px; }
-@media (max-width: 620px) {
-  .public-profile-page .profile-main { width: min(100% - 32px, 680px); padding: 42px 0 56px; }
-}
-
-.public-profile-page .profile-home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(12rem, 29vw, 18rem);
-  align-items: center;
-  column-gap: clamp(2rem, 7vw, 6rem);
-  width: min(880px, calc(100% - 64px));
-  text-align: left;
-}
-.public-profile-page .profile-home .portrait {
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
-  margin: 0;
-}
-.public-profile-page .profile-home .profile-details {
+.public-profile-page .profile-details {
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
 }
-.public-profile-page .profile-home h1 {
+.public-profile-page .profile-layout h1 {
   font-size: clamp(2.6rem, 5.9vw, 4.65rem);
   letter-spacing: -0.055em;
   overflow-wrap: anywhere;
 }
-.public-profile-page .profile-home .profile-bio {
+.public-profile-page .profile-bio {
+  max-width: 38rem;
   margin: 14px 0 28px;
+  color: var(--muted);
   font-size: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.public-profile-page .profile-home .profile-links {
+.public-profile-page .profile-links {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
@@ -102,25 +87,25 @@ body.public-profile-surface {
   font-size: 0.9rem;
 }
 @media (max-width: 620px) {
-  .public-profile-page .profile-home {
+  .public-profile-page .profile-main { width: min(100% - 32px, 680px); padding: 42px 0 56px; }
+  .public-profile-page .profile-layout {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 26px;
     width: min(400px, calc(100% - 48px));
   }
-  .public-profile-page .profile-home .portrait {
+  .public-profile-page .portrait {
     grid-column: 1;
     width: clamp(9rem, 45vw, 12rem);
   }
-  .public-profile-page .profile-home .profile-details {
+  .public-profile-page .profile-details {
     grid-row: 2;
   }
 }
 
-.profile-custom-links, .profile-featured { margin-top: 18px; }
-.profile-share { margin-top: 24px; }
+.profile-featured { margin-top: 22px; }
 .profile-custom-links .profile-pinned-link { color: var(--text); font-weight: 700; }
 .profile-featured h2 { margin: 0 0 8px; font-size: 1rem; }
-.profile-feature-list { display: grid; gap: 8px; }
-.profile-feature-list a { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
-.profile-feature-list a:is(:hover, :focus-visible) { background: var(--panel); }
+.profile-feature-list { display: grid; gap: 10px; justify-items: start; }
+.profile-feature-list a { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.profile-feature-list a:is(:hover, :focus-visible) strong { text-decoration: underline; text-underline-offset: 3px; }
 .profile-feature-list span { color: var(--muted); font-size: .875rem; }

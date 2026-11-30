@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
+import { activitySettings } from "../activity/store.js";
 import { changeBoostcampConnection } from "../boostcamp/routes.js";
 import { modulesFor } from "../identity/modules.js";
 import { NotionError, plain, uuid, type Notion, type Page } from "./notion/client.js";
@@ -15,6 +16,7 @@ const trackers = [
   { key: "weight", title: "Weight", grant: "weight", source: (user: string) => settingsFor(user).source },
   { key: "body", title: "Body Measurements", grant: "weight", source: (user: string) => bodySourceFor(user) },
   { key: "training", title: "Training", grant: "boostcamp", source: (user: string) => trainingSettings(user).logSource },
+  { key: "activity", title: "Activity", grant: "boostcamp", source: (user: string) => activitySettings(user).source },
 ] as const;
 db.exec(`CREATE TABLE IF NOT EXISTS notion_ai_activity (
   user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
@@ -43,7 +45,7 @@ function connectedSources(user: string) {
     entries: nutrition?.entries, catalog: nutrition?.catalog, daily: nutrition?.daily, goals: nutrition?.goals,
     weight: grants.weight ? settingsFor(user).source : undefined,
     body: grants.weight ? bodySourceFor(user) : undefined,
-    log: training?.logSource, plan: training?.planSource,
+    log: training?.logSource, plan: training?.planSource, steps: grants.boostcamp ? activitySettings(user).source : undefined,
   };
 }
 

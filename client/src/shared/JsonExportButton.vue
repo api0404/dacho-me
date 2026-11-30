@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { apiJson } from "./api";
 
 const props = defineProps<{
-  scope: "account" | "nutrition" | "weight" | "body" | "training";
+  scope: "account" | "nutrition" | "weight" | "body" | "training" | "activity";
   label?: string;
 }>();
 const busy = ref(false);

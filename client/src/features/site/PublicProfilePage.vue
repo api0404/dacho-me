@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
 import type { PublicProfile } from "../../shared/types";
-import CopyProfileLink from "../../shared/CopyProfileLink.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import "./public-profile.css";
 
@@ -48,7 +47,7 @@ onMounted(async () => {
 
 <template>
   <div class="public-profile-page">
-    <main v-if="profile" class="profile-main" :class="{ 'profile-home': profile.root }">
+    <main v-if="profile" class="profile-main profile-layout">
       <div class="portrait" :class="{ 'portrait-uncropped': hasPortrait && !imagePending && !profile.root }">
         <img
           v-if="hasPortrait"
@@ -87,7 +86,6 @@ onMounted(async () => {
             </a>
           </div>
         </section>
-        <CopyProfileLink v-if="!profile.root" class="profile-share" :url="'https://dacho.me' + profile.path" />
       </div>
     </main>
     <main v-else-if="state === 'missing'" class="profile-main profile-message"><h1>nothing here.</h1><p>This address has not been claimed.</p><a href="/">back home</a></main>

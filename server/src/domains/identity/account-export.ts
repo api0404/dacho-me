@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { db } from "../../shared/database.js";
+import { activitySettings } from "../activity/store.js";
 import { HttpError } from "../../shared/errors.js";
 import { type FileRecord } from "../../shared/types.js";
 import { trainingSettings } from "../training/routes.js";
@@ -39,6 +40,7 @@ const trackers = [
   { key: "weight", grant: "weight" },
   { key: "body", grant: "weight" },
   { key: "training", grant: "boostcamp" },
+  { key: "activity", grant: "boostcamp" },
 ] as const;
 type Tracker = typeof trackers[number]["key"];
 
@@ -53,9 +55,10 @@ function trackerSources(user: string, tracker: Tracker): Record<string, string |
     }
     case "weight": return { Weight: settingsFor(user).source };
     case "body": return { "Body Measurements": bodySourceFor(user) };
+    case "activity": return { "Daily Activity": activitySettings(user).source };
     case "training": {
       const { logSource, planSource } = trainingSettings(user);
-      return { "Training Log": logSource, "Training Plan": planSource };
+      return { "Training Log": logSource, "Training Plan": planSource, "Daily Activity": activitySettings(user).source };
     }
   }
 }

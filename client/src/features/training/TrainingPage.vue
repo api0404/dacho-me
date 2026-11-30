@@ -3,11 +3,13 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { useLocationUrl } from "../../shared/useLocationUrl";
+import ActivityOverview from "../activity/ActivityOverview.vue";
+import ActivitySettings from "../activity/ActivitySettings.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import {
@@ -20,9 +22,9 @@ import "./training.css";
 const SyncStatus = defineAsyncComponent(() => import("../boostcamp/BoostcampPage.vue"));
 const SyncControls = defineAsyncComponent(() => import("../boostcamp/BoostcampSettings.vue"));
 const { url, follow } = useLocationUrl();
-const tabs = ["Overview", "Program", "Sessions", "Exercises", "Settings"] as const;
+const tabs = ["Overview", "Program", "Sessions", "Exercises", "Activity", "Settings"] as const;
 type Tab = typeof tabs[number];
-const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync"]);
+const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
 const active = computed(() => {
   const current = url.value;
   return tabs.find(tab => current.searchParams.get("view") === tab.toLowerCase())
@@ -45,6 +47,7 @@ const programDay = computed(() => {
 });
 const config = ref<TrainingSettings>();
 const exportSource = computed(() => settings.value ? config.value : data.value);
+const activityAvailable = ref(false);
 const planSource = ref("");
 const logSource = ref("");
 const syncRevision = ref(0);
@@ -253,14 +256,25 @@ watch([
 watch([data, programDay], ([, day]) => {
   if (day) document.getElementById(day)?.scrollIntoView();
 }, { flush: "post" });
-onMounted(() => { document.title = "Training"; });
+async function showActivitySettings() {
+  if (url.value.hash !== "#activity-settings") return;
+  await nextTick();
+  document.getElementById("activity-settings")?.scrollIntoView();
+}
+watch(() => url.value.hash, showActivitySettings);
+onMounted(() => {
+  document.title = "Training";
+  void showActivitySettings();
+});
 </script>
 
 <template>
   <main class="training-page account-page dashboard-page page-grid site-frame">
     <PageHeader title="Training">
       <template #actions>
-        <JsonExportButton v-if="exportSource?.connected && (exportSource.logSource || exportSource.planSource)" scope="training" />
+        <JsonExportButton v-if="active === 'Activity' && activityAvailable" key="activity" scope="activity" />
+        <JsonExportButton v-else-if="active !== 'Activity' && exportSource?.connected && (exportSource.logSource || exportSource.planSource)"
+          key="training" scope="training" />
       </template>
     </PageHeader>
     <PageTabs class="training-tabs" label="Training">
@@ -291,7 +305,10 @@ onMounted(() => { document.title = "Training"; });
           <SyncControls status-href="#sync-heading" />
           <template #fallback><LoadingSkeleton layout="form" label="Loading sync controls…" /></template>
         </Suspense>
+        <ActivitySettings />
       </template>
+      <ActivityOverview v-else-if="active === 'Activity'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)"
+        @available="activityAvailable = $event" />
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
       <LoadingSkeleton v-else-if="!data" :layout="active === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
         label="Loading training data…" />
@@ -453,7 +470,7 @@ onMounted(() => { document.title = "Training"; });
         <p v-if="data.omitted || data.program.omitted" class="muted">{{ data.omitted }} duplicate or incomplete log rows and {{ data.program.omitted }} incomplete active plan slots were excluded.</p>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="!settings && data?.connected && data.logSource && !data.logError"
+    <NotionAnalysisPrompt v-if="!settings && active !== 'Activity' && data?.connected && data.logSource && !data.logError"
       mode="training" />
   </main>
 </template>

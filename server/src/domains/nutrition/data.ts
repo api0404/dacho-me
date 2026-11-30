@@ -1,4 +1,6 @@
 import { HttpError } from "../../shared/errors.js";
+import { serialize } from "../../shared/serialize.js";
+export { serialize } from "../../shared/serialize.js";
 import { Notion, NotionError, dateFilter, number, plain, relation, select, text, uuid, type Page, type Json } from "../integrations/notion/client.js";
 import { goalFields, requestProperty, saveSources, type Sources } from "./settings.js";
 
@@ -123,13 +125,6 @@ const uniqueDay = (pages: Page[]) => {
   return pages[0];
 };
 
-const writeQueue = new Map<string, Promise<unknown>>();
-export async function serialize<T>(key: string, action: () => Promise<T>): Promise<T> {
-  const next = (writeQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(action);
-  writeQueue.set(key, next);
-  try { return await next; }
-  finally { if (writeQueue.get(key) === next) writeQueue.delete(key); }
-}
 const uncertainCreates = new Map<string, number>();
 export async function createOnce<T>(key: string, find: () => Promise<T | undefined>, create: () => Promise<T>) {
   const prior = await find();

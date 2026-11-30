@@ -9,6 +9,7 @@
 - [Nutrition](https://dacho.me/nutrition) logs food and compares intake with targets.
 - [Weight](https://dacho.me/weight) tracks body weight in kilograms. [Body measurements](https://dacho.me/weight#body) tracks separate measurements such as circumferences.
 - [Training](https://dacho.me/training) shows a program, workout sessions, and exercise history. Where configured, dacho.me imports workouts from Boostcamp into Notion.
+- [Activity](https://dacho.me/training#activity) shows daily and hourly Apple Health steps. An iPhone Shortcut sends step totals to dacho.me, which stores them in the account's Notion table.
 - [Notion setup on dacho.me](https://dacho.me/account#notion-connection) connects the website to the user's Notion tables. This connection is separate from the one the user authorizes in ChatGPT.
 
 ## How to use this guide with ChatGPT
@@ -37,6 +38,7 @@ The names below describe the default dacho.me tables. Follow the source IDs or l
 - **Body Measurements** — one row per dated measurement session with separate numeric fields. Use the units in the property names and compare the same measurement across dates. For ratios, use values recorded together in the same session.
 - **Training Log** — one row per set. Typical fields include `Datum`, `Übung` (exercise), `Satznummer` (set number), `Gewicht (kg)`, `Wiederholungen` (reps), and `RIR` (reps in reserve). Group sets by workout when a workout ID is available. Compare like-for-like exercise variants, separating added weight, assistance, bodyweight, and per-side reps.
 - **Training Plan** — exercise slots and targets, including scheduled sets, rep and RIR ranges, and the plan version. Use active slots to describe the current plan. Check the plan version before comparing targets with past sessions.
+- **Daily Activity** — one row per calendar `Date` in the row's IANA `Timezone`. `Total Steps` sums the observations in `Hourly Steps`, a JSON map from absolute UTC bucket starts to step counts. A missing key means no observation and a value of `0` means an observed zero. `Capture Times` maps those same keys to UTC epoch milliseconds. An hour is complete when its capture reaches the bucket end. Count 23 or 25 buckets on standard daylight-saving transition days where applicable and retain repeated local hours as distinct UTC keys. Compare complete step days, using recorded workout dates from the Training Log when available. Use the row's time zone when grouping activity, and identify partial totals and incomplete workout coverage.
 - **AI Activity** — optional receipt table with `Assistant`, `Tracker`, and an automatic `First reported` field. When explicitly enabled in the prompt, and supported by the connector, check whether the same assistant already reported a successful read. Create at most one first-access receipt for that app and include no tracker records or personal details. Skip the receipt if you cannot check for duplicates or create a row.
 
 Example follow-up: “Use my Food Entries and Daily Log to summarize the last four complete weeks. Show the number of complete and partial days, and compare logged calorie averages with my goals if the goal table is available.”

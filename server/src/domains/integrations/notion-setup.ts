@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { HttpError } from "../../shared/errors.js";
+import { validateActivitySource } from "../activity/notion.js";
+import { activityFields, activitySettings, saveActivitySource } from "../activity/store.js";
 import { changeBoostcampConnection, attachTrainingLog } from "../boostcamp/routes.js";
 import { modulesFor } from "../identity/modules.js";
 import { createOnce, serialize } from "../nutrition/data.js";
@@ -19,6 +21,7 @@ const areas = [
   { key: "nutrition", module: "nutrition", label: "Nutrition", href: "/nutrition", ready: (user: string) => !!sourcesFor(user) },
   { key: "weight", module: "weight", label: "Weight", href: "/weight", ready: (user: string) => !!settingsFor(user).source },
   { key: "body", module: "weight", label: "Body Measurements", href: "/weight?view=body", ready: (user: string) => !!bodySourceFor(user) },
+  { key: "activity", module: "boostcamp", label: "Daily Activity", href: "/training#activity", ready: (user: string) => !!activitySettings(user).source },
   { key: "training", module: "boostcamp", label: "Training", href: "/training", ready: (user: string) => {
     const settings = trainingSettings(user);
     return !!(settings.logSource && settings.planSource);
@@ -145,6 +148,12 @@ async function provision(user: string, notion: Notion, page: string, area: Area)
       }));
       await readBodySchema(notion, source);
       saveBodySource(user, source, true);
+      return;
+    }
+    case "activity": {
+      const source = await table("Daily Activity", properties(activityFields));
+      await validateActivitySource(notion, source);
+      saveActivitySource(user, source, true);
       return;
     }
     case "training": {

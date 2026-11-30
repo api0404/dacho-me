@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { auth, requestHeaders, sessionFor } from "../domains/identity/auth.js";
 import { selfDeletePath, withAccountWrite } from "../domains/identity/account-deletion.js";
 import { sessionPrincipal } from "../domains/identity/authorization.js";
+import { activitySyncPath, registerActivityRoutes } from "../domains/activity/routes.js";
 import { registerBoostcampRoutes } from "../domains/boostcamp/routes.js";
 import { registerIdentityRoutes } from "../domains/identity/routes.js";
 import { registerLibraryRoutes } from "../domains/library/routes.js";
@@ -30,6 +31,7 @@ export async function registerMainHost(app: FastifyInstance) {
       return reply.code(410).send({ error: "Atlas has been retired." });
     }
     if (request.url.startsWith("/auth/")) return;
+    if (request.method === "POST" && request.routeOptions.url === activitySyncPath) return;
     if (
       !["GET", "HEAD"].includes(request.method) &&
       !request.headers["x-api-key"] &&
@@ -70,6 +72,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerNutritionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);
+  await app.register(registerActivityRoutes);
   await app.register(registerNotionConnection);
   await app.register(registerMediaRoutes);
 }

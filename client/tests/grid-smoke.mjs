@@ -160,8 +160,8 @@ try {
     ["/pages", "Pages", "#pages-list-title"],
   ];
   const publicViews = [
-    ["/", "Home tester", ".profile-home"],
-    ["/tester", "Public tester", ".profile-main"],
+    ["/", "Home tester", ".profile-layout"],
+    ["/tester", "Public tester", ".profile-layout"],
     ["/sign-in", "Sign in", "form"],
     ["/sign-up", "Create account", "form"],
     ["/forgot-password", "Reset password", "form"],

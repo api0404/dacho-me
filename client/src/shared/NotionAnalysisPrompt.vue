@@ -3,9 +3,9 @@ import { computed, nextTick, ref } from "vue";
 import { ApiError, apiJson } from "./api";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
 
-type SourceKey = "entries" | "catalog" | "daily" | "goals" | "weight" | "body" | "log" | "plan";
+type SourceKey = "entries" | "catalog" | "daily" | "goals" | "weight" | "body" | "log" | "plan" | "steps";
 const props = defineProps<{
-  mode: "nutrition" | "weight" | "body" | "training";
+  mode: "nutrition" | "weight" | "body" | "training" | "activity";
 }>();
 const notionGuideUrl = "https://dacho.me/llms.txt";
 
@@ -18,6 +18,7 @@ const reference: Record<SourceKey, { name: string; purpose: string }> = {
   body: { name: "Body Measurements", purpose: "dated body measurements with units in property names" },
   log: { name: "Training Log", purpose: "dated exercise sets, loads, reps and effort" },
   plan: { name: "Training Plan", purpose: "exercise schedule and programming targets" },
+  steps: { name: "Daily Activity", purpose: "daily totals and hourly Apple Health steps with capture times and the sync time zone" },
 };
 
 const ideas = computed(() => {
@@ -27,6 +28,7 @@ const ideas = computed(() => {
     tables.weight && "Weight — look at weekly averages and longer-term trends, with dates, counts and outliers.",
     tables.body && "Body measurements — compare like-for-like measurements in their recorded units across sessions.",
     tables.log && "Training — review consistency and progress by exercise, with the training plan for context if available.",
+    tables.steps && "Activity — compare complete step days and hourly patterns, or compare days with and without logged training when the Training Log is available.",
     tables.entries && tables.log && "Cross-tracker — compare nutrition and training on overlapping dates, and describe patterns without inferring causation.",
   ].filter(Boolean);
 });
@@ -82,7 +84,7 @@ const prompt = computed(() => {
     return [`- ${name} (Notion data source ID ${id}) — ${purpose}.`];
   });
   return [
-    "I copied this guide from dacho.me because I want help exploring the nutrition, weight, body measurements and training that I log there. dacho.me stores the tracking data in my Notion workspace.",
+    "I copied this guide from dacho.me because I want help exploring my nutrition, weight, body measurements, training and daily activity. dacho.me stores the tracking data in my Notion workspace.",
     `Read ${notionGuideUrl} for the website overview, Notion table reference, and analysis conventions. If you cannot open it, continue using the directions and sources below.`,
     "",
     "Be an interactive analysis guide. If I haven't asked a specific question yet, briefly suggest two or three useful directions from the ideas below and ask one focused question about what I want to learn or which period to use. Wait for my choice before reading records. If I already asked a specific question, start there and clarify only what you need.",
@@ -95,11 +97,12 @@ const prompt = computed(() => {
     "",
     "Match tables by data source ID. If you cannot resolve an ID, ask me for that table’s Notion link instead of guessing which similarly named table to use.",
     "When you report results, give the date range, number of records or days covered, key numbers and links to relevant records if available. Treat missing entries as unknown, and distinguish incomplete logs or estimates before drawing conclusions.",
+    ...(sources.value.steps ? ["For Daily Activity, interpret Hourly Steps keys as absolute UTC bucket starts in the table’s Timezone. Missing buckets are unknown, and 0 is an observed count. Use Capture Times to identify partial hours. Keep repeated daylight-saving hours separate and use complete days for daily comparisons."] : []),
     ...(activity.value ? [
       "",
       "Keep all tracking tables read-only. The only permitted write is an optional first-access receipt.",
       `After your first successful read of a tracking record, use AI Activity (Notion data source ID ${activity.value.sourceId}) if your connector supports reading and creating entries. Check for an existing row for your app name.`,
-      "If none exists, create one row with Assistant set to your app name (for example, ChatGPT or Claude) and Tracker set to the type of the first record you read (Nutrition, Weight, Body Measurements, or Training). Notion sets First reported automatically. Include no tracking records or other personal data in this row.",
+      "If none exists, create one row with Assistant set to your app name (for example, ChatGPT or Claude) and Tracker set to the type of the first record you read (Nutrition, Weight, Body Measurements, Training, or Activity). Notion sets First reported automatically. Include no tracking records or other personal data in this row.",
       "If a matching row exists, leave it alone. If you cannot confirm your app name, check for an existing row or create a row, skip the receipt and say so. Continue the analysis either way.",
     ] : ["Keep this read-only and make no changes in Notion."]),
   ].join("\n");

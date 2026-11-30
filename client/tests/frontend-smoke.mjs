@@ -107,38 +107,30 @@ try {
     await page.close();
   }
 
-  const testProfile = { name: "A Named Tester", path: "/tester", root: false };
+  const testProfile = {
+    name: "A Named Tester", path: "/tester", root: false,
+    links: [{ label: "Project site", url: "https://example.com/project", pinned: true }],
+    featured: [{ label: "Case study", url: "https://example.com/study", description: "A recent project" }],
+  };
   page = await open("/tester", { "/api/profile": testProfile });
   testProfile.image = await testImage(page, 300, 900);
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await page.title(), "A Named Tester · dacho.me");
   await page.locator(".portrait-uncropped img").waitFor();
-  const copyLink = page.getByRole("button", { name: "Copy link" });
-  const profileLinks = page.getByRole("navigation", { name: "Profile links" });
-  for (const width of [1280, 390]) {
+  assert.equal(await page.getByRole("button", { name: "Copy link" }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Project site" }).getAttribute("href"), "https://example.com/project");
+  assert.equal(await page.getByRole("link", { name: /Case study/ }).getAttribute("href"), "https://example.com/study");
+  for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     const portrait = page.locator("main .portrait img");
     await assertImageProportions(portrait);
     assert.equal(await portrait.evaluate(image => getComputedStyle(image).borderRadius), "0px");
-    const button = await copyLink.boundingBox();
-    const links = await profileLinks.boundingBox();
-    assert.ok(button.height >= 44);
-    assert.equal(button.y - (links.y + links.height), 24);
+    const photo = await portrait.boundingBox();
+    const details = await page.locator(".profile-details").boundingBox();
+    if (width === 1280) assert.ok(photo.x >= details.x + details.width, "Desktop image sits next to the text");
+    else assert.ok(photo.y + photo.height <= details.y, "Mobile image sits above the text");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await copyLink.press("Enter");
-  await copyLink.getByText("Copied", { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://dacho.me/tester");
-  await page.getByRole("button", { name: "Light mode" }).click();
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: () => Promise.reject(new Error("Clipboard unavailable")) },
-    });
-  });
-  await copyLink.click();
-  const profileUrl = page.getByRole("textbox", { name: "Profile URL" });
-  await profileUrl.waitFor();
-  assert.equal(await profileUrl.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)), "https://dacho.me/tester");
   await page.close();
   let pages = [];
   page = await open("/pages", {
@@ -175,6 +167,20 @@ try {
   assert.equal(pages[0].links[0].pinned, true);
   assert.match(pages[0].image, /^data:image\/png;base64,/);
   assert.equal(await page.getByRole("link", { name: "View live page" }).getAttribute("href"), "https://dacho.me/my-page");
+  const copyLink = page.getByRole("button", { name: "Copy link" });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copyLink.press("Enter");
+  await copyLink.and(page.locator('[title="Link copied"]')).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://dacho.me/my-page");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new Error("Clipboard unavailable")) },
+    });
+  });
+  await copyLink.click();
+  const profileUrl = page.getByRole("textbox", { name: "Profile URL" });
+  await profileUrl.waitFor();
+  assert.equal(await profileUrl.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)), "https://dacho.me/my-page");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("textbox", { name: "Page name" }).fill("Unsaved change");
   page.once("dialog", dialog => dialog.dismiss());

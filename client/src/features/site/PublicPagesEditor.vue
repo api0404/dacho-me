@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
               </svg>
             </button>
             <LivePageLink v-if="urlFor(page)" :href="urlFor(page)" />
-            <CopyProfileLink v-if="urlFor(page)" :url="urlFor(page)" icon-only />
+            <CopyProfileLink v-if="urlFor(page)" :url="urlFor(page)" />
           </div>
         </li>
       </ul>
