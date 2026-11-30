@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
@@ -22,7 +23,8 @@ const notes = ref("");
 const draft = ref<Record<string, number | string>>({});
 const editing = ref<BodyRow>();
 const formHeading = ref<HTMLElement>();
-const busy = ref(false);
+const busy = ref(true);
+const readingsLoaded = ref(false);
 const error = ref("");
 const message = ref("");
 const showReferences = ref(false);
@@ -80,6 +82,7 @@ async function load() {
   fields.value = result.fields;
   hasNotes.value = result.notes;
   rows.value = result.rows;
+  readingsLoaded.value = true;
   if (!fields.value.includes(metric.value)) metric.value = labels.value[0] ?? "";
 }
 function resetForm() {
@@ -145,7 +148,7 @@ onMounted(() => { void run(load); });
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">
       <h2>Body measurements</h2><p><a href="/weight#settings" @click="emit('navigate', $event)">Connect your table in Settings</a> to log body measurements.</p>
     </section>
-    <InlineNotice v-if="connected === undefined && busy">Loading body measurements…</InlineNotice>
+    <LoadingSkeleton v-else-if="busy && !readingsLoaded" layout="form" label="Loading body measurements…" />
     <template v-if="fields.length">
       <section class="dashboard-panel dashboard-inset">
         <h2 ref="formHeading" tabindex="-1">{{ editing ? "Edit measurement session" : "Log a measurement session" }}</h2>

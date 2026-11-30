@@ -202,6 +202,77 @@ try {
     console.log(`Checked ${privateViews.length + publicViews.length} routes and views at ${width}px`);
   }
 
+  const startup = Promise.withResolvers();
+  const profileModule = Promise.withResolvers();
+  const appScript = "**/assets/index-*.js";
+  const profileScript = "**/assets/PublicProfilePage-*.js";
+  await page.route(appScript, async route => { await startup.promise; await route.continue(); });
+  await page.route(profileScript, async route => { await profileModule.promise; await route.continue(); });
+  try {
+    await page.goto(base + "/tester", { waitUntil: "commit" });
+    await page.locator("#app > main .skeleton-heading").waitFor();
+    startup.resolve();
+    await page.locator(".route-profile-skeleton .skeleton-portrait").waitFor();
+  } finally {
+    startup.resolve();
+    profileModule.resolve();
+  }
+  await page.getByRole("heading", { name: "Public tester", exact: true }).waitFor();
+  await page.unroute(appScript);
+  await page.unroute(profileScript);
+
+  const portraitResponse = Promise.withResolvers();
+  const portraitEndpoint = "**/assets/test-profile-photo.svg";
+  const profileEndpoint = "**/api/profile?slug=with-photo";
+  await page.route(profileEndpoint, route => route.fulfill({
+    json: { name: "Photo tester", path: "/with-photo", root: false, image: "/assets/test-profile-photo.svg" },
+  }));
+  await page.route(portraitEndpoint, async route => {
+    await portraitResponse.promise;
+    await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"/>' });
+  });
+  try {
+    await page.goto(base + "/with-photo", { waitUntil: "domcontentloaded" });
+    await page.locator(".portrait-skeleton").waitFor();
+  } finally {
+    portraitResponse.resolve();
+  }
+  await page.locator(".portrait-uncropped img").waitFor();
+  await page.locator(".portrait-skeleton").waitFor({ state: "hidden" });
+  await page.unroute(portraitEndpoint);
+  await page.unroute(profileEndpoint);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  data["/api/nutrition/settings"] = { connected: true, sources: { entries: "entries", catalog: "catalog", daily: "daily" } };
+  data["/api/nutrition/history"] = { days: [] };
+  data["/api/nutrition/goals"] = { kcal: 2500, protein: 160, fat: 80, carbs: 280 };
+  for (const [url, endpoint, label, layout] of [
+    ["/tester", "**/api/profile?slug=tester", "Loading profile…", "profile"],
+    ["/nutrition#history", "**/api/nutrition/history?*", "Loading history…", "list"],
+    ["/weight#body", "**/api/weight/body/settings", "Loading body measurements…", "form"],
+    ["/weight#settings", "**/api/weight/settings", "Loading weight settings…", "form"],
+    ["/training#settings", "**/api/training/settings", "Loading Training settings…", "form"],
+    ["/account#connections", "**/api/account/notion/setup", "Loading Notion setup…", "list"],
+    ["/pages", "**/api/account/public-pages", "Loading your pages…", "list"],
+    ["/files#collections", "**/api/bundles", "Loading collections…", "list"],
+    ["/files#links", "**/api/links", "Loading short links…", "list"],
+    ["/admin", "**/api/admin/users", "Loading users…", "list"],
+  ]) {
+    const request = Promise.withResolvers();
+    await page.route(endpoint, async route => { await request.promise; await route.continue(); });
+    const skeleton = page.locator(`.loading-skeleton[data-layout="${layout}"]`).filter({ hasText: label });
+    try {
+      await page.goto(base + url);
+      const block = skeleton.locator(".skeleton-block").first();
+      await block.waitFor();
+      assert.equal(await block.evaluate(element => getComputedStyle(element).animationName), "none", url);
+    } finally {
+      request.resolve();
+    }
+    await skeleton.waitFor({ state: "hidden" });
+    await page.unroute(endpoint);
+  }
+
   let finishLoading;
   const loadingBarrier = new Promise(resolve => { finishLoading = resolve; });
   await page.route("**/api/training/analytics", async route => {
@@ -209,9 +280,10 @@ try {
     await route.fulfill({ status: 503, json: { error: "Training service unavailable." } });
   });
   await page.goto(base + "/training");
-  await page.getByRole("status").getByText("Loading training data…").waitFor();
+  await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).locator(".skeleton-item").first().waitFor();
   finishLoading();
   await page.getByRole("alert").getByText("Training service unavailable.").waitFor();
+  assert.equal(await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).count(), 0);
   await page.unroute("**/api/training/analytics");
   await page.getByRole("button", { name: "Retry" }).click();
   await page.locator(".training-summary").waitFor();

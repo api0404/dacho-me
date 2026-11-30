@@ -8,6 +8,7 @@ import type { ModuleGrants, User } from "../../shared/types";
 
 const props = defineProps<{ pathname: string }>();
 const user = ref<User | null>(null);
+const sessionPending = ref(true);
 const grants = ref<ModuleGrants>();
 const open = ref(false);
 const menuButton = ref<HTMLButtonElement>();
@@ -40,6 +41,7 @@ onMounted(async () => {
   document.addEventListener("pointerdown", closeOutside);
   try { user.value = (await browserSession())?.user || null; }
   catch { user.value = null; }
+  finally { sessionPending.value = false; }
   if (user.value) {
     try { grants.value = (await apiJson<{ modules: ModuleGrants }>("/account/access")).modules; }
     catch { /* Page permissions are still enforced by the server. */ }
@@ -102,7 +104,11 @@ function closeMenu() {
           <a v-if="user && grants?.boostcamp !== false" href="/training" :aria-current="(pathname.startsWith('/training/') ? 'page' : current('/training'))">Training</a>
         </div>
         <div ref="accountGroup" class="dacho-nav-account" @focusout="closeOnFocusOut">
-          <template v-if="user">
+          <span v-if="sessionPending" role="status" class="dacho-account-skeleton">
+            <span class="skeleton-status">Checking session…</span>
+            <span class="skeleton-block" aria-hidden="true"></span>
+          </span>
+          <template v-else-if="user">
             <button ref="accountButton" class="dacho-account-toggle" type="button"
               aria-label="Account menu" aria-controls="dacho-account-links" :aria-expanded="accountOpen"
               @click="accountOpen = !accountOpen">
@@ -185,6 +191,7 @@ function closeMenu() {
   align-items: center;
   gap: 22px;
 }
+.dacho-account-skeleton { display: grid; align-items: center; min-height: 40px; width: 44px; }
 .dacho-nav { position: relative; }
 .dacho-nav-account {
   border-inline-start: 1px solid var(--control);

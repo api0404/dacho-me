@@ -5,6 +5,7 @@ import { apiJson } from "../../shared/api";
 import { usePageItemOrder } from "./usePageItemOrder";
 import LivePageLink from "./LivePageLink.vue";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 
 type Link = { label: string; url: string; pinned: boolean };
 type Featured = { kind: "link" | "collection"; label: string; description: string; url?: string; collectionId?: string };
@@ -169,7 +170,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="pages-workspace">
-    <InlineNotice v-if="!loaded && !error">Loading your pages…</InlineNotice>
+    <LoadingSkeleton v-if="!loaded && !error" label="Loading your pages…" />
     <InlineNotice v-if="error" class="pages-error" tone="error">{{ error }}</InlineNotice>
     <button v-if="!loaded && error" type="button" @click="load">Retry</button>
     <InlineNotice v-if="message">{{ message }}</InlineNotice>

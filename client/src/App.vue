@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watchEffect } from "vue";
 import { pageForPath } from "./shared/page";
+import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
 const pathname = ref(window.location.pathname);
 const onPopState = () => {
@@ -30,6 +31,11 @@ const pages = {
 };
 const page = computed(() => pageForPath(pathname.value));
 const activePage = computed(() => pages[page.value]);
+const routeSkeleton = computed(() => {
+  if ((page.value === "account" && pathname.value !== "/account") || pathname.value.startsWith("/support")) return "form";
+  if (page.value === "weight") return "chart";
+  return page.value === "library" || page.value === "boostcamp" || page.value === "nutrition" ? "cards" : "list";
+});
 const wideApp = computed(() =>
   ["nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
 );
@@ -43,7 +49,17 @@ watchEffect(() => {
     <SiteHeader :pathname="pathname" />
     <Suspense>
       <component :is="activePage" v-bind="page === 'information' ? { pathname } : {}" />
-      <template #fallback><div class="route-loading">Loading…</div></template>
+      <template #fallback>
+        <main v-if="page === 'profile'" class="route-profile-skeleton">
+          <LoadingSkeleton layout="profile" label="Loading profile…" />
+        </main>
+        <main v-else class="page-grid site-frame">
+          <div class="skeleton-block skeleton-heading" aria-hidden="true"></div>
+          <div class="page-body">
+            <LoadingSkeleton :layout="routeSkeleton" label="Loading page…" />
+          </div>
+        </main>
+      </template>
     </Suspense>
     <footer class="site-footer site-frame">
       <a href="/privacy">Privacy</a>

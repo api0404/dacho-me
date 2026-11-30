@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
@@ -43,6 +44,7 @@ const target = ref(85);
 const targetInput = ref<HTMLInputElement>();
 const busy = ref(false);
 const loading = ref(true);
+const measurementsLoaded = ref(false);
 const error = ref("");
 const feedback = ref("");
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -96,6 +98,7 @@ async function load(quiet = false, refreshSettings = false) {
     const result = await apiJson<{ measurements: Measurement[]; omitted: number }>("/weight/measurements");
     if (request !== requestId) return;
     measurements.value = result.measurements;
+    measurementsLoaded.value = true;
     omitted.value = result.omitted;
     error.value = "";
   } catch (cause) {
@@ -226,13 +229,15 @@ onUnmounted(() => {
     <div v-else class="page-body">
       <InlineNotice v-if="feedback" class="weight-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="weight-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
-      <section v-if="!settings"><InlineNotice>{{ loading ? "Loading weight tracking…" : "Weight tracking is unavailable." }}</InlineNotice></section>
+      <LoadingSkeleton v-if="loading && (!settings || (configured && !measurementsLoaded))"
+        layout="chart" label="Loading weight tracking…" />
+      <section v-else-if="!settings"><InlineNotice>Weight tracking is unavailable.</InlineNotice></section>
 
-      <section v-if="settings && !configured" class="dashboard-panel dashboard-inset">
+      <section v-else-if="!configured" class="dashboard-panel dashboard-inset">
         <h2>Connect Weight</h2><p><a href="/weight#settings" @click="follow">Connect your weight table in Settings</a> to begin logging.</p>
       </section>
 
-      <template v-if="configured && settings">
+      <template v-else>
         <section class="dashboard-panel weight-overview" aria-labelledby="weight-overview-heading">
           <div class="weight-overview-content">
             <SectionHeading heading-id="weight-overview-heading" title="Overview">
@@ -245,8 +250,7 @@ onUnmounted(() => {
                 <time :datetime="latest.stamp">{{ formatDay(latest.day) }}<template v-if="latest.time"> · {{ latest.time }}</template></time>
               </div>
             </div>
-            <InlineNotice v-if="loading && !latest">Loading measurements…</InlineNotice>
-            <p v-else-if="!latest && !error" class="weight-empty-info">No measurements recorded yet.</p>
+            <p v-if="!latest && !error" class="weight-empty-info">No measurements recorded yet.</p>
             <dl class="weight-stats">
               <div><dt>7-day average</dt><dd>{{ stats.average === null ? "—" : kgText(stats.average) + " kg" }}</dd></div>
               <div><dt>Est. weekly change</dt><dd>{{ weeklyLabel }}</dd></div>
@@ -315,7 +319,7 @@ onUnmounted(() => {
             </div>
           </div>
           <WeightChart v-if="shown.length" :measurements="shown" :trend="trend" :start="start" :end="now + 1" :target="settings.target" :projection="projection ?? undefined" />
-          <p v-else class="weight-empty-info">{{ loading ? "Loading weight trend…" : measurements.length ? "No measurements in this range." : "Your trend will appear after you log your first measurement." }}</p>
+          <p v-else class="weight-empty-info">{{ measurements.length ? "No measurements in this range." : "Your trend will appear after you log your first measurement." }}</p>
           <p v-if="omitted" class="weight-empty-info">{{ omitted }} {{ omitted === 1 ? "measurement is" : "measurements are" }} missing a valid date or weight in Notion.</p>
         </section>
 
@@ -323,7 +327,7 @@ onUnmounted(() => {
           <header class="dashboard-panel-header">
             <SectionHeading heading-id="weight-history-heading" title="Measurements"><span v-if="reversed.length">{{ reversed.length }} logged</span></SectionHeading>
           </header>
-          <p v-if="!reversed.length" class="weight-empty-info">{{ loading ? "Loading measurements…" : "Measurements you log will appear here." }}</p>
+          <p v-if="!reversed.length" class="weight-empty-info">Measurements you log will appear here.</p>
           <div v-else class="weight-list-scroll" role="region" aria-label="Recorded measurements" tabindex="0">
             <ul>
               <li v-for="entry in reversed" :key="entry.id">

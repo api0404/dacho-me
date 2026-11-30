@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
@@ -21,8 +22,10 @@ const pathMode: Record<string, PublicMode> = { "/sign-up": "signup", "/forgot-pa
 const pathname = window.location.pathname;
 const mode = computed(() => pathMode[pathname] || "signin");
 const session = ref<AuthSessionResponse | null>(null);
+const accountLoading = ref(pathname === "/account");
 const sessions = ref<BrowserSession[]>([]);
 const sessionsLoaded = ref(false);
+const sessionsLoading = ref(false);
 const profile = ref<AccountProfile | null>(null);
 const profileForm = ref({ name: "" });
 const accountPanels = [
@@ -113,8 +116,13 @@ const resendVerification = () => run(async () => {
 const submitForgot = () => run(async () => { await requestJson("/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email: forgotEmail.value, redirectTo: "https://dacho.me/reset-password" }) }); }, "If the account exists, a reset link has been sent.");
 const submitReset = () => run(async () => { await requestJson("/auth/reset-password", { method: "POST", body: JSON.stringify({ newPassword: resetPassword.value, token: new URLSearchParams(location.search).get("token") }) }); }, "Password reset. You can now sign in.");
 async function loadSessions() {
-  sessions.value = await requestJson<BrowserSession[]>("/auth/list-sessions", { cache: "no-store" });
-  sessionsLoaded.value = true;
+  sessionsLoading.value = true;
+  try {
+    sessions.value = await requestJson<BrowserSession[]>("/auth/list-sessions", { cache: "no-store" });
+    sessionsLoaded.value = true;
+  } finally {
+    sessionsLoading.value = false;
+  }
 }
 const showSessions = () => run(loadSessions, "");
 const signOutEverywhere = () => run(async () => {
@@ -142,7 +150,16 @@ const uploadAvatar = (event: Event) => run(async () => {
 }, "Profile image updated.");
 const removeAvatar = () => run(async () => { await apiJson("/account/avatar", { method: "DELETE" }); if (profile.value) profile.value.image = null; }, "Profile image removed.");
 const authTitles = { signin: "Login", signup: "Signup", forgot: "Recovery", reset: "Reset", verify: "Verify" };
-onMounted(() => { document.title = pathname === "/account" ? "Account" : authTitles[mode.value]; void loadAccount().catch((error: unknown) => { status.value = error instanceof Error ? error.message : "Could not load account."; }); });
+onMounted(async () => {
+  document.title = pathname === "/account" ? "Account" : authTitles[mode.value];
+  try {
+    await loadAccount();
+  } catch (error) {
+    status.value = error instanceof Error ? error.message : "Could not load account.";
+  } finally {
+    accountLoading.value = false;
+  }
+});
 </script>
 
 <template>
@@ -155,7 +172,8 @@ onMounted(() => { document.title = pathname === "/account" ? "Account" : authTit
     <div class="page-body">
       <InlineNotice v-if="status" class="status">{{ status }}</InlineNotice>
 
-      <template v-if="pathname === '/account' && session?.user && profile">
+      <LoadingSkeleton v-if="accountLoading" layout="form" label="Loading account…" />
+      <template v-else-if="pathname === '/account' && session?.user && profile">
         <div v-show="accountPanel === 'profile'" class="dashboard-stack">
           <section class="account-profile dashboard-panel dashboard-inset">
             <div class="profile-heading">
@@ -198,6 +216,7 @@ onMounted(() => { document.title = pathname === "/account" ? "Account" : authTit
           <AccountSecurity :can-change-email="profile.canChangeEmail === true" :email="profile.email" />
           <section class="dashboard-panel dashboard-inset account-sessions">
             <h2>Active sessions</h2>
+            <LoadingSkeleton v-if="sessionsLoading && !sessionsLoaded" :count="2" label="Loading active sessions…" />
             <div v-if="sessionsLoaded">
               <div v-for="item in sessions" :key="item.token" class="row">
                 <span>{{ item.userAgent || 'Unknown client' }}<small>{{ new Date(item.createdAt).toLocaleString() }}</small></span>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import { onMounted, ref } from "vue";
 import { browserSession } from "../../shared/browserSession";
@@ -29,7 +30,7 @@ onMounted(async () => {
     <div class="page-body dashboard-stack">
       <PublicPagesEditor v-if="name !== undefined" :name="name" />
       <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
-      <InlineNotice v-else>Loading pages…</InlineNotice>
+      <LoadingSkeleton v-else label="Loading pages…" />
     </div>
   </main>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus, ReviewItem } from "./status";
@@ -150,7 +151,8 @@ onUnmounted(() => { clearInterval(refresh); });
           </div>
         </template>
       </section>
-      <InlineNotice v-else>{{ statusUnavailable ? "Could not load sync status. Retrying…" : "Loading sync status…" }}</InlineNotice>
+      <InlineNotice v-else-if="statusUnavailable">Could not load sync status. Retrying…</InlineNotice>
+      <LoadingSkeleton v-else layout="cards" label="Loading sync status…" />
 
       <div v-if="status" class="boostcamp-activity">
         <details class="dashboard-panel sync-history" aria-labelledby="history-heading">

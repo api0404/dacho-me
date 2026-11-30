@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -99,6 +100,7 @@ onMounted(() => { void load(); });
 <template>
   <section id="notion-connection" class="dashboard-panel dashboard-inset" :aria-busy="busy">
     <h2>Notion setup</h2>
+    <LoadingSkeleton v-if="!areas && !error" label="Loading Notion setup…" />
 
     <template v-if="areas">
       <ul class="notion-setup-modules" aria-label="Notion modules">
@@ -161,7 +163,7 @@ onMounted(() => { void load(); });
 
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
-    <button v-if="!areas && !busy" type="button" @click="load">Retry loading setup</button>
+    <button v-if="!areas && !busy && error" type="button" @click="load">Retry loading setup</button>
   </section>
 </template>
 

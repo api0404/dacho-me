@@ -2,6 +2,7 @@
 import { useLocationHash } from "../../shared/useLocationHash";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
@@ -41,7 +42,8 @@ const entryDraft = ref<{ id: string; quantity: number | null; notes: string; rev
 const quantities = reactive<Record<string, number>>({});
 const pendingFoods = reactive(new Set<string>());
 const bookingIds = new Map<string, string>();
-const loading = ref(false);
+const loading = ref(true);
+const goalsLoaded = ref(false);
 const saving = ref(false);
 const feedback = ref("");
 const error = ref("");
@@ -142,6 +144,7 @@ async function load(quiet = false, refreshCatalog = false) {
     }
     if (dailyGoals) {
       goals.value = dailyGoals;
+      goalsLoaded.value = true;
       if (view === "Settings" && !quiet) goalsForm.value = { kcal: dailyGoals.kcal, protein: dailyGoals.protein, fat: dailyGoals.fat };
     }
     const failure = results.find(result => result.status === "rejected");
@@ -286,7 +289,9 @@ onUnmounted(() => {
     <div class="page-body">
       <InlineNotice v-if="feedback" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
-      <section v-if="!settings"><InlineNotice>{{ loading ? "Loading nutrition…" : "Nutrition is unavailable." }}</InlineNotice></section>
+      <LoadingSkeleton v-if="loading && !settings"
+        :layout="tab === 'Settings' ? 'form' : tab === 'Today' ? 'cards' : 'list'" label="Loading nutrition…" />
+      <section v-else-if="!settings"><InlineNotice>Nutrition is unavailable.</InlineNotice></section>
       <section v-else-if="!configured && tab !== 'Settings'">
         <h2>Connect Nutrition</h2>
         <p><a href="/account#notion-connection">Set up Notion</a> to view and log your meals.</p>
@@ -301,7 +306,8 @@ onUnmounted(() => {
               <input :value="day" type="date" :max="today()" @change="chooseDate(($event.target as HTMLInputElement).value)">
             </label>
           </div>
-          <div class="nutrition-energy">
+          <LoadingSkeleton v-if="loading && !summary" layout="cards" label="Loading this day…" />
+          <div v-else class="nutrition-energy">
             <div><span>Calories logged</span><p><strong>{{ fmt(consumed) }}</strong> / {{ fmt(goals.kcal) }} kcal</p></div>
             <p v-if="consumed !== null" class="energy-remaining">
               <strong>{{ fmt(Math.abs(goals.kcal - consumed)) }}</strong>
@@ -309,13 +315,12 @@ onUnmounted(() => {
             </p>
           </div>
           <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
-          <InlineNotice v-if="loading && !summary" class="nutrition-intake-status">Loading this day…</InlineNotice>
-          <p v-else-if="summary && !summary.count" class="nutrition-intake-status">No food logged for this day.</p>
+          <p v-if="summary && !summary.count" class="nutrition-intake-status">No food logged for this day.</p>
           <p v-else-if="summary?.count" class="nutrition-intake-status">
             {{ dayCompleted ? (summary.partial ? "Day complete · some quantities or nutrition values are uncertain." : "Day complete.") : "Partial log · totals reflect foods and amounts recorded so far." }}
           </p>
           <p v-if="summary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
-          <div class="nutrition-macros">
+          <div v-if="!loading || summary" class="nutrition-macros">
             <div v-for="(label, key) in macroLabels" :key="key" class="dashboard-stat">
               <span>{{ label }}</span><strong>{{ fmt(summary?.totals[key]) }}<template v-if="summary?.totals[key] != null"> g</template></strong>
               <small>of {{ fmt(goals[key]) }} g</small>
@@ -339,7 +344,8 @@ onUnmounted(() => {
               <label><span class="visually-hidden">Search foods to add</span><input v-model="quickSearch" class="nutrition-search" type="search" placeholder="Search all foods"></label>
 
             </header>
-            <p v-if="catalogLoaded && !quickFoods.length" class="nutrition-panel-empty">No matching foods ready to log.</p>
+            <LoadingSkeleton v-if="loading && !catalogLoaded" class="dashboard-inset" label="Loading foods to add…" />
+            <p v-else-if="catalogLoaded && !quickFoods.length" class="nutrition-panel-empty">No matching foods ready to log.</p>
             <div v-if="quickFoods.length" ref="quickList" class="nutrition-scroll" :style="quickQuantitySize" role="region" aria-label="Foods to add" tabindex="0">
               <ul class="nutrition-list">
                 <li v-for="food in quickFoods" :key="food.id">
@@ -365,7 +371,8 @@ onUnmounted(() => {
                 <span v-if="summary?.count">{{ summary.count }} logged</span>
               </SectionHeading>
             </header>
-            <p v-if="summary && !summary.count" class="nutrition-panel-empty">Foods you add will appear here.</p>
+            <LoadingSkeleton v-if="loading && !summary" class="dashboard-inset" label="Loading logged food…" />
+            <p v-else-if="summary && !summary.count" class="nutrition-panel-empty">Foods you add will appear here.</p>
             <div v-if="summary?.entries.length" ref="entryList" class="nutrition-scroll" role="region" aria-label="Logged food entries" tabindex="0">
               <ul class="nutrition-list">
                 <li v-for="entry in summary?.entries" :key="entry.id">
@@ -405,7 +412,7 @@ onUnmounted(() => {
         <div class="dashboard-heading"><h2 id="history-heading">History</h2><div class="actions">
           <button v-for="days in [7, 30]" :key="days" type="button" :aria-pressed="historyDays === days" @click="setRange(days)">{{ days }} days</button>
         </div></div>
-        <InlineNotice v-if="loading && !history">Loading history…</InlineNotice>
+        <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
           <div class="nutrition-history-summary">
             <div class="dashboard-stat"><span>Average logged</span><strong>{{ fmt(calorieAverage) }} kcal</strong></div>
@@ -452,7 +459,7 @@ onUnmounted(() => {
           <label>Category<select v-model="category"><option value="">All categories</option><option v-for="item in categories" :key="item">{{ item }}</option></select></label>
           <label class="check"><input v-model="favoritesOnly" type="checkbox">Favorites</label>
         </div>
-        <InlineNotice v-if="loading && !catalogLoaded">Loading foods…</InlineNotice>
+        <LoadingSkeleton v-if="loading && !catalogLoaded" label="Loading foods…" />
         <p v-else-if="!filteredFoods.length">No foods match these filters.</p>
         <ul class="nutrition-list">
           <li v-for="food in filteredFoods" :key="food.id" class="nutrition-catalog-row">
@@ -465,11 +472,12 @@ onUnmounted(() => {
         </ul>
       </section>
 
-      <template v-if="tab === 'Settings'">
+      <template v-if="tab === 'Settings' && (settings || !loading)">
         <NutritionSettings :key="settings?.sources?.goals || 'unconfigured-goals'" @changed="updateSources" />
         <section v-if="configured">
           <h2>Daily targets</h2>
-          <form @submit.prevent="saveGoals">
+          <LoadingSkeleton v-if="loading && !goalsLoaded" layout="form" label="Loading daily targets…" />
+          <form v-else @submit.prevent="saveGoals">
             <label>Calories (kcal)<input v-model.number="goalsForm.kcal" type="number" inputmode="numeric" min="1" max="20000" step="1" required></label>
             <div class="nutrient-inputs">
               <label>Protein (g)<input v-model.number="goalsForm.protein" type="number" inputmode="decimal" min="0" max="1000" step="any" required></label>

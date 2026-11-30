@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { browserSession } from "../../shared/browserSession";
 import { signInUrl } from "../../shared/session";
 import { useLocationHash } from "../../shared/useLocationHash";
@@ -16,6 +17,7 @@ const tabs = [
 ] as const;
 const root = ref<HTMLElement>();
 const signedIn = ref(false);
+const sessionPending = ref(true);
 const hash = useLocationHash();
 const view = computed(() => hash.value === "upload" ? "upload"
   : tabs.find(tab => tab.id === hash.value)?.id ?? "library");
@@ -50,6 +52,8 @@ onMounted(async () => {
     openView();
   } catch (error) {
     if (controller === mounted) mounted.toast(error instanceof Error ? error.message : "Could not check your session.");
+  } finally {
+    sessionPending.value = false;
   }
 });
 onBeforeUnmount(() => {
@@ -67,6 +71,9 @@ onBeforeUnmount(() => {
         <a v-for="tab in tabs" :key="tab.id" :href="'#' + tab.id"
           :aria-current="(view === 'upload' ? 'library' : view) === tab.id ? 'location' : undefined">{{ tab.label }}</a>
       </PageTabs>
+      <div v-if="sessionPending" class="page-body">
+        <LoadingSkeleton :layout="view === 'upload' ? 'form' : view === 'library' ? 'cards' : 'list'" label="Loading Files…" />
+      </div>
       <div id="library-app" class="page-body" :hidden="!signedIn">
         <section class="section" id="library" :hidden="view !== 'library'">
           <h2 class="files-visually-hidden" tabindex="-1">Library</h2>
@@ -129,7 +136,7 @@ onBeforeUnmount(() => {
             ><button class="link-button" id="bulk-clear">Clear selection</button>
           </div>
           <div class="files-index dashboard-panel dashboard-popovers" id="file-list">
-            <p class="empty">Loading…</p>
+            <LoadingSkeleton class="library-list-skeleton" layout="cards" label="Loading files…" />
           </div>
           <div class="load-more">
             <button class="link-button hidden" id="load-more">Show more</button>
@@ -244,7 +251,7 @@ onBeforeUnmount(() => {
             ><button>Create collection</button>
           </form>
           <div class="bundles" id="bundle-list">
-            <p class="empty">Loading…</p>
+            <LoadingSkeleton class="library-list-skeleton" label="Loading collections…" />
           </div>
         </section>
 
@@ -282,7 +289,7 @@ onBeforeUnmount(() => {
           </form>
           <p class="status" id="short-status" aria-live="polite"></p>
           <div class="short-links" id="short-list">
-            <p class="empty">Loading…</p>
+            <LoadingSkeleton class="library-list-skeleton" label="Loading short links…" />
           </div>
         </section>
 

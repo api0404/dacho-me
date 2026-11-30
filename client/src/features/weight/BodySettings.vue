@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -29,6 +30,7 @@ onMounted(() => { void save(); });
 <template>
   <section class="dashboard-panel dashboard-inset">
     <h2>Body measurements integration</h2>
+    <LoadingSkeleton v-if="!settings && !error" layout="form" :count="1" label="Loading body measurements settings…" />
     <p v-if="settings && !settings.source"><a href="/account#notion-connection">Create your Body Measurements table in Notion setup</a> or connect an existing table below.</p>
     <p>Share your Body Measurements table with your existing Notion integration and enter its data source ID.</p>
     <form v-if="settings" @submit.prevent="save(source)">

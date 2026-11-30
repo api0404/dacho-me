@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from "vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import type { WeightSettings } from "./model";
 
@@ -43,6 +44,7 @@ onMounted(async () => {
 <template>
   <section id="weight-settings" class="dashboard-panel dashboard-inset">
     <h2>Weight integration</h2>
+    <LoadingSkeleton v-if="!settings && !error" layout="form" :count="1" label="Loading weight settings…" />
     <p v-if="settings?.connected">Uses your saved Notion integration.</p>
     <p v-if="settings && !settings.source"><a href="/account#notion-connection">Create your Weight table in Notion setup</a> or connect an existing table below.</p>
     <form v-if="settings" @submit.prevent="load(true)">

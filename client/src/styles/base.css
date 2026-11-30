@@ -138,11 +138,3 @@ body {
 
 .inline-notice { color: var(--muted); }
 .inline-notice[data-tone="error"] { color: var(--danger); }
-
-.route-loading {
-  align-items: center;
-  color: var(--muted);
-  display: flex;
-  min-height: 100vh;
-  justify-content: center;
-}

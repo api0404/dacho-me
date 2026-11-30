@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
@@ -27,6 +28,8 @@ const inviteForm = ref({ maxUses: 1, expiresIn: 604800, modules: { files: true, 
 const inviteUrl = ref("");
 const status = ref("");
 const busy = ref(false);
+const loading = ref(true);
+const loaded = ref(false);
 
 async function refresh() {
   const [userData, inviteData] = await Promise.all([
@@ -38,6 +41,7 @@ async function refresh() {
   invites.value = inviteData.invites.filter(invite =>
     !invite.revoked_at && invite.expires_at > now && invite.use_count < invite.max_uses,
   );
+  loaded.value = true;
 }
 const run = async (action: () => Promise<void>, done: string) => {
   busy.value = true;
@@ -69,9 +73,15 @@ const revokeSessions = (user: AdminUser) => {
   }, `Sessions revoked for ${user.name}.`);
 };
 
-onMounted(() => {
+onMounted(async () => {
   document.title = "Admin";
-  void refresh().catch((error: unknown) => { status.value = error instanceof Error ? error.message : "Could not load admin data."; });
+  try {
+    await refresh();
+  } catch (error) {
+    status.value = error instanceof Error ? error.message : "Could not load admin data.";
+  } finally {
+    loading.value = false;
+  }
 });
 </script>
 
@@ -93,8 +103,16 @@ onMounted(() => {
         </form>
         <p v-if="inviteUrl" class="invite-link">Shown once: <a :href="inviteUrl">{{ inviteUrl }}</a></p>
       </section>
-      <section class="admin-invites dashboard-panel dashboard-inset"><h2>Active invites</h2><div v-for="invite in invites" :key="invite.id" class="row invite-row"><span>{{ invite.use_count }}/{{ invite.max_uses }} used · expires {{ new Date(invite.expires_at).toLocaleString() }}<small>{{ managedModules.filter(([key]) => invite[key]).map(([, label]) => label).join(" · ") || "No app access" }}{{ invite.revoked_at ? ' · revoked' : '' }}</small></span><button v-if="!invite.revoked_at" class="danger" type="button" :disabled="busy" @click="revokeInvite(invite.id)">Revoke</button></div><p v-if="!invites.length" class="muted">No active invites.</p></section>
-      <section class="admin-users dashboard-panel dashboard-inset"><h2>Users</h2><div v-for="user in users" :key="user.id" class="admin-user"><div class="user-heading"><strong>{{ user.name }}</strong><span class="muted">{{ user.email }} · {{ user.emailVerified ? 'verified' : 'unverified' }}{{ user.role === 'admin' ? ' · admin' : '' }}</span></div><div class="actions"><label v-for="[key, label] in managedModules" :key="key" class="check"><input v-model="user.modules[key]" type="checkbox" :disabled="user.role === 'admin' || busy">{{ label }}</label><button v-if="user.role !== 'admin'" type="button" :disabled="busy" @click="saveModules(user)">Save access</button><button type="button" class="danger" :disabled="busy || !user.sessionCount" @click="revokeSessions(user)">Sign out everywhere ({{ user.sessionCount }})</button><button v-if="user.canDelete" type="button" class="danger" :disabled="busy" @click="deleting = user">Delete account</button></div></div><p v-if="!users.length" class="muted">No users found.</p></section>
+      <section class="admin-invites dashboard-panel dashboard-inset"><h2>Active invites</h2>
+        <LoadingSkeleton v-if="loading" :count="2" label="Loading invites…" />
+        <div v-for="invite in invites" :key="invite.id" class="row invite-row"><span>{{ invite.use_count }}/{{ invite.max_uses }} used · expires {{ new Date(invite.expires_at).toLocaleString() }}<small>{{ managedModules.filter(([key]) => invite[key]).map(([, label]) => label).join(" · ") || "No app access" }}{{ invite.revoked_at ? ' · revoked' : '' }}</small></span><button v-if="!invite.revoked_at" class="danger" type="button" :disabled="busy" @click="revokeInvite(invite.id)">Revoke</button></div>
+        <p v-if="loaded && !invites.length" class="muted">No active invites.</p>
+      </section>
+      <section class="admin-users dashboard-panel dashboard-inset"><h2>Users</h2>
+        <LoadingSkeleton v-if="loading" label="Loading users…" />
+        <div v-for="user in users" :key="user.id" class="admin-user"><div class="user-heading"><strong>{{ user.name }}</strong><span class="muted">{{ user.email }} · {{ user.emailVerified ? 'verified' : 'unverified' }}{{ user.role === 'admin' ? ' · admin' : '' }}</span></div><div class="actions"><label v-for="[key, label] in managedModules" :key="key" class="check"><input v-model="user.modules[key]" type="checkbox" :disabled="user.role === 'admin' || busy">{{ label }}</label><button v-if="user.role !== 'admin'" type="button" :disabled="busy" @click="saveModules(user)">Save access</button><button type="button" class="danger" :disabled="busy || !user.sessionCount" @click="revokeSessions(user)">Sign out everywhere ({{ user.sessionCount }})</button><button v-if="user.canDelete" type="button" class="danger" :disabled="busy" @click="deleting = user">Delete account</button></div></div>
+        <p v-if="loaded && !users.length" class="muted">No users found.</p>
+      </section>
       <DeleteAccountDialog v-if="deleting" :email="deleting.email" :target-id="deleting.id" @close="deleting = undefined" @deleted="accountDeleted" />
     </div>
   </main>

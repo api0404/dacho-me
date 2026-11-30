@@ -1,4 +1,5 @@
 .library-page .page-grid { position: relative; }
+.library-list-skeleton { grid-column: 1 / -1; }
 .library-page .files-upload-action {
   position: absolute;
   grid-area: 1 / 1 / 2 / 2;

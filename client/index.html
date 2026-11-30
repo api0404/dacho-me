@@ -12,7 +12,18 @@
     <title>Home</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="bootstrap-header" aria-hidden="true"></div>
+      <main class="page-grid site-frame" role="status">
+        <span class="skeleton-status">Loading page…</span>
+        <div class="skeleton-block skeleton-heading" aria-hidden="true"></div>
+        <div class="page-body skeleton-content" aria-hidden="true">
+          <span class="skeleton-block skeleton-line-short"></span>
+          <span class="skeleton-block skeleton-input"></span>
+          <span class="skeleton-block skeleton-input"></span>
+        </div>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

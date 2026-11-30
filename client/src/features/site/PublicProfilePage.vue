@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
 import type { PublicProfile } from "../../shared/types";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import "./public-profile.css";
 
 const slug = location.pathname === "/" ? "" : location.pathname.replace(/^\//, "").replace(/\/$/, "");
 const profile = ref<PublicProfile | null>(null);
 const state = ref<"loading" | "ready" | "missing" | "error">("loading");
+const imagePending = ref(true);
+const imageFailed = ref(false);
+const hasPortrait = computed(() => !imageFailed.value && !!(profile.value?.image || profile.value?.root));
 function isHomeLink(value: string) {
   const url = new URL(value, location.origin);
   return url.hostname.replace(/^www\./, "") === "dacho.me" &&
@@ -45,14 +49,17 @@ onMounted(async () => {
 <template>
   <div class="public-profile-page">
     <main v-if="profile" class="profile-main" :class="{ 'profile-home': profile.root }">
-      <div class="portrait" :class="{ 'portrait-uncropped': profile.image && !profile.root }">
+      <div class="portrait" :class="{ 'portrait-uncropped': hasPortrait && !imagePending && !profile.root }">
         <img
-          v-if="profile.image || profile.root"
-          :class="{ 'sun-art': !profile.image }"
+          v-if="hasPortrait"
+          :class="{ 'sun-art': !profile.image, 'portrait-pending': imagePending }"
           :src="profile.image || '/sun.png'"
           alt=""
+          @load="imagePending = false"
+          @error="imageFailed = true"
         >
         <span v-else class="portrait-initial" aria-hidden="true">{{ profile.name.slice(0, 1).toUpperCase() }}</span>
+        <span v-if="hasPortrait && imagePending" class="skeleton-block portrait-skeleton" aria-hidden="true"></span>
       </div>
       <div class="profile-details">
         <h1>{{ profile.name }}</h1>
@@ -85,6 +92,6 @@ onMounted(async () => {
     </main>
     <main v-else-if="state === 'missing'" class="profile-main profile-message"><h1>nothing here.</h1><p>This address has not been claimed.</p><a href="/">back home</a></main>
     <main v-else-if="state === 'error'" class="profile-main profile-message"><h1>unavailable.</h1><p>Could not load this profile right now.</p><a href="/">back home</a></main>
-    <main v-else class="profile-main profile-message" aria-busy="true"><p>Loading profile…</p></main>
+    <main v-else class="profile-loading"><LoadingSkeleton layout="profile" label="Loading profile…" /></main>
   </div>
 </template>

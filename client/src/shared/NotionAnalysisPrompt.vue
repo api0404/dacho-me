@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { ApiError, apiJson } from "./api";
+import LoadingSkeleton from "./LoadingSkeleton.vue";
 
 type SourceKey = "entries" | "catalog" | "daily" | "goals" | "weight" | "body" | "log" | "plan";
 const props = defineProps<{
@@ -167,6 +168,7 @@ function onToggle(event: Event) {
           <button type="button" :disabled="activityBusy" @click="readActivity()">Refresh activity</button>
         </div>
       </template>
+      <LoadingSkeleton v-else-if="activityBusy" :count="1" label="Loading AI activity…" />
       <form v-else-if="destinationRequired" @submit.prevent="readActivity(true)">
         <label>Shared Notion page link
           <input v-model.trim="destination" type="url" maxlength="2048" :disabled="activityBusy" required>

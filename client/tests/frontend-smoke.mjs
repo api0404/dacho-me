@@ -112,6 +112,7 @@ try {
   testProfile.image = await testImage(page, 300, 900);
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await page.title(), "A Named Tester · dacho.me");
+  await page.locator(".portrait-uncropped img").waitFor();
   const copyLink = page.getByRole("button", { name: "Copy link" });
   const profileLinks = page.getByRole("navigation", { name: "Profile links" });
   for (const width of [1280, 390]) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
@@ -267,9 +268,13 @@ onMounted(() => { document.title = "Training"; });
     </PageTabs>
     <div class="page-body dashboard-stack">
       <template v-if="settings">
-        <SyncStatus :key="syncRevision" />
+        <Suspense>
+          <SyncStatus :key="syncRevision" />
+          <template #fallback><LoadingSkeleton layout="cards" label="Loading sync status…" /></template>
+        </Suspense>
         <section id="training-notion" class="dashboard-panel dashboard-inset">
           <div class="training-section-title"><h2>Notion data sources</h2><a href="/account#notion-connection">Manage Notion connection</a></div>
+          <LoadingSkeleton v-if="!config && !error" layout="form" :count="2" label="Loading Training settings…" />
           <p v-if="config" class="muted">Share your plan and training log with the connected Notion integration.</p>
           <form v-if="config" class="training-plan-form" @submit.prevent="saveLog">
             <label>Training log data source ID<input v-model.trim="logSource" maxlength="36" autocomplete="off" required></label>
@@ -282,10 +287,14 @@ onMounted(() => { document.title = "Training"; });
           <InlineNotice v-if="settingsMessage">{{ settingsMessage }}</InlineNotice>
           <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
-        <SyncControls status-href="#sync-heading" />
+        <Suspense>
+          <SyncControls status-href="#sync-heading" />
+          <template #fallback><LoadingSkeleton layout="form" label="Loading sync controls…" /></template>
+        </Suspense>
       </template>
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
-      <InlineNotice v-else-if="!data">Loading training data…</InlineNotice>
+      <LoadingSkeleton v-else-if="!data" :layout="active === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
+        label="Loading training data…" />
       <template v-else>
         <section v-if="!data.connected || !data.logSource || !data.planSource || data.logError || data.planError" class="dashboard-stat training-source-note">
           <p v-if="!data.connected || !data.logSource"><a href="/account#notion-connection">Set up a Notion training log</a> to see training history.</p>

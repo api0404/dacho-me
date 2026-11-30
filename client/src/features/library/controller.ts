@@ -646,6 +646,8 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         renderFiles(state.files.length < state.fileTotal);
       };
       let refreshPending = false;
+      let filesLoaded = false;
+      let bundlesLoaded = false;
       async function loadFiles(reset = true) {
         renderFilters();
         if (state.filesLoading) {
@@ -679,7 +681,9 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           $("#storage-text").textContent =
             `${formatBytes(used)} used of ${formatBytes(quota)} · ${formatBytes(data.storage.free)} free on server`;
           renderFiles(data.hasMore);
-          loadBundles();
+          if (filesLoaded) void loadBundles();
+          else if (bundlesLoaded) renderBundles();
+          filesLoaded = true;
         } catch (error) {
           if (events.signal.aborted) return;
           if (error.message.includes("Sign in")) redirectToSignIn();
@@ -929,6 +933,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         try {
           const data = await api("/bundles");
           state.bundles = data.bundles;
+          bundlesLoaded = true;
           const select = $("#bulk-collection");
           select.innerHTML = state.bundles.length
             ? state.bundles
@@ -1104,6 +1109,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             $("#expiry").value = "2d";
           }
           void loadFiles();
+          void loadBundles();
         },
         openLinks() {
           if (linksRequested) return;

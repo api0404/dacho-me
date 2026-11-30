@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "./status";
 
 defineProps<{ statusHref?: string }>();
 
 const status = ref<BoostcampStatus>();
+const checkingStatus = ref(true);
 const intervalMinutes = ref(20);
 const email = ref("");
 const password = ref("");
@@ -34,13 +36,17 @@ const saveSchedule = () => run(() => apiJson("/boostcamp/schedule", {
   method: "PUT",
   body: JSON.stringify({ intervalMinutes: intervalMinutes.value }),
 }), "Sync interval saved.", true);
-onMounted(() => { void run(() => apiJson("/boostcamp/status"), ""); });
+onMounted(async () => {
+  await run(() => apiJson("/boostcamp/status"), "");
+  checkingStatus.value = false;
+});
 </script>
 
 <template>
   <section id="boostcamp" class="dashboard-panel dashboard-inset">
     <h2>Boostcamp connection</h2>
-    <form class="boostcamp-auth" @submit.prevent="saveBoostcamp">
+    <LoadingSkeleton v-if="checkingStatus" layout="form" :count="2" label="Loading Boostcamp connection…" />
+    <form v-else class="boostcamp-auth" @submit.prevent="saveBoostcamp">
       <label>Boostcamp email<input v-model="email" type="email" maxlength="254" autocomplete="off" required></label>
       <label>Boostcamp password<input v-model="password" type="password" maxlength="1024" autocomplete="off" required></label>
       <div class="actions">
@@ -55,7 +61,8 @@ onMounted(() => { void run(() => apiJson("/boostcamp/status"), ""); });
       <h2>Training sync</h2>
       <a :href="statusHref || '/training#settings'">View sync status</a>
     </div>
-    <form @submit.prevent="saveSchedule">
+    <LoadingSkeleton v-if="checkingStatus" layout="form" :count="1" label="Loading sync schedule…" />
+    <form v-else @submit.prevent="saveSchedule">
       <label>Automatic sync interval (minutes)
         <input v-model.number="intervalMinutes" type="number" min="20" step="1" inputmode="numeric" required>
         <small>Minimum 20 minutes. Applies when both services are connected.</small>

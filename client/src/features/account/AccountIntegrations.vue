@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import type { ApiKeyRecord } from "../../shared/types";
 
 defineProps<{ canUpload: boolean }>();
@@ -11,6 +12,7 @@ const issued = ref<IssuedKey>();
 const name = ref("");
 const busy = ref(false);
 const loaded = ref(false);
+const keysLoading = ref(true);
 const message = ref("");
 const tokenInput = ref<HTMLInputElement>();
 const copyButton = ref<HTMLButtonElement>();
@@ -22,6 +24,8 @@ async function loadKeys() {
     loaded.value = true;
   } catch (error) {
     message.value = error instanceof Error ? error.message : "Could not load upload keys.";
+  } finally {
+    keysLoading.value = false;
   }
 }
 const date = (value: number) => new Date(value).toLocaleDateString();
@@ -126,7 +130,8 @@ onMounted(() => { void loadKeys(); });
       <span v-if="key.revokedAt">Revoked</span>
       <button v-else type="button" class="danger" :disabled="busy" @click="revoke(key)">Revoke</button>
     </div>
-    <p v-if="loaded && !keys.length">No API keys.</p>
+    <LoadingSkeleton v-if="keysLoading" :count="2" label="Loading API keys…" />
+    <p v-else-if="loaded && !keys.length">No API keys.</p>
   </section>
 </template>
 
