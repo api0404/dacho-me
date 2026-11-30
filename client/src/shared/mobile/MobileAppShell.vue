@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { pageForPath } from "../page";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { appUser, appGrants, loadAccess } from "./access";
+import { appReady, mobile, standalone } from "./runtime";
+import { contextualBack, isWorkspace, locationUrl, navigate, rememberUser, sectionFor, switchTab, tabHref } from "../navigation";
+import { exportActions } from "./pageActions";
+import { currentToast, toast } from "./toast";
+import AppIcon from "./AppIcon.vue";
+import AppSheet from "./AppSheet.vue";
+import AccountMenu from "./AccountMenu.vue";
+import JsonExportButton from "../JsonExportButton.vue";
+
+const sheet = ref(false);
+const keyboard = ref(false);
+const offline = ref(!navigator.onLine);
+const active = computed(() => mobile.value && isWorkspace(locationUrl.value.pathname));
+const section = computed(() => sectionFor(locationUrl.value.pathname));
+const currentPage = computed(() => pageForPath(locationUrl.value.pathname));
+const label = computed(() => ({ home: "Home", more: "More", pages: "Pages", admin: "Admin", library: "Files", nutrition: "Nutrition", weight: "Weight", boostcamp: "Training", account: locationUrl.value.pathname === "/pages" ? "Pages" : locationUrl.value.pathname === "/admin" ? "Admin" : "Account" } as Record<string, string>)[currentPage.value] || "dacho.me");
+const roots: Record<string, string> = { home: "/home", more: "/more", library: "/files", nutrition: "/nutrition", weight: "/weight", boostcamp: "/training", account: "/account" };
+const root = computed(() => locationUrl.value.searchParams.has("session") ? "/training#sessions" : locationUrl.value.searchParams.has("exercise") ? "/training#exercises" : roots[section.value] || "/more");
+const deep = computed(() => ["/files", "/account", "/admin", "/pages"].includes(locationUrl.value.pathname) || locationUrl.value.pathname === "/training/settings" || !!locationUrl.value.searchParams.get("session") || !!locationUrl.value.searchParams.get("exercise"));
+const title = computed(() => locationUrl.value.searchParams.has("session") ? "Workout session" : locationUrl.value.searchParams.has("exercise") ? "Exercise" : label.value);
+const tabs = computed(() => [
+  { label: "Home", section: "home", path: "/home", grant: true, icon: "home" },
+  { label: "Nutrition", section: "nutrition", path: "/nutrition", grant: appGrants.value?.nutrition, icon: "nutrition" },
+  { label: "Weight", section: "weight", path: "/weight", grant: appGrants.value?.weight, icon: "weight" },
+  { label: "Training", section: "boostcamp", path: "/training", grant: appGrants.value?.boostcamp, icon: "training" },
+  { label: "More", section: "more", path: "/more", grant: true, icon: "more" },
+].filter(tab => tab.grant === true || appUser.value?.role === "admin"));
+const exportScope = computed(() => section.value === "weight" ? ((locationUrl.value.hash === "#body" || locationUrl.value.searchParams.get("view") === "body") ? "body" : "weight") : section.value === "boostcamp" ? ((locationUrl.value.hash === "#activity" || locationUrl.value.searchParams.get("view") === "activity") ? "activity" : "training") : section.value === "nutrition" ? "nutrition" : currentPage.value === "account" ? "account" : undefined);
+const exportAvailable = computed(() => !!exportScope.value && [...exportActions.values()].includes(exportScope.value));
+const settingsLink = computed(() => section.value === "boostcamp" ? "/training#settings" : section.value === "weight" ? "/weight#settings" : section.value === "nutrition" ? "/nutrition#settings" : undefined);
+let lastResume = 0;
+let relaxedHeight = innerHeight, relaxedWidth = innerWidth;
+function viewport() {
+  const focused = document.activeElement;
+  const editing = focused instanceof HTMLElement && (focused.matches("input:not([type=checkbox]):not([type=radio]), textarea, select") || focused.isContentEditable);
+  // VisualViewport is optional. Do not use screen.height or lock body height: both
+  // produce incorrect geometry with Safari toolbars and the Dynamic Island.
+  const visual = window.visualViewport;
+  if (!editing || relaxedWidth !== innerWidth) { relaxedHeight = innerHeight; relaxedWidth = innerWidth; }
+  keyboard.value = !!(editing && visual && Math.max(innerHeight, relaxedHeight) - visual.height > 120);
+  document.documentElement.style.setProperty("--app-keyboard-inset", (keyboard.value && visual ? Math.max(0, innerHeight - visual.height - visual.offsetTop) : 0) + "px");
+  document.documentElement.style.setProperty("--visual-height", (visual?.height || innerHeight) + "px");
+}
+function connectivity() {
+  offline.value = !navigator.onLine;
+  if (!offline.value) { toast("Back online. Refreshing your current section."); window.dispatchEvent(new Event("dacho:resume")); }
+}
+async function resume() {
+  if (document.hidden || Date.now() - lastResume < 30_000) return;
+  lastResume = Date.now();
+  try { await loadAccess(true); } catch { /* Existing content and the offline state stay visible. */ }
+  window.dispatchEvent(new Event("dacho:resume"));
+}
+watch(active, enabled => document.documentElement.classList.toggle("has-mobile-shell", enabled), { immediate: true });
+watch(locationUrl, () => { sheet.value = false; if (isWorkspace(location.pathname)) document.title = title.value; });
+onMounted(async () => {
+  viewport();
+  if (isWorkspace(location.pathname)) document.title = title.value;
+  window.visualViewport?.addEventListener("resize", viewport);
+  window.addEventListener("resize", viewport);
+  document.addEventListener("focusin", viewport);
+  document.addEventListener("focusout", viewport);
+  window.addEventListener("online", connectivity);
+  window.addEventListener("offline", connectivity);
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("pageshow", resume);
+  try { await loadAccess(); if (appUser.value) rememberUser(appUser.value.id); } catch { /* The current page renders its own recovery action. */ }
+  finally { appReady.value = true; }
+});
+onBeforeUnmount(() => {
+  window.visualViewport?.removeEventListener("resize", viewport);
+  window.removeEventListener("resize", viewport);
+  document.removeEventListener("focusin", viewport);
+  document.removeEventListener("focusout", viewport);
+  window.removeEventListener("online", connectivity);
+  window.removeEventListener("offline", connectivity);
+  document.removeEventListener("visibilitychange", resume);
+  window.removeEventListener("pageshow", resume);
+});
+async function runToastAction() {
+  const action = currentToast.value?.action;
+  currentToast.value = undefined;
+  try { await action?.run(); } catch (cause) { toast(cause instanceof Error ? cause.message : "Could not finish that action.", "error"); }
+}
+</script>
+<template>
+  <template v-if="active">
+    <header class="mobile-app-header" :class="{ 'is-standalone': standalone }">
+      <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
+      <a v-else class="app-home" href="/" aria-label="dacho.me home">d.</a>
+      <h1>{{ title }}</h1>
+      <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
+      <button type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+    </header>
+    <div v-if="offline" class="app-offline" role="status">Offline · loaded content remains available. Changes need a connection.</div>
+    <nav v-if="appUser" class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">
+      <a v-for="tab in tabs" :key="tab.path" data-app-tab :href="tabHref(tab.path)" :aria-current="section === tab.section ? 'page' : undefined" @click.prevent="switchTab(tab.path)">
+        <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>
+      </a>
+    </nav>
+    <AppSheet :open="sheet" :title="label + ' actions'" @close="sheet = false">
+      <template v-if="section === 'more' && appUser"><AccountMenu /><JsonExportButton v-if="exportAvailable && exportScope" :scope="exportScope" :label="exportScope === 'account' ? 'Download account JSON' : undefined" in-menu /></template>
+      <template v-else>
+        <a v-if="settingsLink" :href="settingsLink" class="app-menu-link">{{ label }} settings</a>
+        <JsonExportButton v-if="exportAvailable && exportScope" :scope="exportScope" :label="exportScope === 'account' ? 'Download account JSON' : undefined" in-menu />
+        <a href="/account" class="app-menu-link">Account</a>
+      </template>
+    </AppSheet>
+  </template>
+  <div v-if="currentToast" class="app-toast" :class="{ 'with-tabs': active && appUser && !keyboard }" :role="currentToast.tone === 'error' ? 'alert' : 'status'">
+    <span>{{ currentToast.message }}</span><button v-if="currentToast.action" type="button" @click="runToastAction">{{ currentToast.action.label }}</button><button type="button" aria-label="Dismiss notification" @click="currentToast = undefined">×</button>
+  </div>
+</template>

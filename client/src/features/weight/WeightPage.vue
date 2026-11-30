@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import { appUser } from "../../shared/mobile/access";
+import { confirmBooking, pendingBooking } from "../../shared/pendingBooking";
+import DecimalField from "../../shared/DecimalField.vue";
+import { mobile, useViewState } from "../../shared/mobile/runtime";
+import { toast } from "../../shared/mobile/toast";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, onActivated, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
@@ -32,8 +37,8 @@ const settings = ref<WeightSettings>();
 const measurements = ref<Measurement[]>([]);
 const omitted = ref(0);
 const currentDay = ref(today());
-const range = ref<Range>("30D");
-const horizon = ref<ProjectionHorizon | 0>(0);
+const range = useViewState<Range>("range", "30D");
+const horizon = useViewState<ProjectionHorizon | 0>("horizon", 0);
 const kg = ref<number | null>(null);
 const day = ref(currentDay.value);
 const time = ref("");
@@ -49,7 +54,7 @@ const error = ref("");
 const feedback = ref("");
 let timer: ReturnType<typeof setInterval> | undefined;
 let requestId = 0;
-let booking: { key: string; id: string } | undefined;
+let booking: { key: string; id: string; storageKey?: string } | undefined;
 
 const configured = computed(() => !!(settings.value?.source && settings.value.connected));
 const ordered = computed(() => byDate(measurements.value.filter(entry => entry.day <= currentDay.value)));
@@ -99,6 +104,7 @@ async function load(quiet = false, refreshSettings = false) {
     if (request !== requestId) return;
     measurements.value = result.measurements;
     measurementsLoaded.value = true;
+    lastRefresh = Date.now();
     omitted.value = result.omitted;
     error.value = "";
   } catch (cause) {
@@ -114,8 +120,8 @@ async function add() {
   if (busy.value || kg.value === null || !configured.value) return;
   const values = { kg: kg.value, day: day.value, time: includeTime.value ? time.value : "" };
   const key = JSON.stringify(values);
-  if (booking?.key !== key) booking = { key, id: crypto.randomUUID() };
   busy.value = true;
+  if (booking?.key !== key) booking = { key, ...await pendingBooking("weight", values, appUser.value?.id) };
   feedback.value = "";
   error.value = "";
   try {
@@ -124,10 +130,11 @@ async function add() {
     const created = await apiJson<Measurement>("/weight/measurements", {
       method: "POST", body: JSON.stringify({ ...values, booking: booking.id }),
     });
+    if (!created?.id || !Number.isFinite(created.kg)) throw new Error("The save could not be confirmed. Refresh before retrying.");
     measurements.value = [...measurements.value.filter(entry => entry.id !== created.id), created];
+    await confirmBooking(booking!);
     booking = undefined;
-    kg.value = null;
-    time.value = "";
+    if (kg.value === values.kg && time.value === values.time) { kg.value = null; time.value = ""; }
     feedback.value = "Measurement saved.";
   } catch (cause) { error.value = failure(cause); }
   finally { busy.value = false; }
@@ -187,9 +194,14 @@ async function saveTarget() {
   finally { busy.value = false; }
 }
 
+let lastRefresh = 0;
+
 function refreshVisible() {
-  if (view.value === "weight" && !document.hidden && !busy.value && !loading.value && !editing.value && configured.value) void load(true);
+  if (Date.now() - lastRefresh < 30_000) return;
+  if (location.pathname.replace(/\/$/, "") === "/weight" && view.value === "weight" && !document.hidden && !busy.value && !loading.value && !editing.value && configured.value) void load(true);
 }
+watch(feedback, value => { if (mobile.value && value) toast(value); });
+onActivated(refreshVisible);
 watch(view, next => {
   bodyConfigured.value = false;
   if (next === "weight") void load(false, true);
@@ -197,12 +209,14 @@ watch(view, next => {
 onMounted(() => {
   document.title = "Weight";
   timer = setInterval(refreshVisible, 35_000);
+  window.addEventListener("dacho:resume", refreshVisible);
   window.addEventListener("focus", refreshVisible);
   document.addEventListener("visibilitychange", refreshVisible);
   if (view.value === "weight") void load();
 });
 onUnmounted(() => {
   clearInterval(timer);
+  window.removeEventListener("dacho:resume", refreshVisible);
   window.removeEventListener("focus", refreshVisible);
   document.removeEventListener("visibilitychange", refreshVisible);
 });
@@ -227,7 +241,7 @@ onUnmounted(() => {
     </div>
     <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
     <div v-else class="page-body">
-      <InlineNotice v-if="feedback" class="weight-feedback">{{ feedback }}</InlineNotice>
+      <InlineNotice v-if="feedback && !mobile" class="weight-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="weight-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && (!settings || (configured && !measurementsLoaded))"
         layout="chart" label="Loading weight tracking…" />
@@ -270,7 +284,7 @@ onUnmounted(() => {
               <button class="weight-link" type="button" :aria-expanded="includeTime" aria-controls="weight-manual-time" @click="includeTime = !includeTime">{{ includeTime ? "Remove time" : "Add time" }}</button>
             </div>
             <form class="weight-log-form weight-add-form" :class="{ 'with-time': includeTime }" @submit.prevent="add">
-              <label>Weight (kg)<input v-model.number="kg" type="number" inputmode="decimal" min="1" max="1000" step="any" placeholder="kg" required></label>
+              <label>Weight (kg)<DecimalField v-model="kg" min="1" max="1000" step="any" placeholder="kg" required /></label>
               <label>Date<input v-model="day" type="date" :max="currentDay" required></label>
               <label v-show="includeTime" id="weight-manual-time">Time (optional)<input v-model="time" type="time" :disabled="!includeTime"></label>
               <button type="submit" class="weight-primary" :disabled="busy || loading">{{ busy ? "Saving…" : "Add" }}</button>
@@ -339,7 +353,7 @@ onUnmounted(() => {
                   </div>
                 </div>
                 <form v-if="editing?.id === entry.id" class="weight-log-form with-time weight-edit" @submit.prevent="edit">
-                  <label>Weight (kg)<input v-model.number="editing.kg" type="number" inputmode="decimal" min="1" max="1000" step="any" required></label>
+                  <label>Weight (kg)<DecimalField v-model="editing.kg" min="1" max="1000" step="any" required /></label>
                   <label>Date<input v-model="editing.day" type="date" :max="currentDay" required></label>
                   <label>Time (optional)<input v-model="editing.time" type="time"></label>
                   <div class="actions"><button type="submit" class="weight-primary" :disabled="busy">Save</button><button type="button" @click="editing = undefined">Cancel</button></div>

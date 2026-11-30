@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vue from "@vitejs/plugin-vue";
@@ -15,6 +16,12 @@ const copyStablePublicAssets = () => {
       const clientRoot = fileURLToPath(new URL(".", import.meta.url));
       const output = resolve(clientRoot, outputDirectory);
       mkdirSync(output, { recursive: true });
+      const version = createHash("sha256");
+      for (const file of ["index.html", "manifest.json", "offline.html", "sw.js"])
+        version.update(readFileSync(resolve(output, file)));
+      version.update(readFileSync(resolve(clientRoot, "favicon-sun.png")));
+      const build = version.digest("hex").slice(0, 16);
+      writeFileSync(resolve(output, "sw.js"), readFileSync(resolve(clientRoot, "public/sw.js"), "utf8").replace("__DACHO_BUILD__", build));
       copyFileSync(
         resolve(clientRoot, "favicon-sun.png"),
         resolve(output, "favicon-sun.png"),

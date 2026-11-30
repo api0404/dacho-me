@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import SignOutButton from "../account/SignOutButton.vue";
-import { apiJson } from "../../shared/api";
-import { browserSession } from "../../shared/browserSession";
+import { appUser as user, appGrants as grants, loadAccess } from "../../shared/mobile/access";
+
 import { lightMode, toggleLightMode } from "../../shared/theme";
-import type { ModuleGrants, User } from "../../shared/types";
+
 
 const props = defineProps<{ pathname: string }>();
-const user = ref<User | null>(null);
+
 const sessionPending = ref(true);
-const grants = ref<ModuleGrants>();
+
 const open = ref(false);
 const menuButton = ref<HTMLButtonElement>();
 const accountOpen = ref(false);
@@ -39,13 +39,9 @@ onMounted(async () => {
   desktop = window.matchMedia("(min-width: 740px)");
   desktop.addEventListener("change", resetMenus);
   document.addEventListener("pointerdown", closeOutside);
-  try { user.value = (await browserSession())?.user || null; }
-  catch { user.value = null; }
+  try { await loadAccess(); } catch { /* Server access checks remain authoritative. */ }
   finally { sessionPending.value = false; }
-  if (user.value) {
-    try { grants.value = (await apiJson<{ modules: ModuleGrants }>("/account/access")).modules; }
-    catch { /* Page permissions are still enforced by the server. */ }
-  }
+
 });
 onUnmounted(() => {
   desktop?.removeEventListener("change", resetMenus);
@@ -98,6 +94,7 @@ function closeMenu() {
       </div>
       <nav id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
         <div class="dacho-nav-apps">
+          <a v-if="user" href="/home" :aria-current="current('/home')">Home</a>
           <a v-if="grants?.files !== false" href="/files" :aria-current="current('/files')">Files</a>
           <a v-if="grants?.nutrition !== false" href="/nutrition" :aria-current="current('/nutrition')">Nutrition</a>
           <a v-if="user && (grants?.weight === true || user.role === 'admin')" href="/weight" :aria-current="current('/weight')">Weight</a>

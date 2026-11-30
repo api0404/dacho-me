@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, watchEffect } from "vue";
+import { computed, defineAsyncComponent, KeepAlive, ref, watch, watchEffect } from "vue";
 import { pageForPath } from "./shared/page";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
-const pathname = ref(window.location.pathname);
-const onPopState = () => {
-  pathname.value = window.location.pathname;
-};
-window.addEventListener("popstate", onPopState);
-onBeforeUnmount(() => window.removeEventListener("popstate", onPopState));
+import { isWorkspace, locationUrl } from "./shared/navigation";
+import { appUser, appGrants, accessReady } from "./shared/mobile/access";
+import { appReady, mobile } from "./shared/mobile/runtime";
+import MobileAppShell from "./shared/mobile/MobileAppShell.vue";
+const pathname = computed(() => locationUrl.value.pathname);
 const pages = {
+  home: defineAsyncComponent(() => import("./features/home/HomePage.vue")),
+  more: defineAsyncComponent(() => import("./features/home/MorePage.vue")),
   profile: defineAsyncComponent(() => import("./features/site/PublicProfilePage.vue")),
   nutrition: defineAsyncComponent(
     () => import("./features/nutrition/NutritionTracker.vue"),
@@ -30,6 +31,16 @@ const pages = {
   ),
 };
 const page = computed(() => pageForPath(pathname.value));
+const accessKey = ref(0);
+watch([() => appUser.value?.id, () => JSON.stringify(appGrants.value)], ([id, grants], [previousId, previousGrants]) => {
+  if (previousId && (id !== previousId || (previousGrants && grants !== previousGrants))) accessKey.value++;
+});
+const blocked = computed(() => {
+  if (!accessReady.value || !appUser.value) return false;
+  if (page.value === "admin") return appUser.value.role !== "admin";
+  const module = ({ library: "files", nutrition: "nutrition", weight: "weight", boostcamp: "boostcamp" } as const)[page.value as "library"];
+  return !!module && appUser.value.role !== "admin" && appGrants.value?.[module] === false;
+});
 const activePage = computed(() => pages[page.value]);
 const routeSkeleton = computed(() => {
   if ((page.value === "account" && pathname.value !== "/account") || pathname.value.startsWith("/support")) return "form";
@@ -37,7 +48,7 @@ const routeSkeleton = computed(() => {
   return page.value === "library" || page.value === "boostcamp" || page.value === "nutrition" ? "cards" : "list";
 });
 const wideApp = computed(() =>
-  ["nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
+  ["home", "more", "nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
 );
 watchEffect(() => {
   document.body.classList.toggle("app-surface", wideApp.value || page.value === "account");
@@ -47,8 +58,11 @@ watchEffect(() => {
 <template>
   <div class="site-layout" :class="{ 'site-layout-app': wideApp }">
     <SiteHeader :pathname="pathname" />
-    <Suspense>
-      <component :is="activePage" v-bind="page === 'information' ? { pathname } : {}" />
+    <MobileAppShell />
+    <main v-if="mobile && isWorkspace(pathname) && !appReady" class="page-grid site-frame"><LoadingSkeleton layout="cards" label="Opening your workspace…" /></main>
+    <main v-else-if="blocked" class="page-grid site-frame"><h1>Access unavailable</h1><p>This section is not enabled for your account.</p><a href="/account">Open Account</a></main>
+    <Suspense v-else>
+      <KeepAlive :key="accessKey" :max="mobile ? 10 : 1"><component :is="activePage" :key="page === 'account' ? pathname : page" v-bind="page === 'information' ? { pathname } : {}" /></KeepAlive>
       <template #fallback>
         <main v-if="page === 'profile'" class="route-profile-skeleton">
           <LoadingSkeleton layout="profile" label="Loading profile…" />

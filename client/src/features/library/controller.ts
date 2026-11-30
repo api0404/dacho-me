@@ -1,6 +1,8 @@
 // @ts-nocheck -- behavior-preserving controller; API/domain contracts are typed separately.
 import { convertHeic, sendUploadChunk } from "./upload-api";
-import { apiJson } from "../../shared/api";
+import { toast as appToast } from "../../shared/mobile/toast";
+import { mobile } from "../../shared/mobile/runtime";
+import { apiJson, pendingMutations } from "../../shared/api";
 import { signInUrl } from "../../shared/session";
 
 interface LibraryController {
@@ -100,6 +102,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           })
           .join("\n");
       const toast = (text) => {
+        if (mobile.value) { appToast(text); return; }
         const element = $("#toast");
         element.textContent = text;
         element.classList.remove("hidden");
@@ -257,6 +260,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         prepareFiles(event.dataTransfer.files, { append: true }),
       );
       document.addEventListener("paste", (event) => {
+        if (location.pathname.replace(/\/$/, "") !== "/files") return;
         const files = [...event.clipboardData.files];
         if (files.length) {
           prepareFiles(files, { append: true });
@@ -446,6 +450,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           toast("Viewer password needs 10 characters");
           return;
         }
+        pendingMutations.value++;
         state.cancelled = false;
         state.startedAt = performance.now();
         $("#cancel-button").classList.remove("hidden");
@@ -495,6 +500,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
               ? "Upload paused - select the same file to resume"
               : error.message;
         } finally {
+          pendingMutations.value--;
           $("#cancel-button").classList.add("hidden");
           $("#upload-button").disabled = !state.selected.length;
           state.xhr = null;

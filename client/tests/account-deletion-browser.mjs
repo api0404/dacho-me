@@ -9,7 +9,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   let ownAccount = true;
   let ownAttempts = 0;
-  await page.route("**/*", route => {
+  const deletion = Promise.withResolvers();
+  await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname === "/auth/get-session")
@@ -21,6 +22,7 @@ try {
       assert.equal(request.method(), "DELETE");
       if (request.postDataJSON().password !== password)
         return route.fulfill({ status: 403, json: { error: "Your current password is incorrect." } });
+      await deletion.promise;
       ownAccount = false;
       return route.fulfill({ json: { deleted: true } });
     }
@@ -34,6 +36,10 @@ try {
   await dialog.waitFor({ state: "hidden" });
   assert.equal(ownAttempts, 0);
   await page.getByRole("button", { name: "Delete my account" }).click();
+  await dialog.waitFor();
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Delete my account" }).click();
   await dialog.getByLabel("Your current password").fill("wrong password");
   await dialog.getByRole("button", { name: "Permanently delete account" }).click();
   await dialog.getByRole("alert").getByText("Your current password is incorrect.").waitFor();
@@ -41,6 +47,10 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await dialog.getByLabel("Your current password").fill(password);
   await dialog.getByRole("button", { name: "Permanently delete account" }).click();
+  await page.waitForFunction(() => document.querySelector(".account-delete-dialog button[type=submit]")?.disabled);
+  await page.goBack();
+  assert.equal(await dialog.isVisible(), true, "Back cannot dismiss a protected in-flight deletion");
+  deletion.resolve();
   await page.waitForURL("**/sign-in?deleted=1");
   await page.getByText("Your account was deleted.").waitFor();
   await page.close();

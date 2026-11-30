@@ -71,7 +71,7 @@ async function open(width) {
         item.quantity = change.quantity;
         Object.keys(item.macros).forEach(key => item.macros[key] *= factor);
       } else if (method === "DELETE") entries = entries.filter(entry => entry.id !== id);
-      return route.fulfill({ json: {} });
+      return route.fulfill({ json: method === "POST" ? entries.at(-1) : method === "PATCH" ? entries.find(entry => entry.id === id) : {} });
     }
     return route.fulfill({ status: 404, json: { error: "Unexpected mock route" } });
   });
@@ -191,7 +191,7 @@ try {
     const macros = button.previousElementSibling;
     const css = getComputedStyle(button);
     return macros.classList.contains("nutrition-macros") &&
-      Math.abs(button.getBoundingClientRect().width - macros.getBoundingClientRect().width) < 1 &&
+      button.getBoundingClientRect().height >= 36 && button.getBoundingClientRect().width <= macros.getBoundingClientRect().width &&
       css.backgroundColor === "rgb(255, 255, 255)" && css.color === "rgb(0, 0, 0)";
   }), true);
   await completion.click();

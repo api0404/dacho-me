@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+import AccountMenu from "../../shared/mobile/AccountMenu.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
@@ -174,6 +175,7 @@ onMounted(async () => {
 
       <LoadingSkeleton v-if="accountLoading" layout="form" label="Loading account…" />
       <template v-else-if="pathname === '/account' && session?.user && profile">
+        <section class="mobile-account-tools" aria-label="Account tools"><AccountMenu /></section>
         <div v-show="accountPanel === 'profile'" class="dashboard-stack">
           <section class="account-profile dashboard-panel dashboard-inset">
             <div class="profile-heading">

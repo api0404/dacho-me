@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { navigate } from "../../shared/navigation";
+import { useViewState } from "../../shared/mobile/runtime";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onActivated, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
@@ -34,7 +36,7 @@ const active = computed(() => {
     ?? "Overview";
 });
 const settings = computed(() => active.value === "Settings");
-const href = (tab: Tab, query = "") => "/training" + query + "#" + tab.toLowerCase();
+const href = (tab: Tab, query = "") => "/training" + (query || (tab === "Sessions" && openSession.value ? "?session=" + encodeURIComponent(openSession.value) : tab === "Exercises" && seriesId.value ? "?exercise=" + encodeURIComponent(seriesId.value) : "")) + "#" + tab.toLowerCase();
 const sessionHref = (id: string) => href("Sessions", "?session=" + encodeURIComponent(id));
 const exerciseHref = (id: string) => href("Exercises", "?exercise=" + encodeURIComponent(id));
 const programHref = (day: string) => href("Program", "?day=" + encodeURIComponent(day));
@@ -55,12 +57,12 @@ const settingsMessage = ref("");
 const error = ref("");
 const busy = ref(false);
 const seriesId = ref("");
-const metric = ref<Metric>("load");
-const dateRange = ref(0);
+const metric = useViewState<Metric>("metric", "load");
+const dateRange = useViewState("date-range", 0);
 const referenceChoice = ref<number>();
 const compareDays = ref(false);
 const openSession = ref("");
-const search = ref("");
+const search = useViewState("search", "");
 const limit = ref(15);
 
 const sessions = computed(() => data.value?.sessions ?? []);
@@ -178,17 +180,28 @@ const visibleSessions = computed(() => {
   const page = filtered.slice(0, limit.value);
   return {
     more: filtered.length > limit.value,
-    items: !q && selected.value && !page.includes(selected.value) ? [...page, selected.value] : page,
+    outsideFilter: !!q && !!selected.value && !filtered.includes(selected.value),
+    items: selected.value && !page.includes(selected.value) ? [...page, selected.value] : page,
   };
 });
+function toggleSession(id: string) {
+  openSession.value = openSession.value === id ? "" : id;
+  const target = new URL(location.href);
+  if (openSession.value) target.searchParams.set("session", openSession.value);
+  else target.searchParams.delete("session");
+  navigate(target.href, { restore: true });
+}
 function choose(event: Event) {
   seriesId.value = (event.target as HTMLSelectElement).value;
+  navigate(exerciseHref(seriesId.value), { replace: true, restore: true });
   referenceChoice.value = undefined;
   compareDays.value = false;
   limit.value = 15;
 }
 let readVersion = 0;
-async function load() {
+let lastRead = 0;
+async function load(force = false) {
+  if (!force && !settings.value && data.value && Date.now() - lastRead < 90_000) return;
   const version = ++readVersion;
   error.value = "";
   try {
@@ -202,6 +215,7 @@ async function load() {
       const result = await apiJson<Analytics>("/training/analytics");
       if (version !== readVersion) return;
       data.value = result;
+      lastRead = Date.now();
     }
   } catch (cause) {
     if (version === readVersion) error.value = cause instanceof Error ? cause.message : "Could not load Training.";
@@ -243,12 +257,9 @@ watch([
   () => url.value.searchParams.get("session"),
   () => url.value.searchParams.get("day"),
 ], ([, exercise, session]) => {
-  seriesId.value = exercise ?? "";
-  openSession.value = session ?? "";
-  search.value = "";
+  if (exercise) seriesId.value = exercise;
+  if (active.value === "Sessions") openSession.value = session ?? "";
   limit.value = 15;
-  metric.value = "load";
-  dateRange.value = 0;
   referenceChoice.value = undefined;
   compareDays.value = false;
   improvementIndex.value = 0;
@@ -264,10 +275,22 @@ async function showActivitySettings() {
   document.getElementById("activity-settings")?.scrollIntoView();
 }
 watch(() => url.value.hash, showActivitySettings);
+watch(data, () => { lastRead = Date.now(); });
+function invalidateTraining(event: Event) {
+  const path = (event as CustomEvent<{ path: string }>).detail.path;
+  if (path.startsWith("/api/training/") || path.startsWith("/api/boostcamp/")) lastRead = 0;
+}
+function resumeTraining() {
+  if (location.pathname.startsWith("/training") && !document.hidden && !busy.value && !settings.value && Date.now() - lastRead > 30_000) void load(true);
+}
+onActivated(resumeTraining);
 onMounted(() => {
+  window.addEventListener("dacho:resume", resumeTraining);
+  window.addEventListener("dacho:data-changed", invalidateTraining);
   document.title = "Training";
   void showActivitySettings();
 });
+onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); window.removeEventListener("dacho:data-changed", invalidateTraining); });
 </script>
 
 <template>
@@ -311,7 +334,7 @@ onMounted(() => {
       </template>
       <ActivityOverview v-else-if="active === 'Activity'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)"
         @available="activityAvailable = $event" />
-      <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
+      <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
       <LoadingSkeleton v-else-if="!data" :layout="active === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
         label="Loading training data…" />
       <template v-else>
@@ -440,9 +463,10 @@ onMounted(() => {
         <section v-if="active === 'Sessions'">
           <div class="training-section-title"><h2>Workout history</h2><label>Filter sessions<input v-model="search" type="search" placeholder="Date, split, or exercise" @input="limit = 15"></label></div>
           <p class="muted">A dash marks an unrecorded value. Targets, when shown, are a reference to the current plan.</p>
+          <p v-if="visibleSessions.outsideFilter" class="muted">The opened session is shown alongside your filtered results.</p>
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>
           <article v-for="session in visibleSessions.items" :key="session.id" class="training-session dashboard-panel">
-            <button type="button" class="training-expand" :aria-expanded="openSession === session.id" @click="openSession = openSession === session.id ? '' : session.id">
+            <button type="button" class="training-expand" :aria-expanded="openSession === session.id" @click="toggleSession(session.id)">
               <span><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small></span><span aria-hidden="true">{{ openSession === session.id ? '−' : '+' }}</span>
             </button>
             <div v-if="openSession === session.id" class="training-session-body">

@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "dacho.me",
+  "short_name": "dacho.me",
+  "description": "Your files, nutrition, weight and training.",
+  "start_url": "/home?launch=app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1011",
+  "theme_color": "#0f1011",
+  "icons": [{ "src": "/favicon-sun.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }]
+}

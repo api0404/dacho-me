@@ -15,6 +15,7 @@ const server = createServer(async (req, res) => {
   const data = {
     "/api/profile": { name: "Nikolas Dacho", path: "/", root: true },
     "/auth/get-session": user ? { user } : null,
+    "/api/account/access": { modules: { files: true, nutrition: true, weight: true, boostcamp: true } },
     "/api/files": { files: [], total: 0, hasMore: false, storage: { used: 0, quota: 1024, free: 1024, minimumFree: 0 } },
     "/api/bundles": { bundles: [] },
     "/api/links": { links: [] },
@@ -46,7 +47,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   const toggle = page.getByRole("button", { name: "Menu", exact: true });
-  const theme = page.getByRole("button", { name: "Light mode" });
+  const theme = page.locator(".dacho-theme-toggle");
   await page.goto(base + "/");
   const account = nav.getByRole("button", { name: "Account menu" });
   const admin = nav.getByRole("link", { name: "Admin", exact: true });
@@ -58,12 +59,12 @@ try {
   assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).backgroundColor), "rgb(255, 255, 255)");
   assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), "#fff");
   assert.equal(await toggle.isVisible(), false);
-  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Weight", "Training"]);
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Home", "Files", "Nutrition", "Weight", "Training"]);
   assert.equal(await signOut.isVisible(), false);
   await account.focus();
   await page.keyboard.press("Enter");
   assert.equal(await account.getAttribute("aria-expanded"), "true");
-  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Weight", "Training", "Account", "Pages", "Admin"]);
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Home", "Files", "Nutrition", "Weight", "Training", "Account", "Pages", "Admin"]);
   assert.equal(await admin.getAttribute("href"), "/admin");
   assert.equal(await signOut.isVisible(), true);
   await page.keyboard.press("Tab");
@@ -97,17 +98,15 @@ try {
   await page.locator("#library-app").waitFor();
   assert.equal(await theme.getAttribute("aria-pressed"), "true");
   assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).colorScheme), "light");
-  assert.equal(sessionReads - previousReads, 1);
+  assert.equal(sessionReads - previousReads, 0);
   assert.equal(await page.getByRole("navigation", { name: "Files sections" }).getByRole("link", { name: "Short links" }).isVisible(), true);
-  await toggle.click();
-  assert.equal(await nav.getByRole("link", { name: "Files" }).getAttribute("aria-current"), "page");
+  assert.equal(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "More" }).getAttribute("aria-current"), "page");
 
   user = { id: "member", name: "Member", role: "user" };
   await page.goto(base + "/nutrition");
-  await toggle.click();
-  await nav.getByRole("link", { name: "Account", exact: true }).waitFor();
-  assert.equal(await nav.getByRole("link", { name: "Admin" }).count(), 0);
-  assert.equal(await nav.getByRole("link", { name: "Training" }).isVisible(), true);
+  const appTabs = page.getByRole("navigation", { name: "Application tabs" });
+  assert.equal(await appTabs.getByRole("link", { name: "Training" }).isVisible(), true);
+  assert.equal(await page.locator(".dacho-menu-toggle").isVisible(), false);
 
   await page.setViewportSize({ width: 1280, height: 800 });
   assert.equal(await account.getAttribute("aria-expanded"), "false");
@@ -136,7 +135,7 @@ try {
   await toggle.click();
   await nav.getByRole("link", { name: "Sign in" }).waitFor();
   assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Sign in"]);
-  console.log("Navigation smoke passed: desktop account disclosure, keyboard focus, outside dismissal, role-aware links, sign-out recovery, mobile burger and Files shortcuts.");
+  console.log("Navigation smoke passed: desktop account disclosure, keyboard focus, outside dismissal, role-aware links, sign-out recovery, public navigation, mobile application tabs and Files shortcuts.");
 } finally {
   await browser.close();
   server.close();

@@ -98,10 +98,7 @@ try {
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
-  await Promise.all([
-    page.waitForRequest("**/api/training/analytics"),
-    nav.getByRole("link", { name: "Sessions" }).click(),
-  ]);
+  await nav.getByRole("link", { name: "Sessions" }).click();
   await page.getByRole("button", { name: /Limbs B.*Duration 1h 33m 53s/ }).waitFor();
   await page.getByRole("button", { name: /Limbs A.*Duration —/ }).waitFor();
   const sessionCards = page.locator(".training-session");

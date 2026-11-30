@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { useLocationHash } from "../../shared/useLocationHash";
+import { useLocationUrl } from "../../shared/useLocationUrl";
+import { appUser } from "../../shared/mobile/access";
+import { confirmBooking, pendingBooking, type PendingBooking } from "../../shared/pendingBooking";
+import DecimalField from "../../shared/DecimalField.vue";
+import { mobile, useViewState } from "../../shared/mobile/runtime";
+import { toast } from "../../shared/mobile/toast";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, onActivated, reactive, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
@@ -16,10 +21,13 @@ import "./tracker.css";
 
 const tabs = ["Today", "History", "Foods", "Settings"] as const;
 type Tab = typeof tabs[number];
-const locationHash = useLocationHash();
+const { url: nutritionUrl } = useLocationUrl();
+const locationHash = computed(() => nutritionUrl.value.hash.slice(1));
 const currentTab = (): Tab => tabs.find(tab => tab.toLowerCase() === locationHash.value) ?? "Today";
 const tab = ref<Tab>(currentTab());
-const day = ref(today());
+const day = useViewState("day", today());
+const requestedDay = nutritionUrl.value.searchParams.get("date");
+if (requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && Number.isFinite(Date.parse(requestedDay)) && requestedDay <= today()) day.value = requestedDay;
 const summary = ref<Day>();
 const history = ref<Summary[]>();
 const historyDays = ref(7);
@@ -29,19 +37,33 @@ const settings = ref<Settings>();
 const goals = ref<Goals>(targets);
 const goalsForm = ref({ kcal: targets.kcal, protein: targets.protein, fat: targets.fat });
 const draftCarbs = computed(() => Math.round((goalsForm.value.kcal - goalsForm.value.protein * 4 - goalsForm.value.fat * 9) / 4));
-const quickSearch = ref("");
+const quickSearch = useViewState("quick-search", "");
 const quickList = ref<HTMLElement>();
 const entryList = ref<HTMLElement>();
-const quantityField = ref<HTMLInputElement | null>(null);
+
 const expandedEntry = ref<string>();
-const foodSearch = ref("");
-const category = ref("");
-const favoritesOnly = ref(false);
+const foodSearch = useViewState("food-search", "");
+const category = useViewState("category", "");
+const favoritesOnly = useViewState("favorites-only", false);
 const foodDraft = ref<Food | "new">();
 const entryDraft = ref<{ id: string; quantity: number | null; notes: string; revision: string }>();
-const quantities = reactive<Record<string, number>>({});
+const quantities = reactive<Record<string, number | null>>({});
 const pendingFoods = reactive(new Set<string>());
-const bookingIds = new Map<string, string>();
+const pendingEntries = reactive(new Map<string, { day: string; entry: Entry }>());
+function withEntries(value: Day, entries: Entry[]): Day {
+  const totals = { ...value.totals };
+  for (const key of Object.keys(totals) as (keyof typeof totals)[]) {
+    const values = entries.map(entry => entry.macros[key]).filter((item): item is number => item != null);
+    totals[key] = values.length ? values.reduce((sum, item) => sum + item, 0) : null;
+  }
+  return { ...value, entries, count: entries.length, totals };
+}
+const visibleSummary = computed(() => {
+  if (!summary.value) return undefined;
+  const pending = [...pendingEntries.values()].filter(item => item.day === day.value).map(item => item.entry);
+  return pending.length ? withEntries(summary.value, [...summary.value.entries, ...pending]) : summary.value;
+});
+const bookingIds = new Map<string, PendingBooking>();
 const loading = ref(true);
 const goalsLoaded = ref(false);
 const saving = ref(false);
@@ -65,7 +87,7 @@ const quickQuantitySize = computed(() => ({
 const filteredFoods = computed(() => foods.value.filter(food => searchMatches(food, foodSearch.value) &&
   (!category.value || food.category === category.value) && (!favoritesOnly.value || food.favorite)));
 const foodsById = computed(() => new Map(foods.value.map(food => [food.id, food])));
-const consumed = computed(() => summary.value?.totals.kcal ?? null);
+const consumed = computed(() => visibleSummary.value?.totals.kcal ?? null);
 const completeDay = (value?: Summary) =>
   !!value && ["Vollständig", "Wahrscheinlich vollständig"].includes(value.completeness);
 const dayCompleted = computed(() => completeDay(summary.value));
@@ -80,6 +102,9 @@ const historyBarWidth = (kcal: number) => (Math.max(0, kcal) / historyBarMax.val
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not load nutrition data.";
 
 watch(locationHash, changeTab);
+watch(() => nutritionUrl.value.searchParams.get("date"), value => {
+  if (value && value !== day.value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && value <= today()) chooseDate(value);
+});
 function changeTab() {
   const next = currentTab();
   if (next === tab.value) return;
@@ -149,6 +174,7 @@ async function load(quiet = false, refreshCatalog = false) {
     }
     const failure = results.find(result => result.status === "rejected");
     error.value = failure?.status === "rejected" ? errorText(failure.reason) : "";
+    if (!error.value) lastRefresh = Date.now();
   } catch (cause) {
     if (version === readVersion) error.value = errorText(cause);
   } finally {
@@ -163,11 +189,16 @@ function updateSources(value: Settings) {
   history.value = undefined;
   void load();
 }
+let lastRefresh = 0;
+
 function refreshVisible() {
-  if (!document.hidden && !loading.value && !saving.value && !pendingFoods.size && tab.value !== "Settings")
+  if (Date.now() - lastRefresh < 30_000) return;
+  if (location.pathname.replace(/\/$/, "") === "/nutrition" && !document.hidden && !loading.value && !saving.value && !pendingFoods.size && tab.value !== "Settings")
     void load(true);
 }
 
+watch(feedback, value => { if (mobile.value && value && !["Day marked complete.", "Day reopened."].includes(value)) toast(value); });
+onActivated(refreshVisible);
 watch(quickSearch, () => {
   if (quickList.value) quickList.value.scrollTop = 0;
 });
@@ -180,7 +211,7 @@ async function startEditing(entry: Entry) {
   expandedEntry.value = entry.id;
   entryDraft.value = { id: entry.id, quantity: entry.quantity, notes: entry.notes, revision: entry.revision };
   await nextTick();
-  quantityField.value?.focus();
+  document.querySelector<HTMLInputElement>(".food-edit input")?.focus();
 }
 
 function entryName(entry: Entry) {
@@ -196,17 +227,32 @@ async function quickAdd(food: Food) {
   if (pendingFoods.has(food.id) || typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0) return;
   const date = day.value;
   const key = [date, food.id, quantity].join("/");
-  const bookingId = bookingIds.get(key) ?? crypto.randomUUID();
-  bookingIds.set(key, bookingId);
   pendingFoods.add(food.id);
+  const booking = bookingIds.get(key) ?? await pendingBooking("nutrition", { day: date, foodId: food.id, quantity }, appUser.value?.id);
+  const bookingId = booking.id;
+  bookingIds.set(key, booking);
+  ++readVersion;
+  pendingEntries.set(bookingId, { day: date, entry: {
+    id: "pending:" + bookingId, foodId: food.id, name: food.name, quantity, unit: food.unit || "g",
+    macros: Object.fromEntries(Object.entries(food.macros).map(([key, value]) => [key, value == null ? null : value * quantity / 100])) as Food["macros"],
+    quantityStatus: "Genau", source: "Manuell", notes: "", revision: "",
+  } });
   feedback.value = "";
   error.value = "";
   try {
-    await apiJson("/nutrition/entries", { method: "POST", body: JSON.stringify({ day: date, foodId: food.id, quantity, bookingId }) });
+    const created = await apiJson<Entry>("/nutrition/entries", { method: "POST", body: JSON.stringify({ day: date, foodId: food.id, quantity, bookingId }) });
+    if (!created?.id || !created.macros) throw new Error("The save could not be confirmed. Refresh this day before retrying.");
+    if (day.value === date && summary.value && !summary.value.entries.some(entry => entry.id === created.id))
+      summary.value = withEntries(summary.value, [...summary.value.entries, created]);
+    pendingEntries.delete(bookingId);
+    await confirmBooking(booking);
     bookingIds.delete(key);
     feedback.value = "Added " + food.name + " · " + fmt(quantity) + " " + food.unit + ".";
-    await load(true);
-  } catch (cause) { error.value = errorText(cause); }
+    if (pendingFoods.size === 1) await load(true);
+  } catch (cause) {
+    pendingEntries.delete(bookingId);
+    error.value = errorText(cause) + " Retry uses the same booking to avoid duplicates.";
+  }
   finally { pendingFoods.delete(food.id); }
 }
 async function submitEntry() {
@@ -246,6 +292,11 @@ async function toggleDayCompletion(log?: Summary) {
     await apiJson("/nutrition/day/completion", { method: "PUT", body: JSON.stringify({ day: date, complete }) });
     if (tab.value !== "History") history.value = undefined;
     feedback.value = complete ? "Day marked complete." : "Day reopened.";
+    if (mobile.value) toast(feedback.value, "neutral", { label: "Undo", run: async () => {
+      await apiJson("/nutrition/day/completion", { method: "PUT", body: JSON.stringify({ day: date, complete: !complete }) });
+      if (day.value === date) await load(true);
+      toast("Day status restored.");
+    } });
     await load(true);
   } catch (cause) { error.value = errorText(cause); }
   finally { saving.value = false; }
@@ -266,6 +317,7 @@ async function saveGoals() {
 }
 onMounted(() => {
   document.title = "Nutrition";
+  window.addEventListener("dacho:resume", refreshVisible);
   window.addEventListener("focus", refreshVisible);
   document.addEventListener("visibilitychange", refreshVisible);
   refreshTimer = setInterval(refreshVisible, 35_000);
@@ -273,6 +325,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   clearInterval(refreshTimer);
+  window.removeEventListener("dacho:resume", refreshVisible);
   window.removeEventListener("focus", refreshVisible);
   document.removeEventListener("visibilitychange", refreshVisible);
 });
@@ -287,7 +340,7 @@ onUnmounted(() => {
       <a v-for="option in tabs" :key="option" :href="'#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
-      <InlineNotice v-if="feedback" class="nutrition-feedback">{{ feedback }}</InlineNotice>
+      <InlineNotice v-if="feedback && !mobile" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !settings"
         :layout="tab === 'Settings' ? 'form' : tab === 'Today' ? 'cards' : 'list'" label="Loading nutrition…" />
@@ -306,7 +359,7 @@ onUnmounted(() => {
               <input :value="day" type="date" :max="today()" @change="chooseDate(($event.target as HTMLInputElement).value)">
             </label>
           </div>
-          <LoadingSkeleton v-if="loading && !summary" layout="cards" label="Loading this day…" />
+          <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
           <div v-else class="nutrition-energy">
             <div><span>Calories logged</span><p><strong>{{ fmt(consumed) }}</strong> / {{ fmt(goals.kcal) }} kcal</p></div>
             <p v-if="consumed !== null" class="energy-remaining">
@@ -315,20 +368,20 @@ onUnmounted(() => {
             </p>
           </div>
           <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
-          <p v-if="summary && !summary.count" class="nutrition-intake-status">No food logged for this day.</p>
-          <p v-else-if="summary?.count" class="nutrition-intake-status">
-            {{ dayCompleted ? (summary.partial ? "Day complete · some quantities or nutrition values are uncertain." : "Day complete.") : "Partial log · totals reflect foods and amounts recorded so far." }}
+          <p v-if="visibleSummary && !visibleSummary.count" class="nutrition-intake-status">No food logged for this day.</p>
+          <p v-else-if="visibleSummary?.count" class="nutrition-intake-status">
+            {{ dayCompleted ? (visibleSummary.partial ? "Day complete · some quantities or nutrition values are uncertain." : "Day complete.") : "Partial log · totals reflect foods and amounts recorded so far." }}
           </p>
-          <p v-if="summary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
-          <div v-if="!loading || summary" class="nutrition-macros">
+          <p v-if="visibleSummary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
+          <div v-if="!loading || visibleSummary" class="nutrition-macros">
             <div v-for="(label, key) in macroLabels" :key="key" class="dashboard-stat">
-              <span>{{ label }}</span><strong>{{ fmt(summary?.totals[key]) }}<template v-if="summary?.totals[key] != null"> g</template></strong>
+              <span>{{ label }}</span><strong>{{ fmt(visibleSummary?.totals[key]) }}<template v-if="visibleSummary?.totals[key] != null"> g</template></strong>
               <small>of {{ fmt(goals[key]) }} g</small>
-              <progress v-if="summary?.totals[key] != null && goals[key] > 0" :value="Math.min(summary.totals[key]!, goals[key])" :max="goals[key]" :aria-label="label + ' against target'"></progress>
+              <progress v-if="visibleSummary?.totals[key] != null && goals[key] > 0" :value="Math.min(visibleSummary.totals[key]!, goals[key])" :max="goals[key]" :aria-label="label + ' against target'"></progress>
             </div>
           </div>
-          <button v-if="summary?.count && !summary.duplicateDay" class="nutrition-complete-button nutrition-complete-day"
-            type="button" :disabled="saving || loading || pendingFoods.size > 0" @click="toggleDayCompletion(summary)">
+          <button v-if="visibleSummary?.count && !visibleSummary.duplicateDay" class="nutrition-complete-button nutrition-complete-day"
+            type="button" :disabled="saving || loading || pendingFoods.size > 0" @click="toggleDayCompletion(visibleSummary)">
             {{ dayCompleted ? "Reopen day" : "Mark day complete" }}
           </button>
         </section>
@@ -356,10 +409,10 @@ onUnmounted(() => {
                     </div>
                     <label class="quick-quantity">
                       <span class="visually-hidden">Quantity for {{ food.name }} in {{ food.unit === "ml" ? "milliliters" : "grams" }}</span>
-                      <input v-model.number="quantities[food.id]" type="number" inputmode="decimal" step="any" min="0.01" max="100000" required :disabled="pendingFoods.has(food.id)">
+                      <DecimalField v-model="quantities[food.id]" min="0.01" max="100000" required :disabled="pendingFoods.has(food.id)" />
                       <span class="quick-unit" aria-hidden="true">{{ food.unit }}</span>
                     </label>
-                    <button type="submit" class="quick-add-button dashboard-primary" :aria-label="'Add ' + food.name" :disabled="pendingFoods.has(food.id) || summary?.duplicateDay || !summary">{{ pendingFoods.has(food.id) ? "…" : "+" }}</button>
+                    <button type="submit" class="quick-add-button dashboard-primary" :aria-label="'Add ' + food.name" :disabled="pendingFoods.has(food.id) || visibleSummary?.duplicateDay || !visibleSummary">{{ pendingFoods.has(food.id) ? "…" : "+" }}</button>
                   </form>
                 </li>
               </ul>
@@ -368,16 +421,16 @@ onUnmounted(() => {
           <section class="nutrition-panel dashboard-panel" aria-labelledby="entries-heading">
             <header class="dashboard-panel-header">
               <SectionHeading heading-id="entries-heading" :title="day === today() ? 'Today’s food' : 'Logged food'">
-                <span v-if="summary?.count">{{ summary.count }} logged</span>
+                <span v-if="visibleSummary?.count">{{ visibleSummary.count }} logged</span>
               </SectionHeading>
             </header>
-            <LoadingSkeleton v-if="loading && !summary" class="dashboard-inset" label="Loading logged food…" />
-            <p v-else-if="summary && !summary.count" class="nutrition-panel-empty">Foods you add will appear here.</p>
-            <div v-if="summary?.entries.length" ref="entryList" class="nutrition-scroll" role="region" aria-label="Logged food entries" tabindex="0">
+            <LoadingSkeleton v-if="loading && !visibleSummary" class="dashboard-inset" label="Loading logged food…" />
+            <p v-else-if="visibleSummary && !visibleSummary.count" class="nutrition-panel-empty">Foods you add will appear here.</p>
+            <div v-if="visibleSummary?.entries.length" ref="entryList" class="nutrition-scroll" role="region" aria-label="Logged food entries" tabindex="0">
               <ul class="nutrition-list">
-                <li v-for="entry in summary?.entries" :key="entry.id">
+                <li v-for="entry in visibleSummary?.entries" :key="entry.id" :aria-busy="entry.id.startsWith('pending:')">
                   <div class="nutrition-entry">
-                    <div class="nutrition-food-label"><strong>{{ entryName(entry) }}</strong>
+                    <div class="nutrition-food-label"><strong>{{ entryName(entry) }}</strong><small v-if="entry.id.startsWith('pending:')" role="status">Saving…</small>
                       <small>{{ fmt(entry.quantity) }} {{ entry.unit }}<template v-if="entry.quantityStatus && entry.quantityStatus !== 'Genau'"> · {{ entry.quantityStatus === "Geschätzt" ? "Estimated" : "Unconfirmed" }}</template></small>
                     </div>
                     <div class="nutrition-entry-macros"><strong>{{ fmt(entry.macros.kcal) }} kcal</strong>
@@ -392,12 +445,12 @@ onUnmounted(() => {
                   <div v-show="expandedEntry === entry.id" :id="'entry-details-' + entry.id" class="nutrition-entry-details">
                     <p v-if="entry.notes" class="nutrition-entry-note">{{ entry.notes }}</p>
                     <div class="nutrition-entry-actions">
-                      <button type="button" :disabled="saving" @click="startEditing(entry)">Edit</button>
-                      <button type="button" class="danger" :disabled="saving" :aria-label="'Remove ' + entryName(entry)" @click="removeEntry(entry)">Remove</button>
+                      <button type="button" :disabled="saving" @click="!entry.id.startsWith('pending:') && startEditing(entry)">Edit</button>
+                      <button type="button" class="danger" :disabled="saving || entry.id.startsWith('pending:')" :aria-label="'Remove ' + entryName(entry)" @click="removeEntry(entry)">Remove</button>
                     </div>
                   </div>
                   <form v-if="entryDraft?.id === entry.id" class="food-edit" @submit.prevent="submitEntry">
-                    <label>Quantity ({{ entry.unit }})<input :ref="element => quantityField = element as HTMLInputElement | null" v-model.number="entryDraft.quantity" type="number" inputmode="decimal" min="0.01" max="100000" step="any"></label>
+                    <label>Quantity ({{ entry.unit }})<DecimalField v-model="entryDraft.quantity" min="0.01" max="100000" step="any" /></label>
                     <label>Note<input v-model="entryDraft.notes" maxlength="800"></label>
                     <div class="actions"><button type="submit" :disabled="saving">Save entry</button><button type="button" :disabled="saving" @click="entryDraft = undefined">Cancel</button></div>
                   </form>

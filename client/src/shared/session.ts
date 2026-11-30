@@ -1,4 +1,6 @@
-const privatePages = new Set(["/account", "/pages", "/admin", "/training", "/training/settings", "/files", "/nutrition", "/weight"]);
+import { pendingMutations } from "./pending";
+import { clearNavigationState } from "./navigation";
+const privatePages = new Set(["/home", "/more", "/account", "/pages", "/admin", "/training", "/training/settings", "/files", "/nutrition", "/weight"]);
 const sessionEndpoints = new Set([
   "/auth/get-session",
   "/auth/list-sessions",
@@ -17,6 +19,7 @@ export function signInUrl(reauthenticate = false) {
 
 export function signOutBrowser(reauthenticate = false): Promise<void> {
   signOutRequest ??= (async () => {
+    pendingMutations.value++;
     const response = await fetch("/auth/sign-out", {
       method: "POST",
       cache: "no-store",
@@ -24,8 +27,9 @@ export function signOutBrowser(reauthenticate = false): Promise<void> {
       body: "{}",
     });
     if (!response.ok) throw new Error("Could not sign out. Please try again.");
+    clearNavigationState();
     location.replace(signInUrl(reauthenticate));
-  })().catch(() => {
+  })().finally(() => { pendingMutations.value--; }).catch(() => {
     signOutRequest = undefined;
     throw new Error("Could not sign out. Please try again.");
   });

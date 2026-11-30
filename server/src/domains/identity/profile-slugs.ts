@@ -1,6 +1,6 @@
 // One-segment public profiles must never shadow application, API, or asset routes.
 const reserved = new Set([
-  "account", "admin", "api", "assets", "auth", "boostcamp", "bundle", "download",
+  "home", "more", "account", "admin", "api", "assets", "auth", "boostcamp", "bundle", "download",
   "favicon", "files", "forgot-password", "health", "landmarking",
   "links", "media", "mcp", "oauth", "nutrition", "weight", "pages", "page-session", "profile", "public-profile-shell", "qr",
   "privacy", "reset-password", "sign-in", "sign-up", "support", "thumb", "training", "upload", "uploads",

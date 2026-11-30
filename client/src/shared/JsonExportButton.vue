@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, onUnmounted, onActivated, onDeactivated, ref, watch } from "vue";
+import { exportActions } from "./mobile/pageActions";
 import { apiJson } from "./api";
 
 const props = defineProps<{
   scope: "account" | "nutrition" | "weight" | "body" | "training" | "activity";
   label?: string;
+  inMenu?: boolean;
 }>();
+const actionKey = Symbol("export");
+const advertise = () => { if (!props.inMenu) exportActions.set(actionKey, props.scope); };
+const remove = () => exportActions.delete(actionKey);
+onMounted(advertise); onActivated(advertise); onDeactivated(remove); onUnmounted(remove);
+watch(() => props.scope, advertise);
 const busy = ref(false);
 const error = ref("");
 

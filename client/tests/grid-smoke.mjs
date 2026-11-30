@@ -67,7 +67,7 @@ try {
     for (const route of ["files", "nutrition", "weight", "training", "account", "admin"]) {
       await page.goto(`${base}/${route}`);
       const body = page.locator(".page-grid > .page-body");
-      await body.locator("section").first().waitFor();
+      await body.locator("section:visible").first().waitFor();
       measures[route] = await page.evaluate(() => {
         const box = selector => {
           const bounds = document.querySelector(selector).getBoundingClientRect();
@@ -80,7 +80,7 @@ try {
           body: box(".page-grid > .page-body"),
           subhead: document.querySelector(".page-grid > .page-subhead")
             ? box(".page-grid > .page-subhead") : null,
-          firstContent: box(".page-body > :not([hidden])"),
+          firstContent: box(".page-body > :not([hidden]):not(.mobile-account-tools)"),
           accountColumns: getComputedStyle(document.querySelector(".account-settings-stack") || document.body).gridTemplateColumns.split(" ").length,
           trainingColumns: getComputedStyle(document.querySelector(".training-summary") || document.body).display,
           dashboard: document.querySelector("main").classList.contains("dashboard-page"),
@@ -92,6 +92,17 @@ try {
           noOverflow: document.documentElement.scrollWidth <= innerWidth,
         };
       });
+    }
+    if (width < 740) {
+      for (const [route, layout] of Object.entries(measures)) {
+        assert.equal(layout.noOverflow, true, route + " has no mobile overflow");
+        assert.equal(layout.body[0], measures.files.body[0], route + " shares the mobile content inset");
+        assert.equal(layout.body[2], measures.files.body[2], route + " shares the mobile content width");
+      }
+      assert.equal(await page.locator(".mobile-app-header").isVisible(), true);
+      assert.equal(await page.locator(".dacho-menu-toggle").isVisible(), false);
+      console.log(`Mobile app shell aligned at ${width}px`);
+      continue;
     }
     const { title, upload } = measures.files;
     const wide = width >= 1000;
@@ -174,6 +185,8 @@ try {
   }
 
   const privateViews = [
+    ["/home", "Home", ".home-cards"],
+    ["/more", "More", ".app-account-menu"],
     ["/files", "Files", "#library", "Library"],
     ["/files#upload", "Files", "#upload", "Library"],
     ["/files#collections", "Files", "#collections", "Collections"],
@@ -238,7 +251,7 @@ try {
     assert.equal(await shortLinks.evaluate(el => getComputedStyle(el).outlineStyle), "solid");
     await page.keyboard.press("Enter");
     await page.locator("#links").waitFor();
-    assert.equal(await page.locator("#links h2").evaluate(el => el === document.activeElement), true);
+    await page.waitForFunction(() => document.querySelector("#links h2") === document.activeElement);
     console.log(`Checked ${privateViews.length + publicViews.length} routes and views at ${width}px`);
   }
 

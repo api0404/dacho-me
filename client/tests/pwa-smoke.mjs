@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+const engine = process.env.PWA_ENGINE === "webkit" ? webkit : chromium;
+const browser = await engine.launch();
+const context = await browser.newContext({ serviceWorkers: process.env.PWA_ENGINE === "webkit" ? "block" : "allow", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
+const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
+let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
+let trainingReads = 0, weightReads = 0, authenticated = true;
+let releaseFirst;
+const firstSave = new Promise(resolve => { releaseFirst = resolve; });
+let posts = 0, failNext = false;
+const bookings = [];
+const records = new Map();
+const food = { id: "food", name: "Test oats", brand: "", category: "Breakfast", unit: "g", favorite: true, typical: 100, suggested: 100,
+  macros: { kcal: 400, protein: 10, carbs: 70, fat: 8 }, source: "Label", notes: "" };
+const sessions = Array.from({ length: 20 }, (_, i) => ({
+  id: "workout:" + i, day: "2026-11-29", startedAt: "2026-11-29T10:00:00Z", completedAt: null, durationSeconds: 5633,
+  split: null, title: "Session " + i, inferred: false, count: 1, program: "Gym", orderSource: "boostcamp",
+  exercises: [{ series: "squat", name: "Squat", mode: "barbell", perSide: false, target: null, sets: [{ id: "s" + i, order: 1, load: 50, reps: 8, rir: null, note: "" }] }],
+}));
+const source = "00000000-0000-0000-0000-000000000001";
+const goals = { kcal: 2000, protein: 150, carbs: 200, fat: 70 };
+const emulateStandalone = process.env.PWA_STANDALONE !== "false";
+if (emulateStandalone) await context.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
+await context.route("**/*", async route => {
+  const req = route.request(), url = new URL(req.url()), path = url.pathname;
+  const json = value => route.fulfill({ json: value });
+  if (path === "/auth/get-session") return json(authenticated ? { user } : null);
+  if (path === "/api/account/access") return json({ modules: grants });
+  if (path === "/api/account/profile") return json({ ...user, modules: grants });
+  if (path === "/api/account/public-pages") return json({ pages: [], collections: [], canCreateMultiple: true });
+  if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
+  if (path === "/api/weight/settings") return json({ connected: true, source, target: 80 });
+  if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
+  if (path === "/api/activity/history") return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-24", to: "2026-11-30", days: [{ day: "2026-11-30", steps: 8420, capturedAt: "2026-11-30T17:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, 30, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, 30, hour + 1)).toISOString(), steps: hour === 1 ? 8420 : 0, complete: true })) }] });
+  if (path === "/api/nutrition/settings") return json({ connected: true, sources: { catalog: source, entries: source, daily: source, goals: source } });
+  if (path === "/api/nutrition/goals") return json(goals);
+  if (path === "/api/nutrition/foods") return json({ foods: [food] });
+  if (path === "/api/nutrition/day") {
+    const entries = [...records.values()];
+    return json({ day: url.searchParams.get("date"), entries, count: entries.length, partial: !!entries.length,
+      completeness: "Teilweise", confidence: "", duplicateDay: false,
+      totals: Object.fromEntries(Object.keys(goals).map(key => [key, entries.length ? entries.reduce((sum, entry) => sum + entry.macros[key], 0) : null])),
+    });
+  }
+  if (path === "/api/nutrition/entries" && req.method() === "POST") {
+    const data = req.postDataJSON(); posts++; bookings.push(data.bookingId);
+    if (!records.has(data.bookingId)) records.set(data.bookingId, { id: data.bookingId, foodId: food.id, name: food.name, quantity: data.quantity, unit: "g", quantityStatus: "Genau", notes: "", revision: "1", source: "Manuell",
+      macros: Object.fromEntries(Object.entries(food.macros).map(([key, value]) => [key, value * data.quantity / 100])),
+    });
+    if (posts === 1) { await firstSave; return route.abort("failed"); }
+    if (failNext) { failNext = false; return route.abort("failed"); }
+    return json(records.get(data.bookingId));
+  }
+  if (path === "/api/account/notion") return json({ connected: false });
+  if (path === "/api/admin/users") return json({ users: [] });
+  if (path === "/api/admin/invites") return json({ invites: [] });
+  if (path === "/api/files") return json({ files: [], total: 0, hasMore: false, storage: { used: 0, quota: 1000, free: 1000, minimumFree: 0 } });
+  if (path === "/api/bundles") return json({ bundles: [] });
+  if (path === "/api/links") return json({ links: [] });
+  if (path.startsWith("/api/")) return json({});
+  return route.continue();
+});
+const page = await context.newPage();
+page.setDefaultTimeout(12000);
+await page.clock.setFixedTime(new Date("2026-11-30T18:00:00Z"));
+const errors = [];
+page.on("pageerror", error => errors.push(error.message));
+const tab = name => page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name, exact: true });
+try {
+  await page.goto(base + "/training?session=workout%3A0#sessions");
+  await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
+  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Weight", "Training", "More"]);
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.waitForFunction(() => scrollY >= 395);
+  await tab("Nutrition").click();
+  await page.getByRole("button", { name: "Add Test oats" }).waitFor();
+  const quantity = page.getByRole("spinbutton", { name: /Quantity for Test oats/ });
+  await quantity.fill("125,5");
+  await quantity.press("Enter");
+  await page.getByText("Saving…", { exact: true }).waitFor();
+  await page.locator(".nutrition-energy strong").filter({ hasText: "502" }).waitFor();
+  releaseFirst();
+  await page.getByText(/Retry uses the same booking/).waitFor();
+  assert.equal(await page.getByText("Saving…", { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Add Test oats" }).click();
+  await page.getByText("Added Test oats · 125.5 g.", { exact: true }).waitFor();
+  assert.equal(records.size, 1);
+  assert.equal(bookings[0], bookings[1]);
+  assert.equal(await quantity.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 16), true);
+  await tab("Training").click();
+  await page.waitForFunction(() => location.search.includes("session=workout%3A0") && scrollY >= 395);
+  assert.equal(trainingReads, 1, "returning to a cached tab does not reload its data");
+  assert.equal(await page.evaluate(() => performance.timeOrigin), origin);
+  await page.getByRole("searchbox", { name: "Filter sessions" }).fill("Session 0");
+  await tab("Weight").click();
+  await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76,25");
+  await tab("Training").click();
+  assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
+  await page.getByRole("link", { name: "Squat", exact: true }).click();
+  await page.waitForURL("**/training?exercise=squat#exercises");
+  await page.goBack();
+  assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
+  await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
+  await page.goBack();
+  await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).waitFor();
+  assert.equal(await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).inputValue(), "76,25");
+  await page.getByRole("button", { name: "Weight actions", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Weight actions" });
+  await sheet.waitFor();
+  assert.equal(await page.locator("body").evaluate(node => node.style.overflow), "hidden");
+  await page.goBack();
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: "Weight actions", exact: true }).evaluate(node => document.activeElement === node), true);
+  const input = page.getByRole("spinbutton", { name: "Weight (kg)", exact: true });
+  await input.focus();
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: innerHeight - 300 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await page.waitForFunction(() => document.querySelector(".mobile-tab-bar").classList.contains("keyboard-hidden"));
+  assert.equal(await page.locator("body").evaluate(node => getComputedStyle(node).position), "static");
+  await page.evaluate(() => { document.activeElement.blur(); delete visualViewport.height; visualViewport.dispatchEvent(new Event("resize")); });
+  await tab("More").click();
+  await page.getByRole("region", { name: "Your tools" }).waitFor();
+  await page.getByRole("region", { name: "Your tools" }).getByRole("button", { name: "Light", exact: true }).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await page.getByRole("region", { name: "Your tools" }).getByRole("link", { name: "Pages", exact: true }).click();
+  await page.waitForURL("**/pages");
+  assert.equal(await tab("More").getAttribute("aria-current"), "page");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.waitForURL("**/more");
+  for (const [width, height] of [[320, 740], [390, 844], [844, 390], [1280, 900]]) {
+    await page.setViewportSize({ width, height });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no overflow at ${width}`);
+    if (width < 1101) {
+      assert.equal(await page.locator(".dacho-menu-toggle").isVisible(), false);
+      assert.ok(await page.locator("body").evaluate(node => parseFloat(getComputedStyle(node).paddingBottom)) >= 90);
+    } else assert.equal(await page.locator(".mobile-app-header").isVisible(), false);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => { if (location.search.includes("launch=app")) localStorage.setItem("dacho-last-route:mobile-user", "/training?session=workout%3A0#sessions"); });
+  await page.goto(base + "/home?launch=app");
+  if (emulateStandalone) {
+    await page.waitForURL("**/training?session=workout%3A0#sessions");
+    await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
+  } else {
+    await page.waitForURL("**/home");
+    await page.getByRole("heading", { name: "Today", exact: true }).waitFor();
+  }
+  const manifest = await page.request.get(base + "/manifest.json").then(response => response.json());
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "/home?launch=app");
+  assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"), /viewport-fit=cover/);
+  if (process.env.PWA_ENGINE !== "webkit") {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys()).map(req => new URL(req.url).pathname)))).flat());
+    assert.equal(cached.some(path => /\/(?:api|auth)\//.test(path)), false);
+    assert.equal(cached.includes("/account"), false);
+    await context.setOffline(true);
+    await page.goto(base + "/nutrition");
+    await page.getByRole("heading", { name: "You’re offline." }).waitFor();
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("heading", { name: "Daily intake" }).waitFor();
+  }
+  await tab("Home").click();
+  await page.locator(".home-nutrition .home-calories strong").getByText("502", { exact: true }).waitFor();
+  await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
+  assert.equal(await page.locator(".home-card").count(), 4);
+  await page.locator(".home-nutrition .home-card-heading").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (process.env.PWA_SCREENSHOT) {
+    for (const mode of ["Dark", "Light"]) {
+      await tab("More").click();
+      await page.getByRole("region", { name: "Your tools" }).getByRole("button", { name: mode, exact: true }).click();
+      await tab("Home").click();
+      await page.screenshot({ path: process.env.PWA_SCREENSHOT + "-" + mode.toLowerCase() + ".png", fullPage: true });
+    }
+  }
+  let previousWeightReads = weightReads;
+  failNext = true;
+  await tab("Nutrition").click();
+  await page.getByRole("spinbutton", { name: /Quantity for Test oats/ }).fill("100");
+  await page.getByRole("button", { name: "Add Test oats" }).click();
+  await page.getByText(/Retry uses the same booking/).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: "Add Test oats" }).click();
+  await page.getByText("Added Test oats · 100 g.", { exact: true }).waitFor();
+  assert.equal(records.size, 2, "reopening after an ambiguous save does not create a duplicate");
+  assert.equal(bookings[2], bookings[3]);
+  await tab("Home").click();
+  await page.locator(".home-calories strong").getByText("902", { exact: true }).waitFor();
+  await tab("Nutrition").click();
+  await page.getByRole("spinbutton", { name: /Quantity for Test oats/ }).fill("200");
+  await page.getByRole("button", { name: "Add Test oats" }).click();
+  await page.getByText("Added Test oats · 200 g.", { exact: true }).waitFor();
+  await tab("Home").click();
+  await page.locator(".home-calories strong").getByText("1,702", { exact: true }).waitFor();
+  await page.getByLabel("Overview date", { exact: true }).fill("2026-11-29");
+  await page.locator(".home-nutrition .home-card-heading").click();
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Log date"]')?.value === "2026-11-29" || [...document.querySelectorAll('input[type="date"]')].some(input => input.value === "2026-11-29"));
+  assert.equal(new URL(page.url()).searchParams.get("date"), "2026-11-29");
+  previousWeightReads = weightReads;
+
+
+  grants = { files: true, nutrition: true, weight: false, boostcamp: false };
+  user.role = "user";
+  await page.goto(base + "/weight");
+  await page.getByRole("heading", { name: "Access unavailable" }).waitFor();
+  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "More"]);
+  assert.equal(weightReads, previousWeightReads, "denied direct URLs do not mount cached private views");
+  authenticated = false;
+  await page.goto(base + "/home");
+  await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  assert.equal(await page.getByRole("navigation", { name: "Application tabs" }).count(), 0);
+  assert.deepEqual(errors, []);
+  console.log(`PWA shell (${process.env.PWA_ENGINE || "chromium"}): tab state, deep links, scroll, back, sheets, keyboard, appearance, cold launch, offline safety, permissions, optimistic rollback and idempotent retry passed.`);
+} catch (cause) {
+  console.error(JSON.stringify({ errors, url: page.url(), body: (await page.locator("body").innerText()).slice(0, 3000) }));
+  throw cause;
+} finally { releaseFirst(); await context.close(); await browser.close(); }

@@ -45,9 +45,10 @@ try {
   const base = `http://127.0.0.1:${server.address().port}`;
   const reset = () => { signedIn = true; listRequests = 0; signOutRequests = 0; denySignOut = false; expiredBoostcamp = false; };
   const signOut = async () => {
-    const menu = page.getByRole("button", { name: "Menu", exact: true });
-    if (await menu.getAttribute("aria-expanded") === "false") await menu.click();
-    return page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Sign out", exact: true });
+    if (!["/account", "/admin", "/pages"].includes(new URL(page.url()).pathname))
+      await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "More", exact: true }).click();
+    if (!await page.getByRole("dialog").isVisible()) await page.locator(".mobile-app-header").getByRole("button", { name: /actions$/ }).click();
+    return page.getByRole("dialog").getByRole("button", { name: "Sign out", exact: true });
   };
   const heading = (name) => page.getByRole("heading", { name, level: 1 });
   reset();
@@ -55,7 +56,8 @@ try {
   await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Security", exact: true }).click();
   await page.getByRole("heading", { name: "Active sessions" }).waitFor();
   await (await signOut()).waitFor();
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.equal(listRequests, 0);
   assert.equal(signOutRequests, 0);
   await page.getByRole("button", { name: "Show active sessions" }).click();

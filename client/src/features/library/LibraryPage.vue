@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { mobile } from "../../shared/mobile/runtime";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -31,8 +32,11 @@ function openView(focus = false) {
   }
   if (view.value === "links") controller?.openLinks();
   if (focus) {
-    window.scrollTo(0, 0);
-    root.value?.querySelector<HTMLElement>(`#${view.value} h2`)?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (location.pathname.replace(/\/$/, "") !== "/files") return;
+      window.scrollTo(0, 0);
+      root.value?.querySelector<HTMLElement>(`#${view.value} h2`)?.focus({ preventScroll: true });
+    });
   }
 }
 
@@ -66,7 +70,7 @@ onBeforeUnmount(() => {
   <div ref="root" class="library-page dashboard-page">
     <main class="dashboard-page page-grid site-frame">
       <PageHeader title="Files" />
-      <a class="files-upload-action dashboard-primary module-link" href="#upload" :hidden="!signedIn">Upload</a>
+      <a v-if="!mobile" class="files-upload-action dashboard-primary module-link" href="#upload" :hidden="!signedIn">Upload</a>
       <PageTabs id="files-section-nav" label="Files sections" :hidden="!signedIn">
         <a v-for="tab in tabs" :key="tab.id" :href="'#' + tab.id"
           :aria-current="(view === 'upload' ? 'library' : view) === tab.id ? 'location' : undefined">{{ tab.label }}</a>

@@ -20,6 +20,9 @@ backend=$!
     npx playwright install --with-deps --only-shell chromium
   fi
   npm run test:browser
+  npx playwright install --with-deps webkit
+  PWA_ENGINE=webkit npm run test:browser -- pwa-smoke.mjs
+  PWA_ENGINE=webkit PWA_STANDALONE=false npm run test:browser -- pwa-smoke.mjs
 ) > "$RUNNER_TEMP/browser.log" 2>&1 &
 browser=$!
 (

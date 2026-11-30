@@ -68,6 +68,15 @@ async function open(width) {
 }
 
 async function assertHeaderExport(page, scope) {
+  if (page.viewportSize().width < 740) {
+    await page.getByRole("button", { name: "Weight actions", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Weight actions" });
+    const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: "Export JSON" }).click()]);
+    assert.equal(download.suggestedFilename(), "dacho-" + scope + "-2026-11-30.json");
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+    return;
+  }
   const heading = page.locator(".page-heading");
   const button = heading.getByRole("button", { name: "Export JSON" });
   const [title, action] = await Promise.all([heading.getByRole("heading", { level: 1 }).boundingBox(), button.boundingBox()]);
@@ -136,10 +145,19 @@ try {
   await mobile.keyboard.press("Home");
   await mobile.locator(".weight-tooltip").waitFor();
   const darkChart = await mobileChart.evaluate(canvas => canvas.toDataURL());
-  const theme = mobile.getByRole("button", { name: "Light mode" });
-  await theme.click();
+  const appearance = async mode => {
+    const tabs = mobile.getByRole("navigation", { name: "Application tabs" });
+    await tabs.getByRole("link", { name: "More", exact: true }).click();
+    await mobile.getByRole("button", { name: "More actions", exact: true }).click();
+    const sheet = mobile.getByRole("dialog", { name: "More actions" });
+    await sheet.getByRole("button", { name: mode, exact: true }).click();
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+    await tabs.getByRole("link", { name: "Weight", exact: true }).click();
+  };
+  await appearance("Light");
   assert.notEqual(await mobileChart.evaluate(canvas => canvas.toDataURL()), darkChart);
-  await theme.click();
+  await appearance("Dark");
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("30");
   await mobile.getByText(/Projection needs a steady recent trend/).waitFor();
   assert.equal(await mobile.locator(".key-projection").count(), 0);
