@@ -45,7 +45,7 @@
 .training-recent-list a:hover strong { text-decoration: underline; }
 .training-recent-list small { grid-row: 2; }
 .training-recent-list a > span { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--muted); font-size: 1.2rem; }
-.training-session { margin-block: 8px; }
+.training-page .dashboard-panel.training-session { margin-block: 8px; }
 .training-page .training-expand { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 10px var(--dashboard-panel-padding); border: 0; background: transparent; }
 .training-session-body { padding: 0 var(--dashboard-panel-padding) var(--dashboard-panel-padding); border-top: 1px solid var(--line); }
 .training-session-exercise { padding-top: 5px; min-width: 0; }

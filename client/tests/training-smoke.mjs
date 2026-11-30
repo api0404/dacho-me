@@ -94,6 +94,15 @@ try {
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
   await nav.getByRole("link", { name: "Sessions" }).click();
+  const sessionCards = page.locator(".training-session");
+  await sessionCards.nth(1).waitFor();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 860 });
+    const gap = await sessionCards.evaluateAll(([first, second]) => (
+      second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
+    ));
+    assert.ok(gap >= 8, `workout cards have at least 8px of space at ${width}px`);
+  }
   await page.getByRole("button", { name: /Limbs B/ }).first().click();
   await page.getByText(/Current target/).waitFor();
   await page.getByText(/Exercise order follows/).waitFor();
