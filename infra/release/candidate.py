@@ -74,6 +74,21 @@ def choose_package(repo, head):
     artifacts = gh_api(f"repos/{repo}/actions/runs/{run['id']}/artifacts", name=name)["artifacts"]
     if any(artifact["name"] == name and not artifact["expired"] for artifact in artifacts):
         return {"run_id": run["id"], "name": name}, False
+    # Re-running only skipped or failed jobs can increment run_attempt without
+    # publishing a new package. Only fall back to an artifact from a verified,
+    # successful earlier attempt of this exact push run and commit.
+    if run["status"] == "completed" and run["conclusion"] == "success":
+        for attempt in range(run["run_attempt"] - 1, 0, -1):
+            previous_name = f"dacho-release-{attempt}"
+            previous_assets = gh_api(
+                f"repos/{repo}/actions/runs/{run['id']}/artifacts", name=previous_name,
+            )["artifacts"]
+            if not any(asset["name"] == previous_name and not asset["expired"] for asset in previous_assets):
+                continue
+            previous = gh_api(f"repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}")
+            if (previous["head_sha"] == head and previous["status"] == "completed"
+                    and previous["conclusion"] == "success"):
+                return {"run_id": run["id"], "name": previous_name}, False
     return None, run["status"] != "completed"
 
 

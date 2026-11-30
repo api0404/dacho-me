@@ -12,7 +12,7 @@ import "./activity.css";
 
 const props = defineProps<{ sessions: Session[]; trainingAvailable: boolean }>();
 const emit = defineEmits<{ available: [connected: boolean] }>();
-const ranges = [7, 14, 30, 90];
+const ranges = [7, 14, 30, 90, 180, 365];
 const range = ref(30);
 const result = ref<ActivityHistory>();
 const selected = ref("");

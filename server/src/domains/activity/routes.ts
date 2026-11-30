@@ -41,7 +41,7 @@ export async function registerActivityRoutes(app: FastifyInstance) {
   });
   await app.register(rateLimit, { global: false, keyGenerator: request => request.principal?.id || request.ip });
 
-  app.post(activitySyncPath, { bodyLimit: 64 * 1024, config: { rateLimit: { max: 12, timeWindow: "1 minute" } } },
+  app.post(activitySyncPath, { bodyLimit: 512 * 1024, config: { rateLimit: { max: 12, timeWindow: "1 minute" } } },
     async request => {
       const user = request.principal!.id;
       return withActivityWrite(user, async renew => {
@@ -66,8 +66,8 @@ export async function registerActivityRoutes(app: FastifyInstance) {
     config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
   }, async request => {
     const days = request.query.days ?? "30";
-    if (typeof days !== "string" || !/^(?:[1-9]|[1-8][0-9]|90)$/.test(days))
-      throw new HttpError(400, "Choose a history range from 1 to 90 days.");
+    if (typeof days !== "string" || !/^[1-9][0-9]{0,2}$/.test(days) || Number(days) > 365)
+      throw new HttpError(400, "Choose a history range from 1 to 365 days.");
     return activityHistory(request.principal!.id, Number(days));
   });
 

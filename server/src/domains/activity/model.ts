@@ -2,7 +2,7 @@ import { HttpError } from "../../shared/errors.js";
 
 export const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-export const maxBackfill = 31;
+export const maxBackfill = 365;
 export const defaultActivityZone = "Europe/Vienna";
 const maxSteps = 100_000;
 const maxSamples = (maxBackfill + 1) * 25;
@@ -88,8 +88,8 @@ export function parseActivityBatch(value: unknown, now = Date.now()): ActivityBa
   if (windowStart > capturedAt || capturedAt > now + 5 * 60_000)
     throw new HttpError(400, "Check the capture time and the start of the sync window.");
   if (calendarDate(dayAt(capturedAt)) - calendarDate(dayAt(windowStart)) > maxBackfill * DAY)
-    throw new HttpError(400, "Start the window at most 31 calendar days before capture.");
-  if (typeof input.samples !== "string" || input.samples.length > 42_000)
+    throw new HttpError(400, `Start the window at most ${maxBackfill} calendar days before capture.`);
+  if (typeof input.samples !== "string" || input.samples.length > 400_000)
     throw new HttpError(400, "Send samples as one line of text per observed hour.");
 
   const lines = input.samples.trim() ? input.samples.trim().split(/\r?\n/) : [];

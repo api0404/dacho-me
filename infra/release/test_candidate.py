@@ -78,3 +78,24 @@ class ReleaseCandidateTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "failure in run 42"):
                 candidate.choose_package(REPO, HEAD)
             api.assert_not_called()
+
+    def test_reuses_package_from_successful_previous_attempt(self):
+        run = {"id": 42, "head_sha": HEAD, "run_attempt": 2, "status": "completed", "conclusion": "success"}
+        previous = {"head_sha": HEAD, "status": "completed", "conclusion": "success"}
+        responses = [
+            {"artifacts": []},
+            {"artifacts": [{"name": "dacho-release-1", "expired": False}]},
+            previous,
+        ]
+        with patch("candidate.trusted_pushes", return_value=[run]), patch("candidate.gh_api", side_effect=responses):
+            self.assertEqual(candidate.choose_package(REPO, HEAD), ({"run_id": 42, "name": "dacho-release-1"}, False))
+
+    def test_previous_failed_attempt_is_not_reused(self):
+        run = {"id": 42, "head_sha": HEAD, "run_attempt": 2, "status": "completed", "conclusion": "success"}
+        responses = [
+            {"artifacts": []},
+            {"artifacts": [{"name": "dacho-release-1", "expired": False}]},
+            {"head_sha": HEAD, "status": "completed", "conclusion": "failure"},
+        ]
+        with patch("candidate.trusted_pushes", return_value=[run]), patch("candidate.gh_api", side_effect=responses):
+            self.assertEqual(candidate.choose_package(REPO, HEAD), (None, False))
