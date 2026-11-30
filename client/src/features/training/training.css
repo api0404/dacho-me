@@ -126,3 +126,13 @@
   .training-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
   .training-summary > div:nth-child(3) { border-inline-start: 0; padding-inline-start: 0; }
 }
+
+.training-page .training-summary {
+  padding: var(--dashboard-panel-padding); gap: 12px;
+  border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--panel);
+}
+.training-summary > div { padding: 0; }
+.training-summary > div + div { border-inline-start: 0; }
+.training-summary dd { font-weight: 600; letter-spacing: -.02em; }
+.training-page .training-recent-list li:last-child { border-bottom: 0; }
+.training-page .training-recent-list strong { font-weight: 550; }

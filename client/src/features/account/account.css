@@ -5,7 +5,7 @@
   display: grid;
   align-items: center;
   gap: 14px 24px;
-  padding: clamp(16px, 2vw, 24px);
+  padding: var(--dashboard-panel-padding);
 }
 .profile-photo-controls { display: grid; gap: 7px; }
 .profile-photo-controls p { margin: 0; font-size: 0.85rem; }
@@ -70,3 +70,8 @@
 .account-delete-dialog form { display: grid; gap: 12px; }
 .account-delete-dialog .actions { justify-content: flex-end; flex-wrap: wrap; }
 .account-delete-dialog strong { overflow-wrap: anywhere; }
+
+.account-page .profile-heading { gap: 12px; }
+.account-page .profile-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.account-page .profile-heading p { font-size: .85rem; }
+@media (max-width:739px) { .account-page .avatar { width: 56px; height: 56px; } }

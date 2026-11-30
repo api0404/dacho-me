@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
 .pages-workspace h2 { margin: 0; font-size: 1.3rem; line-height: 1.25; }
 .pages-workspace h3 { margin: 0; font-size: 1rem; }
 .pages-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.pages-list-row, .pages-card { padding: clamp(14px, 3vw, 22px); }
+.pages-list-row, .pages-card { padding: var(--dashboard-panel-padding); }
 .pages-row-info, .pages-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .pages-list-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; --page-action-size: 36px; }
 .pages-list-actions .pages-edit-icon {

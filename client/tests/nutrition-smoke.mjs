@@ -192,7 +192,7 @@ try {
     const css = getComputedStyle(button);
     return macros.classList.contains("nutrition-macros") &&
       button.getBoundingClientRect().height >= 36 && button.getBoundingClientRect().width <= macros.getBoundingClientRect().width &&
-      css.backgroundColor === "rgb(255, 255, 255)" && css.color === "rgb(0, 0, 0)";
+      css.backgroundColor !== "rgb(255, 255, 255)" && css.color === getComputedStyle(document.body).color;
   }), true);
   await completion.click();
   await page.getByText("Day complete.", { exact: true }).waitFor();

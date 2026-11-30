@@ -1,5 +1,5 @@
 .weight-page {
-  --weight-inset: clamp(12px, 2.2vw, 20px);
+  --weight-inset: var(--dashboard-panel-padding);
 }
 .weight-page .page-body > .dashboard-panel {
   margin-top: 16px;
@@ -78,9 +78,10 @@
 .weight-page .weight-primary {
   min-height: 44px;
   padding-inline: 18px;
-  background: var(--text);
-  color: var(--bg);
-  border-color: var(--text);
+  background: var(--panel-hover);
+  color: var(--text);
+  border-color: var(--line);
+  font-weight: 550;
 }
 /* Keep WebKit's native date and time controls within their grid tracks. */
 .weight-page .weight-add-form :is(input, .weight-primary) {
@@ -101,7 +102,7 @@
   line-height: 42px;
   text-align: start;
 }
-.weight-page .weight-primary:not(:disabled):hover { background: var(--primary-hover); }
+.weight-page .weight-primary:not(:disabled):hover { background: var(--line); border-color: var(--control); }
 .weight-ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 .weight-page .weight-ranges button {
   min-width: 36px;
@@ -249,3 +250,10 @@
 .body-session-values dt { color: var(--muted); }
 .body-session-values dd { margin: 0; }
 .body-session-notes { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.weight-latest strong { font-weight: 600; letter-spacing: -.025em; }
+.weight-stats dd { font-weight: 550; }
+.weight-date .weight-source { border: 0; padding: 0; color: var(--muted); }
+.weight-chart-frame { border: 0; background: transparent; }
+.weight-target-projection { padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.weight-target-projection > strong { font-weight: 600; letter-spacing: -.02em; }

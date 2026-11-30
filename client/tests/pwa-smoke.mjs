@@ -258,6 +258,18 @@ try {
   await page.waitForFunction(() => !document.querySelector('.home-card[aria-busy="true"]'));
   previousWeightReads = weightReads;
 
+  // Long real-world names and iOS date-control internals must not widen Home.
+  sessions[0].day = "2026-11-30";
+  sessions[0].split = "TorsoTraining".repeat(18);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(base + "/home");
+  await page.getByLabel("Overview date", { exact: true }).fill("2026-11-30");
+  await page.locator(".home-training-title").filter({ hasText: sessions[0].split }).waitFor();
+  await page.getByLabel("Overview date", { exact: true }).evaluate(input => { input.style.minWidth = "180px"; });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 320 && innerWidth === 320), true, "Home stays within the physical viewport with long titles and oversized date-control internals");
+  await page.setViewportSize({ width: 390, height: 844 });
+  previousWeightReads = weightReads;
+
   grants = { files: true, nutrition: true, weight: false, boostcamp: false };
   user.role = "user";
   await page.goto(base + "/weight");

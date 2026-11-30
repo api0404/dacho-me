@@ -23,7 +23,6 @@
 .app-segmented { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; gap: 3px; background: var(--bg); }
 .app-segmented button { flex: 1; border: 0; border-radius: 6px; min-height: 40px; background: transparent; color: var(--muted); font: inherit; }
 .app-segmented button[aria-pressed="true"] { background: var(--panel-hover); color: var(--text); box-shadow: 0 1px 3px #0002; }
-.mobile-account-tools { display: none; }
 @media (max-width: 739px), (max-width: 1100px) and (hover: none) and (pointer: coarse) {
   html { scroll-padding-top: calc(var(--app-bar-height) + var(--app-safe-top) + 54px); }
   .has-mobile-shell { --page-top: 12px; --page-title-size: 1.5rem; --control-height: 44px; --page-section-inset: 12px; }
@@ -46,10 +45,9 @@
   .has-mobile-shell main .json-export, .has-mobile-shell main .page-heading-actions, .has-mobile-shell main > .page-body > .json-export { display: none; }
   .has-mobile-shell .page-grid { grid-template-rows: auto auto auto; padding-block: 8px 24px; }
   .has-mobile-shell main > .page-subhead { grid-row: 1; position: sticky; top: calc(var(--app-bar-height) + var(--app-safe-top)); z-index: 20; background: var(--bg); padding: 6px 0 9px; min-height: 44px; margin: 0; overflow-x: auto; scrollbar-width: none; }
-  .has-mobile-shell .page-grid > .page-body { grid-row: 2; margin-top: 0; padding-top: 12px; }
+  .has-mobile-shell .page-grid > .page-body { grid-row: 2; margin-top: 0; padding-top: 12px; border-block-start: 0; }
   .has-mobile-shell .page-tabs { gap: 16px; scroll-snap-type: x proximity; }
   .has-mobile-shell .page-tabs a { flex: none; min-height: 36px; display: inline-flex; align-items: center; scroll-snap-align: start; }
-  .has-mobile-shell .mobile-account-tools { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); }
   .has-mobile-shell input:not([type=checkbox]):not([type=radio]), .has-mobile-shell select, .has-mobile-shell textarea { font-size: max(16px, 1em); max-width: 100%; scroll-margin-block: 110px; }
   .has-mobile-shell :is(button, a, summary, label):active { opacity: .72; }
   .has-mobile-shell button, .has-mobile-shell summary { touch-action: manipulation; }

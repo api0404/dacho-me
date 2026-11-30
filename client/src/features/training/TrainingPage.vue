@@ -428,7 +428,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           <p v-else class="muted">Exercise analysis will appear when logged sets are available.</p>
         </section>
 
-        <section v-if="active === 'Overview' || active === 'Program'" class="training-program">
+        <section v-if="active === 'Overview' || active === 'Program'" class="training-program" :class="{ 'dashboard-panel dashboard-inset': active === 'Overview' }">
           <div class="training-section-title"><h2>{{ active === 'Overview' ? 'Current split' : 'Current program' }}</h2>
             <a v-if="active === 'Overview'" :href="href('Program')" @click="follow">Full program</a>
             <span v-else-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
@@ -453,7 +453,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           <p v-else class="muted">No active program slots are available.</p>
         </section>
 
-        <section v-if="active === 'Overview'" class="training-recent">
+        <section v-if="active === 'Overview'" class="training-recent dashboard-panel dashboard-inset">
           <div class="training-section-title"><h2>Recent sessions</h2><a :href="href('Sessions')" @click="follow">All sessions</a></div>
           <ul v-if="sessions.length" class="training-recent-list">
             <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small><AppIcon name="right" :size="18" /></a></li>

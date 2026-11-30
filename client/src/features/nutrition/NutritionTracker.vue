@@ -388,7 +388,7 @@ onActivated(() => { void focusQuickAction(); });
           <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
           <p v-if="visibleSummary && !visibleSummary.count" class="nutrition-intake-status">No food logged for this day.</p>
           <p v-else-if="visibleSummary?.count" class="nutrition-intake-status">
-            {{ dayCompleted ? (visibleSummary.partial ? "Day complete · some quantities or nutrition values are uncertain." : "Day complete.") : "Partial log · totals reflect foods and amounts recorded so far." }}
+            {{ dayCompleted ? "Day complete." : "Partial log · totals reflect foods and amounts recorded so far." }}
           </p>
           <p v-if="visibleSummary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
           <div v-if="!loading || visibleSummary" class="nutrition-macros">

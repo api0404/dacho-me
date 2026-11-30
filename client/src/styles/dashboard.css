@@ -57,7 +57,7 @@
 
 .dashboard-panel-header {
   padding: 11px var(--dashboard-panel-padding) 9px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 .dashboard-panel-header .dashboard-heading:last-child { margin-bottom: 0; }
 
@@ -120,11 +120,12 @@ body.app-surface {
 }
 
 .dashboard-page .dashboard-primary {
-  color: var(--bg);
-  background: var(--text);
-  border-color: var(--text);
+  color: var(--text);
+  background: var(--panel-hover);
+  border-color: var(--line);
+  font-weight: 550;
 }
-.dashboard-page .dashboard-primary:not(:disabled):hover { background: var(--primary-hover); }
+.dashboard-page .dashboard-primary:not(:disabled):hover { background: var(--app-nav-active, var(--line)); border-color: var(--control); }
 
 .dashboard-stack { display: grid; align-content: start; gap: var(--dashboard-gap); min-width: 0; }
 .dashboard-page .dashboard-inset { padding: var(--dashboard-panel-padding); }
@@ -174,3 +175,24 @@ body.app-surface {
 .account-page .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: inherit; }
 .account-page .check input { width: 17px; height: 17px; min-height: 0; margin: 0; accent-color: var(--check-accent); }
 .account-page fieldset .check { display: flex; margin: 8px 0; }
+
+/* Home's quiet hierarchy, applied to the existing workspace components. */
+.dashboard-page:not(.home-page) {
+  --dashboard-panel-padding: 16px;
+  --dashboard-gap: 12px;
+  --dashboard-section-space: 16px;
+  --page-section-gap: 20px;
+  --page-section-inset: 16px;
+}
+.dashboard-page:not(.home-page) h2 { font-size: 1rem; font-weight: 550; letter-spacing: -.015em; }
+.dashboard-page:not(.home-page) h3 { font-size: .95rem; font-weight: 550; }
+.dashboard-page:not(.home-page) :where(button, .module-link, .file-button) { border-color: var(--line); }
+.dashboard-page:not(.home-page) form { gap: 12px; }
+.dashboard-page:not(.home-page) label { font-size: .85rem; }
+.dashboard-page:not(.home-page) :is(.dashboard-heading, .training-section-title, .pages-heading) > a {
+  color: var(--muted); font-size: .82rem; text-decoration: none;
+}
+.dashboard-page:not(.home-page) :is(.dashboard-heading, .training-section-title, .pages-heading) > a:hover { color: var(--text); text-decoration: underline; }
+@media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
+  .dashboard-page:not(.home-page) { --dashboard-panel-padding: 14px; --dashboard-gap: 10px; }
+}
