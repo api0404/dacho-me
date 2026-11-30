@@ -1,10 +1,16 @@
 .nutrition-intake .dashboard-heading p { font-size: 0.82rem; line-height: 1.35; }
 .nutrition-tracker .nutrition-intake-status { margin: 7px 0 0; font-size: 0.82rem; }
 .nutrition-tracker button.nutrition-complete-button {
-  background: #fff; color: #000; border-color: #fff;
+  background: var(--nutrition-action, #fff); color: var(--nutrition-action-text, #000); border-color: var(--nutrition-action, #fff);
 }
 .nutrition-tracker button.nutrition-complete-button:not(:disabled):hover {
-  background: #e9e9e9; border-color: #e9e9e9;
+  background: var(--nutrition-action-hover, #e9e9e9); border-color: var(--nutrition-action-hover, #e9e9e9);
+}
+:root[data-theme="light"] .nutrition-tracker {
+  --nutrition-action: var(--text);
+  --nutrition-action-text: var(--bg);
+  --nutrition-action-hover: var(--primary-hover);
+  --nutrition-history-over: var(--warning);
 }
 .nutrition-tracker button.nutrition-complete-day { width: 100%; margin-top: 12px; }
 .dashboard-heading > span,
@@ -159,7 +165,7 @@
 .nutrition-tracker .food-edit h3 { margin: 0; }
 .nutrient-inputs { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .nutrient-inputs input, .nutrient-inputs select { min-width: 0; width: 100%; }
-.nutrition-tracker .nutrition-feedback { color: #8ac69a; }
+.nutrition-tracker .nutrition-feedback { color: var(--success); }
 .nutrition-tracker .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }

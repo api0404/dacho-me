@@ -46,11 +46,17 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   const toggle = page.getByRole("button", { name: "Menu", exact: true });
+  const theme = page.getByRole("button", { name: "Light mode" });
   await page.goto(base + "/");
   const account = nav.getByRole("button", { name: "Account menu" });
   const admin = nav.getByRole("link", { name: "Admin", exact: true });
   const signOut = nav.getByRole("button", { name: "Sign out", exact: true });
   await account.waitFor();
+  assert.equal(await theme.getAttribute("aria-pressed"), "false");
+  await theme.press("Enter");
+  assert.equal(await theme.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).backgroundColor), "rgb(255, 255, 255)");
+  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), "#fff");
   assert.equal(await toggle.isVisible(), false);
   assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Weight", "Training"]);
   assert.equal(await signOut.isVisible(), false);
@@ -89,6 +95,8 @@ try {
   const previousReads = sessionReads;
   await nav.getByRole("link", { name: "Files", exact: true }).click();
   await page.locator("#library-app").waitFor();
+  assert.equal(await theme.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).colorScheme), "light");
   assert.equal(sessionReads - previousReads, 1);
   assert.equal(await page.getByRole("navigation", { name: "Files sections" }).getByRole("link", { name: "Short links" }).isVisible(), true);
   await toggle.click();
@@ -119,6 +127,12 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "/");
+  assert.equal(await theme.getAttribute("aria-pressed"), "true");
+  await theme.click();
+  assert.equal(await theme.getAttribute("aria-pressed"), "false");
+  await page.reload();
+  assert.equal(await theme.getAttribute("aria-pressed"), "false");
+  assert.equal(await page.locator("body").evaluate(element => getComputedStyle(element).colorScheme), "dark");
   await toggle.click();
   await nav.getByRole("link", { name: "Sign in" }).waitFor();
   assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Files", "Nutrition", "Sign in"]);

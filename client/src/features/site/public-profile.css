@@ -25,8 +25,9 @@ body.public-profile-surface {
 }
 .public-profile-page .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .public-profile-page .sun-art { object-position: center; mix-blend-mode: screen; opacity: 0.94; transform: scale(1.025); }
+:root[data-theme="light"] .public-profile-page .sun-art { mix-blend-mode: normal; opacity: 1; }
 .public-profile-page .portrait-photo { border-radius: 50%; }
-.public-profile-page .portrait-initial { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid #242528; border-radius: 50%; background: #151617; color: #ececed; font-size: 4rem; }
+.public-profile-page .portrait-initial { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 4rem; }
 .public-profile-page h1 {
   margin: 0 0 8px;
   font-size: clamp(2rem, 6vw, 2.75rem);
@@ -37,16 +38,16 @@ body.public-profile-surface {
 .public-profile-page .profile-bio {
   max-width: 38rem;
   margin: 0 auto 30px;
-  color: #9b9b9f;
+  color: var(--muted);
   font-size: 0.98rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .public-profile-page .profile-links { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 78px; }
-.public-profile-page a { color: #9b9b9f; text-decoration: none; }
-.public-profile-page a:hover { color: #ececed; }
-.public-profile-page a:focus-visible { outline: 1px solid #ececed; outline-offset: 4px; }
-.public-profile-page .profile-message p { color: #9b9b9f; }
+.public-profile-page a { color: var(--muted); text-decoration: none; }
+.public-profile-page a:hover { color: var(--text); }
+.public-profile-page a:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 4px; }
+.public-profile-page .profile-message p { color: var(--muted); }
 .public-profile-page .profile-message a { display: inline-block; margin-top: 14px; }
 @media (max-width: 620px) {
   .public-profile-page .profile-main { width: min(100% - 32px, 680px); padding: 42px 0 56px; }

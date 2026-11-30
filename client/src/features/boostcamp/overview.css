@@ -6,8 +6,8 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
-.boostcamp-overview :is(.sync-health[data-tone="good"], .history-outcome[data-outcome="success"]) { color: #8ac69a; }
-.boostcamp-overview :is(.sync-health[data-tone="warning"], .history-outcome[data-outcome="review"]) { color: #dfbd7e; }
+.boostcamp-overview :is(.sync-health[data-tone="good"], .history-outcome[data-outcome="success"]) { color: var(--success); }
+.boostcamp-overview :is(.sync-health[data-tone="warning"], .history-outcome[data-outcome="review"]) { color: var(--warning); }
 .boostcamp-overview .history-outcome[data-outcome="failed"] { color: var(--danger); }
 
 .boostcamp-overview .sync-timing {

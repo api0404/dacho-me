@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { lightMode } from "../../shared/theme";
 import { DAY_MS, measurementX, kgText, type Measurement, type Point } from "./model";
 
 const props = defineProps<{ measurements: Measurement[]; trend: Point[]; start: number; end: number; target: number; projection?: [Point, Point] }>();
@@ -214,6 +215,7 @@ onMounted(() => {
   draw();
 });
 onUnmounted(() => observer?.disconnect());
+watch(lightMode, draw, { flush: "post" });
 watch(() => [props.measurements, props.trend, props.start, props.end, props.target, props.projection], () => {
   active.value = null;
   draw();

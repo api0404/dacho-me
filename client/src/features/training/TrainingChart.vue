@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { lightMode } from "../../shared/theme";
 import { dateLabel, number, type Point } from "./model";
 
 const props = defineProps<{ points: Point[]; unit: string; label: string; minSpan?: number; digits?: number }>();
@@ -86,6 +87,7 @@ function stepPoint(direction: number) {
 }
 watch(() => props.points, () => { selected.value = null; draw(); }, { flush: "post" });
 watch(selected, draw);
+watch(lightMode, draw, { flush: "post" });
 onMounted(() => {
   observer = new ResizeObserver(draw);
   if (canvas.value) observer.observe(canvas.value);

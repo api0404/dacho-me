@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from "vue";
 import SignOutButton from "../account/SignOutButton.vue";
 import { apiJson } from "../../shared/api";
 import { browserSession } from "../../shared/browserSession";
+import { lightMode, toggleLightMode } from "../../shared/theme";
 import type { ModuleGrants, User } from "../../shared/types";
 
 const props = defineProps<{ pathname: string }>();
@@ -69,17 +70,30 @@ function closeMenu() {
   <header class="dacho-header" @keydown.esc="closeMenu">
     <div class="dacho-header-inner site-frame">
       <a class="dacho-brand" href="/" :aria-current="pathname === '/' ? 'page' : undefined">Nikolas Dacho</a>
-      <button
-        ref="menuButton"
-        class="dacho-menu-toggle"
-        type="button"
-        aria-label="Menu"
-        aria-controls="dacho-main-nav"
-        :aria-expanded="open"
-        @click="open = !open"
-      >
-        <span class="dacho-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
-      </button>
+      <div class="dacho-header-actions">
+        <button class="dacho-theme-toggle" type="button" aria-label="Light mode" :aria-pressed="lightMode"
+          :title="lightMode ? 'Switch to dark mode' : 'Switch to light mode'" @click="toggleLightMode">
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path v-if="lightMode" d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" />
+            <template v-else>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" />
+            </template>
+          </svg>
+        </button>
+        <button
+          ref="menuButton"
+          class="dacho-menu-toggle"
+          type="button"
+          aria-label="Menu"
+          aria-controls="dacho-main-nav"
+          :aria-expanded="open"
+          @click="open = !open"
+        >
+          <span class="dacho-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+        </button>
+      </div>
       <nav id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
         <div class="dacho-nav-apps">
           <a v-if="grants?.files !== false" href="/files" :aria-current="current('/files')">Files</a>
@@ -128,7 +142,7 @@ function closeMenu() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: clamp(10px, 2.5vw, 24px);
   min-height: calc(var(--site-header-height) - 1px);
 }
 .dacho-header a,
@@ -153,6 +167,17 @@ function closeMenu() {
   flex: none;
   white-space: nowrap;
 }
+.dacho-header-actions { display: flex; align-items: center; flex: none; gap: 4px; margin-inline-start: auto; }
+.dacho-header .dacho-theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text);
+}
+.dacho-header .dacho-theme-toggle:hover { background: var(--panel-hover); }
 .dacho-nav,
 .dacho-nav-apps,
 .dacho-nav-account {

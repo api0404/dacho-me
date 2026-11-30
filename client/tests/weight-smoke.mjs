@@ -131,6 +131,15 @@ try {
   await mobile.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76.25");
   await mobile.getByRole("button", { name: "Add", exact: true }).click();
   await mobile.getByText("Measurement saved.").waitFor();
+  const mobileChart = mobile.getByRole("img", { name: /Weight in kilograms/ });
+  await mobileChart.focus();
+  await mobile.keyboard.press("Home");
+  await mobile.locator(".weight-tooltip").waitFor();
+  const darkChart = await mobileChart.evaluate(canvas => canvas.toDataURL());
+  const theme = mobile.getByRole("button", { name: "Light mode" });
+  await theme.click();
+  assert.notEqual(await mobileChart.evaluate(canvas => canvas.toDataURL()), darkChart);
+  await theme.click();
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("30");
   await mobile.getByText(/Projection needs a steady recent trend/).waitFor();
   assert.equal(await mobile.locator(".key-projection").count(), 0);
