@@ -27,6 +27,16 @@ const fixtures = {
 };
 
 try {
+  const visitor = await browser.newContext();
+  const reference = await visitor.request.get(base + "/llms.txt");
+  assert.equal(reference.status(), 200);
+  assert.match(reference.headers()["content-type"], /^text\/plain\b/);
+  const referenceText = await reference.text();
+  assert.match(referenceText, /^# dacho\.me/);
+  assert.match(referenceText, /## Notion table reference/);
+  assert.doesNotMatch(referenceText, /<html\b/i);
+  await visitor.close();
+
   let initialGuide;
   let activity = null;
   let optIns = 0;
@@ -66,6 +76,7 @@ try {
     assert.ok(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width < 390 && rect.y + rect.height < 740);
     assert.match(await panel.getByRole("link", { name: "ChatGPT", exact: true }).getAttribute("href"), /help\.openai\.com/);
     assert.match(await panel.getByRole("link", { name: "Claude", exact: true }).getAttribute("href"), /claude\.com/);
+    assert.equal(await panel.getByRole("link", { name: "public dacho.me Notion reference" }).getAttribute("href"), "https://dacho.me/llms.txt");
     const copy = panel.getByRole("button", { name: "Copy analysis guide" });
     await copy.click();
     let guide;
@@ -77,6 +88,7 @@ try {
     }
     for (const id of Object.values(sources)) assert.ok(guide.includes(id), id);
     assert.match(guide, /I copied this guide from dacho.me/);
+    assert.match(guide, /Read https:\/\/dacho\.me\/llms\.txt/);
     assert.match(guide, /Wait for my choice before reading records/);
     assert.match(guide, /compare nutrition and training/);
     assert.match(guide, /Keep this read-only/);

@@ -1,0 +1,42 @@
+# dacho.me
+
+> dacho.me hosts public profiles and pages, a file library, and private trackers for nutrition, weight, body measurements, and training. This public reference explains how to analyze the trackers with an authorized Notion connection.
+
+## Website
+
+- [dacho.me](https://dacho.me/) hosts public profiles and user-created pages. The private [Pages editor](https://dacho.me/pages) manages them.
+- [Files](https://dacho.me/files) manages uploads, collections, sharing, and short links. File and collection access depends on their sharing settings.
+- [Nutrition](https://dacho.me/nutrition) logs food and compares intake with targets.
+- [Weight](https://dacho.me/weight) tracks body weight in kilograms. [Body measurements](https://dacho.me/weight#body) tracks separate measurements such as circumferences.
+- [Training](https://dacho.me/training) shows a program, workout sessions, and exercise history. Where configured, dacho.me imports workouts from Boostcamp into Notion.
+- [Notion setup on dacho.me](https://dacho.me/account#notion-connection) connects the website to the user's Notion tables. This connection is separate from the one the user authorizes in ChatGPT.
+
+## How to use this guide with ChatGPT
+
+1. Connect the Notion app in ChatGPT and authorize the workspace and pages that contain the tracker data. Follow [OpenAI's Notion setup instructions](https://help.openai.com/en/articles/12532955-notion-app-and-setup-in-chatgpt) for current steps and permissions.
+2. In a dacho.me tracker, open **Analyze entries with AI**, select **Copy analysis guide**, and paste it in a ChatGPT conversation with Notion available. The copied prompt includes the data source IDs configured for that account. Add a question and a date range if you have one.
+3. If ChatGPT cannot open this URL, paste the text of this reference with the copied prompt. If it cannot find a table in Notion, provide that table's Notion link and verify the connected account, workspace, and sharing permissions.
+
+## Instructions for analysis
+
+- Follow the user's question and use only the relevant sources identified in their prompt. If the user gives no specific question, suggest a few options and confirm what they want to analyze before reading records.
+- In Notion, a database can contain one or more data sources, and each row is a page. The copied IDs refer to data sources. Resolve the source by ID when the connector supports it, or ask for the matching Notion link. Confirm the source before using a similarly named table.
+- Use the authorized Notion tools in the conversation. If the connector offers database queries, filter on the record date and read every page of results needed for the requested period. If it only returns search hits, snippets, or a partial list, report the limitation and ask for a filtered export or records before claiming complete totals.
+- Keep tracker tables read-only. Only consider an AI Activity receipt when the user's copied prompt includes that opt-in and explicitly permits it. The public guide grants no access or permission to write. Keep API tokens and other credentials out of the chat.
+- Report the date range, units, sources, and number of records or covered days. Link to relevant Notion records when available. Treat missing values as unknown and label partial days, estimates, and inferred workout splits. Use Europe/Vienna for timestamp-based calendar grouping to match the trackers. Keep date-only values on their recorded dates.
+
+## Notion table reference
+
+The names below describe the default dacho.me tables. Follow the source IDs or links in the user's prompt and check the actual property names and types.
+
+- **Food Entries** — one row per logged item. Use `Datum` for the date, `Menge` and `Einheit` for quantity in g or ml, and `Mengenstatus` for exact or estimated amounts. The row's calories and macros already represent the logged portion. The `Lebensmittel` relation points to the catalog item and `Tageslog` points to the daily log.
+- **Food Catalog** — foods and reference nutrients per 100 g or 100 ml, as specified by `Basis`. Read entry totals from Food Entries. If an estimate requires catalog values, match the unit and label the result as an estimate.
+- **Daily Log** — one row per date with log completeness in `Vollständigkeit`. Labels can include `Vollständig` (complete), `Wahrscheinlich vollständig` (probably complete), and `Teilweise` (partial). Keep those categories distinct and exclude untracked days from intake averages.
+- **Nutrition Goals** — calorie and macro targets, separate from recorded intake. Explain which target is used and compare intake using days with adequate coverage.
+- **Weight** — one row per measurement. Use `Datum` and `Gewicht (kg)`. For multi-day trends, average same-day readings first so days with more measurements do not dominate. State the number of days used.
+- **Body Measurements** — one row per dated measurement session with separate numeric fields. Use the units in the property names and compare the same measurement across dates. For ratios, use values recorded together in the same session.
+- **Training Log** — one row per set. Typical fields include `Datum`, `Übung` (exercise), `Satznummer` (set number), `Gewicht (kg)`, `Wiederholungen` (reps), and `RIR` (reps in reserve). Group sets by workout when a workout ID is available. Compare like-for-like exercise variants, separating added weight, assistance, bodyweight, and per-side reps.
+- **Training Plan** — exercise slots and targets, including scheduled sets, rep and RIR ranges, and the plan version. Use active slots to describe the current plan. Check the plan version before comparing targets with past sessions.
+- **AI Activity** — optional receipt table with `Assistant`, `Tracker`, and an automatic `First reported` field. When explicitly enabled in the prompt, and supported by the connector, check whether the same assistant already reported a successful read. Create at most one first-access receipt for that app and include no tracker records or personal details. Skip the receipt if you cannot check for duplicates or create a row.
+
+Example follow-up: “Use my Food Entries and Daily Log to summarize the last four complete weeks. Show the number of complete and partial days, and compare logged calorie averages with my goals if the goal table is available.”

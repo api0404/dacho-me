@@ -6,6 +6,7 @@ type SourceKey = "entries" | "catalog" | "daily" | "goals" | "weight" | "body" |
 const props = defineProps<{
   mode: "nutrition" | "weight" | "body" | "training";
 }>();
+const notionGuideUrl = "https://dacho.me/llms.txt";
 
 const reference: Record<SourceKey, { name: string; purpose: string }> = {
   entries: { name: "Food Entries", purpose: "dated food log with quantities and macros" },
@@ -81,6 +82,7 @@ const prompt = computed(() => {
   });
   return [
     "I copied this guide from dacho.me because I want help exploring the nutrition, weight, body measurements and training that I log there. dacho.me stores the tracking data in my Notion workspace.",
+    `Read ${notionGuideUrl} for the website overview, Notion table reference, and analysis conventions. If you cannot open it, continue using the directions and sources below.`,
     "",
     "Be an interactive analysis guide. If I haven't asked a specific question yet, briefly suggest two or three useful directions from the ideas below and ask one focused question about what I want to learn or which period to use. Wait for my choice before reading records. If I already asked a specific question, start there and clarify only what you need.",
     "",
@@ -142,7 +144,9 @@ function onToggle(event: Event) {
       <li><a href="https://claude.com/connectors/notion" target="_blank" rel="noopener noreferrer">Claude</a></li>
       <li><a href="https://www.notion.com/help/notion-mcp" target="_blank" rel="noopener noreferrer">Other AI apps</a></li>
     </ul>
-    <p>Paste this guide into a new chat. It explains dacho.me, includes your connected tables and helps you choose what to analyze. Keep asking follow-up questions in the same chat.</p>
+    <p>Paste this guide into a new chat. It includes your connected tables and links to the
+      <a :href="notionGuideUrl" target="_blank" rel="noopener noreferrer">public dacho.me Notion reference</a>.
+      Keep asking follow-up questions in the same chat.</p>
     <button class="dashboard-primary" type="button" :disabled="!hasSources" @click="copyPrompt">Copy analysis guide</button>
     <p v-if="status" class="notion-ai-status" role="status">{{ status }}</p>
     <textarea v-if="fallback" ref="promptField" :value="prompt" aria-label="Analysis prompt" rows="6" readonly />
