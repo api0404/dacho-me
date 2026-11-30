@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import { appUser } from "../../shared/mobile/access";
 import { confirmBooking, pendingBooking, type PendingBooking } from "../../shared/pendingBooking";
@@ -333,15 +334,18 @@ onUnmounted(() => {
 let handledQuickAction = "";
 async function focusQuickAction() {
   if (nutritionUrl.value.searchParams.get("action") !== "quick-add") { handledQuickAction = ""; return; }
-  if (!(!loading.value && tab.value === "Today") || handledQuickAction === nutritionUrl.value.href) return;
+  if (loading.value || tab.value !== "Today" || handledQuickAction === nutritionUrl.value.href) return;
   await nextTick();
   const field = document.querySelector<HTMLInputElement>('[aria-labelledby="quick-heading"] input[type="search"]');
-  if (!field) return;
+  if (!field || location.pathname !== nutritionUrl.value.pathname || nutritionUrl.value.searchParams.get("action") !== "quick-add") return;
   handledQuickAction = nutritionUrl.value.href;
+  const clean = new URL(nutritionUrl.value.href);
+  clean.searchParams.delete("action");
+  navigate(clean.href, { replace: true, restore: true });
   requestAnimationFrame(() => { field.scrollIntoView({ block: "center" }); field.focus({ preventScroll: true }); });
 }
 watch([() => nutritionUrl.value.href, loading], focusQuickAction);
-onActivated(() => { handledQuickAction = ""; void focusQuickAction(); });
+onActivated(() => { void focusQuickAction(); });
 </script>
 
 <template>

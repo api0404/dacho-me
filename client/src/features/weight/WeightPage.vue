@@ -11,6 +11,7 @@ import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { computed, nextTick, onMounted, onUnmounted, onActivated, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
+import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
@@ -224,15 +225,18 @@ onUnmounted(() => {
 let handledQuickAction = "";
 async function focusQuickAction() {
   if (url.value.searchParams.get("action") !== "log") { handledQuickAction = ""; return; }
-  if (!(!loading.value && view.value === "weight") || handledQuickAction === url.value.href) return;
+  if (loading.value || view.value !== "weight" || handledQuickAction === url.value.href) return;
   await nextTick();
   const field = document.querySelector<HTMLInputElement>('.weight-add-form input[role="spinbutton"]');
-  if (!field) return;
+  if (!field || location.pathname !== url.value.pathname || url.value.searchParams.get("action") !== "log") return;
   handledQuickAction = url.value.href;
+  const clean = new URL(url.value.href);
+  clean.searchParams.delete("action");
+  navigate(clean.href, { replace: true, restore: true });
   requestAnimationFrame(() => { field.scrollIntoView({ block: "center" }); field.focus({ preventScroll: true }); });
 }
 watch([() => url.value.href, loading], focusQuickAction);
-onActivated(() => { handledQuickAction = ""; void focusQuickAction(); });
+onActivated(() => { void focusQuickAction(); });
 </script>
 
 <template>
