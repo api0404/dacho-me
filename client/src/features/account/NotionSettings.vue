@@ -25,9 +25,9 @@ const endpoint = "/account/notion";
 const setupEndpoint = endpoint + "/setup";
 function manualLink(area: Area) {
   switch (area.key) {
-    case "training": return "/training/settings";
+    case "training": return "/training#settings";
     case "weight":
-    case "body": return "/weight?view=settings";
+    case "body": return "/weight#settings";
     default: return area.href;
   }
 }

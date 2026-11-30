@@ -76,7 +76,7 @@ try {
         return {
           header: box(".dacho-header-inner"),
           upload: document.querySelector(".files-upload-action") ? box(".files-upload-action") : null,
-          title: box(".page-grid > h1"),
+          title: box(".page-grid > :is(h1, .page-heading)"),
           body: box(".page-grid > .page-body"),
           subhead: document.querySelector(".page-grid > .page-subhead")
             ? box(".page-grid > .page-subhead") : null,
@@ -143,9 +143,11 @@ try {
     ["/nutrition#foods", "Nutrition", ".page-body section", "Foods"],
     ["/nutrition#settings", "Nutrition", ".page-body section", "Settings"],
     ["/weight", "Weight", ".page-body section", "Weight"],
+    ["/weight#body", "Weight", ".page-body section", "Body measurements"],
     ["/weight?view=body", "Weight", ".page-body section", "Body measurements"],
     ["/weight?view=settings", "Weight", "#weight-settings", "Settings"],
     ["/training", "Training", ".training-summary", "Overview"],
+    ["/training#sessions", "Training", ".training-section-title", "Sessions"],
     ["/training?view=program", "Training", ".training-program", "Program"],
     ["/training?view=sessions", "Training", ".training-section-title", "Sessions"],
     ["/training?view=exercises", "Training", ".training-progression", "Exercises"],

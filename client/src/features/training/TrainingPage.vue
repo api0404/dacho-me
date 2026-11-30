@@ -2,10 +2,11 @@
 import InlineNotice from "../../shared/InlineNotice.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
+import { useLocationUrl } from "../../shared/useLocationUrl";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import {
@@ -17,27 +18,44 @@ import "./training.css";
 
 const SyncStatus = defineAsyncComponent(() => import("../boostcamp/BoostcampPage.vue"));
 const SyncControls = defineAsyncComponent(() => import("../boostcamp/BoostcampSettings.vue"));
-const query = new URLSearchParams(location.search);
-const settings = location.pathname.replace(/\/$/, "") === "/training/settings";
+const { url, follow } = useLocationUrl();
 const tabs = ["Overview", "Program", "Sessions", "Exercises", "Settings"] as const;
-const active = settings ? "Settings" : tabs.slice(0, 4).find(tab => tab.toLowerCase() === query.get("view")) ?? "Overview";
-const href = (tab: string) => tab === "Overview" ? "/training" : tab === "Settings" ? "/training/settings" : "/training?view=" + tab.toLowerCase();
-const sessionHref = (id: string) => href("Sessions") + "&session=" + encodeURIComponent(id);
-const exerciseHref = (id: string) => href("Exercises") + "&exercise=" + encodeURIComponent(id);
+type Tab = typeof tabs[number];
+const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync"]);
+const active = computed(() => {
+  const current = url.value;
+  return tabs.find(tab => current.searchParams.get("view") === tab.toLowerCase())
+    ?? tabs.find(tab => current.hash === "#" + tab.toLowerCase())
+    ?? (current.pathname.replace(/\/$/, "") === "/training/settings" ? "Settings" : undefined)
+    ?? (settingsAnchors.has(current.hash) ? "Settings" : undefined)
+    ?? "Overview";
+});
+const settings = computed(() => active.value === "Settings");
+const href = (tab: Tab, query = "") => "/training" + query + "#" + tab.toLowerCase();
+const sessionHref = (id: string) => href("Sessions", "?session=" + encodeURIComponent(id));
+const exerciseHref = (id: string) => href("Exercises", "?exercise=" + encodeURIComponent(id));
+const programHref = (day: string) => href("Program", "?day=" + encodeURIComponent(day));
 const data = ref<Analytics>();
+const programDay = computed(() => {
+  if (active.value !== "Program") return;
+  return url.value.searchParams.get("day") ?? data.value?.program.days.find(
+    day => url.value.hash === "#" + encodeURIComponent(day.name),
+  )?.name;
+});
 const config = ref<TrainingSettings>();
+const exportSource = computed(() => settings.value ? config.value : data.value);
 const planSource = ref("");
 const logSource = ref("");
 const syncRevision = ref(0);
 const settingsMessage = ref("");
 const error = ref("");
 const busy = ref(false);
-const seriesId = ref(query.get("exercise") ?? "");
+const seriesId = ref("");
 const metric = ref<Metric>("load");
 const dateRange = ref(0);
 const referenceChoice = ref<number>();
 const compareDays = ref(false);
-const openSession = ref(query.get("session") ?? "");
+const openSession = ref("");
 const search = ref("");
 const limit = ref(15);
 
@@ -62,7 +80,7 @@ const seriesLabels = computed(() => {
 const seriesOption = (item: History) => seriesLabels.value.get(item.id);
 const usableSeries = computed(() => series.value.filter(item => eligible(item).length));
 const focused = computed(() => {
-  const available = active === "Exercises" ? series.value : usableSeries.value;
+  const available = active.value === "Exercises" ? series.value : usableSeries.value;
   return available.find(item => item.id === seriesId.value)
     ?? [...available].sort((a,b) => Number(b.mode === "barbell") - Number(a.mode === "barbell") || b.entries.length - a.entries.length)[0];
 });
@@ -163,18 +181,24 @@ function choose(event: Event) {
   compareDays.value = false;
   limit.value = 15;
 }
+let readVersion = 0;
 async function load() {
+  const version = ++readVersion;
   error.value = "";
   try {
-    if (settings) {
-      config.value = await apiJson<TrainingSettings>("/training/settings");
-      planSource.value = config.value.planSource ?? "";
-      logSource.value = config.value.logSource ?? "";
+    if (settings.value) {
+      const result = await apiJson<TrainingSettings>("/training/settings");
+      if (version !== readVersion) return;
+      config.value = result;
+      planSource.value = result.planSource ?? "";
+      logSource.value = result.logSource ?? "";
     } else {
-      data.value = await apiJson<Analytics>("/training/analytics");
+      const result = await apiJson<Analytics>("/training/analytics");
+      if (version !== readVersion) return;
+      data.value = result;
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load Training.";
+    if (version === readVersion) error.value = cause instanceof Error ? cause.message : "Could not load Training.";
   }
 }
 async function saveLog() {
@@ -186,6 +210,7 @@ async function saveLog() {
       method: "PUT", body: JSON.stringify({ dataSource: logSource.value }),
     });
     logSource.value = result.dataSource;
+    if (config.value) config.value.logSource = result.dataSource;
     syncRevision.value++;
     settingsMessage.value = "Training log saved.";
   } catch (cause) {
@@ -206,20 +231,41 @@ async function savePlan() {
     error.value = cause instanceof Error ? cause.message : "Could not save the training plan.";
   } finally { busy.value = false; }
 }
-onMounted(() => {
-  document.title = "Training";
+watch([
+  active,
+  () => url.value.searchParams.get("exercise"),
+  () => url.value.searchParams.get("session"),
+  () => url.value.searchParams.get("day"),
+], ([, exercise, session]) => {
+  seriesId.value = exercise ?? "";
+  openSession.value = session ?? "";
+  search.value = "";
+  limit.value = 15;
+  metric.value = "load";
+  dateRange.value = 0;
+  referenceChoice.value = undefined;
+  compareDays.value = false;
+  improvementIndex.value = 0;
+  settingsMessage.value = "";
   void load();
-});
+}, { immediate: true });
+watch([data, programDay], ([, day]) => {
+  if (day) document.getElementById(day)?.scrollIntoView();
+}, { flush: "post" });
+onMounted(() => { document.title = "Training"; });
 </script>
 
 <template>
   <main class="training-page account-page dashboard-page page-grid site-frame">
-    <PageHeader title="Training" />
+    <PageHeader title="Training">
+      <template #actions>
+        <JsonExportButton v-if="exportSource?.connected && (exportSource.logSource || exportSource.planSource)" scope="training" />
+      </template>
+    </PageHeader>
     <PageTabs class="training-tabs" label="Training">
-      <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'page' : undefined">{{ tab }}</a>
+      <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
-      <JsonExportButton v-if="(data?.connected && (data.logSource || data.planSource)) || (config?.connected && (config.logSource || config.planSource))" scope="training" />
       <template v-if="settings">
         <SyncStatus :key="syncRevision" />
         <section id="training-notion" class="dashboard-panel dashboard-inset">
@@ -236,14 +282,14 @@ onMounted(() => {
           <InlineNotice v-if="settingsMessage">{{ settingsMessage }}</InlineNotice>
           <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
-        <SyncControls />
+        <SyncControls status-href="#sync-heading" />
       </template>
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
       <InlineNotice v-else-if="!data">Loading training data…</InlineNotice>
       <template v-else>
         <section v-if="!data.connected || !data.logSource || !data.planSource || data.logError || data.planError" class="dashboard-stat training-source-note">
           <p v-if="!data.connected || !data.logSource"><a href="/account#notion-connection">Set up a Notion training log</a> to see training history.</p>
-          <p v-if="!data.planSource"><a href="/training/settings">Set up the Notion training plan</a> to see the split and targets.</p>
+          <p v-if="!data.planSource"><a :href="href('Settings')" @click="follow">Set up the Notion training plan</a> to see the split and targets.</p>
           <InlineNotice v-if="data.logError" tone="error">{{ data.logError }}</InlineNotice>
           <InlineNotice v-if="data.planError" tone="error">{{ data.planError }}</InlineNotice>
         </section>
@@ -259,7 +305,7 @@ onMounted(() => {
             <h2 id="top-sets-heading">Recent top sets</h2>
             <div v-if="selectedImprovement" class="training-preview-meta">
               <span v-if="comparison.improvements.length > 1" class="training-preview-position">{{ improvementIndex + 1 }} / {{ comparison.improvements.length }}</span>
-              <a :href="exerciseHref(selectedImprovement.exercise.series)">Analyze exercise</a>
+              <a :href="exerciseHref(selectedImprovement.exercise.series)" @click="follow">Analyze exercise</a>
             </div>
           </div>
           <div v-if="selectedImprovement" class="training-set-layout" :class="{ 'has-arrows': comparison.improvements.length > 1 }">
@@ -273,7 +319,7 @@ onMounted(() => {
               </p>
               <p class="training-preview-label muted">
                 Previously {{ comparedSetLabel(selectedImprovement.previous, selectedImprovement.exercise) }}
-                on <a :href="sessionHref(selectedImprovement.previousSession.id)">{{ dateLabel(sessionDay(selectedImprovement.previousSession)) }}</a>
+                on <a :href="sessionHref(selectedImprovement.previousSession.id)" @click="follow">{{ dateLabel(sessionDay(selectedImprovement.previousSession)) }}</a>
               </p>
             </div>
             <button v-if="comparison.improvements.length > 1" class="training-set-arrow" type="button"
@@ -331,12 +377,12 @@ onMounted(() => {
 
         <section v-if="active === 'Overview' || active === 'Program'" class="training-program">
           <div class="training-section-title"><h2>{{ active === 'Overview' ? 'Current split' : 'Current program' }}</h2>
-            <a v-if="active === 'Overview'" :href="href('Program')">Full program</a>
+            <a v-if="active === 'Overview'" :href="href('Program')" @click="follow">Full program</a>
             <span v-else-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
           </div>
           <div v-if="data.program.days.length" :class="active === 'Overview' ? 'training-split' : 'training-program-grid'">
             <template v-for="day in data.program.days" :key="day.name">
-              <a v-if="active === 'Overview'" class="dashboard-stat" :href="href('Program') + '#' + encodeURIComponent(day.name)">
+              <a v-if="active === 'Overview'" class="dashboard-stat" :href="programHref(day.name)" @click="follow">
                 <small>{{ day.weekday }}</small><strong>{{ day.name }}</strong><span>{{ number(day.sets) }} sets</span>
               </a>
               <article v-else :id="day.name" class="dashboard-panel dashboard-inset">
@@ -355,9 +401,9 @@ onMounted(() => {
         </section>
 
         <section v-if="active === 'Overview'" class="training-recent">
-          <div class="training-section-title"><h2>Recent sessions</h2><a :href="href('Sessions')">All sessions</a></div>
+          <div class="training-section-title"><h2>Recent sessions</h2><a :href="href('Sessions')" @click="follow">All sessions</a></div>
           <ul v-if="sessions.length" class="training-recent-list">
-            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets<span v-if="session.inferred"> · Split inferred</span></small><span aria-hidden="true">›</span></a></li>
+            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets<span v-if="session.inferred"> · Split inferred</span></small><span aria-hidden="true">›</span></a></li>
           </ul>
           <p v-else class="muted">No workout sessions are available.</p>
         </section>
@@ -376,7 +422,7 @@ onMounted(() => {
               <p v-else-if="session.orderSource === 'alphabetical'" class="training-order-note muted">Exercise order unavailable · listed alphabetically.</p>
               <div class="training-session-exercises">
                 <div v-for="exercise in session.exercises" :key="exercise.series" class="training-session-exercise">
-                  <h3><a :href="exerciseHref(exercise.series)">{{ exercise.name }}</a></h3>
+                  <h3><a :href="exerciseHref(exercise.series)" @click="follow">{{ exercise.name }}</a></h3>
                   <p v-if="exercise.target" class="training-target">Current target · {{ targetLabel(exercise.target) }}</p>
                   <SetTable :exercise="exercise" />
                 </div>
@@ -390,7 +436,7 @@ onMounted(() => {
           <div class="training-section-title"><h2>Logged sets</h2><span class="muted">{{ filteredHistory.entries.length }} sessions</span></div>
           <p v-if="!filteredHistory.entries.length" class="muted">No logged sets in this range.</p>
           <article v-for="{ session, sets } in filteredHistory.entries.slice(0, limit)" :key="session.id" class="training-session dashboard-panel dashboard-inset">
-            <h3><a :href="sessionHref(session.id)">{{ dateLabel(session.day) }} · {{ sessionLabel(session) }}</a></h3>
+            <h3><a :href="sessionHref(session.id)" @click="follow">{{ dateLabel(session.day) }} · {{ sessionLabel(session) }}</a></h3>
             <SetTable :exercise="{ sets, mode: filteredHistory.mode, perSide: filteredHistory.perSide }" />
           </article>
           <button v-if="filteredHistory.entries.length > limit" type="button" @click="limit += 15">Show older sets</button>
@@ -398,7 +444,7 @@ onMounted(() => {
         <p v-if="data.omitted || data.program.omitted" class="muted">{{ data.omitted }} duplicate or incomplete log rows and {{ data.program.omitted }} incomplete active plan slots were excluded.</p>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="data?.connected && data.logSource && !data.logError"
+    <NotionAnalysisPrompt v-if="!settings && data?.connected && data.logSource && !data.logError"
       mode="training" />
   </main>
 </template>

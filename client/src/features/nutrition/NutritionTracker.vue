@@ -87,7 +87,7 @@ function changeTab() {
   error.value = "";
   foodDraft.value = undefined;
   entryDraft.value = undefined;
-  void load();
+  void load(false, next === "Foods");
 }
 function chooseDate(value: string) {
   if (!value) return;
@@ -277,12 +277,13 @@ onUnmounted(() => {
 
 <template>
   <main class="account-page nutrition-tracker dashboard-page page-grid site-frame">
-    <PageHeader title="Nutrition" />
+    <PageHeader title="Nutrition">
+      <template #actions><JsonExportButton v-if="configured" scope="nutrition" /></template>
+    </PageHeader>
     <PageTabs class="nutrition-nav" label="Nutrition">
       <a v-for="option in tabs" :key="option" :href="'#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
-      <JsonExportButton v-if="configured && (tab === 'History' || tab === 'Settings')" scope="nutrition" />
       <InlineNotice v-if="feedback" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <section v-if="!settings"><InlineNotice>{{ loading ? "Loading nutrition…" : "Nutrition is unavailable." }}</InlineNotice></section>

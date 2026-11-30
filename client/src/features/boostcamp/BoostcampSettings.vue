@@ -3,6 +3,8 @@ import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "./status";
 
+defineProps<{ statusHref?: string }>();
+
 const status = ref<BoostcampStatus>();
 const intervalMinutes = ref(20);
 const email = ref("");
@@ -51,7 +53,7 @@ onMounted(() => { void run(() => apiJson("/boostcamp/status"), ""); });
   <section id="training-sync" class="dashboard-panel dashboard-inset">
     <div class="dashboard-heading">
       <h2>Training sync</h2>
-      <a href="/training/settings">View sync status</a>
+      <a :href="statusHref || '/training#settings'">View sync status</a>
     </div>
     <form @submit.prevent="saveSchedule">
       <label>Automatic sync interval (minutes)

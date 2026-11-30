@@ -31,6 +31,7 @@ await page.route("**/api/boostcamp/status", route => route.fulfill({ json: {
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "test", name: "Test", role: "admin" } } }));
 try {
   await page.goto(base + "/training");
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const nav = page.getByRole("navigation", { name: "Training" });
   const topSets = page.locator(".training-preview");
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
@@ -60,14 +61,14 @@ try {
   await topSets.getByRole("button", { name: "Next improved set" }).press("Enter");
   await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
   await topSets.getByText("2 / 2", { exact: true }).waitFor();
-  assert.equal(await topSets.getByRole("link", { name: "Analyze exercise" }).getAttribute("href"), "/training?view=exercises&exercise=pull-up");
+  assert.equal(await topSets.getByRole("link", { name: "Analyze exercise" }).getAttribute("href"), "/training?exercise=pull-up#exercises");
   await topSets.getByRole("button", { name: "Next improved set" }).click();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
   await topSets.getByRole("button", { name: "Previous improved set" }).click();
   await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
   await topSets.getByRole("button", { name: "Previous improved set" }).click();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
-  assert.equal(await topSets.getByRole("link", { name: /2026/ }).getAttribute("href"), "/training?view=sessions&session=workout%3A20");
+  assert.equal(await topSets.getByRole("link", { name: /2026/ }).getAttribute("href"), "/training?session=workout%3A20#sessions");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.getByRole("heading", { name: "Sync status" }).count(), 0);
   assert.equal(await page.getByLabel("Measure").count(), 0);
@@ -93,7 +94,10 @@ try {
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
-  await nav.getByRole("link", { name: "Sessions" }).click();
+  await Promise.all([
+    page.waitForRequest("**/api/training/analytics"),
+    nav.getByRole("link", { name: "Sessions" }).click(),
+  ]);
   const sessionCards = page.locator(".training-session");
   await sessionCards.nth(1).waitFor();
   for (const width of [1280, 320]) {
@@ -121,7 +125,14 @@ try {
   await page.getByRole("button", { name: "Save plan source" }).click();
   await page.getByText("Training plan saved.").waitFor();
   assert.equal(saved, source);
-  assert.equal(new URL(page.url()).pathname, "/training/settings");
+  assert.equal(new URL(page.url()).hash, "#settings");
+  await page.goBack();
+  await page.getByRole("heading", { name: "Logged sets" }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#exercises");
+  await page.goForward();
+  await page.getByRole("heading", { name: "Sync status" }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#settings");
+  assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
   console.log("Training tabs, progression, historical drilldown and plan settings passed");
 } finally {
   await browser.close();

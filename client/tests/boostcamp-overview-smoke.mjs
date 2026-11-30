@@ -37,7 +37,7 @@ await page.route("**/api/boostcamp/notion", route => {
   return route.fulfill({ json: status });
 });
 try {
-  await page.goto(base + "/training/settings");
+  await page.goto(base + "/training#settings");
   await page.getByText("Healthy", { exact: true }).waitFor();
   assert.equal(await page.getByText("Recent synced workouts").count(), 0);
   const activity = page.locator(".sync-history");
@@ -69,6 +69,7 @@ try {
   await page.reload();
   assert.equal(await page.getByRole("link", { name: "Set up Notion" }).getAttribute("href"), "#training-notion");
   await page.getByRole("link", { name: "Set up Notion" }).click();
+  assert.equal(new URL(page.url()).hash, "#training-notion");
   const notion = page.locator("#training-notion");
   const boostcamp = page.locator("#boostcamp");
   const schedule = page.locator("#training-sync");

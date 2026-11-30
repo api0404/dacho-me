@@ -11,14 +11,15 @@ const error = ref("");
 
 async function download() {
   if (busy.value) return;
+  const scope = props.scope;
   busy.value = true;
   error.value = "";
   try {
-    const data = await apiJson<{ exportedAt: string }>("/account/export/" + props.scope);
+    const data = await apiJson<{ exportedAt: string }>("/account/export/" + scope);
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "dacho-" + props.scope + "-" + data.exportedAt.slice(0, 10) + ".json";
+    link.download = "dacho-" + scope + "-" + data.exportedAt.slice(0, 10) + ".json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (cause) {

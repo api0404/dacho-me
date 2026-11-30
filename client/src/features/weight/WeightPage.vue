@@ -3,8 +3,9 @@ import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
+import { useLocationUrl } from "../../shared/useLocationUrl";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { formatDay, today } from "../nutrition/types";
@@ -17,9 +18,15 @@ import { byDate, dailyValues, dayNumber, fitWeightTrend, kgText, projectTarget, 
 import "../account/account.css";
 import "./weight.css";
 
-const view = new URLSearchParams(location.search).get("view");
-const showBody = view === "body";
-const showSettings = view === "settings";
+const { url, follow } = useLocationUrl();
+const view = computed(() => {
+  const hash = url.value.hash.slice(1);
+  const requested = hash === "weight" || hash === "body" || hash === "settings" ? hash : url.value.searchParams.get("view");
+  return requested === "body" || requested === "settings" ? requested : "weight";
+});
+const showBody = computed(() => view.value === "body");
+const showSettings = computed(() => view.value === "settings");
+const bodyConfigured = ref(false);
 const settings = ref<WeightSettings>();
 const measurements = ref<Measurement[]>([]);
 const omitted = ref(0);
@@ -70,7 +77,7 @@ const weeklyLabel = computed(() => {
 const sourceNames: Record<string, string> = { Manuell: "Manual", "Smart-Waage": "Smart scale", ChatGPT: "ChatGPT", Import: "Import" };
 const failure = (cause: unknown) => cause instanceof Error ? cause.message : "Could not update Weight.";
 
-async function load(quiet = false) {
+async function load(quiet = false, refreshSettings = false) {
   const request = ++requestId;
   if (!quiet) {
     loading.value = true;
@@ -79,7 +86,7 @@ async function load(quiet = false) {
   if (day.value === currentDay.value && !kg.value) day.value = today();
   currentDay.value = today();
   try {
-    if (!settings.value) {
+    if (!settings.value || refreshSettings) {
       const config = await apiJson<WeightSettings>("/weight/settings");
       if (request !== requestId) return;
       settings.value = config;
@@ -178,15 +185,18 @@ async function saveTarget() {
 }
 
 function refreshVisible() {
-  if (!document.hidden && !busy.value && !loading.value && !editing.value && configured.value) void load(true);
+  if (view.value === "weight" && !document.hidden && !busy.value && !loading.value && !editing.value && configured.value) void load(true);
 }
+watch(view, next => {
+  bodyConfigured.value = false;
+  if (next === "weight") void load(false, true);
+});
 onMounted(() => {
   document.title = "Weight";
-  if (showBody || showSettings) return;
   timer = setInterval(refreshVisible, 35_000);
   window.addEventListener("focus", refreshVisible);
   document.addEventListener("visibilitychange", refreshVisible);
-  void load();
+  if (view.value === "weight") void load();
 });
 onUnmounted(() => {
   clearInterval(timer);
@@ -197,32 +207,36 @@ onUnmounted(() => {
 
 <template>
   <main class="account-page dashboard-page weight-page page-grid site-frame">
-    <PageHeader title="Weight" />
+    <PageHeader title="Weight">
+      <template #actions>
+        <JsonExportButton v-if="showBody && bodyConfigured" key="body" scope="body" />
+        <JsonExportButton v-else-if="view === 'weight' && configured" key="weight" scope="weight" />
+      </template>
+    </PageHeader>
     <PageTabs class="weight-nav" label="Weight">
-      <a href="/weight" :aria-current="!showBody && !showSettings ? 'page' : undefined">Weight</a>
-      <a href="/weight?view=body" :aria-current="showBody ? 'page' : undefined">Body measurements</a>
-      <a href="/weight?view=settings" :aria-current="showSettings ? 'page' : undefined">Settings</a>
+      <a href="/weight#weight" :aria-current="view === 'weight' ? 'location' : undefined" @click="follow">Weight</a>
+      <a href="/weight#body" :aria-current="showBody ? 'location' : undefined" @click="follow">Body measurements</a>
+      <a href="/weight#settings" :aria-current="showSettings ? 'location' : undefined" @click="follow">Settings</a>
     </PageTabs>
     <div v-if="showSettings" class="page-body dashboard-stack">
       <WeightSettingsPanel />
       <BodySettings />
     </div>
-    <BodyMeasurements v-else-if="showBody" />
+    <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
     <div v-else class="page-body">
-      <JsonExportButton v-if="configured" scope="weight" />
       <InlineNotice v-if="feedback" class="weight-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="weight-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <section v-if="!settings"><InlineNotice>{{ loading ? "Loading weight tracking…" : "Weight tracking is unavailable." }}</InlineNotice></section>
 
       <section v-if="settings && !configured" class="dashboard-panel dashboard-inset">
-        <h2>Connect Weight</h2><p><a href="/weight?view=settings">Connect your weight table in Settings</a> to begin logging.</p>
+        <h2>Connect Weight</h2><p><a href="/weight#settings" @click="follow">Connect your weight table in Settings</a> to begin logging.</p>
       </section>
 
       <template v-if="configured && settings">
         <section class="dashboard-panel weight-overview" aria-labelledby="weight-overview-heading">
           <div class="weight-overview-content">
             <SectionHeading heading-id="weight-overview-heading" title="Overview">
-              <a href="/weight?view=settings">Connection settings</a>
+              <a href="/weight#settings" @click="follow">Connection settings</a>
             </SectionHeading>
             <div class="weight-latest">
               <div><span>Latest weight</span><strong>{{ latest ? kgText(latest.kg) + " kg" : "—" }}</strong></div>

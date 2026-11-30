@@ -17,6 +17,9 @@ const create = ({ kg, day, time = "" }) => ({
 async function open(width) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, locale: "en-GB" });
   await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "owner", role: "admin", name: "Test" } } }));
+  await page.route("**/api/account/export/*", route => route.fulfill({
+    json: { scope: new URL(route.request().url()).pathname.split("/").at(-1), exportedAt: "2026-11-30T08:00:00Z" },
+  }));
   await page.route("**/api/weight/**", route => {
     const request = route.request(), parts = new URL(request.url()).pathname.split("/");
     const type = parts[3], id = parts[4];
@@ -62,6 +65,15 @@ async function open(width) {
   });
   await page.goto(base + "/weight");
   return page;
+}
+
+async function assertHeaderExport(page, scope) {
+  const heading = page.locator(".page-heading");
+  const button = heading.getByRole("button", { name: "Export JSON" });
+  const [title, action] = await Promise.all([heading.getByRole("heading", { level: 1 }).boundingBox(), button.boundingBox()]);
+  assert.ok(action.x >= title.x + title.width && action.y < title.y + title.height, "Export aligns with the title");
+  const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  assert.equal(download.suggestedFilename(), "dacho-" + scope + "-2026-11-30.json");
 }
 
 async function assertPanelSpacing(page) {
@@ -113,6 +125,7 @@ async function assertAlignedAddButton(page, withTime) {
 try {
   const mobile = await open(320);
   await mobile.getByText("No measurements recorded yet.").waitFor();
+  await assertHeaderExport(mobile, "weight");
   await assertAlignedAddButton(mobile, false);
   assert.equal(await mobile.getByLabel("Date", { exact: true }).inputValue(), today);
   await mobile.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76.25");
@@ -151,6 +164,14 @@ try {
   await mobile.getByRole("button", { name: "Save target" }).click();
   await mobile.getByText("Target updated.").waitFor();
   assert.equal(settings.target, 84.5);
+  const timeOrigin = await mobile.evaluate(() => performance.timeOrigin);
+  const nav = mobile.getByRole("navigation", { name: "Weight" });
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await mobile.getByLabel("Weight data source ID").waitFor();
+  assert.equal(new URL(mobile.url()).hash, "#settings");
+  await Promise.all([mobile.waitForRequest("**/api/weight/measurements"), mobile.goBack()]);
+  await mobile.getByRole("heading", { name: "Overview" }).waitFor();
+  assert.equal(await mobile.evaluate(() => performance.timeOrigin), timeOrigin);
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await mobile.close();
 
@@ -230,8 +251,10 @@ try {
     { id: "unpaired", day: daysAgo(1), values: [{ field: "Shoulder circumference (cm)", value: 130 }], notes: "", revision: "fixture" },
   ];
   await unconfigured.getByRole("link", { name: "Body measurements" }).click();
+  assert.equal(new URL(unconfigured.url()).hash, "#body");
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist · 1.45/ }).waitFor();
+  await assertHeaderExport(unconfigured, "body");
   await assertPanelSpacing(unconfigured);
   await unconfigured.getByRole("heading", { name: "Calculated ratios" }).locator("..").locator("canvas").waitFor();
   await unconfigured.getByRole("combobox", { name: "Date range" }).selectOption("30");

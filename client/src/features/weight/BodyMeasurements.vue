@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import InlineNotice from "../../shared/InlineNotice.vue";
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
-import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { formatDay, today } from "../nutrition/types";
 import TrainingChart from "../training/TrainingChart.vue";
 import { periodStart } from "../training/model";
 import { bodyGroups, cm, formatValue, guidance, ratioReading, ratios, reading, type BodyRow } from "./bodyModel";
 
+const emit = defineEmits<{ connectionChange: [connected: boolean]; navigate: [event: MouseEvent] }>();
 const connected = ref<boolean>();
+watch(connected, value => emit("connectionChange", !!value));
 const fields = ref<string[]>([]);
 const hasNotes = ref(false);
 const rows = ref<BodyRow[]>([]);
@@ -139,11 +140,10 @@ onMounted(() => { void run(load); });
 
 <template>
   <div class="page-body dashboard-stack body-measurements">
-      <JsonExportButton v-if="connected" scope="body" />
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">
-      <h2>Body measurements</h2><p><a href="/weight?view=settings">Connect your table in Settings</a> to log body measurements.</p>
+      <h2>Body measurements</h2><p><a href="/weight#settings" @click="emit('navigate', $event)">Connect your table in Settings</a> to log body measurements.</p>
     </section>
     <InlineNotice v-if="connected === undefined && busy">Loading body measurements…</InlineNotice>
     <template v-if="fields.length">

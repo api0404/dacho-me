@@ -200,7 +200,12 @@ try {
   await page.getByText(/^Partial log · totals/).waitFor();
 
 
-  await tabs.getByRole("link", { name: "History" }).click();
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  await Promise.all([
+    page.waitForRequest("**/api/nutrition/history?*"),
+    tabs.getByRole("link", { name: "History" }).click(),
+  ]);
+  assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
   await page.getByText("Untracked", { exact: true }).waitFor();
   await page.getByText("Goal reached", { exact: true }).waitFor();
   const historyDay = page.locator(".nutrition-history-item").first();
