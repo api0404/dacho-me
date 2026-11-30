@@ -1,0 +1,25 @@
+{
+  "source": "https://www.icloud.com/shortcuts/0f4e9ef07771440aafc5f9ccb1533f25",
+  "retrievedVia": "https://www.icloud.com/shortcuts/api/records/0f4e9ef07771440aafc5f9ccb1533f25",
+  "name": "Sync Activity",
+  "actions": 15,
+  "unsignedSha256": "28183fb68839b66b1e11ec92fbcc9fc05720d6c2d57376bb71f8323a4dc9c9b0",
+  "signedSha256": "bd407550aec16a9303360cb4f306f99ea99953c2bc39fb8fe0c9c3a45973f1f2",
+  "signer": "https://hubsign.routinehub.services/sign",
+  "format": "AEA1, profile 0",
+  "archiveSignatureVerified": true,
+  "corruptedArchiveRejected": true,
+  "certificateChainVerifiedAgainst": "https://www.apple.com/certificateauthority/AppleRootCA-G3.cer",
+  "signedActionsEqualUnsigned": true,
+  "unsignedMetadataEqualsOriginal": true,
+  "signingMetadataChanges": {
+    "WFWorkflowClientVersion": {
+      "before": "5203.0.1",
+      "after": "1505.3"
+    }
+  },
+  "embeddedApiKey": false,
+  "download": "https://dacho.me/api/activity-shortcut/3c5b00845ea6e3a3a0e0c7558ce7f9a1",
+  "downloadExpires": "2026-12-07T21:21:36.666000+00:00",
+  "physicalIPhoneExecutionVerified": false
+}

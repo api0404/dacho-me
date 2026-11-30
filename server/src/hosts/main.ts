@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { auth, requestHeaders, sessionFor } from "../domains/identity/auth.js";
 import { selfDeletePath, withAccountWrite } from "../domains/identity/account-deletion.js";
 import { sessionPrincipal } from "../domains/identity/authorization.js";
+import { registerShortcutDownload } from "../domains/activity/shortcut-download.js";
 import { activitySyncPath, registerActivityRoutes } from "../domains/activity/routes.js";
 import { registerBoostcampRoutes } from "../domains/boostcamp/routes.js";
 import { registerIdentityRoutes } from "../domains/identity/routes.js";
@@ -73,6 +74,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);
   await app.register(registerActivityRoutes);
+  await app.register(registerShortcutDownload);
   await app.register(registerNotionConnection);
   await app.register(registerMediaRoutes);
 }

@@ -103,15 +103,18 @@ export function parseActivityBatch(value: unknown, now = Date.now()): ActivityBa
     if (fields.length !== 2 || !/^\d{1,6}$/.test(fields[1]) || Number(fields[1]) > maxSteps)
       throw new HttpError(400, label + " must contain a timestamp and a whole step count.");
     const at = timestamp(fields[0], label);
-    if (at < windowStart || at >= capturedAt)
+    const steps = Number(fields[1]);
+    if (at < windowStart || (at >= capturedAt && steps !== 0))
       throw new HttpError(400, label + " falls outside the capture window.");
     const day = dayAt(at);
     const slot = instant(at);
     if (!schedules.has(day)) schedules.set(day, buckets(day));
     if (!schedules.get(day)!.has(slot)) throw new HttpError(400, label + " is not an hourly bucket start in the sync time zone.");
+    // Health Fill Missing pads the query with future zero buckets. Validate
+    // their format and hourly alignment, then discard them before storage.
+    if (at >= capturedAt) continue;
     if (!days.has(day)) days.set(day, new Map());
     const current = days.get(day)!;
-    const steps = Number(fields[1]);
     if (current.has(slot) && current.get(slot) !== steps)
       throw new HttpError(400, label + " conflicts with another observation for the same hour.");
     if (!current.has(slot)) count++;
