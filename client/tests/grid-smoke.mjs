@@ -133,6 +133,46 @@ try {
     console.log(`Shared grid aligned at ${width}px (${Math.round(title[2])}px content)`);
   }
 
+  // Populated Activity charts must not enlarge the page or trigger mobile zoom.
+  const dayStart = Date.parse("2026-11-29T00:00:00Z");
+  const buckets = Array.from({ length: 24 }, (_, hour) => ({
+    start: new Date(dayStart + hour * 3600000).toISOString(),
+    end: new Date(dayStart + (hour + 1) * 3600000).toISOString(),
+    steps: hour * 25, complete: true,
+  }));
+  data["/api/activity/history"] = {
+    connected: true, source: "activity", timezone: "UTC",
+    from: "2026-11-01", to: "2026-11-30",
+    days: [{ day: "2026-11-29", steps: 6900, capturedAt: "2026-11-30T12:00:00Z", buckets }],
+  };
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(base + "/training");
+    await page.locator(".training-summary").waitFor();
+    const overviewWidth = await page.locator(".page-body").evaluate(el => el.getBoundingClientRect().width);
+    await page.getByRole("navigation", { name: "Training" }).getByRole("link", { name: "Activity" }).click();
+    await page.locator(".activity-heatmap").waitFor();
+    await page.locator(".activity-hour").first().waitFor();
+    const layout = await page.evaluate(() => {
+      const body = document.querySelector(".page-body");
+      const bounds = body.getBoundingClientRect();
+      const scrollers = [...document.querySelectorAll(".activity-hour-scroll, .activity-heatmap-scroll")];
+      return {
+        width: bounds.width,
+        documentFits: document.documentElement.scrollWidth <= innerWidth,
+        chartsFit: scrollers.every(el => {
+          const box = el.getBoundingClientRect();
+          return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+        }),
+        chartsScroll: scrollers.every(el => el.scrollWidth > el.clientWidth),
+      };
+    });
+    assert.equal(layout.width, overviewWidth, `Activity uses the shared content width at ${width}px`);
+    assert.equal(layout.documentFits, true, `Activity document overflow at ${width}px`);
+    assert.equal(layout.chartsFit, true, `Activity chart containment at ${width}px`);
+    if (width < 400) assert.equal(layout.chartsScroll, true, `Activity charts scroll internally at ${width}px`);
+  }
+
   const privateViews = [
     ["/files", "Files", "#library", "Library"],
     ["/files#upload", "Files", "#upload", "Library"],

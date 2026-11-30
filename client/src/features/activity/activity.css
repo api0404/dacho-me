@@ -1,3 +1,12 @@
+/* Keep the document at the shared site width; charts scroll within their panels. */
+.training-page > .page-body.dashboard-stack,
+.activity-page { grid-template-columns: minmax(0, 1fr); }
+.activity-page, .activity-page > *, .activity-columns, .activity-columns > * { min-width: 0; }
+.activity-hour-scroll, .activity-heatmap-scroll {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
 .training-page :is(.activity-page > section, .activity-panel) { margin-block: 0; }
 .activity-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .activity-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dashboard-gap); margin: 0; }
