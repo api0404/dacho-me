@@ -196,7 +196,7 @@ onMounted(() => { void run(read); });
       </details>
     </template>
 
-    <details class="settings-disclosure" v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group" open><summary>Set up your iPhone</summary><ol><li>Create or connect the Daily Activity table above.</li><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
+    <details v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group settings-disclosure" open><summary>Set up your iPhone</summary><ol><li>Create or connect the Daily Activity table above.</li><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
     <details class="activity-settings-group settings-disclosure">
       <summary>Advanced Shortcut instructions</summary>
       <ol class="activity-shortcut-steps">

@@ -12,7 +12,8 @@ const copyStablePublicAssets = () => {
     configResolved(config: { build: { outDir: string } }) {
       outputDirectory = config.build.outDir;
     },
-    closeBundle() {
+    // Only process assets after Rollup has successfully written the bundle.
+    writeBundle() {
       const clientRoot = fileURLToPath(new URL(".", import.meta.url));
       const output = resolve(clientRoot, outputDirectory);
       mkdirSync(output, { recursive: true });
