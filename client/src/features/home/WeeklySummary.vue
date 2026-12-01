@@ -41,7 +41,6 @@ const dates = (start: string, end: string) => {
       </tr></tbody>
     </table>
     <p v-if="!rows.length" class="home-note">{{ loading ? "Loading weekly records…" : "No weekly records yet." }}</p>
-    <p v-if="rows.length" class="home-note">Daily averages · completed food/step days. Training: weekly total. Small figures: Δ vs prior week.</p>
     <p v-if="error" class="home-note" role="status">Some records could not refresh. Showing available data.</p>
     <button class="home-weekly-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Show 4 weeks' : 'Show 12 weeks & coverage' }}</button>
   </article>
