@@ -59,6 +59,7 @@ try {
   assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
   await page.setViewportSize({width:390,height:844});
   const tabs=page.getByRole("navigation",{name:"Application tabs"});
+  await tabs.getByRole("link",{name:"More",exact:true}).waitFor();
   assert.deepEqual(await tabs.getByRole("link").allTextContents(),["Home","Nutrition","Body","Activity","More"]);
   await tabs.getByRole("link",{name:"More",exact:true}).click();
   await page.getByRole("link",{name:"Files",exact:true}).click();

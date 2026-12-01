@@ -79,6 +79,7 @@ try {
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "hidden" });
 
+  await page.setViewportSize({ width: 1280, height: 900 });
   accountRole = "user";
   member.modules.boostcamp = false;
   await Promise.all([
