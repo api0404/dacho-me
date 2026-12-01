@@ -23,11 +23,13 @@ import FoodEditor from "./FoodEditor.vue";
 import { fmt, formatDay, macroLabels, targets, today, type Day, type Entry, type Food, type Goals, type Settings, type Summary } from "./types";
 import "./tracker.css";
 
-const tabs = ["Today", "History", "Foods", "Settings"] as const;
-type Tab = typeof tabs[number];
+const props = defineProps<{ settingsOnly?: boolean }>();
+const databaseOpen = ref(new URL(location.href).searchParams.has("advanced"));
+const tabs = ["Today", "History", "Foods"] as const;
+type Tab = typeof tabs[number] | "Settings";
 const { url: nutritionUrl } = useLocationUrl();
 const locationHash = computed(() => nutritionUrl.value.hash.slice(1));
-const currentTab = (): Tab => tabs.find(tab => tab.toLowerCase() === locationHash.value) ?? "Today";
+const currentTab = (): Tab => props.settingsOnly ? "Settings" : tabs.find(tab => tab.toLowerCase() === locationHash.value) ?? "Today";
 const tab = ref<Tab>(currentTab());
 const day = useViewState("day", today());
 const requestedDay = nutritionUrl.value.searchParams.get("date");
@@ -352,11 +354,11 @@ onActivated(() => { void focusQuickAction(); });
 </script>
 
 <template>
-  <main class="account-page nutrition-tracker dashboard-page page-grid site-frame">
-    <PageHeader title="Nutrition">
-      <template #actions><JsonExportButton v-if="configured" scope="nutrition" /></template>
+  <component :is="settingsOnly ? 'div' : 'main'" :class="{ 'settings-embedded': settingsOnly }" class="account-page nutrition-tracker dashboard-page page-grid site-frame">
+    <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Nutrition settings' : 'Nutrition'">
+      <template #actions><JsonExportButton v-if="configured && !settingsOnly" scope="nutrition" /><a v-if="!settingsOnly" class="module-link" href="/more?settings=nutrition">Settings</a></template>
     </PageHeader>
-    <PageTabs class="nutrition-nav" label="Nutrition">
+    <PageTabs v-if="!settingsOnly" class="nutrition-nav" label="Nutrition">
       <a v-for="option in tabs" :key="option" :href="'#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
@@ -539,7 +541,7 @@ onActivated(() => { void focusQuickAction(); });
       </section>
 
       <template v-if="tab === 'Settings' && (settings || !loading)">
-        <NutritionSettings :key="settings?.sources?.goals || 'unconfigured-goals'" @changed="updateSources" />
+        <p v-if="!configured"><a href="/more?settings=notion">Connect your Nutrition tables</a></p>
         <section v-if="configured">
           <h2>Daily targets</h2>
           <LoadingSkeleton v-if="loading && !goalsLoaded" layout="form" label="Loading daily targets…" />
@@ -553,9 +555,10 @@ onActivated(() => { void focusQuickAction(); });
             <button type="submit" :disabled="saving || loading">{{ saving ? "Saving…" : "Save targets" }}</button>
           </form>
         </section>
+        <details :open="databaseOpen" @toggle="databaseOpen = ($event.target as HTMLDetailsElement).open"><summary>Advanced database configuration</summary><NutritionSettings v-if="databaseOpen" :key="settings?.sources?.goals || 'unconfigured-goals'" @changed="updateSources" /></details>
       </template>
     </div>
     <NotionAnalysisPrompt v-if="settings?.connected && settings.sources && (tab === 'Today' || tab === 'History')"
       mode="nutrition" />
-  </main>
+  </component>
 </template>

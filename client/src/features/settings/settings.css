@@ -1,0 +1,26 @@
+.settings-layout { display: grid; min-width: 0; gap: 24px; }
+.settings-navigation { min-width: 0; max-width: 740px; }
+.settings-account { display: flex; align-items: center; gap: 14px; padding: 8px 14px 18px; }
+.settings-account small, .settings-row small { display: block; color: var(--muted); font-size: .82rem; margin-top: 3px; line-height: 1.4; }
+.settings-page .settings-section { border: 0; padding: 0; margin: 0 0 18px; }
+.settings-page .settings-section h2 { color: var(--muted); text-transform: uppercase; letter-spacing: .025em; font-weight: 400; font-size: .74rem; margin: 0 0 6px; }
+.settings-group { border: 1px solid var(--line); border-radius: var(--panel-radius); overflow: hidden; background: var(--panel); }
+.settings-row { display: grid; grid-template-columns: 20px minmax(0,1fr) 16px; align-items: center; gap: 12px; min-height: 68px; padding: 13px 14px; color: var(--text); text-decoration: none; }
+.settings-row + .settings-row { border-top: 1px solid var(--line); }
+.settings-row strong { font-size: .9rem; font-weight: 550; }
+.settings-row > .app-icon:last-child { color: var(--muted); }
+.settings-row:is(:active,[aria-current="page"]) { background: var(--panel-hover); }
+.settings-detail { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.settings-page .settings-embedded { width: auto; margin: 0; padding: 0; display: block; max-width: none; }
+.settings-page .settings-embedded > .page-body { margin: 0; padding: 0; border: 0; }
+.settings-page .settings-detail .json-export { display: block; }
+.settings-page .settings-detail section { margin-top: 0; }
+.settings-page .settings-detail .settings-embedded .dashboard-inset { padding: var(--dashboard-panel-padding); }
+.settings-detail details { padding-block: 10px; }
+.settings-detail summary { cursor: pointer; min-height: 36px; }
+.settings-detail .settings-row { grid-template-columns: minmax(0,1fr); min-height: 48px; }
+.connection-status { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.connection-status > span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.connection-failed { color: var(--danger); }
+@media (min-width:1000px) { .settings-has-detail { grid-template-columns: 280px minmax(0,1fr); align-items: start; } .settings-has-detail .settings-navigation { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; } .settings-has-detail .settings-row { min-height: 56px; padding: 10px; gap: 8px; } .settings-has-detail .settings-row small { font-size: .74rem; } }
+@media (max-width:999px) { .settings-has-detail .settings-navigation { display: none; } }

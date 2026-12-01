@@ -10,7 +10,9 @@ standaloneQuery.addEventListener("change", event => { standalone.value = event.m
 
 // Only view preferences belong here, never credentials, personal records, or drafts.
 export function useViewState<T extends string | number | boolean>(key: string, initial: T): Ref<T> {
-  const storageKey = "dacho-view:" + location.pathname + ":" + key;
+  const route = new URL(location.href);
+  const settingsPath = ({ nutrition: "/nutrition", body: "/weight", activity: "/training" } as Record<string, string>)[route.searchParams.get("settings") || ""];
+  const storageKey = "dacho-view:" + (settingsPath || location.pathname) + ":" + key;
   let value = initial;
   try {
     const saved: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");

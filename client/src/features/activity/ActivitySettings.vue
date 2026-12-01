@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConnectionStatus from "../settings/ConnectionStatus.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { activityShortcutName, activityShortcutUrl, saveActivityShortcut } from "./shortcut";
 import { apiJson } from "../../shared/api";
@@ -57,6 +58,7 @@ const saveSource = (id: string | null) => run(async () => {
   if (id === null) token.value = "";
   notice.value = id ? "Daily Activity table connected." : "Daily Activity table disconnected.";
 });
+function disconnectSource() { if (confirm("Disconnect the Daily Activity table? Existing steps will stay in Notion.")) void saveSource(null); }
 const provision = () => run(async () => {
   await apiJson("/account/notion/setup", json("POST", { area: "activity", page: page.value }));
   await read();
@@ -107,14 +109,16 @@ onMounted(() => { void run(read); });
 <template>
   <section id="activity-settings" class="dashboard-panel dashboard-inset activity-settings">
     <div class="dashboard-heading">
-      <h2>Apple Health steps</h2>
+      <h2>Apple Health</h2>
       <button type="button" :disabled="busy" @click="run(read)">Refresh sync status</button>
     </div>
+    <p class="muted">Sync steps from Apple Health using your iPhone Shortcut.</p>
+    <template v-if="settings"><ConnectionStatus :label="!settings.connected ? 'Notion disconnected' : !settings.source || !activeKeys.length ? 'Setup needed' : settings.diagnostics?.result.error ? 'Sync failed' : settings.diagnostics?.successfulAt ? 'Connected' : 'Awaiting first sync'" :failed="!!settings.diagnostics?.result.error" /><p v-if="settings.diagnostics?.successfulAt" class="muted">Last synced {{ stamp(settings.diagnostics.successfulAt) }}</p></template>
     <form class="activity-settings-group" @submit.prevent="saveShortcut">
-      <h3>Home shortcut</h3>
+      <h3>iPhone Shortcut</h3>
       <label>Activity shortcut name<input v-model="shortcutName" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Exact name in Apple Shortcuts"></label>
       <p class="muted">Saved on this device and browser. Use the exact name from Apple Shortcuts. Leave empty to remove it.</p>
-      <div class="actions"><button type="submit">Save shortcut</button><a v-if="activityShortcutUrl" :href="activityShortcutUrl" rel="external">Run shortcut</a></div>
+      <div class="actions"><button type="submit">Save shortcut</button><a v-if="activityShortcutUrl" :href="activityShortcutUrl" rel="external">Run shortcut</a><a href="shortcuts://" rel="external">Open Shortcuts</a></div>
     </form>
     <LoadingSkeleton v-if="!settings && !error" layout="form" :count="2" label="Loading Activity settings…" />
     <template v-if="settings">
@@ -127,6 +131,7 @@ onMounted(() => { void run(read); });
         <button type="submit" :disabled="busy">Create Daily Activity table</button>
       </form>
 
+      <details class="activity-advanced"><summary>Advanced · keys, databases & diagnostics</summary>
       <details v-if="settings.connected">
         <summary>Daily Activity data source settings</summary>
         <form @submit.prevent="saveSource(source)">
@@ -135,7 +140,7 @@ onMounted(() => { void run(read); });
           </label>
           <div class="actions">
             <button type="submit" :disabled="busy">Validate and connect</button>
-            <button v-if="settings.source" type="button" :disabled="busy" @click="saveSource(null)">Disconnect table</button>
+            <button v-if="settings.source" type="button" :disabled="busy" @click="disconnectSource">Disconnect table</button>
           </div>
         </form>
       </details>
@@ -188,10 +193,12 @@ onMounted(() => { void run(read); });
         </ul>
         <p v-if="settings.pending.length" class="muted">Check the date in Notion. If the write never took effect, refresh status after five minutes, allow a retry, and rerun that capture.</p>
       </div>
+      </details>
     </template>
 
+    <details v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group" open><summary>Set up your iPhone</summary><ol><li>Create or connect the Daily Activity table above.</li><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
     <details class="activity-settings-group">
-      <summary>Set up the iOS Shortcut</summary>
+      <summary>Advanced Shortcut instructions</summary>
       <ol class="activity-shortcut-steps">
         <li>Open the prepared shortcut in Shortcuts and run it once to allow read access to Steps. If building it from scratch, use <strong>Find Health Samples</strong> with type <strong>Steps</strong>, and produce one total for each hour. Use one consistent Health source or an existing deduplicated total. Summing overlapping iPhone and Apple Watch samples can double count.</li>
         <li>Save the current date as <strong>Captured At</strong> before reading the samples. Set <strong>Window Start</strong> to the first local day you want to import. Use at most 365 previous calendar days. For a large first import, run the Shortcut in the foreground; Notion writes can take several minutes. Smaller historical batches are safer if the connection times out. For each date, start at the local start of day and advance the actual date by one hour with <strong>Adjust Date</strong> until the next start of day. A DST day can contain 23 or 25 hours.</li>

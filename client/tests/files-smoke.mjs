@@ -129,9 +129,9 @@ try {
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await qr.evaluate(el => document.activeElement === el), true);
   await page.goto(base + "/files#api-keys");
-  await page.waitForURL("**/account#integrations");
+  await page.waitForURL("**/more?settings=integrations");
   const integrations = page.locator("#integrations");
-  await integrations.getByRole("heading", { name: "Integrations" }).waitFor();
+  await integrations.getByRole("heading", { name: "ChatGPT" }).waitFor();
   await integrations.getByLabel("Key name").fill("Test iPhone");
   await integrations.getByRole("button", { name: "Create iPhone key" }).click();
   const token = integrations.getByLabel("iPhone upload key (shown once)");

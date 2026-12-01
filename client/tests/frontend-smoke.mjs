@@ -38,8 +38,7 @@ try {
   });
   assert.equal(await page.locator("h1").textContent(), "Nikolas Dacho");
   assert.equal(await page.title(), "Home");
-  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Files", exact: true }).getAttribute("href"), "/files");
-  assert.equal(await page.getByRole("link", { name: "Nutrition", exact: true }).getAttribute("href"), "/nutrition");
+  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Sign in", exact: true }).getAttribute("href"), "/sign-in");
   assert.equal(await page.locator('a[href="/landmarking"]').count(), 0);
   assert.equal(await page.getByRole("link", { name: "Website", exact: true }).count(), 0);
   await page.close();
@@ -68,13 +67,12 @@ try {
     "/api/account/profile": { name: "Admin", email: "admin@example.test", image: null, modules: { files: true, atlas: true } },
   });
   await page.getByRole("heading", { name: "Admin", exact: true }).waitFor({ timeout: 5000 });
-  assert.equal(await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Profile", exact: true }).getAttribute("aria-current"), "location");
-  assert.equal(await page.getByRole("link", { name: "Open Pages" }).getAttribute("href"), "/pages");
-  await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Security" }).click();
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "profile");
+  assert.equal(await page.getByRole("textbox", { name: "Account name", exact: true }).inputValue(), "Admin");
+  await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Security/ }).click();
   await page.getByRole("heading", { name: "Active sessions" }).waitFor();
-  await page.evaluate(() => { location.hash = "notion-connection"; });
-  await page.getByRole("navigation", { name: "Account sections" }).locator('a[href="#connections"][aria-current="location"]').waitFor();
-  assert.equal(await page.title(), "Account");
+  await page.goto(base + "/more?settings=notion");
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "notion");
   await page.close();
 
   page = await open("/files", {
@@ -99,8 +97,8 @@ try {
 
   for (const [path, title] of [
     ["/sign-up", "Signup"], ["/forgot-password", "Recovery"], ["/reset-password", "Reset"],
-    ["/verify-email", "Verify"], ["/admin", "Admin"], ["/weight", "Weight"],
-    ["/training", "Training"], ["/training/settings", "Training"],
+    ["/verify-email", "Verify"], ["/admin", "Admin"], ["/weight", "Body"],
+    ["/training", "Activity"], ["/training/settings", "Login"],
   ]) {
     page = await open(path, { "/auth/get-session": { user: null } });
     await page.waitForFunction(expected => document.title === expected, title);

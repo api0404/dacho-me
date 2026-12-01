@@ -1,82 +1,45 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from "vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+import ConnectionStatus from "../settings/ConnectionStatus.vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "./status";
-
 defineProps<{ statusHref?: string }>();
-
+const Diagnostics = defineAsyncComponent(() => import("./BoostcampPage.vue"));
 const status = ref<BoostcampStatus>();
-const checkingStatus = ref(true);
-const intervalMinutes = ref(20);
-const email = ref("");
-const password = ref("");
-const busy = ref(false);
-const message = ref("");
-const scheduleAction = ref(false);
-
-async function run(action: () => Promise<BoostcampStatus>, done: string, schedule = false) {
-  scheduleAction.value = schedule;
-  busy.value = true;
-  message.value = "";
-  try {
-    status.value = await action();
-    intervalMinutes.value = status.value.intervalMinutes;
-    message.value = done;
-  } catch (error) {
-    message.value = error instanceof Error ? error.message : "Could not update the connection.";
-  } finally { busy.value = false; }
+const intervalMinutes = ref(20), email = ref(""), password = ref("");
+const managing = ref(false), diagnostics = ref(false), busy = ref(false);
+const message = ref(""), error = ref("");
+let timer: ReturnType<typeof setTimeout> | undefined;
+let disposed = false;
+const health = computed(() => !status.value?.boostcampConnected ? "Disconnected" : status.value.error ? "Sync failed" : !status.value.notionConnected || !status.value.dataSource ? "Partially configured" : status.value.running ? "Syncing…" : "Connected");
+function accept(next: BoostcampStatus) {
+ const finished = status.value?.running && !next.running;
+ status.value=next; intervalMinutes.value=next.intervalMinutes ?? 20;
+ if(finished) { window.dispatchEvent(new Event("dacho:clear-records")); window.dispatchEvent(new CustomEvent("dacho:data-changed",{detail:{path:"/api/boostcamp/sync"}})); }
+ clearTimeout(timer); if(next.running && !disposed) timer=setTimeout(()=>{void run(()=>apiJson("/boostcamp/status"));},3000);
 }
-const saveBoostcamp = async () => {
-  const body = JSON.stringify({ email: email.value, password: password.value });
-  password.value = "";
-  await run(() => apiJson("/boostcamp/connection", { method: "PUT", body }), "Boostcamp connected.");
-};
-const saveSchedule = () => run(() => apiJson("/boostcamp/schedule", {
-  method: "PUT",
-  body: JSON.stringify({ intervalMinutes: intervalMinutes.value }),
-}), "Sync interval saved.", true);
-onMounted(async () => {
-  await run(() => apiJson("/boostcamp/status"), "");
-  checkingStatus.value = false;
-});
+async function run(action: () => Promise<BoostcampStatus>, done="") {
+ if(busy.value) return; busy.value=true; error.value=""; message.value="";
+ try { const next=await action(); if(!disposed) {accept(next);message.value=done;} }
+ catch(cause) { error.value=cause instanceof Error?cause.message:"Could not update Boostcamp."; }
+ finally {busy.value=false;}
+}
+async function saveBoostcamp() { const body=JSON.stringify({email:email.value,password:password.value});password.value="";await run(()=>apiJson("/boostcamp/connection",{method:"PUT",body}),"Boostcamp connected.");if(status.value?.boostcampConnected&&!error.value) managing.value=false; }
+function disconnect() { if(confirm("Disconnect Boostcamp? Imported workouts will remain in Notion.")) void run(()=>apiJson("/boostcamp/connection",{method:"DELETE"}),"Boostcamp disconnected."); }
+onMounted(()=>{void run(()=>apiJson("/boostcamp/status"));});
+onUnmounted(()=>{disposed=true;clearTimeout(timer);});
 </script>
-
 <template>
-  <section id="boostcamp" class="dashboard-panel dashboard-inset">
-    <h2>Boostcamp connection</h2>
-    <LoadingSkeleton v-if="checkingStatus" layout="form" :count="2" label="Loading Boostcamp connection…" />
-    <form v-else class="boostcamp-auth" @submit.prevent="saveBoostcamp">
-      <label>Boostcamp email<input v-model="email" type="email" maxlength="254" autocomplete="off" required></label>
-      <label>Boostcamp password<input v-model="password" type="password" maxlength="1024" autocomplete="off" required></label>
-      <div class="actions">
-        <button :disabled="busy">{{ status?.boostcampConnected ? "Reconnect Boostcamp" : "Connect Boostcamp" }}</button>
-        <button v-if="status?.boostcampConnected" type="button" :disabled="busy" @click="run(() => apiJson('/boostcamp/connection', { method: 'DELETE' }), 'Boostcamp disconnected.')">Disconnect Boostcamp</button>
-      </div>
-    </form>
-    <p v-if="message && !scheduleAction" role="status">{{ message }}</p>
-  </section>
-  <section id="training-sync" class="dashboard-panel dashboard-inset">
-    <div class="dashboard-heading">
-      <h2>Training sync</h2>
-      <a :href="statusHref || '/training#settings'">View sync status</a>
-    </div>
-    <LoadingSkeleton v-if="checkingStatus" layout="form" :count="1" label="Loading sync schedule…" />
-    <form v-else @submit.prevent="saveSchedule">
-      <label>Automatic sync interval (minutes)
-        <input v-model.number="intervalMinutes" type="number" min="20" step="1" inputmode="numeric" required>
-        <small>Minimum 20 minutes. Applies when both services are connected.</small>
-      </label>
-      <div class="actions"><button :disabled="busy">Save interval</button></div>
-    </form>
-    <p v-if="message && scheduleAction" role="status">{{ message }}</p>
-  </section>
+ <section id="boostcamp" class="dashboard-panel dashboard-inset">
+  <h2>Boostcamp</h2><LoadingSkeleton v-if="!status && !error" label="Loading connection…" />
+  <template v-if="status"><ConnectionStatus :label="health" :failed="!!status.error" /><p v-if="status.lastSuccess" class="muted">Last synced {{ new Date(status.lastSuccess).toLocaleString() }}</p><p v-if="status.error" role="alert">{{ status.error }}</p>
+   <div v-if="status.boostcampConnected" class="actions"><button type="button" :disabled="busy || status.running || !status.notionConnected || !status.dataSource" @click="run(()=>apiJson('/boostcamp/sync',{method:'POST'}))">{{ status.running ? 'Syncing…' : 'Sync now' }}</button><button type="button" :aria-expanded="managing" @click="managing=!managing">Manage connection</button></div>
+   <p v-if="status.boostcampConnected && (!status.notionConnected || !status.dataSource)"><a href="/more?settings=notion">Finish Notion setup</a></p>
+   <form v-if="!status.boostcampConnected || managing" class="boostcamp-auth" @submit.prevent="saveBoostcamp"><label>Boostcamp email<input v-model="email" type="email" maxlength="254" autocomplete="off" required></label><label>Boostcamp password<input v-model="password" type="password" maxlength="1024" autocomplete="off" required></label><div class="actions"><button :disabled="busy">{{ status.boostcampConnected ? 'Reconnect Boostcamp' : 'Connect Boostcamp' }}</button><button v-if="status.boostcampConnected" type="button" :disabled="busy" @click="disconnect">Disconnect Boostcamp</button></div></form>
+   <form v-if="status.boostcampConnected" id="training-sync" @submit.prevent="run(()=>apiJson('/boostcamp/schedule',{method:'PUT',body:JSON.stringify({intervalMinutes})}),'Sync interval saved.')"><label>Automatic sync interval (minutes)<input v-model.number="intervalMinutes" type="number" min="20" step="1" inputmode="numeric" required></label><button :disabled="busy">Save interval</button></form>
+  </template>
+  <p v-if="message" role="status">{{ message }}</p><p v-if="error" role="alert">{{ error }} <button type="button" @click="run(()=>apiJson('/boostcamp/status'))">Retry</button></p>
+  <details :open="diagnostics" @toggle="diagnostics=($event.target as HTMLDetailsElement).open"><summary>Advanced sync diagnostics</summary><Diagnostics v-if="diagnostics" /></details>
+ </section>
 </template>
-
-<style scoped>
-.boostcamp-auth { max-width: none; }
-@media (min-width: 760px) {
-  .boostcamp-auth { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .boostcamp-auth .actions { grid-column: 1 / -1; }
-}
-</style>

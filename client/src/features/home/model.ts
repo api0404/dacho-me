@@ -34,7 +34,7 @@ export function trainingOverview(data: Analytics, day: string) {
     const date = dateAt(day, index - rank);
     return { day: date, logged: recorded.has(date), future: date > day };
   });
-  return { logged, planned, next, week, rest: scheduled && !planned.length && !logged.length && !data.logError };
+  return { scheduled, logged, planned, next, week, rest: scheduled && !planned.length && !logged.length && !data.logError };
 }
 export function recordedDuration(sessions: Session[]) {
   return sessions.length && sessions.every(item => item.durationSeconds != null) ? sessions.reduce((sum, item) => sum + item.durationSeconds!, 0) : null;

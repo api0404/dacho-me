@@ -89,7 +89,7 @@ body {
 }
 .page-grid > :is(.page-title, .page-heading) { grid-row: 1; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-.page-heading-actions { min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.page-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .dashboard-page .page-heading-actions .json-export button {
   min-height: min(var(--control-height), calc(var(--page-title-size) * var(--page-title-leading)));
   max-width: 100%;

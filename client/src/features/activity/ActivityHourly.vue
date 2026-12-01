@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { Session } from "../training/model";
-import { bucketLabels, stepState, workoutsInHour, type ActivityDay } from "./model";
+import { bucketLabels, stepState, workoutsInHour, workoutMarkers, type ActivityDay } from "./model";
 
 const props = defineProps<{ day: ActivityDay; timezone: string; sessions: Session[] }>();
 const selected = ref(0);
 const chart = ref<HTMLElement>();
 const labels = computed(() => bucketLabels(props.timezone, props.day.buckets));
+const markers = computed(() => props.day.buckets.map(bucket => workoutMarkers(props.sessions, bucket)));
 const workouts = computed(() => props.day.buckets.map(bucket => workoutsInHour(props.sessions, bucket)));
 const peak = computed(() => Math.max(1, ...props.day.buckets.map(bucket => bucket.steps ?? 0)));
 watch(() => props.day.day, () => {
@@ -34,6 +35,7 @@ function move(event: KeyboardEvent) {
         :aria-label="[labels[index], stepState(hour), ...workouts[index]].join(', ')"
         @click="selected = index" @focus="selected = index">
         <span class="activity-hour-track" aria-hidden="true">
+          <span v-for="marker in markers[index]" :key="marker.session.id" class="activity-workout-period" :class="{ 'activity-workout-point': marker.point }" :style="{ left: marker.from * 100 + '%', width: marker.point ? '3px' : (marker.to - marker.from) * 100 + '%' }"></span>
           <span v-if="hour.steps !== null" class="activity-hour-bar"
             :style="{ '--bar-height': (hour.steps / peak * 100) + '%' }"></span>
           <span v-else class="activity-hour-missing"></span>
@@ -43,7 +45,7 @@ function move(event: KeyboardEvent) {
     </div>
     <figcaption v-if="day.buckets[selected]" aria-live="polite">
       <strong>{{ labels[selected] }}</strong> · {{ stepState(day.buckets[selected]) }}
-      <span v-if="workouts[selected].length"> · {{ workouts[selected].join(', ') }}</span>
+      <span v-if="workouts[selected].length"> · <a v-for="(marker, index) in markers[selected]" :key="marker.session.id" :href="'/training?session=' + encodeURIComponent(marker.session.id) + '#sessions'">{{ index ? ' · ' : '' }}{{ workouts[selected][index] }}</a></span>
     </figcaption>
     <p v-if="workouts.some(hours => hours.length)" class="muted activity-workout-key">Marked hours overlap a workout or contain its recorded start or end.</p>
   </figure>

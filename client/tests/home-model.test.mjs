@@ -47,3 +47,14 @@ test("weekly summary uses closed ISO weeks, completed days and daily weight medi
   const boundary = weeklyOverview("2021-01-04", [], [], [], []);
   assert.deepEqual([boundary[0].year, boundary[0].week], [2020, 53]);
 });
+
+test("workout markers use recorded timestamps and preserve point events", async () => {
+  const built = await build({ entryPoints: [new URL("../src/features/activity/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+  const { workoutMarkers } = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
+  const bucket = { start: "2026-11-30T10:00:00Z", end: "2026-11-30T11:00:00Z" };
+  const session = { id: "known", startedAt: "2026-11-30T10:15:00Z", completedAt: "2026-11-30T10:45:00Z" };
+  assert.deepEqual(workoutMarkers([session], bucket).map(({from,to,point}) => [from,to,point]), [[.25,.75,false]]);
+  assert.deepEqual(workoutMarkers([{ ...session, completedAt: null, durationSeconds: 3600 }], bucket).map(({from,to,point}) => [from,to,point]), [[.25,.25,true]]);
+  assert.deepEqual(workoutMarkers([{ id: "day-only", day: "2026-11-30", durationSeconds: 3600 }], bucket), []);
+  assert.deepEqual(workoutMarkers([{ ...session, startedAt: bucket.end, completedAt: "2026-11-30T12:00:00Z" }], bucket), []);
+});

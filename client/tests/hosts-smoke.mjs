@@ -24,7 +24,7 @@ try {
   await page.waitForURL("https://app.dacho.me/home");
   await page.getByRole("heading", { name: "Today", exact: true }).waitFor();
   assert.equal(await page.getByRole("navigation", { name: "Application tabs" }).isVisible(), true);
-  assert.equal(await page.locator(".app-home").getAttribute("href"), "/home");
+  assert.equal(await page.locator(".app-home").getAttribute("href"), null, "Home navigation belongs to its primary tab");
   await context.close();
   console.log("Public/app host separation and root launch passed.");
 } finally { await browser.close(); }

@@ -12,6 +12,7 @@ const error = ref("");
 const message = ref("");
 
 async function save(next?: string | null) {
+  if (next === null && !confirm("Disconnect the body measurements table? Existing measurements will stay in Notion.")) return;
   busy.value = true;
   error.value = "";
   message.value = "";

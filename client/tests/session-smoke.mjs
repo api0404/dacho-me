@@ -45,25 +45,21 @@ try {
   const base = `http://127.0.0.1:${server.address().port}`;
   const reset = () => { signedIn = true; listRequests = 0; signOutRequests = 0; denySignOut = false; expiredBoostcamp = false; };
   const signOut = async () => {
-    if (!["/account", "/admin", "/pages"].includes(new URL(page.url()).pathname))
-      await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "More", exact: true }).click();
-    if (!await page.getByRole("dialog").isVisible()) await page.locator(".mobile-app-header").getByRole("button", { name: /actions$/ }).click();
-    return page.getByRole("dialog").getByRole("button", { name: "Sign out", exact: true });
+    await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "More", exact: true }).click();
+    if(!await page.getByRole("button",{name:"Sign out",exact:true}).isVisible()) await page.getByRole("navigation",{name:"Application tabs"}).getByRole("link",{name:"More",exact:true}).click();
+    return page.getByRole("button",{name:"Sign out",exact:true});
   };
   const heading = (name) => page.getByRole("heading", { name, level: 1 });
   reset();
   await page.goto(base + "/account?example=1#boostcamp");
-  await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Security", exact: true }).click();
+  await page.goto(base + "/more?settings=security");
   await page.getByRole("heading", { name: "Active sessions" }).waitFor();
-  await (await signOut()).waitFor();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.equal(listRequests, 0);
   assert.equal(signOutRequests, 0);
   await page.getByRole("button", { name: "Show active sessions" }).click();
   await heading("Sign in").waitFor();
   assert.equal(signOutRequests, 1);
-  assert.equal(new URL(page.url()).searchParams.get("next"), "/account?example=1#security");
+  assert.equal(new URL(page.url()).searchParams.get("next"), "/more?settings=security");
   await page.getByText("Sign in again to continue.").waitFor();
   await page.getByLabel("Email", { exact: true }).fill("test@example.test");
   await page.getByLabel("Password", { exact: true }).fill("wrong-password");
@@ -73,10 +69,10 @@ try {
 
   reset();
   expiredBoostcamp = true;
-  await page.goto(base + "/training/settings");
+  await page.goto(base + "/more?settings=boostcamp");
   await heading("Sign in").waitFor();
   assert.equal(signOutRequests, 1);
-  assert.equal(new URL(page.url()).searchParams.get("next"), "/training/settings");
+  assert.equal(new URL(page.url()).searchParams.get("next"), "/more?settings=boostcamp");
 
   reset();
   denySignOut = true;
@@ -85,16 +81,16 @@ try {
   assert.equal(signOutRequests, 0);
   await (await signOut()).click();
   await page.getByRole("alert").getByText("Could not sign out. Please try again.").waitFor();
-  assert.equal(new URL(page.url()).pathname, "/admin");
+  assert.equal(new URL(page.url()).pathname, "/more");
   denySignOut = false;
   await (await signOut()).click();
   await heading("Sign in").waitFor();
   assert.equal(new URL(page.url()).search, "");
 
   reset();
-  await page.goto(base + "/training/settings");
-  await heading("Training").waitFor();
-  await page.getByRole("heading", { name: "Sync status" }).waitFor();
+  await page.goto(base + "/more?settings=boostcamp");
+  await heading("Boostcamp").waitFor();
+  await page.getByRole("heading", { name: "Boostcamp", exact: true }).first().waitFor();
   assert.equal(await page.getByText("Recent synced workouts").count(), 0);
   await (await signOut()).click();
   await heading("Sign in").waitFor();

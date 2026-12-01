@@ -27,8 +27,10 @@ import { byDate, dailyValues, dayNumber, fitWeightTrend, kgText, projectTarget, 
 import "../account/account.css";
 import "./weight.css";
 
+const props = defineProps<{ settingsOnly?: boolean }>();
 const { url, follow } = useLocationUrl();
 const view = computed(() => {
+  if (props.settingsOnly) return "settings";
   const hash = url.value.hash.slice(1);
   const requested = hash === "weight" || hash === "body" || hash === "settings" ? hash : url.value.searchParams.get("view");
   return requested === "body" || requested === "settings" ? requested : "weight";
@@ -210,7 +212,7 @@ watch(view, next => {
   if (next === "weight") void load(false, true);
 });
 onMounted(() => {
-  document.title = "Weight";
+  document.title = "Body";
   timer = setInterval(refreshVisible, 35_000);
   window.addEventListener("dacho:resume", refreshVisible);
   window.addEventListener("focus", refreshVisible);
@@ -242,17 +244,16 @@ onActivated(() => { void focusQuickAction(); });
 </script>
 
 <template>
-  <main class="account-page dashboard-page weight-page page-grid site-frame">
-    <PageHeader title="Weight">
+  <component :is="settingsOnly ? 'div' : 'main'" :class="{ 'settings-embedded': settingsOnly }" class="account-page dashboard-page weight-page page-grid site-frame">
+    <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Body settings' : 'Body'">
       <template #actions>
         <JsonExportButton v-if="showBody && bodyConfigured" key="body" scope="body" />
         <JsonExportButton v-else-if="view === 'weight' && configured" key="weight" scope="weight" />
-      </template>
+      <a v-if="!settingsOnly" class="module-link" href="/more?settings=body">Settings</a></template>
     </PageHeader>
-    <PageTabs class="weight-nav" label="Weight">
+    <PageTabs v-if="!settingsOnly" class="weight-nav" label="Body">
       <a href="/weight#weight" :aria-current="view === 'weight' ? 'location' : undefined" @click="follow">Weight</a>
       <a href="/weight#body" :aria-current="showBody ? 'location' : undefined" @click="follow">Body measurements</a>
-      <a href="/weight#settings" :aria-current="showSettings ? 'location' : undefined" @click="follow">Settings</a>
     </PageTabs>
     <div v-if="showSettings" class="page-body dashboard-stack">
       <WeightSettingsPanel />
@@ -260,7 +261,7 @@ onActivated(() => { void focusQuickAction(); });
     </div>
     <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
     <div v-else class="page-body">
-      <DateToolbar v-if="configured" title="Weight"><DateFilter v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" /></DateToolbar>
+      <DateToolbar v-if="configured"><DateFilter v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" /></DateToolbar>
       <InlineNotice v-if="feedback && !mobile" class="weight-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="weight-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && (!settings || (configured && !measurementsLoaded))"
@@ -275,7 +276,7 @@ onActivated(() => { void focusQuickAction(); });
         <section class="dashboard-panel weight-overview" aria-labelledby="weight-overview-heading">
           <div class="weight-overview-content">
             <SectionHeading heading-id="weight-overview-heading" title="Overview">
-              <a href="/weight#settings" @click="follow">Connection settings</a>
+
             </SectionHeading>
             <div class="weight-latest">
               <div><span>Latest weight</span><strong>{{ latest ? kgText(latest.kg) + " kg" : "—" }}</strong></div>
@@ -384,5 +385,5 @@ onActivated(() => { void focusQuickAction(); });
     </div>
     <NotionAnalysisPrompt v-if="!showSettings && !showBody && configured"
       mode="weight" />
-  </main>
+  </component>
 </template>

@@ -69,8 +69,8 @@ async function open(width) {
 
 async function assertHeaderExport(page, scope) {
   if (page.viewportSize().width < 740) {
-    await page.getByRole("button", { name: "Weight actions", exact: true }).click();
-    const sheet = page.getByRole("dialog", { name: "Weight actions" });
+    await page.getByRole("button", { name: "Body actions", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Body actions" });
     const menuExport = sheet.getByRole("button", { name: "Export JSON" });
     const style = await menuExport.evaluate(button => ({ height: button.getBoundingClientRect().height, border: getComputedStyle(button).borderTopWidth, background: getComputedStyle(button).backgroundColor }));
     assert.ok(style.height >= 44);
@@ -153,12 +153,11 @@ try {
   const appearance = async mode => {
     const tabs = mobile.getByRole("navigation", { name: "Application tabs" });
     await tabs.getByRole("link", { name: "More", exact: true }).click();
-    await mobile.getByRole("button", { name: "More actions", exact: true }).click();
-    const sheet = mobile.getByRole("dialog", { name: "More actions" });
-    await sheet.getByRole("button", { name: mode, exact: true }).click();
-    await sheet.getByRole("button", { name: "Close", exact: true }).click();
-    await sheet.waitFor({ state: "hidden" });
-    await tabs.getByRole("link", { name: "Weight", exact: true }).click();
+    if (!await mobile.getByRole("link", { name: "Settings", exact: true }).isVisible()) await tabs.getByRole("link", { name: "More", exact: true }).click();
+    await mobile.getByRole("link", { name: "Settings", exact: true }).click();
+    await mobile.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
+    await mobile.getByRole("button", { name: mode, exact: true }).click();
+    await tabs.getByRole("link", { name: "Body", exact: true }).click();
   };
   await appearance("Light");
   assert.notEqual(await mobileChart.evaluate(canvas => canvas.toDataURL()), darkChart);
@@ -197,11 +196,13 @@ try {
   await mobile.getByText("Target updated.").waitFor();
   assert.equal(settings.target, 84.5);
   const timeOrigin = await mobile.evaluate(() => performance.timeOrigin);
-  const nav = mobile.getByRole("navigation", { name: "Weight" });
-  await nav.getByRole("link", { name: "Settings" }).click();
+  const nav = mobile.getByRole("navigation", { name: "Body" });
+  await mobile.getByRole("button", { name: "Body actions" }).click();
+  await mobile.getByRole("link", { name: "Body settings" }).click();
+  await mobile.getByRole("link", { name: "Advanced database configuration" }).click();
   await mobile.getByLabel("Weight data source ID").waitFor();
-  assert.equal(new URL(mobile.url()).hash, "#settings");
-  await Promise.all([mobile.waitForRequest("**/api/weight/measurements"), mobile.goBack()]);
+  assert.equal(new URL(mobile.url()).searchParams.get("settings"), "body");
+  await mobile.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Body", exact: true }).click();
   await mobile.getByRole("heading", { name: "Overview" }).waitFor();
   assert.equal(await mobile.evaluate(() => performance.timeOrigin), timeOrigin);
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -271,7 +272,7 @@ try {
   const unconfigured = await open(390);
   await unconfigured.getByRole("heading", { name: "Connect Weight" }).waitFor();
   assert.equal(await unconfigured.getByLabel("Weight data source ID").count(), 0);
-  await unconfigured.getByRole("link", { name: "Settings", exact: true }).click();
+  await unconfigured.goto(base + "/more?settings=body&advanced=databases");
   await unconfigured.getByLabel("Weight data source ID").waitFor();
   await assertPanelSpacing(unconfigured);
   await unconfigured.getByLabel("Body measurements data source ID").fill("b53a93f1-485a-4cb2-a334-c03245ba44b7");
@@ -282,6 +283,7 @@ try {
     { id: "older", day: daysAgo(48), values: [{ field: "Shoulder circumference (cm)", value: 114 }, { field: "Waist circumference (cm)", value: 80 }], notes: "", revision: "fixture" },
     { id: "unpaired", day: daysAgo(1), values: [{ field: "Shoulder circumference (cm)", value: 130 }], notes: "", revision: "fixture" },
   ];
+  await unconfigured.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Body", exact: true }).click();
   await unconfigured.getByRole("link", { name: "Body measurements" }).click();
   assert.equal(new URL(unconfigured.url()).hash, "#body");
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);

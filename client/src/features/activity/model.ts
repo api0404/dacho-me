@@ -69,14 +69,20 @@ export function trainingDays(sessions: Session[], timezone: string) {
   }));
 }
 
-export function workoutsInHour(sessions: Session[], bucket: ActivityBucket) {
+export function workoutMarkers(sessions: Session[], bucket: ActivityBucket) {
   const start = Date.parse(bucket.start), end = Date.parse(bucket.end);
   return sessions.flatMap(session => {
     const started = Date.parse(session.startedAt ?? ""), completed = Date.parse(session.completedAt ?? "");
-    const label = session.split ?? session.title ?? "Workout";
-    if (Number.isFinite(started) && Number.isFinite(completed) && started < completed)
-      return started < end && completed > start ? [label] : [];
+    if (Number.isFinite(started) && Number.isFinite(completed) && started < completed) {
+      if (started >= end || completed <= start) return [];
+      return [{ session, point: false, from: (Math.max(started, start) - start) / (end - start), to: (Math.min(completed, end) - start) / (end - start) }];
+    }
     const event = Number.isFinite(started) ? started : completed;
-    return event >= start && event < end ? [label + (Number.isFinite(started) ? " started" : " completed")] : [];
+    if (event < start || event >= end || !Number.isFinite(event)) return [];
+    const fraction = (event - start) / (end - start);
+    return [{ session, point: true, from: fraction, to: fraction }];
   });
+}
+export function workoutsInHour(sessions: Session[], bucket: ActivityBucket) {
+  return workoutMarkers(sessions, bucket).map(({ session, point }) => (session.split ?? session.title ?? "Workout") + (point ? session.startedAt ? " started" : " completed" : ""));
 }

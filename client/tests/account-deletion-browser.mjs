@@ -29,7 +29,7 @@ try {
     return route.continue();
   });
   await page.goto(base + "/account");
-  await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Data", exact: true }).click();
+  await page.goto(base + "/more?settings=data");
   await page.getByRole("button", { name: "Delete my account" }).click();
   let dialog = page.getByRole("dialog", { name: "Delete your account" });
   await dialog.getByRole("button", { name: "Cancel" }).click();

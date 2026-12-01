@@ -13,8 +13,8 @@ import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { useLocationUrl } from "../../shared/useLocationUrl";
+import CombinedActivityOverview from "../activity/CombinedActivityOverview.vue";
 import ActivityOverview from "../activity/ActivityOverview.vue";
-import ActivitySettings from "../activity/ActivitySettings.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import {
@@ -24,22 +24,23 @@ import {
 } from "./model";
 import "./training.css";
 
-const SyncStatus = defineAsyncComponent(() => import("../boostcamp/BoostcampPage.vue"));
-const SyncControls = defineAsyncComponent(() => import("../boostcamp/BoostcampSettings.vue"));
 const { url, follow } = useLocationUrl();
-const tabs = ["Overview", "Program", "Sessions", "Exercises", "Activity", "Settings"] as const;
-type Tab = typeof tabs[number];
+const props = defineProps<{ settingsOnly?: boolean }>();
+const tabs = ["Overview", "Movement", "Program", "Sessions", "Exercises"] as const;
+type Tab = typeof tabs[number] | "Settings";
 const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
 const active = computed(() => {
+  if (props.settingsOnly) return "Settings";
   const current = url.value;
+  if (current.hash === "#activity" || current.searchParams.get("view") === "activity") return "Movement";
   return tabs.find(tab => current.searchParams.get("view") === tab.toLowerCase())
     ?? tabs.find(tab => current.hash === "#" + tab.toLowerCase())
     ?? (current.pathname.replace(/\/$/, "") === "/training/settings" ? "Settings" : undefined)
     ?? (settingsAnchors.has(current.hash) ? "Settings" : undefined)
-    ?? "Overview";
+    ?? (current.searchParams.has("session") ? "Sessions" : current.searchParams.has("exercise") ? "Exercises" : "Overview");
 });
 const settings = computed(() => active.value === "Settings");
-const href = (tab: Tab, query = "") => "/training" + (query || (tab === "Sessions" && openSession.value ? "?session=" + encodeURIComponent(openSession.value) : tab === "Exercises" && seriesId.value ? "?exercise=" + encodeURIComponent(seriesId.value) : "")) + "#" + tab.toLowerCase();
+const href = (tab: Tab, query = "") => tab === "Settings" ? "/more?settings=activity" : "/training" + (query || (tab === "Sessions" && openSession.value ? "?session=" + encodeURIComponent(openSession.value) : tab === "Exercises" && seriesId.value ? "?exercise=" + encodeURIComponent(seriesId.value) : "")) + "#" + tab.toLowerCase();
 const sessionHref = (id: string) => href("Sessions", "?session=" + encodeURIComponent(id));
 const exerciseHref = (id: string) => href("Exercises", "?exercise=" + encodeURIComponent(id));
 const programHref = (day: string) => href("Program", "?day=" + encodeURIComponent(day));
@@ -93,16 +94,6 @@ const focused = computed(() => {
   return available.find(item => item.id === seriesId.value)
     ?? [...available].sort((a,b) => Number(b.mode === "barbell") - Number(a.mode === "barbell") || b.entries.length - a.entries.length)[0];
 });
-const recentWeek = computed(() => {
-  const start = periodStart(7), end = periodStart(1);
-  return sessions.value.filter(session => {
-    const date = sessionDay(session);
-    return date && date >= start && date <= end;
-  });
-});
-const timedSessions = computed(() => recentWeek.value.filter(session => session.durationSeconds != null));
-const recentDuration = computed(() => timedSessions.value.reduce((sum, session) => sum + session.durationSeconds!, 0));
-const recentSets = computed(() => recentWeek.value.reduce((sum, session) => sum + session.count, 0));
 const updatedPlan = computed(() => data.value?.program.versions.filter(version => /^\d{4}-\d{2}-\d{2}$/.test(version)
   && Number.isFinite(Date.parse(version))).sort().at(-1));
 const comparison = computed(() => latestSetImprovements(sessions.value, series.value));
@@ -290,31 +281,27 @@ onActivated(resumeTraining);
 onMounted(() => {
   window.addEventListener("dacho:resume", resumeTraining);
   window.addEventListener("dacho:data-changed", invalidateTraining);
-  document.title = "Training";
+  document.title = "Activity";
   void showActivitySettings();
 });
 onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); window.removeEventListener("dacho:data-changed", invalidateTraining); });
 </script>
 
 <template>
-  <main class="training-page account-page dashboard-page page-grid site-frame">
-    <PageHeader title="Training">
+  <component :is="settingsOnly ? 'div' : 'main'" :class="{ 'settings-embedded': settingsOnly }" class="training-page account-page dashboard-page page-grid site-frame">
+    <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Activity settings' : 'Activity'">
       <template #actions>
-        <JsonExportButton v-if="active === 'Activity' && activityAvailable" key="activity" scope="activity" />
-        <JsonExportButton v-else-if="active !== 'Activity' && exportSource?.connected && (exportSource.logSource || exportSource.planSource)"
+        <JsonExportButton v-if="!settingsOnly && active === 'Movement' && activityAvailable" key="activity" scope="activity" />
+        <JsonExportButton v-else-if="!settingsOnly && active !== 'Movement' && exportSource?.connected && (exportSource.logSource || exportSource.planSource)"
           key="training" scope="training" />
-      </template>
+      <a v-if="!settingsOnly" class="module-link" href="/more?settings=activity">Settings</a></template>
     </PageHeader>
-    <PageTabs class="training-tabs" label="Training">
+    <PageTabs v-if="!settingsOnly" class="training-tabs" label="Activity">
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
       <DateToolbar v-if="active === 'Exercises' && focused" title="Exercise analysis"><DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" /></DateToolbar>
       <template v-if="settings">
-        <Suspense>
-          <SyncStatus :key="syncRevision" />
-          <template #fallback><LoadingSkeleton layout="cards" label="Loading sync status…" /></template>
-        </Suspense>
         <section id="training-notion" class="dashboard-panel dashboard-inset">
           <div class="training-section-title"><h2>Notion data sources</h2><a href="/account#notion-connection">Manage Notion connection</a></div>
           <LoadingSkeleton v-if="!config && !error" layout="form" :count="2" label="Loading Training settings…" />
@@ -330,14 +317,10 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           <InlineNotice v-if="settingsMessage">{{ settingsMessage }}</InlineNotice>
           <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
-        <Suspense>
-          <SyncControls status-href="#sync-heading" />
-          <template #fallback><LoadingSkeleton layout="form" label="Loading sync controls…" /></template>
-        </Suspense>
-        <ActivitySettings />
       </template>
-      <ActivityOverview v-else-if="active === 'Activity'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)"
+      <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)"
         @available="activityAvailable = $event" />
+      <CombinedActivityOverview v-else-if="active === 'Overview'" :data="data" :error="error" @retry="load(true)" />
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
       <LoadingSkeleton v-else-if="!data" :layout="active === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
         label="Loading training data…" />
@@ -349,14 +332,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           <InlineNotice v-if="data.planError" tone="error">{{ data.planError }}</InlineNotice>
         </section>
 
-        <dl v-if="active === 'Overview'" class="training-summary">
-          <div><dt>Past 7 days</dt><dd>{{ data.logError || !data.connected || !data.logSource ? '—' : recentWeek.length }}<small>sessions logged</small></dd></div>
-          <div><dt>Past 7 days</dt><dd>{{ data.logError || !data.connected || !data.logSource ? '—' : recentSets }}<small>working sets logged</small></dd></div>
-          <div><dt>Past 7 days</dt><dd>{{ data.logError || !timedSessions.length ? '—' : durationLabel(recentDuration) }}<small>training time · {{ timedSessions.length }}/{{ recentWeek.length }} sessions recorded</small></dd></div>
-          <div><dt>Weekly plan</dt><dd>{{ number(data.program.sets) }}<small>planned sets<span v-if="data.program.days.length"> · {{ data.program.days.length }} days</span></small></dd></div>
-        </dl>
-
-        <section v-if="active === 'Overview' && sessions.length" class="dashboard-panel dashboard-inset training-preview" aria-labelledby="top-sets-heading">
+        <section v-if="active === 'Exercises' && sessions.length" class="dashboard-panel dashboard-inset training-preview" aria-labelledby="top-sets-heading">
           <div class="training-section-title">
             <h2 id="top-sets-heading">Recent top sets</h2>
             <div v-if="selectedImprovement" class="training-preview-meta">
@@ -425,17 +401,13 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
           <p v-else class="muted">Exercise analysis will appear when logged sets are available.</p>
         </section>
 
-        <section v-if="active === 'Overview' || active === 'Program'" class="training-program" :class="{ 'dashboard-panel dashboard-inset': active === 'Overview' }">
-          <div class="training-section-title"><h2>{{ active === 'Overview' ? 'Current split' : 'Current program' }}</h2>
-            <a v-if="active === 'Overview'" :href="href('Program')" @click="follow">Full program</a>
-            <span v-else-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
+        <section v-if="active === 'Program'" class="training-program">
+          <div class="training-section-title"><h2>Current program</h2>
+            <span v-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
           </div>
-          <div v-if="data.program.days.length" :class="active === 'Overview' ? 'training-split' : 'training-program-grid'">
+          <div v-if="data.program.days.length" class="training-program-grid">
             <template v-for="day in data.program.days" :key="day.name">
-              <a v-if="active === 'Overview'" class="dashboard-stat" :href="programHref(day.name)" @click="follow">
-                <small>{{ day.weekday }}</small><strong>{{ day.name }}</strong><span>{{ number(day.sets) }} sets</span>
-              </a>
-              <article v-else :id="day.name" class="dashboard-panel dashboard-inset">
+              <article :id="day.name" class="dashboard-panel dashboard-inset">
                 <h3>{{ day.name }}</h3><p class="muted">{{ day.weekday }} · {{ number(day.sets) }} sets</p>
                 <ol class="training-plan-slots">
                   <li v-for="slot in day.slots" :key="slot.id">
@@ -448,14 +420,6 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
             </template>
           </div>
           <p v-else class="muted">No active program slots are available.</p>
-        </section>
-
-        <section v-if="active === 'Overview'" class="training-recent dashboard-panel dashboard-inset">
-          <div class="training-section-title"><h2>Recent sessions</h2><a :href="href('Sessions')" @click="follow">All sessions</a></div>
-          <ul v-if="sessions.length" class="training-recent-list">
-            <li v-for="session in sessions.slice(0, 4)" :key="session.id"><a :href="sessionHref(session.id)" @click="follow"><strong>{{ sessionLabel(session) }}</strong><small>{{ sessionTime(session) }} · {{ session.count }} sets · Duration {{ durationLabel(session.durationSeconds) }}<span v-if="session.inferred"> · Split inferred</span></small><AppIcon name="right" :size="18" /></a></li>
-          </ul>
-          <p v-else class="muted">No workout sessions are available.</p>
         </section>
 
         <section v-if="active === 'Sessions'">
@@ -495,7 +459,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
         <p v-if="data.omitted || data.program.omitted" class="muted">{{ data.omitted }} duplicate or incomplete log rows and {{ data.program.omitted }} incomplete active plan slots were excluded.</p>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="!settings && active !== 'Activity' && data?.connected && data.logSource && !data.logError"
+    <NotionAnalysisPrompt v-if="!settings && active !== 'Movement' && data?.connected && data.logSource && !data.logError"
       mode="training" />
-  </main>
+  </component>
 </template>

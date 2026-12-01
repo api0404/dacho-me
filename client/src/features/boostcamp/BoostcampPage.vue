@@ -103,8 +103,8 @@ onUnmounted(() => { clearInterval(refresh); });
           <span class="sync-health" :data-tone="health.tone" role="status">{{ health.text }}</span>
         </SectionHeading>
         <p v-if="!connected">
-          <template v-if="!status.boostcampConnected"><a href="#boostcamp">Connect Boostcamp</a> to fetch workouts.</template>
-          <template v-if="!status.notionConnected || !status.dataSource"> <a href="#training-notion">Set up Notion</a> as your training log.</template>
+          <template v-if="!status.boostcampConnected"><a href="/more?settings=boostcamp">Connect Boostcamp</a> to fetch workouts.</template>
+          <template v-if="!status.notionConnected || !status.dataSource"> <a href="/more?settings=activity&advanced=databases">Set up Notion</a> as your training log.</template>
         </p>
         <template v-else>
           <dl class="sync-timing">
@@ -147,7 +147,7 @@ onUnmounted(() => { clearInterval(refresh); });
           <InlineNotice v-if="message">{{ message }}</InlineNotice>
           <div class="actions">
             <button class="sync-now dashboard-primary" type="button" :disabled="syncing" @click="syncNow">{{ syncing ? "Syncing…" : "Sync now" }}</button>
-            <a class="module-link" href="#training-sync">Sync settings</a>
+            <a class="module-link" href="/more?settings=boostcamp#training-sync">Sync settings</a>
           </div>
         </template>
       </section>

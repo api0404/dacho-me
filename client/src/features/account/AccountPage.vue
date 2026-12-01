@@ -19,7 +19,8 @@ import "./account.css";
 
 type PublicMode = "signin" | "signup" | "forgot" | "reset" | "verify";
 const pathMode: Record<string, PublicMode> = { "/sign-up": "signup", "/forgot-password": "forgot", "/reset-password": "reset", "/verify-email": "verify" };
-const pathname = window.location.pathname;
+const props = defineProps<{ settingsPanel?: "profile" | "security" | "data" }>();
+const pathname = props.settingsPanel ? "/account" : window.location.pathname;
 const mode = computed(() => pathMode[pathname] || "signin");
 const session = ref<AuthSessionResponse | null>(null);
 const accountLoading = ref(pathname === "/account");
@@ -33,13 +34,14 @@ const accountPanels = [
   { key: "connections", label: "Connections" }, { key: "data", label: "Data" },
 ] as const;
 type AccountPanel = (typeof accountPanels)[number]["key"];
-const accountPanel = ref<AccountPanel>("profile");
+const accountPanel = ref<AccountPanel>(props.settingsPanel || "profile");
 const legacyAnchors = new Map<string, AccountPanel>([
   ["integrations", "connections"], ["boostcamp", "connections"], ["training-sync", "connections"],
   ["notion-connection", "connections"], ["account-security", "security"], ["delete-account", "data"],
 ]);
 const accountHash = useLocationHash();
 async function selectAccountPanel() {
+  if (props.settingsPanel) { accountPanel.value = props.settingsPanel; return; }
   const target = accountHash.value;
   const panel = accountPanels.find(item => item.key === target)?.key;
   const legacy = legacyAnchors.get(target);
@@ -94,7 +96,7 @@ async function loadAccount() {
     return;
   }
   if (location.pathname === "/sign-in") { location.href = safeNext(); return; }
-  if (location.pathname !== "/account") return;
+  if (pathname !== "/account") return;
   profile.value = await apiJson<AccountProfile>("/account/profile");
   await selectAccountPanel();
   profileForm.value = { name: profile.value.name };
@@ -151,7 +153,7 @@ const uploadAvatar = (event: Event) => run(async () => {
 const removeAvatar = () => run(async () => { await apiJson("/account/avatar", { method: "DELETE" }); if (profile.value) profile.value.image = null; }, "Profile image removed.");
 const authTitles = { signin: "Login", signup: "Signup", forgot: "Recovery", reset: "Reset", verify: "Verify" };
 onMounted(async () => {
-  document.title = pathname === "/account" ? "Account" : authTitles[mode.value];
+  document.title = props.settingsPanel ? ({ profile: "Profile", security: "Security", data: "Data & privacy" })[props.settingsPanel] : pathname === "/account" ? "Account" : authTitles[mode.value];
   try {
     await loadAccount();
   } catch (error) {
@@ -163,9 +165,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="account-page page-grid site-frame" :class="{ 'dashboard-page': pathname === '/account' }">
-    <PageHeader :title="pathname === '/account' ? 'Account' : { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', reset: 'Choose a new password', verify: 'Verify email' }[mode]" />
-    <PageTabs v-if="pathname === '/account' && profile" class="account-nav" label="Account sections">
+  <component :is="settingsPanel ? 'div' : 'main'" class="account-page" :class="[{ 'dashboard-page': pathname === '/account' }, settingsPanel ? 'settings-embedded' : 'page-grid site-frame']">
+    <PageHeader v-if="!settingsPanel" :title="pathname === '/account' ? 'Account' : { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', reset: 'Choose a new password', verify: 'Verify email' }[mode]" />
+    <PageTabs v-if="!settingsPanel && pathname === '/account' && profile" class="account-nav" label="Account sections">
       <a v-for="panel in accountPanels" :key="panel.key" :href="'#' + panel.key"
         :aria-current="accountPanel === panel.key ? 'location' : undefined">{{ panel.label }}</a>
     </PageTabs>
@@ -174,7 +176,7 @@ onMounted(async () => {
 
       <LoadingSkeleton v-if="accountLoading" layout="form" label="Loading account…" />
       <template v-else-if="pathname === '/account' && session?.user && profile">
-        <div v-show="accountPanel === 'profile'" class="dashboard-stack">
+        <div v-if="accountPanel === 'profile'" class="dashboard-stack">
           <section class="account-profile dashboard-panel dashboard-inset">
             <div class="profile-heading">
               <img v-if="avatarUrl" class="avatar" :src="avatarUrl" alt="Your profile image">
@@ -195,24 +197,9 @@ onMounted(async () => {
               <button class="dashboard-primary" :disabled="busy">Save account name</button>
             </form>
           </section>
-          <section class="dashboard-panel dashboard-inset">
-            <h2>Your pages</h2>
-            <p>Manage your public addresses, links, and featured items.</p>
-            <a class="module-link" href="/pages">Open Pages</a>
-          </section>
-          <section class="dashboard-panel dashboard-inset">
-            <h2>App access</h2>
-            <div class="actions">
-              <a v-if="profile.modules.files" class="module-link" href="/files">Files</a>
-              <a v-if="profile.modules.nutrition" class="module-link" href="/nutrition">Nutrition</a>
-              <a v-if="profile.modules.weight" class="module-link" href="/weight">Weight</a>
-              <a v-if="profile.modules.boostcamp" class="module-link" href="/training">Training</a>
-              <p v-if="!profile.modules.files && !profile.modules.nutrition && !profile.modules.weight && !profile.modules.boostcamp" class="muted">No app modules are enabled.</p>
-            </div>
-          </section>
         </div>
 
-        <div v-show="accountPanel === 'security'" class="dashboard-stack">
+        <div v-if="accountPanel === 'security'" class="dashboard-stack">
           <AccountSecurity :can-change-email="profile.canChangeEmail === true" :email="profile.email" />
           <section class="dashboard-panel dashboard-inset account-sessions">
             <h2>Active sessions</h2>
@@ -231,13 +218,13 @@ onMounted(async () => {
           </section>
         </div>
 
-        <div v-show="accountPanel === 'connections'" class="account-settings-stack dashboard-stack">
+        <div v-if="accountPanel === 'connections'" class="account-settings-stack dashboard-stack">
           <NotionSettings v-if="profile.modules.boostcamp || profile.modules.nutrition || profile.modules.weight" @changed="notionRevision++" />
           <BoostcampSettings v-if="profile.modules.boostcamp" :key="'boostcamp-' + notionRevision" />
           <AccountIntegrations :can-upload="profile.modules.files" />
         </div>
 
-        <div v-show="accountPanel === 'data'" class="dashboard-stack">
+        <div v-if="accountPanel === 'data'" class="dashboard-stack">
           <section class="dashboard-panel dashboard-inset">
             <h2>Download account data</h2>
             <p class="muted">Export your profile, public pages, file metadata, collections, links and saved projects. Original files are available in Files and tracking records have separate JSON exports.</p>
@@ -266,6 +253,6 @@ onMounted(async () => {
         </section>
       </template>
     </div>
-  </main>
+  </component>
 </template>
 

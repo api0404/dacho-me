@@ -63,7 +63,7 @@ watchEffect(() => {
     <main v-if="mobile && isWorkspace(pathname) && !appReady" class="page-grid site-frame"><LoadingSkeleton layout="cards" label="Opening your workspace…" /></main>
     <main v-else-if="blocked" class="page-grid site-frame"><h1>Access unavailable</h1><p>This section is not enabled for your account.</p><a href="/account">Open Account</a></main>
     <Suspense v-else>
-      <KeepAlive :key="accessKey" :max="mobile ? 10 : 1"><component :is="activePage" :key="page === 'account' ? pathname : page" v-bind="page === 'information' ? { pathname } : {}" /></KeepAlive>
+      <KeepAlive :key="accessKey" :max="10"><component :is="activePage" :key="page === 'account' ? pathname : page" v-bind="page === 'information' ? { pathname } : {}" /></KeepAlive>
       <template #fallback>
         <main v-if="page === 'profile'" class="route-profile-skeleton">
           <LoadingSkeleton layout="profile" label="Loading profile…" />

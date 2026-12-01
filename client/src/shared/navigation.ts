@@ -1,4 +1,5 @@
-import { shallowRef, nextTick, watch } from "vue";
+import { shallowRef, shallowReactive, nextTick } from "vue";
+import { canonicalSettings } from "./settings";
 import { mobile } from "./mobile/runtime";
 import { pageForPath } from "./page";
 
@@ -6,8 +7,9 @@ export const locationUrl = shallowRef(new URL(location.href));
 const workspace = new Set(["home", "more", "library", "nutrition", "weight", "boostcamp", "pages", "admin"]);
 export function isWorkspace(path: string) { return workspace.has(pageForPath(path)) || path.replace(/\/$/, "") === "/account"; }
 export const sectionFor = (path: string) => ["library", "account", "pages", "admin", "more"].includes(pageForPath(path)) ? "more" : pageForPath(path);
+const parents = new Map<string, string>();
 const positions = new Map<string, number>();
-const tabPaths = new Map<string, string>();
+const tabPaths = shallowReactive(new Map<string, string>());
 let current = location.href;
 let restoreVersion = 0;
 let persistenceKey: string | undefined;
@@ -17,8 +19,8 @@ let restoredOwner: string | undefined;
 let stopRestore: (() => void) | undefined;
 const relative = (url: URL) => url.pathname + url.search + url.hash;
 function storedRoute(url: URL) {
-  const safe = new URL(url.href);
-  for (const key of [...safe.searchParams.keys()]) if (!["view", "session", "exercise", "day", "date", "access"].includes(key)) safe.searchParams.delete(key);
+  const safe = canonicalSettings(new URL(url.href));
+  for (const key of [...safe.searchParams.keys()]) if (!["view", "session", "exercise", "day", "date", "access", "settings", "advanced"].includes(key)) safe.searchParams.delete(key);
   if (!/^#[A-Za-z0-9%:_-]{0,160}$/.test(safe.hash)) safe.hash = "";
   return relative(safe);
 }
@@ -79,7 +81,8 @@ export function rememberUser(userId: string) {
       if (Array.isArray(tabs)) for (const item of tabs.slice(0, 5)) {
         const url = new URL(item.path, location.origin);
         if (url.origin !== location.origin || !isWorkspace(url.pathname) || sectionFor(url.pathname) !== item.section) continue;
-        tabPaths.set(item.section, storedRoute(url));
+        const canonical = canonicalSettings(url);
+        tabPaths.set(sectionFor(canonical.pathname), storedRoute(canonical));
         if (typeof item.scroll === "number" && Number.isFinite(item.scroll) && item.scroll >= 0)
           positions.set(url.href, Math.min(item.scroll, 100000));
       }
@@ -97,7 +100,7 @@ export function rememberUser(userId: string) {
 }
 export function tabHref(root: string) { return tabPaths.get(sectionFor(root)) || root; }
 export function navigate(href: string, options: { replace?: boolean; restore?: boolean; direction?: string } = {}) {
-  const target = new URL(href, location.href);
+  const target = canonicalSettings(new URL(href, location.href));
   if (target.origin !== location.origin) { location.assign(target.href); return; }
   remember();
   if (target.href === location.href) {
@@ -105,6 +108,7 @@ export function navigate(href: string, options: { replace?: boolean; restore?: b
     return;
   }
   const previous = relative(new URL(location.href));
+  if (!options.direction || options.direction === "forward") parents.set(relative(target), previous);
   const state = { dacho: true, from: previous };
   history[options.replace || history.state?.dachoSheet || history.state?.dachoDialog ? "replaceState" : "pushState"](state, "", target.href);
   document.documentElement.dataset.navigation = options.direction || "forward";
@@ -116,21 +120,28 @@ export function switchTab(root: string) {
   navigate(active ? root : tabHref(root), { restore: !active, direction: "tab" });
 }
 export function contextualBack(root: string) {
-  const from = history.state?.from;
-  if (typeof from === "string" && sectionFor(new URL(from, location.origin).pathname) === sectionFor(root)) history.back();
-  else navigate(root, { replace: true, direction: "back" });
+  const parent = parents.get(relative(new URL(location.href)));
+  if (parent) {
+    if (history.state?.from === parent && document.documentElement.dataset.navigation !== "tab") history.back();
+    else navigate(parent, { replace: true, restore: true, direction: "back" });
+  } else navigate(root, { replace: true, restore: true, direction: "back" });
 }
 export function clearNavigationState() {
-  positions.clear(); tabPaths.clear(); restoredOwner = undefined;
+  parents.clear(); positions.clear(); tabPaths.clear(); restoredOwner = undefined;
   window.dispatchEvent(new Event("dacho:clear-records"));
   try {
     if (persistenceKey) { localStorage.removeItem(persistenceKey); localStorage.removeItem(persistenceKey + ":tabs"); }
     for (const key of Object.keys(sessionStorage)) if (key.startsWith("dacho-view:")) sessionStorage.removeItem(key);
   } catch {}
 }
+function normalizeLocation() {
+  const canonical = canonicalSettings(new URL(location.href));
+  if (canonical.href !== location.href) history.replaceState(history.state, "", canonical.href);
+}
 export function installNavigation() {
-  history.scrollRestoration = mobile.value ? "manual" : "auto";
-  watch(mobile, value => { history.scrollRestoration = value ? "manual" : "auto"; });
+  const canonical = canonicalSettings(new URL(location.href));
+  if (canonical.href !== location.href) { history.replaceState(history.state, "", canonical.href); current = canonical.href; locationUrl.value = canonical; }
+  history.scrollRestoration = "manual";
   window.addEventListener("scroll", () => {
     if (lastScroll) return;
     lastScroll = requestAnimationFrame(() => {
@@ -141,16 +152,18 @@ export function installNavigation() {
   }, { passive: true });
   window.addEventListener("pagehide", remember);
   window.addEventListener("popstate", () => {
+    normalizeLocation();
     if (current === location.href) return;
     remember();
     document.documentElement.dataset.navigation = "back";
     publish(savedScroll(location.href));
   });
   window.addEventListener("hashchange", () => {
+    normalizeLocation();
     if (current !== location.href) { remember(); publish(0); }
   });
   document.addEventListener("click", event => {
-    if (!mobile.value || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
     if (!link || link.hasAttribute("data-app-tab") || link.target || link.hasAttribute("download") || link.relList.contains("external")) return;
     const target = new URL(link.href);

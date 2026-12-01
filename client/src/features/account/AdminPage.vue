@@ -10,9 +10,9 @@ import "./account.css";
 
 const managedModules = [
   ["files", "Files"],
-  ["boostcamp", "Training"],
+  ["boostcamp", "Activity"],
   ["nutrition", "Nutrition"],
-  ["weight", "Weight"],
+  ["weight", "Body"],
 ] as const;
 const users = ref<AdminUser[]>([]);
 const deleting = ref<AdminUser>();

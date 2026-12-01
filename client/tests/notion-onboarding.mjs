@@ -19,6 +19,7 @@ try {
     const path = new URL(request.url()).pathname;
     if (path === "/auth/get-session")
       return route.fulfill({ json: { user: { id: "tenant", role: "user", name: "Tenant" } } });
+    if (path === "/api/account/access") return route.fulfill({ json: { modules: { nutrition: true, weight: true } } });
     if (path === "/api/account/profile")
       return route.fulfill({ json: { name: "Tenant", image: null, modules: { nutrition: true, weight: true } } });
     if (path === "/api/account/notion") {
@@ -55,7 +56,7 @@ try {
   await setup.getByRole("button", { name: "Create and connect tables" }).click();
   await setup.getByText("Notion setup complete. Your tables are ready.").waitFor();
   assert.deepEqual(writes, ["token", "nutrition", "body", "body"]);
-  assert.equal(await setup.getByRole("link", { name: "Body Measurements", exact: true }).getAttribute("href"), "/weight?view=body");
+  assert.equal(await setup.getByRole("link", { name: "Body Measurements", exact: true }).getAttribute("href"), "/more?settings=body&advanced=databases");
   assert.equal(await setup.getByRole("button", { name: "Create and connect tables" }).count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   console.log("Notion onboarding browser test passed");

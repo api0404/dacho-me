@@ -24,6 +24,7 @@ const summarize = day => ({
 async function open(width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "user", role: "user", name: "Tester" } } }));
+  await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { nutrition: true } } }));
   await page.route("**/api/nutrition/**", route => {
     const url = new URL(route.request().url());
     const [, , , endpoint, id] = url.pathname.split("/");
@@ -266,12 +267,13 @@ try {
     await form.getByRole("spinbutton", { name: new RegExp(label.replace(/[()]/g, "\\$&")) }).fill(value);
   await page.getByRole("button", { name: "Save food" }).click();
   await page.getByRole("button", { name: "Edit Test oats" }).waitFor();
-  await tabs.getByRole("link", { name: "Settings" }).click();
+  await page.goto(base + "/more?settings=nutrition");
   await page.getByRole("button", { name: "Save targets" }).waitFor();
   await page.getByRole("spinbutton", { name: "Calories (kcal)", exact: true }).fill("3300");
   await page.getByRole("button", { name: "Save targets" }).click();
   await page.getByText("Targets saved to Notion.").waitFor();
   assert.equal(targetsSaved, 1);
+  await page.getByText("Advanced database configuration", { exact: true }).click();
   await page.getByLabel("Food catalog data source ID").waitFor();
   assert.equal(await page.getByLabel("Food catalog data source ID").inputValue(), ids.catalog);
   configured = false;

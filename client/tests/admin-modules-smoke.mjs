@@ -47,14 +47,14 @@ try {
   assert.equal(await page.locator(".invite-row").count(), 0);
   const invite = page.getByRole("group", { name: "Module access" });
   await invite.getByRole("checkbox", { name: "Nutrition" }).check();
-  await invite.getByRole("checkbox", { name: "Training" }).check();
+  await invite.getByRole("checkbox", { name: "Activity" }).check();
   await page.getByRole("button", { name: "Create invite" }).click();
   await page.getByText("Invite created. Copy the link now").waitFor();
   assert.deepEqual(savedInvite.modules, { files: true, boostcamp: true, nutrition: true, weight: false });
 
   const row = page.locator(".admin-user");
   await row.getByRole("checkbox", { name: "Nutrition" }).check();
-  await row.getByRole("checkbox", { name: "Training" }).check();
+  await row.getByRole("checkbox", { name: "Activity" }).check();
   await row.getByRole("button", { name: "Save access" }).click();
   await page.getByText("Access updated for Member.").waitFor();
   assert.deepEqual(savedModules, { files: false, boostcamp: true, nutrition: true, weight: false });
@@ -68,7 +68,7 @@ try {
   ]);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await nav.getByRole("link", { name: "Nutrition", exact: true }).waitFor();
-  assert.equal(await nav.getByRole("link", { name: "Training", exact: true }).count(), 0);
+  assert.equal(await nav.getByRole("link", { name: "Activity", exact: true }).count(), 0);
   assert.equal(await nav.getByRole("link", { name: "Files", exact: true }).count(), 0);
   console.log("Admin invite grants, member access, and navigation visibility passed");
 } finally {

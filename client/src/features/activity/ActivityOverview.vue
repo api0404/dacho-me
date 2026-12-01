@@ -2,10 +2,13 @@
 import DateFilter from "../../shared/DateFilter.vue";
 import DateToolbar from "../../shared/DateToolbar.vue";
 import { computed, ref, watch } from "vue";
+import { useViewState } from "../../shared/mobile/runtime";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
+import { sessionLabel } from "../training/model";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { Session } from "../training/model";
 import ActivityHeatmap from "./ActivityHeatmap.vue";
 import ActivityHourly from "./ActivityHourly.vue";
@@ -15,9 +18,9 @@ import "./activity.css";
 const props = defineProps<{ sessions: Session[]; trainingAvailable: boolean }>();
 const emit = defineEmits<{ available: [connected: boolean] }>();
 const ranges = [7, 14, 30, 90, 180, 365];
-const range = ref(30);
+const range = useViewState<number>("movement-range", 30);
 const result = ref<ActivityHistory>();
-const selected = ref("");
+const selected = useViewState<string>("movement-day", "");
 const loading = ref(true);
 const error = ref("");
 let readVersion = 0;
@@ -88,13 +91,14 @@ watch(range, load, { immediate: true });
           <ul class="activity-history">
             <li v-for="day in dates" :key="day">
               <button type="button" :aria-pressed="day === selected" @click="selected = day">
-                <span>{{ dayLabel(day) }}</span>
+                <span>{{ dayLabel(day) }} <AppIcon v-if="workoutDays.has(day)" name="training" :size="14" /></span>
                 <span v-if="byDay.has(day)">
                   <strong>{{ showNumber(byDay.get(day)!.steps) }}</strong>
                   <small v-if="!completeDay(byDay.get(day)!)">Partial</small>
                 </span>
                 <small v-else>No data</small>
               </button>
+              <div v-if="result && workoutDays.has(day)" class="activity-workout-links"><template v-for="session in sessions" :key="session.id"><a v-if="trainingDays([session], result.timezone).has(day)" :href="'/training?session=' + encodeURIComponent(session.id) + '#sessions'">{{ sessionLabel(session) }}</a></template></div>
             </li>
           </ul>
         </section>

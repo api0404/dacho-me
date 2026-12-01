@@ -138,7 +138,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <a class="home-widget-action" href="/weight?action=log#weight"><AppIcon name="add" :size="16" />Log weight</a>
         </article>
         <article v-if="available.training" class="home-card home-activity" :aria-busy="loading.activity">
-          <a class="home-card-heading" href="/training#activity"><h3><AppIcon name="activity" />Activity</h3><AppIcon name="right" :size="18" /></a>
+          <a class="home-card-heading" href="/training#movement"><h3><AppIcon name="activity" />Movement</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
           <template v-else-if="activity?.connected && activity.source">
             <p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">{{ activityDay ? (completeDay(activityDay) ? 'Steps recorded' : 'Steps so far · partial day') : 'No steps synced for this date' }}</p>
@@ -150,7 +150,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <a v-else class="home-widget-action" href="/training#activity-settings">Set up shortcut</a>
         </article>
         <article v-if="available.training" class="home-card home-training" :aria-busy="loading.training">
-          <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training'"><h3><AppIcon name="training" />Training</h3><AppIcon name="right" :size="18" /></a>
+          <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training#sessions'"><h3><AppIcon name="training" />Training</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.training && !training" :count="2" label="Loading training…" />
           <template v-else-if="training?.connected && training.logSource && workout && !training.logError">
             <p class="home-training-title">{{ trainingTitle }}</p>

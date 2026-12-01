@@ -120,12 +120,13 @@ try {
     await page.close();
   }
   const settings = await browser.newPage();
+  await settings.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "owner", name: "Owner", role: "admin" } } }));
   await settings.route("**/api/**", route => {
     const body = fixtures[new URL(route.request().url()).pathname.replace(/^\/api/, "")];
     return body ? route.fulfill({ json: body }) : route.continue();
   });
   await settings.goto(base + "/weight?view=settings");
-  await settings.getByRole("heading", { name: "Weight", exact: true }).first().waitFor();
+  await settings.getByRole("heading", { name: "Body", exact: true }).first().waitFor();
   assert.equal(await settings.getByRole("button", { name: "Analyze entries with AI" }).count(), 0);
   console.log("Shared Notion guide and AI activity browser test passed");
 } finally {

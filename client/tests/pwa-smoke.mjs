@@ -82,7 +82,7 @@ const tab = name => page.getByRole("navigation", { name: "Application tabs" }).g
 try {
   await page.goto(base + "/training?session=workout%3A0#sessions");
   await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
-  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Weight", "Training", "More"]);
+  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Body", "Activity", "More"]);
   const origin = await page.evaluate(() => performance.timeOrigin);
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForFunction(() => scrollY >= 395);
@@ -101,14 +101,14 @@ try {
   assert.equal(records.size, 1);
   assert.equal(bookings[0], bookings[1]);
   assert.equal(await quantity.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 16), true);
-  await tab("Training").click();
+  await tab("Activity").click();
   await page.waitForFunction(() => location.search.includes("session=workout%3A0") && scrollY >= 395);
   assert.equal(trainingReads, 1, "returning to a cached tab does not reload its data");
   assert.equal(await page.evaluate(() => performance.timeOrigin), origin);
   await page.getByRole("searchbox", { name: "Filter sessions" }).fill("Session 0");
-  await tab("Weight").click();
+  await tab("Body").click();
   await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76,25");
-  await tab("Training").click();
+  await tab("Activity").click();
   assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
   await page.getByRole("link", { name: "Squat", exact: true }).click();
   await page.waitForURL("**/training?exercise=squat#exercises");
@@ -118,13 +118,13 @@ try {
   await page.goBack();
   await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).waitFor();
   assert.equal(await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).inputValue(), "76,25");
-  await page.getByRole("button", { name: "Weight actions", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Weight actions" });
+  await page.getByRole("button", { name: "Body actions", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Body actions" });
   await sheet.waitFor();
   assert.equal(await page.locator("body").evaluate(node => node.style.overflow), "hidden");
   await page.goBack();
   await sheet.waitFor({ state: "hidden" });
-  assert.equal(await page.getByRole("button", { name: "Weight actions", exact: true }).evaluate(node => document.activeElement === node), true);
+  assert.equal(await page.getByRole("button", { name: "Body actions", exact: true }).evaluate(node => document.activeElement === node), true);
   const input = page.getByRole("spinbutton", { name: "Weight (kg)", exact: true });
   await input.focus();
   await page.evaluate(() => {
@@ -136,8 +136,11 @@ try {
   await page.evaluate(() => { document.activeElement.blur(); delete visualViewport.height; visualViewport.dispatchEvent(new Event("resize")); });
   await tab("More").click();
   await page.getByRole("region", { name: "Your tools" }).waitFor();
-  await page.getByRole("region", { name: "Your tools" }).getByRole("button", { name: "Light", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
+  await page.getByRole("button", { name: "Light", exact: true }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await tab("More").click();
   await page.getByRole("region", { name: "Your tools" }).getByRole("link", { name: "Pages", exact: true }).click();
   await page.waitForURL("**/pages");
   assert.equal(await tab("More").getAttribute("aria-current"), "page");
@@ -232,7 +235,9 @@ try {
   if (process.env.PWA_SCREENSHOT) {
     for (const mode of ["Dark", "Light"]) {
       await tab("More").click();
-      await page.getByRole("region", { name: "Your tools" }).getByRole("button", { name: mode, exact: true }).click();
+      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
+      await page.getByRole("button", { name: mode, exact: true }).click();
       await tab("Home").click();
       await page.screenshot({ path: process.env.PWA_SCREENSHOT + "-" + mode.toLowerCase() + ".png", fullPage: true });
     }
@@ -293,6 +298,32 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 320 && innerWidth === 320), true, "Home stays within the physical viewport with long titles and oversized date-control internals");
   await page.setViewportSize({ width: 390, height: 844 });
   previousWeightReads = weightReads;
+
+  await page.goto(base + "/training");
+  const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
+  await activityNav.waitFor();
+  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Program", "Sessions", "Exercises"]);
+  await page.getByRole("heading", { name: "Weekly activity", exact: true }).waitFor();
+  assert.equal(await page.locator(".activity-calendar li").count(), 7);
+  await activityNav.getByRole("link", { name: "Movement", exact: true }).click();
+  await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Activity actions", exact: true }).click();
+  await page.getByRole("link", { name: "Activity settings", exact: true }).click();
+  await page.getByRole("link", { name: "Boostcamp synchronization", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "activity");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#movement");
+  await page.goto(base + "/more?settings=boostcamp");
+  await page.getByRole("button", { name: "Manage connection", exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Boostcamp password", { exact: true }).count(), 0, "connected services hide credential forms");
+  await page.getByRole("button", { name: "Manage connection", exact: true }).click();
+  await page.getByLabel("Boostcamp password", { exact: true }).waitFor();
+  await page.goto(base + "/training#activity");
+  await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  await page.goto(base + "/training#activity-settings");
+  await page.getByRole("button", { name: "Save shortcut", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "apple-health");
 
   grants = { files: true, nutrition: true, weight: false, boostcamp: false };
   user.role = "user";

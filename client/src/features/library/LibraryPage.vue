@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { navigate } from "../../shared/navigation";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { mobile } from "../../shared/mobile/runtime";
@@ -28,7 +29,7 @@ let controller: ReturnType<typeof mountLibrary> | undefined;
 function openView(focus = false) {
   if (!signedIn.value) return;
   if (hash.value === "api-keys") {
-    location.replace("/account#integrations");
+    navigate("/more?settings=integrations", { replace: true });
     return;
   }
   if (view.value === "links") controller?.openLinks();

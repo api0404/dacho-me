@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConnectionStatus from "../settings/ConnectionStatus.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { computed, onMounted, ref } from "vue";
@@ -25,13 +26,8 @@ const error = ref("");
 const endpoint = "/account/notion";
 const setupEndpoint = endpoint + "/setup";
 function manualLink(area: Area) {
-  switch (area.key) {
-    case "training": return "/training#settings";
-    case "activity": return "/training#activity-settings";
-    case "weight":
-    case "body": return "/weight#settings";
-    default: return area.href;
-  }
+  const key = area.key === "training" ? "activity" : area.key === "activity" ? "apple-health" : ["weight", "body"].includes(area.key) ? "body" : "nutrition";
+  return "/more?settings=" + key + (key === "apple-health" ? "" : "&advanced=databases");
 }
 
 async function run(action: () => Promise<void>) {
@@ -100,14 +96,15 @@ onMounted(() => { void load(); });
 
 <template>
   <section id="notion-connection" class="dashboard-panel dashboard-inset" :aria-busy="busy">
-    <h2>Notion setup</h2>
+    <h2>Notion</h2>
+    <ConnectionStatus v-if="connected !== undefined" :label="!connected ? 'Disconnected' : pending.length ? 'Partially configured' : 'Connected'" />
     <LoadingSkeleton v-if="!areas && !error" label="Loading Notion setup…" />
 
     <template v-if="areas">
       <ul class="notion-setup-modules" aria-label="Notion modules">
         <li v-for="area in areas" :key="area.key">
-          <a v-if="area.ready && connected" :href="area.href">{{ area.label }}</a>
-          <span v-else>{{ area.label }}</span>
+          <a v-if="area.ready && connected" :href="manualLink(area)">{{ area.label }}</a>
+          <a v-else :href="manualLink(area)">{{ area.label }}</a>
           <small v-if="area.ready">{{ connected ? "Ready" : "Tables saved" }}</small>
           <small v-else>Needs setup</small>
         </li>
@@ -137,7 +134,7 @@ onMounted(() => { void load(); });
       <p v-else-if="!message" class="muted">{{ connected ? "Your Notion tables are ready to use." : "Reconnect your integration to use your saved tables." }}</p>
 
       <details v-if="pending.length || connected" class="notion-setup-manual">
-        <summary>Manual setup and connection settings</summary>
+        <summary>Manage connection · advanced</summary>
         <p v-if="pending.length" class="muted">
           Already have tables? Connect your integration here, then enter their data source IDs in
           <template v-for="(area, index) in areas" :key="area.key">
@@ -168,3 +165,15 @@ onMounted(() => { void load(); });
   </section>
 </template>
 
+
+<style scoped>
+.notion-setup-modules { display: grid; padding: 0; margin: 14px 0; list-style: none; }
+.notion-setup-modules li { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.notion-setup-modules a::after { content: ""; position: absolute; inset: 0; }
+.notion-setup-modules small { color: var(--muted); }
+.notion-setup-form fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.notion-setup-step { display: grid; gap: 6px; }
+.notion-setup-step :is(h3,p) { margin: 0; }
+.notion-setup-manual { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.notion-setup-manual form { margin-top: 10px; }
+</style>

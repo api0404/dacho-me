@@ -80,9 +80,9 @@ try {
           body: box(".page-grid > .page-body"),
           subhead: document.querySelector(".page-grid > .page-subhead")
             ? box(".page-grid > .page-subhead") : null,
-          firstContent: box(".page-body > :not([hidden]):not(.mobile-account-tools)"),
+          firstContent: (() => { const el = [...document.querySelector(".page-body").children].find(el => !el.hidden && getComputedStyle(el).display !== "none"); const rect = el.getBoundingClientRect(); return [rect.x, rect.y, rect.width]; })(),
           accountColumns: getComputedStyle(document.querySelector(".account-settings-stack") || document.body).gridTemplateColumns.split(" ").length,
-          trainingColumns: getComputedStyle(document.querySelector(".training-summary") || document.body).display,
+          trainingColumns: getComputedStyle(document.querySelector(".activity-combined") || document.body).display,
           dashboard: document.querySelector("main").classList.contains("dashboard-page"),
           panelRadius: document.querySelector(".dashboard-panel") ?
             getComputedStyle(document.querySelector(".dashboard-panel")).borderTopLeftRadius : null,
@@ -159,9 +159,9 @@ try {
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await page.goto(base + "/training");
-    await page.locator(".training-summary").waitFor();
+    await page.locator(".activity-combined").waitFor();
     const overviewWidth = await page.locator(".page-body").evaluate(el => el.getBoundingClientRect().width);
-    await page.getByRole("navigation", { name: "Training" }).getByRole("link", { name: "Activity" }).click();
+    await page.getByRole("navigation", { name: "Activity" }).getByRole("link", { name: "Movement" }).click();
     await page.locator(".activity-heatmap").waitFor();
     await page.locator(".activity-hour").first().waitFor();
     const rowPadding = await page.locator(".activity-history button").first().evaluate(button => parseFloat(getComputedStyle(button).paddingInlineStart));
@@ -204,21 +204,21 @@ try {
     ["/nutrition", "Nutrition", ".page-body section", "Today"],
     ["/nutrition#history", "Nutrition", ".page-body section", "History"],
     ["/nutrition#foods", "Nutrition", ".page-body section", "Foods"],
-    ["/nutrition#settings", "Nutrition", ".page-body section", "Settings"],
-    ["/weight", "Weight", ".page-body section", "Weight"],
-    ["/weight#body", "Weight", ".page-body section", "Body measurements"],
-    ["/weight?view=body", "Weight", ".page-body section", "Body measurements"],
-    ["/weight?view=settings", "Weight", "#weight-settings", "Settings"],
-    ["/training", "Training", ".training-summary", "Overview"],
-    ["/training#sessions", "Training", ".training-section-title", "Sessions"],
-    ["/training?view=program", "Training", ".training-program", "Program"],
-    ["/training?view=sessions", "Training", ".training-section-title", "Sessions"],
-    ["/training?view=exercises", "Training", ".training-progression", "Exercises"],
-    ["/training/settings", "Training", "#training-notion", "Settings"],
-    ["/account", "Account", ".account-profile", "Profile"],
-    ["/account#security", "Account", ".account-sessions", "Security"],
-    ["/account#connections", "Account", "#notion-connection", "Connections"],
-    ["/account#data", "Account", ".page-body section", "Data"],
+    ["/nutrition#settings", "Nutrition", ".settings-detail details"],
+    ["/weight", "Body", ".page-body section", "Weight"],
+    ["/weight#body", "Body", ".page-body section", "Body measurements"],
+    ["/weight?view=body", "Body", ".page-body section", "Body measurements"],
+    ["/more?settings=body&advanced=databases", "Body", "#weight-settings"],
+    ["/training", "Activity", ".activity-combined", "Overview"],
+    ["/training#sessions", "Activity", ".training-section-title", "Sessions"],
+    ["/training?view=program", "Activity", ".training-program", "Program"],
+    ["/training?view=sessions", "Activity", ".training-section-title", "Sessions"],
+    ["/training?view=exercises", "Activity", ".training-progression", "Exercises"],
+    ["/more?settings=activity&advanced=databases", "Activity", "#training-notion"],
+    ["/account", "Profile", ".account-profile"],
+    ["/account#security", "Security", ".account-sessions"],
+    ["/more?settings=notion", "Notion", "#notion-connection"],
+    ["/account#data", "Data & privacy", ".page-body section"],
     ["/admin", "Admin", ".page-body section"],
     ["/pages", "Pages", "#pages-list-title"],
   ];
@@ -313,9 +313,9 @@ try {
     ["/tester", "**/api/profile?slug=tester", "Loading profile…", "profile"],
     ["/nutrition#history", "**/api/nutrition/history?*", "Loading history…", "list"],
     ["/weight#body", "**/api/weight/body/settings", "Loading body measurements…", "form"],
-    ["/weight#settings", "**/api/weight/settings", "Loading weight settings…", "form"],
-    ["/training#settings", "**/api/training/settings", "Loading Training settings…", "form"],
-    ["/account#connections", "**/api/account/notion/setup", "Loading Notion setup…", "list"],
+    ["/more?settings=body&advanced=databases", "**/api/weight/settings", "Loading weight settings…", "form"],
+    ["/more?settings=activity&advanced=databases", "**/api/training/settings", "Loading Training settings…", "form"],
+    ["/more?settings=notion", "**/api/account/notion/setup", "Loading Notion setup…", "list"],
     ["/pages", "**/api/account/public-pages", "Loading your pages…", "list"],
     ["/files#collections", "**/api/bundles", "Loading collections…", "list"],
     ["/files#links", "**/api/links", "Loading short links…", "list"],
@@ -343,13 +343,13 @@ try {
     await route.fulfill({ status: 503, json: { error: "Training service unavailable." } });
   });
   await page.goto(base + "/training");
-  await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).locator(".skeleton-item").first().waitFor();
+  await page.locator(".activity-combined .activity-summary").waitFor();
   finishLoading();
   await page.getByRole("alert").getByText("Training service unavailable.").waitFor();
   assert.equal(await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).count(), 0);
   await page.unroute("**/api/training/analytics");
   await page.getByRole("button", { name: "Retry" }).click();
-  await page.locator(".training-summary").waitFor();
+  await page.locator(".activity-combined").waitFor();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

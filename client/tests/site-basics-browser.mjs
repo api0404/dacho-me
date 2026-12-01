@@ -58,7 +58,7 @@ try {
 
   signedIn = true;
   await page.goto(base + "/account");
-  await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Security", exact: true }).click();
+  await page.goto(base + "/more?settings=security");
   await page.getByText("Change password", { exact: true }).click();
   await page.getByLabel("Current password", { exact: true }).fill("testing long password");
   await page.getByLabel("New password (12+ characters)", { exact: true }).fill("new test long password");
@@ -70,13 +70,11 @@ try {
   await page.getByRole("button", { name: "Request email change" }).click();
   await page.getByText("Check your current inbox to approve the change, then verify the new address.").waitFor();
   assert.equal(submissions.at(-1)[1].newEmail, "updated@example.test");
-  await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Data", exact: true }).click();
-  if (page.viewportSize().width < 740) await page.getByRole("button", { name: "Account actions", exact: true }).click();
+  await page.goto(base + "/more?settings=data");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download account JSON" }).click(),
   ]);
-  if (page.viewportSize().width < 740) { await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("dialog").waitFor({ state: "hidden" }); }
   assert.equal(download.suggestedFilename(), "dacho-account-2026-11-26.json");
   assert.equal(JSON.parse(await readFile(await download.path(), "utf8")).data.profile.name, "Tenant");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

@@ -4,7 +4,7 @@ import { apiJson } from "../../shared/api";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import type { ApiKeyRecord } from "../../shared/types";
 
-defineProps<{ canUpload: boolean }>();
+const props = defineProps<{ canUpload: boolean }>();
 
 type IssuedKey = { id: string; name: string; token: string };
 const keys = ref<ApiKeyRecord[]>([]);
@@ -101,14 +101,14 @@ async function revoke(key: ApiKeyRecord) {
   } finally { busy.value = false; }
 }
 
-onMounted(() => { void loadKeys(); });
+onMounted(() => { if (props.canUpload) void loadKeys(); else keysLoading.value = false; });
 </script>
 
 <template>
   <section id="integrations" class="dashboard-panel dashboard-inset">
-    <h2>Integrations</h2>
+    <h2>ChatGPT</h2>
     <p><a href="/oauth/connections">Manage ChatGPT access</a></p>
-    <h3>Upload keys</h3>
+    <h3 v-if="canUpload">File upload keys & ShareX</h3>
     <form v-if="canUpload" @submit.prevent="createKey">
       <label>Key name<input v-model.trim="name" maxlength="80" placeholder="iPhone Shortcut" autocomplete="off" required></label>
       <div class="actions">
