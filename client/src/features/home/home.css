@@ -1,4 +1,3 @@
-.home-page { max-width: 900px; }
 .home-today { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .home-today > div { min-width: 0; flex: 1; }
 .home-today h2 { margin: 0; font-size: 1.8rem; line-height: 1.15; letter-spacing: -.03em; }

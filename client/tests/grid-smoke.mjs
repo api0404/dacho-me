@@ -93,6 +93,17 @@ try {
         };
       });
     }
+    // Home uses the same content width as every workspace tab, even though its toolbar differs.
+    await page.goto(base + "/home");
+    await page.locator(".home-cards").waitFor();
+    const home = await page.locator(".home-page > .page-body").evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      return { x: bounds.x, width: bounds.width, noOverflow: document.documentElement.scrollWidth <= innerWidth };
+    });
+    assert.equal(home.x, measures.files.body[0], `Home content inset at ${width}px`);
+    assert.equal(home.width, measures.files.body[2], `Home content width at ${width}px`);
+    assert.equal(home.noOverflow, true, `Home does not overflow at ${width}px`);
+
     if (width < 740) {
       for (const [route, layout] of Object.entries(measures)) {
         assert.equal(layout.noOverflow, true, route + " has no mobile overflow");
