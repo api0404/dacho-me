@@ -12,7 +12,7 @@ const rows = computed(() => weeks.value.slice(0, expanded.value ? 12 : 4).map((r
 const columns = [{ key: "kcal", label: "kcal/d" }, { key: "steps", label: "Steps/d" }, { key: "kg", label: "kg" }, { key: "seconds", label: "Training" }] as const;
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-function duration(seconds: number) { const minutes = Math.round(seconds / 60); return Math.floor(minutes / 60) + "h" + String(minutes % 60).padStart(2, "0"); }
+function duration(seconds: number) { const minutes = Math.round(seconds / 60); const hours = Math.floor(minutes / 60); return (hours ? hours + "h " : "") + minutes % 60 + "min"; }
 function value(value: number | null, key: string) { return value == null ? "—" : key === "seconds" ? duration(value) : key === "kg" ? decimal.format(value) : integer.format(value); }
 function difference(current: number | null, previous: number | null, key: string) {
   if (current == null || previous == null) return "";
@@ -53,7 +53,7 @@ const dates = (start: string, end: string) => {
 table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 3px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
 tr > :first-child { text-align: left; width: 16%; padding-left: 0; }
-tr > :last-child { padding-right: 0; }
+tr > :last-child { padding-right: 0; width: 26%; }
 thead th { color: var(--muted); font-size: .72rem; font-weight: 400; padding-top: 0; padding-bottom: 6px; }
 tbody tr { border-top: 1px solid var(--line); }
 tbody th { font-weight: 500; }
