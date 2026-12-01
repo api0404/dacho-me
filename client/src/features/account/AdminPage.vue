@@ -6,7 +6,6 @@ import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { AdminUser, InviteRecord, ModuleGrants } from "../../shared/types";
 import DeleteAccountDialog from "./DeleteAccountDialog.vue";
-import "./account.css";
 
 const managedModules = [
   ["files", "Files"],
@@ -216,6 +215,7 @@ onMounted(async () => {
 .admin-invite-fields { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .admin-invite-fields :is(input, select) { min-width: 0; width: 100%; }
 .admin-issued-invite { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 12px; }
+.invite-link { overflow-wrap: anywhere; }
 .admin-issued-invite small, .user-heading small { color: var(--muted); font-size: .82rem; }
 .admin-empty { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--control-radius); font-size: .9rem; }
 .admin-page .invite-row { padding: 12px 14px; align-items: center; }
@@ -231,7 +231,7 @@ onMounted(async () => {
   border-top: 0;
 }
 .admin-page .admin-user + .admin-user { border-top: 1px solid var(--line); }
-.admin-page .user-heading { min-width: 0; margin: 0; gap: 4px; overflow-wrap: anywhere; }
+.admin-page .user-heading { display: grid; min-width: 0; margin: 0; gap: 4px; overflow-wrap: anywhere; }
 .user-heading > .muted { font-size: .85rem; }
 .admin-user-controls { display: grid; min-width: 0; gap: 10px; }
 .admin-access, .admin-account-actions, .admin-permissions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

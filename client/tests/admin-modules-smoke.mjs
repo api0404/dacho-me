@@ -45,7 +45,7 @@ try {
   await page.goto(base + "/admin");
   await page.getByText("No active invites.").waitFor();
   assert.equal(await page.locator(".invite-row").count(), 0);
-  const invite = page.getByRole("group", { name: "Module access" });
+  const invite = page.getByRole("group", { name: "Module access", exact: true });
   await invite.getByRole("checkbox", { name: "Nutrition" }).check();
   await invite.getByRole("checkbox", { name: "Activity" }).check();
   await page.getByRole("button", { name: "Create invite" }).click();

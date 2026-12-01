@@ -53,7 +53,7 @@ watch(area, () => { if(area.value === "all") void refresh(); });
   <div class="page-body settings-layout" :class="{'settings-has-detail':area !== 'all'}">
    <nav class="settings-navigation" aria-label="Settings">
     <div v-if="area === 'all'" class="settings-account"><AppIcon name="account" /><div><strong>{{ appUser?.name || 'Personal account' }}</strong><small>{{ appUser?.email }}</small></div></div>
-    <section v-for="group in groups" :key="group.label" class="settings-section"><h2>{{ group.label }}</h2><div class="settings-group"><template v-for="item in group.rows" :key="item!.key"><SettingsRow v-if="item" :href="'/more?settings=' + item.key" :title="item.title" :description="item.description" :icon="item.icon" :selected="area === item.key" /></template></div></section>
+    <section v-for="group in groups" :key="group.label" class="settings-section"><h2>{{ group.label }}</h2><div class="settings-group"><template v-for="item in group.rows" :key="item!.key"><SettingsRow v-if="item" :href="'/more?settings=' + item.key" :title="item.title" :description="item.description" :icon="item.icon" :selected="area === item.key" :compact="area !== 'all'" /></template></div></section>
    </nav>
    <div v-if="area !== 'all'" class="settings-detail" :key="area + (advanced ? '-databases' : '')">
     <p v-if="!access">Access unavailable.</p>

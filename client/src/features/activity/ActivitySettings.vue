@@ -131,8 +131,8 @@ onMounted(() => { void run(read); });
         <button type="submit" :disabled="busy">Create Daily Activity table</button>
       </form>
 
-      <details class="activity-advanced"><summary>Advanced · keys, databases & diagnostics</summary>
-      <details v-if="settings.connected">
+      <details class="activity-advanced settings-disclosure"><summary>Advanced · keys, databases & diagnostics</summary>
+      <details class="settings-disclosure" v-if="settings.connected">
         <summary>Daily Activity data source settings</summary>
         <form @submit.prevent="saveSource(source)">
           <label>Daily Activity data source ID
@@ -164,7 +164,7 @@ onMounted(() => { void run(read); });
           </li>
         </ul>
         <p v-else class="muted">No active keys.</p>
-        <details v-if="previousKeys.length">
+        <details class="settings-disclosure" v-if="previousKeys.length">
           <summary>Revoked keys</summary>
           <ul><li v-for="key in previousKeys" :key="key.id">{{ key.name }} · {{ stamp(key.revokedAt!) }}</li></ul>
         </details>
@@ -196,8 +196,8 @@ onMounted(() => { void run(read); });
       </details>
     </template>
 
-    <details v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group" open><summary>Set up your iPhone</summary><ol><li>Create or connect the Daily Activity table above.</li><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
-    <details class="activity-settings-group">
+    <details class="settings-disclosure" v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group" open><summary>Set up your iPhone</summary><ol><li>Create or connect the Daily Activity table above.</li><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
+    <details class="activity-settings-group settings-disclosure">
       <summary>Advanced Shortcut instructions</summary>
       <ol class="activity-shortcut-steps">
         <li>Open the prepared shortcut in Shortcuts and run it once to allow read access to Steps. If building it from scratch, use <strong>Find Health Samples</strong> with type <strong>Steps</strong>, and produce one total for each hour. Use one consistent Health source or an existing deduplicated total. Summing overlapping iPhone and Apple Watch samples can double count.</li>

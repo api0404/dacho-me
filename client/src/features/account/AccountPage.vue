@@ -2,19 +2,14 @@
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
-import PageTabs from "../../shared/PageTabs.vue";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { apiJson, requestJson } from "../../shared/api";
 import type { AccountProfile, AuthSessionResponse, BrowserSession } from "../../shared/types";
-import BoostcampSettings from "../boostcamp/BoostcampSettings.vue";
-import NotionSettings from "./NotionSettings.vue";
 import { browserSession } from "../../shared/browserSession";
 import { signInUrl, signOutBrowser } from "../../shared/session";
-import AccountIntegrations from "./AccountIntegrations.vue";
 import DeleteAccountDialog from "./DeleteAccountDialog.vue";
 import AccountSecurity from "./AccountSecurity.vue";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
-import { useLocationHash } from "../../shared/useLocationHash";
 import "./account.css";
 
 type PublicMode = "signin" | "signup" | "forgot" | "reset" | "verify";
@@ -29,31 +24,8 @@ const sessionsLoaded = ref(false);
 const sessionsLoading = ref(false);
 const profile = ref<AccountProfile | null>(null);
 const profileForm = ref({ name: "" });
-const accountPanels = [
-  { key: "profile", label: "Profile" }, { key: "security", label: "Security" },
-  { key: "connections", label: "Connections" }, { key: "data", label: "Data" },
-] as const;
-type AccountPanel = (typeof accountPanels)[number]["key"];
-const accountPanel = ref<AccountPanel>(props.settingsPanel || "profile");
-const legacyAnchors = new Map<string, AccountPanel>([
-  ["integrations", "connections"], ["boostcamp", "connections"], ["training-sync", "connections"],
-  ["notion-connection", "connections"], ["account-security", "security"], ["delete-account", "data"],
-]);
-const accountHash = useLocationHash();
-async function selectAccountPanel() {
-  if (props.settingsPanel) { accountPanel.value = props.settingsPanel; return; }
-  const target = accountHash.value;
-  const panel = accountPanels.find(item => item.key === target)?.key;
-  const legacy = legacyAnchors.get(target);
-  accountPanel.value = panel ?? legacy ?? "profile";
-  if (legacy) {
-    await nextTick();
-    document.getElementById(target)?.scrollIntoView();
-  }
-}
-watch(accountHash, selectAccountPanel);
+const accountPanel = computed(() => props.settingsPanel || "profile");
 const avatarVersion = ref(0);
-const notionRevision = ref(0);
 const deleting = ref(false);
 const deleted = () => location.replace("/sign-in?deleted=1");
 const avatarUrl = computed(() => {
@@ -98,7 +70,6 @@ async function loadAccount() {
   if (location.pathname === "/sign-in") { location.href = safeNext(); return; }
   if (pathname !== "/account") return;
   profile.value = await apiJson<AccountProfile>("/account/profile");
-  await selectAccountPanel();
   profileForm.value = { name: profile.value.name };
 }
 const submitSignin = () => run(async () => { await requestJson("/auth/sign-in/email", { method: "POST", body: JSON.stringify({ ...signin.value, rememberMe: true }) }); location.href = safeNext(); });
@@ -167,10 +138,6 @@ onMounted(async () => {
 <template>
   <component :is="settingsPanel ? 'div' : 'main'" class="account-page" :class="[{ 'dashboard-page': pathname === '/account' }, settingsPanel ? 'settings-embedded' : 'page-grid site-frame']">
     <PageHeader v-if="!settingsPanel" :title="pathname === '/account' ? 'Account' : { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', reset: 'Choose a new password', verify: 'Verify email' }[mode]" />
-    <PageTabs v-if="!settingsPanel && pathname === '/account' && profile" class="account-nav" label="Account sections">
-      <a v-for="panel in accountPanels" :key="panel.key" :href="'#' + panel.key"
-        :aria-current="accountPanel === panel.key ? 'location' : undefined">{{ panel.label }}</a>
-    </PageTabs>
     <div class="page-body">
       <InlineNotice v-if="status" class="status">{{ status }}</InlineNotice>
 
@@ -216,12 +183,6 @@ onMounted(async () => {
               <button class="danger" type="button" :disabled="busy" @click="signOutEverywhere">Sign out everywhere</button>
             </div>
           </section>
-        </div>
-
-        <div v-if="accountPanel === 'connections'" class="account-settings-stack dashboard-stack">
-          <NotionSettings v-if="profile.modules.boostcamp || profile.modules.nutrition || profile.modules.weight" @changed="notionRevision++" />
-          <BoostcampSettings v-if="profile.modules.boostcamp" :key="'boostcamp-' + notionRevision" />
-          <AccountIntegrations :can-upload="profile.modules.files" />
         </div>
 
         <div v-if="accountPanel === 'data'" class="dashboard-stack">

@@ -64,3 +64,10 @@ onMounted(() => dialog.value?.showModal());
   </dialog>
 </template>
 
+<style scoped>
+.account-delete-dialog { --dialog-width: 480px; --dialog-padding: 24px; }
+.account-delete-dialog h2 { margin-top: 0; }
+.account-delete-dialog form { display: grid; gap: 12px; }
+.account-delete-dialog .actions { justify-content: flex-end; flex-wrap: wrap; }
+.account-delete-dialog strong { overflow-wrap: anywhere; }
+</style>

@@ -83,3 +83,7 @@ async function check() {
     <InlineNotice v-if="feedback">{{ feedback }}</InlineNotice>
   </section>
 </template>
+
+<style scoped>
+#nutrition-settings form { max-width: none; }
+</style>

@@ -40,6 +40,6 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer);});
    <form v-if="status.boostcampConnected" id="training-sync" @submit.prevent="run(()=>apiJson('/boostcamp/schedule',{method:'PUT',body:JSON.stringify({intervalMinutes})}),'Sync interval saved.')"><label>Automatic sync interval (minutes)<input v-model.number="intervalMinutes" type="number" min="20" step="1" inputmode="numeric" required></label><button :disabled="busy">Save interval</button></form>
   </template>
   <p v-if="message" role="status">{{ message }}</p><p v-if="error" role="alert">{{ error }} <button type="button" @click="run(()=>apiJson('/boostcamp/status'))">Retry</button></p>
-  <details :open="diagnostics" @toggle="diagnostics=($event.target as HTMLDetailsElement).open"><summary>Advanced sync diagnostics</summary><Diagnostics v-if="diagnostics" /></details>
+  <details class="settings-disclosure" :open="diagnostics" @toggle="diagnostics=($event.target as HTMLDetailsElement).open"><summary>Advanced sync diagnostics</summary><Diagnostics v-if="diagnostics" /></details>
  </section>
 </template>

@@ -199,6 +199,7 @@ onMounted(() => { void load(); });
 .notion-setup-form fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .notion-setup-step { display: grid; gap: 6px; }
 .notion-setup-step :is(h3,p) { margin: 0; }
+.notion-setup-step label { margin-top: 3px; }
 #notion-connection .notion-setup-manual { padding: 12px 0 0; border-top: 1px solid var(--line); }
 #notion-connection .notion-setup-manual summary { min-height: 0; padding: 4px 0; cursor: pointer; }
 #notion-connection .notion-setup-manual form { margin-top: 12px; }

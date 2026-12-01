@@ -131,12 +131,14 @@ body.app-surface {
 .dashboard-page .dashboard-inset { padding: var(--dashboard-panel-padding); }
 .dashboard-page .dashboard-popovers { overflow: visible; }
 
-.account-page section {
+.account-page section:where(:not(.dashboard-panel)) {
   border-top: 1px solid var(--line);
   margin-top: var(--page-section-gap);
   padding-top: var(--page-section-inset);
 }
-.account-page p:not(.inline-notice) { color: var(--muted); }
+.account-page p:not(.inline-notice, .connection-status) { color: var(--muted); }
+.settings-disclosure { padding-block: 10px; }
+.settings-disclosure > summary { cursor: pointer; min-height: 36px; }
 .account-page form {
   display: grid;
   gap: 16px;

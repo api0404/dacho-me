@@ -555,7 +555,7 @@ onActivated(() => { void focusQuickAction(); });
             <button type="submit" :disabled="saving || loading">{{ saving ? "Saving…" : "Save targets" }}</button>
           </form>
         </section>
-        <details :open="databaseOpen" @toggle="databaseOpen = ($event.target as HTMLDetailsElement).open"><summary>Advanced database configuration</summary><NutritionSettings v-if="databaseOpen" :key="settings?.sources?.goals || 'unconfigured-goals'" @changed="updateSources" /></details>
+        <details class="settings-disclosure" :open="databaseOpen" @toggle="databaseOpen = ($event.target as HTMLDetailsElement).open"><summary>Advanced database configuration</summary><NutritionSettings v-if="databaseOpen" :key="settings?.sources?.goals || 'unconfigured-goals'" @changed="updateSources" /></details>
       </template>
     </div>
     <NotionAnalysisPrompt v-if="settings?.connected && settings.sources && (tab === 'Today' || tab === 'History')"

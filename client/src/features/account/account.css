@@ -1,4 +1,3 @@
-.account-settings-stack,
 .account-page .account-sessions { margin-block-start: var(--dashboard-section-space); }
 
 .account-page .account-profile.dashboard-inset {
@@ -8,70 +7,20 @@
   padding: var(--dashboard-panel-padding);
 }
 .profile-photo-controls { display: grid; gap: 7px; }
-.profile-photo-controls p { margin: 0; font-size: 0.85rem; }
-.account-page :is(#nutrition-settings form, #notion-connection form) { max-width: none; }
+.profile-photo-controls p { margin: 0; font-size: .85rem; }
 
 @media (min-width: 760px) {
   .account-page .account-profile { grid-template-columns: minmax(0, 1fr) auto; }
   .profile-photo-controls { justify-items: end; }
   .profile-photo-controls p { text-align: end; }
-  .account-settings-stack #nutrition-settings form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .account-full-field,
-  .account-settings-stack #nutrition-settings form .actions { grid-column: 1 / -1; }
-  .account-settings-stack #notion-connection form:not(.notion-setup-form) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .account-full-field { grid-column: 1 / -1; }
 }
 
-.account-page .profile-heading { display: flex; align-items: center; gap: 18px; }
+.account-page .profile-heading { display: flex; align-items: center; gap: 12px; }
+.account-page .profile-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .account-page .profile-heading h2 { margin: 0; color: var(--text); font-size: 1.12rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.account-page .profile-heading p { margin: 0; }
+.account-page .profile-heading p { margin: 0; font-size: .85rem; }
 .account-page .avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
 .account-page .avatar-placeholder { display: grid; place-items: center; background: var(--panel); font-size: 1.8rem; }
-.account-page .admin-user { border-top: 1px solid var(--line); padding: 18px 0; }
-.account-page .user-heading { display: grid; margin-bottom: 12px; }
-.account-page .invite-link { overflow-wrap: anywhere; }
-@media (max-width: 560px) {
-  .account-page .row, .account-page .user-heading { align-items: flex-start; }
-}
-
-@media (min-width: 1000px) {
-  .admin-page .page-body {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    column-gap: var(--dashboard-gap);
-    align-items: start;
-  }
-  .admin-page .page-body > :is(.status, .admin-users) { grid-column: 1 / -1; }
-  .admin-page .admin-user {
-    display: flex;
-    gap: 16px;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .admin-page .user-heading { margin: 0; overflow-wrap: anywhere; }
-}
-
-.notion-setup-modules { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
-.notion-setup-modules li { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
-.notion-setup-modules small { color: var(--muted); }
-.notion-setup-form fieldset { display: grid; min-width: 0; gap: 16px; margin: 0; padding: 0; border: 0; }
-.notion-setup-step { display: grid; gap: 5px; }
-.notion-setup-step h3, .notion-setup-step p { margin: 0; }
-.notion-setup-step label { margin-top: 3px; }
-.notion-setup-manual { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
-.notion-setup-manual summary { cursor: pointer; }
-.notion-setup-manual form { margin-top: 10px; }
-
-
-.account-delete-dialog {
-  --dialog-width: 480px;
-  --dialog-padding: 24px;
-}
-.account-delete-dialog h2 { margin-top: 0; }
-.account-delete-dialog form { display: grid; gap: 12px; }
-.account-delete-dialog .actions { justify-content: flex-end; flex-wrap: wrap; }
-.account-delete-dialog strong { overflow-wrap: anywhere; }
-
-.account-page .profile-heading { gap: 12px; }
-.account-page .profile-heading > div { min-width: 0; overflow-wrap: anywhere; }
-.account-page .profile-heading p { font-size: .85rem; }
-@media (max-width:739px) { .account-page .avatar { width: 56px; height: 56px; } }
+@media (max-width: 739px) { .account-page .avatar { width: 56px; height: 56px; } }
+@media (max-width: 560px) { .account-page .row { align-items: flex-start; } }

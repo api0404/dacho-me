@@ -45,7 +45,7 @@ async function submit(kind: "password" | "email") {
 <template>
   <section class="dashboard-panel dashboard-inset" id="account-security">
     <h2>Account security</h2>
-    <details>
+    <details class="settings-disclosure">
       <summary>Change password</summary>
       <form @submit.prevent="submit('password')">
         <label>Current password<input v-model="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
@@ -53,7 +53,7 @@ async function submit(kind: "password" | "email") {
         <button type="submit" :disabled="!!saving">Update password</button>
       </form>
     </details>
-    <details v-if="canChangeEmail">
+    <details class="settings-disclosure" v-if="canChangeEmail">
       <summary>Change email address</summary>
       <form @submit.prevent="submit('email')">
         <p>Current email: {{ email }}. Confirm the change in both inboxes.</p>
