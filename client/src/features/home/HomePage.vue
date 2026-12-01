@@ -16,7 +16,7 @@ import { today, formatDay, type Day, type Goals, type Settings, type Summary } f
 import { kgText, type Measurement, type WeightSettings } from "../weight/model";
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
-import { dateAt, recordedDuration, trainingOverview, weightOverview } from "./model";
+import { dateAt, recordedDuration, trainingOverview, weightOverview, type ProgressSources } from "./model";
 import "./home.css";
 
 const day = useViewState("day", today());
@@ -90,7 +90,26 @@ async function load() {
   ]);
   if (version === revision) { refreshed = Date.now(); reading = false; }
 }
-async function afterSync() { training.value = undefined; await load(); }
+const progressSources = computed<ProgressSources>(() => ({
+  nutritionDaily: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.daily : undefined,
+  nutritionEntries: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.entries : undefined,
+  nutritionGoals: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.goals : undefined,
+  weight: available.value.weight && weightSettings.value?.connected ? weightSettings.value.source : undefined,
+  activity: available.value.training && activity.value?.connected ? activity.value.source : undefined,
+  trainingLog: available.value.training && training.value?.connected ? training.value.logSource : undefined,
+  trainingPlan: available.value.training && training.value?.connected ? training.value.planSource : undefined,
+}));
+const canSyncActivity = computed(() => available.value.training && !!activityShortcutUrl.value &&
+  (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || navigator.platform === "MacIntel"));
+function launchActivityShortcut() {
+  if (!canSyncActivity.value) return;
+  awaitingActivityShortcut.value = true;
+  location.assign(activityShortcutUrl.value);
+}
+async function afterSync() {
+  window.dispatchEvent(new Event("dacho:clear-records"));
+  await load();
+}
 const awaitingActivityShortcut = ref(false);
 function activityShortcutReturned() {
   if (!awaitingActivityShortcut.value || document.hidden || location.pathname.replace(/\/$/, "") !== "/home") return;
@@ -164,7 +183,19 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
         </article>
       </div>
       <WeeklySummary v-if="available.nutrition || available.weight || available.training" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
-      <HomeActions :training="training" :enabled="available.training" :refreshing="!!loading.training" @synced="afterSync" />
+      <HomeActions
+        :training="available.training ? training : undefined"
+        :enabled="available.training"
+        :refreshing="!!(loading.training || loading.nutrition || loading.weight || loading.activity || loading.weeks)"
+        :nutrition-enabled="available.nutrition"
+        :nutrition="day === today() ? nutrition : undefined"
+        :is-today="day === today()"
+        :sources="progressSources"
+        :activity-shortcut="canSyncActivity"
+        @synced="afterSync"
+        @completed="afterSync"
+        @activity-sync="launchActivityShortcut"
+      />
       <p v-if="!available.nutrition && !available.weight && !available.training" class="muted">Your enabled tools are in <a href="/more">More</a>. Manage access in Account.</p>
       <button v-if="Object.values(errors).some(Boolean)" type="button" @click="load">Retry summaries</button>
     </div>

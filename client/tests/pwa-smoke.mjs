@@ -7,6 +7,7 @@ const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
 let syncRequests = 0;
+let completedDay = "";
 let activityReads = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
 let releaseFirst;
@@ -48,10 +49,17 @@ await context.route("**/*", async route => {
   if (path === "/api/nutrition/history") return json({ days: [] });
   if (path === "/api/nutrition/goals") return json(goals);
   if (path === "/api/nutrition/foods") return json({ foods: [food] });
+  if (path === "/api/nutrition/day/completion") {
+    assert.equal(req.method(), "PUT");
+    const data = req.postDataJSON();
+    assert.equal(data.complete, true);
+    completedDay = data.day;
+    return route.fulfill({ status: 204 });
+  }
   if (path === "/api/nutrition/day") {
     const entries = [...records.values()];
     return json({ day: url.searchParams.get("date"), entries, count: entries.length, partial: !!entries.length,
-      completeness: "Teilweise", confidence: "", duplicateDay: false,
+      completeness: completedDay === url.searchParams.get("date") ? "Vollständig" : "Teilweise", confidence: "", duplicateDay: false,
       totals: Object.fromEntries(Object.keys(goals).map(key => [key, entries.length ? entries.reduce((sum, entry) => sum + entry.macros[key], 0) : null])),
     });
   }
@@ -197,8 +205,8 @@ try {
   assert.equal(await page.locator(".home-weekly tbody tr").count(), 4, "empty calendar weeks are omitted from extended history");
   await page.getByRole("button", { name: "Show 4 weeks" }).click();
 
-  const syncButton = page.getByRole("button", { name: "Sync Boostcamp", exact: true });
-  const copyWorkout = page.getByRole("button", { name: "Copy workout prompt", exact: true });
+  const syncButton = page.getByRole("button", { name: "Sync all", exact: true });
+  const copyWorkout = page.getByRole("link", { name: "Analyze workout", exact: true });
   await syncButton.click();
   await page.getByRole("alert").filter({ hasText: "Sync temporarily unavailable" }).waitFor();
   const beforeSyncReads = trainingReads;
@@ -206,26 +214,28 @@ try {
   assert.equal(await copyWorkout.isDisabled(), true);
   await page.locator(".home-actions").getByText("Sync complete · no new or changed sets.", { exact: true }).waitFor();
 
+  await page.waitForFunction(() => document.querySelector('[aria-label="Analyze workout"]')?.getAttribute("href")?.startsWith("https://chatgpt.com/?q="));
+  const workoutUrl = new URL(await copyWorkout.getAttribute("href"));
+  assert.match(workoutUrl.searchParams.get("q"), /notion.so\/12345678123412341234000000000000/);
+  assert.doesNotMatch(workoutUrl.searchParams.get("q"), /Aufgezeichnete Dauer|workout:0/);
+  await copyWorkout.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
   await copyWorkout.click();
+  await page.waitForFunction(() => !!window.copiedWorkout);
+  assert.equal(await page.evaluate(() => window.copiedWorkout), workoutUrl.searchParams.get("q"));
   assert.equal(syncRequests, 2);
-  assert.ok(trainingReads > beforeSyncReads, "completed sync refreshes the workout before copying");
-  assert.match(await page.evaluate(() => window.copiedWorkout), /notion.so\/12345678123412341234000000000000/);
-  assert.equal(await page.getByRole("link", { name: "Open ChatGPT", exact: false }).first().getAttribute("href"), "https://chatgpt.com/");
-  const iosPage = await context.newPage();
-  await iosPage.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" }));
-  await iosPage.goto(base + "/home");
-  const nativeChat = iosPage.getByRole("link", { name: "Open ChatGPT", exact: false }).first();
-  await nativeChat.waitFor();
-  assert.equal(await nativeChat.getAttribute("href"), "com.openai.chat://chatgpt.com");
-  assert.equal(await nativeChat.getAttribute("target"), null);
-  assert.equal(await iosPage.getByRole("link", { name: "Open in browser" }).count(), 0);
-  // The headless browser cannot launch installed iOS apps.
-  await nativeChat.evaluate(link => link.addEventListener("click", event => event.preventDefault(), { once: true }));
-  await nativeChat.click();
-  const webChat = iosPage.getByRole("link", { name: "Open in browser" });
-  await webChat.waitFor();
-  assert.equal(await webChat.getAttribute("href"), "https://chatgpt.com/");
-  await iosPage.close();
+  assert.ok(trainingReads > beforeSyncReads, "completed sync refreshes the workout before analyzing");
+
+  const progressLink = page.getByRole("link", { name: "Analyze progress", exact: true });
+  const progressUrl = new URL(await progressLink.getAttribute("href"));
+  assert.match(progressUrl.searchParams.get("q"), /Nutrition daily summary: Notion-Datenquellen-ID/);
+  assert.match(progressUrl.searchParams.get("q"), /Daily Activity: Notion-Datenquellen-ID/);
+  assert.doesNotMatch(progressUrl.searchParams.get("q"), /8,420|76\.8|502/);
+  const completion = page.getByRole("button", { name: "Complete day", exact: true });
+  await completion.click();
+  await completion.getByText("Day complete", { exact: true }).waitFor();
+  assert.equal(completedDay, "2026-11-30");
+  assert.equal(await completion.isDisabled(), true);
+  await page.locator(".home-nutrition").getByText("Day completed", { exact: true }).waitFor();
 
   await page.getByRole("link", { name: "Add food", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));

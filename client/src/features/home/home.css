@@ -53,16 +53,6 @@
 }
 
 .home-widget-action { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: var(--text); font-size: .85rem; text-decoration: none; }
-.home-actions { border-top: 1px solid var(--line); padding-top: 16px; }
-.home-actions h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 550; }
-.home-action-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
-.home-action-buttons > * { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--panel); color: var(--text); font: inherit; font-size: .85rem; text-align: center; text-decoration: none; }
-.home-action-buttons > :disabled { opacity: .5; }
-.home-action-buttons > :active, .home-widget-action:active { opacity: .65; }
-.home-actions textarea { width: 100%; box-sizing: border-box; }
-
-.home-action-buttons > a { grid-column: 1 / -1; }
-
 .home-widget-action { gap: 6px; }
 .home-card-heading > .app-icon { color: var(--muted); }
 
@@ -70,6 +60,5 @@
 .home-page { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .home-page .page-body > *, .home-actions, .home-action-buttons > *, .home-macros > div, .home-card-heading h3 { min-width: 0; }
 .home-card, .home-today, .home-action-buttons > * { overflow-wrap: anywhere; }
-.home-action-buttons { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
 
 .home-today .date-toolbar-controls { flex: none; }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, weeklyOverview } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, weeklyOverview } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home only labels rest days when a real weekly schedule is available", () => {
   const data = { sessions: [], program: { days: [{ name: "Limbs A", weekday: "Mittwoch" }] }, planError: null, logError: null };
   const view = trainingOverview(data, "2026-11-30");
@@ -28,8 +28,19 @@ test("workout prompt selects the latest saved session and uses Notion page IDs, 
   assert.equal(result.session.title, "Latest");
   assert.match(result.prompt, /https:\/\/www.notion.so\/12345678123412341234123456789abc/);
   assert.match(result.prompt, /log-source/);
-  assert.doesNotMatch(result.prompt, /notion.so\/boostcamp-set/);
+  assert.doesNotMatch(result.prompt, /notion.so\/boostcamp-set|workout:Latest|Aufgezeichnete Dauer/);
   assert.equal(latestWorkoutPrompt({ ...data, logError: "Unavailable" }), null);
+});
+
+test("progress prompts include only source references and analysis instructions", () => {
+  const prompt = progressPrompt("2026-12-01", { nutritionDaily: "daily-id", weight: "weight-id", activity: "steps-id", trainingLog: "training-id" });
+  assert.match(prompt, /2026-11-03 bis 2026-11-30/);
+  for (const id of ["daily-id", "weight-id", "steps-id", "training-id"]) assert.ok(prompt.includes(id));
+  assert.equal(progressPrompt("2026-12-01", {}), null);
+  const url = new URL(chatGPTPromptUrl(prompt));
+  assert.equal(url.origin, "https://chatgpt.com");
+  assert.equal(url.searchParams.get("q"), prompt);
+  assert.equal(chatGPTPromptUrl("x".repeat(8000)), "https://chatgpt.com/");
 });
 
 test("weekly summary uses closed ISO weeks, completed days and daily weight medians", () => {
