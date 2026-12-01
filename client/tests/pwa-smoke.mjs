@@ -235,7 +235,8 @@ try {
   await completion.getByText("Day complete", { exact: true }).waitFor();
   assert.equal(completedDay, "2026-11-30");
   assert.equal(await completion.isDisabled(), true);
-  await page.locator(".home-nutrition").getByText("Day completed", { exact: true }).waitFor();
+  // Completion and data completeness are independent: the fixture still has partial data.
+  await page.locator(".home-nutrition .home-note").filter({ hasText: /^Day completed(?:\s*· partial data)?$/ }).waitFor();
 
   await page.getByRole("link", { name: "Add food", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));

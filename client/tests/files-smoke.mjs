@@ -130,6 +130,8 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await qr.evaluate(el => document.activeElement === el), true);
+  // Native dialog close restores its history entry asynchronously on mobile.
+  await page.waitForFunction(() => !history.state?.dachoDialog);
   await page.goto(base + "/files#api-keys");
   await page.waitForURL("**/more?settings=integrations");
   const integrations = page.locator("#integrations");
