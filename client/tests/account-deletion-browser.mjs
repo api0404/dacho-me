@@ -75,8 +75,13 @@ try {
   });
   await admin.goto(base + "/admin");
   await admin.getByText("Test Tenant", { exact: true }).waitFor();
-  assert.equal(await admin.getByRole("button", { name: "Delete account", exact: true }).count(), 1);
-  await admin.getByRole("button", { name: "Delete account", exact: true }).click();
+  await admin.getByRole("button", { name: "Manage Owner" }).click();
+  const ownerDialog = admin.getByRole("dialog", { name: "Manage Owner" });
+  assert.equal(await ownerDialog.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+  await ownerDialog.getByRole("button", { name: "Close user management" }).click();
+  await admin.getByRole("button", { name: "Manage Test Tenant" }).click();
+  const management = admin.getByRole("dialog", { name: "Manage Test Tenant" });
+  await management.getByRole("button", { name: "Delete account", exact: true }).click();
   dialog = admin.getByRole("dialog", { name: "Delete account" });
   await dialog.getByLabel("Your current password").fill(password);
   await dialog.getByLabel("Type the account’s email address").fill("owner@example.test");
