@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
+import WeeklySummary from "./WeeklySummary.vue";
 import HomeActions from "./HomeActions.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -9,7 +10,7 @@ import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
 import { useViewState } from "../../shared/mobile/runtime";
 import { signInUrl } from "../../shared/session";
-import { today, formatDay, type Day, type Goals, type Settings } from "../nutrition/types";
+import { today, formatDay, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
 import { kgText, type Measurement, type WeightSettings } from "../weight/model";
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
@@ -20,6 +21,7 @@ const day = useViewState("day", today());
 if (!/^\d{4}-\d{2}-\d{2}$/.test(day.value) || !Number.isFinite(Date.parse(day.value)) || day.value > today()) day.value = today();
 function chooseDay(value: string) { if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && value <= today()) day.value = value; }
 const nutrition = ref<Day>();
+const nutritionHistory = ref<Summary[]>([]);
 const goals = ref<Goals>();
 const nutritionSettings = ref<Settings>();
 const measurements = ref<Measurement[]>();
@@ -63,6 +65,12 @@ async function load() {
       const [log, targets] = await Promise.all([apiJson<Day>("/nutrition/day?date=" + selectedDay), apiJson<Goals>("/nutrition/goals")]);
       return () => { nutritionSettings.value = config; nutrition.value = log; goals.value = targets; };
     }) : Promise.resolve(),
+    available.value.nutrition ? card("weeks", async () => {
+      const config = await apiJson<Settings>("/nutrition/settings");
+      if (!config.connected || !config.sources) return () => { nutritionHistory.value = []; };
+      const data = await apiJson<{ days: Summary[] }>("/nutrition/history?days=98");
+      return () => { nutritionHistory.value = data.days ?? []; };
+    }) : Promise.resolve(),
     available.value.weight ? card("weight", async () => {
       const config = await apiJson<WeightSettings>("/weight/settings");
       if (!config.connected || !config.source) return () => { weightSettings.value = config; measurements.value = undefined; };
@@ -74,7 +82,7 @@ async function load() {
       return () => { training.value = data; };
     }) : Promise.resolve(),
     available.value.training ? card("activity", async () => {
-      const days = Math.min(365, Math.max(7, Math.ceil((Date.parse(today()) - Date.parse(selectedDay)) / 86400000) + 7));
+      const days = Math.min(365, Math.max(98, Math.ceil((Date.parse(today()) - Date.parse(selectedDay)) / 86400000) + 7));
       const data = await apiJson<ActivityHistory>("/activity/history?days=" + days);
       return () => { activity.value = data; };
     }) : Promise.resolve(),
@@ -154,6 +162,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>
         </article>
       </div>
+      <WeeklySummary v-if="available.nutrition || available.weight || available.training" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
       <HomeActions :training="training" :enabled="available.training" :refreshing="!!loading.training" @synced="afterSync" />
       <p v-if="!available.nutrition && !available.weight && !available.training" class="muted">Your enabled tools are in <a href="/more">More</a>. Manage access in Account.</p>
       <button v-if="Object.values(errors).some(Boolean)" type="button" @click="load">Retry summaries</button>

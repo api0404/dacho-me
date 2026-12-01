@@ -207,6 +207,7 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
   assert.equal((await request("GET", dateQuery, owner)).json().totals.kcal, 320);
   const history = (await request("GET", "/nutrition/history?days=7", owner)).json().days;
   assert.equal(history.length, 7);
+  assert.equal((await request("GET", "/nutrition/history?days=98", owner)).json().days.length, 98);
   assert.equal(history[0].partial, true);
   const completion = "/nutrition/day/completion";
   assert.equal((await request("PUT", completion, owner, { day, complete: "true" })).statusCode, 400);

@@ -1,0 +1,67 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { Summary } from "../nutrition/types";
+import type { ActivityDay } from "../activity/model";
+import type { Measurement } from "../weight/model";
+import type { Session } from "../training/model";
+import { weeklyOverview } from "./model";
+const props = defineProps<{ day: string; nutrition: Summary[]; activity: ActivityDay[]; measurements: Measurement[]; sessions?: Session[]; loading: boolean; error: boolean }>();
+const expanded = ref(false);
+const weeks = computed(() => weeklyOverview(props.day, props.nutrition, props.activity, props.measurements, props.sessions));
+const rows = computed(() => weeks.value.slice(0, expanded.value ? 12 : 4).map((row, index) => ({ ...row, previous: weeks.value[index + 1] })).filter(row => row.foodDays || row.stepDays || row.weightDays || row.workouts));
+const columns = [{ key: "kcal", label: "kcal/d" }, { key: "steps", label: "Steps/d" }, { key: "kg", label: "kg" }, { key: "seconds", label: "Training" }] as const;
+const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function duration(seconds: number) { const minutes = Math.round(seconds / 60); return Math.floor(minutes / 60) + "h" + String(minutes % 60).padStart(2, "0"); }
+function value(value: number | null, key: string) { return value == null ? "—" : key === "seconds" ? duration(value) : key === "kg" ? decimal.format(value) : integer.format(value); }
+function difference(current: number | null, previous: number | null, key: string) {
+  if (current == null || previous == null) return "";
+  const delta = current - previous;
+  const rounded = key === "kg" ? Math.round(delta * 10) / 10 : key === "seconds" ? Math.round(delta / 60) : Math.round(delta);
+  if (!rounded) return "±0";
+  return (rounded > 0 ? "+" : "−") + (key === "seconds" ? duration(Math.abs(rounded) * 60) : key === "kg" ? decimal.format(Math.abs(rounded)) : integer.format(Math.abs(rounded)));
+}
+const dates = (start: string, end: string) => {
+  const format = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+  return format.format(new Date(start + "T12:00:00Z")) + "–" + format.format(new Date(end + "T12:00:00Z"));
+};
+</script>
+<template>
+  <article class="home-card home-weekly" aria-labelledby="weekly-title" :aria-busy="loading">
+    <div class="home-weekly-heading"><h2 id="weekly-title">{{ expanded ? 'Weekly history' : 'Last 4 weeks' }}</h2><span>Mon–Sun</span></div>
+    <table v-if="rows.length" aria-label="Weekly averages and total training time">
+      <thead><tr><th scope="col">Week</th><th v-for="column in columns" :key="column.key" scope="col">{{ column.label }}</th></tr></thead>
+      <tbody><tr v-for="row in rows" :key="row.start">
+        <th scope="row" :title="row.year + ' · ' + dates(row.start, row.end)">KW{{ row.week }}<small v-if="expanded">{{ dates(row.start, row.end) }}</small></th>
+        <td v-for="column in columns" :key="column.key">
+          <span>{{ value(row[column.key], column.key) }}</span>
+          <small v-if="!loading && difference(row[column.key], row.previous[column.key], column.key)" :aria-label="'Change from previous week: ' + difference(row[column.key], row.previous[column.key], column.key)">{{ difference(row[column.key], row.previous[column.key], column.key) }}</small>
+          <small v-if="expanded" class="home-weekly-coverage">{{ column.key === 'kcal' ? row.foodDays + '/7 days' : column.key === 'steps' ? row.stepDays + '/7 days' : column.key === 'kg' ? row.weightDays + '/7 days' : row.workouts == null ? 'No data' : row.workouts + ' sessions' }}</small>
+        </td>
+      </tr></tbody>
+    </table>
+    <p v-if="!rows.length" class="home-note">{{ loading ? "Loading weekly records…" : "No weekly records yet." }}</p>
+    <p v-if="rows.length" class="home-note">Daily averages · completed food/step days. Training: weekly total. Small figures: Δ vs prior week.</p>
+    <p v-if="error" class="home-note" role="status">Some records could not refresh. Showing available data.</p>
+    <button class="home-weekly-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Show 4 weeks' : 'Show 12 weeks & coverage' }}</button>
+  </article>
+</template>
+<style scoped>
+.home-weekly { min-width: 0; }
+.home-weekly-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.home-weekly-heading h2 { margin: 0; font-size: 1rem; font-weight: 550; }
+.home-weekly-heading > span { color: var(--muted); font-size: .75rem; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 3px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
+tr > :first-child { text-align: left; width: 16%; padding-left: 0; }
+tr > :last-child { padding-right: 0; }
+thead th { color: var(--muted); font-size: .72rem; font-weight: 400; padding-top: 0; padding-bottom: 6px; }
+tbody tr { border-top: 1px solid var(--line); }
+tbody th { font-weight: 500; }
+td > span { white-space: nowrap; }
+small { display: block; color: var(--muted); font-size: .68rem; line-height: 1.4; font-weight: 400; margin-top: 2px; }
+.home-weekly-coverage { margin-top: 4px; }
+.home-weekly .home-note { font-size: .72rem; line-height: 1.45; }
+.home-weekly .home-weekly-toggle { margin-top: 10px; min-height: 44px; padding: 6px 10px; font-size: .8rem; border-color: var(--line); }
+@media (max-width:350px) { table { font-size: .75rem; } th, td { padding-inline: 2px; } small { font-size: .63rem; } }
+</style>

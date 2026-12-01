@@ -112,7 +112,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   }));
   app.get<{ Querystring: { days?: string } }>("/nutrition/history", async request => {
     const { notion, sources } = context(request);
-    const days = request.query.days === "7" ? 7 : 30;
+    const days = request.query.days === "7" ? 7 : request.query.days === "98" ? 98 : 30;
     const end = today(), start = shift(end, 1 - days);
     const [records, logs] = await Promise.all([range(notion, sources.entries, start, end), range(notion, sources.daily, start, end)]);
     const entries = records.map(entryItem);

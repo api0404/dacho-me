@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, weeklyOverview } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home only labels rest days when a real weekly schedule is available", () => {
   const data = { sessions: [], program: { days: [{ name: "Limbs A", weekday: "Mittwoch" }] }, planError: null, logError: null };
   const view = trainingOverview(data, "2026-11-30");
@@ -30,4 +30,20 @@ test("workout prompt selects the latest saved session and uses Notion page IDs, 
   assert.match(result.prompt, /log-source/);
   assert.doesNotMatch(result.prompt, /notion.so\/boostcamp-set/);
   assert.equal(latestWorkoutPrompt({ ...data, logError: "Unavailable" }), null);
+});
+
+test("weekly summary uses closed ISO weeks, completed days and daily weight medians", () => {
+  const food = (day, kcal, completeness = "Vollständig") => ({ day, count: 1, completeness, totals: { kcal } });
+  const activity = (day, steps, complete = true) => ({ day, steps, buckets: [{ complete }] });
+  const weights = [76, 80, 78].map((kg, i) => ({ day: i < 2 ? "2026-11-23" : "2026-11-24", kg }));
+  const rows = weeklyOverview("2026-12-01", [food("2026-11-23", 3000), food("2026-11-24", 3200), food("2026-11-25", 200, "Teilweise"), food("2026-12-01", 9999)], [activity("2026-11-23", 8000), activity("2026-11-24", 9000), activity("2026-11-25", 1000, false)], weights, [{ day: "2026-11-24", durationSeconds: 15120 }]);
+  assert.deepEqual([rows[0].year, rows[0].week, rows[0].start, rows[0].end], [2026, 48, "2026-11-23", "2026-11-29"]);
+  assert.deepEqual([rows[0].kcal, rows[0].steps, rows[0].kg, rows[0].seconds], [3100, 8500, 78, 15120]);
+  assert.deepEqual([rows[0].foodDays, rows[0].stepDays, rows[0].weightDays], [2, 2, 2]);
+  assert.equal(rows[1].kcal, null);
+  assert.equal(rows[1].seconds, 0);
+  assert.equal(weeklyOverview("2026-12-01", [], [], [], undefined)[0].seconds, null);
+  assert.equal(weeklyOverview("2026-12-01", [], [], [], [{ day: "2026-11-24", durationSeconds: null }])[0].seconds, null);
+  const boundary = weeklyOverview("2021-01-04", [], [], [], []);
+  assert.deepEqual([boundary[0].year, boundary[0].week], [2020, 53]);
 });

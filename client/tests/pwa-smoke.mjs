@@ -45,6 +45,7 @@ await context.route("**/*", async route => {
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
   if (path === "/api/activity/history") { activityReads++; return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-24", to: "2026-11-30", days: [{ day: "2026-11-30", steps: 8420, capturedAt: "2026-11-30T17:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, 30, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, 30, hour + 1)).toISOString(), steps: hour === 1 ? 8420 : 0, complete: true })) }] }); }
   if (path === "/api/nutrition/settings") return json({ connected: true, sources: { catalog: source, entries: source, daily: source, goals: source } });
+  if (path === "/api/nutrition/history") return json({ days: [] });
   if (path === "/api/nutrition/goals") return json(goals);
   if (path === "/api/nutrition/foods") return json({ foods: [food] });
   if (path === "/api/nutrition/day") {
@@ -181,7 +182,14 @@ try {
   await tab("Home").click();
   await page.locator(".home-nutrition .home-calories strong").getByText("502", { exact: true }).waitFor();
   await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
-  assert.equal(await page.locator(".home-card").count(), 4);
+  assert.equal(await page.locator(".home-cards > .home-card").count(), 4);
+  await page.getByRole("heading", { name: "Last 4 weeks", exact: true }).waitFor();
+  assert.equal(await page.locator(".home-weekly tbody tr").count(), 4, "recent recorded weeks are shown");
+  await page.getByRole("button", { name: "Show 12 weeks & coverage" }).click();
+  await page.getByRole("heading", { name: "Weekly history", exact: true }).waitFor();
+  assert.equal(await page.locator(".home-weekly tbody tr").count(), 4, "empty calendar weeks are omitted from extended history");
+  await page.getByRole("button", { name: "Show 4 weeks" }).click();
+
   const syncButton = page.getByRole("button", { name: "Sync Boostcamp", exact: true });
   const copyWorkout = page.getByRole("button", { name: "Copy workout prompt", exact: true });
   await syncButton.click();
