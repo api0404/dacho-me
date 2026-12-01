@@ -103,8 +103,7 @@ onMounted(() => { void load(); });
     <template v-if="areas">
       <ul class="notion-setup-modules" aria-label="Notion modules">
         <li v-for="area in areas" :key="area.key">
-          <a v-if="area.ready && connected" :href="manualLink(area)">{{ area.label }}</a>
-          <a v-else :href="manualLink(area)">{{ area.label }}</a>
+          <a :href="manualLink(area)">{{ area.label }}</a>
           <small v-if="area.ready">{{ connected ? "Ready" : "Tables saved" }}</small>
           <small v-else>Needs setup</small>
         </li>
@@ -167,13 +166,40 @@ onMounted(() => { void load(); });
 
 
 <style scoped>
-.notion-setup-modules { display: grid; padding: 0; margin: 14px 0; list-style: none; }
-.notion-setup-modules li { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#notion-connection { display: grid; gap: 14px; align-content: start; }
+#notion-connection > :is(h2, p, ul, details, form) { margin: 0; }
+#notion-connection .notion-setup-modules {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  overflow: hidden;
+}
+#notion-connection .notion-setup-modules li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+}
+#notion-connection .notion-setup-modules li + li { border-top: 1px solid var(--line); }
+#notion-connection .notion-setup-modules li:is(:hover, :focus-within) { background: var(--panel-hover); }
+.notion-setup-modules a { min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
 .notion-setup-modules a::after { content: ""; position: absolute; inset: 0; }
-.notion-setup-modules small { color: var(--muted); }
+.notion-setup-modules a:focus-visible { outline: none; }
+.notion-setup-modules a:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.notion-setup-modules small { color: var(--muted); flex-shrink: 0; font-size: .82rem; }
+#notion-connection form { min-width: 0; max-width: none; }
 .notion-setup-form fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .notion-setup-step { display: grid; gap: 6px; }
 .notion-setup-step :is(h3,p) { margin: 0; }
-.notion-setup-manual { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.notion-setup-manual form { margin-top: 10px; }
+#notion-connection .notion-setup-manual { padding: 12px 0 0; border-top: 1px solid var(--line); }
+#notion-connection .notion-setup-manual summary { min-height: 0; padding: 4px 0; cursor: pointer; }
+#notion-connection .notion-setup-manual form { margin-top: 12px; }
 </style>
