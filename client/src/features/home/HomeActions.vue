@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppIcon from "../../shared/mobile/AppIcon.vue";
+import ChatGPTLink from "../../shared/ChatGPTLink.vue";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { toast } from "../../shared/mobile/toast";
@@ -74,7 +74,7 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
     <div class="home-action-buttons">
       <button v-if="enabled" type="button" :disabled="syncing || !connected" @click="sync">{{ syncing ? 'Syncing Boostcamp…' : 'Sync Boostcamp' }}</button>
       <button v-if="enabled" type="button" :disabled="!analysis || syncing || refreshing" @click="copyPrompt">Copy workout prompt</button>
-      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <AppIcon name="external" :size="16" /></a>
+      <ChatGPTLink />
     </div>
     <p v-if="enabled && syncing" class="home-note" role="status">Sync running · your workout prompt will refresh when it finishes.</p>
     <p v-else-if="enabled && message" class="home-note" role="status">{{ message }}</p>
@@ -85,7 +85,7 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
     <AppSheet :open="fallback" title="Workout analysis prompt" @close="fallback = false">
       <p>Copy this prompt and paste it into ChatGPT.</p>
       <textarea :value="prompt" rows="10" readonly aria-label="Workout analysis prompt" @focus="($event.target as HTMLTextAreaElement).select()" />
-      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <AppIcon name="external" :size="16" /></a>
+      <ChatGPTLink />
     </AppSheet>
   </section>
 </template>

@@ -204,6 +204,22 @@ try {
   assert.ok(trainingReads > beforeSyncReads, "completed sync refreshes the workout before copying");
   assert.match(await page.evaluate(() => window.copiedWorkout), /notion.so\/12345678123412341234000000000000/);
   assert.equal(await page.getByRole("link", { name: "Open ChatGPT", exact: false }).first().getAttribute("href"), "https://chatgpt.com/");
+  const iosPage = await context.newPage();
+  await iosPage.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" }));
+  await iosPage.goto(base + "/home");
+  const nativeChat = iosPage.getByRole("link", { name: "Open ChatGPT", exact: false }).first();
+  await nativeChat.waitFor();
+  assert.equal(await nativeChat.getAttribute("href"), "com.openai.chat://chatgpt.com");
+  assert.equal(await nativeChat.getAttribute("target"), null);
+  assert.equal(await iosPage.getByRole("link", { name: "Open in browser" }).count(), 0);
+  // The headless browser cannot launch installed iOS apps.
+  await nativeChat.evaluate(link => link.addEventListener("click", event => event.preventDefault(), { once: true }));
+  await nativeChat.click();
+  const webChat = iosPage.getByRole("link", { name: "Open in browser" });
+  await webChat.waitFor();
+  assert.equal(await webChat.getAttribute("href"), "https://chatgpt.com/");
+  await iosPage.close();
+
   await page.getByRole("link", { name: "Add food", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));
   await tab("Home").click();
