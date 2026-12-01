@@ -1,6 +1,7 @@
 export const settingsUrl = (area: "nutrition" | "body" | "activity") => "/more?settings=" + area;
 // Keep old bookmarks and saved routes, including deep links into sync settings.
 export function canonicalSettings(url: URL) {
+  if (url.pathname.replace(/\/$/, "") === "/files" && url.hash === "#api-keys") return new URL("/more?settings=integrations", url.origin);
   if (url.pathname === "/account") {
     const panel = ({ "#profile": "profile", "#security": "security", "#account-security": "security", "#data": "data", "#delete-account": "data", "#notion-connection": "notion", "#boostcamp": "boostcamp", "#training-sync": "boostcamp", "#integrations": "integrations", "#connections": "all" } as Record<string, string>)[url.hash] || "profile";
     return new URL("/more?settings=" + panel, url.origin);

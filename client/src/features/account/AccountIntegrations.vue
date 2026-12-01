@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import type { ApiKeyRecord } from "../../shared/types";
@@ -101,7 +101,7 @@ async function revoke(key: ApiKeyRecord) {
   } finally { busy.value = false; }
 }
 
-onMounted(() => { if (props.canUpload) void loadKeys(); else keysLoading.value = false; });
+watch(() => props.canUpload, allowed => { if (allowed && !loaded.value) { keysLoading.value = true; void loadKeys(); } else if (!allowed) keysLoading.value = false; }, { immediate: true });
 </script>
 
 <template>

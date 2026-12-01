@@ -58,3 +58,12 @@ test("workout markers use recorded timestamps and preserve point events", async 
   assert.deepEqual(workoutMarkers([{ id: "day-only", day: "2026-11-30", durationSeconds: 3600 }], bucket), []);
   assert.deepEqual(workoutMarkers([{ ...session, startedAt: bucket.end, completedAt: "2026-11-30T12:00:00Z" }], bucket), []);
 });
+
+test("legacy settings destinations resolve before mounting workspace modules", async () => {
+  const built = await build({ entryPoints: [new URL("../src/shared/settings.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+  const { canonicalSettings } = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
+  for (const [legacy, target] of [["/files#api-keys", "/more?settings=integrations"], ["/account#integrations", "/more?settings=integrations"], ["/training#activity-settings", "/more?settings=apple-health"], ["/training#training-notion", "/more?settings=activity&advanced=databases#training-notion"]]) {
+    const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
+    assert.equal(result.pathname + result.search + result.hash, target);
+  }
+});

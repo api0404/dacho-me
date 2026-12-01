@@ -8,6 +8,8 @@ const context = await browser.newContext({
   permissions: ["clipboard-read", "clipboard-write"],
 });
 const page = await context.newPage();
+const errors = [];
+page.on("pageerror", error => errors.push(error.message));
 const requests = [];
 const keys = [];
 const chunks = [];
@@ -149,6 +151,9 @@ try {
   await integrations.getByRole("button", { name: "Create ShareX config" }).click();
   assert.match((await downloaded).suggestedFilename(), /^dacho-test-desktop-.*\.sxcu$/);
   console.log("Files and Account integrations smoke passed");
+} catch (cause) {
+  console.error(JSON.stringify({ url: page.url(), errors, body: (await page.locator("body").innerText()).slice(0, 1800) }));
+  throw cause;
 } finally {
   await browser.close();
 }
