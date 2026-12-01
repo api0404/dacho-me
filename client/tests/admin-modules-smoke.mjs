@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 const browser = await chromium.launch();
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const member = {
-  id: "member", name: "Member", email: "member@example.test", role: "user", emailVerified: true, sessionCount: 0,
+  id: "member", image: null, name: "Member", email: "member@example.test", role: "user", emailVerified: true, sessionCount: 0,
   modules: { files: false, atlas: true, boostcamp: false, nutrition: false, weight: false },
 };
 let accountRole = "admin", savedInvite, savedModules;
@@ -20,7 +20,15 @@ try {
         return route.fulfill({ json: { modules: accountRole === "admin"
           ? { files: true, atlas: true, boostcamp: true, nutrition: true } : member.modules } });
       case "/api/admin/users":
-        return route.fulfill({ json: { users: [member] } });
+        return route.fulfill({ json: { users: [
+          member,
+          { ...member, id: "photo", name: "Photo User", image: "/api/admin/users/photo/avatar", modules: { files: false, boostcamp: false, nutrition: false, weight: false } },
+          { ...member, id: "broken", name: "Broken Photo", image: "/api/admin/users/broken/avatar", modules: { files: false, boostcamp: false, nutrition: false, weight: false } },
+        ] } });
+      case "/api/admin/users/photo/avatar":
+        return route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9YqR8AAAAASUVORK5CYII=", "base64") });
+      case "/api/admin/users/broken/avatar":
+        return route.fulfill({ status: 404 });
       case "/api/admin/invites":
         if (request.method() === "POST") {
           savedInvite = request.postDataJSON();
@@ -45,6 +53,15 @@ try {
   await page.goto(base + "/admin");
   await page.getByText("No active invites.").waitFor();
   assert.equal(await page.locator(".invite-row").count(), 0);
+  const avatarFor = name => page.locator(".admin-user").filter({ has: page.getByRole("button", { name: "Manage " + name, exact: true }) }).locator(".admin-avatar");
+  assert.equal(await avatarFor("Member").textContent(), "M");
+  const photo = avatarFor("Photo User").locator("img");
+  await photo.waitFor();
+  await page.waitForFunction(() => {
+    const image = document.querySelector('.admin-avatar img[src="/api/admin/users/photo/avatar"]');
+    return image?.complete && image.naturalWidth > 0;
+  });
+  await avatarFor("Broken Photo").getByText("BP", { exact: true }).waitFor();
   assert.equal(await page.getByRole("checkbox").count(), 0, "Directory is read-only");
   await page.getByRole("button", { name: "Invite user" }).click();
   const inviteModal = page.getByRole("dialog", { name: "Invite a user" });

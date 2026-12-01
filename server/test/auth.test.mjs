@@ -415,6 +415,18 @@ test("invite modules, profile editing, admin grants, and session revocation", as
   assert.equal((await request("/account/avatar", { method: "PUT", headers: { cookie: bobCookie, "content-type": "image/png" }, body: avatar })).status, 200);
   assert.equal((await request("/account/avatar", { headers: { cookie: bobCookie } })).status, 200);
   assert.equal((await request("/profile/avatar?slug=bobby")).status, 200);
+  const adminDirectory = (await json("/admin/users", { headers: { cookie: adminCookie } })).body.users;
+  const bobAvatar = adminDirectory.find(user => user.id === bobId).image;
+  assert.equal(bobAvatar, `/api/admin/users/${encodeURIComponent(bobId)}/avatar`);
+  assert.equal(adminDirectory.find(user => user.email === "charlie@example.com").image, null);
+  const privateAvatar = await request(bobAvatar.replace("/api/", "/"), { headers: { cookie: adminCookie } });
+  assert.equal(privateAvatar.status, 200);
+  assert.equal(privateAvatar.headers["content-type"], "image/png");
+  assert.equal(privateAvatar.headers["cache-control"], "private, no-store");
+  assert.deepEqual(privateAvatar.buffer, avatar);
+  assert.equal((await request(bobAvatar.replace("/api/", "/"), { headers: { cookie: bobCookie } })).status, 403);
+  const charlieId = adminDirectory.find(user => user.email === "charlie@example.com").id;
+  assert.equal((await request(`/admin/users/${encodeURIComponent(charlieId)}/avatar`, { headers: { cookie: adminCookie } })).status, 404);
   const image = "data:image/png;base64," + avatar.toString("base64");
   assert.equal((await updatePage(bobPage.id, bobCookie, { ...form, image: "data:image/jpeg;base64," + avatar.toString("base64") })).response.status, 400);
   const uploaded = await updatePage(bobPage.id, bobCookie, { ...form, image });

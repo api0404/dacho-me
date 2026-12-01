@@ -17,6 +17,7 @@ const managedModules = [
 const initialModules = (): ModuleGrants => ({ files: true, boostcamp: false, nutrition: false, weight: false });
 const initialInvite = () => ({ maxUses: 1, expiresIn: 604800, modules: initialModules() });
 const users = ref<AdminUser[]>([]);
+const failedAvatars = ref(new Set<string>());
 const invites = ref<InviteRecord[]>([]);
 const inviteForm = ref(initialInvite());
 const inviteUrl = ref("");
@@ -51,6 +52,7 @@ async function refresh() {
     apiJson<{ users: AdminUser[] }>("/admin/users"),
     apiJson<{ invites: InviteRecord[] }>("/admin/invites"),
   ]);
+  failedAvatars.value.clear();
   users.value = userData.users;
   const now = Date.now();
   invites.value = inviteData.invites.filter(invite =>
@@ -188,7 +190,10 @@ onMounted(async () => {
           </div>
           <div v-for="user in users" :key="user.id" class="admin-user admin-columns">
             <div class="admin-identity">
-              <span class="admin-avatar" aria-hidden="true">{{ initials(user.name) }}</span>
+              <span class="admin-avatar" aria-hidden="true">
+                <img v-if="user.image && !failedAvatars.has(user.id)" :src="user.image" alt="" @error="failedAvatars.add(user.id)">
+                <span v-else>{{ initials(user.name) }}</span>
+              </span>
               <div class="admin-identity-text">
                 <div class="admin-name"><strong>{{ user.name }}</strong><span v-if="user.role === 'admin'" class="admin-role">Admin</span></div>
                 <small>{{ user.email }}</small>
@@ -297,6 +302,8 @@ onMounted(async () => {
 .admin-user { min-width: 0; border-top: 1px solid var(--line); padding: 14px var(--dashboard-panel-padding); }
 .admin-identity { display: flex; align-items: center; min-width: 0; gap: 11px; }
 .admin-avatar { flex: 0 0 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--panel-hover); color: var(--text); font-size: .82rem; font-weight: 550; }
+.admin-avatar { overflow: hidden; }
+.admin-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .admin-identity-text { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .admin-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .admin-name strong { font-weight: 550; }

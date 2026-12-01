@@ -37,6 +37,7 @@ export interface PublicProfile {
 }
 export interface AdminUser {
   id: string;
+  image: string | null;
   name: string;
   email: string;
   emailVerified: boolean;
