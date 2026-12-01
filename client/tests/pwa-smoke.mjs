@@ -280,6 +280,16 @@ try {
   await page.locator(".home-nutrition .home-card-heading").click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Log date"]')?.value === "2026-11-29" || [...document.querySelectorAll('input[type="date"]')].some(input => input.value === "2026-11-29"));
   assert.equal(new URL(page.url()).searchParams.get("date"), "2026-11-29");
+
+  // Direct historical links work, but returning to Nutrition opens today's intake.
+  await tab("Home").click();
+  await tab("Nutrition").click();
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Log date"]')?.value === "2026-11-30");
+  assert.equal(new URL(page.url()).searchParams.has("date"), false);
+  // An old session-storage date must not override today after reloading.
+  await page.evaluate(() => sessionStorage.setItem("dacho-view:/nutrition:day", JSON.stringify("2026-11-29")));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Log date"]')?.value === "2026-11-30");
   previousWeightReads = weightReads;
 
 

@@ -10,7 +10,6 @@ import PageHeader from "../../shared/PageHeader.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
-import { useViewState } from "../../shared/mobile/runtime";
 import { signInUrl } from "../../shared/session";
 import { today, formatDay, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
 import { kgText, type Measurement, type WeightSettings } from "../weight/model";
@@ -19,8 +18,8 @@ import { durationLabel, sessionLabel, type Analytics } from "../training/model";
 import { dateAt, recordedDuration, trainingOverview, weightOverview, type ProgressSources } from "./model";
 import "./home.css";
 
-const day = useViewState("day", today());
-if (!/^\d{4}-\d{2}-\d{2}$/.test(day.value) || !Number.isFinite(Date.parse(day.value)) || day.value > today()) day.value = today();
+let currentDay = today();
+const day = ref(currentDay);
 function chooseDay(value: string) { if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && value <= today()) day.value = value; }
 const nutrition = ref<Day>();
 const nutritionHistory = ref<Summary[]>([]);
@@ -117,12 +116,20 @@ function activityShortcutReturned() {
   window.dispatchEvent(new Event("dacho:clear-records"));
   void load();
 }
-function resume() { if (location.pathname.replace(/\/$/, "") === "/home" && !reading && !document.hidden && Date.now() - refreshed > 30_000) void load(); }
+function resume() {
+  if (location.pathname.replace(/\/$/, "") !== "/home" || document.hidden) return;
+  const now = today();
+  if (now !== currentDay) {
+    currentDay = now;
+    if (day.value !== now) { day.value = now; return; }
+  }
+  if (!reading && Date.now() - refreshed > 30_000) void load();
+}
 function changed(event: Event) { if (/^\/api\/(nutrition|weight|activity|boostcamp|training)\//.test((event as CustomEvent<{ path: string }>).detail.path)) refreshed = 0; }
 watch(day, value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return; nutrition.value = undefined; void load(); });
-onMounted(() => { window.addEventListener("focus", activityShortcutReturned); document.addEventListener("visibilitychange", activityShortcutReturned); void load(); window.addEventListener("dacho:resume", resume); window.addEventListener("dacho:data-changed", changed); });
+onMounted(() => { window.addEventListener("focus", activityShortcutReturned); window.addEventListener("focus", resume); document.addEventListener("visibilitychange", activityShortcutReturned); document.addEventListener("visibilitychange", resume); void load(); window.addEventListener("dacho:resume", resume); window.addEventListener("dacho:data-changed", changed); });
 onActivated(resume);
-onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned); document.removeEventListener("visibilitychange", activityShortcutReturned); window.removeEventListener("dacho:resume", resume); window.removeEventListener("dacho:data-changed", changed); });
+onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", activityShortcutReturned); document.removeEventListener("visibilitychange", resume); window.removeEventListener("dacho:resume", resume); window.removeEventListener("dacho:data-changed", changed); });
 </script>
 <template>
   <main class="home-page page-grid site-frame dashboard-page">

@@ -31,9 +31,12 @@ const { url: nutritionUrl } = useLocationUrl();
 const locationHash = computed(() => nutritionUrl.value.hash.slice(1));
 const currentTab = (): Tab => props.settingsOnly ? "Settings" : tabs.find(tab => tab.toLowerCase() === locationHash.value) ?? "Today";
 const tab = ref<Tab>(currentTab());
-const day = useViewState("day", today());
-const requestedDay = nutritionUrl.value.searchParams.get("date");
-if (requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && Number.isFinite(Date.parse(requestedDay)) && requestedDay <= today()) day.value = requestedDay;
+let currentDay = today();
+function routeDay() {
+  const value = nutritionUrl.value.searchParams.get("date");
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && value <= today() ? value : today();
+}
+const day = ref(routeDay());
 const summary = ref<Day>();
 const history = ref<Summary[]>();
 const historyDays = ref(7);
@@ -108,9 +111,17 @@ const historyBarWidth = (kcal: number) => (Math.max(0, kcal) / historyBarMax.val
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not load nutrition data.";
 
 watch(locationHash, changeTab);
-watch(() => nutritionUrl.value.searchParams.get("date"), value => {
-  if (value && value !== day.value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && value <= today()) chooseDate(value);
+watch(() => nutritionUrl.value.searchParams.get("date"), () => {
+  if (!props.settingsOnly && location.pathname.replace(/\/$/, "") === "/nutrition") applyRouteDay();
 });
+function applyRouteDay() {
+  const value = routeDay();
+  if (day.value === value) return;
+  day.value = value;
+  summary.value = undefined;
+  entryDraft.value = undefined;
+  if (tab.value === "Today") void load();
+}
 function changeTab() {
   const next = currentTab();
   if (next === tab.value) return;
@@ -123,12 +134,13 @@ function changeTab() {
   void load(false, next === "Foods");
 }
 function chooseDate(value: string) {
-  if (!value) return;
-  day.value = value;
-  summary.value = undefined;
-  entryDraft.value = undefined;
-  if (tab.value !== "Today") location.hash = "today";
-  else void load();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || value > today()) return;
+  const target = new URL(nutritionUrl.value.href);
+  if (value === today()) target.searchParams.delete("date");
+  else target.searchParams.set("date", value);
+  target.hash = "today";
+  if (target.href === nutritionUrl.value.href) { applyRouteDay(); return; }
+  navigate(target.href, { replace: tab.value === "Today" });
 }
 function setRange(value: number) {
   historyDays.value = value;
@@ -198,13 +210,31 @@ function updateSources(value: Settings) {
 let lastRefresh = 0;
 
 function refreshVisible() {
+  if (props.settingsOnly || location.pathname.replace(/\/$/, "") !== "/nutrition" || document.hidden) return;
+  const now = today();
+  if (now !== currentDay) {
+    const previous = currentDay;
+    currentDay = now;
+    if (day.value === previous) {
+      const target = new URL(location.href);
+      target.searchParams.delete("date");
+      if (target.href !== location.href) navigate(target.href, { replace: true });
+      else applyRouteDay();
+      return;
+    }
+  }
   if (Date.now() - lastRefresh < 30_000) return;
   if (location.pathname.replace(/\/$/, "") === "/nutrition" && !document.hidden && !loading.value && !saving.value && !pendingFoods.size && tab.value !== "Settings")
     void load(true);
 }
 
 watch(feedback, value => { if (mobile.value && value && !["Day marked complete.", "Day reopened."].includes(value)) toast(value); });
-onActivated(refreshVisible);
+onActivated(() => {
+  if (!props.settingsOnly && location.pathname.replace(/\/$/, "") === "/nutrition") {
+    refreshVisible();
+    applyRouteDay();
+  }
+});
 watch(quickSearch, () => {
   if (quickList.value) quickList.value.scrollTop = 0;
 });
@@ -359,7 +389,7 @@ onActivated(() => { void focusQuickAction(); });
       <template #actions><JsonExportButton v-if="configured && !settingsOnly" scope="nutrition" /><a v-if="!settingsOnly" class="module-link" href="/more?settings=nutrition">Settings</a></template>
     </PageHeader>
     <PageTabs v-if="!settingsOnly" class="nutrition-nav" label="Nutrition">
-      <a v-for="option in tabs" :key="option" :href="'#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
+      <a v-for="option in tabs" :key="option" :href="option === 'Today' ? '/nutrition#today' : '/nutrition#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
       <DateToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DateFilter :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" /></DateToolbar>

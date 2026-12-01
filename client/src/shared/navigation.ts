@@ -20,6 +20,8 @@ let stopRestore: (() => void) | undefined;
 const relative = (url: URL) => url.pathname + url.search + url.hash;
 function storedRoute(url: URL) {
   const safe = canonicalSettings(new URL(url.href));
+  // A saved workspace route is not an intentional link to a historical food log.
+  if (safe.pathname.replace(/\/$/, "") === "/nutrition") safe.searchParams.delete("date");
   for (const key of [...safe.searchParams.keys()]) if (!["view", "session", "exercise", "day", "date", "access", "settings", "advanced"].includes(key)) safe.searchParams.delete(key);
   if (!/^#[A-Za-z0-9%:_-]{0,160}$/.test(safe.hash)) safe.hash = "";
   return relative(safe);
@@ -98,7 +100,13 @@ export function rememberUser(userId: string) {
   }
   navigate(target, { replace: true, restore: true });
 }
-export function tabHref(root: string) { return tabPaths.get(sectionFor(root)) || root; }
+export function tabHref(root: string) {
+  const path = tabPaths.get(sectionFor(root)) || root;
+  if (sectionFor(root) !== "nutrition") return path;
+  const target = new URL(path, location.origin);
+  target.searchParams.delete("date");
+  return relative(target);
+}
 export function navigate(href: string, options: { replace?: boolean; restore?: boolean; direction?: string } = {}) {
   const target = canonicalSettings(new URL(href, location.href));
   if (target.origin !== location.origin) { location.assign(target.href); return; }
