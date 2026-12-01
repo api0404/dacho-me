@@ -9,7 +9,12 @@ const props = defineProps<{ day: string; nutrition: Summary[]; activity: Activit
 const expanded = ref(false);
 const weeks = computed(() => weeklyOverview(props.day, props.nutrition, props.activity, props.measurements, props.sessions));
 const rows = computed(() => weeks.value.slice(0, expanded.value ? 12 : 4).map((row, index) => ({ ...row, previous: weeks.value[index + 1] })).filter(row => row.foodDays || row.stepDays || row.weightDays || row.workouts));
-const columns = [{ key: "kcal", label: "kcal/d" }, { key: "steps", label: "Steps/d" }, { key: "kg", label: "kg" }, { key: "seconds", label: "Training" }] as const;
+const columns = [
+  { key: "kcal", label: "Calories", unit: "kcal/day" },
+  { key: "steps", label: "Steps", unit: "per day" },
+  { key: "kg", label: "Weight", unit: "avg. kg" },
+  { key: "seconds", label: "Training", unit: "total time" },
+] as const;
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 function duration(seconds: number) { const minutes = Math.round(seconds / 60); const hours = Math.floor(minutes / 60); return (hours ? hours + "h " : "") + minutes % 60 + "min"; }
@@ -30,7 +35,15 @@ const dates = (start: string, end: string) => {
   <article class="home-card home-weekly" aria-labelledby="weekly-title" :aria-busy="loading">
     <div class="home-weekly-heading"><h2 id="weekly-title">{{ expanded ? 'Weekly history' : 'Last 4 weeks' }}</h2><span>Mon–Sun</span></div>
     <table v-if="rows.length" aria-label="Weekly averages and total training time">
-      <thead><tr><th scope="col">Week</th><th v-for="column in columns" :key="column.key" scope="col">{{ column.label }}</th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col">Week</th>
+          <th v-for="column in columns" :key="column.key" scope="col">
+            <span class="weekly-column-label">{{ column.label }}</span>
+            <small class="weekly-column-unit">{{ column.unit }}</small>
+          </th>
+        </tr>
+      </thead>
       <tbody><tr v-for="row in rows" :key="row.start">
         <th scope="row" :title="row.year + ' · ' + dates(row.start, row.end)">KW{{ row.week }}<small v-if="expanded">{{ dates(row.start, row.end) }}</small></th>
         <td v-for="column in columns" :key="column.key">
@@ -54,7 +67,9 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 
 th, td { padding: 10px 3px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
 tr > :first-child { text-align: left; width: 16%; padding-left: 0; }
 tr > :last-child { padding-right: 0; width: 26%; }
-thead th { color: var(--muted); font-size: .72rem; font-weight: 400; padding-top: 0; padding-bottom: 6px; }
+thead th { color: var(--muted); font-size: .75rem; font-weight: 500; padding-top: 0; padding-bottom: 8px; }
+.weekly-column-label { display: block; color: var(--text); }
+thead .weekly-column-unit { font-size: .66rem; margin-top: 2px; }
 tbody tr { border-top: 1px solid var(--line); }
 tbody th { font-weight: 500; }
 td > span { white-space: nowrap; }
@@ -62,5 +77,5 @@ small { display: block; color: var(--muted); font-size: .68rem; line-height: 1.4
 .home-weekly-coverage { margin-top: 4px; }
 .home-weekly .home-note { font-size: .72rem; line-height: 1.45; }
 .home-weekly .home-weekly-toggle { margin-top: 10px; min-height: 44px; padding: 6px 10px; font-size: .8rem; border-color: var(--line); }
-@media (max-width:350px) { table { font-size: .75rem; } th, td { padding-inline: 2px; } small { font-size: .63rem; } }
+@media (max-width:350px) { table { font-size: .75rem; } th, td { padding-inline: 2px; } thead th { font-size: .69rem; } thead .weekly-column-unit, small { font-size: .63rem; } }
 </style>

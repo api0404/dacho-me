@@ -187,6 +187,10 @@ try {
   await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
   assert.equal(await page.locator(".home-cards > .home-card").count(), 4);
   await page.getByRole("heading", { name: "Last 4 weeks", exact: true }).waitFor();
+  const weeklyTable = page.getByRole("table", { name: "Weekly averages and total training time" });
+  for (const label of ["Week", "Calories kcal/day", "Steps per day", "Weight avg. kg", "Training total time"]) {
+    await weeklyTable.getByRole("columnheader", { name: label, exact: true }).waitFor();
+  }
   assert.equal(await page.locator(".home-weekly tbody tr").count(), 4, "recent recorded weeks are shown");
   await page.getByRole("button", { name: "Show 12 weeks & coverage" }).click();
   await page.getByRole("heading", { name: "Weekly history", exact: true }).waitFor();
