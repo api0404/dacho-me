@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateFilter from "../../shared/DateFilter.vue";
+import DateToolbar from "../../shared/DateToolbar.vue";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -53,17 +55,7 @@ watch(range, load, { immediate: true });
 
 <template>
   <div class="activity-page dashboard-stack">
-    <div class="training-section-title">
-      <h2>Daily steps</h2>
-      <div class="activity-controls">
-        <label>Date range
-          <select v-model.number="range">
-            <option v-for="days in ranges" :key="days" :value="days">Last {{ days }} days</option>
-          </select>
-        </label>
-        <button type="button" :disabled="loading" @click="load">Refresh</button>
-      </div>
-    </div>
+    <DateToolbar title="Daily steps"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /><button type="button" :disabled="loading" @click="load">Refresh</button></DateToolbar>
     <LoadingSkeleton v-if="loading" layout="cards" label="Loading daily activity…" />
     <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
     <section v-else-if="result && (!result.connected || !result.source)" class="dashboard-panel dashboard-inset">

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateFilter from "../../shared/DateFilter.vue";
+import DateToolbar from "../../shared/DateToolbar.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
@@ -143,6 +145,7 @@ onMounted(() => { void run(load); });
 
 <template>
   <div class="page-body dashboard-stack body-measurements">
+    <DateToolbar v-if="fields.length" title="Body measurements"><DateFilter v-model="range" label="Date range" :options="[30, 90, 180, 365, 0].map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" /></DateToolbar>
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">
@@ -188,12 +191,7 @@ onMounted(() => { void run(load); });
           <label><span id="body-metric">Measurement</span>
             <select v-model="metric" aria-labelledby="body-metric"><option v-for="name in labels" :key="name">{{ name }}</option></select>
           </label>
-          <label><span id="body-range">Date range</span>
-            <select v-model.number="range" aria-labelledby="body-range">
-              <option :value="30">30 days</option><option :value="90">90 days</option><option :value="180">180 days</option>
-              <option :value="365">1 year</option><option :value="0">All time</option>
-            </select>
-          </label>
+
         </div>
         <p v-if="latest">Latest <strong>{{ formatValue(latest.value) }} {{ unit }}</strong> · {{ formatDay(latest.date) }}
           <span v-if="delta !== null"> · Change in range {{ signed(delta) }} {{ unit }}<span v-if="percent !== null"> ({{ signed(percent) }}%)</span></span>

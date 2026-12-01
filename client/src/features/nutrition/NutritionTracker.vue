@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateFilter from "../../shared/DateFilter.vue";
+import DateToolbar from "../../shared/DateToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
@@ -358,6 +360,8 @@ onActivated(() => { void focusQuickAction(); });
       <a v-for="option in tabs" :key="option" :href="'#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
+      <DateToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DateFilter :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" /></DateToolbar>
+      <DateToolbar v-if="configured && tab === 'History'" title="History"><DateFilter :model-value="historyDays" label="Date range" :options="[7, 30].map(value => ({ value, label: 'Last ' + value + ' days' }))" @update:model-value="setRange" /></DateToolbar>
       <InlineNotice v-if="feedback && !mobile" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !settings"
@@ -370,13 +374,7 @@ onActivated(() => { void focusQuickAction(); });
       </section>
 
       <template v-if="configured && tab === 'Today'">
-        <section class="nutrition-intake" aria-labelledby="intake-heading">
-          <div class="dashboard-heading">
-            <div><h2 id="intake-heading">Daily intake</h2><p>{{ formatDay(day) }}</p></div>
-            <label class="nutrition-date"><span class="visually-hidden">Log date</span>
-              <input :value="day" type="date" :max="today()" @change="chooseDate(($event.target as HTMLInputElement).value)">
-            </label>
-          </div>
+        <section class="nutrition-intake" aria-label="Daily nutrition">
           <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
           <div v-else class="nutrition-energy">
             <div><span>Calories logged</span><p><strong>{{ fmt(consumed) }}</strong> / {{ fmt(goals.kcal) }} kcal</p></div>
@@ -479,10 +477,7 @@ onActivated(() => { void focusQuickAction(); });
         </div>
       </template>
 
-      <section v-if="configured && tab === 'History'" aria-labelledby="history-heading">
-        <div class="dashboard-heading"><h2 id="history-heading">History</h2><div class="actions">
-          <button v-for="days in [7, 30]" :key="days" type="button" :aria-pressed="historyDays === days" @click="setRange(days)">{{ days }} days</button>
-        </div></div>
+      <section v-if="configured && tab === 'History'" aria-label="Nutrition history">
         <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
           <div class="nutrition-history-summary">

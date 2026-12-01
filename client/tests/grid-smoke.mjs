@@ -164,6 +164,16 @@ try {
     await page.getByRole("navigation", { name: "Training" }).getByRole("link", { name: "Activity" }).click();
     await page.locator(".activity-heatmap").waitFor();
     await page.locator(".activity-hour").first().waitFor();
+    const rowPadding = await page.locator(".activity-history button").first().evaluate(button => parseFloat(getComputedStyle(button).paddingInlineStart));
+    assert.ok(rowPadding >= 12, "step-history rows have touch-friendly content padding");
+    if (width < 740) {
+      await page.evaluate(() => scrollTo(0, 400));
+      const toolbarTop = await page.locator(".date-toolbar").evaluate(el => el.getBoundingClientRect().top);
+      const tabsBottom = await page.locator(".page-tabs").evaluate(el => el.getBoundingClientRect().bottom);
+      assert.ok(Math.abs(toolbarTop - tabsBottom) <= 2, "date toolbar sticks directly below the section tabs");
+      await page.evaluate(() => scrollTo(0, 0));
+    }
+
     const layout = await page.evaluate(() => {
       const body = document.querySelector(".page-body");
       const bounds = body.getBoundingClientRect();

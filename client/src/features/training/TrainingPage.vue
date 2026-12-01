@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateFilter from "../../shared/DateFilter.vue";
+import DateToolbar from "../../shared/DateToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useViewState } from "../../shared/mobile/runtime";
@@ -307,6 +309,7 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
+      <DateToolbar v-if="active === 'Exercises' && focused" title="Exercise analysis"><DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" /></DateToolbar>
       <template v-if="settings">
         <Suspense>
           <SyncStatus :key="syncRevision" />
@@ -384,17 +387,11 @@ onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); 
         </section>
 
         <section v-if="active === 'Exercises'" class="dashboard-panel dashboard-inset training-progression">
-          <h2>Exercise analysis</h2>
+          <h2 class="visually-hidden">Exercise progression</h2>
           <div v-if="focused" class="training-filters">
             <label>Exercise
               <select :value="focused.id" @change="choose">
                 <option v-for="item in series" :key="item.id" :value="item.id">{{ seriesOption(item) }}</option>
-              </select>
-            </label>
-            <label>Date range
-              <select v-model.number="dateRange" @change="limit = 15; referenceChoice = undefined">
-                <option :value="0">All dates</option><option :value="30">Past 30 days</option>
-                <option :value="90">Past 90 days</option><option :value="365">Past year</option>
               </select>
             </label>
             <label v-if="currentMetric">Measure

@@ -71,6 +71,11 @@ async function assertHeaderExport(page, scope) {
   if (page.viewportSize().width < 740) {
     await page.getByRole("button", { name: "Weight actions", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Weight actions" });
+    const menuExport = sheet.getByRole("button", { name: "Export JSON" });
+    const style = await menuExport.evaluate(button => ({ height: button.getBoundingClientRect().height, border: getComputedStyle(button).borderTopWidth, background: getComputedStyle(button).backgroundColor }));
+    assert.ok(style.height >= 44);
+    assert.equal(style.border, "0px");
+    assert.equal(style.background, "rgba(0, 0, 0, 0)");
     const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: "Export JSON" }).click()]);
     assert.equal(download.suggestedFilename(), "dacho-" + scope + "-2026-11-30.json");
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
@@ -224,16 +229,16 @@ try {
   await projection.selectOption("0");
   assert.equal(await desktop.locator(".key-projection").count(), 0);
 
-  const ranges = desktop.getByRole("group", { name: "Chart range" });
+  const ranges = desktop.getByRole("combobox", { name: "Chart range" });
   await chart.focus();
   await desktop.keyboard.press("Home");
   await desktop.locator(".weight-tooltip strong").getByText("78.4 kg", { exact: true }).waitFor();
-  await ranges.getByRole("button", { name: "90D", exact: true }).click();
+  await ranges.selectOption("90D");
   await chart.focus();
   await desktop.keyboard.press("Home");
   await desktop.locator(".weight-tooltip strong").getByText("79.0 kg", { exact: true }).waitFor();
-  await ranges.getByRole("button", { name: "7D", exact: true }).click();
-  assert.equal(await ranges.getByRole("button", { name: "7D", exact: true }).getAttribute("aria-pressed"), "true");
+  await ranges.selectOption("7D");
+  assert.equal(await ranges.inputValue(), "7D");
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await desktop.close();
 

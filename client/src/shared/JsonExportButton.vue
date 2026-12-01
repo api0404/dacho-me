@@ -38,11 +38,19 @@ async function download() {
 </script>
 
 <template>
-  <div class="json-export">
-    <button type="button" :disabled="busy" @click="download">
+  <div class="json-export" :class="{ 'json-export-menu': inMenu }">
+    <button type="button" :class="{ 'app-menu-link': inMenu }" :disabled="busy" @click="download">
       {{ busy ? "Preparing JSON…" : label || "Export JSON" }}
     </button>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>
 </template>
 
+
+<style scoped>
+.json-export-menu { min-width: 0; }
+.json-export-menu button { display: block; width: 100%; min-height: 44px; padding: 12px 4px; appearance: none; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.json-export-menu button:active { background: var(--panel-hover); }
+.json-export-menu button:disabled { opacity: .5; cursor: wait; }
+.json-export-menu p { margin: 4px 0; color: var(--danger); font-size: .85rem; }
+</style>

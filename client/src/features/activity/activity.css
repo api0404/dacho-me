@@ -48,3 +48,9 @@
 }
 
 .activity-summary dd { font-weight: 600; letter-spacing: -.02em; }
+
+/* Keep step rows clear of the panel edges and the native scroll indicator. */
+.training-page .activity-history { padding: 4px; scrollbar-gutter: stable; }
+.training-page .activity-history li button { min-height: 52px; padding: 12px; border: 1px solid transparent; border-radius: var(--control-radius); }
+.training-page .activity-history li button[aria-pressed="true"] { border-color: var(--line); }
+.training-page .activity-history small { display: block; margin-top: 3px; color: var(--muted); }

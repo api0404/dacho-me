@@ -242,8 +242,8 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.getByRole("button", { name: "30 days", exact: true }).click();
-  assert.equal(await page.getByRole("button", { name: "30 days", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.getByRole("combobox", { name: "Date range", exact: true }).selectOption("30");
+  assert.equal(await page.getByRole("combobox", { name: "Date range", exact: true }).inputValue(), "30");
   await page.getByText("2,800 kcal", { exact: true }).waitFor();
   assert.equal(await page.locator(".nutrition-history-over").count(), 0);
   const goalInReach = await page.locator(".nutrition-history-bar").first().evaluate(track => {

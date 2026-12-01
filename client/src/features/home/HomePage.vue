@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateFilter from "../../shared/DateFilter.vue";
+import DateToolbar from "../../shared/DateToolbar.vue";
 import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
 import WeeklySummary from "./WeeklySummary.vue";
@@ -36,7 +38,6 @@ const available = computed(() => ({ nutrition: permitted("nutrition"), weight: p
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = (value: number | null | undefined) => value == null ? "—" : number.format(value);
 const shortDate = (value: string) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(value + "T12:00:00Z"));
-const dateLabel = computed(() => new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Vienna" }).format(new Date(day.value + "T12:00:00Z")));
 const completed = computed(() => !!nutrition.value && ["Vollständig", "Wahrscheinlich vollständig"].includes(nutrition.value.completeness));
 const weight = computed(() => measurements.value ? weightOverview(measurements.value, day.value, weightSettings.value?.target) : null);
 const activityDay = computed(() => activity.value?.days.find(item => item.day === day.value));
@@ -108,7 +109,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
   <main class="home-page page-grid site-frame dashboard-page">
     <PageHeader title="Home" />
     <div class="page-body dashboard-stack">
-      <header class="home-today"><div><h2>{{ day === today() ? 'Today' : 'Daily overview' }}</h2><p>{{ dateLabel }}</p></div><label class="home-date-control" title="Choose overview date"><span class="visually-hidden">Overview date</span><AppIcon name="calendar" /><input :value="day" @change="chooseDay(($event.target as HTMLInputElement).value)" type="date" :max="today()" aria-label="Overview date"></label></header>
+      <DateToolbar class="home-today"><template #title><h2>{{ day === today() ? 'Today' : 'Daily overview' }}</h2></template><DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" /></DateToolbar>
       <div class="home-cards">
         <article v-if="available.nutrition" class="home-card home-nutrition" :aria-busy="loading.nutrition">
           <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
