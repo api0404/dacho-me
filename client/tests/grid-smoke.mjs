@@ -246,6 +246,19 @@ try {
         await page.locator(ready).filter({ visible: true }).first().waitFor();
         assert.equal(await page.locator("main h1").count(), 1, url);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${url} at ${width}px`);
+        if (["/account", "/account#security", "/more?settings=notion"].includes(url)) {
+          const sidebar = page.locator(".settings-navigation .settings-group").first();
+          const detail = page.locator(".settings-detail .dashboard-panel").first();
+          await detail.waitFor();
+          if (width >= 1000) {
+            await sidebar.waitFor();
+            const [sidebarBox, detailBox] = await Promise.all([sidebar.boundingBox(), detail.boundingBox()]);
+            assert.ok(sidebarBox && detailBox && Math.abs(sidebarBox.y - detailBox.y) <= 1, `${url}: settings cards align at ${width}px`);
+          } else {
+            assert.equal(await sidebar.isVisible(), false, "Sidebar stays hidden on mobile");
+            assert.equal(await page.locator(".settings-detail").evaluate(el => getComputedStyle(el).paddingBlockStart), "0px", "No extra top spacing on mobile");
+          }
+        }
         if (active) {
           const current = page.locator(".page-tabs [aria-current]");
           assert.equal(await current.count(), 1, url);
