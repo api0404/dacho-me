@@ -1,3 +1,4 @@
+import { recordsChanged } from "../../shared/record-events.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireBrowser } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
@@ -14,7 +15,11 @@ import {
 
 type IdParams = { Params: { id: string } };
 const write = (request: FastifyRequest, action: (user: string) => Promise<unknown>) =>
-  serialize("goals:" + request.principal!.id, () => action(request.principal!.id));
+  serialize("goals:" + request.principal!.id, async () => {
+    const result=await action(request.principal!.id);
+    recordsChanged(request.principal!.id);
+    return result;
+  });
 
 export async function registerGoalRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async request => {

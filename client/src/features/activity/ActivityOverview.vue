@@ -21,16 +21,24 @@ const emit = defineEmits<{ available: [connected: boolean] }>();
 const ranges = [7, 14, 30, 90, 180, 365];
 const range = useViewState<number>("movement-range", 30);
 const result = ref<ActivityHistory>();
+const showAllHistory=ref(false);
 const selected = useViewState<string>("movement-day", "");
 const loading = ref(true);
 const error = ref("");
 let readVersion = 0;
 
-const byDay = computed(() => new Map(result.value?.days.map(day => [day.day, day])));
+const observedDays=computed(()=>result.value?.days.filter(day=>observedHours(day)>0)??[]);
+const byDay = computed(() => new Map(observedDays.value.map(day => [day.day, day])));
 const dates = computed(() => result.value ? daysInRange(result.value.from, result.value.to) : []);
+const historyDates=computed(()=>showAllHistory.value?dates.value:dates.value.slice(Math.max(0,dates.value.indexOf(selected.value)-3),Math.max(0,dates.value.indexOf(selected.value)-3)+7));
 const selection = computed(() => byDay.value.get(selected.value));
-const fullDays = computed(() => (result.value?.days ?? []).filter(completeDay));
-const workoutDays = computed(() => result.value && props.trainingAvailable ? trainingDays(props.sessions, result.value.timezone) : new Set<string>());
+const fullDays = computed(() => observedDays.value.filter(completeDay));
+const workoutSessions=computed(()=>{
+ const groups=new Map<string,Session[]>();
+ if(result.value&&props.trainingAvailable)for(const session of props.sessions)for(const day of trainingDays([session],result.value.timezone))groups.set(day,[...(groups.get(day)??[]),session]);
+ return groups;
+});
+const workoutDays=computed(()=>new Set(workoutSessions.value.keys()));
 const withTraining = computed(() => fullDays.value.filter(day => workoutDays.value.has(day.day)));
 const withoutTraining = computed(() => fullDays.value.filter(day => !workoutDays.value.has(day.day)));
 const showNumber = (value: number | null | undefined) => value == null ? "—" : extendedNumber.format(value);
@@ -45,7 +53,7 @@ async function load() {
     const response = await apiJson<ActivityHistory>("/activity/history?days=" + range.value);
     if (version !== readVersion) return;
     if (!selected.value || selected.value < response.from || selected.value > response.to)
-      selected.value = response.days.at(-1)?.day ?? response.to;
+      selected.value = response.days.filter(day=>observedHours(day)>0).at(-1)?.day ?? response.to;
     result.value = response;
     refresh.freshness.markFresh(freshnessVersion);
     emit("available", !!(response.connected && response.source));
@@ -72,20 +80,20 @@ watch(range, load, { immediate: true });
     </section>
     <template v-else-if="result">
       <p v-if="!result.days.length" class="muted">No steps received in this period. <a href="/training#activity-settings">Check sync settings</a>.</p>
-      <dl class="activity-summary">
-        <div class="dashboard-stat">
+      <dl class="activity-summary activity-movement-summary dashboard-stat-grid">
+        <div class="dashboard-stat dashboard-stat-primary">
           <dt>{{ dayLabel(selected) }}</dt>
           <dd>{{ showNumber(selection?.steps) }}<small v-if="selection"> steps</small></dd>
-          <small v-if="selection">{{ observedHours(selection) }} of {{ selection.buckets.length }} hours observed<span v-if="!completeDay(selection)"> · partial day</span></small>
-          <small v-else>No observations</small>
+          <small v-if="selection">{{ completeDay(selection)?'Complete day':'Partial day' }} · {{ observedHours(selection) }}/{{ selection.buckets.length }} hours</small>
+          <small v-else>No data for this date</small>
         </div>
         <div class="dashboard-stat">
           <dt>Average daily steps</dt><dd>{{ showNumber(average(fullDays)) }}</dd>
           <small>{{ fullDays.length }} complete {{ fullDays.length === 1 ? 'day' : 'days' }}</small>
         </div>
         <div class="dashboard-stat">
-          <dt>Days with observations</dt><dd>{{ result.days.length }} / {{ dates.length }}</dd>
-          <small>{{ result.timezone }}</small>
+          <dt>Data coverage</dt><dd>{{ observedDays.length }} / {{ dates.length }}</dd>
+          <small>{{ fullDays.length }} complete {{ fullDays.length===1?'day':'days' }}</small>
         </div>
       </dl>
 
@@ -93,7 +101,7 @@ watch(range, load, { immediate: true });
         <section class="dashboard-panel dashboard-inset activity-panel" aria-labelledby="activity-history-heading">
           <h3 id="activity-history-heading">Daily history</h3>
           <ul class="activity-history">
-            <li v-for="day in dates" :key="day">
+            <li v-for="day in historyDates" :key="day">
               <button type="button" :aria-pressed="day === selected" @click="selected = day">
                 <span>{{ dayLabel(day) }} <AppIcon v-if="workoutDays.has(day)" name="training" :size="14" /></span>
                 <span v-if="byDay.has(day)">
@@ -102,12 +110,16 @@ watch(range, load, { immediate: true });
                 </span>
                 <small v-else>No data</small>
               </button>
-              <div v-if="result && workoutDays.has(day)" class="activity-workout-links"><template v-for="session in sessions" :key="session.id"><a v-if="trainingDays([session], result.timezone).has(day)" :href="'/training?session=' + encodeURIComponent(session.id) + '#sessions'">{{ sessionLabel(session) }}</a></template></div>
+              <div v-if="workoutDays.has(day)" class="activity-workout-links">
+                <a v-for="session in workoutSessions.get(day)!.slice(0,1)" :key="session.id" :href="'/training?session='+encodeURIComponent(session.id)+'#sessions'" :title="sessionLabel(session)">{{ sessionLabel(session) }}</a>
+                <details v-if="workoutSessions.get(day)!.length>1"><summary>{{ workoutSessions.get(day)!.length-1 }} more workouts</summary><a v-for="session in workoutSessions.get(day)!.slice(1)" :key="session.id" :href="'/training?session='+encodeURIComponent(session.id)+'#sessions'">{{ sessionLabel(session) }}</a></details>
+              </div>
             </li>
           </ul>
+          <button v-if="dates.length>7" type="button" class="activity-history-toggle" :aria-expanded="showAllHistory" @click="showAllHistory=!showAllHistory">{{ showAllHistory?'Show fewer days':'Show all '+dates.length+' days' }}</button>
         </section>
         <section class="dashboard-panel dashboard-inset activity-panel" aria-labelledby="activity-hourly-heading">
-          <h3 id="activity-hourly-heading">Hourly steps</h3>
+          <div class="dashboard-heading"><h3 id="activity-hourly-heading">Hourly steps</h3><span>{{ result.timezone }}</span></div>
           <p class="muted">{{ dayLabel(selected) }}<template v-if="selection"> · {{ completeHours(selection) }} of {{ selection.buckets.length }} hours complete</template></p>
           <ActivityHourly v-if="selection" :day="selection" :timezone="result.timezone" :sessions="sessions" />
           <p v-else class="muted">No observations for this date.</p>

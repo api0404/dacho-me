@@ -68,6 +68,7 @@ try {
       await page.goto(`${base}/${route}`);
       const body = page.locator(".page-grid > .page-body");
       await body.locator("section:visible").first().waitFor();
+      if (route === "account") await page.locator(".account-profile").waitFor();
       measures[route] = await page.evaluate(() => {
         const box = selector => {
           const bounds = document.querySelector(selector).getBoundingClientRect();
@@ -120,7 +121,7 @@ try {
     if (wide) assert.ok(title[2] > 880 && title[2] <= 1280);
     else assert.ok(title[2] <= 880);
     assert.equal(measures.account.accountColumns, 1);
-    assert.ok(measures.account.profilePadding >= 16);
+    assert.ok(measures.account.profilePadding >= 16, JSON.stringify({width,account:measures.account}));
     assert.equal(measures.account.profileColumns, width >= 760 ? 2 : 1);
     assert.equal(measures.training.trainingColumns, "grid");
     assert.ok(Math.abs(title[1] - upload[1]) < 12, `Upload and Files title align at ${width}px`);
@@ -176,7 +177,7 @@ try {
     await page.locator(".activity-heatmap").waitFor();
     await page.locator(".activity-hour").first().waitFor();
     const rowPadding = await page.locator(".activity-history button").first().evaluate(button => parseFloat(getComputedStyle(button).paddingInlineStart));
-    assert.ok(rowPadding >= 12, "step-history rows have touch-friendly content padding");
+    assert.ok(rowPadding >= 10, "step-history rows have touch-friendly content padding");
     if (width < 740) {
       await page.evaluate(() => scrollTo(0, 400));
       const toolbarTop = await page.locator(".date-toolbar").evaluate(el => el.getBoundingClientRect().top);

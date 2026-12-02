@@ -47,7 +47,7 @@ test('missing, old, future and overdue data never produce false projections',()=
 });
 test('milestones provide shared deadlines and required progression stays distinct from the recorded series',()=>{
  const result=evaluateGoal(goal(),{id:'m',name:'Winter',deadline:'2027-02-13'},[],[session('2026-12-01',[[50,8]])],'2026-12-01');
- assert.equal(result.deadline,'2027-02-13');assert.equal(result.requiredLine[0].day,'2026-11-24');assert.equal(result.requiredLine.at(-1).value,epley(60,8));assert.equal(result.history.length,1);
+ assert.equal(result.deadline,'2027-02-13');assert.equal(result.requiredLine[0].day,'2026-11-25');assert.equal(result.requiredLine.at(-1).value,epley(60,8));assert.equal(result.history.length,1);
 });
 test('legacy checklist import keeps stable origins and decimal/range prescriptions',async()=>{
  const rt=s=>[{plain_text:s}];
@@ -64,4 +64,28 @@ test('duplicated set ordinals never fabricate a sets/repetitions achievement',()
  const recorded=session('2026-12-01',[[0,12],[0,12],[0,12]],'bench-series','bodyweight');
  recorded.exercises[0].sets.forEach(set=>{set.order=1;});
  const result=evaluateGoal(g,undefined,[],[recorded],'2026-12-01');assert.equal(result.achievedAt,null);assert.equal(result.current.value,12);
+});
+
+test('schedule references separate proximity, baseline change and expected progress',()=>{
+ const g=goal({type:'sets_reps',target:0,sets:3,reps:10,createdAt:'2026-11-01T10:00:00Z',deadline:'2026-12-01',baseline:{value:10,day:'2026-11-01',label:'10 reps'}});
+ const at=(reps,today='2026-11-16')=>evaluateGoal(g,undefined,[],[session('2026-11-16',[[0,reps],[0,reps],[0,reps]],'bench-series','bodyweight')],today);
+ const on=at(7);assert.equal(on.proximity,70);assert.ok(Math.abs(on.progress-55)<1e-8);assert.equal(on.schedule.expectedProgress,50);assert.equal(on.schedule.status,'on-track');
+ assert.equal(at(8).schedule.status,'ahead');
+ assert.equal(at(5).schedule.status,'behind');
+ assert.equal(at(8,'2026-12-02').schedule.status,'behind','overdue unachieved goals do not appear on track');
+ const stale=at(7,'2027-01-01');assert.equal(stale.schedule.status,'insufficient');assert.equal(stale.schedule.expectedProgress,null);
+ assert.equal(evaluateGoal({...g,baseline:null},undefined,[],[],'2026-11-16').schedule.status,'insufficient');
+ const fresh=goal({createdAt:'2026-12-01T09:00:00Z',baseline:{value:50,day:'2026-12-01',label:'start'}});
+ assert.equal(evaluateGoal(fresh,undefined,[],[session('2026-12-01',[[50,8]])],'2026-12-01').schedule.status,'insufficient');
+});
+test('weight-loss schedule works in the decreasing direction and target selection supports milestones',async()=>{
+ const {scheduleComparison,relevantWeightGoal}=await import(`${root}/src/domains/goals/model.js`);
+ const baseline={day:'2026-11-01',value:90,label:'90 kg'};
+ const current={day:'2026-11-16',value:85,label:'85 kg',id:'w',achieved:false};
+ const reference=scheduleComparison(baseline,current,80,'2026-11-01','2026-12-01','2026-11-16',false,false);
+ assert.equal(reference.actualProgress,50);assert.equal(reference.status,'on-track');assert.equal(reference.expectedValue,85);
+ const options=[{id:'overdue',type:'body_weight',target:80,deadline:'2026-11-20',achievedAt:null},{id:'next',type:'body_weight',target:82,deadline:'2027-02-13',achievedAt:null},{id:'later',type:'body_weight',target:85,deadline:'2027-06-01',achievedAt:null}];
+ assert.equal(relevantWeightGoal(options,'2026-12-01').id,'next');
+ assert.equal(relevantWeightGoal(options.map(g=>g.id==='next'?{...g,achievedAt:'2026-11-30'}:g),'2026-12-01').id,'later');
+ assert.equal(relevantWeightGoal([],'2026-12-01'),undefined);
 });

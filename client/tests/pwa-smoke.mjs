@@ -235,7 +235,7 @@ try {
   assert.equal(completedDay, "2026-11-30");
   assert.equal(await completion.isDisabled(), true);
   // Completion and data completeness are independent: the fixture still has partial data.
-  await page.locator(".home-nutrition .home-note").filter({ hasText: /^Day completed(?:\s*· partial data)?$/ }).waitFor();
+  await page.locator(".home-nutrition .home-note").filter({ hasText: /^Complete$/ }).waitFor();
 
   await page.getByRole("link", { name: "Add food", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));
@@ -331,6 +331,18 @@ try {
   assert.equal(await page.locator(".activity-calendar li").count(), 7);
   await activityNav.getByRole("link", { name: "Movement", exact: true }).click();
   await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  for(const width of [320,375,390,430]){
+    await page.setViewportSize({width,height:844});
+    assert.equal(await activityNav.evaluate(el=>getComputedStyle(el).flexWrap),'nowrap');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const summary=page.locator('.activity-movement-summary');
+    await summary.waitFor();
+    assert.equal(await summary.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
+    assert.equal(await page.locator('.activity-history').evaluate(el=>getComputedStyle(el).overflowY),'visible');
+    if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-movement-${width}.png`,fullPage:true});
+  }
+  await page.setViewportSize({width:390,height:844});
+
   await page.getByRole("button", { name: "Activity actions", exact: true }).click();
   await page.getByRole("link", { name: "Activity settings", exact: true }).click();
   await page.getByRole("link", { name: "Boostcamp synchronization", exact: true }).waitFor();

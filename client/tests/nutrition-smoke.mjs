@@ -1,3 +1,5 @@
+import {mkdir} from "node:fs/promises";
+await mkdir("/tmp/dacho-refinement",{recursive:true});
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -54,7 +56,7 @@ async function open(width) {
       { ...summarize("2026-11-22"), count: 0, totals: { kcal: null, protein: null, carbs: null, fat: null } },
       ...(url.searchParams.get("days") === "30" ? [2800] : [3250, 3500]).map((kcal, i) => {
         const day = summarize("2026-11-" + (21 - i));
-        return { ...day, count: 1, partial: false, totals: { ...day.totals, kcal } };
+        return { ...day, count: 1, completeness:i===0?"Vollständig":"Wahrscheinlich vollständig", partial: false, totals: { ...day.totals, kcal } };
       }),
     ] } });
     if (endpoint === "entries") {
@@ -81,7 +83,7 @@ async function open(width) {
 }
 
 try {
-  for (const width of [320, 390, 1280]) {
+  for (const width of [320, 375, 390, 430, 1280]) {
     const page = await open(width);
     await page.getByRole("heading", { name: "Daily intake" }).waitFor();
     await page.getByRole("button", { name: "Add Greek Yogurt 2%" }).waitFor();
@@ -91,23 +93,22 @@ try {
     const mlBox = await milliliters.boundingBox();
     assert.equal(gramBox.width, mlBox.width);
     assert.equal(gramBox.x, mlBox.x);
-    assert.ok(gramBox.width < 82, "Four digits should fit in a compact field");
-    await grams.fill("100000");
-    const expanded = await grams.boundingBox();
-    assert.ok(expanded.width > gramBox.width);
-    assert.equal((await milliliters.boundingBox()).width, expanded.width);
-    await grams.fill("800");
-    assert.equal((await grams.boundingBox()).width, gramBox.width);
-
-    for (const field of [grams, milliliters]) {
-      assert.equal(await field.evaluate(input => {
-        const unit = input.parentElement.querySelector(".quick-unit");
-        const outer = input.getBoundingClientRect();
-        const suffix = unit.getBoundingClientRect();
-        return suffix.left >= outer.left && suffix.right <= outer.right &&
-          getComputedStyle(unit).pointerEvents === "none" && !unit.isContentEditable;
-      }), true);
+    for (const value of ['1000','1500','100000','125,5']) {
+      await grams.fill(value);
+      assert.equal(await grams.inputValue(),value);
+      for (const field of [grams,milliliters]) {
+        assert.equal(await field.evaluate(input=>{
+          const box=input.getBoundingClientRect(),unit=input.parentElement.querySelector('.quick-unit').getBoundingClientRect();
+          const css=getComputedStyle(input),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+          context.font=css.font;
+          const available=input.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+          return unit.left>=box.right && context.measureText(input.value).width<=available+1 && parseFloat(css.fontSize)>=16;
+        }),true,'number and unit remain fully visible at '+width+'px');
+      }
     }
+    await grams.fill('1500');
+    await page.screenshot({path:`/tmp/dacho-refinement/nutrition-${width}.png`,fullPage:true});
+    await grams.fill('800');
 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const layout = await page.locator(".nutrition-columns").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
@@ -196,9 +197,9 @@ try {
       css.backgroundColor !== "rgb(255, 255, 255)" && css.color === getComputedStyle(document.body).color;
   }), true);
   await completion.click();
-  await page.getByText("Day complete.", { exact: true }).waitFor();
+  await page.getByText("Complete", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Reopen day" }).click();
-  await page.getByText(/^Partial log · totals/).waitFor();
+  await page.getByText("Partial log", {exact:true}).waitFor();
 
 
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
@@ -209,10 +210,12 @@ try {
   assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
   await page.getByText("Untracked", { exact: true }).waitFor();
   await page.getByText("Goal reached", { exact: true }).waitFor();
+  await page.locator('.nutrition-history-primary').getByText('3,375 kcal',{exact:true}).waitFor();
+  await page.locator('.nutrition-history-primary').getByText('2 completed days',{exact:true}).waitFor();
   const historyDay = page.locator(".nutrition-history-item").first();
   const historyAction = historyDay.getByRole("button", { name: /^Mark .* complete$/ });
   await historyAction.click();
-  await historyDay.getByText(/^Complete ·/).waitFor();
+  await historyDay.getByText("Complete",{exact:true}).waitFor();
   assert.equal(new URL(page.url()).hash, "#history");
   await historyDay.getByRole("button", { name: /^Reopen / }).click();
   await historyDay.getByText("Partial log", { exact: true }).waitFor();
@@ -220,7 +223,7 @@ try {
   const untracked = page.locator(".nutrition-history-item").filter({ hasText: "Untracked" });
   assert.equal(await untracked.locator(".nutrition-complete-history").count(), 0);
   await page.getByText("+250 kcal over", { exact: true }).waitFor();
-  for (const width of [320, 390, 1280]) {
+  for (const width of [320, 375, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const bars = await page.locator(".nutrition-history-bar").evaluateAll(elements => elements.map(bar => {
       const fill = bar.querySelector(".nutrition-history-fill").getBoundingClientRect();
@@ -245,7 +248,7 @@ try {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.getByRole("combobox", { name: "Date range", exact: true }).selectOption("30");
   assert.equal(await page.getByRole("combobox", { name: "Date range", exact: true }).inputValue(), "30");
-  await page.getByText("2,800 kcal", { exact: true }).waitFor();
+  await page.locator(".nutrition-history-primary").getByText("2,800 kcal", { exact: true }).waitFor();
   assert.equal(await page.locator(".nutrition-history-over").count(), 0);
   const goalInReach = await page.locator(".nutrition-history-bar").first().evaluate(track => {
     const marker = track.querySelector(".nutrition-history-goal").getBoundingClientRect();

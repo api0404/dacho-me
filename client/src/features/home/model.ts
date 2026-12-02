@@ -1,6 +1,6 @@
 import { completeDay, type ActivityDay } from "../activity/model";
-import type { Summary } from "../nutrition/types";
-import { dayNumber, dailyValues, fitWeightTrend, projectTarget, type Measurement } from "../weight/model";
+import { isCompleted, type Summary } from "../nutrition/types";
+import { dayNumber, dailyValues, fitWeightTrend, projectTarget, summary, type Measurement } from "../weight/model";
 import { sessionDay, type Analytics, type Session } from "../training/model";
 const DAY = 86400000;
 export const dateAt = (day: string, offset: number) => new Date(Date.parse(day + "T12:00:00Z") + offset * DAY).toISOString().slice(0, 10);
@@ -10,10 +10,12 @@ export function weightOverview(measurements: Measurement[], day: string, target?
   const latest = [...recorded].sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time) || a.recordedAt.localeCompare(b.recordedAt)).at(-1);
   const recent = points.slice(-14);
   const low = Math.min(...recent.map(point => point.kg)), high = Math.max(...recent.map(point => point.kg));
-  const sparkline = recent.length > 1 ? recent.map((point, i) => `${4 + i / (recent.length - 1) * 212},${52 - (point.kg - low) / Math.max(high - low, .2) * 42}`).join(" ") : "";
+  const sparkline = recent.length > 1 ? recent.map(point => `${4 + (point.x - recent[0].x) / Math.max(1,recent.at(-1)!.x - recent[0].x) * 212},${52 - (point.kg - low) / Math.max(high - low, .2) * 42}`).join(" ") : "";
   const trend = fitWeightTrend(points, dayNumber(day));
   const projected = trend && target != null ? projectTarget(trend, dayNumber(day), target) : null;
-  return { latest, sparkline, projectedDay: typeof projected === "number" ? new Date(projected * DAY).toISOString().slice(0, 10) : null };
+  const average=summary(points,dayNumber(day)).average;
+  const averageDays=points.filter(point=>point.x>=dayNumber(day)-6&&point.x<=dayNumber(day)).length;
+  return { latest, sparkline, average, averageDays, gap:average!=null&&target!=null?target-average:null, projectedDay: typeof projected === "number" ? new Date(projected * DAY).toISOString().slice(0, 10) : null };
 }
 const weekdays = ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag"];
 const english = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -103,7 +105,7 @@ export function weeklyOverview(day: string, nutrition: Summary[], activity: Acti
   return Array.from({ length: weeks + 1 }, (_, index) => {
     const start = dateAt(monday, -7 * (index + 1)), end = dateAt(start, 6);
     const inside = (value: string | null) => value != null && value >= start && value <= end;
-    const food = nutrition.filter(item => inside(item.day) && item.count > 0 && ["Vollständig", "Wahrscheinlich vollständig"].includes(item.completeness) && item.totals.kcal != null);
+    const food = nutrition.filter(item => inside(item.day) && item.count > 0 && isCompleted(item) && item.totals.kcal != null);
     const steps = activity.filter(item => inside(item.day) && completeDay(item));
     const weight = weights.filter(item => item.x >= dayNumber(start) && item.x <= dayNumber(end));
     const workouts = sessions?.filter(item => inside(sessionDay(item)));
@@ -112,4 +114,11 @@ export function weeklyOverview(day: string, nutrition: Summary[], activity: Acti
     const week = Math.ceil(((thursday.getTime() - Date.UTC(year, 0, 1, 12)) / DAY + 1) / 7);
     return { start, end, year, week, kcal: mean(food.map(item => item.totals.kcal!)), steps: mean(steps.map(item => item.steps)), kg: mean(weight.map(item => item.kg)), seconds: workouts ? (workouts.length ? recordedDuration(workouts) : 0) : null, foodDays: food.length, stepDays: steps.length, weightDays: weight.length, workouts: workouts?.length ?? null };
   });
+}
+
+export function movementForDay(days: ActivityDay[], selected: string) {
+ const observed=days.filter(day=>day.buckets.some(bucket=>bucket.steps!=null));
+ const exact=observed.find(day=>day.day===selected);
+ const latest=observed.filter(day=>day.day<=selected).sort((a,b)=>a.day.localeCompare(b.day)).at(-1);
+ return {day:exact??latest, historical:!exact&&!!latest};
 }

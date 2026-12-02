@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, weeklyOverview } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home only labels rest days when a real weekly schedule is available", () => {
   const data = { sessions: [], program: { days: [{ name: "Limbs A", weekday: "Mittwoch" }] }, planError: null, logError: null };
   const view = trainingOverview(data, "2026-11-30");
@@ -45,7 +45,7 @@ test("progress prompts include only source references and analysis instructions"
 
 test("weekly summary uses closed ISO weeks, completed days and daily weight medians", () => {
   const food = (day, kcal, completeness = "Vollständig") => ({ day, count: 1, completeness, totals: { kcal } });
-  const activity = (day, steps, complete = true) => ({ day, steps, buckets: [{ complete }] });
+  const activity = (day, steps, complete = true) => ({ day, steps, buckets: [{ complete, steps }] });
   const weights = [76, 80, 78].map((kg, i) => ({ day: i < 2 ? "2026-11-23" : "2026-11-24", kg }));
   const rows = weeklyOverview("2026-12-01", [food("2026-11-23", 3000), food("2026-11-24", 3200), food("2026-11-25", 200, "Teilweise"), food("2026-12-01", 9999)], [activity("2026-11-23", 8000), activity("2026-11-24", 9000), activity("2026-11-25", 1000, false)], weights, [{ day: "2026-11-24", durationSeconds: 15120 }]);
   assert.deepEqual([rows[0].year, rows[0].week, rows[0].start, rows[0].end], [2026, 48, "2026-11-23", "2026-11-29"]);
@@ -77,4 +77,24 @@ test("legacy settings destinations resolve before mounting workspace modules", a
     const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
     assert.equal(result.pathname + result.search + result.hash, target);
   }
+});
+
+test('Home weight uses actual measurement dates, a guarded seven-day average, and historical movement labels',()=>{
+ const rows=[['2026-11-01',75],['2026-11-02',76],['2026-11-30',77]].map(([day,kg])=>({day,kg,time:'',recordedAt:day,id:day}));
+ const view=weightOverview(rows,'2026-11-30',82);
+ const x=view.sparkline.split(' ').map(point=>Number(point.split(',')[0]));
+ assert.ok(x[1]-x[0] < (x[2]-x[1])/20,'one day does not occupy the same space as twenty-eight days');
+ assert.equal(view.average,null,'one recent measurement does not become a seven-day average');
+ const dense=weightOverview(['2026-11-28','2026-11-29','2026-11-30'].map(day=>({...rows[0],day,kg:77})),'2026-11-30',82);
+ assert.equal(dense.average,77);assert.equal(dense.gap,5);assert.equal(dense.averageDays,3);
+});
+
+test('Home labels historical movement and never replaces an unobserved day with zero steps',()=>{
+ const recorded={day:'2026-11-30',steps:6202,buckets:[{steps:6202,complete:true}]};
+ const missing={day:'2026-12-01',steps:0,buckets:[{steps:null,complete:false}]};
+ const latest=movementForDay([recorded,missing],'2026-12-01');
+ assert.equal(latest.day.day,'2026-11-30');assert.equal(latest.historical,true);
+ assert.equal(movementForDay([recorded],'2026-11-29').day,undefined);
+ const zero={...recorded,day:'2026-12-01',steps:0,buckets:[{steps:0,complete:true}]};
+ assert.equal(movementForDay([recorded,zero],'2026-12-01').historical,false);
 });

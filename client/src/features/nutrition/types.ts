@@ -1,3 +1,4 @@
+import { formatNumber, formatDate } from "../../shared/format";
 export type Macros = Record<"kcal" | "protein" | "carbs" | "fat", number | null>;
 export type Goals = Record<keyof Macros, number>;
 export interface Food {
@@ -14,9 +15,26 @@ export interface Sources { catalog: string; entries: string; daily: string; goal
 export interface Settings { connected: boolean; sources: Sources | null }
 export const targets: Goals = { kcal: 3250, protein: 180, carbs: 408, fat: 100 };
 const vienna = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" });
-const dayFormat = new Intl.DateTimeFormat(undefined, { timeZone: "Europe/Vienna", year: "numeric", month: "short", day: "numeric" });
 export const today = () => vienna.format(new Date());
-export const formatDay = (day: string) => dayFormat.format(new Date(day + "T12:00:00Z"));
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-export const fmt = (value: number | null | undefined) => value == null ? "—" : number.format(value);
+export const formatDay = formatDate;
+export const fmt = formatNumber;
 export const macroLabels = { protein: "Protein", carbs: "Carbs", fat: "Fat" } as const;
+
+export { formatCalories as kcal } from '../../shared/format';
+export const isCompleted = (day?: Pick<Summary,'completeness'>) =>
+  !!day && ['Vollständig','Wahrscheinlich vollständig'].includes(day.completeness);
+export function completenessLabel(day?: Pick<Summary,'count'|'completeness'>) {
+ if (!day?.count) return 'Untracked';
+ if (day.completeness === 'Vollständig') return 'Complete';
+ if (day.completeness === 'Wahrscheinlich vollständig') return 'Probably complete';
+ return 'Partial log';
+}
+export function intakeAverages(days: Summary[]) {
+ const logged=days.filter(day=>day.count>0 && day.totals.kcal!=null && Number.isFinite(day.totals.kcal));
+ const completed=logged.filter(isCompleted);
+ const average=(items:Summary[])=>items.length?items.reduce((sum,day)=>sum+day.totals.kcal!,0)/items.length:null;
+ return {completed:average(completed),completedCount:completed.length,logged:average(logged),loggedCount:logged.length,
+  completeCount:logged.filter(day=>day.completeness==='Vollständig').length,
+  probableCount:logged.filter(day=>day.completeness==='Wahrscheinlich vollständig').length,
+  partialCount:logged.filter(day=>!isCompleted(day)).length};
+}

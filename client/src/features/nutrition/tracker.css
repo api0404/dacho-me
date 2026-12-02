@@ -74,29 +74,14 @@
   display: block; color: var(--muted); font-size: 0.79rem;
 }
 .nutrition-tracker .quick-quantity {
-  position: relative;
-  inline-size: min(8rem, calc(var(--quick-number-width) + var(--quick-unit-width) + 11px));
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
+  display:flex;align-items:center;gap:4px;inline-size:calc(max(4ch,var(--quick-number-width)) + 3.25rem);
+  max-inline-size:9.5rem;min-inline-size:6.25rem;font-size:16px;font-variant-numeric:tabular-nums;
 }
 .nutrition-tracker .quick-quantity input {
-  appearance: textfield;
-  inline-size: 100%;
-  min-height: 44px;
-  padding-inline: 7px var(--quick-unit-width);
-  text-align: end;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
+  appearance:textfield;flex:1;inline-size:0;min-inline-size:0;min-height:44px;
+  padding-inline:6px;text-align:end;font-size:16px;font-variant-numeric:tabular-nums;
 }
-.nutrition-tracker .quick-unit {
-  position: absolute;
-  inset-inline-end: 7px;
-  inset-block: 0;
-  font-size: 0.8rem;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
+.nutrition-tracker .quick-unit {flex:none;inline-size:var(--quick-unit-width,1.5rem);min-inline-size:var(--quick-unit-width,1.5rem);font-size:.8rem;color:var(--muted);}
 .nutrition-tracker .quick-quantity input::-webkit-inner-spin-button,
 .nutrition-tracker .quick-quantity input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .nutrition-tracker .quick-add-button {

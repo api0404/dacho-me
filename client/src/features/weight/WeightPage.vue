@@ -24,7 +24,7 @@ import BodyMeasurements from "./BodyMeasurements.vue";
 import WeightChart from "./WeightChart.vue";
 import WeightSettingsPanel from "./WeightSettings.vue";
 import { byDate, dailyValues, dayNumber, fitWeightTrend, kgText, projectTarget, projectWeight, projectionHorizons, ranges, rollingTrend, startOfRange, summary, DAY_MS,
-  type Measurement, type ProjectionHorizon, type Range, type WeightSettings } from "./model";
+  weightTargetGap, type Measurement, type ProjectionHorizon, type Range, type WeightSettings } from "./model";
 import "../account/account.css";
 import "./weight.css";
 
@@ -80,7 +80,7 @@ const forecastDate = (value: number) => formatDay(new Date(Math.floor(value) * D
 const forecastRate = new Intl.NumberFormat(undefined, {
   signDisplay: "always", minimumFractionDigits: 1, maximumFractionDigits: 2,
 });
-const goalGap = computed(() => latest.value && settings.value ? settings.value.target - latest.value.kg : null);
+const goalGap = computed(() => settings.value ? weightTargetGap(stats.value.average,settings.value.target,settings.value.activeGoal?.targetMax) : null);
 const reversed = computed(() => [...ordered.value].reverse());
 const weeklyLabel = computed(() => {
   const rate = stats.value.weekly;
@@ -265,20 +265,21 @@ onActivated(() => { void focusQuickAction(); });
 
             </SectionHeading>
             <div class="weight-latest">
-              <div><span>Latest weight</span><strong>{{ latest ? kgText(latest.kg) + " kg" : "—" }}</strong></div>
+              <div><span>7-day average</span><strong>{{ stats.average==null ? "—" : kgText(stats.average) + " kg" }}</strong></div>
               <div v-if="latest" class="weight-date">
                 <span v-if="latest.source" class="weight-source">{{ sourceNames[latest.source] ?? latest.source }}</span>
-                <time :datetime="latest.stamp">{{ formatDay(latest.day) }}<template v-if="latest.time"> · {{ latest.time }}</template></time>
+                <time :datetime="latest.stamp">Latest · {{ formatDay(latest.day) }}<template v-if="latest.time"> · {{ latest.time }}</template></time>
               </div>
             </div>
             <p v-if="!latest && !error" class="weight-empty-info">No measurements recorded yet.</p>
             <dl class="weight-stats">
-              <div><dt>7-day average</dt><dd>{{ stats.average === null ? "—" : kgText(stats.average) + " kg" }}</dd></div>
+              <div><dt>Latest measurement</dt><dd>{{ latest ? kgText(latest.kg)+" kg" : "—" }}</dd></div>
               <div><dt>Est. weekly change</dt><dd>{{ weeklyLabel }}</dd></div>
-              <div><dt>Target</dt><dd>{{ kgText(settings.target) }} kg <button type="button" class="weight-link" aria-label="Edit target weight" @click="openTarget">Edit</button></dd></div>
-              <div><dt>{{ goalGap === null || goalGap === 0 ? "Difference to target" : goalGap > 0 ? "Below target" : "Above target" }}</dt>
+              <div><dt>Target</dt><dd>{{ kgText(settings.target) }}<template v-if="settings.activeGoal?.targetMax">–{{ kgText(settings.activeGoal.targetMax) }}</template> kg <a v-if="settings.activeGoal" class="weight-link" :href="'/goals?goal='+settings.activeGoal.id">View goal</a><button v-else type="button" class="weight-link" aria-label="Edit target weight" @click="openTarget">Edit</button></dd></div>
+              <div><dt>{{ goalGap === null || goalGap === 0 ? "7-day average to target" : goalGap > 0 ? "7-day average below target" : "7-day average above target" }}</dt>
                 <dd>{{ goalGap === null ? "—" : kgText(Math.abs(goalGap)) + " kg" }}</dd></div>
             </dl>
+            <p v-if="settings.activeGoal" class="weight-goal-context"><a :href="'/goals?goal='+settings.activeGoal.id">{{ settings.activeGoal.milestone || settings.activeGoal.name }}</a> · {{ formatDay(settings.activeGoal.deadline) }}<span v-if="settings.activeGoal.achievedAt"> · Achieved</span></p>
             <form v-if="editingTarget" class="weight-target-form" @submit.prevent="saveTarget">
               <label>Target weight (kg)<input ref="targetInput" v-model.number="target" type="number" inputmode="decimal" min="1" max="1000" step="any" required></label>
               <button class="weight-primary" :disabled="busy">Save target</button>
@@ -299,18 +300,18 @@ onActivated(() => { void focusQuickAction(); });
           </div>
           <div class="weight-target-projection" role="status">
             <div class="weight-target-projection-heading">
-              <h3>Projected target date</h3>
+              <h3 v-if="goalGap===0 || typeof goalDate==='number'">Projected target date</h3>
               <span v-if="goalGap !== 0 && typeof goalDate === 'number'">Estimate</span>
             </div>
             <strong v-if="goalGap === 0">Goal reached</strong>
             <strong v-else-if="typeof goalDate === 'number'">{{ forecastDate(goalDate) }}</strong>
-            <strong v-else>Estimate unavailable</strong>
-            <p>Goal: {{ kgText(settings.target) }} kg<span v-if="goalRate !== null"> · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span></p>
+
+            <p v-if="typeof goalDate === 'number'">Goal: {{ kgText(settings.target) }} kg<span v-if="goalRate !== null"> · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span></p>
             <p v-if="goalGap !== 0">
               <template v-if="typeof goalDate === 'number'">If the recent rate continues.</template>
               <template v-else-if="goalDate === 'away'">The recent trend is moving away from your goal.</template>
               <template v-else-if="goalDate === 'beyond'">At this rate, your goal is more than a year away.</template>
-              <template v-else>A date needs a steady trend across at least seven weigh-in days over three weeks.</template>
+              <template v-else>Not enough recent measurements for a reliable estimate.</template>
             </p>
           </div>
         </section>

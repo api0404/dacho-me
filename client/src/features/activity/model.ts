@@ -1,3 +1,4 @@
+import { formatDate } from "../../shared/format";
 import type { Session } from "../training/model";
 
 export interface ActivityBucket { start: string; end: string; steps: number | null; complete: boolean }
@@ -13,10 +14,9 @@ export interface ActivityHistory {
 
 const DAY = 86_400_000;
 const dayStamp = (day: string) => Date.parse(day + "T00:00:00Z");
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
-export const dayLabel = (day: string) => dateFormat.format(dayStamp(day));
+export const dayLabel = formatDate;
 export const extendedNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
-export const completeDay = (day: ActivityDay) => day.buckets.length > 0 && day.buckets.every(bucket => bucket.complete);
+export const completeDay = (day: ActivityDay) => day.buckets.length > 0 && day.buckets.every(bucket => bucket.complete && bucket.steps!=null);
 export const observedHours = (day: ActivityDay) => day.buckets.filter(bucket => bucket.steps !== null).length;
 export const completeHours = (day: ActivityDay) => day.buckets.filter(bucket => bucket.complete).length;
 export const average = (days: ActivityDay[]) => days.length ? days.reduce((total, day) => total + day.steps, 0) / days.length : null;

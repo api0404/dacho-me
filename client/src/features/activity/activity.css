@@ -52,9 +52,9 @@
 
 /* Keep step rows clear of the panel edges and the native scroll indicator. */
 .training-page .activity-history { padding: 4px; scrollbar-gutter: stable; }
-.training-page .activity-history li button { min-height: 52px; padding: 12px; border: 1px solid transparent; border-radius: var(--control-radius); }
+.training-page .activity-history li button { min-height: 44px; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--control-radius); }
 .training-page .activity-history li button[aria-pressed="true"] { border-color: var(--line); }
-.training-page .activity-history small { display: block; margin-top: 3px; color: var(--muted); }
+.training-page .activity-history small { display: block; margin-top: 0; color: var(--muted); }
 
 .activity-combined-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .activity-combined-summary progress { display: block; width: 100%; height: 4px; margin-top: 8px; accent-color: var(--muted); }
@@ -70,3 +70,11 @@
 .activity-workout-links { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 12px 10px; font-size: .8rem; }
 
 .activity-combined-summary dd small { display: inline; }
+
+.training-page .activity-history small {margin-top:0;font-size:.75rem;}
+.activity-history li button > :last-child {display:flex;align-items:center;gap:8px;}
+@media(max-width:760px){.activity-history{max-height:none;overflow:visible;}.training-page .activity-history{scrollbar-gutter:auto;}}
+.activity-workout-links > a {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-block:4px;}
+.activity-workout-links details {min-width:0;max-width:100%;}
+.activity-workout-links summary {min-height:32px;align-content:center;cursor:pointer;}
+.activity-workout-links details a {display:block;padding-block:8px;overflow-wrap:anywhere;}

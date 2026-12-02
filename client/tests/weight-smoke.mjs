@@ -1,3 +1,5 @@
+import {mkdir} from "node:fs/promises";
+await mkdir("/tmp/dacho-refinement",{recursive:true});
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 
@@ -93,7 +95,7 @@ async function assertHeaderExport(page, scope) {
 async function assertPanelSpacing(page) {
   const insets = page.locator(".weight-page .page-body > .dashboard-panel.dashboard-inset");
   await insets.first().waitFor();
-  for (const width of [320, 390, 1138, 1295]) {
+  for (const width of [320, 375, 390, 430, 1138, 1295]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await insets.evaluateAll(panels => panels.every(panel => {
       const style = getComputedStyle(panel);
@@ -118,22 +120,16 @@ async function assertAlignedAddButton(page, withTime) {
     assert.ok(Math.abs(field.height - add.height) < 1, "Inputs and Add should share a height");
   }
   assert.ok(weight.x + weight.width < date.x, "Weight and Date must have a gap");
-  if (page.viewportSize().width <= 540) {
-    assert.ok(add.y > date.y + date.height, "Add should sit on the second row on mobile");
-    assert.ok(Math.abs(date.x + date.width - formBounds.x - formBounds.width) < 1,
-      "Date must stay inside the mobile form");
-    if (withTime) {
-      assert.ok(Math.abs(lastField.y - add.y) < 1, "Time and Add should share the second row");
-      assert.ok(lastField.x + lastField.width < add.x, "Time and Add must have a gap");
-    } else {
-      assert.ok(Math.abs(add.width - formBounds.width) < 1, "Add should fill the second row");
-    }
-  } else {
-    assert.ok(Math.abs(lastField.y - add.y) < 1, "Add should align with the last input");
-    assert.ok(lastField.x + lastField.width < add.x, "The final input and Add must have a gap");
+  if((page.viewportSize().width<=600&&withTime)||(page.viewportSize().width<=360&&!withTime)){
+    assert.ok(add.y>date.y+date.height,'optional time uses the second row');
+    if(withTime)assert.ok(Math.abs(lastField.y-add.y)<1);
+    assert.ok(date.width>=132,'native date value is not clipped');
+  }else{
+    assert.ok(Math.abs(add.y-date.y)<1,'default form stays on one compact row');
+    assert.ok(date.x+date.width<add.x,'Date and Add remain separate');
   }
   assert.ok(Math.abs(add.x + add.width - formBounds.x - formBounds.width) < 1,
-    "Add should stay inside the form");
+    "Add should align with the form edge: "+JSON.stringify({add,formBounds}));
 }
 
 try {
@@ -164,7 +160,7 @@ try {
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("30");
   await mobile.getByText(/Projection needs a steady recent trend/).waitFor();
   assert.equal(await mobile.locator(".key-projection").count(), 0);
-  await mobile.locator(".weight-target-projection").getByText("Estimate unavailable").waitFor();
+  await mobile.locator(".weight-target-projection").getByText("Not enough recent measurements for a reliable estimate.").waitFor();
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("0");
 
   await mobile.getByRole("img", { name: /Weight in kilograms/ }).focus();
@@ -312,6 +308,21 @@ try {
   await fresh.getByRole("button", { name: "Delete" }).click();
   await unconfigured.getByText("Session deleted.").waitFor();
   assert.equal(bodyRows.length, 3);
+  settings={connected:true,source:'weight',target:82,goalsManaged:true,activeGoal:{id:'weight-goal',name:'Weight',target:82,targetMax:null,deadline:'2027-02-13',milestone:'Winter milestone',achievedAt:null}};
+  records=[create({day:daysAgo(2),kg:80}),create({day:daysAgo(1),kg:81}),create({day:today,kg:83})];
+  const linked=await open(390);
+  await linked.locator('.weight-goal-context').getByText('Winter milestone',{exact:true}).waitFor();
+  assert.equal(await linked.getByRole('button',{name:'Edit target weight'}).count(),0);
+  assert.equal(await linked.getByRole('link',{name:'View goal',exact:true}).getAttribute('href'),'/goals?goal=weight-goal');
+  const distance=linked.locator('.weight-stats > div').filter({has:linked.getByText('7-day average below target',{exact:true})});
+  await distance.getByText('0.67 kg',{exact:true}).waitFor();
+  for(const width of [320,375,390,430,1280]){
+    await linked.setViewportSize({width,height:900});
+    await assertAlignedAddButton(linked,false);
+    assert.ok(await linked.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await linked.screenshot({path:`/tmp/dacho-refinement/body-${width}.png`,fullPage:true});
+  }
+  await linked.close();
   console.log("Weight smoke passed: empty state, mobile logging, same-day entries, editing, removal, target, chart tooltips and ranges");
 } finally {
   await browser.close();

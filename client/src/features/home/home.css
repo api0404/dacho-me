@@ -63,3 +63,13 @@
 .home-card, .home-today, .home-action-buttons > * { overflow-wrap: anywhere; }
 
 .home-today .date-toolbar-controls { flex: none; }
+
+.home-cards > .home-card {display:flex;flex-direction:column;}
+.home-cards .home-widget-action {margin-top:auto;padding-top:8px;}
+.home-energy {display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
+.home-energy-remaining {margin:0;text-align:end;color:var(--muted);font-size:.75rem;}
+.home-energy-remaining strong,.home-energy-remaining span {display:block;}
+.home-energy-remaining strong {font-size:1rem;font-weight:550;color:var(--text);}
+.home-macros dd small {font-weight:400;font-size:.7rem;color:var(--muted);}
+.home-card .home-macros progress {height:3px;margin-top:5px;}
+.home-goal small {display:block;margin-top:3px;}

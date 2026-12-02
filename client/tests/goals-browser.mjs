@@ -11,11 +11,12 @@ const sessions=[{id:'workout:test',day:'2026-12-01',exercises:[{series,name:'Ben
 const weights=['2026-11-29','2026-11-30','2026-12-01'].map(day=>({id:day,day,kg:77}));
 let goals=[{id:'22222222-2222-4222-8222-222222222222',name:'Body weight',type:'body_weight',exercise:'',target:82,targetMax:null,sets:1,reps:0,milestone:mile.id,deadline:'',createdAt:'2026-11-29T12:00:00Z',baseline:{value:76.67,day:'2026-11-28',label:'76.67 kg'},achievedAt:null,origin:''},{id:'33333333-3333-4333-8333-333333333333',name:'Bench press',type:'weight_reps',exercise:series,target:60,targetMax:null,sets:1,reps:8,milestone:mile.id,deadline:'',createdAt:'2026-11-29T12:00:00Z',baseline:{value:epley(45,9),day:'2026-11-28',label:'45 kg × 9'},achievedAt:null,origin:''}];
 goals[1].milestone=later.id;
-const overview=()=>({connected:true,sources:{goals:'goals-source',milestones:'mile-source'},types:['body_weight','weight_reps','sets_reps'],exercises:[{series,name:'Bench press',mode:'barbell',perSide:false}],milestones:[mile,later].map(m=>({...m,remainingDays:m===mile?74:121,total:goals.filter(g=>g.milestone===m.id).length,achieved:0})),goals:goals.map(goal=>evaluateGoal(goal,goal.milestone===later.id?later:mile,weights,sessions,'2026-12-01')),errors:[]});
+const overview=()=>({connected:true,sources:{goals:'goals-source',milestones:'mile-source'},types:['body_weight','weight_reps','sets_reps'],exercises:[{series,name:'Bench press',mode:'barbell',perSide:false}],milestones:[mile,later].map(m=>({...m,remainingDays:m===mile?74:121,total:goals.filter(g=>g.milestone===m.id).length,achieved:goals.filter(g=>g.milestone===m.id&&g.achievedAt).length})),goals:goals.map(goal=>evaluateGoal(goal,goal.milestone===later.id?later:mile,weights,sessions,'2026-12-01')),errors:[]});
 const browser=await chromium.launch();
 const errors=[],unexpected=[];
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+ await page.clock.setFixedTime(new Date('2026-12-02T12:00:00Z'));
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
  let requests=[],imports=0;
@@ -34,9 +35,12 @@ try{
   if(path==='/api/goals'&&request.method()==='POST'){const input=request.postDataJSON();requests.push(input);const id='44444444-4444-4444-8444-444444444444';goals.push({...goals[0],...input,id});return route.fulfill({json:{id}});}
   if(path.startsWith('/api/goals/')&&request.method()==='PUT'){const id=path.split('/').at(-1),input=request.postDataJSON();requests.push(input);goals=goals.map(goal=>goal.id===id?{...goal,...input}:goal);return route.fulfill({json:{id}});}
   if(path.startsWith('/api/goals/')&&request.method()==='DELETE'){goals=goals.filter(goal=>goal.id!==path.split('/').at(-1));return route.fulfill({json:{}});}
-  if(path==='/api/weight/settings')return route.fulfill({json:{connected:true,source:'w',target:82}});
-  if(path==='/api/weight/measurements')return route.fulfill({json:{measurements:[]}});
-  if(path==='/api/nutrition/settings')return route.fulfill({json:{connected:false,sources:null}});
+  if(path==='/api/weight/settings')return route.fulfill({json:{connected:true,source:'w',target:82,goalsManaged:true,activeGoal:{id:goals[0].id,name:'Body weight',target:82,targetMax:null,deadline:mile.deadline,milestone:mile.name,achievedAt:null}}});
+  if(path==='/api/weight/measurements')return route.fulfill({json:{measurements:weights.map(row=>({...row,stamp:row.day,time:'',recordedAt:row.day,source:'Manual'}))}});
+  if(path==='/api/nutrition/settings')return route.fulfill({json:{connected:true,sources:{catalog:'foods',entries:'entries',daily:'daily',goals:'nutrition-goals'}}});
+  if(path==='/api/nutrition/day')return route.fulfill({json:{day:'2026-12-02',count:3,totals:{kcal:2750.5,protein:180,carbs:300,fat:90},completeness:'Wahrscheinlich vollständig',partial:true,entries:[]}});
+  if(path==='/api/nutrition/goals')return route.fulfill({json:{kcal:3500,protein:200,carbs:450,fat:100}});
+  if(path==='/api/nutrition/history')return route.fulfill({json:{days:[]}});
   if(path==='/api/training/analytics')return route.fulfill({json:{connected:false,program:{days:[]},sessions:[]}});
   if(path==='/api/activity/history')return route.fulfill({json:{connected:false,days:[]}});
   if(path.startsWith('/api/')){unexpected.push(request.method()+' '+path);return route.fulfill({status:501,json:{error:'Unexpected fixture request: '+path}});}
@@ -55,7 +59,7 @@ try{
  assert.ok(await page.locator('.goal-row progress').first().evaluate(el=>el.getBoundingClientRect().height)>=12);
  assert.equal(imports,0);
  const origin=await page.evaluate(()=>performance.timeOrigin);
- for(const width of [320,390,1280]){
+ for(const width of [320,375,390,430,1280]){
   await page.setViewportSize({width,height:900});
   for(const theme of ['dark','light']){
    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
@@ -117,8 +121,12 @@ try{
  // Review the Home summary with four real-shaped rows, including a long exercise name.
  goals=[...goals,{...goals[0],id:'66666666-6666-4666-8666-666666666666',name:'Neutral-Grip Pull-Ups',type:'sets_reps',exercise:series,target:0,sets:3,reps:12},
   {...goals[1],id:'77777777-7777-4777-8777-777777777777',name:'Romanian Deadlift'}].map(goal=>({...goal,milestone:mile.id}));
+ goals.push({...goals[0],id:'88888888-8888-4888-8888-888888888888',name:'Achieved goal',achievedAt:'2026-12-01'});
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
+ await page.locator('.home-energy-remaining').getByText('750',{exact:true}).waitFor();
+ assert.equal(await page.locator('.home-nutrition').getByText('Probably complete',{exact:true}).isVisible(),true);
+ assert.equal(await page.locator('.home-weight').getByText(/7-day avg.*77/).isVisible(),true);
  const summary=page.getByRole('region',{name:'Goals overview',exact:true});
  const dismiss=page.getByRole('button',{name:'Dismiss notification'});
  if(await dismiss.isVisible())await dismiss.click();
@@ -128,7 +136,7 @@ try{
  assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
  assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
- for(const width of [320,390,1280]){
+ for(const width of [320,375,390,430,1280]){
   await page.setViewportSize({width,height:1200});
   for(const theme of ['dark','light']){
    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
@@ -141,10 +149,25 @@ try{
    });
    assert.equal(spacing.inner,'12px','primary cards use the shared Home gap');
    assert.deepEqual(spacing.gaps,[12,12,12],'Training, Goals, weekly summary and actions have equal gaps');
+   if(width===390&&theme==='dark'){
+    await page.evaluate(()=>scrollTo(0,0));
+    await page.waitForTimeout(100);
+    await page.screenshot({path:screenshots+'/home-refined.png',fullPage:true});
+    await page.screenshot({path:screenshots+'/home-viewport.png'});
+   }
    await summary.screenshot({path:`${screenshots}/home-goals-${width}-${theme}.png`});
   }
  }
  assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
+ await page.setViewportSize({width:390,height:844});
+ await page.evaluate(()=>window.dispatchEvent(new Event('dacho:clear-records')));
+ await tabs.getByRole('link',{name:'Goals',exact:true}).click();
+ const achieved=page.locator('.goals-achieved');
+ await achieved.locator('summary').waitFor();
+ assert.equal(await achieved.getByRole('heading',{name:'Achieved goal',exact:true}).isVisible(),false);
+ assert.equal(await page.getByText('Active',{exact:true}).count(),0);
+ await achieved.locator('summary').click();
+ assert.equal(await achieved.getByRole('heading',{name:'Achieved goal',exact:true}).isVisible(),true);
  await page.goto(base+'/goals?configure=1');
  await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();
  assert.equal(new URL(page.url()).pathname,'/more');

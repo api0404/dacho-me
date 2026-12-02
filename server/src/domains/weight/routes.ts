@@ -1,3 +1,4 @@
+import { effectiveWeightSettings } from "../goals/service.js";
 import { dateValue, measurement } from "./measurement.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
@@ -36,17 +37,15 @@ export async function registerWeightRoutes(app: FastifyInstance) {
   const write = <T>(request: FastifyRequest, action: () => Promise<T>) =>
     serialize("weight-user:" + user(request), action);
 
-  app.get("/weight/settings", async request => ({
-    ...settingsFor(user(request)), connected: !!notionFor(user(request)),
-  }));
+  app.get("/weight/settings", async request => effectiveWeightSettings(user(request)));
   app.put("/weight/settings", async request => write(request, async () => {
     const source = uuid(object(request.body).source);
     await validateSource(connection(request), source);
     saveSource(user(request), source);
-    return { ...settingsFor(user(request)), connected: true };
+    return effectiveWeightSettings(user(request));
   }));
   app.put("/weight/target", async request => write(request, async () => {
-    if(settingsFor(user(request)).goalsManaged)throw new HttpError(409,"Edit your body weight target in Goals.");
+    if((await effectiveWeightSettings(user(request))).goalsManaged)throw new HttpError(409,"Edit your body weight target in Goals.");
     saveTarget(user(request), amount(object(request.body).target, 1000, 1));
     return { target: settingsFor(user(request)).target };
   }));

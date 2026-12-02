@@ -28,7 +28,7 @@ const line=(items:{day:string;value:number}[])=>items.map(p=>`${x(p.day)},${y(p.
     <text x="40" y="218">{{ dateLabel(new Date(bounds.start).toISOString().slice(0,10)) }}</text><text :x="width-40" y="218" text-anchor="end">{{ dateLabel(new Date(bounds.end).toISOString().slice(0,10)) }}</text>
     <text x="40" y="17">{{ number(bounds.high) }} {{ goal.unit }}</text><text :x="width-40" :y="Math.max(30,y(goal.targetValue)-7)" text-anchor="end">Target {{ number(goal.targetValue) }}</text>
    </svg>
-   <figcaption><span>● {{ goal.type === 'weight_reps' ? 'Recorded-set e1RM (Epley)' : goal.type === 'body_weight' ? 'Recorded 7-day average' : 'Recorded reps across required sets' }}</span><span>┄ Required progression</span></figcaption>
+   <figcaption><span>● {{ goal.type === 'weight_reps' ? 'Estimated strength from recorded sets' : goal.type === 'body_weight' ? 'Recorded 7-day average' : 'Recorded reps across required sets' }}</span><span>┄ Schedule reference</span></figcaption>
   </template>
   <p v-else class="muted">No compatible records yet.</p>
  </figure>

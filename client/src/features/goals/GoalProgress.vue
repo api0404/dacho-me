@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import type { EvaluatedGoal } from './model';
-import { percent, targetLabel } from './model';
+import { percent, targetLabel, scheduleLabels } from './model';
 withDefaults(defineProps<{ goal:EvaluatedGoal; compact?:boolean }>(),{compact:false});
 </script>
 <template>
  <div class="goal-progress" :class="{ 'goal-progress-compact': compact }">
-  <div class="goal-progress-heading"><span>{{ targetLabel(goal) }}</span><strong>{{ percent(goal.proximity) }}<span v-if="goal.type==='weight_reps'" class="goal-percent-unit"> e1RM</span></strong></div>
-  <progress :value="goal.proximity ?? 0" max="100" :aria-label="goal.name + ' target proximity'"></progress>
-  <small v-if="!compact">{{ goal.type==='weight_reps'?'Strength proximity':'Target proximity' }}<span v-if="goal.progress != null"> · {{ percent(goal.progress) }} of planned change</span></small>
+  <div class="goal-progress-heading"><span>Target · {{ targetLabel(goal) }}</span><strong>{{ percent(goal.proximity) }}</strong></div>
+  <progress :value="goal.proximity ?? 0" max="100" :aria-label="goal.name + ' target proximity'" :aria-valuetext="goal.proximity==null?'No data':percent(goal.proximity)"></progress>
+  <template v-if="!compact">
+   <small>Target proximity<template v-if="goal.type==='weight_reps'"> · estimated strength</template></small>
+   <div class="goal-progress-heading goal-baseline-heading"><span>Since start</span><strong>{{ percent(goal.progress) }}</strong></div>
+   <progress class="goal-baseline-bar" :value="Math.max(0,Math.min(100,goal.progress??0))" max="100" :aria-label="goal.name+' progress since baseline'" :aria-valuetext="goal.progress==null?'No baseline comparison available':percent(goal.progress)"></progress>
+   <div class="goal-schedule"><span>{{ scheduleLabels[goal.schedule?.status??'insufficient'] }}</span><small v-if="goal.schedule?.expectedProgress!=null">{{ percent(goal.schedule.expectedProgress) }} expected today</small></div>
+  </template>
  </div>
 </template>
 <style>
@@ -21,4 +26,7 @@ withDefaults(defineProps<{ goal:EvaluatedGoal; compact?:boolean }>(),{compact:fa
 .goal-progress-compact progress {height:8px;margin-block:9px;}
 .goal-percent-unit {color:var(--muted);font-size:.75rem;}
 .goal-progress small {display:block;color:var(--muted);font-size:.75rem;}
+.goal-baseline-heading {margin-top:8px;font-size:.75rem;color:var(--muted);}
+.goal-progress .goal-baseline-bar {height:4px;margin-block:5px 8px;}
+.goal-schedule {display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted);}
 </style>

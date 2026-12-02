@@ -1,3 +1,4 @@
+import { formatWeight } from "../../shared/format.ts";
 import { DAY_MS, dayNumber, weeklyRates, type Point } from "../../../../server/src/domains/weight/trend.ts";
 export { dailyValues, rollingTrend, summary, dayNumber, DAY_MS } from "../../../../server/src/domains/weight/trend.ts";
 export interface Measurement {
@@ -10,14 +11,14 @@ export interface Measurement {
   revision: string;
   recordedAt: string;
 }
-export interface WeightSettings { goalsManaged?: boolean; source: string | null; target: number; connected: boolean }
+export interface WeightGoal {id:string;name:string;target:number;targetMax:number|null;deadline:string;milestone:string|null;achievedAt:string|null}
+export interface WeightSettings { activeGoal?:WeightGoal|null; goalsManaged?: boolean; source: string | null; target: number; connected: boolean }
 
 
 const order = (a: Measurement, b: Measurement) => a.day.localeCompare(b.day) ||
   a.time.localeCompare(b.time) || a.recordedAt.localeCompare(b.recordedAt);
 export const byDate = (measurements: Measurement[]) => [...measurements].sort(order);
-const numberFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-export const kgText = (kg: number) => numberFormat.format(kg);
+export const kgText = formatWeight;
 
 const median = (numbers: number[]) => {
   const values = [...numbers].sort((a, b) => a - b);
@@ -84,4 +85,10 @@ export function startOfRange(range: Range, lastDay: string, firstMeasurement?: s
     return start.getTime() / DAY_MS + 1;
   }
   return end - parseInt(range, 10) + 1;
+}
+
+export function weightTargetGap(value:number|null|undefined,target:number,maximum?:number|null) {
+ if(value==null)return null;
+ if(maximum!=null && value>=target&&value<=maximum)return 0;
+ return (maximum!=null&&value>maximum?maximum:target)-value;
 }

@@ -1,11 +1,12 @@
+import { onRecordsChanged } from "../../shared/record-events.js";
 import { modulesFor } from "../identity/modules.js";
 import { notionFor } from "../integrations/notion/connection.js";
 import { today } from "../../shared/notion-data.js";
 import { serialize } from "../../shared/serialize.js";
 import { trainingAnalytics } from "../training/service.js";
 import { measurement } from "../weight/measurement.js";
-import { saveTarget, settingsFor as weightSettings } from "../weight/settings.js";
-import { createdDay, evaluateGoal, historyFor, type Goal, type Session, type Weight } from "./model.js";
+import { settingsFor as weightSettings } from "../weight/settings.js";
+import { createdDay, evaluateGoal, historyFor, relevantWeightGoal, type Goal, type Session, type Weight } from "./model.js";
 import { goalFrom, milestoneFrom, rich, sourcesFor } from "./store.js";
 
 const syncErrors = new Map<string,string>();
@@ -28,7 +29,7 @@ export function baselineFor(goal:Pick<Goal,'type'|'exercise'|'target'|'targetMax
  const point=age<=(goal.type==='body_weight'?7:21)?previous:history.find(p=>p.day>=createdDay(createdAt));
  return point?{value:point.value,day:point.day,label:point.label}:null;
 }
-export async function goalOverview(user:string) {
+async function readGoalOverview(user:string) {
  const sources=sourcesFor(user),notion=notionFor(user);
  const types=['body_weight','weight_reps','sets_reps'].filter(type=>supported(user,type));
  if(!sources||!notion||!types.length)return {connected:!!notion,sources,types,goals:[],milestones:[],exercises:[],errors:[]};
@@ -54,7 +55,7 @@ export async function reconcileGoals(user: string) {
     try {
       const notion = notionFor(user), sources = sourcesFor(user);
       if (!notion || !sources) { syncErrors.delete(user); return; }
-      const overview = await goalOverview(user);
+      const overview = await readGoalOverview(user);
       // Do not commit partial calculations while an upstream data source is unavailable.
       const upstreamErrors = overview.errors.filter(error => error !== syncErrors.get(user));
       if (upstreamErrors.length) throw new Error(upstreamErrors.join(' '));
@@ -68,13 +69,36 @@ export async function reconcileGoals(user: string) {
         if (!saved.achievedAt && result.achievedAt) properties.Achieved = {date:{start:result.achievedAt}};
         if (Object.keys(properties).length) await notion.patch(result.id, {properties});
       }
-      const target = overview.goals.filter(goal => goal.type === 'body_weight' && goal.status !== 'invalid')
-        .sort((a,b) => Number(!!a.achievedAt)-Number(!!b.achievedAt) || a.deadline.localeCompare(b.deadline))[0];
-      if (target && weightSettings(user).target !== target.target) saveTarget(user,target.target);
       syncErrors.delete(user);
+      overviewCache.delete(user);
     } catch (error) {
+      overviewCache.delete(user);
       syncErrors.set(user, 'Goal progress could not be saved to Notion. Synchronization will retry.');
       throw error;
     }
   });
+}
+
+// Home and Body share the same short-lived read; permission/source changes use a new key.
+const overviewCache=new Map<string,{key:string;expires:number;result:Promise<Awaited<ReturnType<typeof readGoalOverview>>>}>();
+onRecordsChanged(user=>{overviewCache.delete(user);});
+export function goalOverview(user:string) {
+ const key=JSON.stringify([sourcesFor(user),modulesFor(user),!!notionFor(user),today()]);
+ const prior=overviewCache.get(user);
+ if(prior?.key===key&&prior.expires>Date.now())return prior.result;
+ if(overviewCache.size>=64)overviewCache.delete(overviewCache.keys().next().value!);
+ const entry={key,expires:Infinity,result:readGoalOverview(user)};
+ overviewCache.set(user,entry);
+ entry.result.then(()=>{entry.expires=Date.now()+5_000;},()=>{if(overviewCache.get(user)===entry)overviewCache.delete(user);});
+ return entry.result;
+}
+export async function effectiveWeightSettings(user:string) {
+ const stored=weightSettings(user);
+ const overview=await goalOverview(user);
+ const goal=relevantWeightGoal(overview.goals,today());
+ const milestone=goal&&overview.milestones.find(m=>m.id===goal.milestone);
+ return {...stored,connected:!!notionFor(user),goalsManaged:!!goal,activeGoal:goal?{
+  id:goal.id,name:goal.name,target:goal.target,targetMax:goal.targetMax,deadline:goal.deadline,
+  milestone:milestone?.name??null,achievedAt:goal.achievedAt,
+ }:null,target:goal?.target??stored.target};
 }

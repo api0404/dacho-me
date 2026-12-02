@@ -46,6 +46,29 @@ export function historyFor(goal: Pick<Goal, 'type'|'exercise'|'target'|'targetMa
   }).sort((a,b)=>a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
 }
 
+export type ScheduleStatus = 'on-track' | 'ahead' | 'behind' | 'insufficient';
+export function scheduleComparison(baseline:Goal['baseline'],current:Point|null,target:number,creation:string,deadline:string,today:string,stale:boolean,achieved:boolean) {
+  const start=baseline ? [baseline.day,creation].sort().at(-1)! : creation;
+  const span=dayNumber(deadline)-dayNumber(start),elapsed=dayNumber(today)-dayNumber(start);
+  const change=baseline ? target-baseline.value : 0;
+  if(!baseline || !current || !Number.isFinite(baseline.value) || !Number.isFinite(current.value) || !Number.isFinite(target) || !Number.isFinite(elapsed) || stale || !Number.isFinite(span) || span<=0 || elapsed<1 || current.day<=start || Math.abs(change)<1e-8)
+    return {status:'insufficient' as ScheduleStatus,expectedProgress:null,actualProgress:null,difference:null,expectedValue:null,asOf:today};
+  const expectedProgress=clamp(elapsed/span*100);
+  const actualProgress=(current.value-baseline.value)/change*100;
+  const difference=actualProgress-expectedProgress;
+  const status:ScheduleStatus=!achieved&&today>deadline?'behind':difference>5+1e-8?'ahead':difference< -5-1e-8?'behind':'on-track';
+  return {status,expectedProgress,actualProgress,difference,expectedValue:baseline.value+change*expectedProgress/100,asOf:today};
+}
+
+/** Nearest unfinished future milestone, then the most recent overdue/achieved target. */
+export function relevantWeightGoal<T extends {type:string;target:number;deadline:string;achievedAt:string|null;status?:string}>(goals:readonly T[],today:string):T|undefined {
+  const valid=goals.filter(goal=>goal.type==='body_weight'&&Number.isFinite(goal.target)&&goal.target>0&&Number.isFinite(Date.parse(goal.deadline))&&goal.status!=='invalid');
+  const active=valid.filter(goal=>!goal.achievedAt);
+  return [...active].filter(goal=>goal.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline))[0]
+    ?? [...active].sort((a,b)=>b.deadline.localeCompare(a.deadline))[0]
+    ?? [...valid].sort((a,b)=>b.deadline.localeCompare(a.deadline))[0];
+}
+
 export function evaluateGoal(goal: Goal, milestone: Milestone | undefined, weights: Weight[], sessions: Session[], today: string) {
   const valid = (goal.targetMax==null || (Number.isFinite(goal.targetMax)&&goal.targetMax>=goal.target)) && Number.isFinite(goal.target) && goal.target >= (goal.type==='body_weight'?1:goal.type==='sets_reps'?0:0.1) && Number.isFinite(Date.parse(milestone?.deadline || goal.deadline)) && (goal.type==='body_weight' || (Number.isInteger(goal.reps) && goal.reps>0 && Number.isInteger(goal.sets) && goal.sets>0));
   const history = valid ? historyFor(goal, weights, sessions, today) : [];
@@ -66,11 +89,12 @@ export function evaluateGoal(goal: Goal, milestone: Milestone | undefined, weigh
   const progress = current && baseline && required != null ? (required > 0 ? (direction*(current.value-baseline.value))/required*100 : (direction*(current.value-targetValue)>=0 ? 100 : 0)) : null;
   const stale = current ? dayNumber(today)-dayNumber(current.day) > (goal.type === 'body_weight' ? 7 : 21) : false;
   const achievedAt = goal.achievedAt || reached?.day || null;
-  return { ...goal, deadline, history, records: goal.type === 'body_weight' ? weights.filter(w=>w.day<=today).sort((a,b)=>a.day.localeCompare(b.day)).map(w=>({day:w.day,label:`${w.kg} kg`,id:w.id,achieved:false})) : history, current, targetValue, proximity, progress, stale, achievedAt, remainingDays,
+  const schedule=scheduleComparison(baseline,current,targetValue,creation,deadline,today,stale,!!achievedAt);
+  return { ...goal, schedule, deadline, history, records: goal.type === 'body_weight' ? weights.filter(w=>w.day<=today).sort((a,b)=>a.day.localeCompare(b.day)).map(w=>({day:w.day,label:`${w.kg} kg`,id:w.id,achieved:false})) : history, current, targetValue, proximity, progress, stale, achievedAt, remainingDays,
     actualChange: current && baseline ? current.value-baseline.value : null,
     requiredWeekly: achievedAt ? 0 : current && !stale && remainingDays > 0 ? (goal.type==='body_weight' ? targetValue-current.value : Math.max(0,targetValue-current.value))*7/remainingDays : null,
     status: !valid ? 'invalid' : achievedAt ? 'achieved' : !current ? 'missing' : stale ? 'outdated' : remainingDays < 0 ? 'overdue' : 'active',
-    requiredLine: valid && baseline ? [{ day: baseline.day, value: baseline.value }, { day: deadline, value: targetValue }] : [],
+    requiredLine: valid && baseline && dayNumber(deadline)>dayNumber([baseline.day,creation].sort().at(-1)!) ? [{ day: [baseline.day,creation].sort().at(-1)!, value: baseline.value }, { day: deadline, value: targetValue }] : [],
     unit: goal.type === 'body_weight' ? 'kg' : goal.type === 'weight_reps' ? (perHand(goal.exercise)?'kg/hand e1RM':'kg e1RM') : 'reps',
   };
 }

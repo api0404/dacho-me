@@ -12,7 +12,8 @@ const {db}=await import(`${build}/src/shared/database.js`);
 const {saveNotionToken}=await import(`${build}/src/domains/integrations/notion/connection.js`);
 const {Notion}=await import(`${build}/src/domains/integrations/notion/client.js`);
 const {saveSources,sourcesFor,goalFields,milestoneFields}=await import(`${build}/src/domains/goals/store.js`);
-const {reconcileGoals}=await import(`${build}/src/domains/goals/service.js`);
+const {reconcileGoals,effectiveWeightSettings}=await import(`${build}/src/domains/goals/service.js`);
+const {registerWeightRoutes}=await import(`${build}/src/domains/weight/routes.js`);
 const {registerGoalRoutes}=await import(`${build}/src/domains/goals/routes.js`);
 const {saveSource,settingsFor}=await import(`${build}/src/domains/weight/settings.js`);
 const {HttpError}=await import(`${build}/src/shared/errors.js`);
@@ -32,7 +33,7 @@ Notion.prototype.request=async function(endpoint,method='GET',body){
 // Keep Notion's merge semantics when patching properties.
 const raw=Notion.prototype.request;
 Notion.prototype.request=async function(endpoint,method='GET',body){const page=pages.get(endpoint.slice(7));if(page&&method==='PATCH'&&body?.properties)body={...body,properties:{...page.properties,...body.properties}};return raw.call(this,endpoint,method,body);};
-const app=Fastify();app.decorateRequest('principal',null);app.addHook('onRequest',async req=>{const user=req.headers['x-test-user'];if(user)req.principal={id:user,name:user};});app.setErrorHandler((error,req,reply)=>reply.code(error.status??error.statusCode??500).send({error:error.message}));await app.register(registerGoalRoutes);await app.ready();
+const app=Fastify();app.decorateRequest('principal',null);app.addHook('onRequest',async req=>{const user=req.headers['x-test-user'];if(user)req.principal={id:user,name:user};});app.setErrorHandler((error,req,reply)=>reply.code(error.status??error.statusCode??500).send({error:error.message}));await app.register(registerGoalRoutes);await app.register(registerWeightRoutes);await app.ready();
 const request=(user,url,method='GET',payload)=>app.inject({url,method,headers:user?{'x-test-user':user}:{},payload});
 after(async()=>{Notion.prototype.request=original;await app.close();db.close();});
 
@@ -48,7 +49,10 @@ test('Notion goals CRUD is isolated, idempotent and keeps immutable baselines an
  assert.equal(writes,writesBeforeRead,'overview does not write to Notion');
  assert.equal(settingsFor('alice').target,targetBeforeRead,'overview does not change Body target');
  await reconcileGoals('alice');
-assert.equal(result.goals.length,1);assert.equal(result.goals[0].baseline.value,76);assert.equal(result.goals[0].progress,0);assert.equal(settingsFor("alice").target,82);assert.equal(settingsFor("alice").goalsManaged,true);assert.equal(result.milestones[0].total,1);
+assert.equal(result.goals.length,1);assert.equal(result.goals[0].baseline.value,76);assert.equal(result.goals[0].progress,0);assert.equal(settingsFor("alice").target,targetBeforeRead);assert.equal((await effectiveWeightSettings("alice")).target,82);assert.equal((await effectiveWeightSettings("alice")).goalsManaged,true);
+ const body=(await request('alice','/weight/settings')).json();assert.equal(body.target,82);assert.equal(body.activeGoal.id,id);assert.equal(body.activeGoal.milestone,'Winter');
+ assert.equal((await request('alice','/weight/target','PUT',{target:99})).statusCode,409,'Body cannot overwrite an active Notion goal');
+ assert.equal(settingsFor('alice').target,targetBeforeRead);assert.equal(result.milestones[0].total,1);
  assert.equal((await request('bob','/goals/'+id,'PUT',{...draft,target:83})).statusCode,404);
  assert.equal((await request('bob','/goals/'+id,'DELETE')).statusCode,404);
  assert.equal((await request('bob','/goals/overview')).json().goals.length,0);
@@ -58,7 +62,7 @@ assert.equal(result.goals.length,1);assert.equal(result.goals[0].baseline.value,
  assert.deepEqual((await request('blocked','/goals/overview')).json().goals,[]);
  assert.equal((await request('alice','/goals/milestones/'+milestone.id,'DELETE')).statusCode,409);
  assert.equal((await request('alice','/goals/'+id,'PUT',{...draft,target:83})).statusCode,200);
- result=(await request('alice','/goals/overview')).json();assert.equal(result.goals[0].baseline.value,76);assert.equal(result.goals[0].target,83);
+ result=(await request('alice','/goals/overview')).json();assert.equal(result.goals[0].baseline.value,76);assert.equal(result.goals[0].target,83);assert.equal((await effectiveWeightSettings('alice')).target,83);assert.equal((await effectiveWeightSettings('bob')).activeGoal,null);
  const other=sourcesFor('bob');assert.throws(()=>saveSources('alice',other.goals,other.milestones),/already linked/);
  assert.equal((await request('alice','/goals/'+id,'DELETE')).statusCode,200);
  assert.equal((await request('alice','/goals/milestones/'+milestone.id,'DELETE')).statusCode,200);

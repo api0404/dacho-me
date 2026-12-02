@@ -13,11 +13,11 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
 import { signInUrl } from "../../shared/session";
-import { today, formatDay, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
-import { kgText, type Measurement, type WeightSettings } from "../weight/model";
+import { today, formatDay, completenessLabel, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
+import { kgText, weightTargetGap, type Measurement, type WeightSettings } from "../weight/model";
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
-import { dateAt, recordedDuration, trainingOverview, weightOverview, type ProgressSources } from "./model";
+import { dateAt, recordedDuration, trainingOverview, weightOverview, movementForDay, type ProgressSources } from "./model";
 import "./home.css";
 
 let currentDay = today();
@@ -40,9 +40,11 @@ const available = computed(() => ({ nutrition: permitted("nutrition"), weight: p
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = (value: number | null | undefined) => value == null ? "—" : number.format(value);
 const shortDate = (value: string) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(value + "T12:00:00Z"));
-const completed = computed(() => !!nutrition.value && ["Vollständig", "Wahrscheinlich vollständig"].includes(nutrition.value.completeness));
+
 const weight = computed(() => measurements.value ? weightOverview(measurements.value, day.value, weightSettings.value?.target) : null);
-const activityDay = computed(() => activity.value?.days.find(item => item.day === day.value));
+const movement = computed(() => movementForDay(activity.value?.days??[],day.value));
+const activityDay = computed(() => movement.value.day);
+const weightGap = computed(() => weightSettings.value ? weightTargetGap(weight.value?.average,weightSettings.value.target,weightSettings.value.activeGoal?.targetMax) : null);
 const completeActivity = computed(() => activity.value?.days.filter(item => item.day >= dateAt(day.value, -6) && item.day <= day.value && completeDay(item)) ?? []);
 const activityAverage = computed(() => average(completeActivity.value));
 const workout = computed(() => training.value ? trainingOverview(training.value, day.value) : null);
@@ -141,10 +143,10 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.nutrition && !nutrition" :count="2" label="Loading daily intake…" />
           <template v-else-if="nutrition">
-            <p class="home-calories"><strong>{{ count(nutrition.totals.kcal) }}</strong><span v-if="goals"> / {{ count(goals.kcal) }} kcal</span></p>
+            <div class="home-energy"><p class="home-calories"><strong>{{ count(nutrition.totals.kcal) }}</strong><span v-if="goals"> / {{ count(goals.kcal) }} kcal</span></p><p v-if="goals && nutrition.totals.kcal!=null" class="home-energy-remaining"><strong>{{ count(Math.abs(goals.kcal-nutrition.totals.kcal)) }}</strong><span>kcal {{ nutrition.totals.kcal>goals.kcal?'over target':'remaining' }}</span></p></div>
             <progress v-if="goals && nutrition.totals.kcal != null" :value="Math.min(nutrition.totals.kcal, goals.kcal)" :max="goals.kcal" aria-label="Calories against daily target"></progress>
-            <dl class="home-macros"><div v-for="key in (['protein', 'carbs', 'fat'] as const)" :key="key"><dt>{{ { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }[key] }}</dt><dd>{{ count(nutrition.totals[key]) }} g</dd></div></dl>
-            <p class="home-note">{{ !nutrition.count ? 'No food logged' : completed ? 'Day completed' : 'Day in progress' }}<span v-if="nutrition.partial"> · partial data</span></p>
+            <dl class="home-macros"><div v-for="key in (['protein', 'carbs', 'fat'] as const)" :key="key"><dt>{{ { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }[key] }}</dt><dd>{{ count(nutrition.totals[key]) }}<small v-if="goals"> / {{ count(goals[key]) }} g</small><small v-else> g</small></dd><progress v-if="goals&&nutrition.totals[key]!=null" :value="Math.min(nutrition.totals[key]!,goals[key])" :max="goals[key]" :aria-label="key+' against target'"></progress></div></dl>
+            <p class="home-note">{{ completenessLabel(nutrition) }}</p>
           </template>
           <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
           <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
@@ -157,7 +159,8 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
             <p class="home-number">{{ kgText(weight.latest.kg) }} <small>kg</small></p>
             <svg v-if="weight.sparkline" class="home-sparkline" viewBox="0 0 220 60" preserveAspectRatio="none" role="img" aria-label="Recent weight measurements"><polyline :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
             <p class="home-note home-weight-date">Latest · {{ shortDate(weight.latest.day) }}</p>
-            <p v-if="weightSettings?.target" class="home-note home-goal" :aria-label="weight.projectedDay ? kgText(weightSettings.target) + ' kg estimated on ' + formatDay(weight.projectedDay) : undefined"><span v-if="weight.projectedDay">Est. </span>{{ kgText(weightSettings.target) }} kg<span v-if="weight.projectedDay"> · {{ shortDate(weight.projectedDay) }}</span><span v-else> target</span></p>
+            <p class="home-note">7-day avg. · {{ weight.average==null?'—':kgText(weight.average)+' kg' }}<small> · {{ weight.averageDays }}/7 days</small></p>
+            <p v-if="weightSettings" class="home-note home-goal">{{ weightGap==null?'Target '+kgText(weightSettings.target)+' kg':weightGap===0?'At target':kgText(Math.abs(weightGap))+' kg '+(weightGap>0?'to gain':'to lose') }}<small v-if="weightSettings.activeGoal"><a :href="'/goals?goal='+weightSettings.activeGoal.id">{{ weightSettings.activeGoal.milestone || weightSettings.activeGoal.name }}</a> · {{ shortDate(weightSettings.activeGoal.deadline) }}</small></p>
           </template>
           <p v-else class="home-note">{{ errors.weight || (weightSettings?.source ? 'No weight recorded yet.' : 'Connect Weight in Settings.') }}</p>
           <p v-if="measurements && errors.weight" class="home-note" role="status">Could not refresh · showing loaded data.</p>
@@ -167,10 +170,10 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <a class="home-card-heading" href="/training#movement"><h3><AppIcon name="activity" />Movement</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
           <template v-else-if="activity?.connected && activity.source">
-            <p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">{{ activityDay ? (completeDay(activityDay) ? 'Steps recorded' : 'Steps so far · partial day') : 'No steps synced for this date' }}</p>
+            <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">{{ activityDay ? (completeDay(activityDay) ? 'Complete day' : 'Partial day') : 'No movement data' }}</p>
             <p class="home-note home-average">7-day avg. · {{ count(activityAverage) }}<br><small>{{ completeActivity.length }}/7 complete days</small></p>
           </template>
-          <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Training settings.' }}</p>
+          <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Settings.' }}</p>
           <p v-if="activity && errors.activity" class="home-note" role="status">Could not refresh · showing loaded data.</p>
           <a v-if="activityShortcutUrl" class="home-widget-action" :href="activityShortcutUrl" rel="external" @click="awaitingActivityShortcut = true">Sync activity <AppIcon name="external" :size="16" /></a>
           <a v-else class="home-widget-action" href="/training#activity-settings">Set up shortcut</a>

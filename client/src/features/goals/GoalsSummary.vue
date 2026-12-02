@@ -8,7 +8,7 @@ import GoalProgress from './GoalProgress.vue';
 import { dateLabel, daysLabel, goalsByProximity, type Overview } from './model';
 const data=ref<Overview>(),error=ref(false);
 const milestone=computed(()=>data.value?.milestones.filter(m=>m.total>m.achieved).sort((a,b)=>(a.remainingDays<0?1:0)-(b.remainingDays<0?1:0)||Math.abs(a.remainingDays)-Math.abs(b.remainingDays))[0]);
-const goals=computed(()=>goalsByProximity(data.value?.goals.filter(g=>milestone.value?g.milestone===milestone.value.id:!g.achievedAt)??[]).slice(0,4));
+const goals=computed(()=>goalsByProximity(data.value?.goals.filter(g=>(!milestone.value||g.milestone===milestone.value.id)&&!g.achievedAt)??[]).slice(0,4));
 const refresh=useRecordRefresh({domains:['goals'],isActive:()=>location.pathname.replace(/\/$/,'')==='/home',load});
 async function load(){const version=refresh.freshness.capture();try{await loadAccess();if(!appUser.value)return;const result=await apiJson<Overview>('/goals/overview');if(!Array.isArray(result.goals)||!Array.isArray(result.milestones))throw new Error('Goals unavailable');data.value=result;error.value=false;refresh.freshness.markFresh(version);}catch{error.value=true;}}
 onMounted(()=>{void load();});

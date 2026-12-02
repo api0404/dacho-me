@@ -21,7 +21,7 @@ import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import NutritionSettings from "./NutritionSettings.vue";
 import FoodEditor from "./FoodEditor.vue";
-import { fmt, formatDay, macroLabels, targets, today, type Day, type Entry, type Food, type Goals, type Settings, type Summary } from "./types";
+import { fmt, kcal, isCompleted, completenessLabel, intakeAverages, formatDay, macroLabels, targets, today, type Day, type Entry, type Food, type Goals, type Settings, type Summary } from "./types";
 import "./tracker.css";
 
 const props = defineProps<{ settingsOnly?: boolean }>();
@@ -90,22 +90,17 @@ const loggable = (food: Food) => !!food.unit && Object.values(food.macros).every
 const matchingQuick = computed(() => foods.value.filter(food => loggable(food) && searchMatches(food, quickSearch.value)));
 const quickFoods = computed(() => quickSearch.value.trim() ? matchingQuick.value : matchingQuick.value.slice(0, 6));
 const quickQuantitySize = computed(() => ({
-  "--quick-number-width": Math.max(1, ...quickFoods.value.map(food => String(quantities[food.id] ?? "").length)) + "ch",
+  "--quick-number-width": Math.max(4, ...quickFoods.value.map(food => String(quantities[food.id] ?? "").length)) + "ch",
   "--quick-unit-width": quickFoods.value.some(food => food.unit === "ml") ? "25px" : "19px",
 }));
 const filteredFoods = computed(() => foods.value.filter(food => searchMatches(food, foodSearch.value) &&
   (!category.value || food.category === category.value) && (!favoritesOnly.value || food.favorite)));
 const foodsById = computed(() => new Map(foods.value.map(food => [food.id, food])));
 const consumed = computed(() => visibleSummary.value?.totals.kcal ?? null);
-const completeDay = (value?: Summary) =>
-  !!value && ["Vollständig", "Wahrscheinlich vollständig"].includes(value.completeness);
-const dayCompleted = computed(() => completeDay(summary.value));
+const completeDay = isCompleted;
+const dayCompleted = computed(() => isCompleted(summary.value));
 const tracked = computed(() => history.value?.filter(day => day.count > 0) ?? []);
-const partialCount = computed(() => tracked.value.filter(day => day.partial).length);
-const calorieAverage = computed(() => {
-  const values = tracked.value.flatMap(day => day.totals.kcal === null ? [] : [day.totals.kcal]);
-  return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
-});
+const averages = computed(() => intakeAverages(history.value??[]));
 const historyBarMax = computed(() => Math.max(goals.value.kcal, ...tracked.value.map(day => day.totals.kcal ?? 0)));
 const historyBarWidth = (kcal: number) => (Math.max(0, kcal) / historyBarMax.value * 100) + "%";
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Could not load nutrition data.";
@@ -254,7 +249,7 @@ function entryName(entry: Entry) {
 function preview(food: Food) {
   const value = quantities[food.id];
   return typeof value === "number" && value > 0 && food.macros.kcal !== null
-    ? fmt(food.macros.kcal * value / 100) + " kcal" : "Enter a quantity";
+    ? kcal(food.macros.kcal * value / 100) + " kcal" : "Enter a quantity";
 }
 async function quickAdd(food: Food) {
   const quantity = quantities[food.id];
@@ -398,16 +393,16 @@ onActivated(() => { void focusQuickAction(); });
         <section class="nutrition-intake page-section-flush" aria-label="Daily nutrition">
           <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
           <div v-else class="nutrition-energy">
-            <div><span>Calories logged</span><p><strong>{{ fmt(consumed) }}</strong> / {{ fmt(goals.kcal) }} kcal</p></div>
+            <div><span>Calories logged</span><p><strong>{{ kcal(consumed) }}</strong> / {{ kcal(goals.kcal) }} kcal</p></div>
             <p v-if="consumed !== null" class="energy-remaining">
-              <strong>{{ fmt(Math.abs(goals.kcal - consumed)) }}</strong>
+              <strong>{{ kcal(Math.abs(goals.kcal - consumed)) }}</strong>
               {{ consumed > goals.kcal ? "kcal over target" : "kcal remaining" }}
             </p>
           </div>
           <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
           <p v-if="visibleSummary && !visibleSummary.count" class="nutrition-intake-status">No food logged for this day.</p>
           <p v-else-if="visibleSummary?.count" class="nutrition-intake-status">
-            {{ dayCompleted ? "Day complete." : "Partial log · totals reflect foods and amounts recorded so far." }}
+            {{ completenessLabel(visibleSummary) }}
           </p>
           <p v-if="visibleSummary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
           <div v-if="!loading || visibleSummary" class="nutrition-macros">
@@ -470,7 +465,7 @@ onActivated(() => { void focusQuickAction(); });
                     <div class="nutrition-food-label"><strong>{{ entryName(entry) }}</strong><small v-if="entry.id.startsWith('pending:')" role="status">Saving…</small>
                       <small>{{ fmt(entry.quantity) }} {{ entry.unit }}<template v-if="entry.quantityStatus && entry.quantityStatus !== 'Genau'"> · {{ entry.quantityStatus === "Geschätzt" ? "Estimated" : "Unconfirmed" }}</template></small>
                     </div>
-                    <div class="nutrition-entry-macros"><strong>{{ fmt(entry.macros.kcal) }} kcal</strong>
+                    <div class="nutrition-entry-macros"><strong>{{ kcal(entry.macros.kcal) }} kcal</strong>
                       <small>P {{ fmt(entry.macros.protein) }} · C {{ fmt(entry.macros.carbs) }} · F {{ fmt(entry.macros.fat) }}</small>
                     </div>
                     <button type="button" class="nutrition-entry-more" :aria-label="'Details for ' + entryName(entry)"
@@ -501,20 +496,20 @@ onActivated(() => { void focusQuickAction(); });
       <section class="page-section-flush" v-if="configured && tab === 'History'" aria-label="Nutrition history">
         <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
-          <div class="nutrition-history-summary">
-            <div class="dashboard-stat"><span>Average logged</span><strong>{{ fmt(calorieAverage) }} kcal</strong></div>
-            <div class="dashboard-stat"><span>Days with food</span><strong>{{ tracked.length }} / {{ historyDays }}</strong></div>
-            <div class="dashboard-stat"><span>Partial days</span><strong>{{ partialCount }}</strong></div>
+          <div class="nutrition-history-summary dashboard-stat-grid">
+            <div class="dashboard-stat dashboard-stat-primary nutrition-history-primary"><span>Completed-day average</span><strong>{{ kcal(averages.completed) }} kcal</strong><small>{{ averages.completedCount }} completed {{ averages.completedCount === 1 ? 'day' : 'days' }}</small></div>
+            <div class="dashboard-stat"><span>All logged days</span><strong>{{ kcal(averages.logged) }} kcal</strong><small>{{ averages.loggedCount }} logged {{ averages.loggedCount === 1 ? 'day' : 'days' }}</small></div>
+            <div class="dashboard-stat"><span>Data coverage</span><strong>{{ tracked.length }} / {{ historyDays }}</strong><small>{{ averages.completeCount }} complete · {{ averages.probableCount }} probably complete · {{ averages.partialCount }} partial</small></div>
           </div>
           <p class="nutrition-history-key"><span class="nutrition-goal-key" aria-hidden="true"></span>
-            Current goal · {{ fmt(goals.kcal) }} kcal/day
+            Current goal · {{ kcal(goals.kcal) }} kcal/day
             <span class="nutrition-over-key" aria-hidden="true"></span> Above goal
           </p>
-          <p>Averages use days with recorded calories. Partial days may be below actual intake.</p>
+
           <ul class="nutrition-list">
             <li v-for="item in history" :key="item.day" class="nutrition-history-item">
               <button class="nutrition-history-row" type="button" @click="chooseDate(item.day)">
-                <span><strong>{{ formatDay(item.day) }}</strong><small>{{ item.count ? (item.partial ? (completeDay(item) ? "Complete · partial data" : "Partial log") : "Complete · " + item.count + " entries") : "Untracked" }}</small></span>
+                <span><strong>{{ formatDay(item.day) }}</strong><small>{{ completenessLabel(item) }}</small></span>
                 <span v-if="item.totals.kcal !== null" class="nutrition-history-bar" aria-hidden="true">
                   <span class="nutrition-history-fill" :style="{ width: historyBarWidth(Math.min(item.totals.kcal, goals.kcal)) }"></span>
                   <span v-if="item.totals.kcal > goals.kcal" class="nutrition-history-over"
@@ -522,9 +517,9 @@ onActivated(() => { void focusQuickAction(); });
                   <span class="nutrition-history-goal" :style="{ left: historyBarWidth(goals.kcal) }"></span>
                 </span>
                 <span v-else></span>
-                <span>{{ item.totals.kcal === null ? "—" : fmt(item.totals.kcal) + " kcal" }}
+                <span>{{ item.totals.kcal === null ? "—" : kcal(item.totals.kcal) + " kcal" }}
                   <small v-if="item.totals.kcal === goals.kcal">Goal reached</small>
-                  <small v-else-if="item.totals.kcal !== null && item.totals.kcal > goals.kcal">+{{ fmt(item.totals.kcal - goals.kcal) }} kcal over</small>
+                  <small v-else-if="item.totals.kcal !== null && item.totals.kcal > goals.kcal">+{{ kcal(item.totals.kcal - goals.kcal) }} kcal over</small>
                 </span>
               </button>
               <button v-if="item.count" type="button" class="nutrition-complete-button nutrition-complete-history"
@@ -552,7 +547,7 @@ onActivated(() => { void focusQuickAction(); });
           <li v-for="food in filteredFoods" :key="food.id" class="nutrition-catalog-row">
             <div class="nutrition-food-label"><strong>{{ food.name }}</strong>
               <small>{{ [food.brand, food.category, food.favorite ? "Favorite" : "", { Etikett: "Verified label", Standardwert: "Standard reference", Schätzung: "Estimate" }[food.source] || "Source unspecified"].filter(Boolean).join(" · ") }}</small>
-              <small>{{ fmt(food.macros.kcal) }} kcal / 100 {{ food.unit ?? "—" }}</small>
+              <small>{{ kcal(food.macros.kcal) }} kcal / 100 {{ food.unit ?? "—" }}</small>
             </div>
             <button type="button" :aria-label="'Edit ' + food.name" @click="foodDraft = food">Edit</button>
           </li>

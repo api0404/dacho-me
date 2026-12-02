@@ -153,11 +153,6 @@
 
 @media (max-width: 540px) {
   .weight-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
-  .weight-page .weight-log-form.with-time { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .weight-page .weight-add-form,
-  .weight-page .weight-add-form.with-time { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
-  .weight-page .weight-add-form > .weight-primary { width: 100%; }
-  .weight-page .weight-add-form:not(.with-time) > .weight-primary { grid-column: 1 / -1; }
   .weight-page .weight-edit > .actions { grid-column: 1 / -1; }
   .weight-page .weight-log-form label input { padding-inline: 6px; }
   .weight-page .weight-primary { padding-inline: 10px; }
@@ -258,3 +253,26 @@
 .weight-chart-frame { border: 0; background: transparent; }
 .weight-target-projection { padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
 .weight-target-projection > strong { font-weight: 600; letter-spacing: -.02em; }
+
+.weight-goal-context {margin:8px 0 0;font-size:.8rem;color:var(--muted);}
+@media(max-width:600px){
+ .weight-log {padding-block:12px;}
+ .weight-page .weight-log-form {grid-template-columns:minmax(5rem,1fr) minmax(8.5rem,1.4fr) auto;gap:8px;align-items:end;}
+ .weight-page .weight-log-form label {font-size:.75rem;gap:4px;}
+ .weight-page .weight-log-form input {padding-inline:6px;min-height:44px;}
+ .weight-page .weight-log-form.with-time {grid-template-columns:minmax(0,1fr) minmax(8.5rem,1.3fr);}
+ .weight-page .weight-add-form.with-time>.weight-primary {width:100%;}
+ .weight-log .dashboard-heading {margin-bottom:6px;}
+}
+
+@media(max-width:600px){.weight-page .weight-add-form:not(.with-time)>.weight-primary{grid-column:auto;width:auto;}}
+.weight-latest strong {white-space:nowrap;}
+.weight-latest > div:first-child {min-width:0;flex:1;}
+.weight-date {max-width:45%;font-size:.75rem;}
+@media(max-width:600px){
+ .weight-latest strong {font-size:clamp(1.6rem,6vw,2rem);}
+}
+@media(max-width:360px){
+ .weight-page .weight-add-form:not(.with-time) {grid-template-columns:minmax(0,1fr) minmax(8.5rem,1.3fr);}
+ .weight-page .weight-add-form:not(.with-time)>.weight-primary {grid-column:1/-1;width:100%;}
+}

@@ -12,12 +12,25 @@ import AppSheet from '../../shared/mobile/AppSheet.vue';
 import LoadingSkeleton from '../../shared/LoadingSkeleton.vue';
 import InlineNotice from '../../shared/InlineNotice.vue';
 import GoalProgress from './GoalProgress.vue';
+import GoalRow from './GoalRow.vue';
 import GoalChart from './GoalChart.vue';
-import { number,percent,goalsByProximity,targetLabel,dateLabel,daysLabel,type Overview,type EvaluatedGoal } from './model';
+import { number,percent,goalsByProximity,performanceLabel,goalUnit,targetLabel,dateLabel,daysLabel,type Overview,type EvaluatedGoal } from './model';
 const data=ref<Overview>(),error=ref(''),loading=ref(false),busy=ref(false),editor=ref<'goal'|'milestone'|''>('');
 const selected=computed(()=>data.value?.goals.find(g=>g.id===locationUrl.value.searchParams.get('goal')));
 const selectedId=computed(()=>locationUrl.value.searchParams.get('goal'));
-const groups=computed(()=>[...(data.value?.milestones??[]).sort((a,b)=>a.deadline.localeCompare(b.deadline)).map(m=>({...m,goals:goalsByProximity(data.value!.goals.filter(g=>g.milestone===m.id))})),{id:'',name:'Individual goals',deadline:'',remainingDays:0,total:0,achieved:0,goals:goalsByProximity(data.value?.goals.filter(g=>!g.milestone||!data.value?.milestones.some(m=>m.id===g.milestone))??[])}].filter(m=>m.id||m.goals.length));
+const groups=computed(()=>{
+ const overview=data.value;
+ if(!overview)return [];
+ const milestones=[...overview.milestones].sort((a,b)=>a.deadline.localeCompare(b.deadline))
+  .map(m=>({...m,goals:overview.goals.filter(g=>g.milestone===m.id)}));
+ const individual={id:'',name:'Individual goals',deadline:'',remainingDays:0,total:0,achieved:0,
+  goals:overview.goals.filter(g=>!g.milestone||!overview.milestones.some(m=>m.id===g.milestone))};
+ return [...milestones,individual].filter(m=>m.id||m.goals.length).map(group=>({...group,
+  activeGoals:goalsByProximity(group.goals.filter(g=>!g.achievedAt)),
+  achievedGoals:goalsByProximity(group.goals.filter(g=>!!g.achievedAt)),
+  behind:group.goals.filter(g=>!g.achievedAt&&g.schedule?.status==='behind').length,
+ }));
+});
 const draft=ref({id:'',name:'',type:'body_weight',exercise:'',target:'',targetMax:'',reps:'8',sets:'3',milestone:'',deadline:'',booking:''});
 const milestoneDraft=ref({id:'',name:'',deadline:'',booking:''});
 const compatible=computed(()=>data.value?.exercises.filter(e=>draft.value.type==='sets_reps'?e.mode!=='assisted':['barbell','dumbbell','equipment','weighted'].includes(e.mode))??[]);
@@ -52,8 +65,9 @@ onMounted(()=>{void load();});
       <h2 class="goal-detail-name">{{ selected.name }}</h2>
       <div class="goal-detail-target"><strong>{{ targetLabel(selected) }}</strong><span>{{ selected.achievedAt?'Achieved '+dateLabel(selected.achievedAt):selected.status==='invalid'?'Needs configuration':selected.status==='missing'?'No compatible records':selected.status==='outdated'?'Outdated records':daysLabel(selected.remainingDays) }}</span></div>
       <GoalProgress :goal="selected" />
-      <dl class="goal-metrics"><div><dt>Baseline · {{ selected.baseline ? dateLabel(selected.baseline.day) : 'not recorded' }}</dt><dd>{{ selected.baseline?.label || '—' }}</dd></div><div><dt>Current · {{ selected.current ? dateLabel(selected.current.day) : 'no records' }}</dt><dd>{{ selected.current?.label || '—' }}</dd></div><div><dt>Change since baseline</dt><dd>{{ number(selected.actualChange) }} {{ selected.unit }} · {{ percent(selected.progress) }}</dd></div><div><dt>Required each week until {{ dateLabel(selected.deadline) }}</dt><dd>{{ number(selected.requiredWeekly) }} {{ selected.unit }}/week</dd></div></dl>
+      <dl class="goal-metrics"><div><dt>Baseline · {{ selected.baseline ? dateLabel(selected.baseline.day) : 'not recorded' }}</dt><dd>{{ selected.baseline?performanceLabel(selected,selected.baseline):'—' }}</dd></div><div><dt>Current · {{ selected.current ? dateLabel(selected.current.day) : 'no records' }}</dt><dd>{{ selected.current?performanceLabel(selected,selected.current):'—' }}</dd></div><div><dt>Change since baseline</dt><dd>{{ number(selected.actualChange) }} {{ goalUnit(selected) }} · {{ percent(selected.progress) }}</dd></div><div><dt>Required each week until {{ dateLabel(selected.deadline) }}</dt><dd>{{ number(selected.requiredWeekly) }} {{ goalUnit(selected) }}/week</dd></div></dl>
       <GoalChart :goal="selected" />
+      <p class="goal-method muted">Schedule is a straight-line reference, not a forecast. On track allows ±5 percentage points.</p>
       <p v-if="selected.type === 'weight_reps'" class="muted goal-method">Epley estimates show strength proximity. Achievement requires {{ targetLabel(selected) }} in a recorded set.</p>
       <p v-if="selected.type === 'sets_reps'" class="muted goal-method">Required sets must be completed in the same recorded session.</p>
       <h2>Underlying {{ selected.type === 'body_weight' ? 'measurements' : 'sessions' }}</h2>
@@ -69,8 +83,9 @@ onMounted(()=>{void load();});
       <div class="goals-toolbar"><span>{{ data.goals.filter(g=>g.achievedAt).length }}/{{ data.goals.length }} achieved</span><div><button type="button" @click="editMilestone()">New milestone</button><button type="button" class="dashboard-primary" @click="editGoal()">New goal</button></div></div>
       <InlineNotice v-for="issue in data.errors" :key="issue" tone="error">{{ issue }}</InlineNotice>
       <section v-for="group in groups" :key="group.id" class="goal-group dashboard-panel dashboard-inset" :aria-label="group.name">
-       <header class="goals-group-heading"><div><h2>{{ group.name }}</h2><p v-if="group.id">{{ dateLabel(group.deadline) }} · {{ daysLabel(group.remainingDays) }} · {{ group.achieved }}/{{ group.total }} achieved</p></div><div v-if="group.id" class="goals-group-actions"><button type="button" class="app-icon-button" aria-label="Edit milestone" title="Edit milestone" @click="editMilestone(group)"><AppIcon name="edit" :size="18" /></button><button v-if="!group.goals.length" type="button" :disabled="busy" @click="removeMilestone(group.id)">Delete</button></div></header>
-       <ul class="goal-list"><li v-for="goal in group.goals" :key="goal.id"><a :href="'/goals?goal='+goal.id" class="goal-row"><div class="goal-row-title"><h3>{{ goal.name }}</h3><span>{{ goal.status==='invalid'?'Needs configuration':goal.achievedAt?'Achieved':goal.stale?'Outdated':!goal.current?'No records':goal.remainingDays<0?'Overdue':'Active' }}</span></div><p>{{ goal.current?.label || (goal.exercise?'No compatible records':'Select a recorded exercise') }}<span v-if="goal.current"> · {{ dateLabel(goal.current.day) }}</span></p><GoalProgress :goal="goal" /><p class="goal-weekly">Required: {{ number(goal.requiredWeekly) }} {{ goal.unit }}/week</p></a></li></ul>
+       <header class="goals-group-heading"><div><h2>{{ group.name }}</h2><p v-if="group.id">{{ dateLabel(group.deadline) }} · {{ group.total>0&&group.achieved===group.total?'Completed':daysLabel(group.remainingDays) }} · {{ group.achieved }}/{{ group.total }} achieved<template v-if="group.behind"> · {{ group.behind }} behind schedule</template></p></div><div v-if="group.id" class="goals-group-actions"><button type="button" class="app-icon-button" aria-label="Edit milestone" title="Edit milestone" @click="editMilestone(group)"><AppIcon name="edit" :size="18" /></button><button v-if="!group.goals.length" type="button" :disabled="busy" @click="removeMilestone(group.id)">Delete</button></div></header>
+       <ul class="goal-list"><li v-for="goal in group.activeGoals" :key="goal.id"><GoalRow :goal="goal" /></li></ul>
+       <details v-if="group.achievedGoals.length" class="goals-achieved"><summary>{{ group.achievedGoals.length }} achieved {{ group.achievedGoals.length===1?'goal':'goals' }}</summary><ul class="goal-list"><li v-for="goal in group.achievedGoals" :key="goal.id"><GoalRow :goal="goal" /></li></ul></details>
        <p v-if="!group.goals.length" class="muted">No goals yet. <button type="button" @click="editGoal(undefined,group.id)">Add goal</button></p>
       </section>
       <p v-if="!data.goals.length && !data.milestones.length" class="muted">No goals yet. Create a goal or milestone to get started.</p>
@@ -114,6 +129,8 @@ onMounted(()=>{void load();});
 .goal-row p {margin:4px 0 8px;}
 .goal-row .goal-weekly {margin:5px 0 0;font-size:.75rem;}
 .goals-page .goal-progress {max-width:none;}
+.goals-achieved {border-top:1px solid var(--line);margin-top:8px;padding-top:4px;}
+.goals-achieved>summary {min-height:44px;display:list-item;align-content:center;color:var(--muted);font-size:.875rem;cursor:pointer;}
 .goal-row .goal-progress progress {margin-block:8px;}
 .goal-row .goal-progress small {line-height:1.35;}
 @media(max-width:600px){
