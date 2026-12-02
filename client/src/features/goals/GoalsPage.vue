@@ -103,7 +103,7 @@ onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.remov
 .goals-toolbar>span,.goals-group-heading p,.goal-row-title>span,.goal-row>p,.goal-detail-target>span {color:var(--muted);font-size:.8rem;}
 .goals-page h2 {margin:0;font-size:1.05rem;font-weight:600;}
 .goals-page h3 {margin:0;font-size:1rem;font-weight:500;}
-.goals-group-heading {align-items:flex-start;flex-wrap:nowrap;padding:0 0 16px;border-bottom:1px solid var(--line);}
+.goals-group-heading {align-items:flex-start;flex-wrap:nowrap;padding:0 0 10px;border-bottom:1px solid var(--line);}
 .goals-group-heading p {margin:5px 0 0;}
 .goal-list,.goal-records {list-style:none;padding:0;margin:0;}
 .goal-list>li,.goal-records>li {border-bottom:1px solid var(--line);}
@@ -112,12 +112,24 @@ onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.remov
 .goals-page > .page-body > .goal-group:first-of-type {padding-block-start:var(--dashboard-panel-padding);border-block-start:1px solid var(--line);}
 .goals-group-heading>div:first-child {flex:1;}
 .goal-list>li:only-child {grid-column:1/-1;}
-.goal-row {display:block;padding:20px 0;color:var(--text);text-decoration:none;}
+.goal-row {display:block;padding:14px 0;color:var(--text);text-decoration:none;}
 .goal-row:hover h3 {text-decoration:underline;text-underline-offset:3px;}
 .goal-row:active {opacity:.65;}
-.goal-row p {margin:6px 0 12px;}
-.goal-row .goal-weekly {margin:9px 0 0;font-size:.75rem;}
+.goal-row p {margin:4px 0 8px;}
+.goal-row .goal-weekly {margin:5px 0 0;font-size:.75rem;}
 .goals-page .goal-progress {max-width:none;}
+.goal-row .goal-progress progress {margin-block:8px;}
+.goal-row .goal-progress small {line-height:1.35;}
+@media(max-width:600px){
+ .goal-row {padding:12px 0;}
+ .goal-row-title {gap:4px 10px;}
+ .goal-row-title h3 {font-size:.9375rem;}
+ .goal-row-title>span {font-size:.75rem;}
+ .goal-row p {margin-block:3px 6px;font-size:.75rem;}
+ .goal-row .goal-progress progress {margin-block:7px;}
+ .goal-row .goal-weekly {margin-top:4px;}
+ .goal-list>li:last-child .goal-row {padding-bottom:2px;}
+}
 .goal-detail {min-width:0;}
 .goal-detail-target {margin-bottom:20px;}
 .goal-detail-target>strong {font-size:1.4rem;font-weight:500;}

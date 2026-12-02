@@ -7,7 +7,7 @@ withDefaults(defineProps<{ goal:EvaluatedGoal; compact?:boolean }>(),{compact:fa
  <div class="goal-progress" :class="{ 'goal-progress-compact': compact }">
   <div class="goal-progress-heading"><span>{{ targetLabel(goal) }}</span><strong>{{ percent(goal.proximity) }}<span v-if="goal.type==='weight_reps'" class="goal-percent-unit"> e1RM</span></strong></div>
   <progress :value="goal.proximity ?? 0" max="100" :aria-label="goal.name + ' target proximity'"></progress>
-  <small v-if="!compact">{{ goal.type==='weight_reps'?'Strength proximity':'Target proximity' }}<span v-if="goal.progress != null"> · {{ percent(goal.progress) }} of the change from baseline</span></small>
+  <small v-if="!compact">{{ goal.type==='weight_reps'?'Strength proximity':'Target proximity' }}<span v-if="goal.progress != null"> · {{ percent(goal.progress) }} of planned change</span></small>
  </div>
 </template>
 <style>
