@@ -114,8 +114,29 @@ try{
  await editMile.getByRole('button',{name:'Save milestone',exact:true}).click();await editMile.waitFor({state:'hidden'});assert.equal(mile.deadline,'2027-03-01');
  await page.locator('.goal-row').filter({has:page.getByRole('heading',{name:'Next weight',exact:true})}).click();
  await page.getByRole('button',{name:'Delete',exact:true}).click();await page.waitForURL('**/goals');assert.equal(goals.length,2);
+ // Review the Home summary with four real-shaped rows, including a long exercise name.
+ goals=[...goals,{...goals[0],id:'66666666-6666-4666-8666-666666666666',name:'Neutral-Grip Pull-Ups',type:'sets_reps',exercise:series,target:0,sets:3,reps:12},
+  {...goals[1],id:'77777777-7777-4777-8777-777777777777',name:'Romanian Deadlift'}].map(goal=>({...goal,milestone:mile.id}));
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
+ const summary=page.getByRole('region',{name:'Goals overview',exact:true});
+ const dismiss=page.getByRole('button',{name:'Dismiss notification'});
+ if(await dismiss.isVisible())await dismiss.click();
+ await page.waitForFunction(()=>document.querySelectorAll('.home-goal-link').length===4);
+ assert.match(await summary.locator('.home-goal-link').first().textContent(),/Neutral-Grip Pull-Ups/);
+ assert.match(await summary.locator('.home-goal-link').last().textContent(),/Body weight/);
+ assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
+ assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+ assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:1200});
+  for(const theme of ['dark','light']){
+   await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Home has no overflow at '+width);
+   assert.equal(await summary.evaluate(el=>getComputedStyle(el).marginTop),'0px');
+   await summary.screenshot({path:`${screenshots}/home-goals-${width}-${theme}.png`});
+  }
+ }
  assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
  await page.goto(base+'/goals?configure=1');
  await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();

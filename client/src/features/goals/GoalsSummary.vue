@@ -5,28 +5,29 @@ import { apiJson } from '../../shared/api';
 import { appUser,loadAccess } from '../../shared/mobile/access';
 import AppIcon from '../../shared/mobile/AppIcon.vue';
 import GoalProgress from './GoalProgress.vue';
-import { dateLabel, daysLabel, type Overview } from './model';
+import { dateLabel, daysLabel, goalsByProximity, type Overview } from './model';
 const data=ref<Overview>(),error=ref(false);
 const milestone=computed(()=>data.value?.milestones.filter(m=>m.total>m.achieved).sort((a,b)=>(a.remainingDays<0?1:0)-(b.remainingDays<0?1:0)||Math.abs(a.remainingDays)-Math.abs(b.remainingDays))[0]);
-const goals=computed(()=>data.value?.goals.filter(g=>milestone.value?g.milestone===milestone.value.id:!g.achievedAt).slice(0,4)??[]);
+const goals=computed(()=>goalsByProximity(data.value?.goals.filter(g=>milestone.value?g.milestone===milestone.value.id:!g.achievedAt)??[]).slice(0,4));
 const refresh=useRecordRefresh({domains:['goals'],isActive:()=>location.pathname.replace(/\/$/,'')==='/home',load});
 async function load(){const version=refresh.freshness.capture();try{await loadAccess();if(!appUser.value)return;const result=await apiJson<Overview>('/goals/overview');if(!Array.isArray(result.goals)||!Array.isArray(result.milestones))throw new Error('Goals unavailable');data.value=result;error.value=false;refresh.freshness.markFresh(version);}catch{error.value=true;}}
 onMounted(()=>{void load();});
 </script>
 <template>
  <section class="home-card home-goals" aria-label="Goals overview">
-  <header class="home-card-heading"><a href="/goals"><AppIcon name="goals" :size="18" /><strong>Goals</strong><AppIcon name="right" :size="16" /></a></header>
+  <a class="home-card-heading" href="/goals"><h3><AppIcon name="goals" />Goals</h3><AppIcon name="right" :size="18" /></a>
   <template v-if="milestone"><p class="home-goals-title">{{ milestone.name }}</p><p class="home-note">{{ dateLabel(milestone.deadline) }} · {{ daysLabel(milestone.remainingDays) }} · {{ milestone.achieved }}/{{ milestone.total }} achieved</p></template>
-  <ul v-if="goals.length" class="home-goals-list"><li v-for="goal in goals" :key="goal.id"><a :href="'/goals?goal='+goal.id">{{ goal.name }}<span v-if="goal.achievedAt"> · Achieved</span></a><GoalProgress :goal="goal" compact /></li></ul>
+  <ul v-if="goals.length" class="home-goals-list"><li v-for="goal in goals" :key="goal.id"><a class="home-goal-link" :href="'/goals?goal='+goal.id"><span class="home-goal-name">{{ goal.name }}<span v-if="goal.achievedAt"> · Achieved</span></span><GoalProgress :goal="goal" compact /></a></li></ul>
   <p v-else class="home-note"><a href="/goals">{{ error?'Goals unavailable · retry':data?.goals.length?'All goals achieved · view goals':'Set your next goals' }}</a></p>
  </section>
 </template>
 <style scoped>
-.home-goals {margin-block:16px;}
-.home-goals-title {margin:12px 0 4px;font-weight:500;}
+.home-goals-title {margin:8px 0 4px;font-weight:550;}
 .home-goals-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;list-style:none;padding:0;margin:16px 0 0;}
 .home-goals-list li {min-width:0;}
-.home-goals-list li>a {display:block;margin-bottom:6px;font-size:.875rem;overflow-wrap:anywhere;}
-.home-goals-list li>a>span {color:var(--muted);}
+.home-goal-link {display:block;color:inherit;text-decoration:none;padding-block:4px;}
+.home-goal-link:active {opacity:.65;}
+.home-goal-name {display:block;margin-bottom:6px;font-size:.875rem;font-weight:500;overflow-wrap:anywhere;}
+.home-goal-name>span {color:var(--muted);font-weight:400;}
 @media(max-width:440px){.home-goals-list{grid-template-columns:1fr;gap:14px;}}
 </style>
