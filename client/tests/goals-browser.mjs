@@ -79,7 +79,9 @@ try{
  await page.getByRole('button',{name:'Import goals',exact:true}).click();
  await page.getByText('Existing goals imported',{exact:true}).waitFor();
  assert.equal(imports,1);
+ const refreshedGoals=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/goals/overview');
  await tabs.getByRole('link',{name:'Goals',exact:true}).click();
+ await refreshedGoals;
  await page.getByRole('heading',{name:'Winter milestone',exact:true}).waitFor();
  assert.equal(await page.getByText('Import existing goals',{exact:true}).count(),0);
 

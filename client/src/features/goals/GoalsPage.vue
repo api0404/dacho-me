@@ -36,10 +36,11 @@ const exerciseLabel=(series:string)=>{const entry=data.value?.exercises.find(e=>
 const typeLabels:Record<string,string>={body_weight:'Body weight',weight_reps:'Exercise weight × repetitions',sets_reps:'Exercise sets × repetitions'};
 watch(()=>draft.value.exercise,series=>{if(series&&!draft.value.name)draft.value.name=data.value?.exercises.find(e=>e.series===series)?.name??'';});
 watch(()=>draft.value.type,type=>{if(type==='body_weight'&&!draft.value.name)draft.value.name='Body weight';});
-function refresh(){if(location.pathname.startsWith('/goals'))void load();}
-onMounted(()=>{void load();window.addEventListener('dacho:resume',refresh);window.addEventListener('dacho:clear-records',refresh);});
+function refresh(){lastLoaded=0;if(location.pathname.startsWith('/goals'))void load();}
+function changed(event:Event){if(/^\/api\/(goals|weight|training|boostcamp)(?:\/|$)/.test((event as CustomEvent).detail?.path??'')){lastLoaded=0;if(!busy.value&&location.pathname.startsWith('/goals'))void load();}}
+onMounted(()=>{void load();window.addEventListener('dacho:resume',refresh);window.addEventListener('dacho:clear-records',refresh);window.addEventListener('dacho:data-changed',changed);});
 onActivated(()=>{if(Date.now()-lastLoaded>60000)void load();});
-onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.removeEventListener('dacho:clear-records',refresh);});
+onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.removeEventListener('dacho:clear-records',refresh);window.removeEventListener('dacho:data-changed',changed);});
 </script>
 <template>
  <main class="goals-page dashboard-page page-grid site-frame">
