@@ -134,6 +134,13 @@ try{
    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Home has no overflow at '+width);
    assert.equal(await summary.evaluate(el=>getComputedStyle(el).marginTop),'0px');
+   const spacing=await page.evaluate(()=>{
+    const cards=[...document.querySelectorAll('.home-page > .page-body > :is(.home-cards,.home-card)')].map(el=>el.getBoundingClientRect());
+    return {inner:getComputedStyle(document.querySelector('.home-cards')).gap,
+     gaps:cards.slice(1).map((card,index)=>Math.round((card.top-cards[index].bottom)*100)/100)};
+   });
+   assert.equal(spacing.inner,'12px','primary cards use the shared Home gap');
+   assert.deepEqual(spacing.gaps,[12,12,12],'Training, Goals, weekly summary and actions have equal gaps');
    await summary.screenshot({path:`${screenshots}/home-goals-${width}-${theme}.png`});
   }
  }

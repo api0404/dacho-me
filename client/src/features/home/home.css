@@ -4,8 +4,9 @@
 .home-today p { margin: 5px 0 0; color: var(--muted); font-size: .9rem; }
 .home-today label { min-width: 0; }
 .home-today input { max-width: 150px; min-height: 44px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: var(--control-radius); font: inherit; padding: 5px 8px; }
-.home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.home-card { min-width: 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); }
+.home-page.dashboard-page { --dashboard-gap: 12px; }
+.home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dashboard-gap); }
+.home-card { margin: 0; min-width: 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); }
 .home-nutrition, .home-training { grid-column: 1 / -1; }
 .home-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text); text-decoration: none; min-height: 44px; margin-bottom: 6px; }
 .home-card-heading h3 { font-size: 1.02rem; font-weight: 550; margin: 0; }
@@ -31,7 +32,7 @@
 .home-day { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--line); }
 .home-day.recorded { color: var(--text); border: 1px solid var(--control); }
 .home-day.future { opacity: .5; }
-@media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) { .has-mobile-shell .home-page { padding-top: 16px; } .has-mobile-shell .home-page .page-body { border-top: 0; padding-top: 0; } .home-card { padding: 14px; } .home-cards { gap: 10px; } .home-card-heading h3 { font-size: .95rem; } }
+@media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) { .has-mobile-shell .home-page { padding-top: 16px; } .has-mobile-shell .home-page .page-body { border-top: 0; padding-top: 0; } .home-card { padding: 14px; } .home-card-heading h3 { font-size: .95rem; } }
 @media(max-width:350px) { .home-today input { max-width: 130px; } .home-card { padding: 12px; } .home-note { font-size: .8rem; } }
 
 .home-card-heading h3 { display: inline-flex; align-items: center; gap: 8px; }
