@@ -5,6 +5,7 @@ import { appUser,loadAccess } from '../../shared/mobile/access';
 import { locationUrl,navigate } from '../../shared/navigation';
 import { signInUrl } from '../../shared/session';
 import { toast } from '../../shared/mobile/toast';
+import AppIcon from '../../shared/mobile/AppIcon.vue';
 import PageHeader from '../../shared/PageHeader.vue';
 import AppSheet from '../../shared/mobile/AppSheet.vue';
 import LoadingSkeleton from '../../shared/LoadingSkeleton.vue';
@@ -15,11 +16,9 @@ import { number,percent,targetLabel,dateLabel,daysLabel,type Overview,type Evalu
 const data=ref<Overview>(),error=ref(''),loading=ref(false),busy=ref(false),editor=ref<'goal'|'milestone'|''>('');
 const selected=computed(()=>data.value?.goals.find(g=>g.id===locationUrl.value.searchParams.get('goal')));
 const selectedId=computed(()=>locationUrl.value.searchParams.get('goal'));
-const configure=computed(()=>!data.value?.sources||!data.value?.connected||locationUrl.value.searchParams.has('configure'));
 const groups=computed(()=>[...(data.value?.milestones??[]).sort((a,b)=>a.deadline.localeCompare(b.deadline)).map(m=>({...m,goals:data.value!.goals.filter(g=>g.milestone===m.id)})),{id:'',name:'Individual goals',deadline:'',remainingDays:0,total:0,achieved:0,goals:data.value?.goals.filter(g=>!g.milestone||!data.value?.milestones.some(m=>m.id===g.milestone))??[]}].filter(m=>m.id||m.goals.length));
 const draft=ref({id:'',name:'',type:'body_weight',exercise:'',target:'',targetMax:'',reps:'8',sets:'3',milestone:'',deadline:'',booking:''});
 const milestoneDraft=ref({id:'',name:'',deadline:'',booking:''});
-const parent=ref(''),legacyPage=ref(''),sourceGoals=ref(''),sourceMilestones=ref('');
 const compatible=computed(()=>data.value?.exercises.filter(e=>draft.value.type==='sets_reps'?e.mode!=='assisted':['barbell','dumbbell','equipment','weighted'].includes(e.mode))??[]);
 let lastLoaded=0;
 async function load(){if(loading.value)return;loading.value=true;error.value='';try{await loadAccess();if(!appUser.value){location.replace(signInUrl(true));return;}data.value=await apiJson<Overview>('/goals/overview',{cache:'no-store'});lastLoaded=Date.now();}catch(cause){error.value=cause instanceof Error?cause.message:'Could not load goals.';}finally{loading.value=false;}}
@@ -67,24 +66,16 @@ onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.remov
     <p v-else-if="selectedId">This goal is unavailable. <a href="/goals">All goals</a></p>
     <template v-else>
      <p v-if="!data.types.length" class="muted">Goals require Body or Activity access.</p>
-     <section v-if="configure && data.types.length" class="goals-connection dashboard-panel dashboard-inset">
-      <h2>Goals in Notion</h2>
-      <p v-if="!data.connected"><a href="/more?settings=notion">Connect your existing Notion integration</a></p>
-      <template v-else>
-       <form v-if="!data.sources" @submit.prevent="run(()=>apiJson('/goals/setup',{method:'POST',body:JSON.stringify({page:parent})}),'Goals connected')"><label>Notion parent page<input v-model.trim="parent" type="url" placeholder="https://www.notion.so/…" required></label><button :disabled="busy">{{ busy?'Connecting…':'Create Goals & Milestones tables' }}</button></form>
-       <details><summary>Use existing data sources</summary><form @submit.prevent="run(()=>apiJson('/goals/settings',{method:'PUT',body:JSON.stringify({goals:sourceGoals,milestones:sourceMilestones})}),'Sources connected')"><label>Goals data source ID<input v-model.trim="sourceGoals" required></label><label>Milestones data source ID<input v-model.trim="sourceMilestones" required></label><button :disabled="busy">Connect sources</button></form></details>
-       <form v-if="data.sources" @submit.prevent="run(()=>apiJson('/goals/import',{method:'POST',body:JSON.stringify({page:legacyPage})}),'Existing goals imported')"><label>Import a dated Notion goals checklist<input v-model.trim="legacyPage" type="url" placeholder="https://www.notion.so/…" required></label><button :disabled="busy">Import existing goals</button></form>
-      </template>
-     </section>
+     <p v-if="data.types.length && (!data.sources || !data.connected)" class="muted"><a href="/more?settings=goals">Set up Goals in Settings</a></p>
      <template v-if="data.sources && data.connected && data.types.length">
       <div class="goals-toolbar"><span>{{ data.goals.filter(g=>g.achievedAt).length }}/{{ data.goals.length }} achieved</span><div><button type="button" @click="editMilestone()">New milestone</button><button type="button" class="dashboard-primary" @click="editGoal()">New goal</button></div></div>
       <InlineNotice v-for="issue in data.errors" :key="issue" tone="error">{{ issue }}</InlineNotice>
-      <section v-for="group in groups" :key="group.id" class="goal-group" :aria-label="group.name">
-       <header class="goals-group-heading"><div><h2>{{ group.name }}</h2><p v-if="group.id">{{ dateLabel(group.deadline) }} · {{ daysLabel(group.remainingDays) }} · {{ group.achieved }}/{{ group.total }} achieved</p></div><div v-if="group.id" class="goals-group-actions"><button type="button" @click="editMilestone(group)">Edit milestone</button><button v-if="!group.goals.length" type="button" :disabled="busy" @click="removeMilestone(group.id)">Delete</button></div></header>
+      <section v-for="group in groups" :key="group.id" class="goal-group dashboard-panel dashboard-inset" :aria-label="group.name">
+       <header class="goals-group-heading"><div><h2>{{ group.name }}</h2><p v-if="group.id">{{ dateLabel(group.deadline) }} · {{ daysLabel(group.remainingDays) }} · {{ group.achieved }}/{{ group.total }} achieved</p></div><div v-if="group.id" class="goals-group-actions"><button type="button" class="app-icon-button" aria-label="Edit milestone" title="Edit milestone" @click="editMilestone(group)"><AppIcon name="edit" :size="18" /></button><button v-if="!group.goals.length" type="button" :disabled="busy" @click="removeMilestone(group.id)">Delete</button></div></header>
        <ul class="goal-list"><li v-for="goal in group.goals" :key="goal.id"><a :href="'/goals?goal='+goal.id" class="goal-row"><div class="goal-row-title"><h3>{{ goal.name }}</h3><span>{{ goal.status==='invalid'?'Needs configuration':goal.achievedAt?'Achieved':goal.stale?'Outdated':!goal.current?'No records':goal.remainingDays<0?'Overdue':'Active' }}</span></div><p>{{ goal.current?.label || (goal.exercise?'No compatible records':'Select a recorded exercise') }}<span v-if="goal.current"> · {{ dateLabel(goal.current.day) }}</span></p><GoalProgress :goal="goal" /><p class="goal-weekly">Required: {{ number(goal.requiredWeekly) }} {{ goal.unit }}/week</p></a></li></ul>
        <p v-if="!group.goals.length" class="muted">No goals yet. <button type="button" @click="editGoal(undefined,group.id)">Add goal</button></p>
       </section>
-      <p v-if="!data.goals.length && !data.milestones.length" class="muted">Create a goal or milestone, or <a href="/goals?configure=1">import your existing Notion goals</a>.</p>
+      <p v-if="!data.goals.length && !data.milestones.length" class="muted">No goals yet. Create a goal or milestone to get started.</p>
      </template>
     </template>
    </template>
@@ -111,16 +102,21 @@ onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.remov
 .goals-toolbar>span,.goals-group-heading p,.goal-row-title>span,.goal-row>p,.goal-detail-target>span {color:var(--muted);font-size:.8rem;}
 .goals-page h2 {margin:0;font-size:1.05rem;font-weight:600;}
 .goals-page h3 {margin:0;font-size:1rem;font-weight:500;}
-.goals-group-heading {padding:8px 0 12px;border-bottom:1px solid var(--line);}
+.goals-group-heading {align-items:flex-start;flex-wrap:nowrap;padding:0 0 16px;border-bottom:1px solid var(--line);}
 .goals-group-heading p {margin:5px 0 0;}
 .goal-list,.goal-records {list-style:none;padding:0;margin:0;}
 .goal-list>li,.goal-records>li {border-bottom:1px solid var(--line);}
-.goal-row {display:block;padding:18px 0;color:var(--text);text-decoration:none;}
+.goal-list>li:last-child {border-bottom:0;}
+.goal-group + .goal-group {margin-top:12px;}
+.goals-page > .page-body > .goal-group:first-of-type {padding-block-start:var(--dashboard-panel-padding);border-block-start:1px solid var(--line);}
+.goals-group-heading>div:first-child {flex:1;}
+.goal-list>li:only-child {grid-column:1/-1;}
+.goal-row {display:block;padding:20px 0;color:var(--text);text-decoration:none;}
 .goal-row:hover h3 {text-decoration:underline;text-underline-offset:3px;}
 .goal-row:active {opacity:.65;}
 .goal-row p {margin:6px 0 12px;}
 .goal-row .goal-weekly {margin:9px 0 0;font-size:.75rem;}
-.goal-progress {max-width:38rem;}
+.goals-page .goal-progress {max-width:none;}
 .goal-detail {min-width:0;}
 .goal-detail-target {margin-bottom:20px;}
 .goal-detail-target>strong {font-size:1.4rem;font-weight:500;}
@@ -134,8 +130,6 @@ onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.remov
 .goal-form label {display:grid;gap:6px;min-width:0;}
 .goal-form input,.goal-form select {min-width:0;width:100%;box-sizing:border-box;font-size:16px;}
 .goal-form-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-.goals-connection form {margin-block:16px;}
-.goals-connection details {margin-block:16px;}
 @media(min-width:900px){.goal-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;}}
 @media(max-width:360px){.goal-metrics{grid-template-columns:1fr;}}
 

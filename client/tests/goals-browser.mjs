@@ -5,22 +5,26 @@ import { evaluateGoal,epley } from '../../server/dist/src/domains/goals/model.js
 const base=process.env.FRONTEND_TEST_URL;
 const screenshots='/tmp/dacho-goals-review';await mkdir(screenshots,{recursive:true});
 const mile={id:'11111111-1111-4111-8111-111111111111',name:'Winter milestone',deadline:'2027-02-13'};
+const later={id:'55555555-5555-4555-8555-555555555555',name:'Spring milestone',deadline:'2027-04-01'};
 const series=JSON.stringify(['bench press','bench-id','barbell',false]);
 const sessions=[{id:'workout:test',day:'2026-12-01',exercises:[{series,name:'Bench press',mode:'barbell',perSide:false,sets:[{load:50,reps:10,id:'set-1'}]}]}];
 const weights=['2026-11-29','2026-11-30','2026-12-01'].map(day=>({id:day,day,kg:77}));
 let goals=[{id:'22222222-2222-4222-8222-222222222222',name:'Body weight',type:'body_weight',exercise:'',target:82,targetMax:null,sets:1,reps:0,milestone:mile.id,deadline:'',createdAt:'2026-11-29T12:00:00Z',baseline:{value:76.67,day:'2026-11-28',label:'76.67 kg'},achievedAt:null,origin:''},{id:'33333333-3333-4333-8333-333333333333',name:'Bench press',type:'weight_reps',exercise:series,target:60,targetMax:null,sets:1,reps:8,milestone:mile.id,deadline:'',createdAt:'2026-11-29T12:00:00Z',baseline:{value:epley(45,9),day:'2026-11-28',label:'45 kg × 9'},achievedAt:null,origin:''}];
-const overview=()=>({connected:true,sources:{goals:'goals-source',milestones:'mile-source'},types:['body_weight','weight_reps','sets_reps'],exercises:[{series,name:'Bench press',mode:'barbell',perSide:false}],milestones:[{...mile,remainingDays:74,total:goals.length,achieved:0}],goals:goals.map(goal=>evaluateGoal(goal,mile,weights,sessions,'2026-12-01')),errors:[]});
+goals[1].milestone=later.id;
+const overview=()=>({connected:true,sources:{goals:'goals-source',milestones:'mile-source'},types:['body_weight','weight_reps','sets_reps'],exercises:[{series,name:'Bench press',mode:'barbell',perSide:false}],milestones:[mile,later].map(m=>({...m,remainingDays:m===mile?74:121,total:goals.filter(g=>g.milestone===m.id).length,achieved:0})),goals:goals.map(goal=>evaluateGoal(goal,goal.milestone===later.id?later:mile,weights,sessions,'2026-12-01')),errors:[]});
 const browser=await chromium.launch();
 const errors=[];
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
- let requests=[];
+ let requests=[],imports=0;
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url()),path=url.pathname;
   if(path==='/auth/get-session')return route.fulfill({json:{user:{id:'owner',name:'Nikolas Dacho',role:'admin',image:'/broken-avatar.png'}}});
   if(path==='/api/account/access')return route.fulfill({json:{modules:{files:true,nutrition:true,weight:true,boostcamp:true}}});
+  if(path==='/api/goals/settings')return route.fulfill({json:{connected:true,sources:{goals:'goals-source',milestones:'mile-source'}}});
+  if(path==='/api/goals/import'){imports++;return route.fulfill({json:{imported:0}});}
   if(path==='/api/goals/overview')return route.fulfill({json:overview()});
   if(path==='/api/goals/milestones/'+mile.id&&request.method()==='PUT'){const input=request.postDataJSON();Object.assign(mile,input);return route.fulfill({json:{id:mile.id}});}
   if(path==='/api/goals'&&request.method()==='POST'){const input=request.postDataJSON();requests.push(input);const id='44444444-4444-4444-8444-444444444444';goals.push({...goals[0],...input,id});return route.fulfill({json:{id}});}
@@ -40,6 +44,12 @@ try{
  assert.deepEqual(await tabs.getByRole('link').allTextContents(),['Home','Nutrition','Body','Activity','Goals']);
  await page.getByRole('heading',{name:'Winter milestone',exact:true}).waitFor();
  assert.equal(await tabs.getByRole('link',{name:'Goals',exact:true}).getAttribute('aria-current'),'page');
+ assert.equal(await page.getByText('Goals in Notion',{exact:true}).count(),0);
+ assert.equal(await page.getByText('Import existing goals',{exact:true}).count(),0);
+ assert.equal(await page.locator('.goal-group.dashboard-panel').count(),2);
+ assert.ok(await page.locator('.goal-group').first().evaluate(el=>parseFloat(getComputedStyle(el).paddingTop)>=14));
+ assert.ok(await page.locator('.goal-row progress').first().evaluate(el=>el.getBoundingClientRect().height)>=12);
+ assert.equal(imports,0);
  const origin=await page.evaluate(()=>performance.timeOrigin);
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:900});
@@ -58,9 +68,21 @@ try{
  await account.getByRole('button',{name:'Close',exact:true}).click();
  await page.getByRole('button',{name:'Goals actions',exact:true}).click();
  const actions=page.getByRole('dialog',{name:'Goals actions',exact:true});
- assert.equal(await actions.getByRole('link',{name:'Goals settings',exact:true}).getAttribute('href'),'/goals?configure=1');
+ assert.equal(await actions.getByRole('link',{name:'Goals settings',exact:true}).getAttribute('href'),'/more?settings=goals');
  assert.equal(await actions.getByRole('link',{name:'Admin',exact:true}).count(),0);
- await actions.getByRole('button',{name:'Close',exact:true}).click();
+ await actions.getByRole('link',{name:'Goals settings',exact:true}).click();
+ await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Notion checklist page',{exact:true}).isVisible(),false);
+ assert.equal(imports,0);
+ await page.getByText('Import existing goals',{exact:true}).click();
+ await page.getByLabel('Notion checklist page',{exact:true}).fill('https://www.notion.so/existing-goals');
+ await page.getByRole('button',{name:'Import goals',exact:true}).click();
+ await page.getByText('Existing goals imported',{exact:true}).waitFor();
+ assert.equal(imports,1);
+ await tabs.getByRole('link',{name:'Goals',exact:true}).click();
+ await page.getByRole('heading',{name:'Winter milestone',exact:true}).waitFor();
+ assert.equal(await page.getByText('Import existing goals',{exact:true}).count(),0);
+
  await page.locator('.goal-row').filter({has:page.getByRole('heading',{name:'Bench press',exact:true})}).click();
  await page.getByRole('heading',{name:'Underlying sessions',exact:true}).waitFor();
  assert.equal(await page.getByRole('img',{name:'Bench press history and required progression'}).isVisible(),true);
@@ -80,7 +102,7 @@ try{
  await create.getByLabel('Milestone',{exact:true}).selectOption(mile.id);
  await create.getByRole('button',{name:'Save goal',exact:true}).click();
  await create.waitFor({state:'hidden'});assert.equal(requests.at(-1).target,83.5);
- await page.getByRole('button',{name:'Edit milestone',exact:true}).click();
+ await page.getByRole('region',{name:'Winter milestone',exact:true}).getByRole('button',{name:'Edit milestone',exact:true}).click();
  const editMile=page.getByRole('dialog',{name:'Edit milestone',exact:true});
  await editMile.getByLabel('Target date',{exact:true}).fill('2027-03-01');
  await editMile.getByRole('button',{name:'Save milestone',exact:true}).click();await editMile.waitFor({state:'hidden'});assert.equal(mile.deadline,'2027-03-01');
@@ -89,6 +111,10 @@ try{
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
+ await page.goto(base+'/goals?configure=1');
+ await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();
+ assert.equal(new URL(page.url()).pathname,'/more');
+ assert.equal(new URL(page.url()).searchParams.get('settings'),'goals');
  assert.deepEqual(errors,[]);
  console.log('Goals overview/details, five tabs, separate global/page menus, forms, localized decimals, milestone edits, deletion, Home summary and responsive themes passed. Screenshots: '+screenshots);
 }finally{await browser.close();}
