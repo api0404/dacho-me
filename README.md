@@ -6,11 +6,12 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | --- | --- |
 | Public profiles and pages | `/` and `/{name}`. Manage your profile and public pages in `/account` and `/pages`. |
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
-| Training | `/training` for the program, workouts, and exercise history. `/training/settings` shows sync status, review details, and the plan data source. |
+| Activity | `/training` retains its existing URLs for the combined activity overview, movement, program, sessions and exercises. |
+| Goals | `/goals` manages Notion-backed milestones and body/training goals. |
 | Nutrition and Weight | `/nutrition` and `/weight` use account-scoped Notion data sources. |
-| Account and administration | `/account` for settings and integrations. `/admin` for invitations, module grants, and session revocation. |
+| Settings and administration | The header avatar opens account actions. `/more` hosts centralized Settings and integrations; `/account` links remain compatible. `/admin` manages invitations, module grants and sessions. |
 
-The main site serves the SPA and API. `f.dacho.me` delivers files under their existing access rules, and `s.dacho.me` resolves short links. Sign-in uses secure session cookies. Private tools enforce per-account access, and share links can have their own password and expiry rules.
+`dacho.me` serves the public profile and published pages. `app.dacho.me` serves the authenticated workspace and PWA. Existing private paths on the public host redirect to the application. `f.dacho.me` delivers files under their existing access rules, and `s.dacho.me` resolves short links. Sign-in uses secure session cookies. Private tools enforce per-account access, and share links can have their own password and expiry rules.
 
 ## Repository layout
 
@@ -78,7 +79,7 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 
 ## Integrations
 
-**Boostcamp and Notion.** Configure the Notion token in Account, set the Training log and plan in Training settings, then connect Boostcamp and choose a sync interval. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
+**Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
 
 **Library MCP.** The Streamable HTTP endpoint is `https://dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and the predefined public client `dacho-chatgpt`. Use client authentication method `none`. The account needs Files access. Use **Account → Connected apps** to revoke a connection.
 
@@ -89,3 +90,13 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 | `create_short_link` | `links:write` |
 
 The tools return file metadata and links. File access rules still apply after following a short link. OAuth discovery is available at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. The default callback is `https://chatgpt.com/connector_platform_oauth_redirect`. Set `MCP_CHATGPT_REDIRECT_URIS` to a comma-separated list of exact HTTPS URLs to override it.
+
+## Internal responsibilities
+
+- Client route metadata lives in `client/src/shared/page.ts`. Navigation, workspace access and expired-session recovery use this registry. Server authorization remains independent.
+- `shared/records.ts` defines record dependencies; `api.ts` handles deduplication/cache invalidation; `useRecordRefresh.ts` handles active-view refresh and retained-view freshness. Screens retain their form guards and date selection logic.
+- Goals HTTP routes delegate mutations to `goals/commands.ts` and read-only calculations to `goals/service.ts`. Reading the overview never writes to Notion or changes Body targets.
+- The Goals scheduler persists calculated baselines and achievement dates, and updates the Body target from the nearest active weight goal. Successful tracking mutations and completed Boostcamp syncs mark it due; it checks every 10 seconds, rechecks unchanged sources every five minutes and retries failures after one minute. Existing Notion fields remain the durable source; startup checks all configured accounts, so retries survive restarts. Synchronization errors appear in the overview without preventing reads.
+- Files uses a typed controller with separate collection/short-link adapters, presentation helpers, checked DOM contracts and resumable upload transport. Disposal aborts active uploads/listeners and releases preview URLs.
+
+The refactor plan and verification notes are in [docs/technical-debt-rework.md](docs/technical-debt-rework.md).

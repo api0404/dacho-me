@@ -54,7 +54,7 @@ onMounted(async () => {
       return;
     }
     signedIn.value = true;
-    mounted.start(session.user.role === "admin");
+    mounted.start(session.user.role === "admin", session.user.id);
     openView();
   } catch (error) {
     if (controller === mounted) mounted.toast(error instanceof Error ? error.message : "Could not check your session.");

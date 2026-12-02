@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, KeepAlive, ref, watch, watchEffect } from "vue";
 import { publicSite } from "./shared/hosts";
-import { pageForPath } from "./shared/page";
+import { pageForPath, routeForPath } from "./shared/page";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
 import PublicProfilePage from "./features/site/PublicProfilePage.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
@@ -40,8 +40,9 @@ watch([() => appUser.value?.id, () => JSON.stringify(appGrants.value)], ([id, gr
 });
 const blocked = computed(() => {
   if (!accessReady.value || !appUser.value) return false;
-  if (page.value === "admin") return appUser.value.role !== "admin";
-  const module = ({ library: "files", nutrition: "nutrition", weight: "weight", boostcamp: "boostcamp" } as const)[page.value as "library"];
+  const route = routeForPath(pathname.value);
+  if (route?.admin) return appUser.value.role !== "admin";
+  const module = route?.module;
   return !!module && appUser.value.role !== "admin" && appGrants.value?.[module] === false;
 });
 const activePage = computed(() => pages[page.value]);
@@ -50,9 +51,7 @@ const routeSkeleton = computed(() => {
   if (page.value === "weight") return "chart";
   return page.value === "library" || page.value === "boostcamp" || page.value === "nutrition" ? "cards" : "list";
 });
-const wideApp = computed(() =>
-  ["home", "goals", "more", "nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
-);
+const wideApp = computed(() => isWorkspace(pathname.value));
 watchEffect(() => {
   document.body.classList.toggle("app-surface", wideApp.value || page.value === "account");
   document.body.classList.toggle("public-profile-surface", page.value === "profile");

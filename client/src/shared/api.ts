@@ -1,3 +1,4 @@
+import { recordDomain, affectedDomains, recordDomains } from "./records";
 import { pendingMutations } from "./pending";
 export { pendingMutations } from "./pending";
 import type { ApiErrorBody } from "./types";
@@ -59,11 +60,11 @@ export const apiJson = <T>(path: string, options: RequestInit = {}) =>
 const reads = new Map<string, Promise<unknown>>();
 const snapshots = new Map<string, { path: string; value: unknown; at: number }>();
 const generations = new Map<string, number>();
-const domain = (path: string) => /^\/api\/(nutrition|weight|training|activity|goals)(?:\/|$)/.exec(path)?.[1];
+const domain = recordDomain;
 function invalidate(area?: string) {
   for (const [key, value] of snapshots) if (!area || domain(value.path) === area) snapshots.delete(key);
   for (const key of reads.keys()) if (!area || domain(JSON.parse(key)[0]) === area) reads.delete(key);
-  for (const name of area ? [area] : ["nutrition", "weight", "training", "activity", "goals"])
+  for (const name of area ? [area] : recordDomains)
     generations.set(name, (generations.get(name) || 0) + 1);
 }
 window.addEventListener("dacho:clear-records", () => invalidate());
@@ -85,10 +86,7 @@ export function requestJson<T>(path: string, options: RequestInit = {}): Promise
       snapshots.set(key, { path, value: copy(result), at: Date.now() });
     }
     if (!read) {
-      const changed = area || (path.startsWith("/api/boostcamp/") ? "training" : undefined);
-      if (changed) invalidate(changed);
-      if (changed === "goals") invalidate("weight");
-      if (changed === "weight" || changed === "training") invalidate("goals");
+      for (const changed of affectedDomains(path)) invalidate(changed);
       window.dispatchEvent(new CustomEvent("dacho:data-changed", { detail: { path } }));
     }
     return result;

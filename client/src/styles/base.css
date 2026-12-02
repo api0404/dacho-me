@@ -118,11 +118,6 @@ body {
   padding-block-start: var(--page-section-inset);
   border-block-start: 1px solid var(--line);
 }
-.page-grid > .page-body > section:first-of-type {
-  margin-block-start: 0;
-  padding-block-start: 0;
-  border-block-start: 0;
-}
 .page-grid > [hidden] { display: none; }
 
 .page-tabs {

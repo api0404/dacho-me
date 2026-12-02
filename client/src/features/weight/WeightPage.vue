@@ -11,7 +11,8 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, nextTick, onMounted, onUnmounted, onActivated, ref, watch } from "vue";
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
+import { computed, nextTick, onMounted, onActivated, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
@@ -57,7 +58,6 @@ const loading = ref(true);
 const measurementsLoaded = ref(false);
 const error = ref("");
 const feedback = ref("");
-let timer: ReturnType<typeof setInterval> | undefined;
 let requestId = 0;
 let booking: { key: string; id: string; storageKey?: string } | undefined;
 
@@ -90,7 +90,7 @@ const sourceNames: Record<string, string> = { Manuell: "Manual", "Smart-Waage": 
 const failure = (cause: unknown) => cause instanceof Error ? cause.message : "Could not update Weight.";
 
 async function load(quiet = false, refreshSettings = false) {
-  const request = ++requestId;
+  const request = ++requestId, freshnessVersion=refresh.freshness.capture();
   if (!quiet) {
     loading.value = true;
     error.value = "";
@@ -109,7 +109,7 @@ async function load(quiet = false, refreshSettings = false) {
     if (request !== requestId) return;
     measurements.value = result.measurements;
     measurementsLoaded.value = true;
-    lastRefresh = Date.now();
+    refresh.freshness.markFresh(freshnessVersion);
     omitted.value = result.omitted;
     error.value = "";
   } catch (cause) {
@@ -200,35 +200,17 @@ async function saveTarget() {
   finally { busy.value = false; }
 }
 
-let lastRefresh = 0;
-function goalsChanged(event:Event){if(/^\/api\/goals(?:\/|$)/.test((event as CustomEvent).detail?.path??""))lastRefresh=0;}
-
-function refreshVisible() {
-  if (Date.now() - lastRefresh < 30_000) return;
-  if (location.pathname.replace(/\/$/, "") === "/weight" && view.value === "weight" && !document.hidden && !busy.value && !loading.value && !editing.value && configured.value) void load(true);
-}
+const refresh=useRecordRefresh({domains:["weight"],isActive:()=>location.pathname.replace(/\/$/, "") === "/weight"&&view.value === "weight",canRefresh:()=>!busy.value&&!loading.value&&!editing.value&&configured.value,load:()=>load(true,true)});
 watch(feedback, value => { if (mobile.value && value) toast(value); });
-onActivated(refreshVisible);
 watch(view, next => {
   bodyConfigured.value = false;
   if (next === "weight") void load(false, true);
 });
 onMounted(() => {
   document.title = "Body";
-  timer = setInterval(refreshVisible, 35_000);
-  window.addEventListener("dacho:data-changed", goalsChanged);
-  window.addEventListener("dacho:resume", refreshVisible);
-  window.addEventListener("focus", refreshVisible);
-  document.addEventListener("visibilitychange", refreshVisible);
   if (view.value === "weight") void load();
 });
-onUnmounted(() => {
-  clearInterval(timer);
-  window.removeEventListener("dacho:data-changed", goalsChanged);
-  window.removeEventListener("dacho:resume", refreshVisible);
-  window.removeEventListener("focus", refreshVisible);
-  document.removeEventListener("visibilitychange", refreshVisible);
-});
+
 
 let handledQuickAction = "";
 async function focusQuickAction() {

@@ -176,7 +176,7 @@
   .nutrition-history-row > span:last-child { grid-column: 2; grid-row: 1; }
 }
 
-.nutrition-tracker .page-body > .nutrition-intake:first-of-type {
+.nutrition-tracker .nutrition-intake {
   margin: 0; padding: var(--dashboard-panel-padding);
   border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--panel);
 }

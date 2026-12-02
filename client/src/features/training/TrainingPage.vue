@@ -8,7 +8,8 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, defineAsyncComponent, nextTick, onMounted, onActivated, onUnmounted, ref, watch } from "vue";
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
@@ -193,10 +194,10 @@ function choose(event: Event) {
   limit.value = 15;
 }
 let readVersion = 0;
-let lastRead = 0;
+const refresh=useRecordRefresh({domains:["training"],isActive:()=>location.pathname.startsWith("/training"),canRefresh:()=>!busy.value&&!settings.value,load:()=>load(true)});
 async function load(force = false) {
-  if (!force && !settings.value && data.value && Date.now() - lastRead < 90_000) return;
-  const version = ++readVersion;
+  if (!force && !settings.value && data.value && !refresh.freshness.stale(90_000)) return;
+  const version = ++readVersion, freshnessVersion=refresh.freshness.capture();
   error.value = "";
   try {
     if (settings.value) {
@@ -209,7 +210,7 @@ async function load(force = false) {
       const result = await apiJson<Analytics>("/training/analytics");
       if (version !== readVersion) return;
       data.value = result;
-      lastRead = Date.now();
+      refresh.freshness.markFresh(freshnessVersion);
     }
   } catch (cause) {
     if (version === readVersion) error.value = cause instanceof Error ? cause.message : "Could not load Training.";
@@ -269,22 +270,10 @@ async function showActivitySettings() {
   document.getElementById("activity-settings")?.scrollIntoView();
 }
 watch(() => url.value.hash, showActivitySettings);
-watch(data, () => { lastRead = Date.now(); });
-function invalidateTraining(event: Event) {
-  const path = (event as CustomEvent<{ path: string }>).detail.path;
-  if (path.startsWith("/api/training/") || path.startsWith("/api/boostcamp/")) lastRead = 0;
-}
-function resumeTraining() {
-  if (location.pathname.startsWith("/training") && !document.hidden && !busy.value && !settings.value && Date.now() - lastRead > 30_000) void load(true);
-}
-onActivated(resumeTraining);
 onMounted(() => {
-  window.addEventListener("dacho:resume", resumeTraining);
-  window.addEventListener("dacho:data-changed", invalidateTraining);
   document.title = "Activity";
   void showActivitySettings();
 });
-onUnmounted(() => { window.removeEventListener("dacho:resume", resumeTraining); window.removeEventListener("dacho:data-changed", invalidateTraining); });
 </script>
 
 <template>

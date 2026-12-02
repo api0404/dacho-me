@@ -1,12 +1,10 @@
 import { shallowRef, shallowReactive, nextTick } from "vue";
 import { canonicalSettings } from "./settings";
 import { mobile } from "./mobile/runtime";
-import { pageForPath } from "./page";
+import { isWorkspace, sectionFor } from "./page";
+export { isWorkspace, sectionFor } from "./page";
 
 export const locationUrl = shallowRef(new URL(location.href));
-const workspace = new Set(["home", "goals", "more", "library", "nutrition", "weight", "boostcamp", "pages", "admin"]);
-export function isWorkspace(path: string) { return workspace.has(pageForPath(path)) || path.replace(/\/$/, "") === "/account"; }
-export const sectionFor = (path: string) => ["library", "account", "pages", "admin", "more"].includes(pageForPath(path)) ? "more" : pageForPath(path);
 const parents = new Map<string, string>();
 const positions = new Map<string, number>();
 const tabPaths = shallowReactive(new Map<string, string>());

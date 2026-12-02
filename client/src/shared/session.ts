@@ -1,6 +1,6 @@
 import { pendingMutations } from "./pending";
 import { clearNavigationState } from "./navigation";
-const privatePages = new Set(["/home", "/more", "/account", "/pages", "/admin", "/training", "/training/settings", "/files", "/nutrition", "/weight"]);
+import { isWorkspace } from "./page";
 const sessionEndpoints = new Set([
   "/auth/get-session",
   "/auth/list-sessions",
@@ -39,7 +39,7 @@ export function signOutBrowser(reauthenticate = false): Promise<void> {
 export async function recoverBrowserSession(
   path: string, status: number, code?: string, message?: string,
 ): Promise<boolean> {
-  if (!privatePages.has(location.pathname.replace(/\/$/, ""))) return false;
+  if (!isWorkspace(location.pathname)) return false;
   const pathname = path.split("?")[0];
   const protectedRequest = pathname.startsWith("/api/") || sessionEndpoints.has(pathname);
   if (!protectedRequest) return false;

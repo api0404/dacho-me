@@ -13,6 +13,8 @@ page.on("pageerror", error => errors.push(error.message));
 const requests = [];
 const keys = [];
 const chunks = [];
+let uploadCreates=0;
+let resumeReads=0;
 const user = { id: "1", name: "Niki", email: "niki@example.test", role: "admin" };
 function file(id, name, size, mime) {
   const url = "https://f.example.test/" + id;
@@ -44,7 +46,11 @@ await page.route("**/*", async (route) => {
       id: "1", name: "Fixture collection", files: [], visibility: "private",
       url: "https://f.example.test/collection", downloadUrl: "https://f.example.test/collection/download",
     }] } });
+    case "/api/uploads/resume-fixture":
+      resumeReads++;
+      return route.fulfill({status:503,json:{error:"Resume temporarily unavailable."}});
     case "/api/uploads":
+      uploadCreates++;
       assert.equal(request.method(), "POST");
       assert.equal(request.postDataJSON().visibility, "private");
       return route.fulfill({ status: 201, json: { uploadId: "fixture", offset: 0, chunkSize: 2 } });
@@ -132,6 +138,22 @@ try {
   assert.equal(await qr.evaluate(el => document.activeElement === el), true);
   // Native dialog close restores its history entry asynchronously on mobile.
   await page.waitForFunction(() => !history.state?.dachoDialog);
+  // A failed resume read must preserve the reservation instead of starting another upload.
+  await page.locator("#file").setInputFiles({name:"resume.txt",mimeType:"text/plain",buffer:Buffer.from("abcd")});
+  const resumeKey=await page.evaluate(owner=>{
+    const file=document.querySelector('#file').files[0];
+    const key='dacho-upload:'+JSON.stringify([owner,file.name,file.size,file.lastModified,
+      document.querySelector('#visibility').value,document.querySelector('#expiry').value,
+      document.querySelector('#transcode').checked,document.querySelector('#keep-location').checked,false]);
+    localStorage.setItem(key,JSON.stringify({uploadId:'resume-fixture'}));
+    return key;
+  },user.id);
+  const createsBeforeResume=uploadCreates;
+  await page.getByRole('button',{name:'Upload selected'}).click();
+  await page.locator('#upload-status').getByText('Resume temporarily unavailable.',{exact:true}).waitFor();
+  assert.equal(uploadCreates,createsBeforeResume);
+  assert.equal(resumeReads,1);
+  assert.ok(await page.evaluate(key=>localStorage.getItem(key),resumeKey));
   await page.goto(base + "/files#api-keys");
   await page.waitForURL("**/more?settings=integrations");
   const integrations = page.locator("#integrations");

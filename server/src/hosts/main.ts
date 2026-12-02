@@ -1,3 +1,4 @@
+import { recordsChanged } from "../shared/record-events.js";
 import type { FastifyInstance } from "fastify";
 import { auth, requestHeaders, sessionFor } from "../domains/identity/auth.js";
 import { selfDeletePath, withAccountWrite } from "../domains/identity/account-deletion.js";
@@ -42,6 +43,11 @@ export async function registerMainHost(app: FastifyInstance) {
       throw new HttpError(403, "Invalid request origin.");
     request.current = await sessionFor(request);
     request.principal = sessionPrincipal(request.current);
+  });
+  app.addHook("onResponse", async (request, reply) => {
+    if (reply.statusCode < 400 && request.principal && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+      /^\/(?:api\/)?(?:goals|weight|training|account\/notion)(?:\/|$)/.test(request.url))
+      recordsChanged(request.principal.id);
   });
   app.route({
     method: ["GET", "POST"],

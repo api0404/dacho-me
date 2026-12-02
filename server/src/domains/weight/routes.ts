@@ -1,49 +1,14 @@
-import { createHash } from "node:crypto";
+import { dateValue, measurement } from "./measurement.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
-import { amount, createOnce, dayOf, object, scopedPage, serialize, today, validDay } from "../nutrition/data.js";
-import { number, select, text, uuid, type Page } from "../integrations/notion/client.js";
+import { amount, createOnce, object, scopedPage, serialize, today, validDay } from "../nutrition/data.js";
+import { number, select, text, uuid } from "../integrations/notion/client.js";
 import { notionFor } from "../integrations/notion/connection.js";
 import { registerBodyRoutes } from "./body.js";
 import { marker, saveSource, saveTarget, settingsFor, validateSource } from "./settings.js";
 
-const viennaClock = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit",
-  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
-const localMinute = (date: Date) => viennaClock.format(date).replace(" ", "T");
-
-export function dateValue(day: string, time: unknown): string {
-  if (time == null || time === "") return day;
-  if (typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))
-    throw new HttpError(400, "Enter a time in hours and minutes.");
-  const requested = day + "T" + time;
-  const utc = Date.parse(requested + ":00Z");
-  // Sample both sides of a potential offset change and round-trip through Vienna.
-  const offsets = new Set([-24, 0, 24].map(hours => {
-    const sample = new Date(utc + hours * 3_600_000);
-    return Date.parse(localMinute(sample) + ":00Z") - sample.getTime();
-  }));
-  const candidates = [...offsets].map(offset => new Date(utc - offset))
-    .filter(date => localMinute(date) === requested);
-  if (candidates.length !== 1)
-    throw new HttpError(422, "That time is missing or repeated in Vienna because of the clock change. Choose another time or leave it blank.");
-  return candidates[0].toISOString();
-}
-
-export function measurement(page: Page) {
-  const stamp = page.properties.Datum?.date?.start;
-  const kg = page.properties["Gewicht (kg)"]?.number;
-  const day = dayOf(stamp);
-  if (!stamp || !day || typeof kg !== "number" || !Number.isFinite(kg) || kg <= 0) return null;
-  return {
-    id: page.id, day, kg, stamp, recordedAt: page.created_time, time: stamp.length > 10 ? localMinute(new Date(stamp)).slice(11) : "",
-    source: page.properties.Quelle?.select?.name ?? "",
-    revision: createHash("sha256").update(JSON.stringify([page.last_edited_time, stamp, kg])).digest("base64url"),
-  };
-}
-
+export { dateValue, measurement } from "./measurement.js";
 function recordedDay(value: unknown) {
   const day = validDay(value);
   if (day > today()) throw new HttpError(400, "Choose today or a past date for the measurement.");

@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { affectedDomains, recordDomain, RecordFreshness } from "../src/shared/records.ts";
+import { routes, isWorkspace, pageForPath, routeForPath, sectionFor } from "../src/shared/page.ts";
+
+test("all workspace routes share navigation and session metadata, including legacy aliases", () => {
+ for (const route of routes.filter(route=>route.workspace)) for (const path of route.paths) {
+  assert.equal(isWorkspace(path),true);
+  assert.equal(isWorkspace(path+"/"),true);
+  assert.equal(pageForPath(path),route.page);
+  assert.equal(routeForPath(path+"/").module,route.module);
+ }
+ assert.equal(isWorkspace('/goals/'),true);
+ assert.equal(sectionFor('/account/'),'more');
+ assert.equal(sectionFor('/training/settings/'),'boostcamp');
+ for (const path of ['/','/nikolas','/sign-in','/privacy','/not/a/route']) assert.equal(isWorkspace(path),false);
+ assert.equal(pageForPath('/nikolas'),'profile');
+});
+test("one dependency map covers mutation invalidation for cache and retained views", () => {
+ assert.equal(recordDomain('/api/goals?day=today'),'goals');
+ assert.deepEqual(affectedDomains('/api/weight/measurements'),['weight','goals']);
+ assert.deepEqual(affectedDomains('/api/goals/abc'),['goals','weight']);
+ assert.deepEqual(affectedDomains('/api/boostcamp/sync'),['training','goals']);
+ assert.deepEqual(affectedDomains('/api/nutrition/entries'),['nutrition']);
+ assert.deepEqual(affectedDomains('/api/account/profile'),[]);
+ assert.equal(affectedDomains().length,5);
+});
+test("refreshes cannot swallow invalidations that arrive while a request is in flight", () => {
+ const freshness=new RecordFreshness();
+ const before=freshness.capture();
+ freshness.invalidate();
+ freshness.markFresh(before);
+ assert.equal(freshness.stale(30_000),true);
+ freshness.markFresh(freshness.capture());
+ assert.equal(freshness.stale(30_000),false);
+ freshness.invalidate();
+ assert.equal(freshness.stale(30_000),true);
+});

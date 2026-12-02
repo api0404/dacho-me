@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
 import DateToolbar from "../../shared/DateToolbar.vue";
-import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
 import WeeklySummary from "./WeeklySummary.vue";
@@ -32,7 +33,8 @@ const activity = ref<ActivityHistory>();
 const training = ref<Analytics>();
 const loading = reactive<Record<string, boolean>>({});
 const errors = reactive<Record<string, string>>({});
-let revision = 0, refreshed = 0, reading = false;
+let revision = 0, reading = false;
+const refresh = useRecordRefresh({domains:["nutrition","weight","training","activity","goals"],isActive:()=>location.pathname.replace(/\/$/, "") === "/home",canRefresh:()=>!reading,load,beforeRefresh:rollover});
 const permitted = (module: keyof NonNullable<typeof appGrants.value>) => appUser.value?.role === "admin" || appGrants.value?.[module] === true;
 const available = computed(() => ({ nutrition: permitted("nutrition"), weight: permitted("weight"), training: permitted("boostcamp") }));
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -49,7 +51,7 @@ const trainingTitle = computed(() => workout.value?.logged.length ? workout.valu
 
 async function load() {
   reading = true;
-  const version = ++revision, selectedDay = day.value;
+  const version = ++revision, selectedDay = day.value, freshnessVersion = refresh.freshness.capture();
   try { await loadAccess(); } catch { errors.connection = "Could not check your session. Reconnect and retry."; reading = false; return; }
   errors.connection = "";
   if (!appUser.value) { location.replace(signInUrl(true)); return; }
@@ -88,7 +90,7 @@ async function load() {
       return () => { activity.value = data; };
     }) : Promise.resolve(),
   ]);
-  if (version === revision) { refreshed = Date.now(); reading = false; }
+  if (version === revision) { refresh.freshness.markFresh(freshnessVersion); reading = false; }
 }
 const progressSources = computed<ProgressSources>(() => ({
   nutritionDaily: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.daily : undefined,
@@ -117,20 +119,17 @@ function activityShortcutReturned() {
   window.dispatchEvent(new Event("dacho:clear-records"));
   void load();
 }
-function resume() {
+function rollover() {
   if (location.pathname.replace(/\/$/, "") !== "/home" || document.hidden) return;
   const now = today();
   if (now !== currentDay) {
     currentDay = now;
     if (day.value !== now) { day.value = now; return; }
   }
-  if (!reading && Date.now() - refreshed > 30_000) void load();
 }
-function changed(event: Event) { if (/^\/api\/(nutrition|weight|activity|boostcamp|training|goals)(?:\/|$)/.test((event as CustomEvent<{ path: string }>).detail.path)) refreshed = 0; }
 watch(day, value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return; nutrition.value = undefined; void load(); });
-onMounted(() => { window.addEventListener("focus", activityShortcutReturned); window.addEventListener("focus", resume); document.addEventListener("visibilitychange", activityShortcutReturned); document.addEventListener("visibilitychange", resume); void load(); window.addEventListener("dacho:resume", resume); window.addEventListener("dacho:data-changed", changed); });
-onActivated(resume);
-onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", activityShortcutReturned); document.removeEventListener("visibilitychange", resume); window.removeEventListener("dacho:resume", resume); window.removeEventListener("dacho:data-changed", changed); });
+onMounted(() => { window.addEventListener("focus", activityShortcutReturned); document.addEventListener("visibilitychange", activityShortcutReturned); void load(); });
+onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned); document.removeEventListener("visibilitychange", activityShortcutReturned); });
 </script>
 <template>
   <main class="home-page page-grid site-frame dashboard-page">

@@ -1,0 +1,25 @@
+export const recordDomains = ["nutrition", "weight", "training", "activity", "goals"] as const;
+export type RecordDomain = typeof recordDomains[number];
+export function recordDomain(path: string): RecordDomain | undefined {
+  const name = /^\/api\/(nutrition|weight|training|activity|goals)(?:\/|\?|$)/.exec(path)?.[1];
+  return name as RecordDomain | undefined;
+}
+export function affectedDomains(path?: string): readonly RecordDomain[] {
+  if (!path) return recordDomains;
+  const domain = recordDomain(path) ?? (path.startsWith("/api/boostcamp/") ? "training" : undefined);
+  if (domain === "goals") return ["goals", "weight"];
+  if (domain === "weight" || domain === "training") return [domain, "goals"];
+  if (/^\/api\/account\/notion(?:\/|$)/.test(path)) return recordDomains;
+  return domain ? [domain] : [];
+}
+
+/** A successful old request cannot erase an invalidation that happened during the read. */
+export class RecordFreshness {
+  private revision = 0;
+  private loadedRevision = -1;
+  private loadedAt = 0;
+  capture() { return this.revision; }
+  invalidate() { this.revision++; }
+  markFresh(revision = this.revision) { this.loadedRevision = revision; this.loadedAt = Date.now(); }
+  stale(maxAge: number) { return this.loadedRevision !== this.revision || Date.now() - this.loadedAt >= maxAge; }
+}

@@ -1,3 +1,4 @@
+import { startGoalScheduler } from "./src/domains/goals/scheduler.js";
 import { startBoostcampScheduler } from "./src/domains/boostcamp/routes.js";
 import { buildApp } from "./src/app.js";
 import { cleanup } from "./src/domains/library/storage.js";
@@ -6,6 +7,7 @@ import { port } from "./src/shared/config.js";
 import { db } from "./src/shared/database.js";
 const app = await buildApp();
 const stopBoostcamp = startBoostcampScheduler();
+const stopGoals = startGoalScheduler();
 await cleanup();
 void cleanupAccountFiles().catch(console.error);
 const timer = setInterval(() => {
@@ -16,6 +18,7 @@ timer.unref();
 app.addHook("onClose", async () => {
   clearInterval(timer);
   await stopBoostcamp();
+  await stopGoals();
   await cleanupAccountFiles().catch(console.error);
   db.close();
 });

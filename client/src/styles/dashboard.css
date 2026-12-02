@@ -131,7 +131,7 @@ body.app-surface {
 .dashboard-page .dashboard-inset { padding: var(--dashboard-panel-padding); }
 .dashboard-page .dashboard-popovers { overflow: visible; }
 
-.account-page section:where(:not(.dashboard-panel)) {
+.account-page section:where(:not(.dashboard-panel, .page-section-flush)) {
   border-top: 1px solid var(--line);
   margin-top: var(--page-section-gap);
   padding-top: var(--page-section-inset);

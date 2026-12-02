@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { apiJson } from "../../shared/api";
 import DateToolbar from "../../shared/DateToolbar.vue";
 import DateFilter from "../../shared/DateFilter.vue";
@@ -15,9 +16,11 @@ const day = ref(today());
 const movement = ref<ActivityHistory>();
 const movementError = ref("");
 const reading = ref(false);
+const refresh=useRecordRefresh({domains:["activity"],isActive:()=>location.pathname.startsWith("/training"),canRefresh:()=>!reading.value,load});
 async function load() {
+  const freshnessVersion=refresh.freshness.capture();
   reading.value = true; movementError.value = "";
-  try { movement.value = await apiJson<ActivityHistory>("/activity/history?days=98"); }
+  try { movement.value = await apiJson<ActivityHistory>("/activity/history?days=98"); refresh.freshness.markFresh(freshnessVersion); }
   catch (cause) { movementError.value = cause instanceof Error ? cause.message : "Could not refresh movement."; }
   finally { reading.value = false; }
 }

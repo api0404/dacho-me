@@ -9,7 +9,7 @@ const web = fileURLToPath(new URL("../dist", import.meta.url));
 const user = { id: "test", name: "Test", role: "admin" };
 const profile = { name: "Test", email: "test@example.test", modules: { files: true } };
 const ready = { notionConnected: true, boostcampConnected: true, dataSource: "41ec198e-f614-81ac-b748-000b55d149bb", intervalMinutes: 20, running: false, latestWorkoutFinishedAt: null };
-let signedIn, listRequests, signOutRequests, denySignOut, expiredBoostcamp;
+let signedIn, listRequests, signOutRequests, denySignOut, expiredBoostcamp, expiredGoals;
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
@@ -25,6 +25,7 @@ const server = createServer(async (req, res) => {
       if (denySignOut) return json({ message: "Temporarily unavailable." }, 503);
       signedIn = false;
       return json({ success: true });
+    case "/api/goals/overview": return expiredGoals ? json({error:"Sign in to continue."},401) : json({connected:true,sources:null,types:[],goals:[],milestones:[],exercises:[],errors:[]});
     case "/api/account/profile": return json(profile);
     case "/api/boostcamp/status":
       return expiredBoostcamp ? json({ error: "Sign in to continue." }, 401) : json(ready);
@@ -43,7 +44,7 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const reset = () => { signedIn = true; listRequests = 0; signOutRequests = 0; denySignOut = false; expiredBoostcamp = false; };
+  const reset = () => { signedIn = true; listRequests = 0; signOutRequests = 0; denySignOut = false; expiredBoostcamp = false; expiredGoals = false; };
   const signOut = async () => {
     const account = page.getByRole("dialog", { name: "Account", exact: true });
     if (!await account.isVisible()) await page.getByRole("button", { name: "Account menu", exact: true }).click();
@@ -73,6 +74,13 @@ try {
   await heading("Sign in").waitFor();
   assert.equal(signOutRequests, 1);
   assert.equal(new URL(page.url()).searchParams.get("next"), "/more?settings=boostcamp");
+
+  reset();
+  expiredGoals = true;
+  await page.goto(base + "/goals/?goal=example");
+  await heading("Sign in").waitFor();
+  assert.equal(signOutRequests, 1);
+  assert.equal(new URL(page.url()).searchParams.get("next"), "/goals/?goal=example");
 
   reset();
   denySignOut = true;

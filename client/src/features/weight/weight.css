@@ -2,14 +2,15 @@
   --weight-inset: var(--dashboard-panel-padding);
 }
 .weight-page .page-body > .dashboard-panel {
-  margin-top: 16px;
+  margin-top: 0;
   border-top: 1px solid var(--line);
 }
+.weight-page .page-body:not(.dashboard-stack) > .dashboard-panel + .dashboard-panel { margin-top: 16px; }
 .weight-page .page-body > .dashboard-panel:not(.dashboard-inset) { padding: 0; }
 .weight-page .page-body > .dashboard-panel.dashboard-inset { padding: var(--dashboard-panel-padding); }
 .weight-page .page-body.dashboard-stack { grid-template-columns: minmax(0, 1fr); }
 .weight-page .dashboard-stack > .dashboard-panel { margin-top: 0; }
-.weight-page .page-body > section.weight-overview:first-of-type { margin-top: 0; border-top: 1px solid var(--line); }
+.weight-page .page-body > .weight-overview { margin-top: 0; border-top: 1px solid var(--line); }
 .weight-overview-content,
 .weight-log { padding: var(--weight-inset); }
 .weight-overview-content .dashboard-heading a,

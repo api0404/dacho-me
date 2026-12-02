@@ -1,3 +1,4 @@
+import { recordsChanged } from "../../shared/record-events.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { requireAnyModule } from "../identity/authorization.js";
@@ -89,6 +90,7 @@ function launch(row: Connection, trigger: SyncTrigger) {
         latest_workout_finished_at, recent_workouts } = response.metrics;
       recordSuccessfulSync(userId, updated, { workouts, create, update, unchanged, attention, review, reviewCount: review_count },
         latest_workout_finished_at, trigger, recent_workouts);
+      recordsChanged(userId);
     } catch {
       recordFailedSync(userId, row.boostcamp_secret, messages.worker, trigger);
     }

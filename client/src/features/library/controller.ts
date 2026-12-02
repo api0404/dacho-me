@@ -1,120 +1,56 @@
-// @ts-nocheck -- behavior-preserving controller; API/domain contracts are typed separately.
+import { required, failure } from "./context";
+import { mountCollections } from "./collections";
+import { mountShortLinks } from "./short-links";
+import { inlineImageTypes, inlineVideoTypes, isHeicFile, isVideoFile, canConvertVideo, fileKind, formatBytes, escapeHtml, markupFor } from "./presentation";
+import type { FileRecord, CollectionRecord, ShortLinkRecord } from "../../shared/types";
+import { ResumableUpload, type UploadOptions } from "./resumable-upload";
+import { bindLibraryElements, requireElement } from "./elements";
 import { iconMarkup } from "../../shared/icons";
-import { convertHeic, sendUploadChunk } from "./upload-api";
+import { convertHeic } from "./upload-api";
 import { toast as appToast } from "../../shared/mobile/toast";
 import { mobile } from "../../shared/mobile/runtime";
 import { apiJson, pendingMutations } from "../../shared/api";
 import { signInUrl } from "../../shared/session";
 
+interface FilesResponse {files:FileRecord[];total:number;hasMore:boolean;storage:{used:number;quota:number;free:number;minimumFree:number}}
+
 interface LibraryController {
-  start(isAdmin: boolean): void;
+  start(isAdmin: boolean, userId: string): void;
   openLinks(): void;
   toast(message: string): void;
   dispose(): void;
 }
 
 export function mountLibrary(root: HTMLElement): LibraryController {
-      const $ = (selector) => root.querySelector(selector);
+      const events = new AbortController();
+      const $ = bindLibraryElements(root);
+      const uploader = new ResumableUpload();
       const state = {
-        files: [],
+        files: [] as FileRecord[],
         fileTotal: 0,
         filesLoading: false,
-        bundles: [],
-        links: [],
-        selected: [],
-        mutedVideos: new Set(),
-        selectedLibrary: new Set(),
-        previewUrls: new Map(),
-        xhr: null,
-        cancelled: false,
+        bundles: [] as CollectionRecord[],
+        links: [] as ShortLinkRecord[],
+        selected: [] as File[],
+        mutedVideos: new Set<File>(),
+        selectedLibrary: new Set<string>(),
+        previewUrls: new Map<File,string>(),
+        startedAt: 0,
       };
-      const inlineImageTypes = new Set([
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-        "image/avif",
-      ]);
-      const inlineVideoTypes = new Set([
-        "video/mp4",
-        "video/webm",
-        "video/quicktime",
-      ]);
-      const convertibleVideoTypes = new Set([
-        "video/webm",
-        "video/quicktime",
-        "video/x-matroska",
-        "video/x-msvideo",
-      ]);
-      const heicTypes = new Set([
-        "image/heic",
-        "image/heif",
-        "image/heic-sequence",
-        "image/heif-sequence",
-      ]);
-      const isHeicFile = (file) =>
-        heicTypes.has(file.type) || /\.(?:heic|heif)$/i.test(file.name || "");
-      const isVideoFile = (file) =>
-        file.type.startsWith("video/") ||
-        /\.(mp4|mov|webm|mkv|avi)$/i.test(file.name);
-      const canConvertVideo = (file) =>
-        convertibleVideoTypes.has(file.type) ||
-        /\.(mov|webm|mkv|avi)$/i.test(file.name);
-      const fileKind = (file) => {
-        const dot = file.name.lastIndexOf(".");
-        const extension = dot > 0 ? file.name.slice(dot + 1) : "";
-        return (extension || (file.mime || file.type || "").split("/").pop() || "file").slice(0, 12);
-      };
-      const formatBytes = (bytes) =>
-        bytes < 1024
-          ? `${bytes} B`
-          : bytes < 1048576
-            ? `${(bytes / 1024).toFixed(1)} KB`
-            : bytes < 1073741824
-              ? `${(bytes / 1048576).toFixed(1)} MB`
-              : `${(bytes / 1073741824).toFixed(1)} GB`;
-      const escapeHtml = (value) =>
-        String(value).replace(
-          /[&<>"']/g,
-          (character) =>
-            ({
-              "&": "&amp;",
-              "<": "&lt;",
-              ">": "&gt;",
-              '"': "&quot;",
-              "'": "&#39;",
-            })[character],
-        );
-      const markupFor = (files, format) =>
-        files
-          .map((file) => {
-            const image = file.mime.startsWith("image/") && file.previewable;
-            if (format === "markdown")
-              return image
-                ? `![${file.name}](${file.url})`
-                : `[${file.name}](${file.url})`;
-            if (format === "html")
-              return image
-                ? `<img src="${escapeHtml(file.url)}" alt="${escapeHtml(file.name)}">`
-                : `<a href="${escapeHtml(file.url)}">${escapeHtml(file.name)}</a>`;
-            return image
-              ? `[img]${file.url}[/img]`
-              : `[url=${file.url}]${file.name}[/url]`;
-          })
-          .join("\n");
-      const toast = (text) => {
+      let toastTimer: ReturnType<typeof setTimeout> | undefined;
+      const toast = (text: string) => {
         if (mobile.value) { appToast(text); return; }
         const element = $("#toast");
         element.textContent = text;
         element.classList.remove("hidden");
-        clearTimeout(toast.timer);
-        toast.timer = setTimeout(() => element.classList.add("hidden"), 1800);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => element.classList.add("hidden"), 1800);
       };
-      const copy = async (text) => {
+      const copy = async (text: string) => {
         await navigator.clipboard.writeText(text);
         toast("Copied");
       };
-      const showQr = (kind, item) => {
+      const showQr = (kind: "file" | "collection" | "link", item: {id:string;name:string;url:string}) => {
         const dialog = $("#qr-dialog"),
           source = `/api/qr/${kind}/${item.id}`;
         $("#qr-image").src = source;
@@ -126,19 +62,18 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         $("#qr-copy").onclick = () => copy(item.url);
         dialog.showModal();
       };
-      $("#qr-close").addEventListener("click", () => $("#qr-dialog").close());
+      $("#qr-close").addEventListener("click", () => $("#qr-dialog").close(), {signal:events.signal});
       $("#qr-dialog").addEventListener("click", (event) => {
         if (event.target === $("#qr-dialog")) $("#qr-dialog").close();
-      });
+      }, {signal:events.signal});
       const api = apiJson;
       const redirectToSignIn = () => location.replace(signInUrl(true));
-      const events = new AbortController();
       let linksRequested = false;
 
       const renderSelection = () => {
         const selection = $("#selection"),
           grid = $("#selection-grid");
-        const nextPreviewUrls = new Map();
+        const nextPreviewUrls = new Map<File,string>();
         selection.classList.toggle("hidden", !state.selected.length);
         $("#multi-choice").classList.toggle(
           "hidden",
@@ -183,7 +118,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           if (!nextPreviewUrls.has(file))
             setTimeout(() => URL.revokeObjectURL(source), 0);
         state.previewUrls = nextPreviewUrls;
-        grid.querySelectorAll("[data-mute]").forEach(
+        grid.querySelectorAll<HTMLInputElement>("[data-mute]").forEach(
           (input) =>
             (input.onchange = () => {
               const file = state.selected[Number(input.dataset.mute)];
@@ -191,7 +126,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
               else state.mutedVideos.delete(file);
             }),
         );
-        grid.querySelectorAll("[data-remove]").forEach(
+        grid.querySelectorAll<HTMLElement>("[data-remove]").forEach(
           (button) =>
             (button.onclick = (event) => {
               event.preventDefault();
@@ -208,7 +143,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             }),
         );
       };
-      const setSelected = (files) => {
+      const setSelected = (files: Iterable<File>) => {
         const wasMultiple = state.selected.length > 1;
         state.selected = [...files].filter((file) => file.size > 0);
         for (const file of [...state.mutedVideos])
@@ -223,13 +158,13 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           ? `${state.selected.length} selected · ${formatBytes(state.selected.reduce((sum, file) => sum + file.size, 0))}`
           : "No files selected";
       };
-      const addSelected = (files) => setSelected([...state.selected, ...files]);
-      const convertHeicFile = async (file) => {
+      const addSelected = (files: Iterable<File>) => setSelected([...state.selected, ...files]);
+      const convertHeicFile = async (file: File) => {
         if (!isHeicFile(file)) return file;
         $("#upload-status").textContent = `Converting ${file.name} to JPEG…`;
         return convertHeic(file);
       };
-      const prepareFiles = async (files, { append = false } = {}) => {
+      const prepareFiles = async (files: Iterable<File>, { append = false } = {}) => {
         try {
           const converted = [];
           for (const file of [...files].filter((file) => file.size > 0))
@@ -237,32 +172,30 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           if (append) addSelected(converted);
           else setSelected(converted);
         } catch (error) {
-          $("#upload-status").textContent = error.message;
-          toast(error.message);
+          $("#upload-status").textContent = failure(error);
+          toast(failure(error));
         }
       };
       $("#file").addEventListener("change", (event) =>
-        prepareFiles(event.target.files),
-      );
+        prepareFiles($("#file").files ?? []), {signal:events.signal});
       const zone = $("#drop-zone");
       for (const name of ["dragenter", "dragover"]) {
         zone.addEventListener(name, (event) => {
           event.preventDefault();
           zone.classList.add("drag");
-        });
+        }, {signal:events.signal});
       }
       for (const name of ["dragleave", "drop"]) {
         zone.addEventListener(name, (event) => {
           event.preventDefault();
           zone.classList.remove("drag");
-        });
+        }, {signal:events.signal});
       }
       zone.addEventListener("drop", (event) =>
-        prepareFiles(event.dataTransfer.files, { append: true }),
-      );
+        prepareFiles(event.dataTransfer?.files ?? [], { append: true }), {signal:events.signal});
       document.addEventListener("paste", (event) => {
         if (location.pathname.replace(/\/$/, "") !== "/files") return;
-        const files = [...event.clipboardData.files];
+        const files = [...(event.clipboardData?.files ?? [])];
         if (files.length) {
           prepareFiles(files, { append: true });
           location.hash = "upload";
@@ -272,117 +205,25 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         $("#access-password-wrap").classList.toggle(
           "hidden",
           $("#visibility").value !== "protected",
-        ),
-      );
+        ), {signal:events.signal});
       $("#multi-mode").addEventListener("change", () =>
         $("#bundle-name-wrap").classList.toggle(
           "hidden",
           $("#multi-mode").value !== "bundle",
-        ),
-      );
+        ), {signal:events.signal});
 
-      const readChunk = async (file, start, end) => {
-        try {
-          return await file.slice(start, end).arrayBuffer();
-        } catch {
-          const error = new Error(
-            `${file.name} changed or is still syncing. Wait for it to finish, then select it again.`,
-          );
-          error.name = "FileChangedError";
-          throw error;
-        }
+      const uploadFile = (file: File, fileIndex: number, options: UploadOptions) => {
+        const totalBytes = state.selected.reduce((sum, item) => sum + item.size, 0);
+        const priorBytes = state.selected.slice(0,fileIndex).reduce((sum,item) => sum+item.size,0);
+        return uploader.upload(file, options, (offset) => {
+          const sent=priorBytes+offset, overall=sent/totalBytes*100;
+          const speed=sent/Math.max(.1,(performance.now()-state.startedAt)/1000);
+          const eta=speed?Math.max(0,(totalBytes-sent)/speed):0;
+          $("#progress span").style.width=`${overall}%`;
+          $("#upload-status").textContent=`${file.name} · ${Math.round(overall)}% · ${formatBytes(speed)}/s · ${Math.ceil(eta)}s left`;
+        }, attempt => { $("#upload-status").textContent=`Connection interrupted · retry ${attempt}/3`; });
       };
-      const uploadFile = async (file, fileIndex, totalFiles, options) => {
-        const fingerprint = `${file.name}:${file.size}:${file.lastModified}:${options.visibility}:${options.expiry}:${options.transcode}:${options.keepLocation}:${options.muteAudio}`;
-        const saved = JSON.parse(
-          localStorage.getItem(`dacho-upload:${fingerprint}`) || "null",
-        );
-        let session;
-        if (saved) {
-          try {
-            session = await api(`/uploads/${saved.uploadId}`);
-          } catch {
-            localStorage.removeItem(`dacho-upload:${fingerprint}`);
-          }
-        }
-        if (!session) {
-          session = await api("/uploads", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: file.name,
-              type: file.type,
-              size: file.size,
-              visibility: options.visibility,
-              expiry: options.expiry,
-              password: options.password,
-              transcode: options.transcode,
-              keepLocation: options.keepLocation,
-              muteAudio: options.muteAudio,
-            }),
-          });
-          localStorage.setItem(
-            `dacho-upload:${fingerprint}`,
-            JSON.stringify({ uploadId: session.uploadId }),
-          );
-        }
-        let offset = Number(session.offset || 0);
-        const size = Number(session.chunkSize || 8388608);
-        const totalBytes = state.selected.reduce(
-          (sum, item) => sum + item.size,
-          0,
-        );
-        const priorBytes = state.selected
-          .slice(0, fileIndex)
-          .reduce((sum, item) => sum + item.size, 0);
-        while (offset < file.size) {
-          if (state.cancelled)
-            throw new DOMException("Cancelled", "AbortError");
-          const end = Math.min(offset + size, file.size);
-          const chunk = await readChunk(file, offset, end);
-          let response;
-          for (let attempt = 1; attempt <= 3; attempt++) {
-            try {
-              state.xhr = new XMLHttpRequest();
-              response = await sendUploadChunk(
-                state.xhr,
-                session.uploadId,
-                chunk,
-                offset,
-                (loaded) => {
-                  const sent = priorBytes + offset + loaded;
-                  const overall = (sent / totalBytes) * 100;
-                  const elapsed = Math.max(
-                    0.1,
-                    (performance.now() - state.startedAt) / 1000,
-                  );
-                  const speed = sent / elapsed;
-                  const eta = speed
-                    ? Math.max(0, (totalBytes - sent) / speed)
-                    : 0;
-                  $("#progress span").style.width = `${overall}%`;
-                  $("#upload-status").textContent =
-                    `${file.name} · ${Math.round(overall)}% · ${formatBytes(speed)}/s · ${Math.ceil(eta)}s left`;
-                },
-              );
-              break;
-            } catch (error) {
-              if (error.name === "AbortError" || attempt === 3) throw error;
-              $("#upload-status").textContent =
-                `Connection interrupted · retry ${attempt}/3`;
-              await new Promise((resolve) =>
-                setTimeout(resolve, 1000 * attempt),
-              );
-            }
-          }
-          offset = Number(response.offset);
-          if (response.complete) {
-            localStorage.removeItem(`dacho-upload:${fingerprint}`);
-            return response.file;
-          }
-        }
-      };
-      const showResults = (files) => {
+      const showResults = (files: FileRecord[]) => {
         const result = $("#result");
         const first = files[0];
         const media = !first.previewable
@@ -399,36 +240,36 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         result.innerHTML = `${media}${links}<div class="toolbar"><button data-copy-all>Copy ${files.length === 1 ? "URL" : "all URLs"}</button><button data-copy-markdown>Markdown</button><button data-copy-html>HTML</button><button data-copy-bbcode>BBCode</button><button data-open>Open first</button><button data-view>View details</button></div>`;
         result.classList.remove("hidden");
         const urls = files.map((file) => file.url).join("\n");
-        result.querySelectorAll("[data-qr-result]").forEach(
+        result.querySelectorAll<HTMLElement>("[data-qr-result]").forEach(
           (button) =>
             (button.onclick = () =>
               showQr(
                 "file",
-                files.find((file) => file.id === button.dataset.qrResult),
+                required(files.find((file) => file.id === button.dataset.qrResult)),
               )),
         );
-        result.querySelector("[data-copy-all]").onclick = () => copy(urls);
-        result.querySelector("[data-copy-markdown]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-copy-all]").onclick = () => copy(urls);
+        requireElement<HTMLElement>(result, "[data-copy-markdown]").onclick = () =>
           copy(markupFor(files, "markdown"));
-        result.querySelector("[data-copy-html]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-copy-html]").onclick = () =>
           copy(markupFor(files, "html"));
-        result.querySelector("[data-copy-bbcode]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-copy-bbcode]").onclick = () =>
           copy(markupFor(files, "bbcode"));
-        result.querySelector("[data-open]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-open]").onclick = () =>
           open(first.url, "_blank", "noopener");
-        result.querySelector("[data-view]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-view]").onclick = () =>
           open(first.viewUrl, "_blank", "noopener");
         copy(urls).catch(() => {});
       };
-      const showBundleResult = (bundle) => {
+      const showBundleResult = (bundle: CollectionRecord) => {
         const result = $("#result");
         result.innerHTML = `<h2>${escapeHtml(bundle.name)}</h2><p>${bundle.files.length} files in one shareable collection</p><a class="result-url" href="${bundle.url}" target="_blank" rel="noopener">${escapeHtml(bundle.url)}</a><div class="toolbar"><button data-copy-bundle>Copy collection URL</button><button data-qr-bundle>QR</button><button data-open-bundle>Open collection</button><a href="${bundle.downloadUrl}">Download ZIP</a></div>`;
         result.classList.remove("hidden");
-        result.querySelector("[data-copy-bundle]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-copy-bundle]").onclick = () =>
           copy(bundle.url);
-        result.querySelector("[data-qr-bundle]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-qr-bundle]").onclick = () =>
           showQr("collection", bundle);
-        result.querySelector("[data-open-bundle]").onclick = () =>
+        requireElement<HTMLElement>(result, "[data-open-bundle]").onclick = () =>
           open(bundle.url, "_blank", "noopener");
         copy(bundle.url).catch(() => {});
       };
@@ -452,13 +293,13 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           return;
         }
         pendingMutations.value++;
-        state.cancelled = false;
+        uploader.reset();
         state.startedAt = performance.now();
         $("#cancel-button").classList.remove("hidden");
         $("#upload-button").disabled = true;
         $("#progress").classList.remove("hidden");
         try {
-          const uploaded = [];
+          const uploaded: FileRecord[] = [];
           const options = {
             visibility: bundleMode ? "private" : $("#visibility").value,
             expiry: $("#expiry").value,
@@ -469,7 +310,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           for (let index = 0; index < state.selected.length; index++) {
             const file = state.selected[index];
             uploaded.push(
-              await uploadFile(file, index, state.selected.length, {
+              await uploadFile(file, index, {
                 ...options,
                 muteAudio: state.mutedVideos.has(file),
               }),
@@ -479,7 +320,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           $("#upload-status").textContent =
             `Uploaded ${state.selected.length} file${state.selected.length === 1 ? "" : "s"}`;
           if (bundleMode) {
-            const data = await api("/bundles", {
+            const data = await api<{bundle:CollectionRecord}>("/bundles", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -497,26 +338,25 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           await loadFiles();
         } catch (error) {
           $("#upload-status").textContent =
-            error.name === "AbortError"
+            error instanceof Error && error.name === "AbortError"
               ? "Upload paused - select the same file to resume"
-              : error.message;
+              : failure(error);
         } finally {
           pendingMutations.value--;
           $("#cancel-button").classList.add("hidden");
           $("#upload-button").disabled = !state.selected.length;
-          state.xhr = null;
+
         }
       });
       $("#cancel-button").addEventListener("click", () => {
-        state.cancelled = true;
-        state.xhr?.abort();
-      });
+        uploader.cancel();
+      }, {signal:events.signal});
 
       const filters = [
         ["#library-type", "all", "Type"],
         ["#library-visibility", "all", "Visibility"],
         ["#library-sort", "newest", "Sort"],
-      ];
+      ] as const;
       function renderFilters() {
         $("#active-filters").replaceChildren(...filters.flatMap(([selector, initial, label]) => {
           const control = $(selector);
@@ -538,17 +378,17 @@ export function mountLibrary(root: HTMLElement): LibraryController {
 
       const filterMenu = $("#library-filters");
       document.addEventListener("pointerdown", (event) => {
-        if (filterMenu.open && !filterMenu.contains(event.target)) filterMenu.open = false;
-        for (const menu of $("#file-list").querySelectorAll("details[open]")) {
-          if (!menu.contains(event.target)) menu.open = false;
+        if (filterMenu.open && !filterMenu.contains(event.target instanceof Node ? event.target : null)) filterMenu.open = false;
+        for (const menu of $("#file-list").querySelectorAll<HTMLDetailsElement>("details[open]")) {
+          if (!menu.contains(event.target instanceof Node ? event.target : null)) menu.open = false;
         }
       }, { signal: events.signal });
       filterMenu.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && filterMenu.open) {
           filterMenu.open = false;
-          filterMenu.querySelector("summary").focus();
+          requireElement<HTMLElement>(filterMenu, "summary").focus();
         }
-      });
+      }, {signal:events.signal});
 
       let selecting = false;
       function updateSelection() {
@@ -556,7 +396,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         $("#bulk-bar").classList.toggle("hidden", !count);
         $("#bulk-count").textContent = count + " selected";
       }
-      const renderFiles = (hasMore) => {
+      const renderFiles = (hasMore: boolean) => {
         const list = $("#file-list");
         $("#library-count").textContent = state.fileTotal
           ? `${state.files.length} of ${state.fileTotal}`
@@ -613,36 +453,36 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             row.classList.toggle("selected", checkbox.checked);
             updateSelection();
           };
-          const menu = row.querySelector("details");
+          const menu = requireElement<HTMLDetailsElement>(row, "details");
           const closeMenu = () => {
             menu.open = false;
-            menu.querySelector("summary").focus();
+            requireElement<HTMLElement>(menu, "summary").focus();
           };
-          menu.querySelector("summary").addEventListener("click", () => {
-            list.querySelectorAll("details[open]").forEach((other) => {
+          requireElement<HTMLElement>(menu, "summary").addEventListener("click", () => {
+            list.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((other) => {
               if (other !== menu) other.open = false;
             });
-          });
+          }, {signal:events.signal});
           menu.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && menu.open) closeMenu();
-          });
-          row.querySelector("[data-copy]").onclick = () => {
+          }, {signal:events.signal});
+          requireElement<HTMLElement>(row, "[data-copy]").onclick = () => {
             closeMenu();
-            copy(file.url).catch((error) => toast(error.message));
+            copy(file.url).catch((error) => toast(failure(error)));
           };
-          row.querySelector("[data-qr]").onclick = () => {
+          requireElement<HTMLElement>(row, "[data-qr]").onclick = () => {
             closeMenu();
             showQr("file", file);
           };
-          row.querySelector(".file-menu-actions a").onclick = closeMenu;
-          row.querySelector("[data-delete]").onclick = async () => {
+          requireElement<HTMLElement>(row, ".file-menu-actions a").onclick = closeMenu;
+          requireElement<HTMLElement>(row, "[data-delete]").onclick = async () => {
             closeMenu();
             if (!confirm(`Delete ${file.name}? This cannot be undone.`)) return;
             try {
               await api(`/files/${file.id}`, { method: "DELETE" });
               await loadFiles();
             } catch (error) {
-              toast(error.message);
+              toast(failure(error));
             }
           };
         });
@@ -650,12 +490,15 @@ export function mountLibrary(root: HTMLElement): LibraryController {
       $("#toggle-selection").onclick = (event) => {
         selecting = !selecting;
         if (!selecting) state.selectedLibrary.clear();
-        event.currentTarget.setAttribute("aria-pressed", String(selecting));
+        $("#toggle-selection").setAttribute("aria-pressed", String(selecting));
         renderFiles(state.files.length < state.fileTotal);
       };
       let refreshPending = false;
       let filesLoaded = false;
       let bundlesLoaded = false;
+      const context={$,state,toast,copy,showQr,signal:events.signal};
+      const {loadBundles,renderBundles}=mountCollections(context,()=>{bundlesLoaded=true;});
+      const {loadLinks}=mountShortLinks(context);
       async function loadFiles(reset = true) {
         renderFilters();
         if (state.filesLoading) {
@@ -671,14 +514,14 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             state.selectedLibrary.clear();
           }
           const parameters = new URLSearchParams({
-            offset: state.files.length,
-            limit: 24,
+            offset: String(state.files.length),
+            limit: "24",
             q: $("#library-search").value,
             type: $("#library-type").value,
             visibility: $("#library-visibility").value,
             sort: $("#library-sort").value,
           });
-          const data = await api(`/files?${parameters}`);
+          const data = await api<FilesResponse>(`/files?${parameters}`);
           if (events.signal.aborted || refreshPending) return;
           state.files = [...state.files, ...data.files];
           state.fileTotal = data.total;
@@ -694,10 +537,10 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           filesLoaded = true;
         } catch (error) {
           if (events.signal.aborted) return;
-          if (error.message.includes("Sign in")) redirectToSignIn();
+          if (failure(error).includes("Sign in")) redirectToSignIn();
           else
             $("#file-list").innerHTML =
-              `<p class="empty">${escapeHtml(error.message)}</p>`;
+              `<p class="empty">${escapeHtml(failure(error))}</p>`;
         } finally {
           state.filesLoading = false;
           more.disabled = false;
@@ -707,19 +550,19 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           }
         }
       }
-      $("#refresh").addEventListener("click", () => loadFiles(true));
-      $("#load-more").addEventListener("click", () => loadFiles(false));
-      let searchTimer;
+      $("#refresh").addEventListener("click", () => loadFiles(true), {signal:events.signal});
+      $("#load-more").addEventListener("click", () => loadFiles(false), {signal:events.signal});
+      let searchTimer: ReturnType<typeof setTimeout> | undefined;
       $("#library-search").addEventListener("input", () => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => loadFiles(true), 250);
-      });
+      }, {signal:events.signal});
       for (const [selector] of filters)
-        $(selector).addEventListener("change", () => loadFiles(true));
+        $(selector).addEventListener("change", () => loadFiles(true), {signal:events.signal});
       $("#bulk-clear").addEventListener("click", () => {
         state.selectedLibrary.clear();
         renderFiles(state.files.length < state.fileTotal);
-      });
+      }, {signal:events.signal});
       $("#bulk-set-expiry").addEventListener("click", async () => {
         await api("/files", {
           method: "PATCH",
@@ -731,11 +574,11 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         });
         toast("Expiry updated");
         loadFiles(true);
-      });
+      }, {signal:events.signal});
       $("#bulk-add-collection").addEventListener("click", async () => {
-        const bundle = state.bundles.find(
+        const bundle = required(state.bundles.find(
           (item) => item.id === $("#bulk-collection").value,
-        );
+        ));
         if (!bundle) return toast("Create a collection first");
         const selected = state.files.filter((file) =>
           state.selectedLibrary.has(file.id),
@@ -755,7 +598,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           });
         toast("Added to collection");
         loadBundles();
-      });
+      }, {signal:events.signal});
       $("#bulk-delete").addEventListener("click", async () => {
         const selected = [...state.selectedLibrary];
         if (
@@ -768,350 +611,12 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           await api(`/files/${id}`, { method: "DELETE" });
         toast("Files deleted");
         loadFiles(true);
-      });
+      }, {signal:events.signal});
 
-      const bundleExpiry = (bundle) => {
-        if (!bundle.expiresAt) return "permanent";
-        const duration = bundle.expiresAt - bundle.createdAt;
-        if (duration < 43200000) return "1h";
-        if (duration < 129600000) return "1d";
-        if (duration < 345600000) return "2d";
-        if (duration < 1598400000) return "7d";
-        return "30d";
-      };
-      function renderBundles() {
-        const list = $("#bundle-list");
-        if (!state.bundles.length) {
-          list.innerHTML = '<p class="empty">No collections yet.</p>';
-          return;
-        }
-        list.innerHTML = state.bundles
-          .map((bundle) => {
-            const memberIds = new Set(bundle.files.map((file) => file.id));
-            const choices = state.files.filter(
-              (file) => !memberIds.has(file.id),
-            );
-            const files =
-              bundle.files
-                .map(
-                  (file) =>
-                    `<span class="bundle-file"><span title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><button data-remove-bundle="${bundle.id}" data-file-id="${file.id}" aria-label="Remove ${escapeHtml(file.name)}">${iconMarkup("close", 16)}</button></span>`,
-                )
-                .join("") || '<span class="meta">Empty collection</span>';
-            return `<article class="bundle"><div class="bundle-head"><div><a class="bundle-title" href="${bundle.url}" target="_blank" rel="noopener">${escapeHtml(bundle.name)}</a><div class="meta">${bundle.files.length} item${bundle.files.length === 1 ? "" : "s"} · ${bundle.visibility}${bundle.expiresAt ? ` · expires ${new Date(bundle.expiresAt).toLocaleString()}` : ""}</div></div><div class="card-actions"><button data-copy-bundle-id="${bundle.id}">Copy link</button><button data-qr-bundle-id="${bundle.id}">QR</button><a href="${bundle.downloadUrl}">ZIP</a><button data-rename-bundle="${bundle.id}">Rename</button><button class="danger" data-delete-bundle="${bundle.id}">Delete</button></div></div><div class="options"><label class="field"><span>Visibility</span><select data-bundle-visibility="${bundle.id}"><option value="public"${bundle.visibility === "public" ? " selected" : ""}>Public, unlisted</option><option value="protected"${bundle.visibility === "protected" ? " selected" : ""}>Password protected</option><option value="private"${bundle.visibility === "private" ? " selected" : ""}>Only your account</option></select></label><label class="field"><span>Expires</span><select data-bundle-expiry="${bundle.id}"><option value="permanent"${bundleExpiry(bundle) === "permanent" ? " selected" : ""}>Never</option><option value="1h"${bundleExpiry(bundle) === "1h" ? " selected" : ""}>After 1 hour</option><option value="1d"${bundleExpiry(bundle) === "1d" ? " selected" : ""}>After 24 hours</option><option value="2d"${bundleExpiry(bundle) === "2d" ? " selected" : ""}>After 48 hours</option><option value="7d"${bundleExpiry(bundle) === "7d" ? " selected" : ""}>After 7 days</option><option value="30d"${bundleExpiry(bundle) === "30d" ? " selected" : ""}>After 30 days</option></select></label></div><div class="bundle-files">${files}</div>${choices.length ? `<div class="bundle-add"><label class="field"><span>Add existing media</span><select data-add-select="${bundle.id}">${choices.map((file) => `<option value="${file.id}">${escapeHtml(file.name)}</option>`).join("")}</select></label><button data-add-bundle="${bundle.id}">Add</button></div>` : ""}</article>`;
-          })
-          .join("");
-        list
-          .querySelectorAll("[data-copy-bundle-id]")
-          .forEach(
-            (button) =>
-              (button.onclick = () =>
-                copy(
-                  state.bundles.find(
-                    (bundle) => bundle.id === button.dataset.copyBundleId,
-                  ).url,
-                )),
-          );
-        list.querySelectorAll("[data-qr-bundle-id]").forEach(
-          (button) =>
-            (button.onclick = () =>
-              showQr(
-                "collection",
-                state.bundles.find(
-                  (bundle) => bundle.id === button.dataset.qrBundleId,
-                ),
-              )),
-        );
-        list.querySelectorAll("[data-rename-bundle]").forEach(
-          (button) =>
-            (button.onclick = async () => {
-              const bundle = state.bundles.find(
-                (item) => item.id === button.dataset.renameBundle,
-              );
-              const name = prompt("Collection name", bundle.name);
-              if (!name?.trim()) return;
-              await api(`/bundles/${bundle.id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name }),
-              });
-              loadBundles();
-            }),
-        );
-        list.querySelectorAll("[data-delete-bundle]").forEach(
-          (button) =>
-            (button.onclick = async () => {
-              if (
-                !confirm(
-                  "Delete this collection? Its media files will be kept.",
-                )
-              )
-                return;
-              await api(`/bundles/${button.dataset.deleteBundle}`, {
-                method: "DELETE",
-              });
-              loadBundles();
-            }),
-        );
-        list.querySelectorAll("[data-remove-bundle]").forEach(
-          (button) =>
-            (button.onclick = async () => {
-              await api(
-                `/bundles/${button.dataset.removeBundle}/files/${button.dataset.fileId}`,
-                { method: "DELETE" },
-              );
-              loadBundles();
-            }),
-        );
-        list.querySelectorAll("[data-add-bundle]").forEach(
-          (button) =>
-            (button.onclick = async () => {
-              const select = list.querySelector(
-                `[data-add-select="${button.dataset.addBundle}"]`,
-              );
-              const bundle = state.bundles.find(
-                (item) => item.id === button.dataset.addBundle,
-              );
-              const file = state.files.find((item) => item.id === select.value);
-              const confirmExposure =
-                bundle.visibility !== "public" ||
-                file.visibility === "public" ||
-                confirm(
-                  "This makes a non-public file accessible through a public collection. Continue?",
-                );
-              if (!confirmExposure) return;
-              await api(`/bundles/${button.dataset.addBundle}/files`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ fileId: select.value, confirmExposure }),
-              });
-              loadBundles();
-            }),
-        );
-        list.querySelectorAll("[data-bundle-visibility]").forEach(
-          (select) =>
-            (select.onchange = async () => {
-              const body = { visibility: select.value };
-              if (
-                select.value === "public" &&
-                !confirm(
-                  "Making this collection public may expose its non-public files. Continue?",
-                )
-              ) {
-                loadBundles();
-                return;
-              }
-              if (select.value === "public") body.confirmExposure = true;
-              if (select.value === "protected") {
-                const password = prompt(
-                  "Viewer password (at least 10 characters)",
-                );
-                if (!password) {
-                  loadBundles();
-                  return;
-                }
-                body.password = password;
-              }
-              try {
-                await api(`/bundles/${select.dataset.bundleVisibility}`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(body),
-                });
-                loadBundles();
-              } catch (error) {
-                toast(error.message);
-                loadBundles();
-              }
-            }),
-        );
-        list.querySelectorAll("[data-bundle-expiry]").forEach(
-          (select) =>
-            (select.onchange = async () => {
-              await api(`/bundles/${select.dataset.bundleExpiry}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ expiry: select.value }),
-              });
-              loadBundles();
-            }),
-        );
-      }
-      async function loadBundles() {
-        try {
-          const data = await api("/bundles");
-          state.bundles = data.bundles;
-          bundlesLoaded = true;
-          const select = $("#bulk-collection");
-          select.innerHTML = state.bundles.length
-            ? state.bundles
-                .map(
-                  (bundle) =>
-                    `<option value="${bundle.id}">${escapeHtml(bundle.name)}</option>`,
-                )
-                .join("")
-            : '<option value="">No collections</option>';
-          $("#bulk-add-collection").disabled = !state.bundles.length;
-          renderBundles();
-        } catch (error) {
-          $("#bundle-list").innerHTML =
-            `<p class="empty">${escapeHtml(error.message)}</p>`;
-        }
-      }
-      $("#bundle-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        await api("/bundles", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: $("#new-bundle-name").value,
-            visibility: "private",
-            expiry: "permanent",
-            fileIds: [],
-          }),
-        });
-        $("#new-bundle-name").value = "";
-        toast("Collection created");
-        loadBundles();
-      });
-
-      const shortExpiry = (link) => {
-        if (!link.expiresAt) return "permanent";
-        const remaining = link.expiresAt - Date.now();
-        if (remaining <= 0) return "expired";
-        if (remaining <= 3600000) return "1h";
-        if (remaining <= 86400000) return "1d";
-        if (remaining <= 604800000) return "7d";
-        return "30d";
-      };
-      function renderLinks() {
-        const list = $("#short-list");
-        if (!state.links.length) {
-          list.innerHTML = '<p class="empty">No short links yet.</p>';
-          return;
-        }
-        list.innerHTML = state.links
-          .map((link) => {
-            const expiry = shortExpiry(link);
-            const expiryText =
-              expiry === "expired"
-                ? "expired"
-                : link.expiresAt
-                  ? `expires ${new Date(link.expiresAt).toLocaleString()}`
-                  : "never expires";
-            return `<article class="short-link"><div class="short-link-head"><div><a class="short-link-title" href="${link.url}" target="_blank" rel="noopener">${escapeHtml(link.url)}</a><span class="short-target" title="${escapeHtml(link.target)}">${escapeHtml(link.target)}</span><div class="meta">${link.accessCount} visit${link.accessCount === 1 ? "" : "s"} · ${expiryText}${link.lastAccessedAt ? ` · last used ${new Date(link.lastAccessedAt).toLocaleString()}` : ""}</div></div><div class="card-actions"><button data-copy-link="${link.id}">Copy link</button><button data-qr-link="${link.id}"${expiry === "expired" ? " disabled" : ""}>QR</button><button data-edit-link="${link.id}">edit</button><button class="danger" data-delete-link="${link.id}">Delete</button></div></div><label class="field"><span>Expires</span><select data-link-expiry="${link.id}">${expiry === "expired" ? '<option value="" selected disabled>Expired</option>' : ""}<option value="permanent"${expiry === "permanent" ? " selected" : ""}>Never</option><option value="1h"${expiry === "1h" ? " selected" : ""}>After 1 hour</option><option value="1d"${expiry === "1d" ? " selected" : ""}>After 1 day</option><option value="7d"${expiry === "7d" ? " selected" : ""}>After 7 days</option><option value="30d"${expiry === "30d" ? " selected" : ""}>After 30 days</option></select></label></article>`;
-          })
-          .join("");
-        list
-          .querySelectorAll("[data-copy-link]")
-          .forEach(
-            (button) =>
-              (button.onclick = () =>
-                copy(
-                  state.links.find(
-                    (link) => link.id === button.dataset.copyLink,
-                  ).url,
-                )),
-          );
-        list.querySelectorAll("[data-qr-link]").forEach(
-          (button) =>
-            (button.onclick = () =>
-              showQr(
-                "link",
-                state.links.find((link) => link.id === button.dataset.qrLink),
-              )),
-        );
-        list.querySelectorAll("[data-edit-link]").forEach(
-          (button) =>
-            (button.onclick = async () => {
-              const link = state.links.find(
-                (item) => item.id === button.dataset.editLink,
-              );
-              const name = prompt("Link name", link.name);
-              if (name === null) return;
-              const target = prompt("Destination URL", link.target);
-              if (target === null) return;
-              const slug = prompt("Short slug", link.slug);
-              if (slug === null) return;
-              try {
-                await api(`/links/${link.id}`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ name, target, slug }),
-                });
-                toast("Short link updated");
-                loadLinks();
-              } catch (error) {
-                toast(error.message);
-              }
-            }),
-        );
-        list.querySelectorAll("[data-delete-link]").forEach(
-          (button) =>
-            (button.onclick = async () => {
-              const link = state.links.find(
-                (item) => item.id === button.dataset.deleteLink,
-              );
-              if (!confirm(`Delete ${link.url}?`)) return;
-              await api(`/links/${link.id}`, { method: "DELETE" });
-              toast("Short link deleted");
-              loadLinks();
-            }),
-        );
-        list.querySelectorAll("[data-link-expiry]").forEach(
-          (select) =>
-            (select.onchange = async () => {
-              try {
-                await api(`/links/${select.dataset.linkExpiry}`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ expiry: select.value }),
-                });
-                toast("Expiry updated");
-                loadLinks();
-              } catch (error) {
-                toast(error.message);
-                loadLinks();
-              }
-            }),
-        );
-      }
-      async function loadLinks() {
-        try {
-          const data = await api("/links");
-          state.links = data.links;
-          renderLinks();
-        } catch (error) {
-          $("#short-list").innerHTML =
-            `<p class="empty">${escapeHtml(error.message)}</p>`;
-        }
-      }
-      $("#short-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const status = $("#short-status");
-        status.textContent = "Creating…";
-        try {
-          const data = await api("/links", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              target: $("#short-target").value,
-              slug: $("#short-slug").value,
-              expiry: $("#short-expiry").value,
-            }),
-          });
-          $("#short-target").value = "";
-          $("#short-slug").value = "";
-          status.textContent = `Created ${data.link.url}`;
-          copy(data.link.url).catch(() => toast("Link created"));
-          loadLinks();
-        } catch (error) {
-          status.textContent = error.message;
-        }
-      });
 
       return {
-        start(isAdmin: boolean) {
+        start(isAdmin: boolean, userId: string) {
+          uploader.owner = userId;
           if (isAdmin) {
             $("#upload-limit").textContent = "10 GB";
             $("#expiry").value = "2d";
@@ -1127,8 +632,11 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         toast,
         dispose() {
           events.abort();
+          uploader.cancel();
+          for (const source of state.previewUrls.values()) URL.revokeObjectURL(source);
+          state.previewUrls.clear();
           clearTimeout(searchTimer);
-          clearTimeout(toast.timer);
+          clearTimeout(toastTimer);
         },
       };
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
 import DateToolbar from "../../shared/DateToolbar.vue";
 import { computed, ref, watch } from "vue";
@@ -34,7 +35,9 @@ const withTraining = computed(() => fullDays.value.filter(day => workoutDays.val
 const withoutTraining = computed(() => fullDays.value.filter(day => !workoutDays.value.has(day.day)));
 const showNumber = (value: number | null | undefined) => value == null ? "—" : extendedNumber.format(value);
 
+const refresh=useRecordRefresh({domains:["activity"],isActive:()=>location.pathname.startsWith("/training"),canRefresh:()=>!loading.value,load});
 async function load() {
+  const freshnessVersion=refresh.freshness.capture();
   const version = ++readVersion;
   loading.value = true;
   error.value = "";
@@ -44,6 +47,7 @@ async function load() {
     if (!selected.value || selected.value < response.from || selected.value > response.to)
       selected.value = response.days.at(-1)?.day ?? response.to;
     result.value = response;
+    refresh.freshness.markFresh(freshnessVersion);
     emit("available", !!(response.connected && response.source));
   } catch (cause) {
     if (version !== readVersion) return;

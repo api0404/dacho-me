@@ -13,7 +13,7 @@ let goals=[{id:'22222222-2222-4222-8222-222222222222',name:'Body weight',type:'b
 goals[1].milestone=later.id;
 const overview=()=>({connected:true,sources:{goals:'goals-source',milestones:'mile-source'},types:['body_weight','weight_reps','sets_reps'],exercises:[{series,name:'Bench press',mode:'barbell',perSide:false}],milestones:[mile,later].map(m=>({...m,remainingDays:m===mile?74:121,total:goals.filter(g=>g.milestone===m.id).length,achieved:0})),goals:goals.map(goal=>evaluateGoal(goal,goal.milestone===later.id?later:mile,weights,sessions,'2026-12-01')),errors:[]});
 const browser=await chromium.launch();
-const errors=[];
+const errors=[],unexpected=[];
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
  page.on('pageerror',error=>errors.push(error.message));
@@ -23,6 +23,10 @@ try{
   const request=route.request(),url=new URL(request.url()),path=url.pathname;
   if(path==='/auth/get-session')return route.fulfill({json:{user:{id:'owner',name:'Nikolas Dacho',role:'admin',image:'/broken-avatar.png'}}});
   if(path==='/api/account/access')return route.fulfill({json:{modules:{files:true,nutrition:true,weight:true,boostcamp:true}}});
+  if(path==='/api/account/notion')return route.fulfill({json:{connected:true}});
+  if(path==='/api/account/notion/setup')return route.fulfill({json:{areas:[]}});
+  if(path==='/api/boostcamp/status')return route.fulfill({json:{notionConnected:true,boostcampConnected:false,running:false}});
+  if(path==='/api/activity/settings')return route.fulfill({json:{connected:false,source:null}});
   if(path==='/api/goals/settings')return route.fulfill({json:{connected:true,sources:{goals:'goals-source',milestones:'mile-source'}}});
   if(path==='/api/goals/import'){imports++;return route.fulfill({json:{imported:0}});}
   if(path==='/api/goals/overview')return route.fulfill({json:overview()});
@@ -35,7 +39,7 @@ try{
   if(path==='/api/nutrition/settings')return route.fulfill({json:{connected:false,sources:null}});
   if(path==='/api/training/analytics')return route.fulfill({json:{connected:false,program:{days:[]},sessions:[]}});
   if(path==='/api/activity/history')return route.fulfill({json:{connected:false,days:[]}});
-  if(path.startsWith('/api/'))return route.fulfill({json:{}});
+  if(path.startsWith('/api/')){unexpected.push(request.method()+' '+path);return route.fulfill({status:501,json:{error:'Unexpected fixture request: '+path}});}
   if(path==='/broken-avatar.png')return route.fulfill({status:404,body:''});
   return route.continue();
  });
@@ -118,5 +122,6 @@ try{
  assert.equal(new URL(page.url()).pathname,'/more');
  assert.equal(new URL(page.url()).searchParams.get('settings'),'goals');
  assert.deepEqual(errors,[]);
+ assert.deepEqual(unexpected,[],'all Goals API requests have an explicit contract fixture');
  console.log('Goals overview/details, five tabs, separate global/page menus, forms, localized decimals, milestone edits, deletion, Home summary and responsive themes passed. Screenshots: '+screenshots);
 }finally{await browser.close();}

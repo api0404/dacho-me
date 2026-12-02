@@ -14,7 +14,8 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
-import { computed, nextTick, onMounted, onUnmounted, onActivated, reactive, ref, watch } from "vue";
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
+import { computed, nextTick, onMounted, onActivated, reactive, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
@@ -78,7 +79,6 @@ const goalsLoaded = ref(false);
 const saving = ref(false);
 const feedback = ref("");
 const error = ref("");
-let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let readVersion = 0;
 let lastCatalog = 0;
 
@@ -149,7 +149,7 @@ function setRange(value: number) {
 }
 
 async function load(quiet = false, refreshCatalog = false) {
-  const version = ++readVersion;
+  const version = ++readVersion, freshnessVersion=refresh.freshness.capture();
   const date = day.value, view = tab.value;
   if (!quiet) {
     error.value = "";
@@ -192,7 +192,7 @@ async function load(quiet = false, refreshCatalog = false) {
     }
     const failure = results.find(result => result.status === "rejected");
     error.value = failure?.status === "rejected" ? errorText(failure.reason) : "";
-    if (!error.value) lastRefresh = Date.now();
+    if (!error.value) refresh.freshness.markFresh(freshnessVersion);
   } catch (cause) {
     if (version === readVersion) error.value = errorText(cause);
   } finally {
@@ -207,9 +207,9 @@ function updateSources(value: Settings) {
   history.value = undefined;
   void load();
 }
-let lastRefresh = 0;
+const refresh=useRecordRefresh({domains:["nutrition"],isActive:()=>!props.settingsOnly&&location.pathname.replace(/\/$/, "") === "/nutrition",canRefresh:()=>!loading.value&&!saving.value&&!pendingFoods.size&&tab.value!=="Settings",load:()=>load(true),beforeRefresh:rollover});
 
-function refreshVisible() {
+function rollover() {
   if (props.settingsOnly || location.pathname.replace(/\/$/, "") !== "/nutrition" || document.hidden) return;
   const now = today();
   if (now !== currentDay) {
@@ -223,15 +223,13 @@ function refreshVisible() {
       return;
     }
   }
-  if (Date.now() - lastRefresh < 30_000) return;
-  if (location.pathname.replace(/\/$/, "") === "/nutrition" && !document.hidden && !loading.value && !saving.value && !pendingFoods.size && tab.value !== "Settings")
-    void load(true);
+
 }
 
 watch(feedback, value => { if (mobile.value && value && !["Day marked complete.", "Day reopened."].includes(value)) toast(value); });
 onActivated(() => {
   if (!props.settingsOnly && location.pathname.replace(/\/$/, "") === "/nutrition") {
-    refreshVisible();
+    rollover();
     applyRouteDay();
   }
 });
@@ -353,18 +351,9 @@ async function saveGoals() {
 }
 onMounted(() => {
   document.title = "Nutrition";
-  window.addEventListener("dacho:resume", refreshVisible);
-  window.addEventListener("focus", refreshVisible);
-  document.addEventListener("visibilitychange", refreshVisible);
-  refreshTimer = setInterval(refreshVisible, 35_000);
   void load();
 });
-onUnmounted(() => {
-  clearInterval(refreshTimer);
-  window.removeEventListener("dacho:resume", refreshVisible);
-  window.removeEventListener("focus", refreshVisible);
-  document.removeEventListener("visibilitychange", refreshVisible);
-});
+
 
 let handledQuickAction = "";
 async function focusQuickAction() {
@@ -398,15 +387,15 @@ onActivated(() => { void focusQuickAction(); });
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !settings"
         :layout="tab === 'Settings' ? 'form' : tab === 'Today' ? 'cards' : 'list'" label="Loading nutrition…" />
-      <section v-else-if="!settings"><InlineNotice>Nutrition is unavailable.</InlineNotice></section>
-      <section v-else-if="!configured && tab !== 'Settings'">
+      <section class="page-section-flush" v-else-if="!settings"><InlineNotice>Nutrition is unavailable.</InlineNotice></section>
+      <section class="page-section-flush" v-else-if="!configured && tab !== 'Settings'">
         <h2>Connect Nutrition</h2>
         <p><a href="/account#notion-connection">Set up Notion</a> to view and log your meals.</p>
         <a class="module-link" href="#settings">Open settings</a>
       </section>
 
       <template v-if="configured && tab === 'Today'">
-        <section class="nutrition-intake" aria-label="Daily nutrition">
+        <section class="nutrition-intake page-section-flush" aria-label="Daily nutrition">
           <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
           <div v-else class="nutrition-energy">
             <div><span>Calories logged</span><p><strong>{{ fmt(consumed) }}</strong> / {{ fmt(goals.kcal) }} kcal</p></div>
@@ -509,7 +498,7 @@ onActivated(() => { void focusQuickAction(); });
         </div>
       </template>
 
-      <section v-if="configured && tab === 'History'" aria-label="Nutrition history">
+      <section class="page-section-flush" v-if="configured && tab === 'History'" aria-label="Nutrition history">
         <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
           <div class="nutrition-history-summary">
@@ -548,7 +537,7 @@ onActivated(() => { void focusQuickAction(); });
         </template>
       </section>
 
-      <section v-if="configured && tab === 'Foods'" aria-labelledby="foods-heading">
+      <section class="page-section-flush" v-if="configured && tab === 'Foods'" aria-labelledby="foods-heading">
         <SectionHeading heading-id="foods-heading" title="Food catalog"><button type="button" @click="foodDraft = 'new'">Add food</button></SectionHeading>
         <FoodEditor v-if="foodDraft" :key="foodDraft === 'new' ? 'new' : foodDraft.id" :food="foodDraft === 'new' ? undefined : foodDraft"
           :categories="categories" @cancel="foodDraft = undefined" @saved="foodDraft = undefined; feedback = 'Food saved.'; load(false, true)" />
@@ -572,7 +561,7 @@ onActivated(() => { void focusQuickAction(); });
 
       <template v-if="tab === 'Settings' && (settings || !loading)">
         <p v-if="!configured"><a href="/more?settings=notion">Connect your Nutrition tables</a></p>
-        <section v-if="configured">
+        <section class="page-section-flush" v-if="configured">
           <h2>Daily targets</h2>
           <LoadingSkeleton v-if="loading && !goalsLoaded" layout="form" label="Loading daily targets…" />
           <form v-else @submit.prevent="saveGoals">

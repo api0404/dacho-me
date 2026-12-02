@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed,onMounted,onUnmounted,ref } from 'vue';
+import { computed,onMounted,ref } from 'vue';
+import { useRecordRefresh } from '../../shared/useRecordRefresh';
 import { apiJson } from '../../shared/api';
 import { appUser,loadAccess } from '../../shared/mobile/access';
 import AppIcon from '../../shared/mobile/AppIcon.vue';
@@ -8,10 +9,9 @@ import { dateLabel, daysLabel, type Overview } from './model';
 const data=ref<Overview>(),error=ref(false);
 const milestone=computed(()=>data.value?.milestones.filter(m=>m.total>m.achieved).sort((a,b)=>(a.remainingDays<0?1:0)-(b.remainingDays<0?1:0)||Math.abs(a.remainingDays)-Math.abs(b.remainingDays))[0]);
 const goals=computed(()=>data.value?.goals.filter(g=>milestone.value?g.milestone===milestone.value.id:!g.achievedAt).slice(0,4)??[]);
-async function load(){try{await loadAccess();if(!appUser.value)return;const result=await apiJson<Overview>('/goals/overview');if(!Array.isArray(result.goals)||!Array.isArray(result.milestones))throw new Error('Goals unavailable');data.value=result;error.value=false;}catch{error.value=true;}}
-function changed(event:Event){const path=(event as CustomEvent).detail?.path;if(!path||/goals|training|weight|boostcamp/.test(path))void load();}
-onMounted(()=>{void load();window.addEventListener('dacho:data-changed',changed);window.addEventListener('dacho:resume',load);window.addEventListener('dacho:clear-records',load);});
-onUnmounted(()=>{window.removeEventListener('dacho:data-changed',changed);window.removeEventListener('dacho:resume',load);window.removeEventListener('dacho:clear-records',load);});
+const refresh=useRecordRefresh({domains:['goals'],isActive:()=>location.pathname.replace(/\/$/,'')==='/home',load});
+async function load(){const version=refresh.freshness.capture();try{await loadAccess();if(!appUser.value)return;const result=await apiJson<Overview>('/goals/overview');if(!Array.isArray(result.goals)||!Array.isArray(result.milestones))throw new Error('Goals unavailable');data.value=result;error.value=false;refresh.freshness.markFresh(version);}catch{error.value=true;}}
+onMounted(()=>{void load();});
 </script>
 <template>
  <section class="home-card home-goals" aria-label="Goals overview">

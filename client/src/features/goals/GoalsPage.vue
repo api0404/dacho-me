@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed,onActivated,onMounted,onUnmounted,ref,watch } from 'vue';
+import { computed,onMounted,ref,watch } from 'vue';
+import { useRecordRefresh } from '../../shared/useRecordRefresh';
 import { apiJson } from '../../shared/api';
 import { appUser,loadAccess } from '../../shared/mobile/access';
 import { locationUrl,navigate } from '../../shared/navigation';
@@ -20,8 +21,8 @@ const groups=computed(()=>[...(data.value?.milestones??[]).sort((a,b)=>a.deadlin
 const draft=ref({id:'',name:'',type:'body_weight',exercise:'',target:'',targetMax:'',reps:'8',sets:'3',milestone:'',deadline:'',booking:''});
 const milestoneDraft=ref({id:'',name:'',deadline:'',booking:''});
 const compatible=computed(()=>data.value?.exercises.filter(e=>draft.value.type==='sets_reps'?e.mode!=='assisted':['barbell','dumbbell','equipment','weighted'].includes(e.mode))??[]);
-let lastLoaded=0;
-async function load(){if(loading.value)return;loading.value=true;error.value='';try{await loadAccess();if(!appUser.value){location.replace(signInUrl(true));return;}data.value=await apiJson<Overview>('/goals/overview',{cache:'no-store'});lastLoaded=Date.now();}catch(cause){error.value=cause instanceof Error?cause.message:'Could not load goals.';}finally{loading.value=false;}}
+const refresh = useRecordRefresh({domains:['goals'],isActive:()=>location.pathname.replace(/\/$/,'')==='/goals',canRefresh:()=>!busy.value&&!loading.value,load});
+async function load(){if(loading.value)return;loading.value=true;const version=refresh.freshness.capture();error.value='';try{await loadAccess();if(!appUser.value){location.replace(signInUrl(true));return;}data.value=await apiJson<Overview>('/goals/overview',{cache:'no-store'});refresh.freshness.markFresh(version);}catch(cause){error.value=cause instanceof Error?cause.message:'Could not load goals.';}finally{loading.value=false;}}
 async function run(action:()=>Promise<unknown>,message:string){if(busy.value)return;busy.value=true;error.value='';try{await action();editor.value='';toast(message);await load();}catch(cause){error.value=cause instanceof Error?cause.message:'Could not save your change.';toast(error.value,'error');}finally{busy.value=false;}}
 function editGoal(goal?:EvaluatedGoal,milestone=''){
  draft.value=goal?{id:goal.id,name:goal.name,type:goal.type,exercise:goal.exercise,target:String(goal.target),targetMax:goal.targetMax==null?'':String(goal.targetMax),reps:String(goal.reps||8),sets:String(goal.sets),milestone:goal.milestone??'',deadline:goal.deadline,booking:crypto.randomUUID()}:{id:'',name:'',type:data.value?.types[0]??'body_weight',exercise:'',target:'',targetMax:'',reps:'8',sets:'3',milestone,deadline:'',booking:crypto.randomUUID()};editor.value='goal';
@@ -36,11 +37,7 @@ const exerciseLabel=(series:string)=>{const entry=data.value?.exercises.find(e=>
 const typeLabels:Record<string,string>={body_weight:'Body weight',weight_reps:'Exercise weight × repetitions',sets_reps:'Exercise sets × repetitions'};
 watch(()=>draft.value.exercise,series=>{if(series&&!draft.value.name)draft.value.name=data.value?.exercises.find(e=>e.series===series)?.name??'';});
 watch(()=>draft.value.type,type=>{if(type==='body_weight'&&!draft.value.name)draft.value.name='Body weight';});
-function refresh(){lastLoaded=0;if(location.pathname.startsWith('/goals'))void load();}
-function changed(event:Event){if(/^\/api\/(goals|weight|training|boostcamp)(?:\/|$)/.test((event as CustomEvent).detail?.path??'')){lastLoaded=0;if(!busy.value&&location.pathname.startsWith('/goals'))void load();}}
-onMounted(()=>{void load();window.addEventListener('dacho:resume',refresh);window.addEventListener('dacho:clear-records',refresh);window.addEventListener('dacho:data-changed',changed);});
-onActivated(()=>{if(Date.now()-lastLoaded>60000)void load();});
-onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.removeEventListener('dacho:clear-records',refresh);window.removeEventListener('dacho:data-changed',changed);});
+onMounted(()=>{void load();});
 </script>
 <template>
  <main class="goals-page dashboard-page page-grid site-frame">
@@ -109,7 +106,6 @@ onUnmounted(()=>{window.removeEventListener('dacho:resume',refresh);window.remov
 .goal-list>li,.goal-records>li {border-bottom:1px solid var(--line);}
 .goal-list>li:last-child {border-bottom:0;}
 .goal-group + .goal-group {margin-top:12px;}
-.goals-page > .page-body > .goal-group:first-of-type {padding-block-start:var(--dashboard-panel-padding);border-block-start:1px solid var(--line);}
 .goals-group-heading>div:first-child {flex:1;}
 .goal-list>li:only-child {grid-column:1/-1;}
 .goal-row {display:block;padding:14px 0;color:var(--text);text-decoration:none;}
