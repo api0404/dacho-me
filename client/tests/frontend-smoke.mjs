@@ -37,7 +37,7 @@ try {
     "/api/profile": { name: "Nikolas Dacho", path: "/", root: true, website: "https://dacho.me/" },
   });
   assert.equal(await page.locator("h1").textContent(), "Nikolas Dacho");
-  assert.equal(await page.title(), "Home");
+  assert.equal(await page.title(), "Nikolas Dacho · dacho.me");
   assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Sign in", exact: true }).getAttribute("href"), "/sign-in");
   assert.equal(await page.locator('a[href="/landmarking"]').count(), 0);
   assert.equal(await page.getByRole("link", { name: "Website", exact: true }).count(), 0);
@@ -58,7 +58,7 @@ try {
   });
   assert.equal(await page.getByRole("heading", { name: "Sign in" }).isVisible(), true);
   assert.equal(await page.getByRole("button", { name: "Sign in" }).isEnabled(), true);
-  assert.equal(await page.title(), "Login");
+  assert.equal(await page.title(), "Sign in · dacho.me");
   await page.close();
 
   page = await open("/account", {
@@ -96,9 +96,9 @@ try {
   await page.close();
 
   for (const [path, title] of [
-    ["/sign-up", "Signup"], ["/forgot-password", "Recovery"], ["/reset-password", "Reset"],
-    ["/verify-email", "Verify"], ["/admin", "Admin"], ["/weight", "Body"],
-    ["/training", "Activity"], ["/training/settings", "Login"],
+    ["/sign-up", "Create account · dacho.me"], ["/forgot-password", "Reset password · dacho.me"], ["/reset-password", "Reset password · dacho.me"],
+    ["/verify-email", "Verify email · dacho.me"], ["/admin", "Admin"], ["/weight", "Body"],
+    ["/training", "Activity"], ["/training/settings", "Sign in · dacho.me"],
   ]) {
     page = await open(path, { "/auth/get-session": { user: null } });
     await page.waitForFunction(expected => document.title === expected, title);

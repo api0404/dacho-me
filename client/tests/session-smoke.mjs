@@ -45,9 +45,9 @@ try {
   const base = `http://127.0.0.1:${server.address().port}`;
   const reset = () => { signedIn = true; listRequests = 0; signOutRequests = 0; denySignOut = false; expiredBoostcamp = false; };
   const signOut = async () => {
-    await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "More", exact: true }).click();
-    if(!await page.getByRole("button",{name:"Sign out",exact:true}).isVisible()) await page.getByRole("navigation",{name:"Application tabs"}).getByRole("link",{name:"More",exact:true}).click();
-    return page.getByRole("button",{name:"Sign out",exact:true});
+    const account = page.getByRole("dialog", { name: "Account", exact: true });
+    if (!await account.isVisible()) await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    return account.getByRole("button",{name:"Sign out",exact:true});
   };
   const heading = (name) => page.getByRole("heading", { name, level: 1 });
   reset();
@@ -81,7 +81,7 @@ try {
   assert.equal(signOutRequests, 0);
   await (await signOut()).click();
   await page.getByRole("alert").getByText("Could not sign out. Please try again.").waitFor();
-  assert.equal(new URL(page.url()).pathname, "/more");
+  assert.equal(new URL(page.url()).pathname, "/admin");
   denySignOut = false;
   await (await signOut()).click();
   await heading("Sign in").waitFor();

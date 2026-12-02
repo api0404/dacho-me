@@ -1,3 +1,4 @@
+import { sourcesFor as goalSources } from "../goals/store.js";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { Notion } from "../integrations/notion/client.js";
@@ -16,10 +17,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS body_measurement_sources (
   source TEXT NOT NULL UNIQUE
 )`);
 
-interface Settings { source: string | null; target: number }
+interface Settings { source: string | null; target: number; goalsManaged?: boolean }
 export function settingsFor(userId: string): Settings {
-  return db.prepare<[string], Settings>("SELECT source,target FROM weight_settings WHERE user_id=?").get(userId) ??
-    { source: null, target: defaultTarget };
+  const settings = db.prepare<[string], Settings>("SELECT source,target FROM weight_settings WHERE user_id=?").get(userId) ?? { source: null, target: defaultTarget };
+  return { ...settings, ...(goalSources(userId) && { goalsManaged: true }) };
 }
 
 export function saveSource(userId: string, source: string, onlyIfMissing = false) {

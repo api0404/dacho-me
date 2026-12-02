@@ -90,7 +90,7 @@ const tab = name => page.getByRole("navigation", { name: "Application tabs" }).g
 try {
   await page.goto(base + "/training?session=workout%3A0#sessions");
   await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
-  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Body", "Activity", "More"]);
+  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Body", "Activity", "Goals"]);
   const origin = await page.evaluate(() => performance.timeOrigin);
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForFunction(() => scrollY >= 395);
@@ -142,18 +142,17 @@ try {
   await page.waitForFunction(() => document.querySelector(".mobile-tab-bar").classList.contains("keyboard-hidden"));
   assert.equal(await page.locator("body").evaluate(node => getComputedStyle(node).position), "static");
   await page.evaluate(() => { document.activeElement.blur(); delete visualViewport.height; visualViewport.dispatchEvent(new Event("resize")); });
-  await tab("More").click();
-  await page.getByRole("region", { name: "Your tools" }).waitFor();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
-  await tab("More").click();
-  await page.getByRole("region", { name: "Your tools" }).getByRole("link", { name: "Pages", exact: true }).click();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
+  await page.getByRole("dialog", { name: "Account", exact: true }).getByRole("link", { name: "Pages", exact: true }).click();
   await page.waitForURL("**/pages");
-  assert.equal(await tab("More").getAttribute("aria-current"), "page");
+  assert.equal(await page.getByRole("navigation", { name: "Application tabs" }).locator('[aria-current="page"]').count(), 0);
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await page.waitForURL("**/more");
+  await page.waitForURL("**/more?settings=appearance");
   for (const [width, height] of [[320, 740], [390, 844], [844, 390], [1280, 900]]) {
     await page.setViewportSize({ width, height });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no overflow at ${width}`);
@@ -249,7 +248,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (process.env.PWA_SCREENSHOT) {
     for (const mode of ["Dark", "Light"]) {
-      await tab("More").click();
+      await page.getByRole("button", { name: "Account menu", exact: true }).click();
       await page.getByRole("link", { name: "Settings", exact: true }).click();
       await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
       await page.getByRole("button", { name: mode, exact: true }).click();
@@ -354,7 +353,7 @@ try {
   user.role = "user";
   await page.goto(base + "/weight");
   await page.getByRole("heading", { name: "Access unavailable" }).waitFor();
-  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "More"]);
+  assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Goals"]);
   assert.equal(weightReads, previousWeightReads, "denied direct URLs do not mount cached private views");
   authenticated = false;
   await page.goto(base + "/home");

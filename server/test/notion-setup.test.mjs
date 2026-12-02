@@ -96,7 +96,7 @@ test("Notion setup provisions enabled modules, resumes safely, and keeps configu
   assert.equal((await app.inject({ method: "GET", url: setup, headers })).statusCode, 401);
   assert.equal((await provision("weight")).statusCode, 409);
   assert.equal((await request("PUT", "/account/notion", { token: "setup-test-integration-token" })).statusCode, 200);
-  assert.deepEqual((await request("GET", setup)).json().areas.map(area => area.key), ["nutrition", "weight", "body"]);
+  assert.deepEqual((await request("GET", setup)).json().areas.map(area => area.key), ["nutrition", "goals", "weight", "body"]);
   assert.equal((await provision("training")).statusCode, 403);
   assert.equal((await provision("weight", randomUUID())).statusCode, 409);
   assert.equal(databases.size, 0);
@@ -111,10 +111,17 @@ test("Notion setup provisions enabled modules, resumes safely, and keeps configu
   assert.equal(weight.statusCode, 200, weight.body);
   const body = await provision("body");
   assert.equal(body.statusCode, 200, body.body);
-  assert.equal(body.json().areas.every(area => area.ready), true);
+  assert.equal(body.json().areas.filter(area => area.key !== "goals").every(area => area.ready), true);
   assert.equal(databases.size, 6);
+  const goalSetup = await provision("goals");
+  assert.equal(goalSetup.statusCode, 200, goalSetup.body);
+  assert.equal(goalSetup.json().areas.find(area => area.key === "goals").ready, true);
+  assert.equal(databases.size, 8);
+  assert.equal((await provision("goals")).statusCode, 200);
+  assert.equal(databases.size, 8, "Goal table setup is idempotent");
+
   const again = await provision("nutrition", randomUUID());
   assert.equal(again.statusCode, 200, again.body);
-  assert.equal(databases.size, 6);
+  assert.equal(databases.size, 8);
 });
 

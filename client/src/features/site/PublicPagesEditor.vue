@@ -11,6 +11,7 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 type Link = { label: string; url: string; pinned: boolean };
 type Featured = { kind: "link" | "collection"; label: string; description: string; url?: string; collectionId?: string };
 type Page = {
+  seoTitle?: string; seoDescription?: string; introduction?: string; featuredTitle?: string; indexable?: boolean;
   id: string; slug: string | null; name: string; bio: string; instagram: string; github: string; website: string;
   links: Link[]; featured: Featured[]; pageImage?: string | null;
 };
@@ -56,7 +57,7 @@ async function focusHeading() {
 
 function edit(page?: Page) {
   draft.value = page ? JSON.parse(JSON.stringify({ ...page, links: existingLinks(page) })) as Page : {
-    id: "", slug: null, name: props.name, bio: "", instagram: "", github: "", website: "", links: [], featured: [],
+    introduction: "", featuredTitle: "Selected projects", indexable: true, id: "", slug: null, name: props.name, bio: "", instagram: "", github: "", website: "", links: [], featured: [],
   };
   original = JSON.stringify(draft.value);
   imageChange.value = undefined;
@@ -121,15 +122,15 @@ async function save() {
   if (!draft.value || busy.value || imageReading.value) return;
   busy.value = true;
   error.value = "";
-  const { id, slug, name, bio, links, featured, pageImage } = draft.value;
+  const { id, slug, name, bio, seoTitle, seoDescription, introduction, featuredTitle, indexable, links, featured, pageImage } = draft.value;
   try {
     const result = await apiJson<{ id: string; pageImage?: string | null }>(endpoint + (id ? "/" + encodeURIComponent(id) : ""), {
       method: id ? "PUT" : "POST",
-      body: JSON.stringify({ name, bio, links, featured, instagram: "", github: "", website: "",
+      body: JSON.stringify({ name, bio, seoTitle, seoDescription, introduction, featuredTitle, indexable, links, featured, instagram: "", github: "", website: "",
         ...(slug != null && { slug }), image: imageChange.value }),
     });
     const page = {
-      id: result.id, slug: slug?.trim().toLowerCase() ?? null, name, bio, links, featured,
+      id: result.id, slug: slug?.trim().toLowerCase() ?? null, name, bio, seoTitle, seoDescription, introduction, featuredTitle, indexable, links, featured,
       instagram: "", github: "", website: "", pageImage: result.pageImage === undefined ? pageImage : result.pageImage,
     };
     pages.value = id ? pages.value.map(item => item.id === id ? page : item) : [...pages.value, page];
@@ -226,6 +227,11 @@ onBeforeUnmount(() => {
               </span>
               <small id="page-address-hint">{{ saved ? 'Changing this address breaks links to the previous one.' : 'Use letters, numbers, and hyphens.' }}</small>
             </label>
+            <label>Search title<input v-model.trim="draft.seoTitle" maxlength="120" :placeholder="draft.name + ' · dacho.me'"></label>
+            <label>Search description<textarea v-model.trim="draft.seoDescription" rows="2" maxlength="300"></textarea></label>
+            <label>Introduction<textarea v-model="draft.introduction" rows="4" maxlength="1500"></textarea></label>
+            <label>Project section title<input v-model.trim="draft.featuredTitle" maxlength="80" placeholder="Selected projects"></label>
+            <label class="pages-indexing"><input v-model="draft.indexable" type="checkbox"> Allow search engines to index this public page</label>
             <label><span>Bio <span class="muted">(optional)</span></span><textarea v-model="draft.bio" rows="3" maxlength="500"></textarea></label>
           </fieldset>
           <div class="pages-image">
@@ -517,4 +523,9 @@ onBeforeUnmount(() => {
       "grip target target description remove";
   }
 }
+</style>
+
+<style scoped>
+.public-page-fields .pages-indexing { display:flex; align-items:center; gap:10px; }
+.public-page-fields .pages-indexing input { width:auto; }
 </style>

@@ -81,6 +81,7 @@ export async function registerWeightRoutes(app: FastifyInstance) {
     return { ...settingsFor(user(request)), connected: true };
   }));
   app.put("/weight/target", async request => write(request, async () => {
+    if(settingsFor(user(request)).goalsManaged)throw new HttpError(409,"Edit your body weight target in Goals.");
     saveTarget(user(request), amount(object(request.body).target, 1000, 1));
     return { target: settingsFor(user(request)).target };
   }));

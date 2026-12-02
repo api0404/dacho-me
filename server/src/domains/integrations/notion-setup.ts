@@ -17,8 +17,11 @@ import {
   bodySourceFor, marker, saveBodySource, saveSource, settingsFor, validateSource, weightFields,
 } from "../weight/settings.js";
 
+import { goalFields as performanceGoalFields, milestoneFields, saveSources as saveGoalSources, sourcesFor as goalSources, validateSources as validateGoalSources } from "../goals/store.js";
+
 const areas = [
   { key: "nutrition", module: "nutrition", label: "Nutrition", href: "/nutrition", ready: (user: string) => !!sourcesFor(user) },
+  { key: "goals", module: "weight", label: "Goals & Milestones", href: "/goals", ready: (user: string) => !!goalSources(user) },
   { key: "weight", module: "weight", label: "Weight", href: "/weight", ready: (user: string) => !!settingsFor(user).source },
   { key: "body", module: "weight", label: "Body Measurements", href: "/weight?view=body", ready: (user: string) => !!bodySourceFor(user) },
   { key: "activity", module: "boostcamp", label: "Daily Activity", href: "/training#activity", ready: (user: string) => !!activitySettings(user).source },
@@ -31,7 +34,7 @@ type Area = typeof areas[number]["key"];
 
 function available(user: string) {
   const modules = modulesFor(user);
-  return areas.filter(area => modules[area.module]);
+  return areas.filter(area => area.key === "goals" ? modules.weight || modules.boostcamp : modules[area.module]);
 }
 
 function status(user: string) {
@@ -114,6 +117,7 @@ export function createTables(notion: Notion, user: string, page: string) {
 async function provision(user: string, notion: Notion, page: string, area: Area) {
   const table = createTables(notion, user, page);
   switch (area) {
+    case "goals": { await provisionGoalSources(user, notion, page); return; }
     case "nutrition": {
       const catalog = await table("Food Catalog", {
         ...properties(catalogFields), Basis: options("100 g", "100 ml"), Quelle: options("Etikett", "Standardwert", "Schätzung"),
@@ -226,3 +230,14 @@ export function registerNotionSetup(app: FastifyInstance) {
   });
 }
 
+
+export async function provisionGoalSources(user: string, notion: Notion, parent: string) {
+  const existing = goalSources(user);
+  if (existing) return existing;
+  const table = createTables(notion, user, parent);
+  const milestones = await table("Milestones", properties(milestoneFields));
+  const goals = await table("Goals", { ...properties(performanceGoalFields), Milestone: relation(milestones), Type: options("body_weight", "weight_reps", "sets_reps") });
+  await validateGoalSources(notion, goals, milestones);
+  saveGoalSources(user, goals, milestones);
+  return { goals, milestones };
+}

@@ -1,5 +1,5 @@
 export type FrontendPage =
-  "home" | "more" | "profile" | "nutrition" | "weight" | "boostcamp" | "account" | "pages" | "admin" | "library" | "information" | "not-found";
+  "home" | "goals" | "more" | "profile" | "nutrition" | "weight" | "boostcamp" | "account" | "pages" | "admin" | "library" | "information" | "not-found";
 const authPaths = new Set([
   "/sign-in",
   "/sign-up",
@@ -11,6 +11,7 @@ const authPaths = new Set([
 export function pageForPath(pathname: string): FrontendPage {
   if (["/home", "/home/"].includes(pathname)) return "home";
   if (["/more", "/more/"].includes(pathname)) return "more";
+  if (["/goals", "/goals/"].includes(pathname)) return "goals";
   if (pathname === "/") return "profile";
   if (["/privacy", "/privacy/", "/support", "/support/"].includes(pathname)) return "information";
   if (pathname === "/nutrition" || pathname === "/nutrition/")

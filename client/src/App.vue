@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, KeepAlive, ref, watch, watchEffect } fr
 import { publicSite } from "./shared/hosts";
 import { pageForPath } from "./shared/page";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
+import PublicProfilePage from "./features/site/PublicProfilePage.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
 import { isWorkspace, locationUrl } from "./shared/navigation";
 import { appUser, appGrants, accessReady } from "./shared/mobile/access";
@@ -11,8 +12,9 @@ import MobileAppShell from "./shared/mobile/MobileAppShell.vue";
 const pathname = computed(() => locationUrl.value.pathname);
 const pages = {
   home: defineAsyncComponent(() => import("./features/home/HomePage.vue")),
+  goals: defineAsyncComponent(() => import("./features/goals/GoalsPage.vue")),
   more: defineAsyncComponent(() => import("./features/home/MorePage.vue")),
-  profile: defineAsyncComponent(() => import("./features/site/PublicProfilePage.vue")),
+  profile: PublicProfilePage,
   nutrition: defineAsyncComponent(
     () => import("./features/nutrition/NutritionTracker.vue"),
   ),
@@ -49,11 +51,12 @@ const routeSkeleton = computed(() => {
   return page.value === "library" || page.value === "boostcamp" || page.value === "nutrition" ? "cards" : "list";
 });
 const wideApp = computed(() =>
-  ["home", "more", "nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
+  ["home", "goals", "more", "nutrition", "weight", "boostcamp", "library", "admin", "pages"].includes(page.value) || pathname.value === "/account",
 );
 watchEffect(() => {
   document.body.classList.toggle("app-surface", wideApp.value || page.value === "account");
   document.body.classList.toggle("public-profile-surface", page.value === "profile");
+  document.body.classList.toggle("public-entry", page.value === "profile" || page.value === "information" || (page.value === "account" && pathname.value !== "/account"));
 });
 </script>
 <template>

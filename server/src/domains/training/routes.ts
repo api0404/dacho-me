@@ -86,8 +86,10 @@ export async function registerTrainingRoutes(app: FastifyInstance) {
     saveTrainingPlan(id, source);
     return trainingSettings(id);
   });
-  app.get("/training/analytics", async request => {
-    const id = request.principal!.id;
+  app.get("/training/analytics", async request => trainingAnalytics(request.principal!.id));
+}
+
+export async function trainingAnalytics(id: string) {
     const config = trainingSettings(id);
     const notion = notionFor(id);
     const row = connection(id);
@@ -103,5 +105,4 @@ export async function registerTrainingRoutes(app: FastifyInstance) {
       ...config, program, ...sessionsFrom(log.status === "fulfilled" ? log.value : [], program),
       planError: issue(plan, "training plan"), logError: issue(log, "training log"),
     };
-  });
 }

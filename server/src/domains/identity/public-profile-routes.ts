@@ -5,11 +5,13 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { dataDir } from "../../shared/config.js";
 import { escapeHtml } from "../../shared/html.js";
 import { HttpError } from "../../shared/errors.js";
-import { avatarMime, displayPublicPage, getPublicPage, migratePublicPages, readPageImage } from "./public-pages.js";
+import { avatarMime, displayPublicPage, getPublicPage, migratePublicPages, readPageImage, indexablePublicPaths, initializeHomepageContent } from "./public-pages.js";
+
+import { documentShell, informationPages, profileHtml, profileStructuredData, publicMetadata } from "./public-html.js";
 
 const indexPath = process.env.DACHO_SPA_INDEX || "/var/www/dacho.me/index.html";
 
-async function profileShell(slug: string | undefined, reply: FastifyReply) {
+async function profileShell(slug: string | undefined, reply: FastifyReply, publicHost: boolean) {
   const shell = await readFile(indexPath, "utf8");
   reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store");
   let profile;
@@ -17,30 +19,37 @@ async function profileShell(slug: string | undefined, reply: FastifyReply) {
     profile = displayPublicPage(getPublicPage(slug));
   } catch (error) {
     if (error instanceof HttpError && error.status === 404) {
-      return reply.code(404).header("X-Robots-Tag", "noindex").send(shell);
+      return reply.code(404).header("X-Robots-Tag", "noindex").send(documentShell(shell, "Page not found · dacho.me", '<meta name="robots" content="noindex">', '<main class="page-grid site-frame"><h1>nothing here.</h1><p>This address has not been claimed.</p><a href="/">back home</a></main>'));
     }
     throw error;
   }
-  const url = "https://dacho.me" + profile.path;
-  const title = escapeHtml(profile.name + " · dacho.me");
-  const description = escapeHtml(profile.bio || "Profile of " + profile.name + " on dacho.me.");
-  const image = escapeHtml("https://dacho.me" + (profile.image || "/favicon-sun.png"));
-  const metadata = [
-    '<meta name="description" content="' + description + '">',
-    '<link rel="canonical" href="' + escapeHtml(url) + '">',
-    '<meta property="og:type" content="profile">',
-    '<meta property="og:title" content="' + title + '">',
-    '<meta property="og:description" content="' + description + '">',
-    '<meta property="og:url" content="' + escapeHtml(url) + '">',
-    '<meta property="og:image" content="' + image + '">',
-    '<meta name="twitter:card" content="summary">',
-  ].join("\n");
-  return reply.send(shell.replace(/<title>[^<]*<\/title>/i, () => "<title>" + title + "</title>")
-    .replace(/<\/head>/i, () => metadata + "\n</head>"));
+  const title = profile.seoTitle || profile.name + " · dacho.me";
+  const description = profile.seoDescription || profile.introduction || profile.bio || "Profile of " + profile.name + " on dacho.me.";
+  const indexable = profile.indexable && publicHost;
+  reply.header("X-Robots-Tag", indexable ? "index, follow" : "noindex, follow");
+  return reply.send(documentShell(shell, title,
+    publicMetadata(title, description, profile.path, indexable, profile.image || "/favicon-sun.png", "profile") + profileStructuredData(profile),
+    profileHtml(profile), profile));
 }
 
 export async function registerPublicProfileRoutes(app: FastifyInstance) {
   migratePublicPages();
+  initializeHomepageContent();
+  app.get("/sitemap.xml", async (_request, reply) => reply.type("application/xml; charset=utf-8")
+    .header("Cache-Control", "no-store").send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      [...indexablePublicPaths(), "/privacy", "/support"].map(path => "<url><loc>" + escapeHtml("https://dacho.me" + path) + "</loc></url>").join("") + "</urlset>"));
+  app.get<{ Params: { page: string } }>("/public-page-shell/:page", async (request, reply) => {
+    const page = Object.hasOwn(informationPages, request.params.page) ? informationPages[request.params.page] : undefined;
+    const shell = await readFile(indexPath, "utf8");
+    if (!page) return reply.code(404).header("X-Robots-Tag", "noindex").type("text/html").send(documentShell(shell, "Page not found · dacho.me", '<meta name="robots" content="noindex">', '<main class="page-grid site-frame"><h1>Page not found</h1></main>'));
+    const indexable = ["privacy", "support"].includes(request.params.page) && request.hostname === "dacho.me";
+    const title = page.title + " · dacho.me";
+    return reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store")
+      .header("X-Robots-Tag", indexable ? "index, follow" : "noindex, follow")
+      .send(documentShell(shell, title, publicMetadata(title, page.description, "/" + request.params.page, indexable, "/favicon-sun.png", "website", request.hostname === "app.dacho.me" ? "https://app.dacho.me" : "https://dacho.me"),
+        `<main class="account-page page-grid site-frame"><h1>${escapeHtml(page.title)}</h1><div class="page-body dashboard-stack site-information">${page.html}</div></main>`, undefined, request.hostname === "app.dacho.me"));
+  });
+
   app.get<{ Querystring: { slug?: string } }>("/profile", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     return displayPublicPage(getPublicPage(request.query.slug));
@@ -63,8 +72,8 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
       .header("X-Content-Type-Options", "nosniff").send(image);
   });
 
-  app.get("/public-profile-shell", async (_request, reply) => profileShell(undefined, reply));
+  app.get("/public-profile-shell", async (request, reply) => profileShell(undefined, reply, request.hostname === "dacho.me"));
   app.get<{ Params: { slug: string } }>("/public-profile-shell/:slug", async (request, reply) =>
-    profileShell(request.params.slug, reply));
+    profileShell(request.params.slug, reply, request.hostname === "dacho.me"));
 }
 

@@ -23,6 +23,11 @@ export interface AccountProfile {
   canChangeEmail?: boolean;
 }
 export interface PublicProfile {
+  seoTitle?: string;
+  seoDescription?: string;
+  introduction?: string;
+  featuredTitle?: string;
+  indexable?: boolean;
   links?: { label: string; url: string; pinned: boolean }[];
   featured?: { label: string; description: string; url: string }[];
   name: string;

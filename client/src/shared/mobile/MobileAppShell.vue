@@ -8,6 +8,7 @@ import { exportActions } from "./pageActions";
 import { currentToast, toast } from "./toast";
 import AppIcon from "./AppIcon.vue";
 import AppSheet from "./AppSheet.vue";
+import AccountButton from "./AccountButton.vue";
 import JsonExportButton from "../JsonExportButton.vue";
 
 const sheet = ref(false);
@@ -16,22 +17,22 @@ const offline = ref(!navigator.onLine);
 const active = computed(() => mobile.value && isWorkspace(locationUrl.value.pathname));
 const section = computed(() => sectionFor(locationUrl.value.pathname));
 const currentPage = computed(() => pageForPath(locationUrl.value.pathname));
-const label = computed(() => ({ home: "Home", more: "More", pages: "Pages", admin: "Admin", library: "Files", nutrition: "Nutrition", weight: "Body", boostcamp: "Activity", account: locationUrl.value.pathname === "/pages" ? "Pages" : locationUrl.value.pathname === "/admin" ? "Admin" : "Account" } as Record<string, string>)[currentPage.value] || "dacho.me");
-const roots: Record<string, string> = { home: "/home", more: "/more", library: "/files", nutrition: "/nutrition", weight: "/weight", boostcamp: "/training", account: "/account" };
+const label = computed(() => ({ goals: "Goals", home: "Home", more: "More", pages: "Pages", admin: "Admin", library: "Files", nutrition: "Nutrition", weight: "Body", boostcamp: "Activity", account: locationUrl.value.pathname === "/pages" ? "Pages" : locationUrl.value.pathname === "/admin" ? "Admin" : "Account" } as Record<string, string>)[currentPage.value] || "dacho.me");
+const roots: Record<string, string> = { goals: "/goals", home: "/home", more: "/more", library: "/files", nutrition: "/nutrition", weight: "/weight", boostcamp: "/training", account: "/account" };
 const settingsArea = computed(() => locationUrl.value.searchParams.get("settings"));
 const root = computed(() => settingsArea.value ? (settingsArea.value === "all" ? "/more" : "/more?settings=all") : locationUrl.value.searchParams.has("session") ? "/training#sessions" : locationUrl.value.searchParams.has("exercise") ? "/training#exercises" : roots[section.value] || "/more");
-const deep = computed(() => !!settingsArea.value || ["/files", "/account", "/admin", "/pages"].includes(locationUrl.value.pathname) || locationUrl.value.pathname === "/training/settings" || !!locationUrl.value.searchParams.get("session") || !!locationUrl.value.searchParams.get("exercise"));
+const deep = computed(() => locationUrl.value.searchParams.has("goal") || !!settingsArea.value || ["/files", "/account", "/admin", "/pages"].includes(locationUrl.value.pathname) || locationUrl.value.pathname === "/training/settings" || !!locationUrl.value.searchParams.get("session") || !!locationUrl.value.searchParams.get("exercise"));
 const title = computed(() => settingsArea.value ? (settingsArea.value === "all" ? "Settings" : ({ nutrition: "Nutrition", body: "Body", activity: "Activity", profile: "Profile", appearance: "Appearance", security: "Security", notion: "Notion", boostcamp: "Boostcamp", "apple-health": "Apple Health", integrations: "Other integrations", data: "Data & privacy" } as Record<string, string>)[settingsArea.value] || "Settings") : locationUrl.value.searchParams.has("session") ? "Workout session" : locationUrl.value.searchParams.has("exercise") ? "Exercise" : label.value);
 const tabs = computed(() => [
   { label: "Home", section: "home", path: "/home", grant: true, icon: "home" },
   { label: "Nutrition", section: "nutrition", path: "/nutrition", grant: appGrants.value?.nutrition, icon: "nutrition" },
   { label: "Body", section: "weight", path: "/weight", grant: appGrants.value?.weight, icon: "weight" },
   { label: "Activity", section: "boostcamp", path: "/training", grant: appGrants.value?.boostcamp, icon: "activity" },
-  { label: "More", section: "more", path: "/more", grant: true, icon: "more" },
+  { label: "Goals", section: "goals", path: "/goals", grant: true, icon: "goals" },
 ].filter(tab => tab.grant === true || appUser.value?.role === "admin"));
 const exportScope = computed(() => section.value === "weight" ? ((locationUrl.value.hash === "#body" || locationUrl.value.searchParams.get("view") === "body") ? "body" : "weight") : section.value === "boostcamp" ? ((["#activity", "#movement"].includes(locationUrl.value.hash) || ["activity", "movement"].includes(locationUrl.value.searchParams.get("view") || "")) ? "activity" : "training") : section.value === "nutrition" ? "nutrition" : currentPage.value === "account" ? "account" : undefined);
 const exportAvailable = computed(() => !!exportScope.value && [...exportActions.values()].includes(exportScope.value));
-const settingsLink = computed(() => section.value === "boostcamp" ? "/more?settings=activity" : section.value === "weight" ? "/more?settings=body" : section.value === "nutrition" ? "/more?settings=nutrition" : undefined);
+const settingsLink = computed(() => section.value === "goals" ? "/goals?configure=1" : section.value === "boostcamp" ? "/more?settings=activity" : section.value === "weight" ? "/more?settings=body" : section.value === "nutrition" ? "/more?settings=nutrition" : undefined);
 let lastResume = 0;
 let relaxedHeight = innerHeight, relaxedWidth = innerWidth;
 function viewport() {
@@ -90,8 +91,8 @@ async function runToastAction() {
 <template>
   <template v-if="active">
     <header class="mobile-app-header" :class="{ 'is-standalone': standalone }">
+      <AccountButton />
       <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><AppIcon name="back" /></button>
-      <span v-else class="app-home" aria-hidden="true">d.</span>
       <h1>{{ title }}</h1>
       <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
       <button v-if="settingsLink || exportAvailable" type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>

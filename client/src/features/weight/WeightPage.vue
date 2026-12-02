@@ -179,6 +179,7 @@ async function remove(entry: Measurement) {
 }
 
 async function openTarget() {
+  if(settings.value?.goalsManaged){navigate("/goals");return;}
   target.value = settings.value?.target ?? 85;
   editingTarget.value = true;
   await nextTick();
@@ -200,6 +201,7 @@ async function saveTarget() {
 }
 
 let lastRefresh = 0;
+function goalsChanged(event:Event){if(/^\/api\/goals(?:\/|$)/.test((event as CustomEvent).detail?.path??""))lastRefresh=0;}
 
 function refreshVisible() {
   if (Date.now() - lastRefresh < 30_000) return;
@@ -214,6 +216,7 @@ watch(view, next => {
 onMounted(() => {
   document.title = "Body";
   timer = setInterval(refreshVisible, 35_000);
+  window.addEventListener("dacho:data-changed", goalsChanged);
   window.addEventListener("dacho:resume", refreshVisible);
   window.addEventListener("focus", refreshVisible);
   document.addEventListener("visibilitychange", refreshVisible);
@@ -221,6 +224,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   clearInterval(timer);
+  window.removeEventListener("dacho:data-changed", goalsChanged);
   window.removeEventListener("dacho:resume", refreshVisible);
   window.removeEventListener("focus", refreshVisible);
   document.removeEventListener("visibilitychange", refreshVisible);

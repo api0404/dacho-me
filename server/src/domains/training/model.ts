@@ -140,7 +140,7 @@ export function sessionsFrom(pages: Page[], program: Program) {
       return {
         recordedOrder: recorded.length === 1 ? recorded[0] : null,
         planOrder: candidates.length === 1 ? candidate.order : null,
-        series, name: first.exercise, mode: first.mode, perSide: first.perSide, target,
+        series, aliases: first.names, name: first.exercise, mode: first.mode, perSide: first.perSide, target,
         sets: sets.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(row => ({
           id: row.id, pageId: row.pageId, order: row.order, load: row.load, reps: row.reps, rir: row.rir, note: row.note,
         })),

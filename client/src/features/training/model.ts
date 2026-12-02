@@ -1,3 +1,4 @@
+import { epley } from "../../../../server/src/domains/training/strength.ts";
 export interface TrainingSettings {
   connected: boolean;
   logSource: string | null;
@@ -194,7 +195,7 @@ function valueFor(set: SetEntry, metric: Metric) {
   if (set.load === null || set.load <= 0) return null;
   if (metric === "load") return set.load;
   if (!set.reps || !Number.isInteger(set.reps) || set.reps > 10 || set.reps < 1) return null;
-  return set.reps === 1 ? set.load : Math.round(set.load * (1 + set.reps / 30) * 10) / 10;
+  return set.reps === 1 ? set.load : Math.round(epley(set.load,set.reps) * 10) / 10;
 }
 
 export function progression(history: History, metric: Metric, reference?: number) {

@@ -122,7 +122,7 @@ const uploadAvatar = (event: Event) => run(async () => {
   input.value = "";
 }, "Profile image updated.");
 const removeAvatar = () => run(async () => { await apiJson("/account/avatar", { method: "DELETE" }); if (profile.value) profile.value.image = null; }, "Profile image removed.");
-const authTitles = { signin: "Login", signup: "Signup", forgot: "Recovery", reset: "Reset", verify: "Verify" };
+const authTitles = { signin: "Sign in · dacho.me", signup: "Create account · dacho.me", forgot: "Reset password · dacho.me", reset: "Reset password · dacho.me", verify: "Verify email · dacho.me" };
 onMounted(async () => {
   document.title = props.settingsPanel ? ({ profile: "Profile", security: "Security", data: "Data & privacy" })[props.settingsPanel] : pathname === "/account" ? "Account" : authTitles[mode.value];
   try {

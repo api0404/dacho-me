@@ -207,7 +207,7 @@ try {
 
   const privateViews = [
     ["/home", "Home", ".home-cards"],
-    ["/more", "More", ".app-account-menu"],
+    ["/more", "More", "main .app-account-menu"],
     ["/files", "Files", "#library", "Library"],
     ["/files#upload", "Files", "#upload", "Library"],
     ["/files#collections", "Files", "#collections", "Collections"],

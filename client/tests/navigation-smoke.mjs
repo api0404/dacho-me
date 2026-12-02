@@ -13,6 +13,7 @@ let logoutCalls = 0;
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   const data = {
+    "/api/goals/overview": {connected:false,sources:null,types:["body_weight"],goals:[],milestones:[],exercises:[],errors:[]},
     "/api/profile": { name: "Nikolas Dacho", path: "/", root: true },
     "/auth/get-session": user ? { user } : null,
     "/api/account/access": { modules: { files: true, nutrition: true, weight: true, boostcamp: true } },
@@ -48,26 +49,29 @@ try {
   await page.goto(base+"/home");
   const nav = page.getByRole("navigation",{name:"Main navigation"});
   await nav.getByRole("link",{name:"Activity",exact:true}).waitFor();
-  assert.deepEqual(await nav.getByRole("link").allTextContents(),["Home","Nutrition","Body","Activity","More"]);
+  assert.deepEqual(await nav.getByRole("link").allTextContents(),["Home","Nutrition","Body","Activity","Goals"]);
   const origin=await page.evaluate(()=>performance.timeOrigin);
-  await nav.getByRole("link",{name:"More",exact:true}).click();
-  await page.getByRole("region",{name:"Your tools"}).waitFor();
-  await page.getByRole("link",{name:"Settings",exact:true}).click();
+  await nav.getByRole("link",{name:"Goals",exact:true}).click();
+  await page.getByRole("heading",{name:"Goals",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Account menu",exact:true}).click();
+  await page.getByRole("dialog",{name:"Account",exact:true}).getByRole("link",{name:"Settings",exact:true}).click();
   await page.getByRole("navigation",{name:"Settings",exact:true}).getByRole("link",{name:/^Appearance/}).click();
   await page.getByRole("button",{name:"Light",exact:true}).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"),"light");
   assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
   await page.setViewportSize({width:390,height:844});
   const tabs=page.getByRole("navigation",{name:"Application tabs"});
-  await tabs.getByRole("link",{name:"More",exact:true}).waitFor();
-  assert.deepEqual(await tabs.getByRole("link").allTextContents(),["Home","Nutrition","Body","Activity","More"]);
-  await tabs.getByRole("link",{name:"More",exact:true}).click();
-  await page.getByRole("link",{name:"Files",exact:true}).click();
+  await tabs.getByRole("link",{name:"Goals",exact:true}).waitFor();
+  assert.deepEqual(await tabs.getByRole("link").allTextContents(),["Home","Nutrition","Body","Activity","Goals"]);
+  await tabs.getByRole("link",{name:"Goals",exact:true}).click();
+  await page.getByRole("button",{name:"Account menu",exact:true}).click();
+  await page.getByRole("dialog",{name:"Account",exact:true}).getByRole("link",{name:"Files",exact:true}).click();
   await page.locator("#library-app").waitFor();
-  assert.equal(await tabs.getByRole("link",{name:"More"}).getAttribute("aria-current"),"page");
+  assert.equal(await tabs.locator('[aria-current="page"]').count(),0);
   await page.getByRole("button",{name:"Back",exact:true}).click();
-  await page.getByRole("region",{name:"Your tools"}).waitFor();
-  assert.equal(await page.getByRole("link",{name:"Admin",exact:true}).isVisible(),true);
+  await page.getByRole("heading",{name:"Goals",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Account menu",exact:true}).click();
+  assert.equal(await page.getByRole("dialog",{name:"Account",exact:true}).getByRole("link",{name:"Admin",exact:true}).isVisible(),true);
   user={id:"member",name:"Member",role:"user"};
   await page.goto(base+"/more");
   await page.getByRole("button",{name:"Sign out",exact:true}).waitFor();

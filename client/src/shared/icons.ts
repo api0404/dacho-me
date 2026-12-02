@@ -1,11 +1,11 @@
 import { h, render } from "vue";
 import { House, Utensils, Scale, Footprints, Dumbbell, Ellipsis, CalendarDays,
   ChevronLeft, ChevronRight, Menu, X, Copy, Check, ArrowUpRight, Sun, Moon, RefreshCw,
-  Shield, Palette, Database, HeartPulse, Plug, Settings, Download, UserRound, ChartNoAxesCombined, Plus, Minus, LoaderCircle, Pencil, File, GripVertical } from "@lucide/vue";
+  Shield, Palette, Database, HeartPulse, Plug, Settings, Download, UserRound, ChartNoAxesCombined, Plus, Minus, LoaderCircle, Pencil, File, GripVertical, Target } from "@lucide/vue";
 
 // One Lucide set for Vue views and the existing imperative Files controller.
 export const icons = {
-  home: House, nutrition: Utensils, weight: Scale, activity: Footprints,
+  goals: Target, home: House, nutrition: Utensils, weight: Scale, activity: Footprints,
   training: Dumbbell, more: Ellipsis, calendar: CalendarDays, back: ChevronLeft,
   right: ChevronRight, menu: Menu, close: X, copy: Copy, check: Check,
   external: ArrowUpRight, sun: Sun, moon: Moon, account: UserRound,

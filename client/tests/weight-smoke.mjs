@@ -152,8 +152,7 @@ try {
   const darkChart = await mobileChart.evaluate(canvas => canvas.toDataURL());
   const appearance = async mode => {
     const tabs = mobile.getByRole("navigation", { name: "Application tabs" });
-    await tabs.getByRole("link", { name: "More", exact: true }).click();
-    if (!await mobile.getByRole("link", { name: "Settings", exact: true }).isVisible()) await tabs.getByRole("link", { name: "More", exact: true }).click();
+    await mobile.getByRole("button", { name: "Account menu", exact: true }).click();
     await mobile.getByRole("link", { name: "Settings", exact: true }).click();
     await mobile.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
     await mobile.getByRole("button", { name: mode, exact: true }).click();

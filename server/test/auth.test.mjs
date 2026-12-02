@@ -14,7 +14,7 @@ process.env.BETTER_AUTH_SECRET =
   "test-secret-with-at-least-thirty-two-characters";
 process.env.EMAIL_TRANSPORT = "test";
 process.env.DACHO_SPA_INDEX = path.join(root, "index.html");
-await writeFile(process.env.DACHO_SPA_INDEX, "<!doctype html><html><head><title>dacho.me</title></head><body></body></html>");
+await writeFile(process.env.DACHO_SPA_INDEX, `<!doctype html><html><head><title>dacho.me</title></head><body><div id="app"><p>Loading</p></div></body></html>`);
 process.env.NODE_ENV = "production";
 
 const buildRoot = process.env.DACHO_TEST_BUILD_DIR || "../dist";
@@ -408,6 +408,36 @@ test("invite modules, profile editing, admin grants, and session revocation", as
   assert.equal(shell.status, 200);
   assert.match(shell.text, /<meta property="og:description" content="Description &lt;test&gt;">/);
   assert.match(shell.text, /<link rel="canonical" href="https:\/\/dacho.me\/bobby">/);
+  assert.match(shell.text, /<h1>Bobby<\/h1>/);
+  assert.match(shell.text, /Description &lt;test&gt;/);
+  assert.doesNotMatch(shell.text, /Private account name|bob@example.com/);
+  assert.match(shell.text, /application\/ld\+json/);
+  assert.match(shell.text, /name="twitter:title"/);
+  assert.equal(shell.headers["x-robots-tag"], "index, follow");
+  assert.match((await request("/sitemap.xml")).text, /<loc>https:\/\/dacho.me\/bobby<\/loc>/);
+  const editorial = { ...form, introduction: 'About <script>alert("test")</script>', seoTitle: "Bobby — projects", seoDescription: "A public introduction", featuredTitle: "Projects", indexable: false };
+  assert.equal((await updatePage(bobPage.id, bobCookie, editorial)).response.status, 200);
+  const noindexShell = await request("/public-profile-shell/bobby");
+  assert.equal(noindexShell.headers["x-robots-tag"], "noindex, follow");
+  assert.match(noindexShell.text, /<title>Bobby — projects<\/title>/);
+  assert.match(noindexShell.text, /<p id="about" class="profile-introduction">About &lt;script&gt;/);
+  assert.doesNotMatch(noindexShell.text, /<script>alert/);
+  assert.doesNotMatch((await request("/sitemap.xml")).text, /\/bobby<|sign-in|app\.dacho|private-bundle/);
+  // Legacy clients must not reset new editorial/indexing settings.
+  assert.equal((await updatePage(bobPage.id, bobCookie, form)).response.status, 200);
+  assert.equal((await json("/profile?slug=bobby")).body.indexable, false);
+  assert.equal((await json("/profile?slug=bobby")).body.introduction, editorial.introduction);
+  const appShell = await request("/public-profile-shell/bobby", { headers: { host: "app.dacho.me" } });
+  assert.equal(appShell.headers["x-robots-tag"], "noindex, nofollow");
+  for (const name of ["privacy", "support", "sign-in", "sign-up"]) {
+    const response = await request("/public-page-shell/" + name);
+    assert.equal(response.status, 200);
+    assert.match(response.text, /<meta name="description"/);
+    assert.match(response.text, new RegExp('rel="canonical" href="https://dacho.me/' + name + '"'));
+    assert.equal(response.headers["x-robots-tag"], name.startsWith("sign-") ? "noindex, follow" : "index, follow");
+  }
+  assert.equal((await request("/public-page-shell/unknown-page")).status, 404);
+  assert.equal((await request("/profile?slug=bobby")).headers["x-robots-tag"], "noindex, nofollow");
   const missing = await request("/public-profile-shell/not-claimed");
   assert.equal(missing.status, 404);
   assert.equal(missing.headers["x-robots-tag"], "noindex");

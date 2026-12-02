@@ -9,6 +9,10 @@ export async function buildApp() {
   app.decorateRequest("current", null);
   app.decorateRequest("principal", null);
   app.addHook("onSend", async (request, reply, payload) => {
+    // Only the explicit public HTML routes can opt into indexing.
+    const publicHtml = request.hostname === "dacho.me" &&
+      /^\/public-(?:profile|page)-shell(?:\/|$)/.test(request.routeOptions.url ?? "");
+    if (!publicHtml || !reply.getHeader("X-Robots-Tag")) reply.header("X-Robots-Tag", "noindex, nofollow");
     // A rejected streaming upload may still have unread bytes. Do not let the
     // client reuse that connection for its next request.
     if (!request.raw.complete) reply.header("Connection", "close");

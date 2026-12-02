@@ -6,9 +6,13 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import "./public-profile.css";
 
 const slug = location.pathname === "/" ? "" : location.pathname.replace(/^\//, "").replace(/\/$/, "");
-const profile = ref<PublicProfile | null>(null);
+const initial = document.getElementById("public-profile-data");
+let published: PublicProfile | null = null;
+try { if (initial?.textContent) published = JSON.parse(initial.textContent); } catch {}
+initial?.remove();
+const profile = ref<PublicProfile | null>(published);
 const state = ref<"loading" | "ready" | "missing" | "error">("loading");
-const imagePending = ref(true);
+const imagePending = ref(!published);
 const imageFailed = ref(false);
 const hasPortrait = computed(() => !imageFailed.value && !!(profile.value?.image || profile.value?.root));
 function isHomeLink(value: string) {
@@ -17,14 +21,14 @@ function isHomeLink(value: string) {
     url.pathname === "/" && !url.search && !url.hash;
 }
 function setMetadata(value: PublicProfile) {
-  document.title = value.root ? "Home" : value.name + " · dacho.me";
+  document.title = value.seoTitle || value.name + " · dacho.me";
   let description = document.head.querySelector<HTMLMetaElement>('meta[name="description"]');
   if (!description) {
     description = document.createElement("meta");
     description.name = "description";
     document.head.append(description);
   }
-  description.content = value.bio || `Profile of ${value.name} on dacho.me.`;
+  description.content = value.seoDescription || value.introduction || value.bio || `Profile of ${value.name} on dacho.me.`;
   let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!canonical) {
     canonical = document.createElement("link");
@@ -35,6 +39,7 @@ function setMetadata(value: PublicProfile) {
 }
 onMounted(async () => {
   try {
+    if (profile.value) { setMetadata(profile.value); state.value = "ready"; return; }
     profile.value = await apiJson<PublicProfile>(`/profile${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`, { cache: "no-store" });
     setMetadata(profile.value);
     state.value = "ready";
@@ -63,6 +68,7 @@ onMounted(async () => {
       <div class="profile-details">
         <h1>{{ profile.name }}</h1>
         <p v-if="profile.bio" class="profile-bio">{{ profile.bio }}</p>
+        <p v-if="profile.introduction" id="about" class="profile-introduction">{{ profile.introduction }}</p>
         <nav
           v-if="profile.instagram || profile.github || (profile.website && (!profile.root || !isHomeLink(profile.website))) || !profile.root"
           class="profile-links"
@@ -73,12 +79,14 @@ onMounted(async () => {
           <a v-if="profile.website && (!profile.root || !isHomeLink(profile.website))" :href="profile.website" rel="noopener noreferrer">Website</a>
           <a v-if="!profile.root" href="/">dacho.me</a>
         </nav>
-        <nav v-if="profile.links?.length" class="profile-links profile-custom-links" aria-label="Custom links">
+        <nav v-if="profile.links?.length || profile.introduction || profile.featured?.length" class="profile-links profile-custom-links" aria-label="Custom links">
           <a v-for="(link, index) in profile.links" :key="index" :href="link.url"
             :class="{ 'profile-pinned-link': link.pinned }" rel="noopener noreferrer">{{ link.label }}</a>
+          <a v-if="profile.introduction" href="#about">about</a>
+          <a v-if="profile.featured?.length" href="#projects">projects</a>
         </nav>
-        <section v-if="profile.featured?.length" class="profile-featured" aria-label="Featured items">
-          <h2>Featured</h2>
+        <section v-if="profile.featured?.length" id="projects" class="profile-featured" aria-label="Featured items">
+          <h2>{{ profile.featuredTitle || 'Selected projects' }}</h2>
           <div class="profile-feature-list">
             <a v-for="(item, index) in profile.featured" :key="index" :href="item.url" rel="noopener noreferrer">
               <strong>{{ item.label }}</strong>

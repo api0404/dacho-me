@@ -3,6 +3,7 @@ import DateFilter from "../../shared/DateFilter.vue";
 import DateToolbar from "../../shared/DateToolbar.vue";
 import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
+import GoalsSummary from "../goals/GoalsSummary.vue";
 import WeeklySummary from "./WeeklySummary.vue";
 import HomeActions from "./HomeActions.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -125,7 +126,7 @@ function resume() {
   }
   if (!reading && Date.now() - refreshed > 30_000) void load();
 }
-function changed(event: Event) { if (/^\/api\/(nutrition|weight|activity|boostcamp|training)\//.test((event as CustomEvent<{ path: string }>).detail.path)) refreshed = 0; }
+function changed(event: Event) { if (/^\/api\/(nutrition|weight|activity|boostcamp|training|goals)(?:\/|$)/.test((event as CustomEvent<{ path: string }>).detail.path)) refreshed = 0; }
 watch(day, value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return; nutrition.value = undefined; void load(); });
 onMounted(() => { window.addEventListener("focus", activityShortcutReturned); window.addEventListener("focus", resume); document.addEventListener("visibilitychange", activityShortcutReturned); document.addEventListener("visibilitychange", resume); void load(); window.addEventListener("dacho:resume", resume); window.addEventListener("dacho:data-changed", changed); });
 onActivated(resume);
@@ -189,6 +190,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>
         </article>
       </div>
+      <GoalsSummary v-if="available.weight || available.training" />
       <WeeklySummary v-if="available.nutrition || available.weight || available.training" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
       <HomeActions
         :training="available.training ? training : undefined"
@@ -203,7 +205,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
         @completed="afterSync"
         @activity-sync="launchActivityShortcut"
       />
-      <p v-if="!available.nutrition && !available.weight && !available.training" class="muted">Your enabled tools are in <a href="/more">More</a>. Manage access in Account.</p>
+      <p v-if="!available.nutrition && !available.weight && !available.training" class="muted">Open the account menu to access your enabled tools and settings.</p>
       <button v-if="Object.values(errors).some(Boolean)" type="button" @click="load">Retry summaries</button>
     </div>
   </main>

@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "checkJs": false,
     "resolveJsonModule": true,
     "isolatedModules": true,

@@ -109,3 +109,9 @@ body.public-profile-surface {
 .profile-feature-list a { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .profile-feature-list a:is(:hover, :focus-visible) strong { text-decoration: underline; text-underline-offset: 3px; }
 .profile-feature-list span { color: var(--muted); font-size: .875rem; }
+
+.public-profile-page .profile-introduction { max-width: 35rem; margin: 0 0 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-profile-page .profile-featured { margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--line); }
+.public-profile-page .profile-featured h2 { font-size: .8rem; font-weight: 500; color: var(--muted); margin-bottom: 14px; }
+.public-profile-page .profile-feature-list { gap: 16px; }
+.public-profile-page .profile-feature-list strong { font-weight: 500; color: var(--text); }

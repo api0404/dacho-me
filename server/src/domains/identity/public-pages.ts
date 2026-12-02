@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { adminEmail } from "../../shared/config.js";
@@ -12,12 +13,17 @@ type Feature = { kind: "link"; label: string; description: string; url: string }
   { kind: "collection"; label: string; description: string; collectionId: string };
 type Details = { name: string; bio: string; instagram: string; github: string; website: string };
 type PageInput = Pick<Details, "name" | "bio"> & Partial<Pick<Details, "instagram" | "github" | "website">> & {
+  seoTitle?: string;
+  seoDescription?: string;
+  introduction?: string;
+  featuredTitle?: string;
+  indexable?: boolean;
   image?: string | null;
   slug?: string;
   links: Link[];
   featured: { kind: "link" | "collection"; label: string; description: string; url?: string; collectionId?: string }[];
 };
-type PageRow = Details & { id: string; user_id: string; slug: string | null; links: string; featured: string; imageVersion?: string | null };
+type PageRow = Details & { seo_title: string; seo_description: string; introduction: string; featured_title: string; indexable: number; id: string; user_id: string; slug: string | null; links: string; featured: string; imageVersion?: string | null };
 
 db.exec(`CREATE TABLE IF NOT EXISTS public_pages (
   id TEXT PRIMARY KEY,
@@ -35,6 +41,17 @@ CREATE TABLE IF NOT EXISTS public_page_images (
   mime TEXT NOT NULL,
   bytes BLOB NOT NULL
 );`);
+
+// Additive fields keep existing published addresses and legacy clients compatible.
+const pageColumns = new Set(db.prepare("PRAGMA table_info(public_pages)").all().map(row => (row as { name: string }).name));
+for (const [name, definition] of Object.entries({ seo_title: "TEXT NOT NULL DEFAULT ''", seo_description: "TEXT NOT NULL DEFAULT ''", introduction: "TEXT NOT NULL DEFAULT ''", featured_title: "TEXT NOT NULL DEFAULT 'Selected projects'", indexable: "INTEGER NOT NULL DEFAULT 1" })) {
+  if (!pageColumns.has(name)) db.exec(`ALTER TABLE public_pages ADD COLUMN ${name} ${definition}`);
+}
+
+export function indexablePublicPaths() {
+  return db.prepare<[], { slug: string }>("SELECT slug FROM public_pages WHERE slug IS NOT NULL AND indexable=1 ORDER BY slug").all()
+    .map(row => row.slug ? "/" + row.slug : "/");
+}
 
 const legacyId = (user: string) => "profile-" + user;
 const readOwned = db.prepare<[string], PageRow>(`SELECT p.*,i.version AS imageVersion FROM public_pages p
@@ -65,6 +82,26 @@ export function migratePublicPages() {
     // Leave bootstrap open on a brand new installation until an owner exists.
     if (db.prepare("SELECT 1 FROM public_pages WHERE slug=''").get())
       db.prepare("INSERT INTO public_page_migrations (name) VALUES ('legacy-profiles')").run();
+  }).immediate();
+}
+
+// Initial public copy requested by the site owner. Once initialized, Pages is
+// the source of truth; clearing or editing content never triggers a reset.
+export function initializeHomepageContent() {
+  db.transaction(() => {
+    const migration = "homepage-editorial-content-v1";
+    if (db.prepare("SELECT 1 FROM public_page_migrations WHERE name=?").get(migration)) return;
+    const root = db.prepare<[], PageRow>("SELECT * FROM public_pages WHERE slug=''").get();
+    if (!root) return;
+    const content = JSON.parse(readFileSync(new URL("../../../templates/public-homepage.json", import.meta.url), "utf8")) as {
+      seoTitle: string; seoDescription: string; introduction: string; featuredTitle: string; featured: Feature[];
+    };
+    db.prepare(`UPDATE public_pages SET seo_title=?,seo_description=?,introduction=?,featured_title=?,featured=? WHERE id=?`).run(
+      root.seo_title || content.seoTitle.replace("{name}", root.name), root.seo_description || content.seoDescription,
+      root.introduction || content.introduction, root.featured_title || content.featuredTitle,
+      readFeatured(root).length ? root.featured : JSON.stringify(content.featured), root.id,
+    );
+    db.prepare("INSERT INTO public_page_migrations (name) VALUES (?)").run(migration);
   }).immediate();
 }
 
@@ -100,7 +137,7 @@ export function readPageImage(pageId: string) {
 export function ownedPublicPages(user: string) {
   return readOwned.all(user).map(row => {
     const { id, slug, name, bio, instagram, github, website } = row;
-    return { id, slug, name, bio, instagram, github, website, links: readLinks(row), featured: readFeatured(row), pageImage: pageImageUrl(slug, row.imageVersion) };
+    return { id, slug, name, bio, instagram, github, website, seoTitle: row.seo_title, seoDescription: row.seo_description, introduction: row.introduction, featuredTitle: row.featured_title, indexable: !!row.indexable, links: readLinks(row), featured: readFeatured(row), pageImage: pageImageUrl(slug, row.imageVersion) };
   });
 }
 
@@ -141,6 +178,7 @@ export function displayPublicPage(row: ReturnType<typeof getPublicPage>) {
   const links = readLinks(row).sort((a, b) => Number(b.pinned) - Number(a.pinned));
   const { name, bio, instagram, github, website } = row;
   return {
+    seoTitle: row.seo_title, seoDescription: row.seo_description, introduction: row.introduction, featuredTitle: row.featured_title, indexable: !!row.indexable,
     name, slug, path: root ? "/" : "/" + slug, bio, instagram, github, website, root, links, featured,
     image: pageImageUrl(row.slug, row.imageVersion) ?? (avatarMime(row.image) ? "/api/profile/avatar?" + (root ? "" : "slug=" + encodeURIComponent(slug) + "&") + "v=" + row.updatedAt : null),
   };
@@ -162,6 +200,7 @@ const formSchema = {
   type: "object", additionalProperties: false,
   required: ["name", "bio", "links", "featured"],
   properties: {
+    seoTitle: limited(120), seoDescription: limited(300), introduction: limited(1500), featuredTitle: limited(80), indexable: { type: "boolean" },
     name: limited(80), bio: limited(500), instagram: limited(30), github: limited(30), website: limited(2048), slug: limited(30),
     image: { type: ["string", "null"], maxLength: Math.ceil(2 * 1024 * 1024 / 3) * 4 + 32 },
     links: { type: "array", maxItems: 15, items: linkSchema },
@@ -238,6 +277,12 @@ const save = db.transaction((user: string, admin: boolean, input: PageInput, id?
   const pageId = existing?.id ?? (admin ? randomUUID() : legacyId(user));
   try {
     upsert.run(pageId, user, slug, name, bio, instagram, github, website, JSON.stringify(links), JSON.stringify(featured));
+    db.prepare("UPDATE public_pages SET seo_title=?,seo_description=?,introduction=?,featured_title=?,indexable=? WHERE id=?").run(
+      input.seoTitle?.trim() ?? existing?.seo_title ?? "", input.seoDescription?.trim() ?? existing?.seo_description ?? "",
+      input.introduction?.trim() ?? existing?.introduction ?? "",
+      input.featuredTitle?.trim() || existing?.featured_title || "Selected projects",
+      Number(input.indexable ?? !!(existing?.indexable ?? 1)), pageId,
+    );
     if (pageId === legacyId(user)) {
       db.prepare(`INSERT INTO user_profiles (user_id,slug,bio,instagram,github,website) VALUES (?,?,?,?,?,?)
         ON CONFLICT(user_id) DO UPDATE SET slug=excluded.slug,bio=excluded.bio,instagram=excluded.instagram,

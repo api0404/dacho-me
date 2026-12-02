@@ -1,30 +1,33 @@
 <script setup lang="ts">
+import AccountButton from "../../shared/mobile/AccountButton.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { publicSite, appSite } from "../../shared/hosts";
 import { sectionFor, switchTab, tabHref } from "../../shared/navigation";
 import { appUser as user, appGrants as grants, loadAccess } from "../../shared/mobile/access";
 import { lightMode, toggleLightMode } from "../../shared/theme";
 const props = defineProps<{ pathname: string }>();
+const publicFacing = computed(() => publicSite || (appSite && /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email)\/?$/.test(props.pathname)));
 const open = ref(false);
 const menuButton = ref<HTMLButtonElement>();
 function closeMenu() { open.value = false; menuButton.value?.focus(); }
 watch(() => props.pathname, () => { open.value = false; });
-onMounted(() => { if (!publicSite) void loadAccess().catch(() => {}); });
+onMounted(() => { if (!publicFacing.value) void loadAccess().catch(() => {}); });
 </script>
 
 <template>
   <header class="dacho-header" @keydown.esc="closeMenu">
     <div class="dacho-header-inner site-frame">
-      <a class="dacho-brand" :href="appSite ? '/home' : '/'" :aria-current="pathname === '/' ? 'page' : undefined">Nikolas Dacho</a>
+      <AccountButton v-if="!publicFacing && user" />
+      <a v-else class="dacho-brand" :href="publicFacing ? 'https://dacho.me/' : appSite ? '/home' : '/'" :aria-current="pathname === '/' ? 'page' : undefined">{{ publicFacing ? 'dacho.me' : 'Nikolas Dacho' }}</a>
       <div class="dacho-header-actions">
-        <a v-if="publicSite" href="https://app.dacho.me/" class="app-header-action">Open app</a>
-        <button v-if="publicSite" class="dacho-theme-toggle" type="button" aria-label="Light mode" :aria-pressed="lightMode"
+        <a v-if="publicFacing" :href="appSite ? 'https://dacho.me/' : 'https://app.dacho.me/'" class="app-header-action">{{ appSite ? 'Website' : 'Open app' }}</a>
+        <button v-if="publicFacing" class="dacho-theme-toggle" type="button" aria-label="Light mode" :aria-pressed="lightMode"
           :title="lightMode ? 'Switch to dark mode' : 'Switch to light mode'" @click="toggleLightMode">
           <AppIcon :name="lightMode ? 'moon' : 'sun'" :size="21" />
         </button>
         <button
-          v-if="!publicSite"
+          v-if="!publicFacing"
           ref="menuButton"
           class="dacho-menu-toggle"
           type="button"
@@ -36,13 +39,13 @@ onMounted(() => { if (!publicSite) void loadAccess().catch(() => {}); });
           <AppIcon :name="open ? 'close' : 'menu'" />
         </button>
       </div>
-      <nav v-if="!publicSite" id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
+      <nav v-if="!publicFacing" id="dacho-main-nav" class="dacho-nav" :class="{ 'dacho-nav-open': open }" aria-label="Main navigation">
         <div class="dacho-nav-apps">
           <a v-if="user" data-app-tab :href="tabHref('/home')" :aria-current="sectionFor(pathname) === 'home' ? 'page' : undefined" @click.prevent="switchTab('/home')">Home</a>
           <a v-if="user && (user.role === 'admin' || grants?.nutrition)" data-app-tab :href="tabHref('/nutrition')" :aria-current="sectionFor(pathname) === 'nutrition' ? 'page' : undefined" @click.prevent="switchTab('/nutrition')">Nutrition</a>
           <a v-if="user && (user.role === 'admin' || grants?.weight)" data-app-tab :href="tabHref('/weight')" :aria-current="sectionFor(pathname) === 'weight' ? 'page' : undefined" @click.prevent="switchTab('/weight')">Body</a>
           <a v-if="user && (user.role === 'admin' || grants?.boostcamp)" data-app-tab :href="tabHref('/training')" :aria-current="sectionFor(pathname) === 'boostcamp' ? 'page' : undefined" @click.prevent="switchTab('/training')">Activity</a>
-          <a v-if="user" data-app-tab :href="tabHref('/more')" :aria-current="sectionFor(pathname) === 'more' ? 'page' : undefined" @click.prevent="switchTab('/more')">More</a>
+          <a v-if="user" data-app-tab :href="tabHref('/goals')" :aria-current="sectionFor(pathname) === 'goals' ? 'page' : undefined" @click.prevent="switchTab('/goals')">Goals</a>
           <a v-else href="/sign-in">Sign in</a>
         </div>
       </nav>

@@ -4,7 +4,7 @@ import { mobile } from "./mobile/runtime";
 import { pageForPath } from "./page";
 
 export const locationUrl = shallowRef(new URL(location.href));
-const workspace = new Set(["home", "more", "library", "nutrition", "weight", "boostcamp", "pages", "admin"]);
+const workspace = new Set(["home", "goals", "more", "library", "nutrition", "weight", "boostcamp", "pages", "admin"]);
 export function isWorkspace(path: string) { return workspace.has(pageForPath(path)) || path.replace(/\/$/, "") === "/account"; }
 export const sectionFor = (path: string) => ["library", "account", "pages", "admin", "more"].includes(pageForPath(path)) ? "more" : pageForPath(path);
 const parents = new Map<string, string>();
@@ -22,7 +22,7 @@ function storedRoute(url: URL) {
   const safe = canonicalSettings(new URL(url.href));
   // A saved workspace route is not an intentional link to a historical food log.
   if (safe.pathname.replace(/\/$/, "") === "/nutrition") safe.searchParams.delete("date");
-  for (const key of [...safe.searchParams.keys()]) if (!["view", "session", "exercise", "day", "date", "access", "settings", "advanced"].includes(key)) safe.searchParams.delete(key);
+  for (const key of [...safe.searchParams.keys()]) if (!["view", "session", "exercise", "day", "date", "access", "settings", "advanced", "goal", "configure"].includes(key)) safe.searchParams.delete(key);
   if (!/^#[A-Za-z0-9%:_-]{0,160}$/.test(safe.hash)) safe.hash = "";
   return relative(safe);
 }

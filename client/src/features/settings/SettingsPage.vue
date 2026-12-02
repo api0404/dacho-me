@@ -26,7 +26,7 @@ const allowed = (key: string) => appUser.value?.role === "admin" || appGrants.va
 const notionStatus = ref("Checking…"), boostcampStatus = ref("Checking…"), healthStatus = ref("Checking…");
 const groups = computed(() => [
  { label: "Account", rows: [row("profile","Profile","Name, photo, email","account"),row("appearance","Appearance",appearance.value[0].toUpperCase()+appearance.value.slice(1),"appearance"),row("security","Security","Password and sessions","security")] },
- { label: "Tracking", rows: [allowed("nutrition")?row("nutrition","Nutrition","Daily calorie and macro targets","nutrition"):null,allowed("weight")?row("body","Body","Weight target and measurements","weight"):null,allowed("boostcamp")?row("activity","Activity","Training plan and preferences","activity"):null].filter(Boolean) },
+ { label: "Tracking", rows: [allowed("weight")||allowed("boostcamp")?row("goals","Goals","Milestones and performance targets","goals"):null,allowed("nutrition")?row("nutrition","Nutrition","Daily calorie and macro targets","nutrition"):null,allowed("weight")?row("body","Body","Weight target and measurements","weight"):null,allowed("boostcamp")?row("activity","Activity","Training plan and preferences","activity"):null].filter(Boolean) },
  { label: "Connected services", rows: [allowed("nutrition")||allowed("weight")||allowed("boostcamp")?row("notion","Notion",notionStatus.value,"notion"):null,allowed("boostcamp")?row("boostcamp","Boostcamp",boostcampStatus.value,"training"):null,allowed("boostcamp")?row("apple-health","Apple Health",healthStatus.value,"health"):null,row("integrations","Other integrations",allowed("files")?"ChatGPT, upload keys, ShareX":"ChatGPT authorization","integrations")].filter(Boolean) },
  { label: "Data", rows: [row("data","Data & privacy","Exports and account management","data")] },
 ].filter(group => group.rows.length));
@@ -53,7 +53,7 @@ watch(area, () => { if(area.value === "all") void refresh(); });
   <div class="page-body settings-layout" :class="{'settings-has-detail':area !== 'all'}">
    <nav class="settings-navigation" aria-label="Settings">
     <div v-if="area === 'all'" class="settings-account"><AppIcon name="account" /><div><strong>{{ appUser?.name || 'Personal account' }}</strong><small>{{ appUser?.email }}</small></div></div>
-    <section v-for="group in groups" :key="group.label" class="settings-section"><h2>{{ group.label }}</h2><div class="settings-group"><template v-for="item in group.rows" :key="item!.key"><SettingsRow v-if="item" :href="'/more?settings=' + item.key" :title="item.title" :description="item.description" :icon="item.icon" :selected="area === item.key" :compact="area !== 'all'" /></template></div></section>
+    <section v-for="group in groups" :key="group.label" class="settings-section"><h2>{{ group.label }}</h2><div class="settings-group"><template v-for="item in group.rows" :key="item!.key"><SettingsRow v-if="item" :href="item.key === 'goals' ? '/goals?configure=1' : '/more?settings=' + item.key" :title="item.title" :description="item.description" :icon="item.icon" :selected="area === item.key" :compact="area !== 'all'" /></template></div></section>
    </nav>
    <div v-if="area !== 'all'" class="settings-detail" :key="area + (advanced ? '-databases' : '')">
     <p v-if="!access">Access unavailable.</p>

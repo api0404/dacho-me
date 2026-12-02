@@ -1,0 +1,14 @@
+{
+  "seoTitle": "{name} — Technology & Personal Projects",
+  "seoDescription": "Software engineering student from Austria. Building personal infrastructure for nutrition, training, data and everyday life. Explore projects and more.",
+  "introduction": "I’m a software engineering student from Austria. I build personal infrastructure for nutrition, training, data and everyday life — and share some of it here.",
+  "featuredTitle": "Selected projects",
+  "featured": [
+    {
+      "kind": "link",
+      "label": "dacho.me",
+      "description": "My personal website and everyday workspace for nutrition, body and activity tracking.",
+      "url": "https://app.dacho.me/"
+    }
+  ]
+}
