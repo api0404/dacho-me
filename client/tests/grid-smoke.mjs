@@ -290,23 +290,23 @@ try {
   }
 
   const startup = Promise.withResolvers();
-  const profileModule = Promise.withResolvers();
+  const profileRequest = Promise.withResolvers();
   const appScript = "**/assets/index-*.js";
-  const profileScript = "**/assets/PublicProfilePage-*.js";
+  const profileRead = "**/api/profile?slug=tester";
   await page.route(appScript, async route => { await startup.promise; await route.continue(); });
-  await page.route(profileScript, async route => { await profileModule.promise; await route.continue(); });
+  await page.route(profileRead, async route => { await profileRequest.promise; await route.continue(); });
   try {
     await page.goto(base + "/tester", { waitUntil: "commit" });
     await page.locator("#app > main .skeleton-heading").waitFor();
     startup.resolve();
-    await page.locator(".route-profile-skeleton .skeleton-portrait").waitFor();
+    await page.locator(".profile-loading .skeleton-portrait").waitFor();
   } finally {
     startup.resolve();
-    profileModule.resolve();
+    profileRequest.resolve();
   }
   await page.getByRole("heading", { name: "Public tester", exact: true }).waitFor();
   await page.unroute(appScript);
-  await page.unroute(profileScript);
+  await page.unroute(profileRead);
 
   const portraitResponse = Promise.withResolvers();
   const portraitEndpoint = "**/assets/test-profile-photo.svg";
