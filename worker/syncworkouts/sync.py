@@ -11,6 +11,29 @@ def source_identity(exercise_id, set_id):
     return (exercise_id, set_id) if set_id else None
 
 
+def matches_growing_prefix(entries, pages, by_order, matched, entry_ids) -> bool:
+    """Reuse a confirmed prefix when Boostcamp repeats a source ID across sets."""
+    if not matched or len(entries) <= len(pages) or set(by_order) != set(range(1, len(pages) + 1)):
+        return False
+    incoming = {entry.number: entry for entry in entries}
+    if set(incoming) != set(range(1, len(entries) + 1)):
+        return False
+    if any(by_order.get(number) != page for number, page in matched.items()):
+        return False
+    for number, page in by_order.items():
+        entry = incoming[number]
+        if (not entry.exercise_id or page.meta.get("exercise_id") != entry.exercise_id
+                or (page.meta.get("exercise_order") is not None
+                    and page.meta["exercise_order"] != entry.exercise_order)):
+            return False
+        if number not in matched and (
+            not entry.set_id or page.meta.get("set_id") != entry.set_id
+            or entry_ids[source_identity(entry.exercise_id, entry.set_id)] < 2
+        ):
+            return False
+    return True
+
+
 def match_sets(entries: list[WorkingSet], pages: list[Page]) -> tuple[dict[int, Page], bool]:
     # Measurements can repeat across positions when an importer corrects stale values.
     # If the complete layout still agrees, keep each page attached to its original set.
@@ -57,6 +80,8 @@ def match_sets(entries: list[WorkingSet], pages: list[Page]) -> tuple[dict[int, 
         # An ID-less row whose measurement now matches a different slot should
         # not be guessed from slot if the old and new list sizes differ.
         if field == "values" and len(entries) != len(pages):
+            if remaining and matches_growing_prefix(entries, pages, by_order, matched, entry_ids):
+                return by_order, False
             break
     return matched, bool(remaining)
 
