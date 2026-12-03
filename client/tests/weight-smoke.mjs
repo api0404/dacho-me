@@ -158,7 +158,7 @@ try {
   assert.notEqual(await mobileChart.evaluate(canvas => canvas.toDataURL()), darkChart);
   await appearance("Dark");
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("30");
-  await mobile.getByText(/Projection needs a steady recent trend/).waitFor();
+  await mobile.getByText("Not enough recent trend data for a projection.").waitFor();
   assert.equal(await mobile.locator(".key-projection").count(), 0);
   await mobile.locator(".weight-target-projection").getByText("Not enough recent measurements for a reliable estimate.").waitFor();
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("0");
@@ -221,7 +221,7 @@ try {
   await projection.selectOption("60");
   await desktop.waitForFunction(previous =>
     document.querySelector(".weight-projection-note strong")?.textContent !== previous, firstEstimate);
-  assert.match(await desktop.locator(".weight-projection-note").textContent(), /Actual weight may differ/);
+  assert.equal(await desktop.locator(".weight-projection-note").locator("strong").count(), 1);
   await projection.selectOption("0");
   assert.equal(await desktop.locator(".key-projection").count(), 0);
 

@@ -170,7 +170,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <a class="home-card-heading" href="/training#movement"><h3><AppIcon name="activity" />Movement</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
           <template v-else-if="activity?.connected && activity.source">
-            <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">{{ activityDay ? (completeDay(activityDay) ? 'Complete day' : 'Partial day') : 'No movement data' }}</p>
+            <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">Steps</p>
             <p class="home-note home-average">7-day avg. · {{ count(activityAverage) }}<br><small>{{ completeActivity.length }}/7 complete days</small></p>
           </template>
           <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Settings.' }}</p>

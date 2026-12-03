@@ -301,15 +301,13 @@ onActivated(() => { void focusQuickAction(); });
           <div class="weight-target-projection" role="status">
             <div class="weight-target-projection-heading">
               <h3 v-if="goalGap===0 || typeof goalDate==='number'">Projected target date</h3>
-              <span v-if="goalGap !== 0 && typeof goalDate === 'number'">Estimate</span>
             </div>
             <strong v-if="goalGap === 0">Goal reached</strong>
             <strong v-else-if="typeof goalDate === 'number'">{{ forecastDate(goalDate) }}</strong>
 
             <p v-if="typeof goalDate === 'number'">Goal: {{ kgText(settings.target) }} kg<span v-if="goalRate !== null"> · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span></p>
-            <p v-if="goalGap !== 0">
-              <template v-if="typeof goalDate === 'number'">If the recent rate continues.</template>
-              <template v-else-if="goalDate === 'away'">The recent trend is moving away from your goal.</template>
+            <p v-if="goalGap !== 0 && typeof goalDate !== 'number'">
+              <template v-if="goalDate === 'away'">The recent trend is moving away from your goal.</template>
               <template v-else-if="goalDate === 'beyond'">At this rate, your goal is more than a year away.</template>
               <template v-else>Not enough recent measurements for a reliable estimate.</template>
             </p>
@@ -331,11 +329,10 @@ onActivated(() => { void focusQuickAction(); });
               </select>
             </label>
             <div v-if="horizon && !projection" class="weight-projection-note" role="status">
-              Projection needs a steady recent trend with at least seven weigh-in days over three weeks.
+              Not enough recent trend data for a projection.
             </div>
             <div v-else-if="projection" class="weight-projection-note" role="status">
               <strong>About {{ kgText(Math.round(projection[1].kg * 10) / 10) }} kg on {{ forecastDate(projection[1].x) }}</strong>
-              <span class="weight-projection-caveat">Simple extrapolation of recent measurements. Actual weight may differ.</span>
             </div>
           </div>
           <WeightChart v-if="shown.length" :measurements="shown" :trend="trend" :start="start" :end="now + 1" :target="settings.target" :projection="projection ?? undefined" />

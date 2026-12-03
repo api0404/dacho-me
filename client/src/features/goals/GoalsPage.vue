@@ -67,9 +67,11 @@ onMounted(()=>{void load();});
       <GoalProgress :goal="selected" />
       <dl class="goal-metrics"><div><dt>Baseline · {{ selected.baseline ? dateLabel(selected.baseline.day) : 'not recorded' }}</dt><dd>{{ selected.baseline?performanceLabel(selected,selected.baseline):'—' }}</dd></div><div><dt>Current · {{ selected.current ? dateLabel(selected.current.day) : 'no records' }}</dt><dd>{{ selected.current?performanceLabel(selected,selected.current):'—' }}</dd></div><div><dt>Change since baseline</dt><dd>{{ number(selected.actualChange) }} {{ goalUnit(selected) }} · {{ percent(selected.progress) }}</dd></div><div><dt>Required each week until {{ dateLabel(selected.deadline) }}</dt><dd>{{ number(selected.requiredWeekly) }} {{ goalUnit(selected) }}/week</dd></div></dl>
       <GoalChart :goal="selected" />
-      <p class="goal-method muted">Schedule is a straight-line reference, not a forecast. On track allows ±5 percentage points.</p>
+      <details class="goal-method muted"><summary>Calculation details</summary>
+      <p>Schedule compares progress with a straight-line reference (±5 percentage points), not a forecast.</p>
       <p v-if="selected.type === 'weight_reps'" class="muted goal-method">Epley estimates show strength proximity. Achievement requires {{ targetLabel(selected) }} in a recorded set.</p>
       <p v-if="selected.type === 'sets_reps'" class="muted goal-method">Required sets must be completed in the same recorded session.</p>
+      </details>
       <h2>Underlying {{ selected.type === 'body_weight' ? 'measurements' : 'sessions' }}</h2>
       <ul class="goal-records"><li v-for="(point,index) in [...selected.records].reverse()" :key="point.id+index"><a :href="selected.type==='body_weight'?'/weight?date='+point.day:'/training?session='+encodeURIComponent(point.id)+'#sessions'"><span>{{ dateLabel(point.day) }}</span><strong>{{ point.label }}</strong><span v-if="point.achieved">Target performed</span></a></li></ul>
       <p v-if="!selected.records.length" class="muted">{{ selected.exercise || selected.type==='body_weight' ? 'No compatible records yet.' : 'Edit this goal to bind it to a recorded exercise.' }}</p>

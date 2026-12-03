@@ -143,21 +143,18 @@ function onToggle(event: Event) {
       <h2 :id="panelId + '-title'">Want AI to help analyze your entries?</h2>
       <button type="button" :popovertarget="panelId" popovertargetaction="hide" aria-label="Close AI help"><AppIcon name="close" /></button>
     </div>
-    <p>Connect the Notion workspace that holds your tables using the official integration for your AI app.</p>
+    <p>Connect Notion to your AI app:</p>
     <ul class="notion-ai-links">
       <li><a href="https://help.openai.com/en/articles/12532955-notion-app-and-setup-in-chatgpt" target="_blank" rel="noopener noreferrer">ChatGPT</a></li>
       <li><a href="https://claude.com/connectors/notion" target="_blank" rel="noopener noreferrer">Claude</a></li>
       <li><a href="https://www.notion.com/help/notion-mcp" target="_blank" rel="noopener noreferrer">Other AI apps</a></li>
     </ul>
-    <p>Paste this guide into a new chat. It includes your connected tables and links to the
-      <a :href="notionGuideUrl" target="_blank" rel="noopener noreferrer">public dacho.me Notion reference</a>.
-      Keep asking follow-up questions in the same chat.</p>
+    <p>Copy the guide into your chat. <a :href="notionGuideUrl" target="_blank" rel="noopener noreferrer">Notion reference</a></p>
     <button class="dashboard-primary" type="button" :disabled="!hasSources" @click="copyPrompt">Copy analysis guide</button>
     <p v-if="status" class="notion-ai-status" role="status">{{ status }}</p>
     <textarea v-if="fallback" ref="promptField" :value="prompt" aria-label="Analysis prompt" rows="6" readonly />
     <div class="notion-ai-activity">
       <h3>AI Activity</h3>
-      <p>Assistants that can write to Notion can record their first successful read. These are reports from the assistant.</p>
       <p v-if="activityError" role="alert">{{ activityError }}</p>
       <template v-if="activity">
         <ul v-if="activity.entries.length">

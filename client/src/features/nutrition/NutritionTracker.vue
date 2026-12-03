@@ -565,7 +565,7 @@ onActivated(() => { void focusQuickAction(); });
               <label>Protein (g)<input v-model.number="goalsForm.protein" type="number" inputmode="decimal" min="0" max="1000" step="any" required></label>
               <label>Fat (g)<input v-model.number="goalsForm.fat" type="number" inputmode="decimal" min="0" max="1000" step="any" required></label>
             </div>
-            <p>Carbs {{ draftCarbs >= 0 ? fmt(draftCarbs) + " g" : "—" }} · calculated from the remaining calories.</p>
+            <p>Carbs {{ draftCarbs >= 0 ? fmt(draftCarbs) + " g" : "—" }} · calculated</p>
             <button type="submit" :disabled="saving || loading">{{ saving ? "Saving…" : "Save targets" }}</button>
           </form>
         </section>

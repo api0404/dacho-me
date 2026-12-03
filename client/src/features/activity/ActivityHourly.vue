@@ -47,6 +47,6 @@ function move(event: KeyboardEvent) {
       <strong>{{ labels[selected] }}</strong> · {{ stepState(day.buckets[selected]) }}
       <span v-if="workouts[selected].length"> · <a v-for="(marker, index) in markers[selected]" :key="marker.session.id" :href="'/training?session=' + encodeURIComponent(marker.session.id) + '#sessions'">{{ index ? ' · ' : '' }}{{ workouts[selected][index] }}</a></span>
     </figcaption>
-    <p v-if="workouts.some(hours => hours.length)" class="muted activity-workout-key">Marked hours overlap a workout or contain its recorded start or end.</p>
+    <p v-if="workouts.some(hours => hours.length)" class="muted activity-workout-key">Workout times marked</p>
   </figure>
 </template>

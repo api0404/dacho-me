@@ -178,7 +178,6 @@
 }
 .weight-projection-note { flex: 1 1 16rem; color: var(--muted); font-size: 0.82rem; }
 .weight-projection-note strong { color: var(--weight-projection-color); }
-.weight-projection-caveat { display: block; }
 .weight-chart-key .key-projection { border-top: 2px dashed var(--weight-projection-color); }
 
 .weight-target-projection {

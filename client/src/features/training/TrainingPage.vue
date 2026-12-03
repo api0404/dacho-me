@@ -373,11 +373,12 @@ onMounted(() => {
           </div>
           <template v-if="focused">
             <TrainingChart v-if="points.length && currentMetric" :key="focused.id + currentMetric" :points="points" :unit="metricUnit(currentMetric)" :label="metricLabel(focused.mode, currentMetric)" />
-            <p v-else class="muted">No comparable measurements in this range. The logged sets appear below.</p>
+            <p v-else class="muted">No comparable measurements in this range.</p>
+            <details v-if="currentMetric === 'estimate' || currentMetric === 'volume' || focused.mode === 'equipment'" class="muted training-chart-note"><summary>Calculation details</summary>
             <p v-if="currentMetric === 'estimate'" class="muted training-chart-note">Epley estimate from logged barbell sets of 1–10 reps. RIR is excluded.</p>
             <p v-if="currentMetric === 'volume'" class="muted training-chart-note">Logged load × reps, summed per session{{ focused.mode === 'dumbbell' ? ' per dumbbell' : '' }}{{ focused.perSide ? ' per side' : '' }}. Sessions with missing load or reps are excluded.</p>
             <p v-if="focused.mode === 'equipment'" class="muted training-chart-note">Compare only on the same machine and setup.</p>
-            <p v-if="focused.mode === 'bodyweight'" class="muted training-chart-note">Bodyweight progression uses reps.</p>
+            </details>
             <div v-if="last && first && currentMetric" class="training-record">
               <span v-if="best">{{ dateRange ? 'Best in range' : 'Personal record' }} <strong>{{ number(best.value) }} {{ metricUnit(currentMetric) }}</strong> · {{ dateLabel(best.date) }}</span>
               <span v-if="points.length > 1 && (comparable || volumeMetric)">First to latest <strong>{{ last.value - first.value > 0 ? '+' : '' }}{{ number(last.value - first.value) }} {{ metricUnit(currentMetric) }}</strong></span>
@@ -413,7 +414,6 @@ onMounted(() => {
 
         <section v-if="active === 'Sessions'">
           <div class="training-section-title"><h2>Workout history</h2><label>Filter sessions<input v-model="search" type="search" placeholder="Date, split, or exercise" @input="limit = 15"></label></div>
-          <p class="muted">A dash marks an unrecorded value. Targets, when shown, are a reference to the current plan.</p>
           <p v-if="visibleSessions.outsideFilter" class="muted">The opened session is shown alongside your filtered results.</p>
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>
           <article v-for="session in visibleSessions.items" :key="session.id" class="training-session dashboard-panel">
@@ -422,8 +422,8 @@ onMounted(() => {
             </button>
             <div v-if="openSession === session.id" class="training-session-body">
               <p v-if="session.program || (session.title && session.title !== session.split)" class="muted">{{ [session.program, session.title].filter(Boolean).join(' · ') }}</p>
-              <p v-if="session.orderSource === 'program'" class="training-order-note muted">Exercise order follows the current program where matched.</p>
-              <p v-else-if="session.orderSource === 'alphabetical'" class="training-order-note muted">Exercise order unavailable · listed alphabetically.</p>
+              <p v-if="session.orderSource === 'program'" class="training-order-note muted">Program order</p>
+              <p v-else-if="session.orderSource === 'alphabetical'" class="training-order-note muted">Alphabetical order</p>
               <div class="training-session-exercises">
                 <div v-for="exercise in session.exercises" :key="exercise.series" class="training-session-exercise">
                   <h3><a :href="exerciseHref(exercise.series)" @click="follow">{{ exercise.name }}</a></h3>

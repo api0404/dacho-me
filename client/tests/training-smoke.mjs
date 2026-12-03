@@ -113,7 +113,7 @@ try {
   }
   await page.getByRole("button", { name: /Limbs B/ }).first().click();
   await page.getByText(/Current target/).waitFor();
-  await page.getByText(/Exercise order follows/).waitFor();
+  await page.getByText("Program order", { exact: true }).waitFor();
   await page.getByRole("cell", { name: "90 kg", exact: true }).waitFor();
   await page.getByRole("link", { name: slot.name }).click();
   await page.getByRole("heading", { name: "Logged sets" }).waitFor();

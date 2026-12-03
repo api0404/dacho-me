@@ -58,7 +58,7 @@ onMounted(load);
     <InlineNotice v-if="movementError" tone="error">{{ movementError }} <button type="button" :disabled="reading" @click="load">Refresh movement</button></InlineNotice>
     <dl class="activity-summary activity-combined-summary">
       <div class="dashboard-stat"><dt>Daily average steps</dt><dd>{{ count(average(full)) }}</dd><small>{{ full.length }} complete {{ full.length === 1 ? 'day' : 'days' }}</small></div>
-      <div class="dashboard-stat"><dt>Weekly steps</dt><dd>{{ observed.length ? count(observed.reduce((sum, row) => sum + row.steps, 0)) : '—' }}</dd><small>{{ observed.length }} {{ observed.length === 1 ? 'day' : 'days' }} recorded<span v-if="observed.some(row => !completeDay(row))"> · partial</span></small></div>
+      <div class="dashboard-stat"><dt>Weekly steps</dt><dd>{{ observed.length ? count(observed.reduce((sum, row) => sum + row.steps, 0)) : '—' }}</dd><small>{{ observed.length }} {{ observed.length === 1 ? 'day' : 'days' }} recorded</small></div>
       <div class="dashboard-stat"><dt>Workouts</dt><dd>{{ usable ? workouts.length : '—' }}<small v-if="planned !== null"> / {{ planned }}</small></dd><small>{{ planned === null ? 'completed · no weekly schedule' : 'completed / planned' }}</small><progress v-if="usable && planned" :value="Math.min(workouts.length, planned)" :max="planned" aria-label="Weekly workout goal progression" /></div>
       <div class="dashboard-stat"><dt>Recorded training</dt><dd>{{ duration(seconds) }}</dd><small>{{ usable ? timed.length + '/' + workouts.length + ' timed sessions' : 'No training data' }}</small></div>
     </dl>

@@ -9,6 +9,7 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { sessionLabel } from "../training/model";
+import { today } from "../nutrition/types";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { Session } from "../training/model";
 import ActivityHeatmap from "./ActivityHeatmap.vue";
@@ -84,7 +85,7 @@ watch(range, load, { immediate: true });
         <div class="dashboard-stat dashboard-stat-primary">
           <dt>{{ dayLabel(selected) }}</dt>
           <dd>{{ showNumber(selection?.steps) }}<small v-if="selection"> steps</small></dd>
-          <small v-if="selection">{{ completeDay(selection)?'Complete day':'Partial day' }} · {{ observedHours(selection) }}/{{ selection.buckets.length }} hours</small>
+          <small v-if="selection">{{ observedHours(selection) }}/{{ selection.buckets.length }} hours synced</small>
           <small v-else>No data for this date</small>
         </div>
         <div class="dashboard-stat">
@@ -106,7 +107,7 @@ watch(range, load, { immediate: true });
                 <span>{{ dayLabel(day) }} <AppIcon v-if="workoutDays.has(day)" name="training" :size="14" /></span>
                 <span v-if="byDay.has(day)">
                   <strong>{{ showNumber(byDay.get(day)!.steps) }}</strong>
-                  <small v-if="!completeDay(byDay.get(day)!)">Partial</small>
+                  <small v-if="day !== today() && !completeDay(byDay.get(day)!)">Partial</small>
                 </span>
                 <small v-else>No data</small>
               </button>
@@ -128,7 +129,7 @@ watch(range, load, { immediate: true });
 
       <section class="dashboard-panel dashboard-inset activity-panel" aria-labelledby="activity-heatmap-heading">
         <h3 id="activity-heatmap-heading">Weekday and hour</h3>
-        <p class="muted">Average steps in complete hours during the selected range.</p>
+        <p class="muted">Average steps · complete hours</p>
         <ActivityHeatmap :days="result.days" :timezone="result.timezone" />
       </section>
 
@@ -136,7 +137,7 @@ watch(range, load, { immediate: true });
         <h3 id="activity-training-heading">Training days compared</h3>
         <p v-if="!trainingAvailable" class="muted">A readable Training Log is needed to compare days.</p>
         <template v-else>
-          <p class="muted">Only complete step days are included. Training days use sessions recorded in your Training Log.</p>
+          <p class="muted">Average steps · complete days</p>
           <dl class="activity-summary activity-summary-pair">
             <div class="dashboard-stat"><dt>With logged training</dt><dd>{{ showNumber(average(withTraining)) }}</dd><small>{{ withTraining.length }} days</small></div>
             <div class="dashboard-stat"><dt>Without logged training</dt><dd>{{ showNumber(average(withoutTraining)) }}</dd><small>{{ withoutTraining.length }} days</small></div>

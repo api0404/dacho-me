@@ -76,7 +76,7 @@ try {
     assert.ok(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width < 390 && rect.y + rect.height < 740);
     assert.match(await panel.getByRole("link", { name: "ChatGPT", exact: true }).getAttribute("href"), /help\.openai\.com/);
     assert.match(await panel.getByRole("link", { name: "Claude", exact: true }).getAttribute("href"), /claude\.com/);
-    assert.equal(await panel.getByRole("link", { name: "public dacho.me Notion reference" }).getAttribute("href"), "https://dacho.me/llms.txt");
+    assert.equal(await panel.getByRole("link", { name: "Notion reference" }).getAttribute("href"), "https://dacho.me/llms.txt");
     const copy = panel.getByRole("button", { name: "Copy analysis guide" });
     await copy.click();
     let guide;

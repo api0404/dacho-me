@@ -32,5 +32,5 @@ const describe = (cell: { count: number; average: number | null }) =>
       </tr></tbody>
     </table>
   </div>
-  <p class="muted activity-heat-key">Stronger color means more steps. Outlined cells have no complete observations.</p>
+  <p class="muted activity-heat-key">Outline: no complete data</p>
 </template>
