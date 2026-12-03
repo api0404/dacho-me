@@ -107,7 +107,7 @@ watch(() => props.canUpload, allowed => { if (allowed && !loaded.value) { keysLo
 <template>
   <section id="integrations" class="dashboard-panel dashboard-inset">
     <h2>ChatGPT</h2>
-    <p><a href="/oauth/connections">Manage ChatGPT access</a></p>
+    <p><a href="/oauth/connections">Manage ChatGPT and Claude access</a></p>
     <h3 v-if="canUpload">File upload keys & ShareX</h3>
     <form v-if="canUpload" @submit.prevent="createKey">
       <label>Key name<input v-model.trim="name" maxlength="80" placeholder="iPhone Shortcut" autocomplete="off" required></label>

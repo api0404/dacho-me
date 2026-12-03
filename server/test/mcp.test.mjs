@@ -15,11 +15,11 @@ const { buildApp } = await import(`${buildRoot}/src/app.js`);
 const { db } = await import(`${buildRoot}/src/shared/database.js`);
 const { hashPassword, tokenHash } = await import(`${buildRoot}/src/shared/security.js`);
 const { setModules } = await import(`${buildRoot}/src/domains/identity/modules.js`);
-const { issuer, resource, clientId } = await import(`${buildRoot}/src/domains/integrations/oauth.js`);
+const { issuer, resource, clientId, claudeClientId } = await import(`${buildRoot}/src/domains/integrations/oauth.js`);
 const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
 let app, aliceCookie, bobCookie;
 let sequence = 0;
-const req = (url, options = {}) => app.inject({ url, ...options, headers: { host: "dacho.me", "x-real-ip": `198.51.${Math.floor(++sequence / 250)}.${sequence % 250}`, ...options.headers } });
+const req = (url, options = {}) => app.inject({ url, ...options, headers: { host: "app.dacho.me", "x-real-ip": `198.51.${Math.floor(++sequence / 250)}.${sequence % 250}`, ...options.headers } });
 const form = (url, body, headers = {}) => req(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, payload: new URLSearchParams(body).toString() });
 async function login(email) {
   const response = await req("/auth/sign-in/email", { method: "POST", headers: { origin: issuer, "content-type": "application/json" }, payload: { email, password: "correct horse battery" } });
@@ -81,9 +81,11 @@ after(async () => { await app?.close(); db.close(); await rm(root, { recursive: 
 
 test("OAuth discovery, unauthenticated challenge, and host/origin isolation", async () => {
   const meta = await req("/.well-known/oauth-protected-resource/mcp");
-  assert.equal(meta.json().resource, resource);
+  assert.equal(meta.json().resource, "https://app.dacho.me/mcp");
   assert.equal(meta.headers["cache-control"], "no-store");
   const auth = (await req("/.well-known/oauth-authorization-server")).json();
+  assert.equal(auth.issuer, "https://app.dacho.me");
+  assert.equal(auth.client_id_metadata_document_supported, true);
   assert.deepEqual(auth.code_challenge_methods_supported, ["S256"]);
   assert.deepEqual(auth.token_endpoint_auth_methods_supported, ["none"]);
   const response = await rpc(null, "tools/list");
@@ -91,6 +93,7 @@ test("OAuth discovery, unauthenticated challenge, and host/origin isolation", as
   assert.match(response.headers["www-authenticate"], /oauth-protected-resource\/mcp/);
   assert.equal((await rpc(null, "tools/list", null, { cookie: aliceCookie })).statusCode, 401);
   assert.equal((await req("/.well-known/oauth-authorization-server", { headers: { host: "f.dacho.me" } })).statusCode, 404);
+  assert.equal((await rpc(null, "tools/list", null, { host: "dacho.me" })).statusCode, 404);
   assert.equal((await rpc(null, "tools/list", null, { origin: "https://evil.example" })).statusCode, 403);
 });
 
@@ -125,6 +128,43 @@ test("authorization codes enforce PKCE, client, resource, redirect URI, and sing
   assert.equal(tokens.json().expires_in, 3600);
   assert.equal((await exchange(grant)).statusCode, 400);
   assert.equal(db.prepare("SELECT 1 FROM mcp_oauth_tokens WHERE hash=?").get(tokens.json().access_token), undefined);
+});
+
+test("Claude can authorize, refresh, and revoke only its own grant", async () => {
+  const { verifier, query } = authorizationParams("files:read");
+  const callback = "https://claude.ai/api/mcp/auth_callback";
+  const { resource: _, ...claudeQuery } = { ...query, client_id: claudeClientId, redirect_uri: callback };
+  assert.equal((await req("/oauth/authorize?" + new URLSearchParams({ ...claudeQuery, redirect_uri: redirect }), { headers: { cookie: aliceCookie } })).statusCode, 400);
+  const consentPage = await req("/oauth/authorize?" + new URLSearchParams(claudeQuery), { headers: { cookie: aliceCookie } });
+  assert.equal(consentPage.statusCode, 200, consentPage.body);
+  assert.match(consentPage.body, /Connect Claude to dacho.me/);
+  const consent = consentPage.body.match(/name="consent" value="([^"]+)"/)[1];
+  const approved = await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer });
+  const returned = new URL(approved.headers.location);
+  assert.equal(returned.origin + returned.pathname, callback);
+  assert.equal(returned.searchParams.get("iss"), issuer);
+  const request = { grant_type: "authorization_code", client_id: claudeClientId, code: returned.searchParams.get("code"), code_verifier: verifier, redirect_uri: callback };
+  assert.equal((await form("/oauth/token", { ...request, client_id: clientId, resource })).statusCode, 400);
+  assert.equal((await form("/oauth/token", { ...request, resource: "https://dacho.me/mcp" })).statusCode, 400);
+  const tokenReply = await form("/oauth/token", request);
+  assert.equal(tokenReply.statusCode, 200, tokenReply.body);
+  const tokens = tokenReply.json();
+  assert.equal((await rpc(tokens.access_token, "tools/list")).statusCode, 200);
+  assert.match((await req("/oauth/connections", { headers: { cookie: aliceCookie } })).body, /<h2>Claude<\/h2>/);
+  const refresh = { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: claudeClientId };
+  assert.equal((await form("/oauth/token", { ...refresh, client_id: clientId, resource })).statusCode, 400);
+  await form("/oauth/revoke", { client_id: clientId, token: tokens.access_token });
+  const refreshed = await form("/oauth/token", refresh);
+  assert.equal(refreshed.statusCode, 200, refreshed.body);
+  await form("/oauth/revoke", { client_id: claudeClientId, token: refreshed.json().refresh_token });
+  assert.equal((await rpc(refreshed.json().access_token, "tools/list")).statusCode, 401);
+});
+
+test("tokens issued for the previous host require reconnecting", async () => {
+  const tokens = await connect();
+  db.prepare("UPDATE mcp_oauth_grants SET client_id=NULL WHERE id=(SELECT grant_id FROM mcp_oauth_tokens WHERE hash=?)").run(tokenHash(tokens.access_token));
+  assert.equal((await rpc(tokens.access_token, "tools/list")).statusCode, 401);
+  assert.equal((await form("/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId, resource })).statusCode, 400);
 });
 
 test("MCP initialization and discovery expose exactly the intended tools", async () => {

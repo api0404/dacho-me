@@ -8,9 +8,10 @@ import type { Principal, Session } from "../../shared/types.js";
 import { sessionFor } from "../identity/auth.js";
 import { modulesFor } from "../identity/modules.js";
 
-export const issuer = "https://dacho.me";
+export const issuer = "https://app.dacho.me";
 export const resource = `${issuer}/mcp`;
 export const clientId = "dacho-chatgpt";
+export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 export const scopes = ["files:read", "collections:read", "links:write"] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
@@ -18,13 +19,21 @@ const scopeLabels: Record<Scope, string> = {
   "collections:read": "Browse your collections and their file metadata",
   "links:write": "Create public short links to URLs you provide",
 };
-const redirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || "https://chatgpt.com/connector_platform_oauth_redirect")
+const chatgptRedirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || "https://chatgpt.com/connector_platform_oauth_redirect")
   .split(",").map((value) => value.trim());
-for (const value of redirects) {
+for (const value of chatgptRedirects) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.hash)
     throw new Error("MCP_CHATGPT_REDIRECT_URIS must contain exact HTTPS callback URLs.");
 }
+// Only these public clients and their exact callbacks are accepted. Claude's
+// published metadata is pinned here so authorization doesn't fetch client URLs.
+const clients = new Map([
+  [clientId, { name: "ChatGPT", redirects: chatgptRedirects }],
+  [claudeClientId, { name: "Claude", redirects: ["https://claude.ai/api/mcp/auth_callback"] }],
+]);
+const validResource = (value: string | undefined, client: string) =>
+  value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title><style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}</style></head><body><main>${body}</main></body></html>`;
@@ -47,6 +56,7 @@ function validScopes(value: string): boolean {
   return requested.length > 0 && requested.every((scope) => scopes.includes(scope as Scope));
 }
 interface Authorization {
+  client_id: string;
   redirect_uri: string;
   scope: string;
   state: string;
@@ -75,8 +85,8 @@ export function authenticateMcp(request: FastifyRequest, reply: FastifyReply): M
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.authorization || "")?.[1];
   const row = token ? db.prepare<unknown[], { user_id: string; scope: string }>(`
     SELECT g.user_id,g.scope FROM mcp_oauth_tokens t JOIN mcp_oauth_grants g ON g.id=t.grant_id
-    WHERE t.hash=? AND t.kind='access' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL
-  `).get(tokenHash(token), Date.now(), Date.now()) : undefined;
+    WHERE t.hash=? AND t.kind='access' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id IN (?,?)
+  `).get(tokenHash(token), Date.now(), Date.now(), clientId, claudeClientId) : undefined;
   if (!row) {
     reply.header("WWW-Authenticate", `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp"`)
       .code(401).send({ error: "invalid_token" });
@@ -125,14 +135,15 @@ export async function registerOAuth(app: FastifyInstance) {
     revocation_endpoint: `${issuer}/oauth/revoke`, response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"], token_endpoint_auth_methods_supported: ["none"],
     revocation_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"],
-    authorization_response_iss_parameter_supported: true, scopes_supported: scopes,
+    authorization_response_iss_parameter_supported: true, client_id_metadata_document_supported: true, scopes_supported: scopes,
   }));
   app.get("/oauth/authorize", async (request, reply) => {
     const query = params(request.query);
-    if (query.client_id !== clientId || !redirects.includes(query.redirect_uri))
+    const client = clients.get(query.client_id);
+    if (!client || !client.redirects.includes(query.redirect_uri))
       return oauthError(reply, "invalid_request", "Unknown client or redirect URI.");
-    const authRequest: Authorization = { redirect_uri: query.redirect_uri, state: query.state || "", scope: query.scope || scopes.join(" "), challenge: query.code_challenge };
-    if (query.response_type !== "code" || query.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge || "") || query.resource !== resource)
+    const authRequest: Authorization = { client_id: query.client_id, redirect_uri: query.redirect_uri, state: query.state || "", scope: query.scope || scopes.join(" "), challenge: query.code_challenge };
+    if (query.response_type !== "code" || query.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge || "") || !validResource(query.resource, query.client_id))
       return callback(reply, authRequest, { error: "invalid_request", error_description: "Authorization code, S256 PKCE, and the MCP resource are required." });
     if (!validScopes(authRequest.scope)) return callback(reply, authRequest, { error: "invalid_scope" });
     const session = await browserSession(request);
@@ -142,7 +153,7 @@ export async function registerOAuth(app: FastifyInstance) {
     const consent = secret();
     db.prepare("INSERT INTO mcp_oauth_pending (hash,session_id,request_json,expires_at) VALUES (?,?,?,?)")
       .run(tokenHash(consent), session.session.id, JSON.stringify(authRequest), Date.now() + 10 * 60 * 1000);
-    return html(reply, "Connect", `<h1>Connect ChatGPT to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ChatGPT to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>File contents and sharing permissions stay unchanged. This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
+    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>File contents and sharing permissions stay unchanged. This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
   });
   app.post("/oauth/authorize", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");
@@ -154,11 +165,13 @@ export async function registerOAuth(app: FastifyInstance) {
     ).get(tokenHash(body.consent || ""), session.session.id, Date.now());
     if (!pending) throw new HttpError(400, "This consent request expired. Start the connection again.");
     const authRequest = JSON.parse(pending.request_json) as Authorization;
+    if (!clients.get(authRequest.client_id)?.redirects.includes(authRequest.redirect_uri))
+      throw new HttpError(400, "This consent request expired. Start the connection again.");
     if (body.decision !== "allow" || !activeUser(session.user.id)) return callback(reply, authRequest, { error: "access_denied" });
     const code = secret(), grantId = id(), now = Date.now();
     db.transaction(() => {
-      db.prepare("INSERT INTO mcp_oauth_grants (id,user_id,scope,created_at,expires_at) VALUES (?,?,?,?,?)")
-        .run(grantId, session.user.id, authRequest.scope, now, now + 30 * 24 * 60 * 60 * 1000);
+      db.prepare("INSERT INTO mcp_oauth_grants (id,user_id,scope,created_at,expires_at,client_id) VALUES (?,?,?,?,?,?)")
+        .run(grantId, session.user.id, authRequest.scope, now, now + 30 * 24 * 60 * 60 * 1000, authRequest.client_id);
       db.prepare("INSERT INTO mcp_oauth_codes (hash,grant_id,redirect_uri,challenge,expires_at) VALUES (?,?,?,?,?)")
         .run(tokenHash(code), grantId, authRequest.redirect_uri, authRequest.challenge, now + 60 * 1000);
     })();
@@ -166,16 +179,16 @@ export async function registerOAuth(app: FastifyInstance) {
   });
   app.post("/oauth/token", async (request, reply) => {
     const body = params(request.body);
-    if (body.client_id !== clientId) return oauthError(reply, "invalid_client", "Unknown client.");
-    if (body.resource !== resource) return oauthError(reply, "invalid_target", "The MCP resource is required.");
+    if (!clients.has(body.client_id)) return oauthError(reply, "invalid_client", "Unknown client.");
+    if (!validResource(body.resource, body.client_id)) return oauthError(reply, "invalid_target", "The MCP resource is required.");
     cleanup();
     const result = db.transaction(() => {
       const now = Date.now();
       if (body.grant_type === "authorization_code") {
         const code = db.prepare<unknown[], { grant_id: string; redirect_uri: string; challenge: string; scope: string; expires_at: number; user_id: string }>(`
           SELECT c.grant_id,c.redirect_uri,c.challenge,g.scope,g.expires_at,g.user_id FROM mcp_oauth_codes c
-          JOIN mcp_oauth_grants g ON g.id=c.grant_id WHERE c.hash=? AND c.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL
-        `).get(tokenHash(body.code || ""), now, now);
+          JOIN mcp_oauth_grants g ON g.id=c.grant_id WHERE c.hash=? AND c.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id=?
+        `).get(tokenHash(body.code || ""), now, now, body.client_id);
         if (!code || code.redirect_uri !== body.redirect_uri || !/^[A-Za-z0-9._~-]{43,128}$/.test(body.code_verifier || "") ||
           !secureEqual(createHash("sha256").update(body.code_verifier).digest("base64url"), code.challenge) || !activeUser(code.user_id)) return null;
         db.prepare("DELETE FROM mcp_oauth_codes WHERE hash=?").run(tokenHash(body.code));
@@ -184,8 +197,8 @@ export async function registerOAuth(app: FastifyInstance) {
       if (body.grant_type === "refresh_token") {
         const token = db.prepare<unknown[], { grant_id: string; scope: string; expires_at: number; user_id: string; used_at: number | null }>(`
           SELECT t.grant_id,t.used_at,g.scope,g.expires_at,g.user_id FROM mcp_oauth_tokens t
-          JOIN mcp_oauth_grants g ON g.id=t.grant_id WHERE t.hash=? AND t.kind='refresh' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL
-        `).get(tokenHash(body.refresh_token || ""), now, now);
+          JOIN mcp_oauth_grants g ON g.id=t.grant_id WHERE t.hash=? AND t.kind='refresh' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id=?
+        `).get(tokenHash(body.refresh_token || ""), now, now, body.client_id);
         if (!token) return null;
         if (token.used_at) {
           db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE id=?").run(now, token.grant_id);
@@ -202,19 +215,19 @@ export async function registerOAuth(app: FastifyInstance) {
   });
   app.post("/oauth/revoke", async (request, reply) => {
     const body = params(request.body);
-    if (body.client_id !== clientId) return oauthError(reply, "invalid_client", "Unknown client.");
-    db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE id IN (SELECT grant_id FROM mcp_oauth_tokens WHERE hash=?)")
-      .run(Date.now(), tokenHash(body.token || ""));
+    if (!clients.has(body.client_id)) return oauthError(reply, "invalid_client", "Unknown client.");
+    db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE client_id=? AND id IN (SELECT grant_id FROM mcp_oauth_tokens WHERE hash=?)")
+      .run(Date.now(), body.client_id, tokenHash(body.token || ""));
     return reply.code(200).send({});
   });
   app.get("/oauth/connections", async (request, reply) => {
     const session = await browserSession(request);
     if (!session) return reply.redirect("/sign-in?next=/oauth/connections");
     cleanup();
-    const connections = db.prepare<unknown[], { id: string; scope: string; created_at: number; expires_at: number }>(
-      "SELECT id,scope,created_at,expires_at FROM mcp_oauth_grants WHERE user_id=? AND revoked_at IS NULL ORDER BY created_at DESC",
-    ).all(session.user.id);
-    return html(reply, "Connections", `<h1>Connected apps</h1><p><a href="/account">Back to account</a></p>${connections.length ? connections.map((grant) => `<section><h2>ChatGPT</h2><p>${grant.scope.split(" ").map((scope) => scopeLabels[scope as Scope]).join("<br>")}</p><small>Connected ${new Date(grant.created_at).toISOString().slice(0, 10)} · expires ${new Date(grant.expires_at).toISOString().slice(0, 10)}</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></section>`).join("") : "<p>No active connections.</p>"}`);
+    const connections = db.prepare<unknown[], { id: string; client_id: string; scope: string; created_at: number; expires_at: number }>(
+      "SELECT id,client_id,scope,created_at,expires_at FROM mcp_oauth_grants WHERE user_id=? AND revoked_at IS NULL AND client_id IN (?,?) ORDER BY created_at DESC",
+    ).all(session.user.id, clientId, claudeClientId);
+    return html(reply, "Connections", `<h1>Connected apps</h1><p><a href="/account">Back to account</a></p>${connections.length ? connections.map((grant) => `<section><h2>${clients.get(grant.client_id)?.name}</h2><p>${grant.scope.split(" ").map((scope) => scopeLabels[scope as Scope]).join("<br>")}</p><small>Connected ${new Date(grant.created_at).toISOString().slice(0, 10)} · expires ${new Date(grant.expires_at).toISOString().slice(0, 10)}</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></section>`).join("") : "<p>No active connections.</p>"}`);
   });
   app.post("/oauth/connections/revoke", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");

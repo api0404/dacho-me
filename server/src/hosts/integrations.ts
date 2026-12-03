@@ -9,7 +9,7 @@ import { HttpError } from "../shared/errors.js";
 // session/origin checks and browser cookies never authorize MCP calls.
 export async function registerIntegrationHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
-    route.constraints = { ...route.constraints, host: /^dacho\.me(?::\d+)?$/i };
+    route.constraints = { ...route.constraints, host: /^app\.dacho\.me(?::\d+)?$/i };
   });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store").header("Pragma", "no-cache");

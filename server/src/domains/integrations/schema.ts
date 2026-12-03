@@ -9,7 +9,7 @@ export function initializeIntegrationSchema(db: Database) {
     CREATE TABLE IF NOT EXISTS mcp_oauth_grants (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
       scope TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-      revoked_at INTEGER
+      revoked_at INTEGER, client_id TEXT
     );
     CREATE TABLE IF NOT EXISTS mcp_oauth_codes (
       hash TEXT PRIMARY KEY, grant_id TEXT NOT NULL REFERENCES mcp_oauth_grants(id) ON DELETE CASCADE,
@@ -23,4 +23,7 @@ export function initializeIntegrationSchema(db: Database) {
     CREATE INDEX IF NOT EXISTS mcp_oauth_tokens_grant ON mcp_oauth_tokens(grant_id);
     CREATE INDEX IF NOT EXISTS mcp_oauth_grants_user ON mcp_oauth_grants(user_id);
   `);
+  const columns = db.pragma("table_info(mcp_oauth_grants)") as { name: string }[];
+  if (!columns.some(column => column.name === "client_id"))
+    db.exec("ALTER TABLE mcp_oauth_grants ADD COLUMN client_id TEXT");
 }

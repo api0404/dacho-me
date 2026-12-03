@@ -36,7 +36,7 @@ try {
   db.prepare("INSERT INTO bundles (id,name,created_at,visibility,user_id) VALUES ('collection','Workshop files',?,'public',?)").run(now, owner);
   db.prepare("INSERT INTO bundle_files (bundle_id,file_id) VALUES ('collection','report')").run();
   const auth = await app.inject({
-    method: "POST", url: "/auth/sign-in/email", headers: { host: "dacho.me", origin: issuer },
+    method: "POST", url: "/auth/sign-in/email", headers: { host: "app.dacho.me", origin: issuer },
     payload: { email, password },
   });
   assert.equal(auth.statusCode, 200, auth.body);
@@ -58,8 +58,8 @@ try {
     [await app.inject({ url: "/bundle/collection", headers: { host: "f.dacho.me" } }), 200, "Workshop files", "Download ZIP"],
     [passwordError, 401, "Protected file", null],
     [await app.inject({ url: "/missing-slug", headers: { host: "s.dacho.me" } }), 404, "link not found", "dacho.me"],
-    [await app.inject({ url: "/oauth/authorize?" + query, headers: { host: "dacho.me", cookie } }), 200, "Connect ChatGPT to dacho.me", null],
-    [await app.inject({ url: "/oauth/connections", headers: { host: "dacho.me", cookie } }), 200, "Connected apps", "Back to account"],
+    [await app.inject({ url: "/oauth/authorize?" + query, headers: { host: "app.dacho.me", cookie } }), 200, "Connect ChatGPT to dacho.me", null],
+    [await app.inject({ url: "/oauth/connections", headers: { host: "app.dacho.me", cookie } }), 200, "Connected apps", "Back to account"],
   ];
   const page = await browser.newPage();
   for (const width of [320, 1280]) {

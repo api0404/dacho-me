@@ -81,7 +81,10 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 
 **Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
 
-**Library MCP.** The Streamable HTTP endpoint is `https://dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and the predefined public client `dacho-chatgpt`. Use client authentication method `none`. The account needs Files access. Use **Account → Connected apps** to revoke a connection.
+**Library MCP.** The Streamable HTTP endpoint is `https://app.dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and requires Files access. Use **Account → Connected apps** to revoke a connection.
+
+- **Claude:** Add a custom Web connector with the endpoint above and choose **Use Claude’s published identity**.
+- **ChatGPT:** Use the public client `dacho-chatgpt` and client authentication method `none`. Reconnect existing installations at the new endpoint.
 
 | Tool | Scope |
 | --- | --- |
