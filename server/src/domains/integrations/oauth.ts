@@ -12,12 +12,16 @@ export const issuer = "https://app.dacho.me";
 export const resource = `${issuer}/mcp`;
 export const clientId = "dacho-chatgpt";
 export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
-export const scopes = ["files:read", "collections:read", "links:write"] as const;
+const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
+const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
+export const scopes = [...libraryScopes, ...nutritionScopes] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
   "files:read": "Search your files and read their names, metadata, and existing links",
   "collections:read": "Browse your collections and their file metadata",
   "links:write": "Create public short links to URLs you provide",
+  "nutrition:read": "Read food profiles, nutrition logs, and intake targets",
+  "nutrition:write": "Create or edit foods and log, correct, or remove nutrition entries",
 };
 const chatgptRedirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || "https://chatgpt.com/connector_platform_oauth_redirect")
   .split(",").map((value) => value.trim());
@@ -61,6 +65,7 @@ interface Authorization {
   scope: string;
   state: string;
   challenge: string;
+  optionalNutrition?: boolean;
 }
 function callbackUrl(request: Authorization, values: Record<string, string>) {
   const url = new URL(request.redirect_uri);
@@ -82,11 +87,15 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
   if (request.headers["x-api-key"] || request.headers.authorization) return null;
   return sessionFor(request);
 }
-function activeUser(userId: string) {
+export function scopeEnabled(userId: string, scope: Scope) {
+  const grants = modulesFor(userId);
+  return scope.startsWith("nutrition:") ? grants.nutrition : grants.files;
+}
+function activeUser(userId: string, scope: string) {
   const user = db.prepare<unknown[], { id: string; name: string; banned: number | null; emailVerified: number }>(
     "SELECT id,name,banned,emailVerified FROM user WHERE id=?",
   ).get(userId);
-  return user && !user.banned && user.emailVerified && modulesFor(userId).files ? user : null;
+  return user && !user.banned && user.emailVerified && scope.split(" ").some(value => scopeEnabled(userId, value as Scope)) ? user : null;
 }
 export interface McpAuthorization { principal: Principal; scopes: string[] }
 export function authenticateMcp(request: FastifyRequest, reply: FastifyReply): McpAuthorization | null {
@@ -100,9 +109,9 @@ export function authenticateMcp(request: FastifyRequest, reply: FastifyReply): M
       .code(401).send({ error: "invalid_token" });
     return null;
   }
-  const user = activeUser(row.user_id);
+  const user = activeUser(row.user_id, row.scope);
   if (!user) {
-    reply.code(403).send({ error: "Files access is not enabled for this account." });
+    reply.code(403).send({ error: "Access to the connected modules is no longer enabled." });
     return null;
   }
   return { principal: { id: user.id, name: user.name }, scopes: row.scope.split(" ") };
@@ -134,7 +143,7 @@ export async function registerOAuth(app: FastifyInstance) {
   });
   const metadata = {
     resource, authorization_servers: [issuer], scopes_supported: scopes,
-    bearer_methods_supported: ["header"], resource_name: "dacho.me Library",
+    bearer_methods_supported: ["header"], resource_name: "dacho.me Library and Nutrition",
   };
   app.get("/.well-known/oauth-protected-resource", async () => metadata);
   app.get("/.well-known/oauth-protected-resource/mcp", async () => metadata);
@@ -150,20 +159,30 @@ export async function registerOAuth(app: FastifyInstance) {
     const client = clients.get(query.client_id);
     if (!client || !client.redirects.includes(query.redirect_uri))
       return oauthError(reply, "invalid_request", "Unknown client or redirect URI.");
-    const authRequest: Authorization = { client_id: query.client_id, redirect_uri: query.redirect_uri, state: query.state || "", scope: query.scope || scopes.join(" "), challenge: query.code_challenge };
+    const authRequest: Authorization = { client_id: query.client_id, redirect_uri: query.redirect_uri, state: query.state || "", scope: query.scope || libraryScopes.join(" "), challenge: query.code_challenge };
     if (query.response_type !== "code" || query.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge || "") || !validResource(query.resource, query.client_id))
       return reply.redirect(callbackUrl(authRequest, { error: "invalid_request", error_description: "Authorization code, S256 PKCE, and the MCP resource are required." }));
     if (!validScopes(authRequest.scope)) return reply.redirect(callbackUrl(authRequest, { error: "invalid_scope" }));
     const session = await browserSession(request);
     if (!session) return reply.redirect(`/sign-in?next=${encodeURIComponent(request.url)}`);
-    if (!activeUser(session.user.id)) return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
+    const userId = session.user.id;
+    if (!query.scope) {
+      if (!scopeEnabled(userId, "files:read")) authRequest.scope = "nutrition:read";
+      authRequest.optionalNutrition = scopeEnabled(userId, "nutrition:read");
+    }
+    if (!activeUser(userId, authRequest.scope) || !authRequest.scope.split(" ").every(scope => scopeEnabled(userId, scope as Scope)))
+      return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
     cleanup();
     const consent = secret();
     db.prepare("INSERT INTO mcp_oauth_consents (hash,user_id,request_json,expires_at) VALUES (?,?,?,?)")
       .run(tokenHash(consent), session.user.id, JSON.stringify(authRequest), Date.now() + 10 * 60 * 1000);
     const originalQuery = new URLSearchParams(query).toString();
     const retry = originalQuery.length <= 4096 ? escape(originalQuery) : "";
-    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>File contents and sharing permissions stay unchanged. This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}"><button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
+    const nutritionOptions = authRequest.optionalNutrition
+      ? nutritionScopes.filter(scope => !authRequest.scope.split(" ").includes(scope)).map(scope =>
+        `<p><label><input type="checkbox" name="${scope}" value="yes"> ${scopeLabels[scope]}</label></p>`).join("")
+      : "";
+    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${nutritionOptions}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
   });
   app.post("/oauth/authorize", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");
@@ -179,11 +198,17 @@ export async function registerOAuth(app: FastifyInstance) {
       const retry = body.retry ? `<p><a href="/oauth/authorize?${escape(body.retry)}">Review connection again</a></p>` : "";
       return html(reply.code(400), "Connection expired", `<h1>Connection expired</h1><p>Start the connection again to approve access.</p>${retry}`);
     }
-    if (body.decision !== "allow" || !activeUser(session.user.id)) return completeConsent(reply, authRequest, { error: "access_denied" });
+    const granted = authRequest.scope.split(" ");
+    if (authRequest.optionalNutrition)
+      for (const scope of nutritionScopes) if (body[scope] === "yes" && !granted.includes(scope)) granted.push(scope);
+    const scope = granted.join(" ");
+    if (body.decision !== "allow" || !activeUser(session.user.id, scope) ||
+        !granted.every(value => scopeEnabled(session.user.id, value as Scope)))
+      return completeConsent(reply, authRequest, { error: "access_denied" });
     const code = secret(), grantId = id(), now = Date.now();
     db.transaction(() => {
       db.prepare("INSERT INTO mcp_oauth_grants (id,user_id,scope,created_at,expires_at,client_id) VALUES (?,?,?,?,?,?)")
-        .run(grantId, session.user.id, authRequest.scope, now, now + 30 * 24 * 60 * 60 * 1000, authRequest.client_id);
+        .run(grantId, session.user.id, scope, now, now + 30 * 24 * 60 * 60 * 1000, authRequest.client_id);
       db.prepare("INSERT INTO mcp_oauth_codes (hash,grant_id,redirect_uri,challenge,expires_at) VALUES (?,?,?,?,?)")
         .run(tokenHash(code), grantId, authRequest.redirect_uri, authRequest.challenge, now + 60 * 1000);
     })();
@@ -202,7 +227,7 @@ export async function registerOAuth(app: FastifyInstance) {
           JOIN mcp_oauth_grants g ON g.id=c.grant_id WHERE c.hash=? AND c.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id=?
         `).get(tokenHash(body.code || ""), now, now, body.client_id);
         if (!code || code.redirect_uri !== body.redirect_uri || !/^[A-Za-z0-9._~-]{43,128}$/.test(body.code_verifier || "") ||
-          !secureEqual(createHash("sha256").update(body.code_verifier).digest("base64url"), code.challenge) || !activeUser(code.user_id)) return null;
+          !secureEqual(createHash("sha256").update(body.code_verifier).digest("base64url"), code.challenge) || !activeUser(code.user_id, code.scope)) return null;
         db.prepare("DELETE FROM mcp_oauth_codes WHERE hash=?").run(tokenHash(body.code));
         return issueTokens(code.grant_id, code.scope, code.expires_at);
       }
@@ -216,7 +241,7 @@ export async function registerOAuth(app: FastifyInstance) {
           db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE id=?").run(now, token.grant_id);
           return null;
         }
-        if (!activeUser(token.user_id) || (body.scope && body.scope !== token.scope)) return null;
+        if (!activeUser(token.user_id, token.scope) || (body.scope && body.scope !== token.scope)) return null;
         db.prepare("UPDATE mcp_oauth_tokens SET used_at=? WHERE hash=?").run(now, tokenHash(body.refresh_token));
         return issueTokens(token.grant_id, token.scope, token.expires_at);
       }

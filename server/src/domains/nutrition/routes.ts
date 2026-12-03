@@ -4,10 +4,12 @@ import { HttpError } from "../../shared/errors.js";
 import { notionFor } from "../integrations/notion/connection.js";
 import { assertSourcesOwned, saveSources, sourcesFor, validateSources } from "./settings.js";
 import { uuid } from "../integrations/notion/client.js";
+import { changeNutrition, nutritionContext, nutritionIntegration } from "./context.js";
+import { foodUsage, nutritionDays, rankFoods } from "./queries.js";
 import { deleteEntry, repairDailyLinks } from "./relations.js";
 import {
-  createEntry, dayOf, editEntry, entryItem, foodItem, foodProperties, object, range, readGoals,
-  scopedPage, serialize, setDayComplete, setGoals, shift, summarize, today, validDay,
+  createEntry, editEntry, foodItem, foodProperties, object, range, readGoals,
+  scopedPage, setDayComplete, setGoals, shift, today, validDay,
 } from "./data.js";
 
 export async function registerNutritionRoutes(app: FastifyInstance) {
@@ -17,20 +19,8 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   });
 
   const user = (request: FastifyRequest) => request.principal!.id;
-  function integration(request: FastifyRequest) {
-    const notion = notionFor(user(request));
-    if (!notion) throw new HttpError(409, "Connect Notion with the existing Notion integration in Account first.");
-    return notion;
-  }
-  function context(request: FastifyRequest) {
-    const notion = integration(request);
-    const sources = sourcesFor(user(request));
-    if (!sources) throw new HttpError(409, "Enter the Notion data source IDs in Nutrition settings.");
-    assertSourcesOwned(user(request), sources);
-    return { notion, sources };
-  }
-  const change = <T>(request: FastifyRequest, action: () => Promise<T>) =>
-    serialize("nutrition-user:" + user(request), action);
+  const context = (request: FastifyRequest) => nutritionContext(user(request));
+  const change = <T>(request: FastifyRequest, action: () => Promise<T>) => changeNutrition(user(request), action);
 
   app.get("/nutrition/settings", async request => ({
     connected: !!notionFor(user(request)), sources: sourcesFor(user(request)) ?? null,
@@ -46,7 +36,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     if (daily !== existing?.daily && sources.goals && sources.goals === existing?.goals)
       throw new HttpError(422, "Clear the previous goals source or enter the goals source for the new daily log.");
     assertSourcesOwned(user(request), sources);
-    await validateSources(integration(request), sources);
+    await validateSources(nutritionIntegration(user(request)), sources);
     saveSources(user(request), sources);
     return { connected: true, sources };
   }));
@@ -63,27 +53,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       notion.query(sources.catalog),
       range(notion, sources.entries, shift(end, -29), end),
     ]);
-    const frequency = new Map<string, { count: number; latest: string; quantity: number | null; unit: string }>();
-    for (const page of recent) {
-      const entry = entryItem(page);
-      if (!entry.foodId || entry.quantityStatus !== "Genau" || entry.source === "Schätzung") continue;
-      const previous = frequency.get(entry.foodId);
-      const timestamp = entry.day + "/" + entry.createdAt;
-      if (!previous || timestamp > previous.latest)
-        frequency.set(entry.foodId, { count: (previous?.count ?? 0) + 1, latest: timestamp, quantity: entry.quantity, unit: entry.unit });
-      else previous.count++;
-    }
-    const catalog = foods.map(foodItem).sort((a, b) => {
-      const entryA = frequency.get(a.id), entryB = frequency.get(b.id);
-      return Number(!!entryB) - Number(!!entryA) ||
-        (entryB?.latest.slice(0, 10) ?? "").localeCompare(entryA?.latest.slice(0, 10) ?? "") ||
-        (entryB?.count ?? 0) - (entryA?.count ?? 0) ||
-        Number(b.favorite) - Number(a.favorite) || b.mentions - a.mentions || a.name.localeCompare(b.name);
-    });
-    return { foods: catalog.map(food => {
-      const use = frequency.get(food.id);
-      return { ...food, suggested: use?.unit === food.unit && use.quantity ? use.quantity : food.typical };
-    }) };
+    return { foods: rankFoods(foods, foodUsage(recent)) };
   });
   app.post("/nutrition/foods", async request => change(request, async () => {
     const { notion, sources } = context(request);
@@ -99,9 +69,9 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { date?: string } }>("/nutrition/day", async request => {
     const { notion, sources } = context(request);
     const day = request.query.date ? validDay(request.query.date) : today();
-    const [records, logs] = await Promise.all([range(notion, sources.entries, day, day), range(notion, sources.daily, day, day)]);
-    const entries = records.map(entryItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { entries, ...summarize(day, entries, logs[0]), duplicateDay: logs.length > 1 };
+    const [result] = await nutritionDays(notion, sources, day, day);
+    result.entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return result;
   });
   app.put("/nutrition/day/completion", async (request, reply) => change(request, async () => {
     const { notion, sources } = context(request);
@@ -115,13 +85,8 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     const { notion, sources } = context(request);
     const days = request.query.days === "7" ? 7 : request.query.days === "98" ? 98 : 30;
     const end = today(), start = shift(end, 1 - days);
-    const [records, logs] = await Promise.all([range(notion, sources.entries, start, end), range(notion, sources.daily, start, end)]);
-    const entries = records.map(entryItem);
-    return { days: Array.from({ length: days }, (_, index) => {
-      const day = shift(end, -index);
-      return summarize(day, entries.filter(entry => entry.day === day),
-        logs.find(page => dayOf(page.properties.Datum?.date?.start) === day));
-    }) };
+    const history = await nutritionDays(notion, sources, start, end);
+    return { days: history.map(({ entries: _entries, duplicateDay: _duplicate, ...summary }) => summary) };
   });
 
   app.post("/nutrition/entries", async request => change(request, async () => {

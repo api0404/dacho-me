@@ -107,3 +107,18 @@ export async function repairDailyLinks(notion: Notion, sources: Sources) {
   }
   return { removed, unverified: unverified.size };
 }
+
+export async function unlinkPreviousDailyLogs(notion: Notion, sources: Sources, id: string, previousDay: string) {
+  const entry = await scopedPage(notion, sources.entries, id);
+  const retained = new Set(await notion.relationIds(entry, "Tageslog"));
+  const fields = await dailyEntryFields(notion, sources);
+  if (!fields.length) return;
+  const matching = fields.map(property => ({ property, relation: { contains: id } }));
+  const filters: Json[] = [...matching, { and: [
+    dateFilter("on_or_after", shift(previousDay, -1)), dateFilter("on_or_before", shift(previousDay, 1)),
+  ] }];
+  const logs = await notion.query(sources.daily, { or: filters });
+  for (const log of logs) {
+    if (!retained.has(uuid(log.id))) await unlink(notion, await scopedPage(notion, sources.daily, log.id), fields, new Set([id]));
+  }
+}

@@ -94,6 +94,21 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 
 The tools return file metadata and links. File access rules still apply after following a short link. OAuth discovery is available at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. The default callback is `https://chatgpt.com/connector_platform_oauth_redirect`. Set `MCP_CHATGPT_REDIRECT_URIS` to a comma-separated list of exact HTTPS URLs to override it.
 
+**Nutrition MCP.** Reconnect the same endpoint and grant Nutrition read access for searches and analysis, and Nutrition write access to change food or entries. For clients without a scope field, choose the added Nutrition permissions on the consent screen. The account needs Nutrition access and its existing Notion configuration. No client-side Notion credentials are needed.
+
+| Tool | Purpose |
+| --- | --- |
+| `search_nutrition_foods` | Search multiple terms or retrieve food IDs with nutrition values, recent use and known piece conversions. |
+| `log_nutrition` | Log up to eight existing or new foods and report each result separately. |
+| `get_nutrition` | Get a daily overview or up to 366 days of history with averages, protein contributors and optional entry details. |
+| `correct_nutrition_entries` | Update or remove specific entries using their IDs and revisions. |
+| `save_nutrition_food` | Create or deliberately update a food profile. Existing entries keep their recorded nutrition. |
+| `set_nutrition_day_status` | Include an existing tracked day in completed-day averages or reopen it. |
+
+Search for a product, then call `log_nutrition` with its food ID and a quantity such as `{ "value": 1, "unit": "l" }`. For an unknown meal, supply `newFood`, choose `source: "estimate"`, and describe assumptions in notes. Quantity estimates have a separate `estimated` flag. Pieces use a stored amount per piece or an explicitly supplied base amount per item. Retrieve a day with `get_nutrition` before using its entries' IDs and revisions to make corrections.
+
+Use a distinct client-generated UUID per booking and reuse it with identical inputs when retrying, preferably with an explicit date. A batch can partially succeed. Retry unconfirmed items with the original ID so a lost response does not trigger a duplicate write. Dates use Europe/Vienna and missing macro values stay null.
+
 ## Internal responsibilities
 
 - Client route metadata lives in `client/src/shared/page.ts`. Navigation, workspace access and expired-session recovery use this registry. Server authorization remains independent.

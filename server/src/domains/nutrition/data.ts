@@ -22,7 +22,23 @@ const macroNames = {
 const catalogNames = {
   kcal: "kcal/100", protein: "Protein/100 (g)", carbs: "Kohlenhydrate/100 (g)", fat: "Fett/100 (g)",
 } as const;
-const macroKeys = ["kcal", "protein", "carbs", "fat"] as const;
+export const macroKeys = ["kcal", "protein", "carbs", "fat"] as const;
+export const pieceProperty = "Menge pro Stück";
+export const loggedQuantityProperty = "dacho.me Erfasste Menge";
+export const quantityUnits = ["g", "kg", "ml", "l", "piece", "serving"] as const;
+export type LoggedQuantity = {
+  value: number; unit: typeof quantityUnits[number]; baseAmountPerUnit: number; estimated: boolean;
+};
+
+function loggedQuantity(page: Page): LoggedQuantity | null {
+  try {
+    const value = JSON.parse(rich(page, loggedQuantityProperty)) as LoggedQuantity | null;
+    if (value && Number.isFinite(value.value) && value.value > 0 && quantityUnits.includes(value.unit) &&
+        Number.isFinite(value.baseAmountPerUnit) && value.baseAmountPerUnit > 0 && typeof value.estimated === "boolean")
+      return { value: value.value, unit: value.unit, baseAmountPerUnit: value.baseAmountPerUnit, estimated: value.estimated };
+  } catch { /* Older entries have no recorded input quantity. */ }
+  return null;
+}
 export type Macros = Record<typeof macroKeys[number], number | null>;
 const readMacros = (page: Page, names: Record<typeof macroKeys[number], string>): Macros =>
   Object.fromEntries(macroKeys.map(key => [key, numeric(page, names[key])])) as Macros;
@@ -40,16 +56,18 @@ export function foodItem(page: Page) {
     unit: basis === "100 g" ? "g" : basis === "100 ml" ? "ml" : null,
     macros: readMacros(page, catalogNames), source: label(page, "Quelle"), notes: rich(page, "Hinweise"),
     favorite: property(page, "Favorit")?.checkbox === true, typical: numeric(page, "Typische Menge"),
-    mentions: numeric(page, "Historische Nennungen") ?? 0,
+    mentions: numeric(page, "Historische Nennungen") ?? 0, amountPerPiece: numeric(page, pieceProperty),
+    revision: page.last_edited_time,
   };
 }
 export function entryItem(page: Page) {
+  const stamp = property(page, "Datum")?.date?.start;
   return {
     id: page.id, name: title(page, "Eintrag"), foodId: related(page, "Lebensmittel"),
     day: dayFor(page), quantity: numeric(page, "Menge"), unit: label(page, "Einheit"),
     macros: readMacros(page, macroNames), quantityStatus: label(page, "Mengenstatus"),
     source: label(page, "Quelle"), notes: rich(page, "Notiz"), revision: page.last_edited_time,
-    createdAt: page.created_time, bookingId: rich(page, requestProperty),
+    createdAt: page.created_time, loggedQuantity: loggedQuantity(page), consumedAt: stamp?.includes("T") ? stamp : null, bookingId: rich(page, requestProperty),
   };
 }
 export function foodProperties(input: Json) {
@@ -78,7 +96,7 @@ const uniqueDay = (pages: Page[]) => {
   return pages[0];
 };
 
-function dailyPage(notion: Notion, source: string, day: string) {
+export function dailyPage(notion: Notion, source: string, day: string) {
   const key = "daily:" + source + ":" + day;
   return serialize(key, () => createOnce(key,
     async () => uniqueDay(await range(notion, source, day, day)),
@@ -96,58 +114,111 @@ export async function setDayComplete(notion: Notion, sources: Sources, day: stri
     await notion.patch(log.id, { properties: { "Vollständigkeit": select(status) } });
 }
 
-export async function createEntry(notion: Notion, sources: Sources, input: Json) {
+export async function ensureNutritionProperty(notion: Notion, source: string, name: string, type: "rich_text" | "number") {
+  return serialize("nutrition-property:" + source + ":" + name, async () => {
+    const property = (await notion.source(source)).properties[name];
+    if (!property) await notion.request("/data_sources/" + source, "PATCH", { properties: { [name]: { [type]: {} } } });
+    else if (property.type !== type) throw new HttpError(422, "Check the configured nutrition field “" + name + "”.");
+  });
+}
+
+export function entryTime(day: string, value: unknown) {
+  if (value === undefined || value === null) return day;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) || dayOf(value) !== day)
+    throw new HttpError(400, "consumedAt must include a timezone and fall on the specified day in Europe/Vienna.");
+  return new Date(value).toISOString();
+}
+
+type PersistEntry = (create: () => Promise<Page>) => Promise<Page>;
+interface EntryContext {
+  food?: ReturnType<typeof foodItem>;
+  daily?: Page | Promise<Page>;
+  persist?: PersistEntry;
+  loggedQuantity?: LoggedQuantity;
+}
+export async function createEntry(notion: Notion, sources: Sources, input: Json, context: EntryContext = {}) {
   const booking = uuid(input.bookingId), foodId = uuid(input.foodId), day = validDay(input.day);
   const quantity = amount(input.quantity, 100_000, 0.01);
+  const stamp = entryTime(day, input.consumedAt);
+  const notes = input.notes === undefined ? "" : str(input.notes, 800);
+  const estimated = input.estimated === true;
   return serialize("entry:" + sources.entries + ":" + booking, async () => {
-    await serialize("marker:" + sources.entries, async () => {
-      const schema = await notion.source(sources.entries);
-      const property = schema.properties[requestProperty];
-      if (!property) await notion.request("/data_sources/" + sources.entries, "PATCH", {
-        properties: { [requestProperty]: { rich_text: {} } },
+    const create = async () => {
+      const food = context.food ?? foodItem(await scopedPage(notion, sources.catalog, foodId));
+      if (!food.unit || macroKeys.some(key => food.macros[key] === null))
+        throw new HttpError(422, "This food needs a measurement basis and all four nutrition values before it can be logged.");
+      const daily = await (context.daily ?? dailyPage(notion, sources.daily, day));
+      return notion.create(sources.entries, {
+        "Eintrag": { title: text(food.name) }, "Datum": { date: { start: stamp } },
+        "Lebensmittel": relation(foodId), "Tageslog": relation(daily.id),
+        "Menge": number(quantity), "Einheit": select(food.unit), "Mengenstatus": select(estimated ? "Geschätzt" : "Genau"),
+        "Quelle": select(food.source === "Schätzung" ? "Schätzung" : "Manuell"), "Notiz": asText(notes),
+        [requestProperty]: asText(booking),
+        ...(context.loggedQuantity && { [loggedQuantityProperty]: asText(JSON.stringify(context.loggedQuantity)) }),
+        ...macroProps(scaled(food.macros, quantity / 100)),
       });
-      else if (property.type !== "rich_text") throw new HttpError(422, "The booking ID property must be a Notion text property.");
+    };
+    const persist = context.persist ?? (async (write: () => Promise<Page>) => {
+      await ensureNutritionProperty(notion, sources.entries, requestProperty, "rich_text");
+      return createOnce("booking:" + sources.entries + ":" + booking,
+        async () => (await notion.query(sources.entries, { property: requestProperty, rich_text: { equals: booking } }))[0], write);
     });
-    const key = "booking:" + sources.entries + ":" + booking;
-    const created = await createOnce(key,
-      async () => (await notion.query(sources.entries, { property: requestProperty, rich_text: { equals: booking } }))[0],
-      async () => {
-        const food = foodItem(await scopedPage(notion, sources.catalog, foodId));
-        if (!food.unit || macroKeys.some(key => food.macros[key] === null))
-          throw new HttpError(422, "This food needs a measurement basis and all four nutrition values before it can be logged.");
-        const daily = await dailyPage(notion, sources.daily, day);
-        return notion.create(sources.entries, {
-          "Eintrag": { title: text(food.name) }, "Datum": { date: { start: day } },
-          "Lebensmittel": relation(foodId), "Tageslog": relation(daily.id),
-          "Menge": number(quantity), "Einheit": select(food.unit), "Mengenstatus": select("Genau"),
-          "Quelle": select("Manuell"), [requestProperty]: asText(booking), ...macroProps(scaled(food.macros, quantity / 100)),
-        });
-      });
-    const entry = entryItem(created);
+    const entry = entryItem(await persist(create));
     if (entry.foodId !== foodId || entry.day !== day || entry.quantity !== quantity)
       throw new HttpError(409, "This booking was already saved with different details. Refresh the day.");
     return entry;
   });
 }
-export async function editEntry(notion: Notion, sources: Sources, id: string, input: Json) {
+
+export async function editEntry(notion: Notion, sources: Sources, id: string, input: Json, recorded?: LoggedQuantity) {
   const entry = entryItem(await scopedPage(notion, sources.entries, id));
-  if (entry.revision !== input.revision) throw new HttpError(409, "This entry changed in Notion. Refresh and try again.");
-  const notes = str(input.notes, 800);
-  const quantity = input.quantity === null ? null : amount(input.quantity, 100_000, 0.01);
-  const properties: Json = { Notiz: asText(notes) };
-  if (quantity !== entry.quantity) {
+  const foodId = input.foodId === undefined ? entry.foodId : uuid(input.foodId);
+  const replacement = foodId !== entry.foodId;
+  const day = input.day === undefined ? entry.day : validDay(input.day);
+  const move = day !== entry.day;
+  const basisChanged = input.unit !== undefined && input.unit !== entry.unit;
+  const stamp = input.consumedAt === undefined
+    ? (move ? day : entry.consumedAt ?? entry.day) : entryTime(day, input.consumedAt);
+  const notes = input.notes === undefined ? entry.notes : str(input.notes, 800);
+  const quantity = input.quantity === undefined ? entry.quantity :
+    input.quantity === null ? null : amount(input.quantity, 100_000, 0.01);
+  const status = input.estimated === undefined
+    ? (quantity !== entry.quantity ? "Genau" : entry.quantityStatus)
+    : input.estimated === true ? "Geschätzt" : "Genau";
+  const timestampChanged = stamp !== (entry.consumedAt ?? entry.day) &&
+    (!stamp.includes("T") || !entry.consumedAt || Date.parse(stamp) !== Date.parse(entry.consumedAt));
+  const quantityChanged = replacement || basisChanged || quantity !== entry.quantity;
+  const measured = recorded ?? (quantityChanged ? null : entry.loggedQuantity);
+  const recordedChanged = JSON.stringify(measured) !== JSON.stringify(entry.loggedQuantity);
+  const changed = recordedChanged || notes !== entry.notes || quantity !== entry.quantity || replacement || basisChanged || move || timestampChanged ||
+    status !== entry.quantityStatus;
+  if (entry.revision !== input.revision) {
+    if (input.replay === true && !changed) return entry;
+    throw new HttpError(409, "This entry changed in Notion. Refresh and try again.");
+  }
+  if (!changed) return entry;
+  const properties: Json = { Notiz: asText(notes), Mengenstatus: select(status) };
+  if (move || timestampChanged) properties.Datum = { date: { start: stamp } };
+  if (move) properties.Tageslog = relation((await dailyPage(notion, sources.daily, day)).id);
+  if (recordedChanged) properties[loggedQuantityProperty] = asText(measured ? JSON.stringify(measured) : "");
+  if (quantityChanged) {
     if (quantity === null) throw new HttpError(422, "Enter a quantity.");
     let values: Macros;
-    if (entry.quantity && entry.quantity > 0 && macroKeys.every(key => entry.macros[key] !== null))
+    if (!replacement && !basisChanged && entry.quantity && entry.quantity > 0 && macroKeys.every(key => entry.macros[key] !== null))
       values = scaled(entry.macros, quantity / entry.quantity);
     else {
-      const food = entry.foodId ? foodItem(await scopedPage(notion, sources.catalog, entry.foodId)) : null;
-      if (!food || !food.unit || entry.unit !== food.unit || macroKeys.some(key => food.macros[key] === null) ||
-          macroKeys.some(key => entry.macros[key] !== null))
-        throw new HttpError(422, "This entry lacks nutrition values for a reliable quantity change. Its note can still be edited.");
+      const food = foodId ? foodItem(await scopedPage(notion, sources.catalog, foodId)) : null;
+      if (!food || !food.unit || (input.unit !== undefined ? input.unit !== food.unit : !replacement && entry.unit !== food.unit) || macroKeys.some(key => food.macros[key] === null))
+        throw new HttpError(422, "This food lacks a supported measurement basis or nutrition values.");
       values = scaled(food.macros, quantity / 100);
+      if (basisChanged) properties.Einheit = select(food.unit);
+      if (replacement) Object.assign(properties, {
+        Lebensmittel: relation(food.id), Eintrag: { title: text(food.name) }, Einheit: select(food.unit),
+        Quelle: select(food.source === "Schätzung" ? "Schätzung" : "Manuell"),
+      });
     }
-    Object.assign(properties, { Menge: number(quantity), Mengenstatus: select("Genau"), ...macroProps(values) });
+    Object.assign(properties, { Menge: number(quantity), ...macroProps(values) });
   }
   return entryItem(await notion.patch(id, { properties }));
 }
@@ -164,7 +235,7 @@ export function summarize(day: string, entries: ReturnType<typeof entryItem>[], 
   const confidence = log ? label(log, "Sicherheit") : "";
   const partial = entries.length > 0 && (
     !["Vollständig", "Wahrscheinlich vollständig"].includes(completeness) ||
-    entries.some(entry => entry.quantityStatus !== "Genau" || macroKeys.some(key => entry.macros[key] === null))
+    entries.some(entry => entry.quantityStatus !== "Genau" || entry.source === "Schätzung" || macroKeys.some(key => entry.macros[key] === null))
   );
   return { day, count: entries.length, totals, completeness, confidence, partial };
 }

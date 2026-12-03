@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -98,7 +100,8 @@ function fakeNotion(input, init) {
       }
       const pages = [...tenant.pages.values()].filter(page => page.parent.data_source_id === id && !page.in_trash && matches(page, payload.filter));
       const offset = Number(payload.start_cursor || 0);
-      return reply({ results: pages.slice(offset, offset + 1), has_more: offset + 1 < pages.length, next_cursor: String(offset + 1) });
+      const next = offset + (tenant.pageSize ?? 1);
+      return reply({ results: pages.slice(offset, next), has_more: next < pages.length, next_cursor: String(next) });
     }
     if (method === "PATCH") for (const [name, value] of Object.entries(payload.properties))
       source.properties[name] = { type: Object.keys(value)[0] };
@@ -108,6 +111,11 @@ function fakeNotion(input, init) {
     if (method === "POST") {
       const source = payload.parent.data_source_id;
       if (!tenant.sources.has(source)) return reply({}, 404);
+      if (source === tenant.ids.entries && tenant.dropNextEntry) {
+        tenant.dropNextEntry = false;
+        tenant.droppedEntries = (tenant.droppedEntries ?? 0) + 1;
+        return reply({}, 503);
+      }
       const page = addPage(tenant, source, payload.properties);
       if (source === tenant.ids.entries) {
         tenant.bookingCount++;
@@ -309,6 +317,160 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
   assert.equal(primary.goalsCreated, 1);
   assert.equal((await request("GET", "/nutrition/goals", owner)).json().kcal, 3300);
   assert.equal((await request("GET", "/nutrition/goals", other)).json().kcal, 3250);
+  await t.test("Nutrition MCP shares the web data, supports mixed batches, and isolates OAuth scopes", async () => {
+    const issuer = "https://app.dacho.me";
+    const callback = "https://claude.ai/api/mcp/auth_callback";
+    const resource = issuer + "/mcp";
+    const clientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+    const mcpRequest = (url, options = {}) => app.inject({ url, ...options, headers: { host: "app.dacho.me", ...options.headers } });
+    const form = (url, payload, headers = {}) => mcpRequest(url, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      payload: new URLSearchParams(payload).toString(),
+    });
+    async function connect(permission, allowOptionalWrite = false) {
+      const verifier = randomBytes(32).toString("base64url");
+      const query = new URLSearchParams({
+        client_id: clientId, response_type: "code", redirect_uri: callback, resource, code_challenge_method: "S256",
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      });
+      if (permission) query.set("scope", permission);
+      const consent = await mcpRequest("/oauth/authorize?" + query, { headers: { cookie: other } });
+      assert.equal(consent.statusCode, 200, consent.body);
+      if (allowOptionalWrite) assert.match(consent.body, /name="nutrition:write"/);
+      const approved = await form("/oauth/authorize", {
+        consent: consent.body.match(/name="consent" value="([^"]+)"/)[1], decision: "allow",
+        ...(allowOptionalWrite && { "nutrition:write": "yes" }),
+      }, { cookie: other, origin: issuer });
+      assert.equal(approved.statusCode, 200, approved.body);
+      const returned = new URL(approved.body.match(/<a href="([^"]+)" rel="noreferrer">Return to /)[1].replaceAll("&amp;", "&"));
+      const token = await form("/oauth/token", {
+        client_id: clientId, grant_type: "authorization_code", resource, redirect_uri: callback,
+        code: returned.searchParams.get("code"), code_verifier: verifier,
+      });
+      assert.equal(token.statusCode, 200, token.body);
+      assert.equal(token.json().scope, permission || "nutrition:read nutrition:write");
+
+      const mcp = new Client({ name: "nutrition-test", version: "1" });
+      await mcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
+        requestInit: { headers: { authorization: `Bearer ${token.json().access_token}` } },
+        fetch: async (input, init) => {
+          const request = new Request(input, init);
+          const url = new URL(request.url);
+          const body = await request.text();
+          const response = await mcpRequest(url.pathname, { method: request.method, headers: Object.fromEntries(request.headers),
+            ...(body && { payload: body }) });
+          return new Response(response.rawPayload, { status: response.statusCode, headers: response.headers });
+        },
+      }));
+      t.after(() => mcp.close());
+      return mcp;
+    }
+    const reader = await connect("nutrition:read");
+    const writer = await connect(undefined, true);
+    const tools = (await writer.listTools()).tools.map(tool => tool.name);
+    for (const name of ["search_nutrition_foods", "get_nutrition", "log_nutrition", "save_nutrition_food",
+      "correct_nutrition_entries", "set_nutrition_day_status"]) assert.ok(tools.includes(name));
+    const invoke = async (name, args) => {
+      const result = await writer.callTool({ name, arguments: args });
+      assert.ok(!result.isError, JSON.stringify(result));
+      return result.structuredContent;
+    };
+    assert.equal((await reader.callTool({ name: "set_nutrition_day_status", arguments: { complete: false } })).isError, true);
+    secondary.pageSize = 100;
+    const profile = (name, unit = "g") => ({ name, unit, source: "label", macros: { kcal: 100, protein: 5, carbs: 10, fat: 4 } });
+    const save = async input => (await invoke("save_nutrition_food", { change: {
+      action: "create", requestId: randomUUID(), profile: input,
+    } })).food;
+    const juice = await save(profile("SPAR Orange Juice", "ml"));
+    const dates = await save({ ...profile("Deri Dates"), amountPerPiece: 10 });
+    const rice = await save(profile("White Rice"));
+    const alternate = await save(profile("Other Orange Juice", "ml"));
+    const loggedDate = today();
+    const item = (foodId, value, unit) => ({ foodId, requestId: randomUUID(), quantity: { value, unit } });
+    const first = { day: loggedDate, items: [item(juice.id, 0.1, "l")] };
+    await invoke("log_nutrition", first);
+    const search = await invoke("search_nutrition_foods", { queries: ["orange juice", "Deri dates", "rice"], foodIds: [food.id] });
+    assert.deepEqual(search.searches[0].items.map(item => item.id), [juice.id, alternate.id]);
+    assert.equal(search.searches[0].items[0].recentCount, 1);
+    assert.equal(search.searches[1].items[0].amountPerPiece, 10);
+    assert.deepEqual(search.missingIds, [food.id]);
+
+    const batch = { day: loggedDate, items: [
+      item(juice.id, 1, "l"), item(dates.id, 15, "piece"), item(rice.id, 0.1, "kg"),
+      { requestId: randomUUID(), newFood: { ...profile("Homemade Beef Goulash"), source: "estimate", notes: "Thick sauce, estimated from photo" },
+        quantity: { value: 1, unit: "serving", baseAmountPerUnit: 300, estimated: true } },
+      { requestId: randomUUID(), newFood: profile("Carrots"), quantity: { value: 220, unit: "g" } },
+    ] };
+    secondary.createFault = true; // An entry was persisted before Notion lost its response.
+    const logged = (await invoke("log_nutrition", batch)).results;
+    assert.deepEqual(logged.map(item => item.entry.quantity), [1000, 150, 100, 300, 220]);
+    assert.deepEqual(logged[1].entry.loggedQuantity, { value: 15, unit: "piece", baseAmountPerUnit: 10, estimated: false });
+    assert.equal(logged[3].entry.source, "Schätzung");
+    assert.equal(logged[3].entry.quantityStatus, "Geschätzt");
+    assert.deepEqual((await invoke("log_nutrition", batch)).results, logged);
+    assert.equal(secondary.bookingCount, 6);
+    assert.equal(secondary.pages.get(juice.id).properties["Kalorien (kcal)"], undefined);
+
+    const uncertain = { day: loggedDate, items: [item(rice.id, 2, "piece"), item(juice.id, 5, "ml")] };
+    secondary.dropNextEntry = true;
+    const failures = (await invoke("log_nutrition", uncertain)).results;
+    assert.deepEqual(failures.map(item => item.status), [422, 503]);
+    assert.match((await invoke("log_nutrition", uncertain)).results[1].error, /unconfirmed/);
+    assert.equal(secondary.droppedEntries, 1);
+    assert.equal(secondary.bookingCount, 6);
+
+    const dayView = await invoke("get_nutrition", {});
+    assert.equal(dayView.days[0].totals.kcal, 1870);
+    assert.equal(dayView.days[0].remaining.kcal, dayView.targets.kcal - 1870);
+    assert.equal(dayView.frequentFoods[0].id, juice.id);
+    assert.equal((await request("GET", "/nutrition/day?date=" + loggedDate, other)).json().totals.kcal, 1870);
+
+    const previousDay = shift(loggedDate, -1);
+    const dateEntry = logged[1].entry, riceEntry = logged[2].entry;
+    const correction = { items: [
+      { action: "update", entryId: dateEntry.id, revision: dateEntry.revision, quantity: { value: 19, unit: "piece" }, notes: "At school" },
+      { action: "update", entryId: riceEntry.id, revision: riceEntry.revision, foodId: juice.id, quantity: { value: 0.25, unit: "l" },
+        day: previousDay, consumedAt: previousDay + "T09:00:00+01:00" },
+    ] };
+    const oldLog = secondary.pages.get(secondary.pages.get(riceEntry.id).properties.Tageslog.relation[0].id);
+    oldLog.properties[entryLinks] = relation(riceEntry.id, dateEntry.id);
+    secondary.unlinkFault = true;
+    const corrected = (await invoke("correct_nutrition_entries", correction)).results;
+    assert.equal(corrected[0].entry.quantity, 190);
+    assert.match(corrected[1].error, /entry was saved/);
+    const retried = (await invoke("correct_nutrition_entries", correction)).results;
+    assert.equal(retried[1].entry.foodId, juice.id);
+    assert.equal(retried[1].entry.day, previousDay);
+    assert.equal(retried[1].entry.consumedAt, previousDay + "T08:00:00.000Z");
+    assert.deepEqual(oldLog.properties[entryLinks].relation, [{ id: dateEntry.id }]);
+    assert.equal((await request("GET", "/nutrition/day?date=" + previousDay, other)).json().totals.kcal, 250);
+    assert.equal((await request("GET", "/nutrition/day?date=" + loggedDate, other)).json().totals.kcal, 1810);
+
+    const remove = { items: [{ action: "delete", entryId: logged[4].entry.id, revision: logged[4].entry.revision }] };
+    assert.equal((await invoke("correct_nutrition_entries", remove)).results[0].deleted, true);
+    assert.equal((await invoke("correct_nutrition_entries", remove)).results[0].deleted, true);
+    await invoke("set_nutrition_day_status", { day: loggedDate, complete: false });
+    const history = await invoke("get_nutrition", { start: shift(loggedDate, -13), end: loggedDate, includeEntries: true });
+    assert.equal(history.days.length, 14);
+    assert.deepEqual(history.days.slice(0, 3).map(day => day.status), ["incomplete", "complete", "untracked"]);
+    assert.equal(history.averages.completed.kcal.average, 250);
+    assert.equal(history.days[2].totals.kcal, null);
+    assert.equal(history.entries.some(entry => entry.notes === "At school" && entry.quantity === 190), true);
+    await invoke("set_nutrition_day_status", { day: loggedDate, complete: true });
+    assert.equal((await invoke("get_nutrition", {})).days[0].status, "complete");
+
+    const saved = await invoke("save_nutrition_food", { change: { action: "update", foodId: dates.id, revision: dates.revision,
+      profile: { ...profile("Deri Dates"), amountPerPiece: 11 } } });
+    assert.equal(saved.food.amountPerPiece, 11);
+    const preserved = (await invoke("get_nutrition", {})).entries.find(entry => entry.id === dateEntry.id);
+    assert.equal(preserved.quantity, 190);
+    assert.equal(preserved.loggedQuantity.value, 19);
+    assert.equal(preserved.loggedQuantity.baseAmountPerUnit, 10);
+    db.prepare("UPDATE user_modules SET nutrition=0 WHERE user_id='other'").run();
+    try { await assert.rejects(() => writer.listTools(), { code: 403 }); }
+    finally { db.prepare("UPDATE user_modules SET nutrition=1 WHERE user_id='other'").run(); }
+  });
+
   const replacement = "fixture-owner-replacement-token";
   tenants.set(replacement, primary);
   const changed = await request("PUT", "/account/notion", owner, { token: replacement });
