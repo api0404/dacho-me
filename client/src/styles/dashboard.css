@@ -95,6 +95,22 @@ body.app-surface {
   padding: 8px 10px;
 }
 :is(.dashboard-page, .account-page) :where(button, input, select) { min-height: var(--control-height); }
+/* WebKit gives native date and time controls an intrinsic width and centers their value. */
+:where(.dashboard-page, .account-page) input:is([type="date"], [type="time"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: 16px;
+  text-align: start;
+}
+:where(.dashboard-page, .account-page) input:is([type="date"], [type="time"])::-webkit-date-and-time-value {
+  min-inline-size: 0;
+  margin: 0;
+  text-align: start;
+}
 :is(.dashboard-page, .account-page) textarea { resize: vertical; }
 :is(.dashboard-page, .account-page) button {
   background: transparent;

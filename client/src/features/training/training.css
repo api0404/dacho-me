@@ -152,6 +152,35 @@
   text-overflow: ellipsis;
 }
 .exercise-toolbar .date-filter { flex: none; margin-inline-start: auto; }
-@media (max-width: 600px) {
+@media (max-width: 739px) {
   .exercise-toolbar .page-toolbar-controls > label:first-child { flex-basis: 100%; }
+  .exercise-toolbar .exercise-measure { flex: 1.35 1 0; }
+  .exercise-toolbar .exercise-reference { flex: 0 1 5.5rem; }
+  .dashboard-page .exercise-toolbar .date-filter {
+    display: grid;
+    gap: 3px;
+    flex: 1 1 0;
+    margin-inline-start: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    overflow: visible;
+  }
+  .exercise-toolbar .date-filter > .app-icon { display: none; }
+  .exercise-toolbar .date-filter-label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+  }
+  .dashboard-page .exercise-toolbar .date-filter select {
+    min-block-size: var(--toolbar-control-height);
+    padding: 8px;
+    border: 1px solid var(--control);
+    border-radius: var(--control-radius);
+    background: var(--bg);
+  }
+  .exercise-toolbar select { padding-inline: 8px; }
 }

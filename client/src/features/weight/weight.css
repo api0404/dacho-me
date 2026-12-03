@@ -84,7 +84,7 @@
   border-color: var(--line);
   font-weight: 550;
 }
-/* Keep WebKit's native date and time controls within their grid tracks. */
+/* Keep add-row fields and the submit button the same height. */
 .weight-page .weight-add-form :is(input, .weight-primary) {
   box-sizing: border-box;
   display: block;
@@ -93,15 +93,7 @@
   padding-block: 0;
 }
 .weight-page .weight-add-form input {
-  appearance: none;
-  max-inline-size: 100%;
   line-height: normal;
-}
-.weight-page .weight-add-form input::-webkit-date-and-time-value {
-  min-inline-size: 0;
-  margin: 0;
-  line-height: 42px;
-  text-align: start;
 }
 .weight-page .weight-primary:not(:disabled):hover { background: var(--line); border-color: var(--control); }
 .weight-ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
@@ -229,6 +221,7 @@
 .body-session-form details { border-bottom: 1px solid var(--line); padding-bottom: 7px; }
 .body-session-form summary, .body-guidance summary { cursor: pointer; padding-block: 5px; font-weight: 600; }
 .body-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 8px 12px; }
+.body-session-form :is(details, label) { min-inline-size: 0; }
 .body-fields :is(input, select), .body-session-form textarea { width: 100%; min-width: 0; }
 .body-session-form details .body-fields { padding-block: 6px; }
 .body-guidance { margin-top: 8px; color: var(--muted); font-size: .85rem; }

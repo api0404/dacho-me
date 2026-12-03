@@ -285,6 +285,21 @@ try {
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist · 1.45/ }).waitFor();
   await assertHeaderExport(unconfigured, "body");
   await assertPanelSpacing(unconfigured);
+  const bodyDate = unconfigured.getByLabel("Date", { exact: true });
+  for (const width of [320, 390, 430, 1280]) {
+    await unconfigured.setViewportSize({ width, height: 900 });
+    const dateFits = await bodyDate.evaluate(input => {
+      const field = input.getBoundingClientRect();
+      const label = input.closest("label").getBoundingClientRect();
+      const grid = input.closest(".body-fields").getBoundingClientRect();
+      const style = getComputedStyle(input);
+      return Math.abs(field.right - label.right) < 1 && field.right <= grid.right + 1 &&
+        Math.abs(field.left - label.left) < 1 && style.appearance === "none" && parseFloat(style.fontSize) >= 16;
+    });
+    assert.ok(dateFits, "Body date field fits its grid track at " + width + "px");
+  }
+  await unconfigured.setViewportSize({ width: 390, height: 900 });
+  await bodyDate.fill(daysAgo(2));
   await unconfigured.getByRole("heading", { name: "Calculated ratios" }).locator("..").locator("canvas").waitFor();
   await unconfigured.getByRole("combobox", { name: "Date range" }).selectOption("30");
   await unconfigured.getByText("Record both measurements together again to see a trend.").waitFor();
@@ -295,8 +310,9 @@ try {
   await unconfigured.getByLabel("Notes", { exact: true }).fill("Morning reading");
   await unconfigured.getByRole("button", { name: "Save session" }).click();
   const bodyHistory = unconfigured.getByRole("region", { name: "Body measurement history" });
-  const fresh = bodyHistory.getByRole("listitem").first();
+  const fresh = bodyHistory.getByRole("listitem").filter({ hasText: "Morning reading" });
   await fresh.getByText("81.25").waitFor();
+  assert.equal(bodyRows[0].day, daysAgo(2));
   assert.deepEqual(bodyRows[0].values, [{ field: "Waist circumference (cm)", value: 81.25 }]);
   await fresh.getByRole("button", { name: "Edit" }).click();
   await unconfigured.getByLabel("Waist circumference (cm)", { exact: true }).fill("82.5");

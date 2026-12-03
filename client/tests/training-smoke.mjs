@@ -67,6 +67,21 @@ try {
   assert.ok(Math.abs(filters.leftInset) < 1, "exercise picker starts at the left edge");
   assert.ok(Math.abs(filters.rightInset) < 1, "date range ends at the right edge");
   assert.ok(Math.abs(filters.baselineOffset) < 1, "desktop filters share one baseline");
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 860 });
+    const mobileFilters = await page.locator(".exercise-toolbar").evaluate(element => {
+      const row = element.querySelector(".page-toolbar-controls").getBoundingClientRect();
+      const [exercise, measure, reference, range] = [
+        'select[aria-label="Exercise"]', ".exercise-measure select", ".exercise-reference select", ".date-filter select",
+      ].map(selector => element.querySelector(selector).getBoundingClientRect());
+      return {
+        fullWidth: Math.abs(exercise.width - row.width) < 1,
+        aligned: Math.abs(measure.bottom - range.bottom) < 1 && Math.abs(reference.bottom - range.bottom) < 1,
+        ordered: measure.right <= reference.left && reference.right <= range.left && range.right <= row.right + 1,
+      };
+    });
+    assert.deepEqual(mobileFilters, { fullWidth: true, aligned: true, ordered: true }, "two exercise filter rows at " + width + "px");
+  }
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     const layout = await topSets.evaluate(card => {

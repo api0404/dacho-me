@@ -8,7 +8,7 @@ function change(event: Event) {
 }
 </script>
 <template>
-  <label class="date-filter"><AppIcon v-if="options" name="calendar" :size="17" /><span class="visually-hidden">{{ label }}</span>
+  <label class="date-filter"><AppIcon v-if="options" name="calendar" :size="17" /><span class="date-filter-label visually-hidden">{{ label }}</span>
     <select v-if="options" :value="modelValue" :aria-label="label" @change="change"><option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option></select>
     <input v-else type="date" :value="modelValue" :max="max" :aria-label="label" @change="change">
   </label>
@@ -18,7 +18,5 @@ function change(event: Event) {
 .page-toolbar .date-filter { inline-size: var(--toolbar-control-width); }
 .date-filter > .app-icon { flex: none; color: var(--muted); }
 .dashboard-page .date-filter :is(input, select) { width: 100%; min-width: 0; max-width: 100%; min-height: calc(var(--toolbar-control-height, 44px) - 2px); margin: 0; padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; }
-.dashboard-page .date-filter input { appearance: none; }
-.date-filter input::-webkit-date-and-time-value { min-inline-size: 0; text-align: start; }
 .date-filter:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

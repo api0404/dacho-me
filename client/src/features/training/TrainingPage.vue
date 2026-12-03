@@ -63,6 +63,13 @@ const error = ref("");
 const busy = ref(false);
 const seriesId = ref("");
 const metric = useViewState<Metric>("metric", "load");
+const measureOptions: Record<Metric, string> = {
+  load: "Top load",
+  estimate: "Est. 1RM",
+  reps: "Top reps",
+  sets: "Sets / session",
+  volume: "Load × reps",
+};
 const dateRange = useViewState("date-range", 0);
 const referenceChoice = ref<number>();
 const compareDays = ref(false);
@@ -295,18 +302,18 @@ onMounted(() => {
             <option v-for="item in series" :key="item.id" :value="item.id">{{ seriesOption(item) }}</option>
           </select>
         </label>
-        <label v-if="currentMetric">Measure
+        <label v-if="currentMetric" class="exercise-measure">Measure
           <select :value="currentMetric" @change="setMetric">
-            <option v-for="option in metrics" :key="option" :value="option">{{ metricLabel(focused.mode, option) }}</option>
+            <option v-for="option in metrics" :key="option" :value="option">{{ option === "load" && focused.mode === "assisted" ? "Least assistance" : measureOptions[option] }}</option>
           </select>
         </label>
-        <label v-if="references.length">{{ referenceField === 'reps' ? 'Reps per set' : 'Logged load' }}
+        <label v-if="references.length" class="exercise-reference">{{ referenceField === 'reps' ? 'Reps per set' : 'Logged load' }}
           <select :value="reference ?? 0" @change="referenceChoice = Number(($event.target as HTMLSelectElement).value)">
             <option v-if="currentMetric === 'load'" :value="0">Any reps</option>
             <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
           </select>
         </label>
-        <DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" />
+        <DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }, { value: 365, label: '1 year' }]" @update:model-value="limit = 15; referenceChoice = undefined" />
       </PageToolbar>
       <template v-if="settings">
         <section id="training-notion" class="dashboard-panel dashboard-inset">
