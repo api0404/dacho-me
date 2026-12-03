@@ -106,7 +106,7 @@ async function runToastAction() {
       <button v-if="settingsLink || exportAvailable" type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>
     </header>
     <div v-if="offline" class="app-offline" role="status">Offline · loaded content remains available. Changes need a connection.</div>
-    <Teleport to="body"><div v-if="appUser" class="mobile-tab-dock">
+    <Teleport to="body"><div v-if="appUser" class="mobile-tab-dock" :class="{ 'is-standalone': standalone }">
     <nav class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">
       <a v-for="tab in tabs" :key="tab.path" data-app-tab :href="tabHref(tab.path)" :aria-current="section === tab.section ? 'page' : undefined" @click.prevent="switchTab(tab.path)">
         <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>

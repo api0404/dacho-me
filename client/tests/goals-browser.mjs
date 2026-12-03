@@ -65,6 +65,14 @@ try{
   for(const theme of ['dark','light']){
    await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow '+width);
+   const toolbar = await page.getByRole('button', { name: 'New goal', exact: true }).evaluate(button => {
+     const group = button.closest('.page-toolbar-controls').getBoundingClientRect();
+     const bar = button.closest('.page-toolbar').getBoundingClientRect();
+     const action = button.getBoundingClientRect();
+     return [Math.round(bar.height), Math.round(action.height), Math.round(bar.right - group.right)];
+   });
+   assert.deepEqual(toolbar, [59, 44, 0], 'Goals actions align with the shared toolbar at '+width+'px');
+
    await page.screenshot({path:`${screenshots}/overview-${width}-${theme}.png`,fullPage:true});
   }
  }

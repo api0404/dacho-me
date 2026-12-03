@@ -145,7 +145,7 @@ onMounted(() => { void run(load); });
 
 <template>
   <div class="page-body dashboard-stack body-measurements">
-    <PageToolbar v-if="fields.length" title="Body measurements"><DateFilter v-model="range" label="Date range" :options="[30, 90, 180, 365, 0].map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" /></PageToolbar>
+    <PageToolbar v-if="fields.length" title="Measurements"><DateFilter v-model="range" label="Date range" :options="[30, 90, 180, 365, 0].map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" /></PageToolbar>
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import { computed, ref, watch } from "vue";
 import { useViewState } from "../../shared/mobile/runtime";
@@ -69,7 +70,7 @@ watch(range, load, { immediate: true });
 
 <template>
   <div class="activity-page dashboard-stack">
-    <PageToolbar title="Daily steps"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /><button type="button" :disabled="loading" @click="load">Refresh</button></PageToolbar>
+    <PageToolbar title="Daily steps"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /><button type="button" class="toolbar-icon-button" aria-label="Refresh" title="Refresh" :disabled="loading" @click="load"><AppIcon name="sync" :size="18" /></button></PageToolbar>
     <LoadingSkeleton v-if="loading" layout="cards" label="Loading daily activity…" />
     <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
     <section v-else-if="result && (!result.connected || !result.source)" class="dashboard-panel dashboard-inset">

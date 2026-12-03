@@ -14,10 +14,11 @@ function change(event: Event) {
   </label>
 </template>
 <style>
-.dashboard-page .date-filter { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 0 10px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--panel); color: var(--text); }
+.dashboard-page .date-filter { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; overflow: clip; padding: 0 8px; min-height: var(--toolbar-control-height, 44px); border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--panel); color: var(--text); }
+.page-toolbar .date-filter { inline-size: var(--toolbar-control-width); }
 .date-filter > .app-icon { flex: none; color: var(--muted); }
-.dashboard-page .date-filter :is(input, select) { width: auto; min-width: 0; max-width: 100%; min-height: 42px; margin: 0; padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; }
-.dashboard-page .date-filter input { min-width: 9ch; max-width: 145px; appearance: none; }
+.dashboard-page .date-filter :is(input, select) { width: 100%; min-width: 0; max-width: 100%; min-height: calc(var(--toolbar-control-height, 44px) - 2px); margin: 0; padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; }
+.dashboard-page .date-filter input { appearance: none; }
 .date-filter input::-webkit-date-and-time-value { min-inline-size: 0; text-align: start; }
 .date-filter:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 </style>

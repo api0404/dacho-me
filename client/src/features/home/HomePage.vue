@@ -138,7 +138,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
   <main class="home-page page-grid site-frame dashboard-page">
     <PageHeader title="Home" />
     <div class="page-body dashboard-stack">
-      <PageToolbar class="home-today"><template #title><h2>{{ day === today() ? 'Today' : 'Daily overview' }}</h2></template><DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" /></PageToolbar>
+      <PageToolbar :title="day === today() ? 'Today' : 'Daily overview'"><DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" /></PageToolbar>
       <div class="home-cards">
         <article v-if="available.nutrition" class="home-card home-nutrition" :aria-busy="loading.nutrition">
           <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>

@@ -43,7 +43,7 @@ const sessionUrl=(id:string)=>'/training?session='+encodeURIComponent(id)+'#sess
     </li>
    </ol>
   </div>
-  <figcaption class="weekly-activity-legend"><span><i class="weekly-steps-key"></i>Steps</span><span v-if="average!=null" :title="formatNumber(average,0)+' steps/day'"><i class="weekly-average-key"></i>Average</span><span><i class="weekly-completed-dot"></i>Completed workout</span><span><i class="weekly-planned-dot"></i>Planned</span></figcaption>
+  <figcaption class="weekly-activity-legend"><span><i class="weekly-steps-key"></i>Steps</span><span v-if="average!=null" :title="formatNumber(average,0)+' steps/day'"><i class="weekly-average-key"></i>Average</span><span><i class="weekly-completed-dot"></i>Completed</span><span><i class="weekly-planned-dot"></i>Planned</span></figcaption>
   <p v-if="chosen" class="weekly-day-value" role="status">{{ description(chosen) }}</p>
  </figure>
 </template>
@@ -65,10 +65,23 @@ const sessionUrl=(id:string)=>'/training?session='+encodeURIComponent(id)+'#sess
 .weekly-completed-dot,.weekly-planned-dot {display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;}
 .weekly-completed-dot {background:var(--success);}
 .weekly-planned-dot {border:1.5px solid var(--muted);}
-.weekly-activity-legend {display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:.75rem;margin-top:10px;}
-.weekly-activity-legend span {display:inline-flex;align-items:center;gap:6px;}
+.weekly-activity-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 6px;
+  row-gap: 2px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.25;
+}
+.weekly-activity-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .weekly-steps-key {width:10px;height:10px;background:var(--muted);border-radius:2px;}
 .weekly-average-key {width:14px;border-top:1px dashed var(--muted);}
 .weekly-day-value {margin:8px 0 0;font-size:.8rem;}
-@media(max-width:600px){.weekly-activity-legend{display:grid;grid-template-columns:max-content max-content;gap:6px 18px;}}
+@media (max-width: 375px) {
+  .weekly-activity-legend { font-size: .7rem; column-gap: 4px; }
+  .weekly-activity-legend span { gap: 3px; }
+}
 </style>

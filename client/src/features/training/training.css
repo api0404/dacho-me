@@ -137,7 +137,7 @@
 .training-page .training-recent-list li:last-child { border-bottom: 0; }
 .training-page .training-recent-list strong { font-weight: 550; }
 
-.exercise-toolbar .date-toolbar-controls {width:100%;align-items:end;}
+.exercise-toolbar .page-toolbar-controls {width:100%;align-items:end;justify-content:flex-end;}
 .exercise-toolbar .training-filters {display:contents;}
 .exercise-toolbar .training-filters label:first-child {flex:1 1 11rem;}
 .exercise-toolbar .training-filters select {width:100%;}

@@ -390,9 +390,9 @@ onMounted(() => {
         </section>
 
         <section v-if="active === 'Program'" class="training-program">
-          <div class="training-section-title page-toolbar"><h2>Current program</h2>
+          <PageToolbar title="Current program">
             <span v-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
-          </div>
+          </PageToolbar>
           <div v-if="data.program.days.length" class="training-program-grid">
             <template v-for="day in data.program.days" :key="day.name">
               <article :id="day.name" class="dashboard-panel dashboard-inset">
@@ -411,7 +411,7 @@ onMounted(() => {
         </section>
 
         <section v-if="active === 'Sessions'">
-          <div class="training-section-title page-toolbar"><h2>Workout history</h2><label>Filter sessions<input v-model="search" type="search" placeholder="Date, split, or exercise" @input="limit = 15"></label></div>
+          <PageToolbar title="Workout history"><input v-model="search" type="search" aria-label="Filter sessions" placeholder="Filter sessions" @input="limit = 15"></PageToolbar>
           <p v-if="visibleSessions.outsideFilter" class="muted">The opened session is shown alongside your filtered results.</p>
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>
           <article v-for="session in visibleSessions.items" :key="session.id" class="training-session dashboard-panel">

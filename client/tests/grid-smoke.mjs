@@ -180,7 +180,7 @@ try {
     assert.ok(rowHeight>=44,"calendar date selection remains touch-friendly");
     if (width < 740) {
       await page.evaluate(() => scrollTo(0, 400));
-      const toolbarTop = await page.locator(".date-toolbar").evaluate(el => el.getBoundingClientRect().top);
+      const toolbarTop = await page.locator(".page-toolbar").evaluate(el => el.getBoundingClientRect().top);
       const tabsBottom = await page.locator(".page-tabs").evaluate(el => el.getBoundingClientRect().bottom);
       assert.ok(Math.abs(toolbarTop - tabsBottom) <= 2, "date toolbar sticks directly below the section tabs");
       await page.evaluate(() => scrollTo(0, 0));
@@ -222,9 +222,9 @@ try {
     ["/weight?view=body", "Body", ".page-body section", "Body measurements"],
     ["/more?settings=body&advanced=databases", "Body", "#weight-settings"],
     ["/training", "Activity", ".activity-combined", "Overview"],
-    ["/training#sessions", "Activity", ".training-section-title", "Sessions"],
+    ["/training#sessions", "Activity", ".page-toolbar", "Sessions"],
     ["/training?view=program", "Activity", ".training-program", "Program"],
-    ["/training?view=sessions", "Activity", ".training-section-title", "Sessions"],
+    ["/training?view=sessions", "Activity", ".page-toolbar", "Sessions"],
     ["/training?view=exercises", "Activity", ".training-progression", "Exercises"],
     ["/more?settings=activity&advanced=databases", "Activity", "#training-notion"],
     ["/account", "Profile", ".account-profile"],

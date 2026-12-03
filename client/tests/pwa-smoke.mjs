@@ -138,7 +138,14 @@ try {
   assert.equal(await page.locator('.mobile-tab-bar').isVisible(),false,'tab bar stays hidden while the keyboard viewport is still closing');
   await page.evaluate(() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event("resize")); });
   await page.waitForFunction(()=>!document.querySelector('.mobile-tab-bar').classList.contains('keyboard-hidden'));
-  // Safari can scroll its visual viewport without resizing the layout viewport.
+  // Test at the page boundary, where iOS can pan the visual viewport.
+  const beforeBottomScroll = await page.evaluate(() => {
+    const previous = scrollY;
+    scrollTo(0, document.scrollingElement.scrollHeight);
+    return previous;
+  });
+  assert.ok(await page.evaluate(() => Math.abs(document.scrollingElement.scrollHeight - innerHeight - scrollY) <= 1));
+  assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).overscrollBehaviorY), emulateStandalone ? "none" : "auto");
   await page.evaluate(()=>{
     document.documentElement.style.setProperty('--app-safe-bottom','34px');
     Object.defineProperty(visualViewport,'height',{configurable:true,value:innerHeight-60});
@@ -146,9 +153,13 @@ try {
     visualViewport.dispatchEvent(new Event('scroll'));
   });
   await page.waitForTimeout(40);
-  const docked=await page.locator('.mobile-tab-bar').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,expected:visualViewport.offsetTop+visualViewport.height-34}));
+  const docked = await page.locator(".mobile-tab-bar").evaluate((el, installed) => ({
+    bottom: el.getBoundingClientRect().bottom,
+    expected: (installed ? innerHeight : visualViewport.offsetTop + visualViewport.height) - 34,
+  }), emulateStandalone);
   assert.ok(Math.abs(docked.bottom-docked.expected)<=1,'tab bar follows the visible viewport and safe area: '+JSON.stringify(docked));
   await page.evaluate(()=>{delete visualViewport.height;delete visualViewport.offsetTop;document.documentElement.style.removeProperty('--app-safe-bottom');visualViewport.dispatchEvent(new Event('scroll'));});
+  await page.evaluate(previous => scrollTo(0, previous), beforeBottomScroll);
   await page.waitForTimeout(40);
   const restored=await page.locator('.mobile-tab-bar').evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-parseFloat(getComputedStyle(el).bottom))));
   assert.ok(restored<=1,'tab bar returns to the bottom after viewport recovery');
@@ -328,6 +339,33 @@ try {
   previousWeightReads = weightReads;
 
   await page.goto(base + "/training");
+  const toolbarBounds = async (label, title) => {
+    const field = page.getByLabel(label, { exact: true });
+    await field.waitFor();
+    return field.evaluate((input, expectedTitle) => {
+      const toolbar = input.closest(".page-toolbar");
+      const title = toolbar.querySelector(".page-toolbar-title h2");
+      const control = input.closest(".date-filter").getBoundingClientRect();
+      const bounds = toolbar.getBoundingClientRect();
+      return {
+        label: title.textContent.trim() === expectedTitle,
+        size: [Math.round(bounds.height), Math.round(control.width), Math.round(control.height)],
+        rightGap: Math.round(bounds.right - control.right),
+        centered: Math.abs(control.top + control.height / 2 - (bounds.top + bounds.height / 2)) <= 1,
+      };
+    }, title);
+  };
+  const activityBar = await toolbarBounds("Activity overview date", "This week");
+  for (const [url, label, title] of [
+    ["/weight", "Chart range", "Weight"],
+    ["/nutrition", "Log date", "Daily intake"],
+    ["/home", "Overview date", "Today"],
+  ]) {
+    await page.goto(base + url);
+    const bar = await toolbarBounds(label, title);
+    assert.deepEqual(bar, { ...activityBar, label: true, rightGap: 0, centered: true }, url + " matches Activity toolbar geometry");
+  }
+  await page.goto(base + "/training");
   const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
   await activityNav.waitFor();
   assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Exercises", "Program", "Sessions"]);
@@ -340,6 +378,14 @@ try {
     const positions=await page.evaluate(()=>({stats:document.querySelector('.activity-combined-summary').getBoundingClientRect().bottom,chart:document.querySelector('.weekly-activity').getBoundingClientRect(),next:document.querySelector('.activity-next-latest').getBoundingClientRect().top}));
     assert.ok(positions.chart.top>=positions.stats&&positions.chart.bottom<=positions.next,'weekly chart sits between stats and next workout');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'chart does not widen the page');
+    const legend = await weekChart.locator("figcaption").evaluate(node => {
+      const row = node.getBoundingClientRect();
+      const items = [...node.children].map(item => item.getBoundingClientRect());
+      return items.every(item => Math.abs(item.top - items[0].top) < 1)
+        && Math.abs(items[0].left - row.left) < 1
+        && Math.abs(items.at(-1).right - row.right) < 1;
+    });
+    assert.ok(legend, "Weekly activity legend fills one row at " + width + "px");
     if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-weekly-${width}.png`,fullPage:true});
   }
   await page.setViewportSize({width:390,height:844});
@@ -381,6 +427,7 @@ try {
   await page.getByRole("button", { name: "Save shortcut", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("settings"), "apple-health");
 
+  previousWeightReads = weightReads;
   grants = { files: true, nutrition: true, weight: false, boostcamp: false };
   user.role = "user";
   await page.goto(base + "/weight");
