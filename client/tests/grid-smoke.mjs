@@ -173,11 +173,11 @@ try {
     await page.goto(base + "/training");
     await page.locator(".activity-combined").waitFor();
     const overviewWidth = await page.locator(".page-body").evaluate(el => el.getBoundingClientRect().width);
-    await page.getByRole("navigation", { name: "Activity" }).getByRole("link", { name: "Movement" }).click();
+    await page.getByRole("navigation",{name:"Activity"}).getByRole("link",{name:"Movement",exact:true}).click();
     await page.locator(".activity-heatmap").waitFor();
     await page.locator(".activity-hour").first().waitFor();
-    const rowPadding = await page.locator(".activity-history button").first().evaluate(button => parseFloat(getComputedStyle(button).paddingInlineStart));
-    assert.ok(rowPadding >= 10, "step-history rows have touch-friendly content padding");
+    const rowHeight=await page.locator(".activity-calendar .activity-date").first().evaluate(button=>button.getBoundingClientRect().height);
+    assert.ok(rowHeight>=44,"calendar date selection remains touch-friendly");
     if (width < 740) {
       await page.evaluate(() => scrollTo(0, 400));
       const toolbarTop = await page.locator(".date-toolbar").evaluate(el => el.getBoundingClientRect().top);
@@ -248,7 +248,7 @@ try {
     ["/landmarking/old-project", "nothing here.", ".missing-page"],
   ];
   const admin = data["/auth/get-session"];
-  for (const width of [320, 1280]) {
+  for (const width of [320, 375, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     for (const [session, views] of [[admin, privateViews], [{ user: null }, publicViews]]) {
       data["/auth/get-session"] = session;
@@ -270,6 +270,18 @@ try {
             assert.equal(await sidebar.isVisible(), false, "Sidebar stays hidden on mobile");
             assert.equal(await page.locator(".settings-detail").evaluate(el => getComputedStyle(el).paddingBlockStart), "0px", "No extra top spacing on mobile");
           }
+        }
+        // Empty fixture lists still need enough room to exercise actual sticky positioning.
+        const toolbar=page.locator('main .page-body .page-toolbar').filter({visible:true}).first();
+        if(views===privateViews&&await toolbar.count()){
+          await toolbar.evaluate(el=>{const space=document.createElement('div');space.dataset.stickySpacer='';space.style.height='1400px';el.parentElement.append(space);});
+          await page.evaluate(()=>scrollTo(0,0));
+          const start=await toolbar.evaluate(el=>el.getBoundingClientRect().top);
+          await page.evaluate(top=>scrollTo(0,top+350),start);
+          await page.waitForTimeout(40);
+          const sticky=await toolbar.evaluate(el=>({top:el.getBoundingClientRect().top,expected:parseFloat(getComputedStyle(el).top)}));
+          assert.ok(Math.abs(sticky.top-sticky.expected)<=2,`${url}: toolbar stays visible at ${width}px: ${JSON.stringify(sticky)}`);
+          await page.evaluate(()=>{document.querySelectorAll('[data-sticky-spacer]').forEach(el=>el.remove());scrollTo(0,0);});
         }
         if (active) {
           const current = page.locator(".page-tabs [aria-current]");

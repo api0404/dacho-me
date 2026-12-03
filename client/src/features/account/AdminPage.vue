@@ -176,7 +176,7 @@ onMounted(async () => {
       <InlineNotice v-if="status && !activeDialog" :tone="failed ? 'error' : 'neutral'">{{ status }}</InlineNotice>
 
       <section class="admin-directory dashboard-panel" aria-labelledby="admin-users-title">
-        <header class="admin-section-header">
+        <header class="admin-section-header page-toolbar">
           <div>
             <h2 id="admin-users-title">Users</h2>
             <p v-if="loaded">{{ users.length }} {{ users.length === 1 ? 'account' : 'accounts' }} · {{ adminCount }} {{ adminCount === 1 ? 'administrator' : 'administrators' }}</p>
@@ -212,7 +212,7 @@ onMounted(async () => {
       </section>
 
       <section class="admin-invites dashboard-panel" aria-labelledby="admin-invites-title">
-        <header class="admin-section-header">
+        <header class="admin-section-header page-toolbar">
           <div><h2 id="admin-invites-title">Active invites</h2><p v-if="loaded">{{ invites.length }} {{ invites.length === 1 ? 'link' : 'links' }} available to use</p></div>
         </header>
         <div v-if="loading" class="admin-loading"><LoadingSkeleton :count="2" label="Loading invites…" /></div>

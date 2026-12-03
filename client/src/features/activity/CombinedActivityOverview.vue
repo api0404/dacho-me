@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { apiJson } from "../../shared/api";
-import DateToolbar from "../../shared/DateToolbar.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
 import DateFilter from "../../shared/DateFilter.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { today, formatDay } from "../nutrition/types";
@@ -53,7 +53,7 @@ onMounted(load);
 </script>
 <template>
   <div class="dashboard-stack activity-combined" :aria-busy="!data && !error">
-    <DateToolbar :title="monday <= today() && dateAt(monday, 6) >= today() ? 'This week' : 'Week of ' + formatDay(monday)"><DateFilter v-model="day" label="Activity overview date" :max="today()" /></DateToolbar>
+    <PageToolbar :title="monday <= today() && dateAt(monday, 6) >= today() ? 'This week' : 'Week of ' + formatDay(monday)"><DateFilter v-model="day" label="Activity overview date" :max="today()" /></PageToolbar>
     <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="emit('retry')">Retry</button></InlineNotice>
     <InlineNotice v-if="movementError" tone="error">{{ movementError }} <button type="button" :disabled="reading" @click="load">Refresh movement</button></InlineNotice>
     <dl class="activity-summary activity-combined-summary">
@@ -62,19 +62,6 @@ onMounted(load);
       <div class="dashboard-stat"><dt>Workouts</dt><dd>{{ usable ? workouts.length : '—' }}<small v-if="planned !== null"> / {{ planned }}</small></dd><small>{{ planned === null ? 'completed · no weekly schedule' : 'completed / planned' }}</small><progress v-if="usable && planned" :value="Math.min(workouts.length, planned)" :max="planned" aria-label="Weekly workout goal progression" /></div>
       <div class="dashboard-stat"><dt>Recorded training</dt><dd>{{ duration(seconds) }}</dd><small>{{ usable ? timed.length + '/' + workouts.length + ' timed sessions' : 'No training data' }}</small></div>
     </dl>
-    <section class="dashboard-panel dashboard-inset">
-      <div class="training-section-title"><h2>Weekly activity</h2><a href="/training#movement">Movement details</a></div>
-      <ul class="activity-calendar">
-        <li v-for="row in calendar" :key="row.date" :class="{ 'has-training': row.sessions.length }">
-          <div><time :datetime="row.date">{{ formatDay(row.date) }}</time><small>{{ row.future ? 'Upcoming' : row.steps ? completeDay(row.steps) ? 'Complete steps' : 'Partial steps' : 'No step data' }}</small></div>
-          <span>{{ row.future ? '—' : count(row.steps?.steps) }}<small>steps</small></span>
-          <div class="activity-calendar-workouts">
-            <a v-for="session in row.sessions" :key="session.id" :href="sessionUrl(session.id)">{{ sessionLabel(session) }}</a>
-            <small v-if="!row.sessions.length">{{ row.overview?.planned.length ? row.overview.planned.map(item => item.name).join(' · ') + ' · planned' : schedule && row.overview?.rest ? row.future || !usable ? 'Planned rest' : 'Rest day' : 'No workout recorded' }}</small>
-          </div>
-        </li>
-      </ul>
-    </section>
     <div class="activity-next-latest">
       <section class="dashboard-panel dashboard-inset"><h2>Next workout</h2><a v-if="upcoming" :href="'/training?day=' + encodeURIComponent(upcoming.name) + '#program'">{{ upcoming.name }} · {{ formatDay(upcoming.day) }}</a><p v-else class="muted">No dated workout scheduled.</p></section>
       <section class="dashboard-panel dashboard-inset"><h2>Latest session</h2><template v-if="latest"><a :href="sessionUrl(latest.id)">{{ sessionLabel(latest) }}</a><p class="muted">{{ formatDay(sessionDay(latest)!) }} · {{ duration(latest.durationSeconds) }}</p></template><p v-else class="muted">No session available.</p></section>

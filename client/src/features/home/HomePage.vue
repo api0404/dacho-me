@@ -2,7 +2,7 @@
 import { toast } from "../../shared/mobile/toast";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
-import DateToolbar from "../../shared/DateToolbar.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
@@ -138,7 +138,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
   <main class="home-page page-grid site-frame dashboard-page">
     <PageHeader title="Home" />
     <div class="page-body dashboard-stack">
-      <DateToolbar class="home-today"><template #title><h2>{{ day === today() ? 'Today' : 'Daily overview' }}</h2></template><DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" /></DateToolbar>
+      <PageToolbar class="home-today"><template #title><h2>{{ day === today() ? 'Today' : 'Daily overview' }}</h2></template><DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" /></PageToolbar>
       <div class="home-cards">
         <article v-if="available.nutrition" class="home-card home-nutrition" :aria-busy="loading.nutrition">
           <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>

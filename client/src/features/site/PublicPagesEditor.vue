@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
 
     <section v-if="loaded && !draft" aria-labelledby="pages-list-title">
-      <div class="pages-heading">
+      <div class="pages-heading page-toolbar">
         <h2 id="pages-list-title" ref="viewHeading" tabindex="-1">Your pages</h2>
         <button v-if="canCreate" class="dashboard-primary" type="button" :disabled="busy" @click="edit()">
           {{ pages.length ? 'New page' : 'Create a page' }}
@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
 
     <section v-else-if="draft" aria-labelledby="pages-edit-title">
       <button class="pages-back" type="button" :disabled="busy" @click="back"><AppIcon name="back" :size="18" /> All pages</button>
-      <div class="pages-heading">
+      <div class="pages-heading page-toolbar">
         <div>
           <h2 id="pages-edit-title" ref="viewHeading" tabindex="-1">{{ saved ? 'Edit ' + saved.name : 'New page' }}</h2>
           <p v-if="saved" class="muted">{{ addressFor(saved) }}</p>

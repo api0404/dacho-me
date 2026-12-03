@@ -60,7 +60,7 @@ onMounted(()=>{void load();});
    <LoadingSkeleton v-if="!data && loading" label="Loading goals…" />
    <template v-if="data">
     <template v-if="selected">
-     <div class="goals-toolbar"><a href="/goals">All goals</a><div><button type="button" :disabled="busy" @click="editGoal(selected)">Edit goal</button><button type="button" :disabled="busy" @click="removeGoal(selected)">Delete</button></div></div>
+     <div class="goals-toolbar page-toolbar"><a href="/goals">All goals</a><div><button type="button" :disabled="busy" @click="editGoal(selected)">Edit goal</button><button type="button" :disabled="busy" @click="removeGoal(selected)">Delete</button></div></div>
      <section class="goal-detail" :aria-label="selected.name">
       <h2 class="goal-detail-name">{{ selected.name }}</h2>
       <div class="goal-detail-target"><strong>{{ targetLabel(selected) }}</strong><span>{{ selected.achievedAt?'Achieved '+dateLabel(selected.achievedAt):selected.status==='invalid'?'Needs configuration':selected.status==='missing'?'No compatible records':selected.status==='outdated'?'Outdated records':daysLabel(selected.remainingDays) }}</span></div>
@@ -82,7 +82,7 @@ onMounted(()=>{void load();});
      <p v-if="!data.types.length" class="muted">Goals require Body or Activity access.</p>
      <p v-if="data.types.length && (!data.sources || !data.connected)" class="muted"><a href="/more?settings=goals">Set up Goals in Settings</a></p>
      <template v-if="data.sources && data.connected && data.types.length">
-      <div class="goals-toolbar"><span>{{ data.goals.filter(g=>g.achievedAt).length }}/{{ data.goals.length }} achieved</span><div><button type="button" @click="editMilestone()">New milestone</button><button type="button" class="dashboard-primary" @click="editGoal()">New goal</button></div></div>
+      <div class="goals-toolbar page-toolbar"><span>{{ data.goals.filter(g=>g.achievedAt).length }}/{{ data.goals.length }} achieved</span><div><button type="button" @click="editMilestone()">New milestone</button><button type="button" class="dashboard-primary" @click="editGoal()">New goal</button></div></div>
       <InlineNotice v-for="issue in data.errors" :key="issue" tone="error">{{ issue }}</InlineNotice>
       <section v-for="group in groups" :key="group.id" class="goal-group dashboard-panel dashboard-inset" :aria-label="group.name">
        <header class="goals-group-heading"><div><h2>{{ group.name }}</h2><p v-if="group.id">{{ dateLabel(group.deadline) }} · {{ group.total>0&&group.achieved===group.total?'Completed':daysLabel(group.remainingDays) }} · {{ group.achieved }}/{{ group.total }} achieved<template v-if="group.behind"> · {{ group.behind }} behind schedule</template></p></div><div v-if="group.id" class="goals-group-actions"><button type="button" class="app-icon-button" aria-label="Edit milestone" title="Edit milestone" @click="editMilestone(group)"><AppIcon name="edit" :size="18" /></button><button v-if="!group.goals.length" type="button" :disabled="busy" @click="removeMilestone(group.id)">Delete</button></div></header>

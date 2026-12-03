@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
-import DateToolbar from "../../shared/DateToolbar.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
 import { computed, ref, watch } from "vue";
 import { useViewState } from "../../shared/mobile/runtime";
 import { apiJson } from "../../shared/api";
@@ -9,8 +9,6 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { sessionLabel } from "../training/model";
-import { today } from "../nutrition/types";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { Session } from "../training/model";
 import ActivityHeatmap from "./ActivityHeatmap.vue";
 import ActivityHourly from "./ActivityHourly.vue";
@@ -71,7 +69,7 @@ watch(range, load, { immediate: true });
 
 <template>
   <div class="activity-page dashboard-stack">
-    <DateToolbar title="Daily steps"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /><button type="button" :disabled="loading" @click="load">Refresh</button></DateToolbar>
+    <PageToolbar title="Daily steps"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /><button type="button" :disabled="loading" @click="load">Refresh</button></PageToolbar>
     <LoadingSkeleton v-if="loading" layout="cards" label="Loading daily activity…" />
     <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
     <section v-else-if="result && (!result.connected || !result.source)" class="dashboard-panel dashboard-inset">
@@ -99,21 +97,18 @@ watch(range, load, { immediate: true });
       </dl>
 
       <div class="activity-columns">
-        <section class="dashboard-panel dashboard-inset activity-panel" aria-labelledby="activity-history-heading">
+        <section class="dashboard-panel dashboard-inset activity-panel activity-calendar-panel" aria-labelledby="activity-history-heading">
           <h3 id="activity-history-heading">Daily history</h3>
-          <ul class="activity-history">
-            <li v-for="day in historyDates" :key="day">
-              <button type="button" :aria-pressed="day === selected" @click="selected = day">
-                <span>{{ dayLabel(day) }} <AppIcon v-if="workoutDays.has(day)" name="training" :size="14" /></span>
-                <span v-if="byDay.has(day)">
-                  <strong>{{ showNumber(byDay.get(day)!.steps) }}</strong>
-                  <small v-if="day !== today() && !completeDay(byDay.get(day)!)">Partial</small>
-                </span>
-                <small v-else>No data</small>
-              </button>
-              <div v-if="workoutDays.has(day)" class="activity-workout-links">
-                <a v-for="session in workoutSessions.get(day)!.slice(0,1)" :key="session.id" :href="'/training?session='+encodeURIComponent(session.id)+'#sessions'" :title="sessionLabel(session)">{{ sessionLabel(session) }}</a>
-                <details v-if="workoutSessions.get(day)!.length>1"><summary>{{ workoutSessions.get(day)!.length-1 }} more workouts</summary><a v-for="session in workoutSessions.get(day)!.slice(1)" :key="session.id" :href="'/training?session='+encodeURIComponent(session.id)+'#sessions'">{{ sessionLabel(session) }}</a></details>
+          <ul class="activity-calendar activity-history">
+            <li v-for="day in historyDates" :key="day" :class="{'has-training':workoutDays.has(day),'is-selected':day===selected}">
+              <button type="button" class="activity-date" :aria-pressed="day===selected" :aria-label="'Show activity for '+dayLabel(day)" @click="selected=day"><time :datetime="day">{{ dayLabel(day) }}</time></button>
+              <strong :aria-label="byDay.has(day)?showNumber(byDay.get(day)!.steps)+' steps':'No step data'">{{ showNumber(byDay.get(day)?.steps) }}</strong>
+              <div class="activity-calendar-workouts">
+                <template v-if="workoutDays.has(day)">
+                  <a v-for="session in workoutSessions.get(day)!.slice(0,1)" :key="session.id" :href="'/training?session='+encodeURIComponent(session.id)+'#sessions'" :title="sessionLabel(session)">{{ sessionLabel(session) }}</a>
+                  <details v-if="workoutSessions.get(day)!.length>1"><summary>{{ workoutSessions.get(day)!.length-1 }} more</summary><a v-for="session in workoutSessions.get(day)!.slice(1)" :key="session.id" :href="'/training?session='+encodeURIComponent(session.id)+'#sessions'">{{ sessionLabel(session) }}</a></details>
+                </template>
+                <small v-else>—</small>
               </div>
             </li>
           </ul>

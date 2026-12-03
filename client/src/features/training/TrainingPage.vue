@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DateFilter from "../../shared/DateFilter.vue";
-import DateToolbar from "../../shared/DateToolbar.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useViewState } from "../../shared/mobile/runtime";
@@ -289,7 +289,24 @@ onMounted(() => {
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
-      <DateToolbar v-if="active === 'Exercises' && focused" title="Exercise analysis"><DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" /></DateToolbar>
+      <PageToolbar v-if="active === 'Exercises' && focused" class="exercise-toolbar"><div class="training-filters">
+            <label>Exercise
+              <select aria-label="Exercise" :value="focused.id" @change="choose">
+                <option v-for="item in series" :key="item.id" :value="item.id">{{ seriesOption(item) }}</option>
+              </select>
+            </label>
+            <label v-if="currentMetric">Measure
+              <select :value="currentMetric" @change="setMetric">
+                <option v-for="option in metrics" :key="option" :value="option">{{ metricLabel(focused.mode, option) }}</option>
+              </select>
+            </label>
+            <label v-if="references.length">{{ referenceField === 'reps' ? 'Reps per set' : 'Logged load' }}
+              <select :value="reference ?? 0" @change="referenceChoice = Number(($event.target as HTMLSelectElement).value)">
+                <option v-if="currentMetric === 'load'" :value="0">Any reps</option>
+                <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
+              </select>
+            </label>
+          </div><DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" /></PageToolbar>
       <template v-if="settings">
         <section id="training-notion" class="dashboard-panel dashboard-inset">
           <div class="training-section-title"><h2>Notion data sources</h2><a href="/account#notion-connection">Manage Notion connection</a></div>
@@ -307,8 +324,7 @@ onMounted(() => {
           <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
       </template>
-      <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)"
-        @available="activityAvailable = $event" />
+      <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)" @available="activityAvailable = $event" />
       <CombinedActivityOverview v-else-if="active === 'Overview'" :data="data" :error="error" @retry="load(true)" />
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
       <LoadingSkeleton v-else-if="!data" :layout="active === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
@@ -353,24 +369,6 @@ onMounted(() => {
 
         <section v-if="active === 'Exercises'" class="dashboard-panel dashboard-inset training-progression">
           <h2 class="visually-hidden">Exercise progression</h2>
-          <div v-if="focused" class="training-filters">
-            <label>Exercise
-              <select :value="focused.id" @change="choose">
-                <option v-for="item in series" :key="item.id" :value="item.id">{{ seriesOption(item) }}</option>
-              </select>
-            </label>
-            <label v-if="currentMetric">Measure
-              <select :value="currentMetric" @change="setMetric">
-                <option v-for="option in metrics" :key="option" :value="option">{{ metricLabel(focused.mode, option) }}</option>
-              </select>
-            </label>
-            <label v-if="references.length">{{ referenceField === 'reps' ? 'Reps per set' : 'Logged load' }}
-              <select :value="reference ?? 0" @change="referenceChoice = Number(($event.target as HTMLSelectElement).value)">
-                <option v-if="currentMetric === 'load'" :value="0">Any reps</option>
-                <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
-              </select>
-            </label>
-          </div>
           <template v-if="focused">
             <TrainingChart v-if="points.length && currentMetric" :key="focused.id + currentMetric" :points="points" :unit="metricUnit(currentMetric)" :label="metricLabel(focused.mode, currentMetric)" />
             <p v-else class="muted">No comparable measurements in this range.</p>
@@ -392,7 +390,7 @@ onMounted(() => {
         </section>
 
         <section v-if="active === 'Program'" class="training-program">
-          <div class="training-section-title"><h2>Current program</h2>
+          <div class="training-section-title page-toolbar"><h2>Current program</h2>
             <span v-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
           </div>
           <div v-if="data.program.days.length" class="training-program-grid">
@@ -413,7 +411,7 @@ onMounted(() => {
         </section>
 
         <section v-if="active === 'Sessions'">
-          <div class="training-section-title"><h2>Workout history</h2><label>Filter sessions<input v-model="search" type="search" placeholder="Date, split, or exercise" @input="limit = 15"></label></div>
+          <div class="training-section-title page-toolbar"><h2>Workout history</h2><label>Filter sessions<input v-model="search" type="search" placeholder="Date, split, or exercise" @input="limit = 15"></label></div>
           <p v-if="visibleSessions.outsideFilter" class="muted">The opened session is shown alongside your filtered results.</p>
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>
           <article v-for="session in visibleSessions.items" :key="session.id" class="training-session dashboard-panel">

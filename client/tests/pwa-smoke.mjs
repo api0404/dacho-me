@@ -141,7 +141,25 @@ try {
   });
   await page.waitForFunction(() => document.querySelector(".mobile-tab-bar").classList.contains("keyboard-hidden"));
   assert.equal(await page.locator("body").evaluate(node => getComputedStyle(node).position), "static");
-  await page.evaluate(() => { document.activeElement.blur(); delete visualViewport.height; visualViewport.dispatchEvent(new Event("resize")); });
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(40);
+  assert.equal(await page.locator('.mobile-tab-bar').isVisible(),false,'tab bar stays hidden while the keyboard viewport is still closing');
+  await page.evaluate(() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event("resize")); });
+  await page.waitForFunction(()=>!document.querySelector('.mobile-tab-bar').classList.contains('keyboard-hidden'));
+  // Safari can scroll its visual viewport without resizing the layout viewport.
+  await page.evaluate(()=>{
+    document.documentElement.style.setProperty('--app-safe-bottom','34px');
+    Object.defineProperty(visualViewport,'height',{configurable:true,value:innerHeight-60});
+    Object.defineProperty(visualViewport,'offsetTop',{configurable:true,value:20});
+    visualViewport.dispatchEvent(new Event('scroll'));
+  });
+  await page.waitForTimeout(40);
+  const docked=await page.locator('.mobile-tab-bar').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,expected:visualViewport.offsetTop+visualViewport.height-34}));
+  assert.ok(Math.abs(docked.bottom-docked.expected)<=1,'tab bar follows the visible viewport and safe area: '+JSON.stringify(docked));
+  await page.evaluate(()=>{delete visualViewport.height;delete visualViewport.offsetTop;document.documentElement.style.removeProperty('--app-safe-bottom');visualViewport.dispatchEvent(new Event('scroll'));});
+  await page.waitForTimeout(40);
+  const restored=await page.locator('.mobile-tab-bar').evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-parseFloat(getComputedStyle(el).bottom))));
+  assert.ok(restored<=1,'tab bar returns to the bottom after viewport recovery');
   await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
@@ -327,10 +345,11 @@ try {
   const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
   await activityNav.waitFor();
   assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Program", "Sessions", "Exercises"]);
-  await page.getByRole("heading", { name: "Weekly activity", exact: true }).waitFor();
-  assert.equal(await page.locator(".activity-calendar li").count(), 7);
+  await page.locator(".activity-combined-summary").waitFor();
+  assert.equal(await page.locator(".activity-calendar").count(), 0, "Overview no longer duplicates the daily table");
   await activityNav.getByRole("link", { name: "Movement", exact: true }).click();
   await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  assert.equal(await page.locator(".activity-calendar").count(),1);
   for(const width of [320,375,390,430]){
     await page.setViewportSize({width,height:844});
     assert.equal(await activityNav.evaluate(el=>getComputedStyle(el).flexWrap),'nowrap');
@@ -339,7 +358,10 @@ try {
     await summary.waitFor();
     assert.equal(await summary.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
     assert.equal(await page.locator('.activity-history').evaluate(el=>getComputedStyle(el).overflowY),'visible');
-    if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-movement-${width}.png`,fullPage:true});
+    if(process.env.PWA_SCREENSHOT){
+      await page.screenshot({path:process.env.PWA_SCREENSHOT+`-movement-${width}.png`,fullPage:true});
+      if(width===390){const theme=await page.evaluate(()=>document.documentElement.dataset.theme);await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.screenshot({path:process.env.PWA_SCREENSHOT+'-activity-dark.png',fullPage:true});await page.evaluate(theme=>{if(theme)document.documentElement.dataset.theme=theme;else delete document.documentElement.dataset.theme;},theme);}
+    }
   }
   await page.setViewportSize({width:390,height:844});
 

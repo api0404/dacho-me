@@ -15,12 +15,6 @@
 .activity-summary dt { color: var(--muted); font-size: .84rem; line-height: 1.3; }
 .activity-summary dd { margin: 4px 0; font-size: clamp(1.15rem, 2.7vw, 1.6rem); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
 .activity-summary dd small { display: inline; font-weight: 400; }
-.activity-columns { display: grid; grid-template-columns: minmax(12rem, .62fr) minmax(0, 1.38fr); gap: var(--dashboard-gap); }
-.activity-history { list-style: none; max-height: 20rem; margin: 6px 0 0; padding: 0; overflow: auto; }
-.activity-history li + li { border-top: 1px solid var(--line); }
-.activity-history li button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-color: transparent; text-align: start; }
-.activity-history li button[aria-pressed="true"] { background: var(--panel-hover); border-color: var(--control); }
-.activity-history li button > :last-child { text-align: end; }
 .activity-hourly { min-width: 0; margin: 0; }
 .activity-hour-scroll { display: flex; align-items: stretch; gap: 3px; overflow-x: auto; padding: 4px 4px 9px; }
 .training-page .activity-hour { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1 0 2rem; min-height: 9rem; gap: 5px; justify-items: stretch; border-radius: 5px; padding: 5px 2px; border-color: transparent; }
@@ -40,7 +34,6 @@
 .activity-heat-cell { display: block; height: 1.15rem; border-radius: 3px; background: color-mix(in srgb, var(--training-accent) var(--heat), var(--bg)); }
 .activity-heat-cell.heat-missing { background: transparent; border: 1px dashed var(--line); }
 .activity-heat-key { margin-block-end: 0; }
-@media (max-width: 760px) { .activity-columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 425px) {
   .activity-summary { gap: 6px; }
   .activity-summary > div { padding: 8px; }
@@ -50,11 +43,6 @@
 
 .activity-summary dd { font-weight: 600; letter-spacing: -.02em; }
 
-/* Keep step rows clear of the panel edges and the native scroll indicator. */
-.training-page .activity-history { padding: 4px; scrollbar-gutter: stable; }
-.training-page .activity-history li button { min-height: 44px; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--control-radius); }
-.training-page .activity-history li button[aria-pressed="true"] { border-color: var(--line); }
-.training-page .activity-history small { display: block; margin-top: 0; color: var(--muted); }
 
 .activity-combined-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .activity-combined-summary progress { display: block; width: 100%; height: 4px; margin-top: 8px; accent-color: var(--muted); }
@@ -67,14 +55,20 @@
 .activity-next-latest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dashboard-gap); }
 @media (max-width:700px) { .activity-combined-summary { grid-template-columns: repeat(2, minmax(0,1fr)); } .activity-next-latest { grid-template-columns: minmax(0,1fr); } .activity-calendar li { font-size: .85rem; gap: 8px; } }
 
-.activity-workout-links { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 12px 10px; font-size: .8rem; }
 
 .activity-combined-summary dd small { display: inline; }
 
-.training-page .activity-history small {margin-top:0;font-size:.75rem;}
-.activity-history li button > :last-child {display:flex;align-items:center;gap:8px;}
-@media(max-width:760px){.activity-history{max-height:none;overflow:visible;}.training-page .activity-history{scrollbar-gutter:auto;}}
-.activity-workout-links > a {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-block:4px;}
-.activity-workout-links details {min-width:0;max-width:100%;}
-.activity-workout-links summary {min-height:32px;align-content:center;cursor:pointer;}
-.activity-workout-links details a {display:block;padding-block:8px;overflow-wrap:anywhere;}
+
+.activity-calendar li {grid-template-columns:minmax(0,1.3fr) minmax(3.2rem,.7fr) minmax(0,1fr);gap:8px;padding:4px 0;min-height:52px;}
+.activity-calendar .activity-date {min-width:0;min-height:44px;display:flex;align-items:center;padding:4px 0;border:0;background:transparent;text-align:start;font:inherit;color:inherit;width:100%;}
+.activity-calendar li > strong {text-align:end;font-size:.9rem;}
+.activity-calendar li.is-selected {background:var(--panel-hover);border-radius:6px;}
+.activity-calendar-workouts {font-size:.8rem;min-width:0;}
+.activity-calendar-workouts > a {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.activity-calendar-workouts small {margin-top:0;}
+.activity-calendar-workouts summary {min-height:32px;cursor:pointer;align-content:center;}
+.activity-calendar-panel .activity-history-toggle {margin-top:8px;}
+
+
+.activity-columns {display:grid;grid-template-columns:minmax(12rem,.62fr) minmax(0,1.38fr);gap:var(--dashboard-gap);}
+@media(max-width:760px){.activity-columns{grid-template-columns:minmax(0,1fr);}}

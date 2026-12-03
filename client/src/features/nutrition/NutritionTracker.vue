@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DateFilter from "../../shared/DateFilter.vue";
-import DateToolbar from "../../shared/DateToolbar.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
@@ -376,8 +376,8 @@ onActivated(() => { void focusQuickAction(); });
       <a v-for="option in tabs" :key="option" :href="option === 'Today' ? '/nutrition#today' : '/nutrition#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
-      <DateToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DateFilter :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" /></DateToolbar>
-      <DateToolbar v-if="configured && tab === 'History'" title="History"><DateFilter :model-value="historyDays" label="Date range" :options="[7, 30].map(value => ({ value, label: 'Last ' + value + ' days' }))" @update:model-value="setRange" /></DateToolbar>
+      <PageToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DateFilter :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" /></PageToolbar>
+      <PageToolbar v-if="configured && tab === 'History'" title="History"><DateFilter :model-value="historyDays" label="Date range" :options="[7, 30].map(value => ({ value, label: 'Last ' + value + ' days' }))" @update:model-value="setRange" /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !settings"
@@ -533,14 +533,15 @@ onActivated(() => { void focusQuickAction(); });
       </section>
 
       <section class="page-section-flush" v-if="configured && tab === 'Foods'" aria-labelledby="foods-heading">
-        <SectionHeading heading-id="foods-heading" title="Food catalog"><button type="button" @click="foodDraft = 'new'">Add food</button></SectionHeading>
-        <FoodEditor v-if="foodDraft" :key="foodDraft === 'new' ? 'new' : foodDraft.id" :food="foodDraft === 'new' ? undefined : foodDraft"
-          :categories="categories" @cancel="foodDraft = undefined" @saved="foodDraft = undefined; feedback = 'Food saved.'; load(false, true)" />
+        <div class="page-toolbar nutrition-catalog-toolbar"><SectionHeading heading-id="foods-heading" title="Food catalog"><button type="button" @click="foodDraft = 'new'">Add food</button></SectionHeading>
         <div class="nutrition-food-filters">
           <label>Search foods<input v-model="foodSearch" type="search" placeholder="Food, brand, or category"></label>
           <label>Category<select v-model="category"><option value="">All categories</option><option v-for="item in categories" :key="item">{{ item }}</option></select></label>
           <label class="check"><input v-model="favoritesOnly" type="checkbox">Favorites</label>
         </div>
+        </div>
+        <FoodEditor v-if="foodDraft" :key="foodDraft === 'new' ? 'new' : foodDraft.id" :food="foodDraft === 'new' ? undefined : foodDraft"
+          :categories="categories" @cancel="foodDraft = undefined" @saved="foodDraft = undefined; feedback = 'Food saved.'; load(false, true)" />
         <LoadingSkeleton v-if="loading && !catalogLoaded" label="Loading foods…" />
         <p v-else-if="!filteredFoods.length">No foods match these filters.</p>
         <ul class="nutrition-list">

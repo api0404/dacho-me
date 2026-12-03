@@ -34,23 +34,28 @@ const exportScope = computed(() => section.value === "weight" ? ((locationUrl.va
 const exportAvailable = computed(() => !!exportScope.value && [...exportActions.values()].includes(exportScope.value));
 const settingsLink = computed(() => section.value === "goals" ? "/more?settings=goals" : section.value === "boostcamp" ? "/more?settings=activity" : section.value === "weight" ? "/more?settings=body" : section.value === "nutrition" ? "/more?settings=nutrition" : undefined);
 let lastResume = 0;
-let relaxedHeight = innerHeight, relaxedWidth = innerWidth;
+let relaxedHeight = innerHeight, relaxedWidth = innerWidth, viewportFrame = 0;
+function scheduleViewport(){if(!viewportFrame)viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;viewport();});}
 function viewport() {
   const focused = document.activeElement;
   const editing = focused instanceof HTMLElement && (focused.matches("input:not([type=checkbox]):not([type=radio]), textarea, select") || focused.isContentEditable);
   // VisualViewport is optional. Do not use screen.height or lock body height: both
   // produce incorrect geometry with Safari toolbars and the Dynamic Island.
   const visual = window.visualViewport;
-  if (!editing || relaxedWidth !== innerWidth) { relaxedHeight = innerHeight; relaxedWidth = innerWidth; }
-  keyboard.value = !!(editing && visual && Math.max(innerHeight, relaxedHeight) - visual.height > 120);
+  if (relaxedWidth !== innerWidth) { relaxedHeight = innerHeight; relaxedWidth = innerWidth; }
+  // Retain the hidden state throughout keyboard dismissal, including the blur/resize gap.
+  keyboard.value = !!(visual && (editing || keyboard.value) && Math.abs(visual.scale-1)<.01 && Math.max(innerHeight, relaxedHeight) - visual.height > 120);
+  if (!editing && !keyboard.value) relaxedHeight = innerHeight;
   document.documentElement.style.setProperty("--app-keyboard-inset", (keyboard.value && visual ? Math.max(0, innerHeight - visual.height - visual.offsetTop) : 0) + "px");
   document.documentElement.style.setProperty("--visual-height", (visual?.height || innerHeight) + "px");
+  document.documentElement.style.setProperty("--app-visual-top", (visual?.offsetTop || 0) + "px");
 }
 function connectivity() {
   offline.value = !navigator.onLine;
   if (!offline.value) { toast("Back online. Refreshing your current section."); window.dispatchEvent(new Event("dacho:resume")); }
 }
 async function resume() {
+  if (!document.hidden) viewport();
   if (document.hidden || Date.now() - lastResume < 30_000) return;
   lastResume = Date.now();
   try { await loadAccess(true); } catch { /* Existing content and the offline state stay visible. */ }
@@ -61,10 +66,11 @@ watch(locationUrl, () => { sheet.value = false; if (isWorkspace(location.pathnam
 onMounted(async () => {
   viewport();
   if (isWorkspace(location.pathname)) document.title = title.value;
-  window.visualViewport?.addEventListener("resize", viewport);
-  window.addEventListener("resize", viewport);
-  document.addEventListener("focusin", viewport);
-  document.addEventListener("focusout", viewport);
+  window.visualViewport?.addEventListener("resize", scheduleViewport);
+  window.visualViewport?.addEventListener("scroll", scheduleViewport);
+  window.addEventListener("resize", scheduleViewport);
+  document.addEventListener("focusin", scheduleViewport);
+  document.addEventListener("focusout", scheduleViewport);
   window.addEventListener("online", connectivity);
   window.addEventListener("offline", connectivity);
   document.addEventListener("visibilitychange", resume);
@@ -73,10 +79,12 @@ onMounted(async () => {
   finally { appReady.value = true; }
 });
 onBeforeUnmount(() => {
-  window.visualViewport?.removeEventListener("resize", viewport);
-  window.removeEventListener("resize", viewport);
-  document.removeEventListener("focusin", viewport);
-  document.removeEventListener("focusout", viewport);
+  cancelAnimationFrame(viewportFrame);
+  window.visualViewport?.removeEventListener("resize", scheduleViewport);
+  window.visualViewport?.removeEventListener("scroll", scheduleViewport);
+  window.removeEventListener("resize", scheduleViewport);
+  document.removeEventListener("focusin", scheduleViewport);
+  document.removeEventListener("focusout", scheduleViewport);
   window.removeEventListener("online", connectivity);
   window.removeEventListener("offline", connectivity);
   document.removeEventListener("visibilitychange", resume);
@@ -98,11 +106,13 @@ async function runToastAction() {
       <button v-if="settingsLink || exportAvailable" type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>
     </header>
     <div v-if="offline" class="app-offline" role="status">Offline · loaded content remains available. Changes need a connection.</div>
-    <nav v-if="appUser" class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">
+    <Teleport to="body"><div v-if="appUser" class="mobile-tab-dock">
+    <nav class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">
       <a v-for="tab in tabs" :key="tab.path" data-app-tab :href="tabHref(tab.path)" :aria-current="section === tab.section ? 'page' : undefined" @click.prevent="switchTab(tab.path)">
         <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>
       </a>
     </nav>
+    </div></Teleport>
     <AppSheet :open="sheet" :title="label + ' actions'" @close="sheet = false">
       <a v-if="settingsLink" :href="settingsLink" class="app-menu-link">{{ label }} settings</a>
       <JsonExportButton v-if="exportAvailable && exportScope" :scope="exportScope" :label="exportScope === 'account' ? 'Download account JSON' : undefined" in-menu />

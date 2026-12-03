@@ -175,3 +175,5 @@
 .nutrition-intake progress::-moz-progress-bar { background: var(--muted); }
 .nutrition-intake .nutrition-macros progress { height: 3px; }
 @media (max-width:739px) { .nutrition-intake .nutrition-energy > div strong { font-size: 1.8rem; } }
+
+.nutrition-tracker .nutrition-catalog-toolbar {display:block;}

@@ -27,3 +27,11 @@ Existing model, API and browser tests cover changes, including target ownership,
 Validated locally with server/client type checks, production builds, 66 backend tests, 24 client model tests and the complete 19-script Chromium browser suite. Screenshots were inspected for Home, Nutrition, Body, Movement and Goals, including narrow/mobile and light/dark layouts. Browser fixtures exercise empty, partial, complete and stale datasets without touching production Notion records.
 
 iOS WebKit standalone/browser checks run in CI because the local machine lacks WebKit's native shared libraries. Physical iPhone checks for keyboard, safe-area and background/resume behavior remain necessary; browser emulation cannot verify those OS interactions fully.
+
+## Activity table and persistent controls
+
+Overview and Movement remain separate subtabs. The combined date/steps/workout table now lives only in Movement, replacing its former stacked daily history. Overview retains its summary, next workout and latest session. Movement retains its date ranges, selection, historical records, hourly charts, heatmap and comparisons. Existing links, view-state keys, APIs, exports and synchronization are unchanged.
+
+`PageToolbar` replaces the date-specific toolbar. Page tabs report their actual height so action/filter bars sit below them in mobile and desktop layouts. The existing Files, Nutrition, Body, Goals, Pages and Admin controls share the same sticky rule, while Sessions and Exercises keep their filters visible. Ordinary form sections do not acquire extra toolbars.
+
+The bottom tab bar uses a transparent, top-anchored dock teleported to the document body. Its height and top offset follow VisualViewport resize/scroll events; no body scroll locking or forced scroll nudges are used. Keyboard dismissal retains the hidden tab state until the viewport recovers. Tests cover viewport offset changes, safe-area clearance and the blur/resize gap. Physical iPhone verification remains necessary for iOS compositor behavior (WebKit issue 312149).

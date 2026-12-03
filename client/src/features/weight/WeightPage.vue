@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DateFilter from "../../shared/DateFilter.vue";
-import DateToolbar from "../../shared/DateToolbar.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
 import { appUser } from "../../shared/mobile/access";
 import { confirmBooking, pendingBooking } from "../../shared/pendingBooking";
 import DecimalField from "../../shared/DecimalField.vue";
@@ -247,7 +247,7 @@ onActivated(() => { void focusQuickAction(); });
     </div>
     <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
     <div v-else class="page-body">
-      <DateToolbar v-if="configured"><DateFilter v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" /></DateToolbar>
+      <PageToolbar v-if="configured"><DateFilter v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="weight-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="weight-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && (!settings || (configured && !measurementsLoaded))"

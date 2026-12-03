@@ -84,7 +84,7 @@ onBeforeUnmount(() => {
         <section class="section" id="library" :hidden="view !== 'library'">
           <h2 class="files-visually-hidden" tabindex="-1">Library</h2>
           <p id="storage-warning" class="storage-warning" role="status" hidden>Storage is nearly full. New uploads may fail.</p>
-          <div class="file-search-row">
+          <div class="file-search-row page-toolbar">
             <input id="library-search" type="search" placeholder="Search filenames" aria-label="Search filenames" />
             <details id="library-filters">
               <summary class="filter-toggle">Filters</summary>

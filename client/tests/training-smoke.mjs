@@ -78,7 +78,7 @@ try {
   assert.equal(await page.getByRole("heading", { name: "Sync status" }).count(), 0);
   assert.equal(await page.getByLabel("Measure").count(), 1);
   await page.getByRole("link", { name: "Analyze exercise" }).click();
-  await page.getByRole("heading", { name: "Exercise analysis" }).waitFor();
+  await page.getByLabel("Exercise", { exact: true }).waitFor();
   await page.getByLabel("Compare recorded training days").check();
   assert.equal(await page.locator(".training-day-comparison dt").allTextContents().then(items => items.join(",")), "Limbs A,Limbs B");
   const chart = page.locator("canvas");
