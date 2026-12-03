@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "../../shared/mobile/toast";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
 import DateToolbar from "../../shared/DateToolbar.vue";
@@ -156,14 +157,12 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <a class="home-card-heading" href="/weight"><h3><AppIcon name="weight" />Weight</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.weight && !weight" :count="2" label="Loading weight…" />
           <template v-else-if="weight?.latest">
-            <p class="home-number">{{ kgText(weight.latest.kg) }} <small>kg</small></p>
+            <p class="home-number">{{ weight.average == null ? '—' : kgText(weight.average) }} <small>kg</small></p>
+            <p class="home-note home-weight-label"><span>7-day avg.</span><button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.', 'error', { label: 'Retry', run: load })"><AppIcon name="warning" :size="16" /></button></p>
             <svg v-if="weight.sparkline" class="home-sparkline" viewBox="0 0 220 60" preserveAspectRatio="none" role="img" aria-label="Recent weight measurements"><polyline :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <p class="home-note home-weight-date">Latest · {{ shortDate(weight.latest.day) }}</p>
-            <p class="home-note">7-day avg. · {{ weight.average==null?'—':kgText(weight.average)+' kg' }}<small> · {{ weight.averageDays }}/7 days</small></p>
-            <p v-if="weightSettings" class="home-note home-goal">{{ weightGap==null?'Target '+kgText(weightSettings.target)+' kg':weightGap===0?'At target':kgText(Math.abs(weightGap))+' kg '+(weightGap>0?'to gain':'to lose') }}<small v-if="weightSettings.activeGoal"><a :href="'/goals?goal='+weightSettings.activeGoal.id">{{ weightSettings.activeGoal.milestone || weightSettings.activeGoal.name }}</a> · {{ shortDate(weightSettings.activeGoal.deadline) }}</small></p>
+            <p v-if="weightGap != null" class="home-note home-goal">{{ weightGap === 0 ? 'At target' : kgText(Math.abs(weightGap)) + ' kg to target' }}</p>
           </template>
           <p v-else class="home-note">{{ errors.weight || (weightSettings?.source ? 'No weight recorded yet.' : 'Connect Weight in Settings.') }}</p>
-          <p v-if="measurements && errors.weight" class="home-note" role="status">Could not refresh · showing loaded data.</p>
           <a class="home-widget-action" href="/weight?action=log#weight"><AppIcon name="add" :size="16" />Log weight</a>
         </article>
         <article v-if="available.training" class="home-card home-activity" :aria-busy="loading.activity">
@@ -171,7 +170,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
           <template v-else-if="activity?.connected && activity.source">
             <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">Steps</p>
-            <p class="home-note home-average">7-day avg. · {{ count(activityAverage) }}<br><small>{{ completeActivity.length }}/7 complete days</small></p>
+            <p class="home-note home-average">7-day avg. · {{ count(activityAverage) }}</p>
           </template>
           <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Settings.' }}</p>
           <p v-if="activity && errors.activity" class="home-note" role="status">Could not refresh · showing loaded data.</p>

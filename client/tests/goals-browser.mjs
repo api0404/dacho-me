@@ -8,7 +8,7 @@ const mile={id:'11111111-1111-4111-8111-111111111111',name:'Winter milestone',de
 const later={id:'55555555-5555-4555-8555-555555555555',name:'Spring milestone',deadline:'2027-04-01'};
 const series=JSON.stringify(['bench press','bench-id','barbell',false]);
 const sessions=[{id:'workout:test',day:'2026-12-01',exercises:[{series,name:'Bench press',mode:'barbell',perSide:false,sets:[{load:50,reps:10,id:'set-1'}]}]}];
-const weights=['2026-11-29','2026-11-30','2026-12-01'].map(day=>({id:day,day,kg:77}));
+const weights=['2026-11-29','2026-11-30','2026-12-01'].map((day,index)=>({id:day,day,kg:76+index}));
 let goals=[{id:'22222222-2222-4222-8222-222222222222',name:'Body weight',type:'body_weight',exercise:'',target:82,targetMax:null,sets:1,reps:0,milestone:mile.id,deadline:'',createdAt:'2026-11-29T12:00:00Z',baseline:{value:76.67,day:'2026-11-28',label:'76.67 kg'},achievedAt:null,origin:''},{id:'33333333-3333-4333-8333-333333333333',name:'Bench press',type:'weight_reps',exercise:series,target:60,targetMax:null,sets:1,reps:8,milestone:mile.id,deadline:'',createdAt:'2026-11-29T12:00:00Z',baseline:{value:epley(45,9),day:'2026-11-28',label:'45 kg × 9'},achievedAt:null,origin:''}];
 goals[1].milestone=later.id;
 const overview=()=>({connected:true,sources:{goals:'goals-source',milestones:'mile-source'},types:['body_weight','weight_reps','sets_reps'],exercises:[{series,name:'Bench press',mode:'barbell',perSide:false}],milestones:[mile,later].map(m=>({...m,remainingDays:m===mile?74:121,total:goals.filter(g=>g.milestone===m.id).length,achieved:goals.filter(g=>g.milestone===m.id&&g.achievedAt).length})),goals:goals.map(goal=>evaluateGoal(goal,goal.milestone===later.id?later:mile,weights,sessions,'2026-12-01')),errors:[]});
@@ -19,7 +19,7 @@ try{
  await page.clock.setFixedTime(new Date('2026-12-02T12:00:00Z'));
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
- let requests=[],imports=0;
+ let requests=[],imports=0,weightFailure=false;
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url()),path=url.pathname;
   if(path==='/auth/get-session')return route.fulfill({json:{user:{id:'owner',name:'Nikolas Dacho',role:'admin',image:'/broken-avatar.png'}}});
@@ -36,6 +36,7 @@ try{
   if(path.startsWith('/api/goals/')&&request.method()==='PUT'){const id=path.split('/').at(-1),input=request.postDataJSON();requests.push(input);goals=goals.map(goal=>goal.id===id?{...goal,...input}:goal);return route.fulfill({json:{id}});}
   if(path.startsWith('/api/goals/')&&request.method()==='DELETE'){goals=goals.filter(goal=>goal.id!==path.split('/').at(-1));return route.fulfill({json:{}});}
   if(path==='/api/weight/settings')return route.fulfill({json:{connected:true,source:'w',target:82,goalsManaged:true,activeGoal:{id:goals[0].id,name:'Body weight',target:82,targetMax:null,deadline:mile.deadline,milestone:mile.name,achievedAt:null}}});
+  if(path==='/api/weight/measurements'&&weightFailure)return route.fulfill({status:503,json:{error:'Weight unavailable'}});
   if(path==='/api/weight/measurements')return route.fulfill({json:{measurements:weights.map(row=>({...row,stamp:row.day,time:'',recordedAt:row.day,source:'Manual'}))}});
   if(path==='/api/nutrition/settings')return route.fulfill({json:{connected:true,sources:{catalog:'foods',entries:'entries',daily:'daily',goals:'nutrition-goals'}}});
   if(path==='/api/nutrition/day')return route.fulfill({json:{day:'2026-12-02',count:3,totals:{kcal:2750.5,protein:180,carbs:300,fat:90},completeness:'Wahrscheinlich vollständig',partial:true,entries:[]}});
@@ -126,7 +127,10 @@ try{
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
  await page.locator('.home-energy-remaining').getByText('750',{exact:true}).waitFor();
  assert.equal(await page.locator('.home-nutrition').getByText('Probably complete',{exact:true}).isVisible(),true);
- assert.equal(await page.locator('.home-weight').getByText(/7-day avg.*77/).isVisible(),true);
+ assert.match(await page.locator('.home-weight .home-number').textContent(),/77/);
+ assert.equal(await page.locator('.home-weight').getByText('7-day avg.',{exact:true}).isVisible(),true);
+ assert.equal(await page.locator('.home-weight').getByText('5.0 kg to target',{exact:true}).isVisible(),true);
+ assert.equal(await page.locator('.home-weight').getByText('Winter milestone',{exact:true}).count(),0);
  const summary=page.getByRole('region',{name:'Goals overview',exact:true});
  const dismiss=page.getByRole('button',{name:'Dismiss notification'});
  if(await dismiss.isVisible())await dismiss.click();
@@ -158,6 +162,20 @@ try{
    await summary.screenshot({path:`${screenshots}/home-goals-${width}-${theme}.png`});
   }
  }
+ // Failed background refresh keeps the average visible and exposes a compact retry.
+ weightFailure=true;
+ await page.setViewportSize({width:320,height:844});
+ await page.evaluate(()=>window.dispatchEvent(new Event('dacho:clear-records')));
+ const weightStatus=page.getByRole('button',{name:'Weight refresh failed',exact:true});
+ await weightStatus.waitFor();
+ assert.match(await page.locator('.home-weight .home-number').textContent(),/77/);
+ assert.equal(await page.locator('.home-weight').getByText(/Could not refresh/).count(),0);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await weightStatus.click();
+ await page.getByRole('alert').getByText('Could not refresh weight. Showing saved data.',{exact:true}).waitFor();
+ weightFailure=false;
+ await page.getByRole('alert').getByRole('button',{name:'Retry',exact:true}).click();
+ await weightStatus.waitFor({state:'hidden'});
  assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>window.dispatchEvent(new Event('dacho:clear-records')));
