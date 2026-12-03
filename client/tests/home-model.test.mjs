@@ -47,7 +47,7 @@ test("weekly summary uses closed ISO weeks, completed days and daily weight medi
   const food = (day, kcal, completeness = "Vollständig") => ({ day, count: 1, completeness, totals: { kcal } });
   const activity = (day, steps, complete = true) => ({ day, steps, buckets: [{ complete, steps }] });
   const weights = [76, 80, 78].map((kg, i) => ({ day: i < 2 ? "2026-11-23" : "2026-11-24", kg }));
-  const rows = weeklyOverview("2026-12-01", [food("2026-11-23", 3000), food("2026-11-24", 3200), food("2026-11-25", 200, "Teilweise"), food("2026-12-01", 9999)], [activity("2026-11-23", 8000), activity("2026-11-24", 9000), activity("2026-11-25", 1000, false)], weights, [{ day: "2026-11-24", durationSeconds: 15120 }]);
+  const rows = weeklyOverview("2026-12-01", [food("2026-11-23", 3000), food("2026-11-24", 3200), food("2026-11-25", 200, "Unvollständig"), food("2026-12-01", 9999)], [activity("2026-11-23", 8000), activity("2026-11-24", 9000), activity("2026-11-25", 1000, false)], weights, [{ day: "2026-11-24", durationSeconds: 15120 }]);
   assert.deepEqual([rows[0].year, rows[0].week, rows[0].start, rows[0].end], [2026, 48, "2026-11-23", "2026-11-29"]);
   assert.deepEqual([rows[0].kcal, rows[0].steps, rows[0].kg, rows[0].seconds], [3100, 8500, 78, 15120]);
   assert.deepEqual([rows[0].foodDays, rows[0].stepDays, rows[0].weightDays], [2, 2, 2]);

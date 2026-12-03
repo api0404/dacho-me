@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
+import AppSheet from "../../shared/mobile/AppSheet.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
@@ -91,14 +92,13 @@ const matchingQuick = computed(() => foods.value.filter(food => loggable(food) &
 const quickFoods = computed(() => quickSearch.value.trim() ? matchingQuick.value : matchingQuick.value.slice(0, 6));
 const quickQuantitySize = computed(() => ({
   "--quick-number-width": Math.max(4, ...quickFoods.value.map(food => String(quantities[food.id] ?? "").length)) + "ch",
-  "--quick-unit-width": quickFoods.value.some(food => food.unit === "ml") ? "25px" : "19px",
 }));
 const filteredFoods = computed(() => foods.value.filter(food => searchMatches(food, foodSearch.value) &&
   (!category.value || food.category === category.value) && (!favoritesOnly.value || food.favorite)));
 const foodsById = computed(() => new Map(foods.value.map(food => [food.id, food])));
 const consumed = computed(() => visibleSummary.value?.totals.kcal ?? null);
-const completeDay = isCompleted;
-const dayCompleted = computed(() => isCompleted(summary.value));
+const optionsDate = ref<string>();
+const optionsDay = computed(() => history.value?.find(item => item.day === optionsDate.value));
 const tracked = computed(() => history.value?.filter(day => day.count > 0) ?? []);
 const averages = computed(() => intakeAverages(history.value??[]));
 const historyBarMax = computed(() => Math.max(goals.value.kcal, ...tracked.value.map(day => day.totals.kcal ?? 0)));
@@ -221,7 +221,7 @@ function rollover() {
 
 }
 
-watch(feedback, value => { if (mobile.value && value && !["Day marked complete.", "Day reopened."].includes(value)) toast(value); });
+watch(feedback, value => { if (mobile.value && value && !["Day included in averages.", "Day excluded from averages."].includes(value)) toast(value); });
 onActivated(() => {
   if (!props.settingsOnly && location.pathname.replace(/\/$/, "") === "/nutrition") {
     rollover();
@@ -310,22 +310,16 @@ async function removeEntry(entry: Entry) {
   } catch (cause) { error.value = errorText(cause); }
   finally { saving.value = false; }
 }
-async function toggleDayCompletion(log?: Summary) {
-  if (!log?.count || saving.value || loading.value || pendingFoods.size) return;
-  const date = log.day;
-  const complete = !completeDay(log);
+async function toggleDayCompletion(log: Summary) {
+  if (!log.count || saving.value || loading.value || pendingFoods.size) return;
+  const complete = !isCompleted(log);
   saving.value = true;
   feedback.value = "";
   error.value = "";
   try {
-    await apiJson("/nutrition/day/completion", { method: "PUT", body: JSON.stringify({ day: date, complete }) });
-    if (tab.value !== "History") history.value = undefined;
-    feedback.value = complete ? "Day marked complete." : "Day reopened.";
-    if (mobile.value) toast(feedback.value, "neutral", { label: "Undo", run: async () => {
-      await apiJson("/nutrition/day/completion", { method: "PUT", body: JSON.stringify({ day: date, complete: !complete }) });
-      if (day.value === date) await load(true);
-      toast("Day status restored.");
-    } });
+    await apiJson("/nutrition/day/completion", { method: "PUT", body: JSON.stringify({ day: log.day, complete }) });
+    feedback.value = complete ? "Day included in averages." : "Day excluded from averages.";
+    if (mobile.value) toast(feedback.value);
     await load(true);
   } catch (cause) { error.value = errorText(cause); }
   finally { saving.value = false; }
@@ -401,7 +395,7 @@ onActivated(() => { void focusQuickAction(); });
           </div>
           <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
           <p v-if="visibleSummary && !visibleSummary.count" class="nutrition-intake-status">No food logged for this day.</p>
-          <p v-else-if="visibleSummary?.count" class="nutrition-intake-status">
+          <p v-else-if="visibleSummary?.count && !isCompleted(visibleSummary)" class="nutrition-intake-status">
             {{ completenessLabel(visibleSummary) }}
           </p>
           <p v-if="visibleSummary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
@@ -412,10 +406,6 @@ onActivated(() => { void focusQuickAction(); });
               <progress v-if="visibleSummary?.totals[key] != null && goals[key] > 0" :value="Math.min(visibleSummary.totals[key]!, goals[key])" :max="goals[key]" :aria-label="label + ' against target'"></progress>
             </div>
           </div>
-          <button v-if="visibleSummary?.count && !visibleSummary.duplicateDay" class="nutrition-complete-button nutrition-complete-day"
-            type="button" :disabled="saving || loading || pendingFoods.size > 0" @click="toggleDayCompletion(visibleSummary)">
-            {{ dayCompleted ? "Reopen day" : "Mark day complete" }}
-          </button>
         </section>
         <div class="nutrition-columns dashboard-panels">
           <section class="nutrition-panel dashboard-panel" aria-labelledby="quick-heading">
@@ -497,9 +487,9 @@ onActivated(() => { void focusQuickAction(); });
         <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
           <div class="nutrition-history-summary dashboard-stat-grid">
-            <div class="dashboard-stat dashboard-stat-primary nutrition-history-primary"><span>Completed-day average</span><strong>{{ kcal(averages.completed) }} kcal</strong><small>{{ averages.completedCount }} completed {{ averages.completedCount === 1 ? 'day' : 'days' }}</small></div>
-            <div class="dashboard-stat"><span>All logged days</span><strong>{{ kcal(averages.logged) }} kcal</strong><small>{{ averages.loggedCount }} logged {{ averages.loggedCount === 1 ? 'day' : 'days' }}</small></div>
-            <div class="dashboard-stat"><span>Data coverage</span><strong>{{ tracked.length }} / {{ historyDays }}</strong><small>{{ averages.completeCount }} complete · {{ averages.probableCount }} probably complete · {{ averages.partialCount }} partial</small></div>
+            <div class="dashboard-stat dashboard-stat-primary nutrition-history-primary"><span>Daily average</span><strong>{{ kcal(averages.completed) }} kcal</strong><small>{{ averages.completedCount }} {{ averages.completedCount === 1 ? 'day' : 'days' }} included</small></div>
+            <div v-if="averages.partialCount" class="dashboard-stat"><span>All logged days</span><strong>{{ kcal(averages.logged) }} kcal</strong><small>{{ averages.loggedCount }} logged {{ averages.loggedCount === 1 ? 'day' : 'days' }}</small></div>
+            <div class="dashboard-stat"><span>Data coverage</span><strong>{{ tracked.length }} / {{ historyDays }}</strong><small v-if="averages.partialCount">{{ averages.partialCount }} excluded</small></div>
           </div>
           <p class="nutrition-history-key"><span class="nutrition-goal-key" aria-hidden="true"></span>
             Current goal · {{ kcal(goals.kcal) }} kcal/day
@@ -509,7 +499,7 @@ onActivated(() => { void focusQuickAction(); });
           <ul class="nutrition-list">
             <li v-for="item in history" :key="item.day" class="nutrition-history-item">
               <button class="nutrition-history-row" type="button" @click="chooseDate(item.day)">
-                <span><strong>{{ formatDay(item.day) }}</strong><small>{{ completenessLabel(item) }}</small></span>
+                <span><strong>{{ formatDay(item.day) }}</strong><small v-if="!item.count || !isCompleted(item)">{{ completenessLabel(item) }}</small></span>
                 <span v-if="item.totals.kcal !== null" class="nutrition-history-bar" aria-hidden="true">
                   <span class="nutrition-history-fill" :style="{ width: historyBarWidth(Math.min(item.totals.kcal, goals.kcal)) }"></span>
                   <span v-if="item.totals.kcal > goals.kcal" class="nutrition-history-over"
@@ -522,11 +512,8 @@ onActivated(() => { void focusQuickAction(); });
                   <small v-else-if="item.totals.kcal !== null && item.totals.kcal > goals.kcal">+{{ kcal(item.totals.kcal - goals.kcal) }} kcal over</small>
                 </span>
               </button>
-              <button v-if="item.count" type="button" class="nutrition-complete-button nutrition-complete-history"
-                :aria-label="completeDay(item) ? 'Reopen ' + formatDay(item.day) : 'Mark ' + formatDay(item.day) + ' complete'"
-                :disabled="saving || loading || pendingFoods.size > 0" @click="toggleDayCompletion(item)">
-                {{ completeDay(item) ? "Reopen" : "Complete" }}
-              </button>
+              <button v-if="item.count" type="button" class="nutrition-entry-more" aria-haspopup="dialog"
+                :aria-label="'Day options for ' + formatDay(item.day)" @click="optionsDate = item.day"><AppIcon name="more" :size="18" /></button>
             </li>
           </ul>
         </template>
@@ -575,5 +562,13 @@ onActivated(() => { void focusQuickAction(); });
     </div>
     <NotionAnalysisPrompt v-if="settings?.connected && settings.sources && (tab === 'Today' || tab === 'History')"
       mode="nutrition" />
+    <AppSheet :open="!!optionsDay && tab === 'History'" :title="optionsDay ? formatDay(optionsDay.day) : 'Day options'" @close="optionsDate = undefined">
+      <template v-if="optionsDay">
+        <p v-if="error" role="alert">{{ error }}</p>
+        <button type="button" class="app-menu-link" :disabled="saving || loading" @click="toggleDayCompletion(optionsDay)">
+          {{ isCompleted(optionsDay) ? 'Mark incomplete' : 'Include in averages' }}
+        </button>
+      </template>
+    </AppSheet>
   </component>
 </template>

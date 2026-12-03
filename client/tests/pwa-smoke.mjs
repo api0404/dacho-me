@@ -7,7 +7,6 @@ const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
 let syncRequests = 0;
-let completedDay = "";
 let activityReads = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
 let releaseFirst;
@@ -49,17 +48,10 @@ await context.route("**/*", async route => {
   if (path === "/api/nutrition/history") return json({ days: [] });
   if (path === "/api/nutrition/goals") return json(goals);
   if (path === "/api/nutrition/foods") return json({ foods: [food] });
-  if (path === "/api/nutrition/day/completion") {
-    assert.equal(req.method(), "PUT");
-    const data = req.postDataJSON();
-    assert.equal(data.complete, true);
-    completedDay = data.day;
-    return route.fulfill({ status: 204 });
-  }
   if (path === "/api/nutrition/day") {
     const entries = [...records.values()];
     return json({ day: url.searchParams.get("date"), entries, count: entries.length, partial: !!entries.length,
-      completeness: completedDay === url.searchParams.get("date") ? "Vollständig" : "Teilweise", confidence: "", duplicateDay: false,
+      completeness: entries.length ? "Vollständig" : "", confidence: "", duplicateDay: false,
       totals: Object.fromEntries(Object.keys(goals).map(key => [key, entries.length ? entries.reduce((sum, entry) => sum + entry.macros[key], 0) : null])),
     });
   }
@@ -247,13 +239,7 @@ try {
   assert.match(progressUrl.searchParams.get("q"), /Nutrition daily summary: Notion-Datenquellen-ID/);
   assert.match(progressUrl.searchParams.get("q"), /Daily Activity: Notion-Datenquellen-ID/);
   assert.doesNotMatch(progressUrl.searchParams.get("q"), /8,420|76\.8|502/);
-  const completion = page.getByRole("button", { name: "Complete day", exact: true });
-  await completion.click();
-  await completion.getByText("Day complete", { exact: true }).waitFor();
-  assert.equal(completedDay, "2026-11-30");
-  assert.equal(await completion.isDisabled(), true);
-  // Completion and data completeness are independent: the fixture still has partial data.
-  await page.locator(".home-nutrition .home-note").filter({ hasText: /^Complete$/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Complete day", exact: true }).count(),0);
 
   await page.getByRole("link", { name: "Add food", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.matches('input.nutrition-search'));

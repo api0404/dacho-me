@@ -14,7 +14,7 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
 import { signInUrl } from "../../shared/session";
-import { today, formatDay, completenessLabel, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
+import { today, formatDay, isCompleted, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
 import { kgText, weightTargetGap, type Measurement, type WeightSettings } from "../weight/model";
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
@@ -147,7 +147,8 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
             <div class="home-energy"><p class="home-calories"><strong>{{ count(nutrition.totals.kcal) }}</strong><span v-if="goals"> / {{ count(goals.kcal) }} kcal</span></p><p v-if="goals && nutrition.totals.kcal!=null" class="home-energy-remaining"><strong>{{ count(Math.abs(goals.kcal-nutrition.totals.kcal)) }}</strong><span>kcal {{ nutrition.totals.kcal>goals.kcal?'over target':'remaining' }}</span></p></div>
             <progress v-if="goals && nutrition.totals.kcal != null" :value="Math.min(nutrition.totals.kcal, goals.kcal)" :max="goals.kcal" aria-label="Calories against daily target"></progress>
             <dl class="home-macros"><div v-for="key in (['protein', 'carbs', 'fat'] as const)" :key="key"><dt>{{ { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }[key] }}</dt><dd>{{ count(nutrition.totals[key]) }}<small v-if="goals"> / {{ count(goals[key]) }} g</small><small v-else> g</small></dd><progress v-if="goals&&nutrition.totals[key]!=null" :value="Math.min(nutrition.totals[key]!,goals[key])" :max="goals[key]" :aria-label="key+' against target'"></progress></div></dl>
-            <p class="home-note">{{ completenessLabel(nutrition) }}</p>
+            <p v-if="!nutrition.count" class="home-note">Untracked</p>
+            <p v-else-if="!isCompleted(nutrition)" class="home-note">Incomplete</p>
           </template>
           <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
           <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
@@ -197,13 +198,9 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
         :training="available.training ? training : undefined"
         :enabled="available.training"
         :refreshing="!!(loading.training || loading.nutrition || loading.weight || loading.activity || loading.weeks)"
-        :nutrition-enabled="available.nutrition"
-        :nutrition="day === today() ? nutrition : undefined"
-        :is-today="day === today()"
         :sources="progressSources"
         :activity-shortcut="canSyncActivity"
         @synced="afterSync"
-        @completed="afterSync"
         @activity-sync="launchActivityShortcut"
       />
       <p v-if="!available.nutrition && !available.weight && !available.training" class="muted">Open the account menu to access your enabled tools and settings.</p>

@@ -83,7 +83,7 @@ function dailyPage(notion: Notion, source: string, day: string) {
   return serialize(key, () => createOnce(key,
     async () => uniqueDay(await range(notion, source, day, day)),
     () => notion.create(source, { Tag: { title: text(day) }, Datum: { date: { start: day } },
-      Quelle: select("Manuell"), "Vollständigkeit": select("Teilweise") }),
+      Quelle: select("Manuell"), "Vollständigkeit": select("Vollständig") }),
   ));
 }
 
@@ -91,7 +91,7 @@ export async function setDayComplete(notion: Notion, sources: Sources, day: stri
   if (!(await range(notion, sources.entries, day, day)).length)
     throw new HttpError(422, "Log food before changing the completion status.");
   const log = await dailyPage(notion, sources.daily, day);
-  const status = complete ? "Vollständig" : "Teilweise";
+  const status = complete ? "Vollständig" : "Unvollständig";
   if (label(log, "Vollständigkeit") !== status)
     await notion.patch(log.id, { properties: { "Vollständigkeit": select(status) } });
 }
@@ -157,7 +157,10 @@ export function summarize(day: string, entries: ReturnType<typeof entryItem>[], 
     const values = entries.flatMap(entry => entry.macros[key] === null ? [] : [entry.macros[key]]);
     return [key, values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) * 100) / 100 : null];
   })) as Macros;
-  const completeness = log ? label(log, "Vollständigkeit") : "";
+  const storedCompleteness = log ? label(log, "Vollständigkeit") : "";
+  // Legacy "Teilweise" was also the automatic default, so it cannot identify an explicit exclusion.
+  const completeness = entries.length && (!storedCompleteness || storedCompleteness === "Teilweise")
+    ? "Vollständig" : storedCompleteness;
   const confidence = log ? label(log, "Sicherheit") : "";
   const partial = entries.length > 0 && (
     !["Vollständig", "Wahrscheinlich vollständig"].includes(completeness) ||

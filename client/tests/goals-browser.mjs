@@ -126,7 +126,6 @@ try{
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
  await page.locator('.home-energy-remaining').getByText('750',{exact:true}).waitFor();
- assert.equal(await page.locator('.home-nutrition').getByText('Probably complete',{exact:true}).isVisible(),true);
  assert.match(await page.locator('.home-weight .home-number').textContent(),/77/);
  assert.equal(await page.locator('.home-weight').getByText('7-day avg.',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('.home-weight').getByText('5.0 kg to target',{exact:true}).isVisible(),true);

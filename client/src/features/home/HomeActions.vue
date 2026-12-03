@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ChatGPTLink from "../../shared/ChatGPTLink.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { today, formatDay, fmt, type Day } from "../nutrition/types";
+import { today, formatDay } from "../nutrition/types";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { toast } from "../../shared/mobile/toast";
@@ -10,8 +10,8 @@ import type { BoostcampStatus } from "../boostcamp/status";
 import type { Analytics } from "../training/model";
 import { sessionLabel } from "../training/model";
 import { latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, type ProgressSources } from "./model";
-const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; nutritionEnabled: boolean; nutrition?: Day; isToday: boolean; sources: ProgressSources; activityShortcut: boolean }>();
-const emit = defineEmits<{ synced: []; completed: []; activitySync: [] }>();
+const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; sources: ProgressSources; activityShortcut: boolean }>();
+const emit = defineEmits<{ synced: []; activitySync: [] }>();
 const status = ref<BoostcampStatus>();
 const starting = ref(false), checking = ref(false), active = ref(true), fallback = ref(false);
 const error = ref(""), message = ref("");
@@ -23,10 +23,6 @@ const analysis = computed(() => latestWorkoutPrompt(props.training));
 const progress = computed(() => progressPrompt(today(), props.sources));
 const prompt = ref("");
 const promptTitle = ref("Analysis prompt");
-const completing = ref(false), completedLocally = ref("");
-const completionError = ref("");
-const complete = computed(() => completedLocally.value === today() || !!props.nutrition && ["Vollständig", "Wahrscheinlich vollständig"].includes(props.nutrition.completeness));
-const canComplete = computed(() => props.nutritionEnabled && props.isToday && !!props.nutrition?.count && !props.nutrition.duplicateDay && !complete.value && !props.refreshing && !completing.value);
 const promptReady = computed(() => !syncing.value && !props.refreshing);
 const syncLabel = computed(() => syncing.value ? "Syncing Boostcamp…" : message.value || (props.enabled && connected.value ? (lastSync.value ? "Last sync · " + lastSync.value : "Boostcamp ready") : "Refresh connected data"));
 const lastSync = computed(() => status.value?.lastSuccess ? new Date(status.value.lastSuccess).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
@@ -70,19 +66,6 @@ async function sync() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not start sync."; emit("synced"); }
   finally { starting.value = false; }
 }
-async function completeDay() {
-  if (!canComplete.value) return;
-  completing.value = true; completionError.value = "";
-  try {
-    const day = today();
-    await apiJson("/nutrition/day/completion", { method: "PUT", body: JSON.stringify({ day, complete: true }) });
-    completedLocally.value = day;
-    emit("completed");
-    toast("Day marked complete.");
-  } catch (cause) { completionError.value = cause instanceof Error ? cause.message : "Could not complete the day."; }
-  finally { completing.value = false; }
-}
-watch(() => props.nutrition, value => { if (value) completedLocally.value = ""; });
 function handoff(event: MouseEvent, text: string | null | undefined, title: string) {
   if (!text || !promptReady.value) { event.preventDefault(); return; }
   prompt.value = text;
@@ -109,10 +92,6 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
         <span class="action-icons"><AppIcon :name="syncing ? 'loading' : 'sync'" :class="{ 'action-spinning': syncing }" :size="19" /><AppIcon name="right" :size="15" /></span>
         <span class="action-copy"><strong>Sync all</strong><small aria-live="polite">{{ syncLabel }}</small><small v-if="activityShortcut">Includes Health Shortcut</small></span>
       </button>
-      <button type="button" class="home-action-tile" :disabled="!canComplete" aria-label="Complete day" @click="completeDay">
-        <span class="action-icons"><AppIcon name="check" :size="19" /><AppIcon name="right" :size="15" /></span>
-        <span class="action-copy"><strong>{{ complete ? 'Day complete' : 'Complete day' }}</strong><small>{{ completing ? 'Saving…' : complete ? 'Nutrition marked complete' : !nutritionEnabled ? 'Nutrition unavailable' : !isToday ? 'Switch to today to complete' : nutrition?.duplicateDay ? 'Resolve duplicate daily logs' : nutrition?.count ? 'Nutrition · ' + fmt(nutrition.totals.kcal) + ' kcal' : 'No food logged today' }}</small></span>
-      </button>
       <a class="home-action-tile" :href="progress && promptReady ? chatGPTPromptUrl(progress) : undefined" role="link" :aria-disabled="!progress || !promptReady" aria-label="Analyze progress" target="_blank" rel="noopener noreferrer external" @click="handoff($event, progress, 'Progress analysis prompt')">
         <span class="action-icons"><AppIcon name="analysis" :size="19" /><AppIcon name="external" :size="15" /></span>
         <span class="action-copy"><strong>Analyze progress</strong><small>{{ progress ? 'Last 28 days · Notion' : 'Connect a data source' }}</small></span>
@@ -123,7 +102,6 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
       </a>
     </div>
     <p v-if="error" role="alert" class="home-note">{{ error }} <button type="button" @click="readStatus">Check status</button> <a href="/training#settings">Training settings</a></p>
-    <p v-if="completionError" role="alert" class="home-note">{{ completionError }}</p>
     <AppSheet :open="fallback" :title="promptTitle" @close="fallback = false">
       <p>Copy this prompt and paste it into ChatGPT if it was not prefilled.</p>
       <textarea :value="prompt" rows="10" readonly :aria-label="promptTitle" @focus="($event.target as HTMLTextAreaElement).select()" />

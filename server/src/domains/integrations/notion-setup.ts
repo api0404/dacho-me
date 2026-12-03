@@ -124,7 +124,7 @@ async function provision(user: string, notion: Notion, page: string, area: Area)
       });
       const daily = await table("Daily Log", {
         ...properties(dailyFields), Quelle: options("Manuell"),
-        Vollständigkeit: options("Teilweise", "Vollständig"),
+        Vollständigkeit: options("Vollständig", "Unvollständig"),
       });
       const entries = await table("Food Entries", {
         ...properties(entryFields), Lebensmittel: relation(catalog), Tageslog: relation(daily),

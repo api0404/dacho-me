@@ -1,15 +1,8 @@
 .nutrition-intake .dashboard-heading p { font-size: 0.82rem; line-height: 1.35; }
 .nutrition-tracker .nutrition-intake-status { margin: 7px 0 0; font-size: 0.82rem; }
-.nutrition-tracker button.nutrition-complete-button {
-  background: var(--panel-hover); color: var(--text); border-color: var(--line);
-}
-.nutrition-tracker button.nutrition-complete-button:not(:disabled):hover {
-  background: var(--line); border-color: var(--control);
-}
 :root[data-theme="light"] .nutrition-tracker {
   --nutrition-history-over: var(--warning);
 }
-.nutrition-tracker button.nutrition-complete-day { width: auto; margin-top: 12px; font-size: .85rem; }
 .dashboard-heading > span,
 .dashboard-heading > a { color: var(--muted); font-size: 0.84rem; }
 .nutrition-tracker .nutrition-date input { width: auto; max-width: 100%; font-size: max(16px, 1em); }
@@ -65,23 +58,29 @@
 .nutrition-tracker .food-edit textarea { width: 100%; min-width: 0; font-size: max(16px, 1em); }
 .nutrition-list { list-style: none; padding: 0; margin: 10px 0 0; }
 .nutrition-list li + li { border-top: 1px solid var(--line); }
-.nutrition-tracker .quick-add-row {
+.nutrition-tracker.dashboard-page .quick-add-row {
   max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 7px; align-items: center; padding-block: 8px;
+  gap: 6px; align-items: center; padding-block: 8px;
 }
 .nutrition-food-label { min-width: 0; overflow-wrap: anywhere; }
 .nutrition-food-label small, .nutrition-entry-macros small, .nutrition-history-row small {
   display: block; color: var(--muted); font-size: 0.79rem;
 }
-.nutrition-tracker .quick-quantity {
-  display:flex;align-items:center;gap:4px;inline-size:calc(max(4ch,var(--quick-number-width)) + 3.25rem);
-  max-inline-size:9.5rem;min-inline-size:6.25rem;font-size:16px;font-variant-numeric:tabular-nums;
+.nutrition-tracker.dashboard-page .quick-quantity {
+  display: flex; align-items: center; gap: 4px; min-height: 44px;
+  inline-size: calc(max(4ch, var(--quick-number-width)) + 2.875rem);
+  border: 1px solid var(--control); border-radius: var(--control-radius); background: var(--bg);
+  padding-inline: 8px; font-size: 16px; font-variant-numeric: tabular-nums;
 }
+.nutrition-tracker .quick-quantity:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .nutrition-tracker .quick-quantity input {
-  appearance:textfield;flex:1;inline-size:0;min-inline-size:0;min-height:44px;
-  padding-inline:6px;text-align:end;font-size:16px;font-variant-numeric:tabular-nums;
+  appearance: textfield; flex: 1; inline-size: 0; min-inline-size: 0; min-height: 42px;
+  padding: 0; border: 0; outline: 0; background: transparent;
+  text-align: end; font-size: 16px; font-variant-numeric: tabular-nums;
 }
-.nutrition-tracker .quick-unit {flex:none;inline-size:var(--quick-unit-width,1.5rem);min-inline-size:var(--quick-unit-width,1.5rem);font-size:.8rem;color:var(--muted);}
+.nutrition-tracker .quick-unit {
+  flex: none; inline-size: 1.25rem; font-size: .8rem; color: var(--muted);
+}
 .nutrition-tracker .quick-quantity input::-webkit-inner-spin-button,
 .nutrition-tracker .quick-quantity input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .nutrition-tracker .quick-add-button {
@@ -109,10 +108,7 @@
 .nutrition-entry-note { margin: 0 0 6px; font-size: 0.84rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 .nutrition-tracker .nutrition-entry-actions button { border: 0; padding-inline: 5px; font-size: 0.84rem; min-height: 44px; }
 .nutrition-history-item {
-  display: grid; grid-template-columns: minmax(0, 1fr) 5rem; align-items: center; gap: 10px;
-}
-.nutrition-tracker button.nutrition-complete-history {
-  width: 100%; font-size: .78rem; padding-inline: 4px; min-height: 34px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 6px;
 }
 .nutrition-tracker .nutrition-history-row {
   border: 0; width: 100%; padding: 12px 0; text-align: start; display: grid;

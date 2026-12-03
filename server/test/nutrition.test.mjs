@@ -208,7 +208,11 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
   const history = (await request("GET", "/nutrition/history?days=7", owner)).json().days;
   assert.equal(history.length, 7);
   assert.equal((await request("GET", "/nutrition/history?days=98", owner)).json().days.length, 98);
-  assert.equal(history[0].partial, true);
+  assert.equal(history[0].completeness, "Vollständig");
+  assert.equal(history[0].partial, false);
+  const daily = primary.pages.get(dailyPageId);
+  daily.properties.Vollständigkeit.select.name = "Teilweise";
+  assert.equal((await request("GET", dateQuery, owner)).json().completeness, "Vollständig");
   const completion = "/nutrition/day/completion";
   assert.equal((await request("PUT", completion, owner, { day, complete: "true" })).statusCode, 400);
   assert.equal((await request("PUT", completion, owner, { day, complete: true })).statusCode, 204);
@@ -217,7 +221,11 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
   assert.equal(completedDay.partial, false);
   assert.equal((await request("GET", "/nutrition/history?days=7", owner)).json().days[0].partial, false);
   assert.equal((await request("PUT", completion, owner, { day, complete: false })).statusCode, 204);
-  assert.equal((await request("GET", dateQuery, owner)).json().partial, true);
+  const excludedDay = (await request("GET", dateQuery, owner)).json();
+  assert.equal(excludedDay.completeness, "Unvollständig");
+  assert.equal(excludedDay.partial, true);
+  assert.equal((await request("PUT", completion, owner, { day, complete: true })).statusCode, 204);
+  assert.equal((await request("GET", dateQuery, owner)).json().completeness, "Vollständig");
   assert.equal((await request("PUT", completion, owner, { day: "2020-01-01", complete: true })).statusCode, 422);
 
   assert.equal(history[1].day, shift(day, -1));

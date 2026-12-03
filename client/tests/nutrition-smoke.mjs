@@ -9,7 +9,7 @@ const targets = { kcal: 3250, protein: 180, carbs: 408, fat: 100 };
 const ids = { catalog: "00000000-0000-0000-0000-000000000001", entries: "00000000-0000-0000-0000-000000000002",
   daily: "00000000-0000-0000-0000-000000000003", goals: null };
 let entries = [];
-const completedDays = new Set();
+const incompleteDays = new Set();
 let count = 0;
 let targetsSaved = 0;
 const yogurt = { id: "yogurt", name: "Greek Yogurt 2%", brand: "Kri Kri", category: "Dairy", unit: "g",
@@ -18,7 +18,7 @@ let foods = [yogurt, { ...yogurt, id: "milk", name: "Whole Milk", brand: "", uni
 let configured = true;
 let goals = { ...targets };
 const summarize = day => ({
-  day, count: entries.length, partial: entries.length > 0 && !completedDays.has(day), completeness: completedDays.has(day) ? "Vollständig" : "Teilweise", confidence: "", duplicateDay: false, entries: [...entries],
+  day, count: entries.length, partial: entries.length > 0 && incompleteDays.has(day), completeness: incompleteDays.has(day) ? "Unvollständig" : "Vollständig", confidence: "", duplicateDay: false, entries: [...entries],
   totals: Object.fromEntries(Object.keys(targets).map(key => [key, entries.length
     ? entries.reduce((sum, item) => sum + item.macros[key], 0) : null])),
 });
@@ -47,8 +47,8 @@ async function open(width) {
     }
     if (endpoint === "day" && id === "completion" && method === "PUT") {
       const { day, complete } = route.request().postDataJSON();
-      if (complete) completedDays.add(day);
-      else completedDays.delete(day);
+      if (complete) incompleteDays.delete(day);
+      else incompleteDays.add(day);
       return route.fulfill({ status: 204 });
     }
     if (endpoint === "day") return route.fulfill({ json: summarize(url.searchParams.get("date")) });
@@ -97,13 +97,16 @@ try {
       await grams.fill(value);
       assert.equal(await grams.inputValue(),value);
       for (const field of [grams,milliliters]) {
-        assert.equal(await field.evaluate(input=>{
+        const fit = await field.evaluate(input=>{
           const box=input.getBoundingClientRect(),unit=input.parentElement.querySelector('.quick-unit').getBoundingClientRect();
+          const wrapper=input.parentElement.getBoundingClientRect();
+          const add=input.closest('form').querySelector('.quick-add-button').getBoundingClientRect();
           const css=getComputedStyle(input),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
           context.font=css.font;
           const available=input.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
-          return unit.left>=box.right && context.measureText(input.value).width<=available+1 && parseFloat(css.fontSize)>=16;
-        }),true,'number and unit remain fully visible at '+width+'px');
+          return {unitGap:unit.left-box.right,unitInset:wrapper.right-unit.right,addGap:add.left-wrapper.right,textWidth:context.measureText(input.value).width,available,fontSize:parseFloat(css.fontSize)};
+        });
+        assert.ok(fit.unitGap >= -0.5 && fit.unitInset >= 0 && fit.addGap <= 8 && fit.textWidth <= fit.available + 1 && fit.fontSize >= 16, 'number and unit fit at '+width+'px: '+JSON.stringify(fit));
       }
     }
     await grams.fill('1500');
@@ -188,19 +191,7 @@ try {
   await page.getByRole("spinbutton", { name: "Quantity (g)" }).fill("200");
   await page.getByRole("button", { name: "Save entry" }).click();
   await list.getByText("150 kcal", { exact: true }).waitFor();
-  const completion = page.getByRole("button", { name: "Mark day complete" });
-  assert.equal(await completion.evaluate(button => {
-    const macros = button.previousElementSibling;
-    const css = getComputedStyle(button);
-    return macros.classList.contains("nutrition-macros") &&
-      button.getBoundingClientRect().height >= 36 && button.getBoundingClientRect().width <= macros.getBoundingClientRect().width &&
-      css.backgroundColor !== "rgb(255, 255, 255)" && css.color === getComputedStyle(document.body).color;
-  }), true);
-  await completion.click();
-  await page.getByText("Complete", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Reopen day" }).click();
-  await page.getByText("Partial log", {exact:true}).waitFor();
-
+  assert.equal(await page.getByRole("button", { name: "Mark day complete" }).count(),0);
 
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   await Promise.all([
@@ -210,18 +201,21 @@ try {
   assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
   await page.getByText("Untracked", { exact: true }).waitFor();
   await page.getByText("Goal reached", { exact: true }).waitFor();
-  await page.locator('.nutrition-history-primary').getByText('3,375 kcal',{exact:true}).waitFor();
-  await page.locator('.nutrition-history-primary').getByText('2 completed days',{exact:true}).waitFor();
+  const dailyAverage = page.locator(".nutrition-history-primary");
+  await dailyAverage.getByText("2,300 kcal", { exact: true }).waitFor();
+  await dailyAverage.getByText("3 days included", { exact: true }).waitFor();
   const historyDay = page.locator(".nutrition-history-item").first();
-  const historyAction = historyDay.getByRole("button", { name: /^Mark .* complete$/ });
-  await historyAction.click();
-  await historyDay.getByText("Complete",{exact:true}).waitFor();
-  assert.equal(new URL(page.url()).hash, "#history");
-  await historyDay.getByRole("button", { name: /^Reopen / }).click();
-  await historyDay.getByText("Partial log", { exact: true }).waitFor();
+  const dayOptions = historyDay.getByRole("button", { name: /^Day options for / });
+  await dayOptions.click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Mark incomplete", exact: true }).click();
+  await sheet.getByRole("button", { name: "Include in averages", exact: true }).waitFor();
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await dailyAverage.getByText("3,375 kcal", { exact: true }).waitFor();
+  await historyDay.getByText("Incomplete", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, "#history");
   const untracked = page.locator(".nutrition-history-item").filter({ hasText: "Untracked" });
-  assert.equal(await untracked.locator(".nutrition-complete-history").count(), 0);
+  assert.equal(await untracked.getByRole("button", { name: /^Day options for / }).count(),0);
   await page.getByText("+250 kcal over", { exact: true }).waitFor();
   for (const width of [320, 375, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -255,6 +249,11 @@ try {
     return Math.abs(marker.left + marker.width / 2 - track.getBoundingClientRect().right) < 1;
   });
   assert.equal(goalInReach, true, "Goal remains at the end when all days are below target");
+  await dayOptions.click();
+  await sheet.getByRole("button", { name: "Include in averages", exact: true }).click();
+  await sheet.getByRole("button", { name: "Mark incomplete", exact: true }).waitFor();
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await dailyAverage.getByText("1,475 kcal", { exact: true }).waitFor();
   await tabs.getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Details for Greek Yogurt 2%" }).click();
   page.once("dialog", dialog => dialog.accept());

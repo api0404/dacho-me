@@ -27,7 +27,7 @@ export function completenessLabel(day?: Pick<Summary,'count'|'completeness'>) {
  if (!day?.count) return 'Untracked';
  if (day.completeness === 'Vollständig') return 'Complete';
  if (day.completeness === 'Wahrscheinlich vollständig') return 'Probably complete';
- return 'Partial log';
+ return 'Incomplete';
 }
 export function intakeAverages(days: Summary[]) {
  const logged=days.filter(day=>day.count>0 && day.totals.kcal!=null && Number.isFinite(day.totals.kcal));

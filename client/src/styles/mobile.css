@@ -61,7 +61,6 @@
   .has-mobile-shell .nutrition-intake .dashboard-heading > div > p { display: none; }
   .has-mobile-shell .nutrition-intake .nutrition-energy { gap: 6px; margin-block: 8px; }
   .has-mobile-shell .nutrition-intake .nutrition-macros { gap: 6px; margin-top: 10px; }
-  .has-mobile-shell .nutrition-complete-day { min-height: 36px; padding: 4px 10px; width: auto; font-size: .85rem; }
   .has-mobile-shell .nutrition-columns { margin-top: 12px; }
   .has-mobile-shell .nutrition-quick-list, .has-mobile-shell .nutrition-entry-list { max-height: none; }
   .has-mobile-shell .files-upload-action { display: none; }
