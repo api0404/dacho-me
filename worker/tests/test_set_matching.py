@@ -57,6 +57,15 @@ class SetMatchingTest(unittest.TestCase):
         self.assertEqual(inspected, [])
         self.assertEqual(second["unchanged"], 3)
 
+    def test_set_marked_finished_after_first_sync_can_repeat_previous_measurements(self):
+        first, second = self.old
+        newly_finished = replace(second, number=3)
+
+        matches, unresolved = match_sets([first, second, newly_finished], list(self.pages.values()))
+
+        self.assertFalse(unresolved)
+        self.assertEqual({number: page.key for number, page in matches.items()}, {1: "original-1", 2: "original-2"})
+
     def test_keeps_ambiguous_growth_for_review(self):
         first, second, third = self.incoming
         for entries in (
