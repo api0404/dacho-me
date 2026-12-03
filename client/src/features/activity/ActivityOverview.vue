@@ -97,7 +97,7 @@ watch(range, load, { immediate: true });
         </div>
       </dl>
 
-      <div class="activity-columns">
+      <div class="activity-columns" :class="{ 'history-expanded': showAllHistory }">
         <section class="dashboard-panel dashboard-inset activity-panel activity-calendar-panel" aria-labelledby="activity-history-heading">
           <h3 id="activity-history-heading">Daily history</h3>
           <ul class="activity-calendar activity-history">
@@ -115,7 +115,7 @@ watch(range, load, { immediate: true });
           </ul>
           <button v-if="dates.length>7" type="button" class="activity-history-toggle" :aria-expanded="showAllHistory" @click="showAllHistory=!showAllHistory">{{ showAllHistory?'Show fewer days':'Show all '+dates.length+' days' }}</button>
         </section>
-        <section class="dashboard-panel dashboard-inset activity-panel" aria-labelledby="activity-hourly-heading">
+        <section class="dashboard-panel dashboard-inset activity-panel activity-hourly-panel" aria-labelledby="activity-hourly-heading">
           <div class="dashboard-heading"><h3 id="activity-hourly-heading">Hourly steps</h3><span>{{ result.timezone }}</span></div>
           <p class="muted">{{ dayLabel(selected) }}<template v-if="selection"> · {{ completeHours(selection) }} of {{ selection.buckets.length }} hours complete</template></p>
           <ActivityHourly v-if="selection" :day="selection" :timezone="result.timezone" :sessions="sessions" />

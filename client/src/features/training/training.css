@@ -97,10 +97,6 @@
   .training-set-comparison { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.15fr); align-items: baseline; }
   .training-set-comparison > :last-child { text-align: end; }
 }
-.training-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 14px; margin-block: 12px; }
-.training-filters label { min-width: 0; }
-.training-filters label:first-child { flex: 1 1 22rem; max-width: 31rem; }
-.training-filters select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .training-page .training-compare { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
 .training-page .training-compare input { min-height: auto; }
 .training-day-comparison { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 0; }
@@ -137,8 +133,25 @@
 .training-page .training-recent-list li:last-child { border-bottom: 0; }
 .training-page .training-recent-list strong { font-weight: 550; }
 
-.exercise-toolbar .page-toolbar-controls {width:100%;align-items:end;justify-content:flex-end;}
-.exercise-toolbar .training-filters {display:contents;}
-.exercise-toolbar .training-filters label:first-child {flex:1 1 11rem;}
-.exercise-toolbar .training-filters select {width:100%;}
-.exercise-toolbar .date-filter {flex:none;}
+.exercise-toolbar .page-toolbar-controls {
+  width: 100%;
+  align-items: end;
+  justify-content: flex-start;
+}
+.exercise-toolbar .page-toolbar-controls > label:not(.date-filter) {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+  color: var(--muted);
+}
+.exercise-toolbar .page-toolbar-controls > label:first-child { flex: 1 1 11rem; }
+.exercise-toolbar .page-toolbar-controls > label:not(.date-filter) select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--toolbar-control-height);
+  text-overflow: ellipsis;
+}
+.exercise-toolbar .date-filter { flex: none; margin-inline-start: auto; }
+@media (max-width: 600px) {
+  .exercise-toolbar .page-toolbar-controls > label:first-child { flex-basis: 100%; }
+}

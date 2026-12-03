@@ -53,6 +53,20 @@ try {
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
   await topSets.getByText("+12.5% load × reps").waitFor();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const filters = await page.locator(".exercise-toolbar").evaluate(element => {
+    const toolbar = element.getBoundingClientRect();
+    const exercise = element.querySelector('select[aria-label="Exercise"]').getBoundingClientRect();
+    const range = element.querySelector(".date-filter").getBoundingClientRect();
+    return {
+      leftInset: exercise.left - toolbar.left,
+      rightInset: toolbar.right - range.right,
+      baselineOffset: exercise.bottom - range.bottom,
+    };
+  });
+  assert.ok(Math.abs(filters.leftInset) < 1, "exercise picker starts at the left edge");
+  assert.ok(Math.abs(filters.rightInset) < 1, "date range ends at the right edge");
+  assert.ok(Math.abs(filters.baselineOffset) < 1, "desktop filters share one baseline");
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     const layout = await topSets.evaluate(card => {

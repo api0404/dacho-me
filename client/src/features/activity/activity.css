@@ -70,5 +70,13 @@
 .activity-calendar-panel .activity-history-toggle {margin-top:8px;}
 
 
-.activity-columns {display:grid;grid-template-columns:minmax(12rem,.62fr) minmax(0,1.38fr);gap:var(--dashboard-gap);}
-@media(max-width:760px){.activity-columns{grid-template-columns:minmax(0,1fr);}}
+/* Match the summary above: history takes one column and the chart takes two. */
+.activity-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--dashboard-gap); }
+@media (min-width: 761px) {
+  .activity-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .activity-hourly-panel { grid-column: span 2; display: flex; flex-direction: column; }
+  .activity-hourly-panel .activity-hourly { display: flex; flex: 1; flex-direction: column; }
+  .activity-hourly-panel .activity-hour-scroll { flex: 1; }
+  .training-page .activity-hour { flex-basis: 1.75rem; }
+  .history-expanded .activity-hourly-panel { align-self: start; min-block-size: 26rem; }
+}

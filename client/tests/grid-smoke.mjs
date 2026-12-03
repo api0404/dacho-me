@@ -161,12 +161,12 @@ try {
   const buckets = Array.from({ length: 24 }, (_, hour) => ({
     start: new Date(dayStart + hour * 3600000).toISOString(),
     end: new Date(dayStart + (hour + 1) * 3600000).toISOString(),
-    steps: hour * 25, complete: true,
+    steps: hour < 9 ? 0 : hour * 25, complete: true,
   }));
   data["/api/activity/history"] = {
     connected: true, source: "activity", timezone: "UTC",
     from: "2026-11-01", to: "2026-11-30",
-    days: [{ day: "2026-11-29", steps: 6900, capturedAt: "2026-11-30T12:00:00Z", buckets }],
+    days: [{ day: "2026-11-29", steps: 6000, capturedAt: "2026-11-30T12:00:00Z", buckets }],
   };
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
@@ -176,6 +176,20 @@ try {
     await page.getByRole("navigation",{name:"Activity"}).getByRole("link",{name:"Movement",exact:true}).click();
     await page.locator(".activity-heatmap").waitFor();
     await page.locator(".activity-hour").first().waitFor();
+    const firstWithSteps = page.getByRole("button", { name: "09:00, 225 steps", exact: true });
+    assert.equal(await firstWithSteps.getAttribute("aria-pressed"), "true");
+    await page.waitForFunction(() => {
+      const hour = document.querySelector(".activity-hour[aria-pressed=true]").getBoundingClientRect();
+      const bounds = document.querySelector(".activity-hour-scroll").getBoundingClientRect();
+      return hour.left >= bounds.left - 1 && hour.right <= bounds.right + 1;
+    });
+    if (width === 1280) {
+      const firstStat = await page.locator(".activity-movement-summary > :first-child").boundingBox();
+      const history = await page.getByRole("region", { name: "Daily history" }).boundingBox();
+      assert.ok(Math.abs(firstStat.width - history.width) < 1);
+      const chart = await page.locator(".activity-hour-scroll").boundingBox();
+      assert.ok(chart.height > history.height * .65, "the plot fills the tall section beside daily history");
+    }
     const rowHeight=await page.locator(".activity-calendar .activity-date").first().evaluate(button=>button.getBoundingClientRect().height);
     assert.ok(rowHeight>=44,"calendar date selection remains touch-friendly");
     if (width < 740) {

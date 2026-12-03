@@ -289,24 +289,25 @@ onMounted(() => {
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
-      <PageToolbar v-if="active === 'Exercises' && focused" class="exercise-toolbar"><div class="training-filters">
-            <label>Exercise
-              <select aria-label="Exercise" :value="focused.id" @change="choose">
-                <option v-for="item in series" :key="item.id" :value="item.id">{{ seriesOption(item) }}</option>
-              </select>
-            </label>
-            <label v-if="currentMetric">Measure
-              <select :value="currentMetric" @change="setMetric">
-                <option v-for="option in metrics" :key="option" :value="option">{{ metricLabel(focused.mode, option) }}</option>
-              </select>
-            </label>
-            <label v-if="references.length">{{ referenceField === 'reps' ? 'Reps per set' : 'Logged load' }}
-              <select :value="reference ?? 0" @change="referenceChoice = Number(($event.target as HTMLSelectElement).value)">
-                <option v-if="currentMetric === 'load'" :value="0">Any reps</option>
-                <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
-              </select>
-            </label>
-          </div><DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" /></PageToolbar>
+      <PageToolbar v-if="active === 'Exercises' && focused" class="exercise-toolbar">
+        <label>Exercise
+          <select aria-label="Exercise" :value="focused.id" @change="choose">
+            <option v-for="item in series" :key="item.id" :value="item.id">{{ seriesOption(item) }}</option>
+          </select>
+        </label>
+        <label v-if="currentMetric">Measure
+          <select :value="currentMetric" @change="setMetric">
+            <option v-for="option in metrics" :key="option" :value="option">{{ metricLabel(focused.mode, option) }}</option>
+          </select>
+        </label>
+        <label v-if="references.length">{{ referenceField === 'reps' ? 'Reps per set' : 'Logged load' }}
+          <select :value="reference ?? 0" @change="referenceChoice = Number(($event.target as HTMLSelectElement).value)">
+            <option v-if="currentMetric === 'load'" :value="0">Any reps</option>
+            <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
+          </select>
+        </label>
+        <DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: 'Last 30 days' }, { value: 90, label: 'Last 90 days' }, { value: 365, label: 'Last year' }]" @update:model-value="limit = 15; referenceChoice = undefined" />
+      </PageToolbar>
       <template v-if="settings">
         <section id="training-notion" class="dashboard-panel dashboard-inset">
           <div class="training-section-title"><h2>Notion data sources</h2><a href="/account#notion-connection">Manage Notion connection</a></div>

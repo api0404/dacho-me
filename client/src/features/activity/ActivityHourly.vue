@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { Session } from "../training/model";
 import { bucketLabels, stepState, workoutsInHour, workoutMarkers, type ActivityDay } from "./model";
 
@@ -10,9 +10,20 @@ const labels = computed(() => bucketLabels(props.timezone, props.day.buckets));
 const markers = computed(() => props.day.buckets.map(bucket => workoutMarkers(props.sessions, bucket)));
 const workouts = computed(() => props.day.buckets.map(bucket => workoutsInHour(props.sessions, bucket)));
 const peak = computed(() => Math.max(1, ...props.day.buckets.map(bucket => bucket.steps ?? 0)));
-watch(() => props.day.day, () => {
-  const first = props.day.buckets.findIndex(bucket => bucket.steps !== null);
-  selected.value = Math.max(0, first);
+watch(() => props.day.day, async (day) => {
+  const firstWithSteps = props.day.buckets.findIndex(bucket => (bucket.steps ?? 0) > 0);
+  const firstObserved = props.day.buckets.findIndex(bucket => bucket.steps !== null);
+  selected.value = firstWithSteps >= 0 ? firstWithSteps : Math.max(0, firstObserved);
+
+  await nextTick();
+  if (props.day.day !== day) return;
+  const scroller = chart.value;
+  const hour = scroller?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+  if (!scroller || !hour) return;
+  // Reveal the default hour on narrow screens without moving the page or taking focus.
+  scroller.scrollLeft = hour.offsetLeft + hour.offsetWidth <= scroller.clientWidth
+    ? 0
+    : hour.offsetLeft - (scroller.clientWidth - hour.offsetWidth) / 2;
 }, { immediate: true });
 
 function move(event: KeyboardEvent) {
