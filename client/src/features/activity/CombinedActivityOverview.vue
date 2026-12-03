@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WeeklyActivityChart from "./WeeklyActivityChart.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { apiJson } from "../../shared/api";
@@ -62,6 +63,7 @@ onMounted(load);
       <div class="dashboard-stat"><dt>Workouts</dt><dd>{{ usable ? workouts.length : '—' }}<small v-if="planned !== null"> / {{ planned }}</small></dd><small>{{ planned === null ? 'completed · no weekly schedule' : 'completed / planned' }}</small><progress v-if="usable && planned" :value="Math.min(workouts.length, planned)" :max="planned" aria-label="Weekly workout goal progression" /></div>
       <div class="dashboard-stat"><dt>Recorded training</dt><dd>{{ duration(seconds) }}</dd><small>{{ usable ? timed.length + '/' + workouts.length + ' timed sessions' : 'No training data' }}</small></div>
     </dl>
+    <WeeklyActivityChart :days="calendar" :average="average(full)" :scheduled="!!schedule" />
     <div class="activity-next-latest">
       <section class="dashboard-panel dashboard-inset"><h2>Next workout</h2><a v-if="upcoming" :href="'/training?day=' + encodeURIComponent(upcoming.name) + '#program'">{{ upcoming.name }} · {{ formatDay(upcoming.day) }}</a><p v-else class="muted">No dated workout scheduled.</p></section>
       <section class="dashboard-panel dashboard-inset"><h2>Latest session</h2><template v-if="latest"><a :href="sessionUrl(latest.id)">{{ sessionLabel(latest) }}</a><p class="muted">{{ formatDay(sessionDay(latest)!) }} · {{ duration(latest.durationSeconds) }}</p></template><p v-else class="muted">No session available.</p></section>

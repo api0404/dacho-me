@@ -27,7 +27,7 @@ import "./training.css";
 
 const { url, follow } = useLocationUrl();
 const props = defineProps<{ settingsOnly?: boolean }>();
-const tabs = ["Overview", "Movement", "Program", "Sessions", "Exercises"] as const;
+const tabs = ["Overview", "Movement", "Exercises", "Program", "Sessions"] as const;
 type Tab = typeof tabs[number] | "Settings";
 const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
 const active = computed(() => {

@@ -35,6 +35,17 @@ try {
   await page.locator(".activity-combined").waitFor();
   await page.getByText("1h 34min", { exact: true }).first().waitFor();
   assert.equal(await page.locator(".activity-combined-summary > div").count(), 4);
+  const weekly=page.getByRole('figure',{name:'Weekly steps and workouts'});
+  await weekly.waitFor();
+  assert.equal(await weekly.locator('.weekly-step-bar').count(),7);
+  const completed=weekly.locator('.weekly-workout-marker a').first();
+  assert.equal(await completed.getAttribute('href'),'/training?session=workout%3A23#sessions');
+  assert.equal(await weekly.locator('.weekly-step-bar > span').count(),0,'missing step data has no fabricated zero bars');
+  for(const width of [320,375,390,430,1280]){
+    await page.setViewportSize({width,height:860});
+    assert.ok(await weekly.evaluate(el=>el.scrollWidth<=el.clientWidth),'weekly chart fits at '+width);
+  }
+  await page.setViewportSize({width:320,height:860});
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const nav = page.getByRole("navigation", { name: "Activity" });
   await nav.getByRole("link", { name: "Exercises", exact: true }).click();

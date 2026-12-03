@@ -344,11 +344,23 @@ try {
   await page.goto(base + "/training");
   const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
   await activityNav.waitFor();
-  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Program", "Sessions", "Exercises"]);
+  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Exercises", "Program", "Sessions"]);
   await page.locator(".activity-combined-summary").waitFor();
   assert.equal(await page.locator(".activity-calendar").count(), 0, "Overview no longer duplicates the daily table");
+  const weekChart=page.getByRole('figure',{name:'Weekly steps and workouts'});
+  await weekChart.locator('.weekly-step-bar > span').first().waitFor();
+  for(const width of [320,375,390,430,1280]){
+    await page.setViewportSize({width,height:844});
+    const positions=await page.evaluate(()=>({stats:document.querySelector('.activity-combined-summary').getBoundingClientRect().bottom,chart:document.querySelector('.weekly-activity').getBoundingClientRect(),next:document.querySelector('.activity-next-latest').getBoundingClientRect().top}));
+    assert.ok(positions.chart.top>=positions.stats&&positions.chart.bottom<=positions.next,'weekly chart sits between stats and next workout');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'chart does not widen the page');
+    if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-weekly-${width}.png`,fullPage:true});
+  }
+  await page.setViewportSize({width:390,height:844});
+
   await activityNav.getByRole("link", { name: "Movement", exact: true }).click();
   await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  await page.locator(".activity-calendar").waitFor();
   assert.equal(await page.locator(".activity-calendar").count(),1);
   for(const width of [320,375,390,430]){
     await page.setViewportSize({width,height:844});
