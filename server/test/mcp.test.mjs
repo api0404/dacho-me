@@ -30,14 +30,18 @@ function authorizationParams(scope = "files:read collections:read links:write") 
   const verifier = randomBytes(32).toString("base64url");
   return { verifier, query: { client_id: clientId, redirect_uri: redirect, response_type: "code", scope, resource, state: "opaque-state", code_challenge_method: "S256", code_challenge: createHash("sha256").update(verifier).digest("base64url") } };
 }
+function consentCallback(response) {
+  assert.equal(response.statusCode, 200, response.body);
+  const target = response.body.match(/<a href="([^"]+)" rel="noreferrer">Return to /)[1];
+  return new URL(target.replaceAll("&amp;", "&"));
+}
 async function authorize(cookie = aliceCookie, scope) {
   const { verifier, query } = authorizationParams(scope);
   const response = await req(`/oauth/authorize?${new URLSearchParams(query)}`, { headers: { cookie } });
   assert.equal(response.statusCode, 200, response.body);
   const consent = response.body.match(/name="consent" value="([^"]+)"/)[1];
   const approved = await form("/oauth/authorize", { consent, decision: "allow" }, { cookie, origin: issuer });
-  assert.equal(approved.statusCode, 302, approved.body);
-  const location = new URL(approved.headers.location);
+  const location = consentCallback(approved);
   assert.equal(location.searchParams.get("state"), "opaque-state");
   assert.equal(location.searchParams.get("iss"), issuer);
   return { code: location.searchParams.get("code"), verifier, consent };
@@ -97,7 +101,7 @@ test("OAuth discovery, unauthenticated challenge, and host/origin isolation", as
   assert.equal((await rpc(null, "tools/list", null, { origin: "https://evil.example" })).statusCode, 403);
 });
 
-test("consent requires login, validated redirects, session binding, and same-origin approval", async () => {
+test("consent requires login, validated redirects, account binding, and same-origin approval", async () => {
   const { query } = authorizationParams();
   const url = `/oauth/authorize?${new URLSearchParams(query)}`;
   const anonymous = await req(url);
@@ -113,9 +117,25 @@ test("consent requires login, validated redirects, session binding, and same-ori
   assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie })).statusCode, 403);
   assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: bobCookie, origin: issuer })).statusCode, 400);
   const denied = await form("/oauth/authorize", { consent, decision: "deny" }, { cookie: aliceCookie, origin: issuer });
-  assert.equal(new URL(denied.headers.location).searchParams.get("error"), "access_denied");
-  assert.equal(new URL(denied.headers.location).searchParams.get("iss"), issuer);
+  assert.equal(consentCallback(denied).searchParams.get("error"), "access_denied");
+  assert.equal(consentCallback(denied).searchParams.get("iss"), issuer);
   assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer })).statusCode, 400);
+});
+
+test("consent survives replacement of the browser session for the same account", async () => {
+  const oldCookie = await login("alice@example.com");
+  const { query } = authorizationParams();
+  const consentPage = await req("/oauth/authorize?" + new URLSearchParams(query), { headers: { cookie: oldCookie } });
+  const consent = consentPage.body.match(/name="consent" value="([^"]+)"/)[1];
+  assert.equal((await req("/auth/sign-out", {
+    method: "POST", headers: { origin: issuer, cookie: oldCookie, "content-type": "application/json" }, payload: {},
+  })).statusCode, 200);
+  const approved = await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer });
+  assert.ok(consentCallback(approved).searchParams.get("code"));
+  const replay = await form("/oauth/authorize", { consent, decision: "allow", retry: new URLSearchParams(query).toString() }, { cookie: aliceCookie, origin: issuer });
+  assert.equal(replay.statusCode, 400);
+  assert.match(replay.headers["content-type"], /^text\/html/);
+  assert.match(replay.body, /href="\/oauth\/authorize\?client_id=/);
 });
 
 test("authorization codes enforce PKCE, client, resource, redirect URI, and single use", async () => {
@@ -140,7 +160,7 @@ test("Claude can authorize, refresh, and revoke only its own grant", async () =>
   assert.match(consentPage.body, /Connect Claude to dacho.me/);
   const consent = consentPage.body.match(/name="consent" value="([^"]+)"/)[1];
   const approved = await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer });
-  const returned = new URL(approved.headers.location);
+  const returned = consentCallback(approved);
   assert.equal(returned.origin + returned.pathname, callback);
   assert.equal(returned.searchParams.get("iss"), issuer);
   const request = { grant_type: "authorization_code", client_id: claudeClientId, code: returned.searchParams.get("code"), code_verifier: verifier, redirect_uri: callback };
@@ -293,7 +313,7 @@ test("expired codes and consent requests fail; body limits and rate limits apply
   const { query } = authorizationParams();
   const response = await req(`/oauth/authorize?${new URLSearchParams(query)}`, { headers: { cookie: aliceCookie } });
   const consent = response.body.match(/name="consent" value="([^"]+)"/)[1];
-  db.prepare("UPDATE mcp_oauth_pending SET expires_at=1 WHERE hash=?").run(tokenHash(consent));
+  db.prepare("UPDATE mcp_oauth_consents SET expires_at=1 WHERE hash=?").run(tokenHash(consent));
   assert.equal((await form("/oauth/authorize", { consent, decision: "allow" }, { cookie: aliceCookie, origin: issuer })).statusCode, 400);
   const tokens = await connect();
   const oversized = await rpc(tokens.access_token, "tools/call", { name: "search_files", arguments: { query: "x".repeat(70_000) } });

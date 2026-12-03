@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const directory = await mkdtemp(path.join(os.tmpdir(), "dacho-share-browser-"));
 process.env.UPLOAD_DIR = path.join(directory, "uploads");
@@ -14,9 +14,9 @@ const { buildApp } = await import(build + "app.js");
 const { db } = await import(build + "shared/database.js");
 const { hashPassword } = await import(build + "shared/security.js");
 const { setModules } = await import(build + "domains/identity/modules.js");
-const { issuer, resource, clientId } = await import(build + "domains/integrations/oauth.js");
+const { issuer, resource, clientId, claudeClientId } = await import(build + "domains/integrations/oauth.js");
 const app = await buildApp();
-const browser = await chromium.launch();
+const browser = await (process.env.PWA_ENGINE === "webkit" ? webkit : chromium).launch();
 
 try {
   const now = Date.now();
@@ -84,6 +84,38 @@ try {
       }
     }
   }
+  const claudeCallback = "https://claude.ai/api/mcp/auth_callback";
+  const consentQuery = new URLSearchParams(query);
+  consentQuery.set("client_id", claudeClientId);
+  consentQuery.set("redirect_uri", claudeCallback);
+  await page.route(issuer + "/oauth/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const headers = await request.allHeaders();
+    if (request.method() === "POST") assert.equal(headers.origin, issuer);
+    const response = await app.inject({
+      method: request.method(), url: url.pathname + url.search,
+      headers: { ...headers, host: url.host, cookie }, payload: request.postData() ?? undefined,
+    });
+    // The production proxy adds its own CSP in addition to the server policy.
+    await route.fulfill({ status: response.statusCode, body: response.body, headers: {
+      "content-type": String(response.headers["content-type"]),
+      "referrer-policy": String(response.headers["referrer-policy"]),
+      "content-security-policy": String(response.headers["content-security-policy"]) + ", form-action 'self'",
+    } });
+  });
+  await page.route(claudeCallback + "?*", async route => {
+    assert.equal((await route.request().allHeaders()).referer, undefined);
+    await route.fulfill({ body: "Claude callback received" });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(issuer + "/oauth/authorize?" + consentQuery);
+  await page.getByRole("button", { name: "Allow connection" }).click();
+  await page.waitForURL(claudeCallback + "?*");
+  const returned = new URL(page.url());
+  assert.equal(returned.searchParams.get("state"), "fixture");
+  assert.ok(returned.searchParams.get("code"));
+  await page.getByText("Claude callback received").waitFor();
   console.log("Verified six standalone share and connection pages at 320px and 1280px.");
 } finally {
   await browser.close();

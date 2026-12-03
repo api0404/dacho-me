@@ -36,11 +36,11 @@ const validResource = (value: string | undefined, client: string) =>
   value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title><style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}</style></head><body><main>${body}</main></body></html>`;
-function html(reply: FastifyReply, title: string, body: string) {
+const page = (title: string, body: string, head = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>${head}<style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}</style></head><body><main>${body}</main></body></html>`;
+function html(reply: FastifyReply, title: string, body: string, head = "") {
   return reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-    .header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff")
-    .type("text/html; charset=utf-8").send(page(title, body));
+    .header("Referrer-Policy", "same-origin").header("X-Content-Type-Options", "nosniff")
+    .type("text/html; charset=utf-8").send(page(title, body, head));
 }
 function params(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "Invalid parameters.");
@@ -62,10 +62,18 @@ interface Authorization {
   state: string;
   challenge: string;
 }
-function callback(reply: FastifyReply, request: Authorization, values: Record<string, string>) {
+function callbackUrl(request: Authorization, values: Record<string, string>) {
   const url = new URL(request.redirect_uri);
   for (const [key, value] of Object.entries({ ...values, state: request.state, iss: issuer })) url.searchParams.set(key, value);
-  return reply.redirect(url.href);
+  return url.href;
+}
+function completeConsent(reply: FastifyReply, request: Authorization, values: Record<string, string>) {
+  const url = escape(callbackUrl(request, values));
+  // Some browsers apply form-action to redirects from a POST. Return a
+  // document first so the cross-origin callback is a separate navigation.
+  const label = clients.get(request.client_id)!.name;
+  return html(reply, `Continue to ${label}`, `<h1>Continue to ${label}</h1><p><a href="${url}" rel="noreferrer">Return to ${label}</a></p>`,
+    `<meta http-equiv="refresh" content="0;url=${url}">`);
 }
 function oauthError(reply: FastifyReply, error: string, description: string, status = 400) {
   return reply.code(status).send({ error, error_description: description });
@@ -109,7 +117,7 @@ function issueTokens(grantId: string, scope: string, expiresAt: number) {
 }
 function cleanup() {
   const now = Date.now();
-  db.prepare("DELETE FROM mcp_oauth_pending WHERE expires_at<=?").run(now);
+  db.prepare("DELETE FROM mcp_oauth_consents WHERE expires_at<=?").run(now);
   db.prepare("DELETE FROM mcp_oauth_codes WHERE expires_at<=?").run(now);
   db.prepare("DELETE FROM mcp_oauth_grants WHERE expires_at<=?").run(now);
   db.prepare("DELETE FROM mcp_oauth_tokens WHERE kind='access' AND expires_at<=?").run(now);
@@ -144,30 +152,34 @@ export async function registerOAuth(app: FastifyInstance) {
       return oauthError(reply, "invalid_request", "Unknown client or redirect URI.");
     const authRequest: Authorization = { client_id: query.client_id, redirect_uri: query.redirect_uri, state: query.state || "", scope: query.scope || scopes.join(" "), challenge: query.code_challenge };
     if (query.response_type !== "code" || query.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge || "") || !validResource(query.resource, query.client_id))
-      return callback(reply, authRequest, { error: "invalid_request", error_description: "Authorization code, S256 PKCE, and the MCP resource are required." });
-    if (!validScopes(authRequest.scope)) return callback(reply, authRequest, { error: "invalid_scope" });
+      return reply.redirect(callbackUrl(authRequest, { error: "invalid_request", error_description: "Authorization code, S256 PKCE, and the MCP resource are required." }));
+    if (!validScopes(authRequest.scope)) return reply.redirect(callbackUrl(authRequest, { error: "invalid_scope" }));
     const session = await browserSession(request);
     if (!session) return reply.redirect(`/sign-in?next=${encodeURIComponent(request.url)}`);
-    if (!activeUser(session.user.id)) return callback(reply, authRequest, { error: "access_denied" });
+    if (!activeUser(session.user.id)) return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
     cleanup();
     const consent = secret();
-    db.prepare("INSERT INTO mcp_oauth_pending (hash,session_id,request_json,expires_at) VALUES (?,?,?,?)")
-      .run(tokenHash(consent), session.session.id, JSON.stringify(authRequest), Date.now() + 10 * 60 * 1000);
-    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>File contents and sharing permissions stay unchanged. This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
+    db.prepare("INSERT INTO mcp_oauth_consents (hash,user_id,request_json,expires_at) VALUES (?,?,?,?)")
+      .run(tokenHash(consent), session.user.id, JSON.stringify(authRequest), Date.now() + 10 * 60 * 1000);
+    const originalQuery = new URLSearchParams(query).toString();
+    const retry = originalQuery.length <= 4096 ? escape(originalQuery) : "";
+    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>File contents and sharing permissions stay unchanged. This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}"><button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
   });
   app.post("/oauth/authorize", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");
     const session = await browserSession(request);
     if (!session) throw new HttpError(401, "Sign in to continue.");
     const body = params(request.body);
+    // A replacement session may approve only for the same signed-in account.
     const pending = db.prepare<unknown[], { request_json: string }>(
-      "DELETE FROM mcp_oauth_pending WHERE hash=? AND session_id=? AND expires_at>? RETURNING request_json",
-    ).get(tokenHash(body.consent || ""), session.session.id, Date.now());
-    if (!pending) throw new HttpError(400, "This consent request expired. Start the connection again.");
-    const authRequest = JSON.parse(pending.request_json) as Authorization;
-    if (!clients.get(authRequest.client_id)?.redirects.includes(authRequest.redirect_uri))
-      throw new HttpError(400, "This consent request expired. Start the connection again.");
-    if (body.decision !== "allow" || !activeUser(session.user.id)) return callback(reply, authRequest, { error: "access_denied" });
+      "DELETE FROM mcp_oauth_consents WHERE hash=? AND user_id=? AND expires_at>? RETURNING request_json",
+    ).get(tokenHash(body.consent || ""), session.user.id, Date.now());
+    const authRequest: Authorization | undefined = pending && JSON.parse(pending.request_json);
+    if (!authRequest || !clients.get(authRequest.client_id)?.redirects.includes(authRequest.redirect_uri)) {
+      const retry = body.retry ? `<p><a href="/oauth/authorize?${escape(body.retry)}">Review connection again</a></p>` : "";
+      return html(reply.code(400), "Connection expired", `<h1>Connection expired</h1><p>Start the connection again to approve access.</p>${retry}`);
+    }
+    if (body.decision !== "allow" || !activeUser(session.user.id)) return completeConsent(reply, authRequest, { error: "access_denied" });
     const code = secret(), grantId = id(), now = Date.now();
     db.transaction(() => {
       db.prepare("INSERT INTO mcp_oauth_grants (id,user_id,scope,created_at,expires_at,client_id) VALUES (?,?,?,?,?,?)")
@@ -175,7 +187,7 @@ export async function registerOAuth(app: FastifyInstance) {
       db.prepare("INSERT INTO mcp_oauth_codes (hash,grant_id,redirect_uri,challenge,expires_at) VALUES (?,?,?,?,?)")
         .run(tokenHash(code), grantId, authRequest.redirect_uri, authRequest.challenge, now + 60 * 1000);
     })();
-    return callback(reply, authRequest, { code });
+    return completeConsent(reply, authRequest, { code });
   });
   app.post("/oauth/token", async (request, reply) => {
     const body = params(request.body);
