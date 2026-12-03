@@ -1,5 +1,5 @@
 import { HttpError } from "./errors.js";
-import { Notion, NotionError, uuid, type Json, type Page } from "../domains/integrations/notion/client.js";
+import { Notion, NotionError, isActivePage, uuid, type Json, type Page } from "../domains/integrations/notion/client.js";
 
 const vienna = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" });
 export const today = () => vienna.format(new Date());
@@ -39,14 +39,14 @@ export function amount(value: unknown, max: number, min = 0) {
   return value;
 }
 
-export async function scopedPage(notion: Notion, source: string, id: string) {
+export async function scopedPage(notion: Notion, source: string, id: string, { includeInactive = false } = {}) {
   let page: Page;
   try { page = await notion.page(id); }
   catch (error) {
     if (error instanceof NotionError && error.upstreamStatus === 404) throw new HttpError(404, "This record was not found.");
     throw error;
   }
-  if (page.in_trash || page.is_archived || page.parent.type !== "data_source_id" ||
+  if ((!includeInactive && !isActivePage(page)) || page.parent.type !== "data_source_id" ||
       !page.parent.data_source_id || uuid(page.parent.data_source_id) !== source)
     throw new HttpError(404, "This record was not found in the configured data source.");
   return page;

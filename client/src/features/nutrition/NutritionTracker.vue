@@ -305,6 +305,7 @@ async function removeEntry(entry: Entry) {
   try {
     await apiJson("/nutrition/entries/" + entry.id + "?revision=" + encodeURIComponent(entry.revision), { method: "DELETE" });
     if (entryDraft.value?.id === entry.id) entryDraft.value = undefined;
+    if (expandedEntry.value === entry.id) expandedEntry.value = undefined;
     feedback.value = "Entry removed.";
     await load(true);
   } catch (cause) { error.value = errorText(cause); }

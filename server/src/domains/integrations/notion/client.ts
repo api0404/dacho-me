@@ -5,6 +5,8 @@ import { HttpError } from "../../../shared/errors.js";
 export type Json = Record<string, unknown>;
 type Text = { plain_text?: string; text?: { content: string } };
 export interface Property {
+  id?: string;
+  has_more?: boolean;
   type: string;
   title?: Text[];
   rich_text?: Text[];
@@ -19,6 +21,7 @@ export interface Page {
   object: "page";
   in_trash?: boolean;
   is_archived?: boolean;
+  archived?: boolean;
   parent: { type: string; data_source_id?: string };
   properties: Record<string, Property>;
   created_time: string;
@@ -30,6 +33,8 @@ interface Source {
   properties: Record<string, Property>;
 }
 interface Listed { results: Page[]; has_more: boolean; next_cursor: string | null }
+export const isActivePage = (page: Page) => !page.in_trash && !page.is_archived && !page.archived;
+type Related = { results: { type: string; relation?: { id: string } }[]; has_more: boolean; next_cursor: string | null };
 const limits = new Map<string, number>();
 
 export class NotionError extends HttpError {
@@ -93,6 +98,34 @@ export class Notion {
   }
   patch(id: string, body: Json) { return this.request<Page>("/pages/" + id, "PATCH", body); }
 
+  async relationIds(page: Page, name: string): Promise<string[]> {
+    const value = page.properties[name];
+    if (!Array.isArray(value?.relation))
+      throw new HttpError(502, "Notion did not return the configured relation.");
+    if (!value.has_more) return value.relation.map(item => uuid(item.id));
+    if (!value.id) throw new HttpError(502, "Notion did not return the relation property ID.");
+
+    const endpoint = "/pages/" + page.id + "/properties/" + encodeURIComponent(decodeURIComponent(value.id));
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const params = new URLSearchParams({ page_size: "100" });
+      if (cursor) params.set("start_cursor", cursor);
+      const result: Related = await this.request(endpoint + "?" + params);
+      if (!Array.isArray(result.results) || (result.has_more && (!result.next_cursor || seen.has(result.next_cursor))))
+        throw new HttpError(502, "Notion returned an incomplete relation.");
+      for (const item of result.results) {
+        if (item.type !== "relation" || !item.relation)
+          throw new HttpError(502, "Notion returned an invalid relation item.");
+        ids.push(uuid(item.relation.id));
+      }
+      cursor = result.has_more ? result.next_cursor : null;
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    return ids;
+  }
+
   async query(id: string, filter?: Json, sorts?: Json[]): Promise<Page[]> {
     const pages: Page[] = [];
     let cursor: string | null = null;
@@ -102,7 +135,7 @@ export class Notion {
       }, true);
       if (!Array.isArray(result.results) || (result.has_more && (!result.next_cursor || result.next_cursor === cursor)))
         throw new HttpError(502, "Notion returned incomplete pagination.");
-      pages.push(...result.results.filter(page => page.object === "page" && !page.in_trash && !page.is_archived));
+      pages.push(...result.results.filter(page => page.object === "page" && isActivePage(page)));
       cursor = result.has_more ? result.next_cursor : null;
     } while (cursor);
     return pages;

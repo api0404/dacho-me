@@ -25,6 +25,9 @@ function dictionary(spec) {
 const stamp = () => new Date().toISOString();
 const title = value => ({ title: [{ type: "text", text: { content: value } }] });
 const number = value => ({ number: value });
+const entryLinks = "Lebensmittel-Einträge";
+const relation = (...ids) => ({ id: "food-links", type: "relation", relation: ids.map(id => ({ id })) });
+
 function setupTenant() {
   const ids = { catalog: randomUUID(), entries: randomUUID(), daily: randomUUID(), goals: null };
   const database = randomUUID();
@@ -34,13 +37,16 @@ function setupTenant() {
       Lebensmittel: { type: "relation", relation: { data_source_id: ids.catalog } },
       Tageslog: { type: "relation", relation: { data_source_id: ids.daily } },
     } }],
-    [ids.daily, { parent: { database_id: database }, properties: dictionary({ Tag: "title", Datum: "date", Vollständigkeit: "select" }) }],
+    [ids.daily, { parent: { database_id: database }, properties: {
+      ...dictionary({ Tag: "title", Datum: "date", Vollständigkeit: "select" }),
+      [entryLinks]: { type: "relation", relation: { data_source_id: ids.entries } },
+    } }],
   ]);
   return { ids, sources, pages: new Map(), database, goalsCreated: 0, bookingCount: 0, createFault: false, rateLimitOnce: false };
 }
 function addPage(tenant, source, properties) {
   const page = {
-    object: "page", id: randomUUID(), properties, parent: { type: "data_source_id", data_source_id: source },
+    object: "page", id: randomUUID(), properties: source === tenant.ids.daily ? { [entryLinks]: relation(), ...properties } : properties, parent: { type: "data_source_id", data_source_id: source },
     created_time: stamp(), last_edited_time: stamp(), in_trash: false,
   };
   tenant.pages.set(page.id, page);
@@ -49,7 +55,9 @@ function addPage(tenant, source, properties) {
 function matches(page, filter) {
   if (!filter) return true;
   if (filter.and) return filter.and.every(item => matches(page, item));
+  if (filter.or) return filter.or.some(item => matches(page, item));
   const property = page.properties[filter.property];
+  if (filter.relation) return property?.relation?.some(item => item.id === filter.relation.contains);
   if (filter.date) return property?.date?.start && Object.entries(filter.date).every(([key, value]) =>
     key === "on_or_after" ? property.date.start >= value : property.date.start <= value);
   for (const type of ["title", "rich_text"])
@@ -112,9 +120,24 @@ function fakeNotion(input, init) {
     }
     const page = tenant.pages.get(id);
     if (!page) return reply({}, 404);
+    if (sub === "properties") {
+      const cursor = Number(url.searchParams.get("start_cursor") || 0);
+      const full = tenant.largeRelations.get(id);
+      const end = Math.min(cursor + 25, full.length);
+      return reply({ results: full.slice(cursor, end).map(id => ({ type: "relation", relation: { id } })),
+        has_more: end < full.length, next_cursor: end < full.length ? String(end) : null });
+    }
     if (method === "PATCH") {
+      if (payload.properties?.[entryLinks] && tenant.unlinkFault) {
+        tenant.unlinkFault = false;
+        return reply({}, 503);
+      }
       Object.assign(page.properties, payload.properties);
-      if (payload.in_trash) page.in_trash = true;
+      if (payload.in_trash) {
+        page.in_trash = true;
+        tenant.trashWrites = (tenant.trashWrites || 0) + 1;
+        if (tenant.trashFault) { tenant.trashFault = false; return reply({}, 503); }
+      }
       page.last_edited_time = stamp();
     }
     return reply(page);
@@ -230,9 +253,53 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
 
   assert.equal(history[1].day, shift(day, -1));
   assert.equal(history[1].totals.kcal, null);
-  const remove = await request("DELETE", "/nutrition/entries/" + entry.id + "?revision=" + encodeURIComponent(edit.json().revision), owner);
-  assert.equal(remove.statusCode, 204);
+  const deletion = "/nutrition/entries/" + entry.id + "?revision=" + encodeURIComponent(edit.json().revision);
+  const old = addPage(primary, primary.ids.entries, {
+    Datum: { date: { start: day } }, "Kalorien (kcal)": number(939),
+  });
+  old.archived = true; // An individual Notion GET can still expose archived properties.
+  daily.properties[entryLinks] = relation(entry.id, old.id);
+  const otherDay = addPage(primary, primary.ids.daily, { Datum: { date: { start: shift(day, -2) } } });
+  const neighbor = addPage(primary, primary.ids.entries, { Datum: { date: { start: shift(day, -2) } } });
+  const unverified = randomUUID();
+  otherDay.properties[entryLinks] = relation(neighbor.id, old.id, unverified);
+
+  assert.equal((await request("GET", dateQuery, owner)).json().totals.kcal, 320);
+  assert.equal((await request("DELETE", deletion, other)).statusCode, 404);
+  assert.equal((await request("DELETE", "/nutrition/entries/" + entry.id + "?revision=wrong", owner)).statusCode, 409);
+  assert.equal(raw.in_trash, false);
+
+  primary.trashFault = true; // Notion committed the archive but lost the response.
+  primary.unlinkFault = true; // The following relation patch must be safely retryable.
+  const interrupted = await request("DELETE", deletion, owner);
+  assert.equal(interrupted.statusCode, 503);
+  assert.match(interrupted.json().error, /in Notion trash/);
+  assert.equal(raw.in_trash, true);
+  assert.deepEqual(daily.properties[entryLinks].relation, [{ id: entry.id }, { id: old.id }]);
   assert.equal((await request("GET", dateQuery, owner)).json().totals.kcal, null);
+
+  assert.equal((await request("DELETE", deletion, owner)).statusCode, 204);
+  assert.equal((await request("DELETE", deletion, owner)).statusCode, 204);
+  assert.equal(primary.trashWrites, 1);
+  assert.deepEqual(daily.properties[entryLinks].relation, [{ id: old.id }]);
+  const finalDay = (await request("GET", dateQuery, owner)).json();
+  assert.deepEqual(finalDay.totals, { kcal: null, protein: null, carbs: null, fat: null });
+  assert.equal(finalDay.count, 0);
+  assert.equal((await request("GET", "/nutrition/history?days=98", owner)).json().days[0].totals.kcal, null);
+
+  const paginated = Array.from({ length: 26 }, () =>
+    addPage(primary, primary.ids.entries, { Datum: { date: { start: shift(day, -3) } } }).id);
+  const crowdedLog = addPage(primary, primary.ids.daily, { Datum: { date: { start: shift(day, -3) } } });
+  crowdedLog.properties[entryLinks] = { ...relation(...paginated.slice(0, 25)), has_more: true };
+  primary.largeRelations = new Map([[crowdedLog.id, [...paginated, old.id]]]);
+
+  const repaired = await request("POST", "/nutrition/repair", owner);
+  assert.equal(repaired.statusCode, 200, repaired.body);
+  assert.deepEqual(repaired.json(), { removed: 3, unverified: 1 });
+  assert.deepEqual(daily.properties[entryLinks].relation, []);
+  assert.deepEqual(otherDay.properties[entryLinks].relation, [{ id: neighbor.id }, { id: unverified }]);
+  assert.deepEqual(crowdedLog.properties[entryLinks].relation, paginated.map(id => ({ id })));
+  assert.deepEqual((await request("POST", "/nutrition/repair", owner)).json(), { removed: 0, unverified: 1 });
 
   const goals = await request("PUT", "/nutrition/goals", owner, { kcal: 3250, protein: 180, fat: 100 });
   assert.equal(goals.statusCode, 200, goals.body);

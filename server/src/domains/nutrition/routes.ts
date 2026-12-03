@@ -4,6 +4,7 @@ import { HttpError } from "../../shared/errors.js";
 import { notionFor } from "../integrations/notion/connection.js";
 import { assertSourcesOwned, saveSources, sourcesFor, validateSources } from "./settings.js";
 import { uuid } from "../integrations/notion/client.js";
+import { deleteEntry, repairDailyLinks } from "./relations.js";
 import {
   createEntry, dayOf, editEntry, entryItem, foodItem, foodProperties, object, range, readGoals,
   scopedPage, serialize, setDayComplete, setGoals, shift, summarize, today, validDay,
@@ -11,7 +12,7 @@ import {
 
 export async function registerNutritionRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
-    reply.header("X-Robots-Tag", "noindex, nofollow");
+    reply.header("X-Robots-Tag", "noindex, nofollow").header("Cache-Control", "no-store");
     await requireAnyModule("nutrition")(request);
   });
 
@@ -134,14 +135,14 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string }; Querystring: { revision?: string } }>(
     "/nutrition/entries/:id", async (request, reply) => change(request, async () => {
       const { notion, sources } = context(request);
-      const id = uuid(request.params.id);
-      const page = await scopedPage(notion, sources.entries, id);
-      if (page.last_edited_time !== request.query.revision)
-        throw new HttpError(409, "This entry changed in Notion. Refresh and try again.");
-      await notion.patch(id, { in_trash: true });
+      await deleteEntry(notion, sources, uuid(request.params.id), request.query.revision);
       return reply.code(204).send();
     }),
   );
+  app.post("/nutrition/repair", async request => change(request, async () => {
+    const { notion, sources } = context(request);
+    return repairDailyLinks(notion, sources);
+  }));
   app.get("/nutrition/goals", async request => {
     const { notion, sources } = context(request);
     return readGoals(notion, sources.goals);

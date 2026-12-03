@@ -59,6 +59,18 @@ async function check() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not verify the connection."; }
   finally { busy.value = false; }
 }
+async function repair() {
+  error.value = "";
+  feedback.value = "";
+  busy.value = true;
+  try {
+    const { removed, unverified } = await apiJson<{ removed: number; unverified: number }>("/nutrition/repair", { method: "POST" });
+    feedback.value = removed === 1 ? "Removed 1 stale link."
+      : removed ? `Removed ${removed} stale links.` : "No confirmed stale links found.";
+    if (unverified) feedback.value += ` Left ${unverified} unverified ${unverified === 1 ? "link" : "links"} intact.`;
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not repair daily-log links."; }
+  finally { busy.value = false; }
+}
 </script>
 
 <template>
@@ -76,6 +88,7 @@ async function check() {
         <div class="actions">
           <button type="submit" :disabled="busy || !status.connected">Validate and save</button>
           <button v-if="status.sources && status.connected" type="button" :disabled="busy" @click="check">Check access</button>
+          <button v-if="status.sources && status.connected" type="button" :disabled="busy" @click="repair">Repair daily-log links</button>
         </div>
       </form>
     </template>

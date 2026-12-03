@@ -70,6 +70,11 @@ function invalidate(area?: string) {
 window.addEventListener("dacho:clear-records", () => invalidate());
 window.addEventListener("dacho:resume", () => invalidate());
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+function notifyChanged(path: string) {
+  for (const changed of affectedDomains(path)) invalidate(changed);
+  window.dispatchEvent(new CustomEvent("dacho:data-changed", { detail: { path } }));
+}
+
 export function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const read = !options.method || options.method.toUpperCase() === "GET";
   const area = domain(path);
@@ -85,11 +90,13 @@ export function requestJson<T>(path: string, options: RequestInit = {}): Promise
       if (snapshots.size >= 80) snapshots.delete(snapshots.keys().next().value!);
       snapshots.set(key, { path, value: copy(result), at: Date.now() });
     }
-    if (!read) {
-      for (const changed of affectedDomains(path)) invalidate(changed);
-      window.dispatchEvent(new CustomEvent("dacho:data-changed", { detail: { path } }));
-    }
+    if (!read) notifyChanged(path);
     return result;
+  }).catch(error => {
+    // Archiving or repairing links may have succeeded before a later step failed.
+    if ((options.method?.toUpperCase() === "DELETE" && path.startsWith("/api/nutrition/entries/")) ||
+        (!read && path === "/api/nutrition/repair")) notifyChanged(path);
+    throw error;
   }).finally(() => {
     if (!read) pendingMutations.value--;
     else if (!options.signal && reads.get(key) === request) reads.delete(key);

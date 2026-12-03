@@ -12,6 +12,7 @@ let entries = [];
 const incompleteDays = new Set();
 let count = 0;
 let targetsSaved = 0;
+let unlinkFails = false;
 const yogurt = { id: "yogurt", name: "Greek Yogurt 2%", brand: "Kri Kri", category: "Dairy", unit: "g",
   macros: { kcal: 75, protein: 9.5, carbs: 4.5, fat: 2 }, source: "Etikett", notes: "", typical: 800, suggested: 800, favorite: true };
 let foods = [yogurt, { ...yogurt, id: "milk", name: "Whole Milk", brand: "", unit: "ml", typical: 1000, suggested: 1000 }];
@@ -51,6 +52,7 @@ async function open(width) {
       else incompleteDays.add(day);
       return route.fulfill({ status: 204 });
     }
+    if (endpoint === "repair") return route.fulfill({ json: { removed: 1, unverified: 0 } });
     if (endpoint === "day") return route.fulfill({ json: summarize(url.searchParams.get("date")) });
     if (endpoint === "history") return route.fulfill({ json: { days: [summarize("2026-11-23"),
       { ...summarize("2026-11-22"), count: 0, totals: { kcal: null, protein: null, carbs: null, fat: null } },
@@ -73,7 +75,13 @@ async function open(width) {
         const factor = change.quantity / item.quantity;
         item.quantity = change.quantity;
         Object.keys(item.macros).forEach(key => item.macros[key] *= factor);
-      } else if (method === "DELETE") entries = entries.filter(entry => entry.id !== id);
+      } else if (method === "DELETE") {
+        entries = entries.filter(entry => entry.id !== id);
+        if (unlinkFails) {
+          unlinkFails = false;
+          return route.fulfill({ status: 503, json: { error: "Entry trashed. Retry the daily-log unlink." } });
+        }
+      }
       return route.fulfill({ json: method === "POST" ? entries.at(-1) : method === "PATCH" ? entries.find(entry => entry.id === id) : {} });
     }
     return route.fulfill({ status: 404, json: { error: "Unexpected mock route" } });
@@ -256,8 +264,15 @@ try {
   await dailyAverage.getByText("1,475 kcal", { exact: true }).waitFor();
   await tabs.getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Details for Greek Yogurt 2%" }).click();
+  const remove = page.getByRole("button", { name: "Remove Greek Yogurt 2%" });
+  unlinkFails = true;
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Remove Greek Yogurt 2%" }).click();
+  await remove.click();
+  await page.getByText(/Entry trashed\. Retry the daily-log unlink\./).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await remove.click();
+  await page.getByText("No food logged for this day.").waitFor();
+  await page.reload();
   await page.getByText("No food logged for this day.").waitFor();
   await tabs.getByRole("link", { name: "Foods" }).click();
   await page.getByRole("heading", { name: "Food catalog" }).waitFor();
@@ -278,6 +293,8 @@ try {
   await page.getByText("Advanced database configuration", { exact: true }).click();
   await page.getByLabel("Food catalog data source ID").waitFor();
   assert.equal(await page.getByLabel("Food catalog data source ID").inputValue(), ids.catalog);
+  await page.getByRole("button", { name: "Repair daily-log links" }).click();
+  await page.getByText("Removed 1 stale link.", { exact: true }).waitFor();
   configured = false;
   await page.goto(base + "/nutrition");
   await page.getByRole("link", { name: "Open settings" }).waitFor();
