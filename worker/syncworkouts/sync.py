@@ -109,6 +109,8 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
 
     seen = set()
     recent = []
+    created_sessions = set()
+    changed_sessions = set()
     for workout in workouts:
         old = by_workout.get(workout.key) or by_slot.get(workout.slot, [])
         if old and (len({page.meta["workout"] for page in old}) != 1 or any(
@@ -119,6 +121,8 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
             seen.update(page.key for page in old)
             continue
         anchor = old[0].meta["workout"] if old else workout.key
+        stored_workout_id = next((page.meta["workout_id"] for page in old if page.meta.get("workout_id")), "")
+        session_id = "workout:" + (workout.source_id or stored_workout_id or anchor)
         duration_anchors = [page.key for page in old if page.meta.get("duration_anchor") is True]
         duration_anchor_key = (duration_anchors[0] if len(duration_anchors) == 1
                                else min((page.key for page in old), default=None))
@@ -185,6 +189,11 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
                                 state.clear(key)
                             raise
                 counts[action] += 1
+                if not dry and action != "unchanged":
+                    if not old:
+                        created_sessions.add(session_id)
+                    else:
+                        changed_sessions.add(session_id)
                 if dry:
                     report("preview", action=action, day=workout.day, workout=workout.title,
                            exercise=entry.exercise, exercise_id=entry.exercise_id, number=entry.number,
@@ -206,4 +215,5 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
         state.confirm(pages)
     workouts = [item for _, item in sorted(recent, key=lambda entry: entry[0], reverse=True)[:5]]
     return {**counts, "latest_workout_finished_at": workouts[0]["startedAt"] if workouts else None,
-            "recent_workouts": workouts}
+            "recent_workouts": workouts, "created_session_ids": sorted(created_sessions),
+            "changed_session_ids": sorted(changed_sessions)}

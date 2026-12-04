@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+from shutil import which
 import subprocess
 import time
 
@@ -112,7 +113,7 @@ def main():
     repo, head = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     if operation == "scope":
         try:
-            fast = fast_scope(repo, head)
+            fast = all(which(tool) for tool in ("pdfinfo", "pdftotext")) and fast_scope(repo, head)
         except (subprocess.SubprocessError, ValueError):
             print("Using full validation because the change scope could not be verified.")
             fast = False

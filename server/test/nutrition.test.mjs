@@ -423,6 +423,11 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
     assert.equal(dayView.days[0].totals.kcal, 1870);
     assert.equal(dayView.days[0].remaining.kcal, dayView.targets.kcal - 1870);
     assert.equal(dayView.frequentFoods[0].id, juice.id);
+    assert.equal(dayView.foodTotals.find(food => food.foodId === juice.id).totalQuantity, 1100);
+    const series = await invoke("get_timeseries", { metrics: ["calories", "protein"], start: loggedDate, end: loggedDate });
+    assert.equal(series.series.find(metric => metric.metric === "calories").points[0].value, 1870);
+    const unauthorized = await writer.callTool({ name: "get_timeseries", arguments: { metrics: ["weight"] } });
+    assert.equal(unauthorized.isError, true);
     assert.equal((await request("GET", "/nutrition/day?date=" + loggedDate, other)).json().totals.kcal, 1870);
 
     const previousDay = shift(loggedDate, -1);
@@ -443,6 +448,16 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
     assert.equal(retried[1].entry.day, previousDay);
     assert.equal(retried[1].entry.consumedAt, previousDay + "T08:00:00.000Z");
     assert.deepEqual(oldLog.properties[entryLinks].relation, [{ id: dateEntry.id }]);
+    const timed = await invoke("get_nutrition", { start: previousDay, end: loggedDate,
+      consumedAfter: previousDay + "T08:00:00Z", consumedBefore: previousDay + "T09:00:00Z" });
+    assert.equal(timed.entryCount, 1);
+    assert.equal(timed.foodTotals[0].totalQuantity, 250);
+    const targetChange = { requestId: randomUUID(), kcal: 3800 };
+    const target = await invoke("set_nutrition_targets", targetChange);
+    assert.equal(target.targets.kcal, 3800);
+    assert.equal(target.targets.protein, target.previous.protein);
+    assert.deepEqual(await invoke("set_nutrition_targets", targetChange), target);
+
     assert.equal((await request("GET", "/nutrition/day?date=" + previousDay, other)).json().totals.kcal, 250);
     assert.equal((await request("GET", "/nutrition/day?date=" + loggedDate, other)).json().totals.kcal, 1810);
 

@@ -14,14 +14,28 @@ export const clientId = "dacho-chatgpt";
 export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
-export const scopes = [...libraryScopes, ...nutritionScopes] as const;
+const additionalScopes = ["body:read", "body:write", "training:read", "training:sync", "activity:read",
+  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write"] as const;
+const optionalScopes = [...nutritionScopes, ...additionalScopes];
+export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
   "files:read": "Search your files and read their names, metadata, and existing links",
   "collections:read": "Browse your collections and their file metadata",
   "links:write": "Create public short links to URLs you provide",
   "nutrition:read": "Read food profiles, nutrition logs, and intake targets",
-  "nutrition:write": "Create or edit foods and log, correct, or remove nutrition entries",
+  "nutrition:write": "Create or edit foods, update nutrition targets, and log, correct, or remove nutrition entries",
+  "body:read": "Read weight, body measurements and weight targets",
+  "body:write": "Log, correct or remove body measurements",
+  "training:read": "Read workouts, exercise performance and training plans",
+  "training:sync": "Start Boostcamp imports and read their results",
+  "activity:read": "Read step counts and activity sync status",
+  "goals:read": "Read goals, milestones and their supporting weight and training records",
+  "goals:write": "Create, change or remove goals and milestones using supporting performance data",
+  "files:content": "Read the contents of supported files you own, including private files",
+  "collections:write": "Create and organize your collections",
+  "links:read": "List your short links and their destinations",
+  "sharing:write": "Change file and collection sharing and disable short links",
 };
 const chatgptRedirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || "https://chatgpt.com/connector_platform_oauth_redirect")
   .split(",").map((value) => value.trim());
@@ -65,7 +79,8 @@ interface Authorization {
   scope: string;
   state: string;
   challenge: string;
-  optionalNutrition?: boolean;
+  optionalNutrition?: boolean; // Retained for outstanding consent requests.
+  optional?: Scope[];
 }
 function callbackUrl(request: Authorization, values: Record<string, string>) {
   const url = new URL(request.redirect_uri);
@@ -89,7 +104,11 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
 }
 export function scopeEnabled(userId: string, scope: Scope) {
   const grants = modulesFor(userId);
-  return scope.startsWith("nutrition:") ? grants.nutrition : grants.files;
+  if (scope.startsWith("nutrition:")) return grants.nutrition;
+  if (scope.startsWith("body:")) return grants.weight;
+  if (scope.startsWith("training:") || scope.startsWith("activity:")) return grants.boostcamp;
+  if (scope.startsWith("goals:")) return grants.weight || grants.boostcamp;
+  return scopes.includes(scope) && grants.files;
 }
 function activeUser(userId: string, scope: string) {
   const user = db.prepare<unknown[], { id: string; name: string; banned: number | null; emailVerified: number }>(
@@ -143,7 +162,7 @@ export async function registerOAuth(app: FastifyInstance) {
   });
   const metadata = {
     resource, authorization_servers: [issuer], scopes_supported: scopes,
-    bearer_methods_supported: ["header"], resource_name: "dacho.me Library and Nutrition",
+    bearer_methods_supported: ["header"], resource_name: "dacho.me",
   };
   app.get("/.well-known/oauth-protected-resource", async () => metadata);
   app.get("/.well-known/oauth-protected-resource/mcp", async () => metadata);
@@ -167,8 +186,10 @@ export async function registerOAuth(app: FastifyInstance) {
     if (!session) return reply.redirect(`/sign-in?next=${encodeURIComponent(request.url)}`);
     const userId = session.user.id;
     if (!query.scope) {
-      if (!scopeEnabled(userId, "files:read")) authRequest.scope = "nutrition:read";
-      authRequest.optionalNutrition = scopeEnabled(userId, "nutrition:read");
+      const available = optionalScopes.filter(scope => scopeEnabled(userId, scope));
+      if (!scopeEnabled(userId, "files:read"))
+        authRequest.scope = available.find(scope => scope.endsWith(":read")) ?? "";
+      authRequest.optional = available.filter(scope => !authRequest.scope.split(" ").includes(scope));
     }
     if (!activeUser(userId, authRequest.scope) || !authRequest.scope.split(" ").every(scope => scopeEnabled(userId, scope as Scope)))
       return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
@@ -178,11 +199,9 @@ export async function registerOAuth(app: FastifyInstance) {
       .run(tokenHash(consent), session.user.id, JSON.stringify(authRequest), Date.now() + 10 * 60 * 1000);
     const originalQuery = new URLSearchParams(query).toString();
     const retry = originalQuery.length <= 4096 ? escape(originalQuery) : "";
-    const nutritionOptions = authRequest.optionalNutrition
-      ? nutritionScopes.filter(scope => !authRequest.scope.split(" ").includes(scope)).map(scope =>
-        `<p><label><input type="checkbox" name="${scope}" value="yes"> ${scopeLabels[scope]}</label></p>`).join("")
-      : "";
-    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${nutritionOptions}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
+    const options = (authRequest.optional ?? []).map(scope =>
+      `<p><label><input type="checkbox" name="${scope}" value="yes"> ${scopeLabels[scope]}</label></p>`).join("");
+    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${options}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
   });
   app.post("/oauth/authorize", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");
@@ -199,8 +218,8 @@ export async function registerOAuth(app: FastifyInstance) {
       return html(reply.code(400), "Connection expired", `<h1>Connection expired</h1><p>Start the connection again to approve access.</p>${retry}`);
     }
     const granted = authRequest.scope.split(" ");
-    if (authRequest.optionalNutrition)
-      for (const scope of nutritionScopes) if (body[scope] === "yes" && !granted.includes(scope)) granted.push(scope);
+    for (const scope of authRequest.optional ?? (authRequest.optionalNutrition ? nutritionScopes : []))
+      if (body[scope] === "yes" && !granted.includes(scope)) granted.push(scope);
     const scope = granted.join(" ");
     if (body.decision !== "allow" || !activeUser(session.user.id, scope) ||
         !granted.every(value => scopeEnabled(session.user.id, value as Scope)))

@@ -30,9 +30,10 @@ export function historyFor(goal: Pick<Goal, 'type'|'exercise'|'target'|'targetMa
     if (!exercise) return [];
     // Assistance, unknown load conventions and mixed exercise IDs never become weighted goals.
     if (goal.type === 'weight_reps' && !['barbell','dumbbell','equipment','weighted'].includes(exercise.mode)) return [];
+    const working = exercise.sets.filter(set => set.setType !== "warmup");
     const numbered=new Map<number,typeof exercise.sets[number]>();
-    for(const set of exercise.sets){if(set.order!=null&&Number.isInteger(set.order)&&set.order>0){const previous=numbered.get(set.order);if(previous&&(previous.load!==set.load||previous.reps!==set.reps))return [];numbered.set(set.order,set);}}
-    const sets = exercise.sets.filter(set=>set.order==null||!numbered.has(set.order)||numbered.get(set.order)===set).filter(set => set.reps !== null && Number.isInteger(set.reps) && set.reps > 0 &&
+    for(const set of working){if(set.order!=null&&Number.isInteger(set.order)&&set.order>0){const previous=numbered.get(set.order);if(previous&&(previous.load!==set.load||previous.reps!==set.reps))return [];numbered.set(set.order,set);}}
+    const sets = working.filter(set=>set.order==null||!numbered.has(set.order)||numbered.get(set.order)===set).filter(set => set.reps !== null && Number.isInteger(set.reps) && set.reps > 0 &&
       (goal.type === 'sets_reps' || (set.load !== null && Number.isFinite(set.load) && set.load > 0 && set.reps <= 30)));
     if (!sets.length) return [];
     const sorted = [...sets].sort((a,b) => b.reps! - a.reps!);

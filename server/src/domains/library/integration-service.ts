@@ -6,6 +6,7 @@ import { publicRecord } from "./records.js";
 export interface Page { limit: number; offset: number }
 export interface FileSearch extends Page {
   query?: string;
+  mime?: string;
   type?: "image" | "video" | "other";
   visibility?: "public" | "private" | "protected";
   created_after?: string;
@@ -35,6 +36,7 @@ export function searchLibraryFiles(user: Principal, filters: FileSearch) {
   }
   if (filters.type === "other") conditions.push("mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%'");
   else if (filters.type) { conditions.push("mime LIKE ?"); values.push(`${filters.type}/%`); }
+  if (filters.mime) { conditions.push("mime=?"); values.push(filters.mime.toLowerCase()); }
   if (filters.visibility) { conditions.push("visibility=?"); values.push(filters.visibility); }
   if (filters.created_after) { conditions.push("created_at>=?"); values.push(Date.parse(filters.created_after)); }
   if (filters.created_before) { conditions.push("created_at<?"); values.push(Date.parse(filters.created_before)); }

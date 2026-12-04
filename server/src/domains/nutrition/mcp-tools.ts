@@ -5,12 +5,13 @@ import { HttpError } from "../../shared/errors.js";
 import { dayOf, scopedPage, today, validDay } from "../../shared/notion-data.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
+import { writeReceipt } from "../integrations/write-receipt.js";
 import { Notion, uuid, type Json } from "../integrations/notion/client.js";
 import { bookNutritionPage } from "./bookings.js";
 import { changeNutrition, nutritionContext } from "./context.js";
 import { createEntry, dailyPage, editEntry, ensureNutritionProperty, entryItem, entryTime, foodItem, foodProperties,
-  loggedQuantityProperty, pieceProperty, quantityUnits, setDayComplete } from "./data.js";
-import { findNutritionFoods, readNutrition } from "./queries.js";
+  loggedQuantityProperty, pieceProperty, quantityUnits, readGoals, setDayComplete, setGoals } from "./data.js";
+import { findNutritionFoods, nutritionDays, readNutrition } from "./queries.js";
 import { deleteEntry, unlinkPreviousDailyLogs } from "./relations.js";
 import { requestProperty, type Sources } from "./settings.js";
 
@@ -21,10 +22,11 @@ const consumedAt = z.iso.datetime({ offset: true }).describe("Actual consumption
 const notes = z.string().trim().max(800);
 const positive = z.number().min(0.01).max(100_000);
 const macros = z.object({
-  kcal: z.number().min(0).max(1000), protein: z.number().min(0).max(100),
-  carbs: z.number().min(0).max(100), fat: z.number().min(0).max(100),
-}).describe("Values per 100 g or 100 ml, based on the profile unit.");
+  kcal: z.number().min(0).max(1_000_000), protein: z.number().min(0).max(100_000),
+  carbs: z.number().min(0).max(100_000), fat: z.number().min(0).max(100_000),
+}).describe("Calories and grams of macronutrients for the supplied reference quantity (default 100 g or ml).");
 const profile = z.object({
+  referenceQuantity: positive.optional().describe("Quantity in grams or milliliters represented by the submitted macro values."),
   name: z.string().trim().min(1).max(150), brand: z.string().trim().max(100).default(""),
   category: z.string().trim().max(80).default(""), unit: z.enum(["g", "ml"]), macros,
   source: z.enum(["label", "reference", "estimate"]).describe("Use estimate for assistant-estimated nutrition."),
@@ -42,13 +44,13 @@ const logItem = z.object({
   consumedAt: consumedAt.optional(), notes: notes.optional(),
 }).refine(item => Boolean(item.foodId) !== Boolean(item.newFood), "Supply exactly one of foodId or newFood.");
 const update = z.object({
-  action: z.literal("update"), entryId: id, revision: z.string().min(1).max(100),
+  action: z.literal("update"), requestId: requestId.optional(), entryId: id, revision: z.string().min(1).max(100),
   foodId: id.optional(), quantity: quantity.optional(), day: day.optional(),
   consumedAt: consumedAt.nullable().optional(), notes: notes.optional(),
 });
 const correction = z.discriminatedUnion("action", [
   update,
-  z.object({ action: z.literal("delete"), entryId: id, revision: z.string().min(1).max(100) }),
+  z.object({ action: z.literal("delete"), requestId: requestId.optional(), entryId: id, revision: z.string().min(1).max(100) }),
 ]);
 
 type Food = ReturnType<typeof foodItem>;
@@ -58,7 +60,8 @@ type Run = (scope: NutritionScope, operation: () => Promise<Record<string, unkno
 
 const sourceNames = { label: "Etikett", reference: "Standardwert", estimate: "Schätzung" };
 function profileFields(input: Profile) {
-  return foodProperties({ ...input, source: sourceNames[input.source], typical: input.typical ?? null });
+  const macros = Object.fromEntries(Object.entries(input.macros).map(([key, value]) => [key, value * 100 / (input.referenceQuantity ?? 100)]));
+  return foodProperties({ ...input, macros, source: sourceNames[input.source], typical: input.typical ?? null });
 }
 
 function baseQuantity(food: Pick<Food, "unit"> & { amountPerPiece?: number | null }, input: z.infer<typeof quantity>) {
@@ -148,8 +151,28 @@ function commands(notion: Notion, sources: Sources, userId: string) {
 }
 
 function itemError(error: unknown) {
-  if (!(error instanceof HttpError)) throw error;
-  return { ok: false as const, error: error.message, status: error.status };
+  if (!(error instanceof HttpError)) console.error("Nutrition batch item failed", error);
+  const status = error instanceof HttpError ? error.status : 502;
+  return { ok: false as const, error: error instanceof HttpError ? error.message : "The operation could not be confirmed.",
+    status, retryable: status >= 500 || status === 429 };
+}
+
+async function balances(notion: Notion, sources: Sources, dates: Set<string>) {
+  if (!dates.size) return [];
+  const targets = await readGoals(notion, sources.goals).catch(() => null);
+  const days = [];
+  for (const date of [...dates].sort()) {
+    try {
+      const [row] = await nutritionDays(notion, sources, date, date);
+      const { entries, ...balance } = row;
+      const remaining = targets && Object.fromEntries(Object.entries(targets).map(([key, target]) => {
+        const value = balance.totals[key as keyof typeof balance.totals];
+        return [key, value === null && entries.length ? null : Math.round((target - (value ?? 0)) * 100) / 100];
+      }));
+      days.push({ ...balance, remaining, targets, url: `https://app.dacho.me/nutrition?date=${date}` });
+    } catch { days.push({ day: date, error: "The updated balance could not be read. The item results report the save outcome." }); }
+  }
+  return days;
 }
 
 export function registerNutritionTools(server: McpServer, userId: string, run: Run) {
@@ -172,13 +195,23 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
 
   server.registerTool("get_nutrition", {
     title: "Get nutrition overview or history",
-    description: "By default returns today’s totals, daily targets, signed remaining amounts, logged entries, day status and frequent foods from the last 30 days. Frequent use does not indicate pantry availability. Supply an inclusive date range for history, per-macro averages of tracked and completed days, and top protein contributors. Null means missing data. Include entries for corrections or their original logged units and amounts; use nextEntryOffset to page.",
+    description: "By default returns today’s totals, daily targets, signed remaining amounts, logged entries, day status and frequent foods from the last 30 days. Frequent use does not indicate pantry availability. Supply an inclusive date range for history, per-macro averages of tracked and completed days, and top protein contributors. Null means missing data. Filter entries and food quantities by literal food name, IDs, or explicit timestamp windows. Daily totals always cover the full logged day. Use nextEntryOffset or nextFoodOffset to page.",
     inputSchema: { start: day.optional(), end: day.optional(), includeEntries: z.boolean().optional(), includeFrequent: z.boolean().optional(),
+      consumedAfter: consumedAt.optional().describe("Inclusive timestamp; filters entries and food totals."),
+      consumedBefore: consumedAt.optional().describe("Exclusive timestamp; filters entries and food totals."),
+      timeWindows: z.array(z.object({ after: consumedAt, before: consumedAt })).max(30).optional()
+        .describe("Union of explicit calendar windows, such as school hours on several days. Applies to entries and food totals."),
+      foodIds: z.array(id).max(50).optional(), foodQuery: z.string().trim().max(120).optional(), includeFoodTotals: z.boolean().default(true),
+      foodLimit: z.number().int().min(1).max(100).default(30), foodOffset: z.number().int().min(0).default(0),
       entryLimit: z.number().int().min(1).max(150).default(75), entryOffset: z.number().int().min(0).max(100_000).default(0) },
     annotations: readHints, _meta: metadata("nutrition:read"),
   }, input => read(({ notion, sources }) => {
-    const start = input.start ?? input.end ?? today(), end = input.end ?? (input.start ? today() : start);
-    return readNutrition(notion, sources, start, end, { ...input, includeEntries: input.includeEntries ?? start === end,
+    const firstWindow = input.timeWindows?.map(window => dayOf(window.after)).sort()[0];
+    const lastWindow = input.timeWindows?.map(window => dayOf(window.before)).sort().at(-1);
+    const start = input.start ?? (input.consumedAfter ? dayOf(input.consumedAfter) : firstWindow ?? input.end ?? today());
+    const end = input.end ?? (input.consumedBefore ? dayOf(input.consumedBefore) : lastWindow ?? (input.start || input.consumedAfter ? today() : start));
+    return readNutrition(notion, sources, start, end, { ...input, userId,
+      includeEntries: input.includeEntries ?? (start === end || Boolean(input.consumedAfter || input.consumedBefore || input.timeWindows?.length || input.foodIds?.length || input.foodQuery)),
       includeFrequent: input.includeFrequent ?? start === end });
   }));
 
@@ -192,6 +225,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     const ids = input.items.map(item => uuid(item.requestId));
     if (new Set(ids).size !== ids.length) throw new HttpError(400, "Use a distinct request ID for each item in the batch.");
     const results = [];
+    const dates = new Set<string>();
     for (const [index, item] of input.items.entries()) {
       const key = ids[index];
       let food: Food | undefined;
@@ -211,12 +245,13 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
           quantity: value, estimated: item.quantity.estimated, notes: item.notes,
         }, { food: selectedFood, loggedQuantity: recorded, get daily() { return svc.logFor(date); },
           persist: create => bookNutritionPage(notion, userId, sources.entries, key, intent, create) });
+        dates.add(entry.day);
         results.push({ index, requestId: key, ok: true, entry: entryResult(entry) });
       } catch (error) {
         results.push({ index, requestId: key, ...(food && { foodId: food.id }), ...itemError(error) });
       }
     }
-    return { results };
+    return { results, balances: await balances(notion, sources, dates) };
   }));
 
   server.registerTool("save_nutrition_food", {
@@ -252,46 +287,78 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
   }, ({ items }) => write(async ({ notion, sources }) => {
     const svc = commands(notion, sources, userId);
     const results = [];
+    const dates = new Set<string>();
     for (const [index, item] of items.entries()) {
       const entryId = uuid(item.entryId);
       try {
-        if (item.action === "delete") {
-          await deleteEntry(notion, sources, entryId, item.revision);
-          results.push({ index, entryId, ok: true, deleted: true });
-          continue;
-        }
-        const current = entryItem(await scopedPage(notion, sources.entries, entryId));
-        const foodId = item.foodId ? uuid(item.foodId) : current.foodId;
-        if (item.foodId && foodId !== current.foodId && !item.quantity)
-          throw new HttpError(400, "Supply a quantity in the replacement food’s unit.");
-        if (item.quantity && !foodId) throw new HttpError(422, "Select a food profile before changing the quantity.");
-        const date = dateFor(item.day, item.consumedAt, current.day);
-        const food = item.quantity && foodId ? await svc.lookup(foodId) : undefined;
-        const measurement = food && item.quantity ? baseQuantity(food, item.quantity) : undefined;
-        if (measurement) await svc.property(sources.entries, loggedQuantityProperty, "rich_text");
-        const entry = await editEntry(notion, sources, entryId, {
-          revision: item.revision, foodId: item.foodId, day: date, consumedAt: item.consumedAt, notes: item.notes,
-          quantity: measurement?.value, estimated: measurement?.recorded.estimated,
-          unit: food?.unit, replay: true,
-        }, measurement?.recorded);
-        if (date !== current.day || ((item.day || item.consumedAt) && current.revision !== item.revision)) {
-          try { await unlinkPreviousDailyLogs(notion, sources, entryId, current.day); }
-          catch { throw new HttpError(503, "The entry was saved, but old daily-log links were not confirmed. Retry this same correction."); }
-        }
-        results.push({ index, entryId, ok: true, entry: entryResult(entry) });
+        const apply = async () => {
+          const current = entryItem(await scopedPage(notion, sources.entries, entryId, { includeInactive: item.action === "delete" }));
+          if (item.action === "delete") {
+            await deleteEntry(notion, sources, entryId, item.revision);
+            return { deleted: true, affectedDays: [current.day] };
+          }
+          const foodId = item.foodId ? uuid(item.foodId) : current.foodId;
+          if (item.foodId && foodId !== current.foodId && !item.quantity)
+            throw new HttpError(400, "Supply a quantity in the replacement food’s unit.");
+          if (item.quantity && !foodId) throw new HttpError(422, "Select a food profile before changing the quantity.");
+          const date = dateFor(item.day, item.consumedAt, current.day);
+          const food = item.quantity && foodId ? await svc.lookup(foodId) : undefined;
+          const measurement = food && item.quantity ? baseQuantity(food, item.quantity) : undefined;
+          if (measurement) await svc.property(sources.entries, loggedQuantityProperty, "rich_text");
+          const entry = await editEntry(notion, sources, entryId, {
+            revision: item.revision, foodId: item.foodId, day: date, consumedAt: item.consumedAt, notes: item.notes,
+            quantity: measurement?.value, estimated: measurement?.recorded.estimated,
+            unit: food?.unit, replay: true,
+          }, measurement?.recorded);
+          if (date !== current.day || ((item.day || item.consumedAt) && current.revision !== item.revision)) {
+            try { await unlinkPreviousDailyLogs(notion, sources, entryId, current.day); }
+            catch { throw new HttpError(503, "The entry was saved, but old daily-log links were not confirmed. Retry this same correction."); }
+          }
+          return { entry: entryResult(entry), affectedDays: [current.day, entry.day] };
+        };
+        const saved = item.requestId ? await writeReceipt(userId, "nutrition-correct", item.requestId, item, apply) : await apply();
+        for (const date of saved.affectedDays) if (date) dates.add(date);
+        results.push({ index, entryId, ok: true, ...saved });
       } catch (error) { results.push({ index, entryId, ...itemError(error) }); }
     }
-    return { results };
+    return { results, balances: await balances(notion, sources, dates) };
   }));
 
   server.registerTool("set_nutrition_day_status", {
     title: "Mark a nutrition day complete or reopen it",
     description: "Set an existing tracked day as complete (include in completed-day averages) or incomplete (reopen). Defaults to today in Europe/Vienna.",
-    inputSchema: { day: day.optional(), complete: z.boolean() },
+    inputSchema: { day: day.optional(), days: z.array(day).min(1).max(14).optional(), complete: z.boolean() },
     annotations: { ...writeHints, destructiveHint: true }, _meta: metadata("nutrition:write"),
   }, input => write(async ({ notion, sources }) => {
-    const date = validDay(input.day ?? today());
-    await setDayComplete(notion, sources, date, input.complete);
-    return { day: date, complete: input.complete };
+    if (input.day && input.days) throw new HttpError(400, "Supply day or days.");
+    if (!input.days) {
+      const date = validDay(input.day ?? today());
+      await setDayComplete(notion, sources, date, input.complete);
+      return { day: date, complete: input.complete };
+    }
+    const results = [];
+    for (const date of [...new Set(input.days)]) {
+      try {
+        await setDayComplete(notion, sources, date, input.complete);
+        results.push({ day: date, complete: input.complete, ok: true });
+      } catch (error) { results.push({ day: date, ...itemError(error) }); }
+    }
+    return { results };
+  }));
+  server.registerTool("set_nutrition_targets", {
+    title: "Update daily nutrition targets",
+    description: "Change just the supplied calorie (kcal), protein or fat (grams) targets, effective today. Carbohydrate grams are derived from remaining calories. Use requestId for safe retries.",
+    inputSchema: { requestId: requestId.optional(), kcal: z.number().min(1).max(20_000).optional(),
+      protein: z.number().min(0).max(1000).optional(), fat: z.number().min(0).max(1000).optional() },
+    annotations: writeHints, _meta: metadata("nutrition:write"),
+  }, ({ requestId, ...changes }) => write(async ({ notion, sources }) => {
+    if (Object.keys(changes).length === 0 || Object.values(changes).every(value => value === undefined))
+      throw new HttpError(400, "Supply at least one target.");
+    const apply = async () => {
+      const previous = await readGoals(notion, sources.goals);
+      const { goals } = await setGoals(notion, userId, sources, { ...previous, ...changes });
+      return { previous, targets: goals, effectiveDate: today(), timezone: "Europe/Vienna" };
+    };
+    return requestId ? writeReceipt(userId, "nutrition-targets", requestId, changes, apply) : apply();
   }));
 }

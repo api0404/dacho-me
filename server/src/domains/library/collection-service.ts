@@ -79,7 +79,7 @@ export async function createCollection(
   };
 }
 
-export async function addCollectionFile(
+export function addCollectionFile(
   user: Models.Principal,
   body: Models.MutationBody,
   resourceId: string,
@@ -124,7 +124,7 @@ export async function addCollectionFile(
   return { bundle: publicBundle(bundle) };
 }
 
-export async function removeCollectionFile(
+export function removeCollectionFile(
   user: Models.Principal,
   resourceId: string,
   fileId: string,
@@ -163,7 +163,7 @@ export async function updateCollection(
     const privateCount = Number(
       db
         .prepare<unknown[], { count: number }>(
-          "SELECT COUNT(*) count FROM files f JOIN bundle_files bf ON bf.file_id=f.id WHERE bf.bundle_id=? AND f.visibility!='public'",
+          "SELECT COUNT(*) count FROM files f JOIN bundle_files bf ON bf.file_id=f.id JOIN bundles b ON b.id=bf.bundle_id AND b.user_id=f.user_id WHERE bf.bundle_id=? AND f.visibility!='public'",
         )
         .get(bundle.id)!.count,
     );
@@ -199,6 +199,19 @@ export async function updateCollection(
         .get(bundle.id)!,
     ),
   };
+}
+
+export function saveCollectionMembership(user: Models.Principal, resourceId: string,
+  changes: { name?: string; add: string[]; remove: string[] }) {
+  return db.transaction(() => {
+    const bundle = db.prepare<[string, string, number], Models.BundleRecord>(
+      "SELECT * FROM bundles WHERE id=? AND user_id=? AND (expires_at IS NULL OR expires_at>?)",
+    ).get(resourceId, user.id, Date.now());
+    if (!bundle) throw new HttpError(404, "Collection not found.");
+    if (changes.name) db.prepare("UPDATE bundles SET name=? WHERE id=? AND user_id=?").run(changes.name, resourceId, user.id);
+    for (const fileId of changes.add) addCollectionFile(user, { fileId }, resourceId);
+    for (const fileId of changes.remove) removeCollectionFile(user, resourceId, fileId);
+  }).immediate();
 }
 
 export async function deleteCollection(

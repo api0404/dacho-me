@@ -1,6 +1,6 @@
 import { HttpError } from "../../shared/errors.js";
 import type { Notion } from "../integrations/notion/client.js";
-import { dayOf, entryItem, foodItem, macroKeys, range, readGoals, shift, summarize, today, validDay } from "./data.js";
+import { dayOf, entryItem, foodItem, macroKeys, range, readGoals, shift, summarize, targetHistory, today, validDay } from "./data.js";
 import type { Sources } from "./settings.js";
 
 function groupBy<T>(items: T[], keyFor: (item: T) => string) {
@@ -87,8 +87,41 @@ export async function findNutritionFoods(notion: Notion, sources: Sources, queri
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
+const med = (ordered: number[]) => ordered.length % 2 ? ordered[Math.floor(ordered.length / 2)]
+  : (ordered[ordered.length / 2 - 1] + ordered[ordered.length / 2]) / 2;
+const consumptionKey = (entry: ReturnType<typeof entryItem>) => JSON.stringify([entry.foodId ?? entry.name, entry.unit]);
+
+function consumedFoods(entries: ReturnType<typeof entryItem>[]) {
+  return [...groupBy(entries, consumptionKey).values()].map(group => {
+    const first = group[0];
+    const quantities = group.flatMap(entry => entry.quantity === null ? [] : [entry.quantity]).sort((a, b) => a - b);
+    return { foodId: first.foodId, name: first.name, unit: first.unit, entries: group.length, entriesWithQuantity: quantities.length,
+      days: new Set(group.map(entry => entry.day)).size, totalQuantity: quantities.length ? round(quantities.reduce((a, b) => a + b, 0)) : null,
+      medianQuantity: quantities.length ? round(med(quantities)) : null,
+      estimatedEntries: group.filter(entry => entry.quantityStatus === "Geschätzt" || entry.source === "Schätzung" || entry.loggedQuantity?.estimated).length };
+  }).sort((a, b) => b.entries - a.entries || a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
+}
+
+function coConsumption(days: Iterable<ReturnType<typeof entryItem>[]>) {
+  const pairs = new Map<string, { foods: Array<{ foodId: string | null; name: string }>; days: number }>();
+  for (const day of days) {
+    const distinct = [...new Map(day.map(entry => [JSON.stringify(entry.foodId ?? entry.name), { foodId: entry.foodId, name: entry.name }])).entries()]
+      .sort(([a], [b]) => a.localeCompare(b));
+    for (const [index, [first, a]] of distinct.entries()) for (const [second, b] of distinct.slice(index + 1)) {
+      const key = JSON.stringify([first, second]);
+      const pair = pairs.get(key) ?? { foods: [a, b], days: 0 };
+      pair.days++;
+      pairs.set(key, pair);
+    }
+  }
+  return [...pairs.values()].filter(pair => pair.days >= 2).sort((a, b) => b.days - a.days).slice(0, 12);
+}
+
 export async function readNutrition(notion: Notion, sources: Sources, start: string, end: string,
-  options: { includeEntries: boolean; includeFrequent: boolean; entryLimit: number; entryOffset: number }) {
+  options: { includeEntries: boolean; includeFrequent: boolean; entryLimit: number; entryOffset: number;
+    userId?: string; consumedAfter?: string; consumedBefore?: string; foodIds?: string[]; foodQuery?: string;
+    timeWindows?: { after: string; before: string }[]; includeFoodTotals?: boolean;
+    foodLimit?: number; foodOffset?: number }) {
   validDay(start);
   validDay(end);
   if (start > end || end > shift(start, 365)) throw new HttpError(400, "Choose an inclusive date range of up to 366 days.");
@@ -100,14 +133,20 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
     options.includeFrequent ? notion.query(sources.catalog) : [],
     recentEntries ?? [],
   ]);
-  const daily = days.map(({ entries, ...day }) => ({
-    ...day,
-    status: !day.count ? "untracked" : day.completeness === "Vollständig" ? "complete"
-      : day.completeness === "Wahrscheinlich vollständig" ? "probably_complete" : "incomplete",
-    remaining: Object.fromEntries(macroKeys.map(key => [
-      key, day.totals[key] === null && day.count ? null : round(targets[key] - (day.totals[key] ?? 0)),
-    ])),
-  }));
+  const history = options.userId ? targetHistory(options.userId, sources.goals) : [];
+  const daily = days.map(({ entries, ...day }) => {
+    const version = history.findLast(item => item.effectiveDay <= day.day);
+    const dayTargets = day.day === today() ? targets : version?.targets ?? targets;
+    return {
+      ...day, url: `https://app.dacho.me/nutrition?date=${day.day}`, ...(options.userId && { targetValues: dayTargets,
+        targetSource: day.day === today() ? "current" : version ? "recorded" : "current_reference" }),
+      status: !day.count ? "untracked" : day.completeness === "Vollständig" ? "complete"
+        : day.completeness === "Wahrscheinlich vollständig" ? "probably_complete" : "incomplete",
+      remaining: Object.fromEntries(macroKeys.map(key => [
+        key, day.totals[key] === null && day.count ? null : round(dayTargets[key] - (day.totals[key] ?? 0)),
+      ])),
+    };
+  });
   const averages = (items: typeof daily) => Object.fromEntries(macroKeys.map(key => {
     const values = items.flatMap(day => day.totals[key] === null ? [] : [day.totals[key]]);
     return [key, { average: values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null, days: values.length }];
@@ -116,6 +155,23 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
   const completed = tracked.filter(day => day.status === "complete" || day.status === "probably_complete");
   const entries = days.flatMap(day => day.entries.sort((a, b) =>
     (Date.parse(b.consumedAt ?? b.createdAt) || 0) - (Date.parse(a.consumedAt ?? a.createdAt) || 0) || a.id.localeCompare(b.id)));
+  const lower = options.consumedAfter ? Date.parse(options.consumedAfter) : -Infinity;
+  const upper = options.consumedBefore ? Date.parse(options.consumedBefore) : Infinity;
+  if (lower >= upper) throw new HttpError(400, "consumedAfter must precede consumedBefore.");
+  const windows = (options.timeWindows ?? []).map(window => ({ after: Date.parse(window.after), before: Date.parse(window.before) }));
+  if (windows.some(window => window.after >= window.before)) throw new HttpError(400, "In each time window, after must precede before.");
+  const filterTime = !!(options.consumedAfter || options.consumedBefore || windows.length);
+  const foodTerms = normalize(options.foodQuery ?? "").split(/\s+/).filter(Boolean);
+  const selected = entries.filter(entry => (!options.foodIds?.length || (!!entry.foodId && options.foodIds.includes(entry.foodId))) &&
+    foodTerms.every(term => normalize(entry.name).includes(term)));
+  const matched = filterTime ? selected.filter(entry => {
+    if (!entry.consumedAt) return false;
+    const timestamp = Date.parse(entry.consumedAt);
+    return timestamp >= lower && timestamp < upper && (!windows.length || windows.some(window => timestamp >= window.after && timestamp < window.before));
+  }) : selected;
+  const foodTotals = options.includeFoodTotals ? consumedFoods(matched) : undefined;
+  const foodOffset = options.foodOffset ?? 0, foodLimit = options.foodLimit ?? 30;
+  const recentPortions = options.includeFrequent ? consumedFoods(recent.map(entryItem)) : [];
   const contributors = [...groupBy(entries, entry => entry.foodId ?? entry.name).values()].map(items => ({
     name: items[0].name, foodId: items[0].foodId, entries: items.length,
     protein: round(items.reduce((sum, entry) => sum + (entry.macros.protein ?? 0), 0)),
@@ -126,7 +182,8 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
   const frequent = options.includeFrequent
     ? rankFoods(catalog, usage).filter(food => usage.has(food.id))
       .sort((a, b) => usage.get(b.id)!.count - usage.get(a.id)!.count).slice(0, 12)
-      .map(food => ({ ...food, recentCount: usage.get(food.id)!.count, lastConsumedDay: usage.get(food.id)!.latest.slice(0, 10) }))
+      .map(food => ({ ...food, recentCount: usage.get(food.id)!.count, lastConsumedDay: usage.get(food.id)!.latest.slice(0, 10),
+        typicalLoggedQuantity: recentPortions.find(item => item.foodId === food.id && item.unit === food.unit)?.medianQuantity ?? null }))
     : undefined;
   const next = options.entryOffset + options.entryLimit;
   return {
@@ -135,8 +192,11 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
     counts: { tracked: tracked.length, completed: completed.length,
       untracked: daily.length - tracked.length, incomplete: tracked.length - completed.length },
     topProteinFoods: contributors,
-    ...(options.includeEntries && { entries: entries.slice(options.entryOffset, next), entryCount: entries.length,
-      nextEntryOffset: next < entries.length ? next : null }),
-    ...(frequent && { frequentFoods: frequent }),
+    ...(options.includeEntries && { entries: matched.slice(options.entryOffset, next).map(({ bookingId: _booking, ...entry }) => entry), entryCount: matched.length,
+      nextEntryOffset: next < matched.length ? next : null }),
+    ...(foodTotals && { foodTotals: foodTotals.slice(foodOffset, foodOffset + foodLimit), foodTotalCount: foodTotals.length,
+      nextFoodOffset: foodOffset + foodLimit < foodTotals.length ? foodOffset + foodLimit : null }),
+    ...(frequent && { frequentFoods: frequent, frequentlySameDay: coConsumption(groupBy(recent.map(entryItem), entry => entry.day).values()) }),
+    ...(filterTime && { unknownTimeEntries: selected.filter(entry => !entry.consumedAt).length }),
   };
 }

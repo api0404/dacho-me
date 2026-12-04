@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { recordsChanged } from "../../shared/record-events.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -13,7 +14,15 @@ import { intervalMs, legacySource, recordFailedSync, recordSuccessfulSync, sched
 import { worker } from "./worker.js";
 
 const changing = new Set<string>();
-let running: { userId: string; task: Promise<void> } | undefined;
+let running: { userId: string; runId: string; task: Promise<void> } | undefined;
+db.exec(`CREATE TABLE IF NOT EXISTS boostcamp_runs (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  started_at INTEGER NOT NULL, finished_at INTEGER, result TEXT, error TEXT
+);
+CREATE INDEX IF NOT EXISTS boostcamp_runs_user ON boostcamp_runs(user_id, started_at DESC)`);
+const finishRun = (runId: string, result: object | null, error: string | null) =>
+  db.prepare("UPDATE boostcamp_runs SET finished_at=?,result=?,error=? WHERE id=?")
+    .run(Date.now(), result && JSON.stringify(result), error, runId);
 const messages: Record<string, string> = {
   http_401: "Your Notion token was rejected. Reconnect Notion.",
   http_403: "Allow the Notion integration to read and write your training log.",
@@ -65,9 +74,40 @@ export async function changeBoostcampConnection(userId: string, action: () => Pr
   finally { changing.delete(userId); }
 }
 
+export function boostcampStatus(user: string) {
+  const { dataSource, ...details } = status(user);
+  return { ...details, configured: !!dataSource, runId: running?.userId === user ? running.runId : null };
+}
+
+export function boostcampRun(user: string, runId?: string) {
+  const row = db.prepare<unknown[], { id: string; started_at: number; finished_at: number | null; result: string | null; error: string | null }>(
+    `SELECT id,started_at,finished_at,result,error FROM boostcamp_runs WHERE user_id=? ${runId ? "AND id=?" : ""} ORDER BY started_at DESC LIMIT 1`,
+  ).get(...(runId ? [user, runId] : [user]));
+  if (!row) {
+    if (runId) throw new HttpError(404, "Boostcamp run not found.");
+    return { run: null, ...boostcampStatus(user) };
+  }
+  const inProgress = running?.runId === row.id;
+  return { runId: row.id, startedAt: timestamp(row.started_at), finishedAt: timestamp(row.finished_at),
+    state: inProgress ? "running" : !row.finished_at ? "interrupted" : row.error ? "failed" : "succeeded",
+    error: row.error ?? (!inProgress && !row.finished_at ? "The import worker stopped before confirming the result." : null),
+    result: row.result ? JSON.parse(row.result) : null };
+}
+
+export function startBoostcampRun(userId: string, reuse: boolean) {
+  if (reuse && running?.userId === userId) return { runId: running.runId, state: "running", reused: true };
+  if (running || changing.has(userId)) throw new HttpError(409, "A sync is already running. Try again shortly.");
+  const row = connection(userId);
+  if (!row?.notion_secret || !row.notion_source || !row.boostcamp_secret)
+    throw new HttpError(409, "Connect the training log and Boostcamp in Account settings.");
+  if (Date.now() - (row.last_attempt || 0) < 30_000) throw new HttpError(429, "Wait 30 seconds before starting another sync.");
+  return { runId: launch(row, "manual"), state: "running", reused: false };
+}
+
 function launch(row: Connection, trigger: SyncTrigger) {
   const userId = row.user_id;
-  const started = Date.now();
+  const started = Date.now(), runId = randomUUID();
+  db.prepare("INSERT INTO boostcamp_runs (id,user_id,started_at) VALUES (?,?,?)").run(runId, userId, started);
   db.prepare("UPDATE boostcamp_connections SET last_attempt=?, next_run=?, last_error=NULL WHERE user_id=?")
     .run(started, started + intervalMs(row.interval_minutes), userId);
   const task = (async () => {
@@ -84,19 +124,25 @@ function launch(row: Connection, trigger: SyncTrigger) {
       const updated = response.refreshToken ? seal(userId, "boostcamp", response.refreshToken) : row.boostcamp_secret;
       if (!response.ok || !response.metrics) {
         recordFailedSync(userId, updated, errorMessage(response.code), trigger);
+        finishRun(runId, null, errorMessage(response.code));
         return;
       }
       const { workouts, create, update, unchanged, attention, review, review_count,
         latest_workout_finished_at, recent_workouts } = response.metrics;
       recordSuccessfulSync(userId, updated, { workouts, create, update, unchanged, attention, review, reviewCount: review_count },
         latest_workout_finished_at, trigger, recent_workouts);
+      finishRun(runId, { workouts, createdSets: create, updatedSets: update, unchangedSets: unchanged, attention,
+        reviewCount: review_count ?? 0, createdSessionIds: response.metrics.created_session_ids ?? null,
+        changedSessionIds: response.metrics.changed_session_ids ?? null }, null);
       recordsChanged(userId);
     } catch {
       recordFailedSync(userId, row.boostcamp_secret, messages.worker, trigger);
+      finishRun(runId, null, messages.worker);
     }
   })();
-  running = { userId, task };
+  running = { userId, runId, task };
   void task.finally(() => { running = undefined; }).catch(() => undefined);
+  return runId;
 }
 
 export function startBoostcampScheduler() {
@@ -203,11 +249,7 @@ export async function registerBoostcampRoutes(app: FastifyInstance) {
 
   app.post("/boostcamp/sync", rate, async (request, reply) => {
     const userId = request.principal!.id;
-    if (running || changing.has(userId)) throw new HttpError(409, "A sync is already running. Try again shortly.");
-    const row = connection(userId);
-    if (!row?.notion_secret || !row.boostcamp_secret) throw new HttpError(409, "Connect Notion and Boostcamp in Account settings.");
-    if (Date.now() - (row.last_attempt || 0) < 30_000) throw new HttpError(429, "Wait 30 seconds before starting another sync.");
-    launch(row, "manual");
+    startBoostcampRun(userId, false);
     return reply.code(202).send(status(userId));
   });
 }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { db } from '../../shared/database.js';
 import { HttpError } from '../../shared/errors.js';
 import { plain, text, type Json, type Notion, type Page } from '../integrations/notion/client.js';
@@ -35,3 +36,31 @@ export function goalFrom(page:Page):Goal {
 }
 export const milestoneFrom=(page:Page):Milestone=>({id:page.id,name:readText(page,'Name'),deadline:page.properties.Deadline?.date?.start??''});
 export const goalProperties=(goal:Omit<Goal,'id'>,booking:string):Json=>({Name:{title:text(goal.name)},Type:{select:{name:goal.type}},Exercise:rich(goal.exercise),'Target weight':{number:goal.target},'Target maximum':{number:goal.targetMax},Repetitions:{number:goal.reps},Sets:{number:goal.sets},Milestone:{relation:goal.milestone?[{id:goal.milestone}]:[]},Deadline:{date:goal.deadline?{start:goal.deadline}:null},Created:{date:{start:goal.createdAt}},Baseline:rich(goal.baseline?JSON.stringify(goal.baseline):''),Achieved:{date:goal.achievedAt?{start:goal.achievedAt}:null},'Request ID':rich(booking),Origin:rich(goal.origin)});
+
+db.exec(`CREATE TABLE IF NOT EXISTS goal_definition_history (
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  record_id TEXT NOT NULL,
+  sequence INTEGER PRIMARY KEY,
+  changed_at TEXT NOT NULL,
+  definition TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS goal_definition_history_record ON goal_definition_history(user_id,record_id,sequence)`);
+
+export const goalRevision = (page: Page) => createHash("sha256")
+  .update(JSON.stringify([page.last_edited_time, goalFrom(page), milestoneFrom(page)]))
+  .digest("base64url");
+
+export function recordGoalDefinition(user: string, page: Page, type: "goal" | "milestone") {
+  const definition = type === "goal" ? goalFrom(page) : milestoneFrom(page);
+  const { origin: _origin, ...snapshot } = { origin: "", ...definition };
+  db.prepare("INSERT INTO goal_definition_history (user_id,record_id,changed_at,definition) VALUES (?,?,?,?)")
+    .run(user, page.id, new Date().toISOString(), JSON.stringify(snapshot));
+}
+
+export function readGoalDefinitions(user: string, id: string, limit: number, offset: number) {
+  const rows = db.prepare<[string, string, number, number], { changed_at: string; definition: string }>(
+    "SELECT changed_at,definition FROM goal_definition_history WHERE user_id=? AND record_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?",
+  ).all(user, id, limit + 1, offset);
+  return { items: rows.slice(0, limit).map(row => ({ changedAt: row.changed_at, definition: JSON.parse(row.definition) })),
+    nextOffset: rows.length > limit ? offset + limit : null };
+}

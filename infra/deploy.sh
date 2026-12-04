@@ -66,6 +66,7 @@ ln -sfn /etc/nginx/sites-available/s.dacho.me.conf /etc/nginx/sites-enabled/s.da
 install -m 644 "$infra_dir/systemd/dacho-me.service" /etc/systemd/system/dacho-me.service
 
 media_packages=(); command -v ffmpeg >/dev/null 2>&1 || media_packages+=(ffmpeg); command -v exiftool >/dev/null 2>&1 || media_packages+=(libimage-exiftool-perl)
+command -v pdftotext >/dev/null 2>&1 || media_packages+=(poppler-utils)
 dpkg-query -W -f='${Status}' python3-venv 2>/dev/null | grep -q 'install ok installed' || media_packages+=(python3-venv)
 if [[ ${#media_packages[@]} -gt 0 ]]; then apt-get update; apt-get install -y "${media_packages[@]}"; fi
 

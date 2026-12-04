@@ -83,6 +83,9 @@ function logRow(page: Page) {
   ];
   const mode = modes.find(([pattern]) => pattern.test(exercise + "\n" + note))?.[1] ?? "logged";
   const perSide = /wiederholungen je seite|per (?:side|leg)/i.test(note);
+  const rawSetType = normalize(field(page, "Satztyp") || string(source.set_type));
+  const setType = ["warm up", "warmup", "aufwarmsatz"].includes(rawSetType) ? "warmup"
+    : ["work", "working", "arbeitssatz"].includes(rawSetType) ? "working" : null;
   const names = [normalize(exercise), normalize(string(source.source_name))];
   // Keep types of load, per-side conventions, and distinct source exercise IDs separate.
   const series = JSON.stringify([names[0], string(source.exercise_id), mode, perSide]);
@@ -95,7 +98,7 @@ function logRow(page: Page) {
     exerciseOrder: typeof source.exercise_order === "number" && Number.isSafeInteger(source.exercise_order) && source.exercise_order > 0
       ? source.exercise_order : null,
     order: quantity(page, "Satznummer") ?? (typeof source.order === "number" ? source.order : null),
-    reps: quantity(page, "Wiederholungen"), rir: quantity(page, "RIR"),
+    setType, reps: quantity(page, "Wiederholungen"), rir: quantity(page, "RIR"),
   };
 }
 
@@ -142,7 +145,7 @@ export function sessionsFrom(pages: Page[], program: Program) {
         planOrder: candidates.length === 1 ? candidate.order : null,
         series, aliases: first.names, name: first.exercise, mode: first.mode, perSide: first.perSide, target,
         sets: sets.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(row => ({
-          id: row.id, pageId: row.pageId, order: row.order, load: row.load, reps: row.reps, rir: row.rir, note: row.note,
+          id: row.id, pageId: row.pageId, order: row.order, load: row.load, reps: row.reps, setType: row.setType, rir: row.rir, note: row.note,
         })),
       };
     });

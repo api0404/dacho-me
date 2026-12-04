@@ -9,7 +9,9 @@ sudo apt-get \
   -o Acquire::http::Timeout=30 \
   -o Acquire::https::Timeout=30 \
   install -y --no-install-recommends \
-  ffmpeg libimage-exiftool-perl python3-venv
+  ffmpeg libimage-exiftool-perl poppler-utils python3-venv
+
+bash infra/release/package-poppler.sh server/dist/poppler
 
 npm --prefix server run test:built > "$RUNNER_TEMP/backend.log" 2>&1 &
 backend=$!

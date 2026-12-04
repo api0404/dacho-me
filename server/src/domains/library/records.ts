@@ -35,7 +35,7 @@ export const publicRecord = (record: Models.FileRecord) => ({
 export const bundleFiles = (bundleId: string) =>
   db
     .prepare<unknown[], Models.FileRecord>(
-      "SELECT f.* FROM files f JOIN bundle_files bf ON bf.file_id=f.id WHERE bf.bundle_id=? AND (f.expires_at IS NULL OR f.expires_at>?) ORDER BY bf.position,f.created_at",
+      "SELECT f.* FROM files f JOIN bundle_files bf ON bf.file_id=f.id JOIN bundles b ON b.id=bf.bundle_id AND b.user_id=f.user_id WHERE bf.bundle_id=? AND (f.expires_at IS NULL OR f.expires_at>?) ORDER BY bf.position,f.created_at",
     )
     .all(bundleId, Date.now());
 

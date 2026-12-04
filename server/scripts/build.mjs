@@ -1,5 +1,5 @@
 import { cp, mkdir, rm } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const serverRoot = new URL("../", import.meta.url);
 const outputName = process.env.DACHO_BUILD_DIR || "dist";
@@ -28,3 +28,14 @@ await cp(new URL("../worker/", serverRoot), new URL("worker/", output), {
   recursive: true,
   filter: (source) => !source.split(/[\\/]/).some(part => part === ".venv" || part === "__pycache__" || part === "tests"),
 });
+
+
+// Fast release checks package the build before the full suite installs packages.
+// A runner without Poppler takes the full check first and packages it there.
+if (process.env.GITHUB_ACTIONS === "true" &&
+    ["pdfinfo", "pdftotext"].every(tool => spawnSync(tool, ["-v"], { stdio: "ignore" }).status === 0)) {
+  execFileSync("bash", [
+    fileURLToPath(new URL("../infra/release/package-poppler.sh", serverRoot)),
+    fileURLToPath(new URL("poppler/", output)),
+  ], { cwd: serverRoot, stdio: "inherit" });
+}

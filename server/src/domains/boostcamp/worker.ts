@@ -19,6 +19,8 @@ interface Outcome {
     review_count?: number;
     latest_workout_finished_at?: string | null;
     recent_workouts?: RecentWorkout[];
+    created_session_ids?: string[];
+    changed_session_ids?: string[];
   };
 }
 
@@ -34,7 +36,7 @@ export function worker(input: Record<string, unknown>, timeout: number): Promise
     let result = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       result += chunk;
-      if (result.length > 64 * 1024) child.kill("SIGKILL");
+      if (result.length > 1024 * 1024) child.kill("SIGKILL");
     });
     child.on("error", () => { clearTimeout(timer); fail(); });
     child.stdin.on("error", () => { /* close handles early exits */ });

@@ -7,7 +7,7 @@ import { trainingAnalytics } from "../training/service.js";
 import { measurement } from "../weight/measurement.js";
 import { settingsFor as weightSettings } from "../weight/settings.js";
 import { createdDay, evaluateGoal, historyFor, relevantWeightGoal, type Goal, type Session, type Weight } from "./model.js";
-import { goalFrom, milestoneFrom, rich, sourcesFor } from "./store.js";
+import { goalFrom, goalRevision, milestoneFrom, rich, sourcesFor } from "./store.js";
 
 const syncErrors = new Map<string,string>();
 export const supported = (user:string,type:unknown) => type==='body_weight'?modulesFor(user).weight:['weight_reps','sets_reps'].includes(String(type))&&modulesFor(user).boostcamp;
@@ -35,7 +35,7 @@ async function readGoalOverview(user:string) {
  if(!sources||!notion||!types.length)return {connected:!!notion,sources,types,goals:[],milestones:[],exercises:[],errors:[]};
  const [pages,miles,data]=await Promise.all([notion.query(sources.goals),notion.query(sources.milestones),performance(user)]);
  const milestones=miles.map(milestoneFrom);
- const goals:ReturnType<typeof evaluateGoal>[]=[];
+ const goals:(ReturnType<typeof evaluateGoal> & {revision:string})[]=[];
  for(const row of pages) {
   const goal=goalFrom(row);
   if(!supported(user,goal.type))continue;
@@ -44,9 +44,9 @@ async function readGoalOverview(user:string) {
    if(baseline) goal.baseline=baseline;
   }
   const result=evaluateGoal(goal,milestones.find(m=>m.id===goal.milestone),data.weights,data.sessions,today());
-  goals.push(result);
+  goals.push({ ...result, revision: goalRevision(row) });
  }
- return {connected:true,sources,types,goals,milestones:milestones.map(m=>({...m,remainingDays:Math.ceil((Date.parse(m.deadline)-Date.parse(today()))/86400000),total:goals.filter(g=>g.milestone===m.id).length,achieved:goals.filter(g=>g.milestone===m.id&&g.achievedAt).length})),exercises:data.exercises,errors:[...data.errors,...(syncErrors.has(user)?[syncErrors.get(user)!]:[])]};
+ return {connected:true,sources,types,goals,milestones:milestones.map((m,index)=>({...m,revision:goalRevision(miles[index]),remainingDays:Math.ceil((Date.parse(m.deadline)-Date.parse(today()))/86400000),total:goals.filter(g=>g.milestone===m.id).length,achieved:goals.filter(g=>g.milestone===m.id&&g.achievedAt).length})),exercises:data.exercises,errors:[...data.errors,...(syncErrors.has(user)?[syncErrors.get(user)!]:[])]};
 }
 
 /** Explicit write phase. Called by the synchronization worker, never by GET. */

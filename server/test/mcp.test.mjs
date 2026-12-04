@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { before, after } from "node:test";
@@ -322,4 +323,86 @@ test("expired codes and consent requests fail; body limits and rate limits apply
     assert.equal((await req("/.well-known/oauth-authorization-server", { headers: { "x-real-ip": "203.0.113.200" } })).statusCode, 200);
   }
   assert.equal((await req("/.well-known/oauth-authorization-server", { headers: { "x-real-ip": "203.0.113.200" } })).statusCode, 429);
+});
+
+
+test("explicit Library scopes isolate file content, batch collection changes and confirmed sharing", async () => {
+  const { access_token: token } = await connect(aliceCookie, "files:content collections:write sharing:write links:read links:write");
+  const { access_token: observer } = await connect(aliceCookie, "files:read");
+  const tools = (await rpc(token, "tools/list")).json().result.tools.map(tool => tool.name);
+  assert.ok(tools.includes("read_file_content"));
+  assert.ok(!tools.includes("get_nutrient_coverage"));
+  assert.ok(!tools.includes("update_training_program"));
+  const text = "αβγ private content";
+  await writeFile(path.join(root, "uploads", "alice-text.txt"), text);
+  db.prepare("INSERT INTO files (id,stored_name,original_name,mime,size,created_at,visibility,user_id) VALUES (?,?,?,?,?,?,'private','alice')")
+    .run("alice-text", "alice-text.txt", "Example.txt", "text/plain", Buffer.byteLength(text), Date.now());
+  assert.equal((await call(observer, "read_file_content", { fileId: "alice-text" })).isError, true);
+  assert.equal((await call(token, "read_file_content", { fileId: "bob-one" })).isError, true);
+  const first = (await call(token, "read_file_content", { fileId: "alice-text", limit: 3 })).structuredContent;
+  assert.equal(first.text, "αβγ");
+  assert.equal(first.nextOffset, 3);
+  assert.equal((await call(token, "read_file_content", { fileId: "alice-text", offset: first.nextOffset })).structuredContent.text, " private content");
+
+  const args = { requestId: randomUUID(), name: "Batch", addFileIds: ["alice-text", "alice-one"] };
+  const creation = (await call(token, "save_collection", args)).structuredContent;
+  assert.equal(creation.collection.fileCount, 2);
+  assert.deepEqual((await call(token, "save_collection", args)).structuredContent, creation);
+  assert.equal((await call(token, "save_collection", { ...args, name: "Other" })).isError, true);
+  const id = creation.collection.id;
+  const target = { type: "collection", id, visibility: "public" };
+  const preview = (await call(token, "update_sharing", { target })).structuredContent;
+  assert.equal(preview.current.visibility, "private");
+  assert.equal(preview.affectedFiles.length, 2);
+  const update = await call(token, "save_collection", { requestId: randomUUID(), collectionId: id, removeFileIds: ["alice-one"] });
+  assert.equal(update.structuredContent.collection.fileCount, 1);
+  assert.equal((await call(token, "update_sharing", { target, confirmation: preview.confirmation, requestId: randomUUID() })).isError, true);
+  const newPreview = (await call(token, "update_sharing", { target })).structuredContent;
+  const confirmed = { target, confirmation: newPreview.confirmation, requestId: randomUUID() };
+  const published = (await call(token, "update_sharing", confirmed)).structuredContent;
+  assert.equal(published.current.visibility, "public");
+  assert.deepEqual((await call(token, "update_sharing", confirmed)).structuredContent, published);
+
+  const linkArgs = { requestId: randomUUID(), target: "https://example.com/library", name: "Batch link" };
+  const link = (await call(token, "create_short_link", linkArgs)).structuredContent.link;
+  assert.equal((await call(token, "create_short_link", linkArgs)).structuredContent.link.id, link.id);
+  const disable = { type: "short_link", id: link.id, disable: true };
+  const linkPreview = (await call(token, "update_sharing", { target: disable })).structuredContent;
+  const disabled = (await call(token, "update_sharing", { target: disable, confirmation: linkPreview.confirmation, requestId: randomUUID() })).structuredContent;
+  assert.equal(disabled.disabled, true);
+  assert.equal((await call(token, "list_short_links", { query: "Batch link", status: "expired" })).structuredContent.items[0].id, link.id);
+});
+
+test("PDF content reports page and text continuation", async t => {
+  const bundled = await access(new URL(`${buildRoot}/poppler/bin/pdfinfo`, import.meta.url)).then(() => true, () => false);
+  if (!bundled && ["pdftotext", "pdfinfo"].some(command => spawnSync(command, ["-v"]).status !== 0)) {
+    t.skip("Poppler is unavailable");
+    return;
+  }
+  const { access_token: token } = await connect(aliceCookie, "files:content");
+  const stream = "BT /F1 14 Tf 50 80 Td (Document content) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 150] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.map(offset => String(offset).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await writeFile(path.join(root, "uploads", "alice-document.pdf"), pdf);
+  db.prepare("INSERT INTO files (id,stored_name,original_name,mime,size,created_at,visibility,user_id) VALUES (?,?,?,?,?,?,'private','alice')")
+    .run("alice-document", "alice-document.pdf", "Document.pdf", "application/pdf", pdf.length, Date.now());
+  const file = (await call(token, "read_file_content", { fileId: "alice-document", limit: 8, pageCount: 1 })).structuredContent;
+  assert.equal(file.text, "Document");
+  assert.equal(file.nextOffset, 8);
+  assert.equal(file.nextFirstPage, null);
+  assert.equal(file.totalPages, 1);
+  assert.equal((await call(token, "read_file_content", { fileId: "alice-document", firstPage: 2 })).isError, true);
 });

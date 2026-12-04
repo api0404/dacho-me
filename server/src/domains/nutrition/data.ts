@@ -1,5 +1,6 @@
-import { amount, createOnce, dayOf, object, scopedPage, shift, str, validDay } from "../../shared/notion-data.js";
+import { amount, createOnce, dayOf, object, scopedPage, shift, str, today, validDay } from "../../shared/notion-data.js";
 export { amount, createOnce, dayOf, object, scopedPage, shift, str, today, validDay } from "../../shared/notion-data.js";
+import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { serialize } from "../../shared/serialize.js";
 export { serialize } from "../../shared/serialize.js";
@@ -244,6 +245,22 @@ export const defaultGoals = { kcal: 3250, protein: 180, fat: 100 };
 export function goalsWithCarbs(goals: typeof defaultGoals) {
   return { ...goals, carbs: Math.round((goals.kcal - 4 * goals.protein - 9 * goals.fat) / 4) };
 }
+db.exec(`CREATE TABLE IF NOT EXISTS nutrition_target_history (
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  effective_day TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  targets TEXT NOT NULL,
+  PRIMARY KEY (user_id,source,changed_at)
+)`);
+
+export function targetHistory(user: string, source: string | null) {
+  if (!source) return [];
+  return db.prepare<[string, string], { effective_day: string; changed_at: string; targets: string }>(
+    "SELECT effective_day,changed_at,targets FROM nutrition_target_history WHERE user_id=? AND source=? ORDER BY changed_at",
+  ).all(user, source).map(row => ({ effectiveDay: row.effective_day, changedAt: row.changed_at,
+    targets: JSON.parse(row.targets) as ReturnType<typeof goalsWithCarbs> }));
+}
 const goalsTitle = "Ernährungsziele";
 const goalsRow = "Tagesziele";
 async function getGoalPage(notion: Notion, source: string) {
@@ -291,5 +308,11 @@ export async function setGoals(notion: Notion, userId: string, settings: Sources
     }
     return goalsWithCarbs(goal);
   });
+  if (!onlyIfMissing) {
+    const history = targetHistory(userId, source).at(-1);
+    if (!history || JSON.stringify(history.targets) !== JSON.stringify(result))
+      db.prepare("INSERT INTO nutrition_target_history VALUES (?,?,?,?,?)")
+        .run(userId, source, today(), new Date().toISOString(), JSON.stringify(result));
+  }
   return { goals: result, source };
 }

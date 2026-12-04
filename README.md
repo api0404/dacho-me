@@ -81,7 +81,7 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 
 **Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
 
-**Library MCP.** The Streamable HTTP endpoint is `https://app.dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and requires Files access. Use **Account → Connected apps** to revoke a connection.
+**dacho.me MCP.** The Streamable HTTP endpoint is `https://app.dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and checks the enabled account modules. Use **Account → Connected apps** to revoke a connection. See the [tool catalog, scopes and data limits](docs/mcp-connector.md).
 
 - **Claude:** Add a custom Web connector with the endpoint above and choose **Use Claude’s published identity**.
 - **ChatGPT:** Use the public client `dacho-chatgpt` and client authentication method `none`. Reconnect existing installations at the new endpoint.
@@ -92,7 +92,7 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 | `list_collections`, `get_collection` | `collections:read` |
 | `create_short_link` | `links:write` |
 
-The tools return file metadata and links. File access rules still apply after following a short link. OAuth discovery is available at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. The default callback is `https://chatgpt.com/connector_platform_oauth_redirect`. Set `MCP_CHATGPT_REDIRECT_URIS` to a comma-separated list of exact HTTPS URLs to override it.
+The scopes in this table allow access to file metadata and links. File access rules still apply after following a short link. OAuth discovery is available at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. The default callback is `https://chatgpt.com/connector_platform_oauth_redirect`. Set `MCP_CHATGPT_REDIRECT_URIS` to a comma-separated list of exact HTTPS URLs to override it.
 
 **Nutrition MCP.** Reconnect the same endpoint and grant Nutrition read access for searches and analysis, and Nutrition write access to change food or entries. For clients without a scope field, choose the added Nutrition permissions on the consent screen. The account needs Nutrition access and its existing Notion configuration. No client-side Notion credentials are needed.
 
