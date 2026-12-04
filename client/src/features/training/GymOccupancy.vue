@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import "./gym-occupancy.css";
 
 type Gym = { id: number; name: string; timeZone: string };
 type Point = { start: number; percentage: number };
 type Forecast = { start: number; baseline: number | null; provider: number | null };
 type Bar = { start: number; percentage: number | null; kind: "observed" | "forecast" | "live" | "missing"; label: string };
+type TrainingBlock = { weekday: string; start: string; end: string };
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 type Occupancy = {
+  trainingBlocks?: TrainingBlock[];
+  recommendedWindow?: { start: number; end: number } | null;
   studios: Gym[];
   studio: Gym | null;
   state?: "missing" | "stale" | "valid";
@@ -19,6 +24,9 @@ const hour = 3_600_000;
 const data = ref<Occupancy>();
 const error = ref("");
 const saving = ref(false);
+const editingSchedule = ref(false);
+const scheduleError = ref("");
+const draft = ref<TrainingBlock[]>([]);
 const clock = ref(Date.now());
 const timeZone = computed(() => data.value?.studio?.timeZone);
 const timeFormatter = computed(() => new Intl.DateTimeFormat("en-GB", {
@@ -100,6 +108,41 @@ const quietest = computed(() => {
   return best ? `${localTime(best.start)}–${localTime(best.start + 2 * hour)}` : "";
 });
 
+const preferredTimes = computed(() => data.value?.trainingBlocks ?? []);
+const suggestedTime = computed(() => {
+  if (!preferredTimes.value.length) return quietest.value;
+  const window = data.value?.recommendedWindow;
+  if (!window || window.start <= clock.value) return "";
+  const day = dayFormatter.value;
+  const later = day.format(window.start) !== day.format(clock.value);
+  const date = later ? new Intl.DateTimeFormat("en-GB", { timeZone: timeZone.value,
+    weekday: "short", day: "numeric", month: "short" }).format(window.start) + " · " : "";
+  return date + localTime(window.start) + "–" + localTime(window.end);
+});
+
+function openSchedule() {
+  draft.value = preferredTimes.value.map(block => ({ ...block }));
+  scheduleError.value = "";
+  editingSchedule.value = true;
+}
+
+async function saveSchedule() {
+  if (draft.value.some(block => !block.start || !block.end || block.start >= block.end)) {
+    scheduleError.value = "Each training block must end after it starts.";
+    return;
+  }
+  saving.value = true;
+  scheduleError.value = "";
+  try {
+    data.value = await apiJson<Occupancy>("/training/occupancy/training-blocks", {
+      method: "PUT", body: JSON.stringify({ blocks: draft.value }),
+    });
+    clock.value = Date.now();
+    editingSchedule.value = false;
+  } catch { scheduleError.value = "Could not save your training times."; }
+  finally { saving.value = false; }
+}
+
 const ticks = new Set(["00:00", "06:00", "10:00", "14:00", "18:00", "22:00"]);
 function barLabel(bar: Bar) {
   return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${Math.round(bar.percentage)}%`}`;
@@ -127,6 +170,7 @@ async function changeGym(event: Event) {
     });
     clock.value = Date.now();
     error.value = "";
+    editingSchedule.value = false;
   } catch { error.value = "Could not save your preferred gym."; }
   finally { saving.value = false; }
 }
@@ -179,9 +223,38 @@ onUnmounted(() => clearInterval(timer));
       </figcaption>
     </figure>
 
-    <div v-if="quietest" class="gym-occupancy-window">
-      <span>Quietest upcoming window</span>
-      <strong>{{ quietest }}</strong>
+    <div v-if="suggestedTime" class="gym-occupancy-window">
+      <span>{{ preferredTimes.length ? "Quietest time in your training blocks" : "Quietest upcoming window" }}</span>
+      <strong>{{ suggestedTime }}</strong>
+    </div>
+    <p v-else-if="data.studio && preferredTimes.length" class="gym-occupancy-status muted">
+      No forecast matches your preferred times yet.
+    </p>
+    <div v-if="data.studio" class="gym-occupancy-schedule">
+      <button v-if="!editingSchedule" type="button" class="gym-occupancy-settings"
+        @click="openSchedule">Training times</button>
+      <form v-else aria-label="Preferred training times" @submit.prevent="saveSchedule">
+        <p class="muted">Set weekly times in your gym’s time zone.</p>
+        <fieldset v-for="(block, index) in draft" :key="index" class="gym-occupancy-block">
+          <legend class="visually-hidden">Training block {{ index + 1 }}</legend>
+          <label>Day
+            <select v-model="block.weekday" aria-label="Day" :disabled="saving">
+              <option v-for="day in weekdays" :key="day" :value="day.toUpperCase()">{{ day }}</option>
+            </select>
+          </label>
+          <label>Starts<input v-model="block.start" type="time" required :disabled="saving"></label>
+          <label>Ends<input v-model="block.end" type="time" required :disabled="saving"></label>
+          <button type="button" :disabled="saving" :aria-label="'Remove training block ' + (index + 1)"
+            @click="draft.splice(index, 1)">Remove</button>
+        </fieldset>
+        <div class="gym-occupancy-schedule-actions">
+          <button type="button" :disabled="saving || draft.length >= 14"
+            @click="draft.push({ weekday: 'MONDAY', start: '17:00', end: '20:00' })">Add time block</button>
+          <button type="submit" class="dashboard-primary" :disabled="saving">Save training times</button>
+          <button type="button" :disabled="saving" @click="editingSchedule = false">Cancel</button>
+        </div>
+        <p v-if="scheduleError" class="gym-occupancy-status" role="status">{{ scheduleError }}</p>
+      </form>
     </div>
     <p v-if="error" role="status" class="gym-occupancy-status muted">{{ error }}</p>
   </section>

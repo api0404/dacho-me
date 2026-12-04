@@ -6,8 +6,9 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, studios,
+import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, saveTrainingBlocks, studios,
   type Studio } from "./storage.js";
+import { weekdays } from "./recommendations.js";
 
 const connectionScope = "global:occupancy:mysports";
 const secretField = "member-session";
@@ -190,6 +191,12 @@ function adminOverview() {
   };
 }
 
+const trainingTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const trainingSchedule = z.object({
+  blocks: z.array(z.object({ weekday: z.enum(weekdays), start: trainingTime, end: trainingTime })
+    .refine(block => block.start < block.end)).max(14),
+});
+
 export async function registerOccupancyRoutes(app: FastifyInstance) {
   const training = { onRequest: requireAnyModule("boostcamp") };
   const admin = { onRequest: requireAdmin };
@@ -209,6 +216,13 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     db.prepare(`INSERT INTO occupancy_preferences VALUES (?,?) ON CONFLICT(user_id)
       DO UPDATE SET studio_id=excluded.studio_id`).run(owner, id);
     return overview(owner, isAdmin);
+  });
+  app.put("/training/occupancy/training-blocks", training, async request => {
+    const parsed = trainingSchedule.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, "Enter up to 14 training blocks with an end time after the start.");
+    const owner = request.principal!.id;
+    saveTrainingBlocks(owner, parsed.data.blocks);
+    return overview(owner, request.current?.user.role === "admin");
   });
   app.get("/admin/occupancy", admin, async () => adminOverview());
   app.get("/admin/occupancy/directory", admin, publicDirectory);

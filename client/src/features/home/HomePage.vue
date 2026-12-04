@@ -6,6 +6,7 @@ import PageToolbar from "../../shared/PageToolbar.vue";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
+import GymOccupancy from "../training/GymOccupancy.vue";
 import WeeklySummary from "./WeeklySummary.vue";
 import HomeActions from "./HomeActions.vue";
 import DailyIntake from "../nutrition/DailyIntake.vue";
@@ -187,6 +188,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>
         </article>
       </div>
+      <GymOccupancy v-if="available.training" />
       <GoalsSummary v-if="available.weight || available.training" />
       <WeeklySummary v-if="available.nutrition || available.weight || available.training" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
       <HomeActions

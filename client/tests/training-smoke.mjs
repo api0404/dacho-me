@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 320, height: 860 } });
+const page = await browser.newPage({ viewport: { width: 320, height: 860 }, serviceWorkers: "block" });
 await page.clock.setFixedTime(new Date("2026-11-24T12:00:00Z"));
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const series = "squat-barbell";
@@ -22,7 +22,7 @@ await page.route("**/api/training/analytics", route => route.fulfill({
     program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
 }));
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
-let savedStudio;
+let savedStudio, savedBlocks;
 const occupied = { studios: [studio], studio, state: "valid",
   latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
   observed: [{ start: Date.parse("2026-11-24T11:00:00Z"), percentage: 18 }],
@@ -38,6 +38,11 @@ await page.route("**/api/training/occupancy/preference", route => {
   savedStudio = route.request().postDataJSON().studioId;
   return route.fulfill({ json: savedStudio === null ? { studios: [studio], studio: null } : occupied });
 });
+await page.route("**/api/training/occupancy/training-blocks", route => {
+  savedBlocks = route.request().postDataJSON().blocks;
+  return route.fulfill({ json: { ...occupied, trainingBlocks: savedBlocks,
+    recommendedWindow: { start: Date.parse("2026-11-24T13:30:00Z"), end: Date.parse("2026-11-24T14:30:00Z") } } });
+});
 let saved;
 await page.route("**/api/training/settings", route => {
   if (route.request().method() === "PUT") saved = route.request().postDataJSON().source;
@@ -48,10 +53,15 @@ await page.route("**/api/boostcamp/status", route => route.fulfill({ json: {
 } }));
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "test", name: "Test", role: "admin" } } }));
 try {
-  await page.goto(base + "/training");
-  await page.locator(".activity-combined").waitFor();
+  await page.goto(base + "/home");
   const gym = page.getByRole("region", { name: "Gym Occupancy" });
   await gym.getByLabel("Preferred gym").selectOption("1");
+  assert.ok(await gym.evaluate(el => {
+    const training = document.querySelector(".home-training");
+    const goals = document.querySelector(".home-goals");
+    return training && goals && (training.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      (el.compareDocumentPosition(goals) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), "Gym Occupancy appears between Training and Goals");
   await gym.getByText("24%", { exact: true }).waitFor();
   await gym.getByText("Low occupancy", { exact: true }).waitFor();
   await gym.getByText("Updated 2 min ago", { exact: true }).waitFor();
@@ -66,9 +76,22 @@ try {
   assert.equal(await gym.locator(".gym-occupancy-bars .missing .gym-occupancy-meter").count(), 0);
   assert.ok(await gym.evaluate(el => el.scrollWidth <= el.clientWidth), "occupancy fits at 320px");
   assert.equal(savedStudio, 1);
+  await gym.getByRole("button", { name: "Training times" }).click();
+  await gym.getByRole("button", { name: "Add time block" }).click();
+  await gym.getByLabel("Day", { exact: true }).selectOption("TUESDAY");
+  await gym.getByLabel("Starts").fill("14:30");
+  await gym.getByLabel("Ends").fill("16:00");
+  assert.ok(await gym.evaluate(el => el.scrollWidth <= el.clientWidth), "training times fit at 320px");
+  await gym.getByRole("button", { name: "Save training times" }).click();
+  await gym.getByText("Quietest time in your training blocks").waitFor();
+  await gym.getByText("14:30–15:30", { exact: true }).waitFor();
+  assert.deepEqual(savedBlocks, [{ weekday: "TUESDAY", start: "14:30", end: "16:00" }]);
   await gym.getByLabel("Preferred gym").selectOption("");
   await gym.getByText("24%", { exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedStudio, null);
+  await page.goto(base + "/training");
+  await page.locator(".activity-combined").waitFor();
+  assert.equal(await gym.count(), 0);
   await page.getByText("1h 34min", { exact: true }).first().waitFor();
   assert.equal(await page.locator(".activity-combined-summary > div").count(), 4);
   const weekly=page.getByRole('figure',{name:'Weekly steps and workouts'});

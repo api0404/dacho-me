@@ -51,12 +51,12 @@ export function localHour(timestamp: number, zone: string) {
   let format = formats.get(zone);
   if (!format) {
     format = new Intl.DateTimeFormat("en-CA", { timeZone: zone, weekday: "long", year: "numeric",
-      month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     formats.set(zone, format);
   }
   const parts = Object.fromEntries(format.formatToParts(timestamp).map(item => [item.type, item.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, weekday: parts.weekday.toUpperCase(),
-    hour: Number(parts.hour) };
+    hour: Number(parts.hour), minute: Number(parts.minute) };
 }
 
 export function weeklyForecast(value: unknown, now: number, slot: number, zone: string): Forecast[] {
@@ -73,7 +73,7 @@ export function weeklyForecast(value: unknown, now: number, slot: number, zone: 
     }
   }
   const result: Forecast[] = [];
-  for (let start = slot + hour; start <= slot + 36 * hour; start += hour) {
+  for (let start = slot + hour; start < slot + 7 * 24 * hour; start += hour) {
     if (start <= now) continue;
     const local = localHour(start, zone);
     const pct = profile.get(`${local.weekday}-${local.hour}`);
