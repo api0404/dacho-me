@@ -1,39 +1,17 @@
-.nutrition-intake .dashboard-heading p { font-size: 0.82rem; line-height: 1.35; }
-.nutrition-tracker .nutrition-intake-status { margin: 7px 0 0; font-size: 0.82rem; }
 :root[data-theme="light"] .nutrition-tracker {
   --nutrition-history-over: var(--warning);
 }
 .dashboard-heading > span,
 .dashboard-heading > a { color: var(--muted); font-size: 0.84rem; }
 .nutrition-tracker .nutrition-date input { width: auto; max-width: 100%; font-size: max(16px, 1em); }
-.nutrition-tracker .nutrition-energy {
-  display: flex; align-items: end; justify-content: space-between; gap: 10px;
-  margin: 7px 0 8px; color: var(--muted); font-size: 0.86rem;
-}
-.nutrition-energy p { margin: 0; }
-.nutrition-energy strong { color: var(--text); }
-.nutrition-energy > div strong { font-size: clamp(1.9rem, 4vw, 2.5rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.nutrition-energy .energy-remaining { text-align: end; }
-.nutrition-energy .energy-remaining strong { display: block; font-size: 1.2rem; }
-.nutrition-tracker progress {
-  display: block; width: 100%; height: 7px; border: 0; border-radius: 8px;
-  overflow: hidden; appearance: none; background: var(--line); color: var(--text);
-}
-.nutrition-tracker progress::-webkit-progress-bar { background: var(--line); }
-.nutrition-tracker progress::-webkit-progress-value { background: var(--text); }
-.nutrition-tracker progress::-moz-progress-bar { background: var(--text); }
-.nutrition-macros,
 .nutrition-history-summary {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.5vw, 10px); margin-block: 12px 0;
 }
-.nutrition-macros > div,
 .nutrition-history-summary > div {
   display: grid; gap: 2px; align-content: start; padding: clamp(8px, 1.65vw, 13px);
 }
-.nutrition-macros span, .nutrition-macros small,
 .nutrition-history-summary span { color: var(--muted); font-size: 0.8rem; }
-.nutrition-macros strong, .nutrition-history-summary strong { font-size: clamp(0.9rem, 3vw, 1.12rem); }
-.nutrition-macros progress { height: 4px; margin-top: 5px; }
+.nutrition-history-summary strong { font-size: clamp(0.9rem, 3vw, 1.12rem); }
 
 .nutrition-columns { --nutrition-list-height: clamp(14rem, 46svh, 25rem); }
 .dashboard-panel-header .dashboard-heading a { text-underline-offset: 3px; }
@@ -161,15 +139,5 @@
   margin: 0; padding: var(--dashboard-panel-padding);
   border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--panel);
 }
-.nutrition-intake .nutrition-energy > div strong { font-size: 2rem; font-weight: 600; letter-spacing: -.025em; }
-.nutrition-intake .energy-remaining strong { font-size: .95rem; font-weight: 500; color: var(--muted); }
-.nutrition-intake .nutrition-intake-status { line-height: 1.4; }
-.nutrition-intake .nutrition-macros > .dashboard-stat { border: 0; border-radius: 0; background: transparent; padding: 0; }
-.nutrition-intake .nutrition-macros strong { font-weight: 550; }
-.nutrition-intake > progress { height: 6px; }
-.nutrition-intake progress::-webkit-progress-value { background: var(--muted); }
-.nutrition-intake progress::-moz-progress-bar { background: var(--muted); }
-.nutrition-intake .nutrition-macros progress { height: 3px; }
-@media (max-width:739px) { .nutrition-intake .nutrition-energy > div strong { font-size: 1.8rem; } }
 
 .nutrition-tracker .nutrition-catalog-toolbar {display:block;}

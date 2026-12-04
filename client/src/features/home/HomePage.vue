@@ -8,13 +8,14 @@ import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
 import WeeklySummary from "./WeeklySummary.vue";
 import HomeActions from "./HomeActions.vue";
+import DailyIntake from "../nutrition/DailyIntake.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
 import { signInUrl } from "../../shared/session";
-import { today, formatDay, isCompleted, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
+import { today, formatDay, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
 import { kgText, weightTargetGap, type Measurement, type WeightSettings } from "../weight/model";
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
@@ -143,13 +144,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
         <article v-if="available.nutrition" class="home-card home-nutrition" :aria-busy="loading.nutrition">
           <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
           <LoadingSkeleton v-if="loading.nutrition && !nutrition" :count="2" label="Loading daily intake…" />
-          <template v-else-if="nutrition">
-            <div class="home-energy"><p class="home-calories"><strong>{{ count(nutrition.totals.kcal) }}</strong><span v-if="goals"> / {{ count(goals.kcal) }} kcal</span></p><p v-if="goals && nutrition.totals.kcal!=null" class="home-energy-remaining"><strong>{{ count(Math.abs(goals.kcal-nutrition.totals.kcal)) }}</strong><span>kcal {{ nutrition.totals.kcal>goals.kcal?'over target':'remaining' }}</span></p></div>
-            <progress v-if="goals && nutrition.totals.kcal != null" :value="Math.min(nutrition.totals.kcal, goals.kcal)" :max="goals.kcal" aria-label="Calories against daily target"></progress>
-            <dl class="home-macros"><div v-for="key in (['protein', 'carbs', 'fat'] as const)" :key="key"><dt>{{ { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }[key] }}</dt><dd>{{ count(nutrition.totals[key]) }}<small v-if="goals"> / {{ count(goals[key]) }} g</small><small v-else> g</small></dd><progress v-if="goals&&nutrition.totals[key]!=null" :value="Math.min(nutrition.totals[key]!,goals[key])" :max="goals[key]" :aria-label="key+' against target'"></progress></div></dl>
-            <p v-if="!nutrition.count" class="home-note">Untracked</p>
-            <p v-else-if="!isCompleted(nutrition)" class="home-note">Incomplete</p>
-          </template>
+          <DailyIntake v-else-if="nutrition" :summary="nutrition" :goals="goals" />
           <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
           <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
           <a class="home-widget-action" :href="'/nutrition?date=' + today() + '&action=quick-add#today'"><AppIcon name="add" :size="16" />Add food</a>

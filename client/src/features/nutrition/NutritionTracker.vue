@@ -22,7 +22,8 @@ import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import NutritionSettings from "./NutritionSettings.vue";
 import FoodEditor from "./FoodEditor.vue";
-import { fmt, kcal, isCompleted, completenessLabel, intakeAverages, formatDay, macroLabels, targets, today, type Day, type Entry, type Food, type Goals, type Settings, type Summary } from "./types";
+import DailyIntake from "./DailyIntake.vue";
+import { fmt, kcal, isCompleted, completenessLabel, intakeAverages, formatDay, targets, today, type Day, type Entry, type Food, type Goals, type Settings, type Summary } from "./types";
 import "./tracker.css";
 
 const props = defineProps<{ settingsOnly?: boolean }>();
@@ -96,7 +97,6 @@ const quickQuantitySize = computed(() => ({
 const filteredFoods = computed(() => foods.value.filter(food => searchMatches(food, foodSearch.value) &&
   (!category.value || food.category === category.value) && (!favoritesOnly.value || food.favorite)));
 const foodsById = computed(() => new Map(foods.value.map(food => [food.id, food])));
-const consumed = computed(() => visibleSummary.value?.totals.kcal ?? null);
 const optionsDate = ref<string>();
 const optionsDay = computed(() => history.value?.find(item => item.day === optionsDate.value));
 const tracked = computed(() => history.value?.filter(day => day.count > 0) ?? []);
@@ -387,26 +387,8 @@ onActivated(() => { void focusQuickAction(); });
       <template v-if="configured && tab === 'Today'">
         <section class="nutrition-intake page-section-flush" aria-label="Daily nutrition">
           <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
-          <div v-else class="nutrition-energy">
-            <div><span>Calories logged</span><p><strong>{{ kcal(consumed) }}</strong> / {{ kcal(goals.kcal) }} kcal</p></div>
-            <p v-if="consumed !== null" class="energy-remaining">
-              <strong>{{ kcal(Math.abs(goals.kcal - consumed)) }}</strong>
-              {{ consumed > goals.kcal ? "kcal over target" : "kcal remaining" }}
-            </p>
-          </div>
-          <progress v-if="consumed !== null" :value="Math.min(consumed, goals.kcal)" :max="goals.kcal" aria-label="Calories logged against target"></progress>
-          <p v-if="visibleSummary && !visibleSummary.count" class="nutrition-intake-status">No food logged for this day.</p>
-          <p v-else-if="visibleSummary?.count && !isCompleted(visibleSummary)" class="nutrition-intake-status">
-            {{ completenessLabel(visibleSummary) }}
-          </p>
+          <DailyIntake v-else :summary="visibleSummary" :goals="goals" />
           <p v-if="visibleSummary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
-          <div v-if="!loading || visibleSummary" class="nutrition-macros">
-            <div v-for="(label, key) in macroLabels" :key="key" class="dashboard-stat">
-              <span>{{ label }}</span><strong>{{ fmt(visibleSummary?.totals[key]) }}<template v-if="visibleSummary?.totals[key] != null"> g</template></strong>
-              <small>of {{ fmt(goals[key]) }} g</small>
-              <progress v-if="visibleSummary?.totals[key] != null && goals[key] > 0" :value="Math.min(visibleSummary.totals[key]!, goals[key])" :max="goals[key]" :aria-label="label + ' against target'"></progress>
-            </div>
-          </div>
         </section>
         <div class="nutrition-columns dashboard-panels">
           <section class="nutrition-panel dashboard-panel" aria-labelledby="quick-heading">

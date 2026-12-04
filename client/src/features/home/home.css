@@ -5,17 +5,10 @@
 .home-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text); text-decoration: none; min-height: 44px; margin-bottom: 6px; }
 .home-card-heading h3 { font-size: 1.02rem; font-weight: 550; margin: 0; }
 .home-card-heading > span { color: var(--muted); font-size: 1.4rem; line-height: 1; }
-.home-calories { margin: 8px 0 10px; color: var(--muted); }
-.home-calories strong, .home-number { font-weight: 600; font-size: clamp(1.45rem, 5vw, 2rem); letter-spacing: -.025em; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+.home-number { font-weight: 600; font-size: clamp(1.45rem, 5vw, 2rem); letter-spacing: -.025em; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
 .home-number { margin: 10px 0; }
 .home-number small { font: inherit; font-size: .75em; }
-.home-card progress { display: block; width: 100%; height: 6px; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: var(--line); accent-color: var(--muted); }
-.home-card progress::-webkit-progress-bar { background: var(--line); }
-.home-card progress::-webkit-progress-value { background: var(--muted); }
-.home-card progress::-moz-progress-bar { background: var(--muted); }
-.home-macros { display: flex; justify-content: space-between; margin: 12px 0 16px; gap: 8px; }
-.home-macros dt, .home-note { color: var(--muted); font-size: .85rem; }
-.home-macros dd { margin: 2px 0 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.home-note { color: var(--muted); font-size: .85rem; }
 .home-note { margin: 8px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 .home-note small { font: inherit; font-size: .78rem; }
 .home-sparkline { display: block; width: 100%; height: 56px; margin: 12px 0; }
@@ -31,16 +24,11 @@
 
 .home-card-heading h3 { display: inline-flex; align-items: center; gap: 8px; }
 .home-card-heading .app-icon { width: 18px; height: 18px; color: var(--muted); flex: none; }
-.home-macros { margin: 10px 0; }
 .home-sparkline { height: 44px; margin: 10px 0; }
 
 @media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
   .home-card .home-note { font-size: .8rem; line-height: 1.4; margin-top: 6px; }
   .home-card .home-goal { font-size: .75rem; margin-top: 4px; }
-  .home-calories strong { font-size: 1.8rem; line-height: 1.15; }
-  .home-macros { margin-block: 8px; }
-  .home-macros dt { font-size: .8rem; }
-  .home-macros dd { font-size: .95rem; }
   .home-sparkline { height: 34px; margin-block: 6px; }
   .home-week { margin-top: 10px; }
   .home-week li { gap: 4px; }
@@ -53,18 +41,12 @@
 
 /* Keep content and native iOS date-control internals inside the Home grid. */
 .home-page { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.home-page .page-body > *, .home-actions, .home-action-buttons > *, .home-macros > div, .home-card-heading h3 { min-width: 0; }
+.home-page .page-body > *, .home-actions, .home-action-buttons > *, .home-card-heading h3 { min-width: 0; }
 .home-card, .home-action-buttons > * { overflow-wrap: anywhere; }
 
 
 .home-cards > .home-card {display:flex;flex-direction:column;}
 .home-cards .home-widget-action {margin-top:auto;padding-top:8px;}
-.home-energy {display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
-.home-energy-remaining {margin:0;text-align:end;color:var(--muted);font-size:.75rem;}
-.home-energy-remaining strong,.home-energy-remaining span {display:block;}
-.home-energy-remaining strong {font-size:1rem;font-weight:550;color:var(--text);}
-.home-macros dd small {font-weight:400;font-size:.7rem;color:var(--muted);}
-.home-card .home-macros progress {height:3px;margin-top:5px;}
 
 
 .home-card .home-weight-label {display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:0;font-size:.75rem;}

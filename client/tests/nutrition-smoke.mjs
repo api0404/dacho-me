@@ -183,7 +183,7 @@ try {
   entries = [];
   const page = await open(390);
   const tabs = page.getByRole("navigation", { name: "Nutrition", exact: true });
-  await page.getByText("No food logged for this day.").waitFor();
+  await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
   await page.getByRole("searchbox", { name: "Search foods to add" }).fill("Greek");
   assert.equal(await page.getByRole("button", { name: "Add Whole Milk" }).count(), 0);
   const quantity = page.getByRole("spinbutton", { name: "Quantity for Greek Yogurt 2%" });
@@ -271,9 +271,9 @@ try {
   await page.getByText(/Entry trashed\. Retry the daily-log unlink\./).waitFor();
   page.once("dialog", dialog => dialog.accept());
   await remove.click();
-  await page.getByText("No food logged for this day.").waitFor();
+  await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
   await page.reload();
-  await page.getByText("No food logged for this day.").waitFor();
+  await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
   await tabs.getByRole("link", { name: "Foods" }).click();
   await page.getByRole("heading", { name: "Food catalog" }).waitFor();
   await page.getByText(/Verified label/).first().waitFor();

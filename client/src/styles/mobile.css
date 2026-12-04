@@ -62,9 +62,6 @@
   .has-mobile-shell .site-dialog::backdrop { background: rgb(0 0 0 / .45); }
   .has-mobile-shell .app-sheet { border-bottom: 0; }
   .app-offline { padding: 8px 16px; background: var(--panel); color: var(--muted); font-size: .8rem; }
-  .has-mobile-shell .nutrition-intake .dashboard-heading > div > p { display: none; }
-  .has-mobile-shell .nutrition-intake .nutrition-energy { gap: 6px; margin-block: 8px; }
-  .has-mobile-shell .nutrition-intake .nutrition-macros { gap: 6px; margin-top: 10px; }
   .has-mobile-shell .nutrition-columns { margin-top: 12px; }
   .has-mobile-shell .nutrition-quick-list, .has-mobile-shell .nutrition-entry-list { max-height: none; }
   .has-mobile-shell .files-upload-action { display: none; }

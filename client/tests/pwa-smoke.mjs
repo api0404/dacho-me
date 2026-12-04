@@ -92,7 +92,7 @@ try {
   await quantity.fill("125,5");
   await quantity.press("Enter");
   await page.getByText("Saving…", { exact: true }).waitFor();
-  await page.locator(".nutrition-energy strong").filter({ hasText: "502" }).waitFor();
+  await page.locator(".nutrition-intake .intake-calories strong").filter({ hasText: "502" }).waitFor();
   releaseFirst();
   await page.getByText(/Retry uses the same booking/).waitFor();
   assert.equal(await page.getByText("Saving…", { exact: true }).count(), 0);
@@ -211,7 +211,7 @@ try {
     await page.getByRole("heading", { name: "Daily intake" }).waitFor();
   }
   await tab("Home").click();
-  await page.locator(".home-nutrition .home-calories strong").getByText("502", { exact: true }).waitFor();
+  await page.locator(".home-nutrition .intake-calories strong").getByText("502", { exact: true }).waitFor();
   await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
   assert.equal(await page.locator(".home-cards > .home-card").count(), 4);
   await page.getByRole("heading", { name: "Last 4 weeks", exact: true }).waitFor();
@@ -283,13 +283,13 @@ try {
   assert.equal(records.size, 2, "reopening after an ambiguous save does not create a duplicate");
   assert.equal(bookings[2], bookings[3]);
   await tab("Home").click();
-  await page.locator(".home-calories strong").getByText("902", { exact: true }).waitFor();
+  await page.locator(".intake-calories strong").getByText("902", { exact: true }).waitFor();
   await tab("Nutrition").click();
   await page.getByRole("spinbutton", { name: /Quantity for Test oats/ }).fill("200");
   await page.getByRole("button", { name: "Add Test oats" }).click();
   await page.getByText("Added Test oats · 200 g.", { exact: true }).waitFor();
   await tab("Home").click();
-  await page.locator(".home-calories strong").getByText("1,702", { exact: true }).waitFor();
+  await page.locator(".intake-calories strong").getByText("1,702", { exact: true }).waitFor();
   await page.getByLabel("Overview date", { exact: true }).fill("2026-11-29");
   await page.locator(".home-nutrition .home-card-heading").click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Log date"]')?.value === "2026-11-29" || [...document.querySelectorAll('input[type="date"]')].some(input => input.value === "2026-11-29"));
