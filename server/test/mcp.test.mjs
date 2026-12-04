@@ -16,7 +16,7 @@ const { buildApp } = await import(`${buildRoot}/src/app.js`);
 const { db } = await import(`${buildRoot}/src/shared/database.js`);
 const { hashPassword, tokenHash } = await import(`${buildRoot}/src/shared/security.js`);
 const { setModules } = await import(`${buildRoot}/src/domains/identity/modules.js`);
-const { issuer, resource, clientId, claudeClientId } = await import(`${buildRoot}/src/domains/integrations/oauth.js`);
+const { issuer, resource, clientId, chatgptMetadataClientId, claudeClientId } = await import(`${buildRoot}/src/domains/integrations/oauth.js`);
 const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
 let app, aliceCookie, bobCookie;
 let sequence = 0;
@@ -149,6 +149,34 @@ test("authorization codes enforce PKCE, client, resource, redirect URI, and sing
   assert.equal(tokens.json().expires_in, 3600);
   assert.equal((await exchange(grant)).statusCode, 400);
   assert.equal(db.prepare("SELECT 1 FROM mcp_oauth_tokens WHERE hash=?").get(tokens.json().access_token), undefined);
+});
+
+test("ChatGPT can use its published OAuth identity with the stable callback", async () => {
+  const { verifier, query } = authorizationParams("files:read");
+  query.client_id = chatgptMetadataClientId;
+  const authorizeWith = overrides => req("/oauth/authorize?" + new URLSearchParams({ ...query, ...overrides }),
+    { headers: { cookie: aliceCookie } });
+  assert.equal((await authorizeWith({ redirect_uri: "https://claude.ai/api/mcp/auth_callback" })).statusCode, 400);
+  assert.equal((await authorizeWith({ client_id: chatgptMetadataClientId + "?other=1" })).statusCode, 400);
+  const consentPage = await authorizeWith({});
+  assert.equal(consentPage.statusCode, 200, consentPage.body);
+  const consent = consentPage.body.match(/name="consent" value="([^"]+)"/)[1];
+  const returned = consentCallback(await form("/oauth/authorize", { consent, decision: "allow" },
+    { cookie: aliceCookie, origin: issuer }));
+  assert.equal(returned.origin + returned.pathname, redirect);
+  assert.equal(returned.searchParams.get("iss"), issuer);
+
+  const grant = { code: returned.searchParams.get("code"), verifier };
+  assert.equal((await exchange(grant)).statusCode, 400);
+  const reply = await exchange(grant, { client_id: chatgptMetadataClientId });
+  assert.equal(reply.statusCode, 200, reply.body);
+  const { access_token, refresh_token } = reply.json();
+  assert.equal((await call(access_token, "search_files")).isError, undefined);
+  assert.match((await req("/oauth/connections", { headers: { cookie: aliceCookie } })).body, /<h2>ChatGPT<\/h2>/);
+  const refresh = await form("/oauth/token", { grant_type: "refresh_token", client_id: chatgptMetadataClientId, refresh_token, resource });
+  assert.equal(refresh.statusCode, 200, refresh.body);
+  await form("/oauth/revoke", { client_id: chatgptMetadataClientId, token: refresh.json().refresh_token });
+  assert.equal((await rpc(refresh.json().access_token, "tools/list")).statusCode, 401);
 });
 
 test("Claude can authorize, refresh, and revoke only its own grant", async () => {

@@ -11,6 +11,8 @@ import { modulesFor } from "../identity/modules.js";
 export const issuer = "https://app.dacho.me";
 export const resource = `${issuer}/mcp`;
 export const clientId = "dacho-chatgpt";
+export const chatgptMetadataClientId = "https://chatgpt.com/oauth/client.json";
+const chatgptCallback = "https://chatgpt.com/connector_platform_oauth_redirect";
 export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
@@ -37,19 +39,21 @@ const scopeLabels: Record<Scope, string> = {
   "links:read": "List your short links and their destinations",
   "sharing:write": "Change file and collection sharing and disable short links",
 };
-const chatgptRedirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || "https://chatgpt.com/connector_platform_oauth_redirect")
+const chatgptRedirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || chatgptCallback)
   .split(",").map((value) => value.trim());
 for (const value of chatgptRedirects) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.hash)
     throw new Error("MCP_CHATGPT_REDIRECT_URIS must contain exact HTTPS callback URLs.");
 }
-// Only these public clients and their exact callbacks are accepted. Claude's
-// published metadata is pinned here so authorization doesn't fetch client URLs.
+// Pin the published client identities and callbacks without fetching client-provided URLs.
 const clients = new Map([
   [clientId, { name: "ChatGPT", redirects: chatgptRedirects }],
+  [chatgptMetadataClientId, { name: "ChatGPT", redirects: [chatgptCallback] }],
   [claudeClientId, { name: "Claude", redirects: ["https://claude.ai/api/mcp/auth_callback"] }],
 ]);
+const acceptedClientIds = [...clients.keys()];
+const clientPlaceholders = acceptedClientIds.map(() => "?").join(",");
 const validResource = (value: string | undefined, client: string) =>
   value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
@@ -121,8 +125,8 @@ export function authenticateMcp(request: FastifyRequest, reply: FastifyReply): M
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.authorization || "")?.[1];
   const row = token ? db.prepare<unknown[], { user_id: string; scope: string }>(`
     SELECT g.user_id,g.scope FROM mcp_oauth_tokens t JOIN mcp_oauth_grants g ON g.id=t.grant_id
-    WHERE t.hash=? AND t.kind='access' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id IN (?,?)
-  `).get(tokenHash(token), Date.now(), Date.now(), clientId, claudeClientId) : undefined;
+    WHERE t.hash=? AND t.kind='access' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id IN (${clientPlaceholders})
+  `).get(tokenHash(token), Date.now(), Date.now(), ...acceptedClientIds) : undefined;
   if (!row) {
     reply.header("WWW-Authenticate", `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp"`)
       .code(401).send({ error: "invalid_token" });
@@ -281,8 +285,8 @@ export async function registerOAuth(app: FastifyInstance) {
     if (!session) return reply.redirect("/sign-in?next=/oauth/connections");
     cleanup();
     const connections = db.prepare<unknown[], { id: string; client_id: string; scope: string; created_at: number; expires_at: number }>(
-      "SELECT id,client_id,scope,created_at,expires_at FROM mcp_oauth_grants WHERE user_id=? AND revoked_at IS NULL AND client_id IN (?,?) ORDER BY created_at DESC",
-    ).all(session.user.id, clientId, claudeClientId);
+      `SELECT id,client_id,scope,created_at,expires_at FROM mcp_oauth_grants WHERE user_id=? AND revoked_at IS NULL AND client_id IN (${clientPlaceholders}) ORDER BY created_at DESC`,
+    ).all(session.user.id, ...acceptedClientIds);
     return html(reply, "Connections", `<h1>Connected apps</h1><p><a href="/account">Back to account</a></p>${connections.length ? connections.map((grant) => `<section><h2>${clients.get(grant.client_id)?.name}</h2><p>${grant.scope.split(" ").map((scope) => scopeLabels[scope as Scope]).join("<br>")}</p><small>Connected ${new Date(grant.created_at).toISOString().slice(0, 10)} · expires ${new Date(grant.expires_at).toISOString().slice(0, 10)}</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></section>`).join("") : "<p>No active connections.</p>"}`);
   });
   app.post("/oauth/connections/revoke", async (request, reply) => {
