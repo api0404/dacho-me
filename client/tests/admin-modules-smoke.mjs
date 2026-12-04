@@ -7,7 +7,7 @@ const member = {
   id: "member", image: null, name: "Member", email: "member@example.test", role: "user", emailVerified: true, sessionCount: 0,
   modules: { files: false, atlas: true, boostcamp: false, nutrition: false, weight: false },
 };
-let accountRole = "admin", savedInvite, savedModules;
+let accountRole = "admin", savedInvite, savedModules, savedGymCredentials;
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 try {
   await page.route("**/*", route => {
@@ -19,6 +19,11 @@ try {
       case "/api/account/access":
         return route.fulfill({ json: { modules: accountRole === "admin"
           ? { files: true, atlas: true, boostcamp: true, nutrition: true } : member.modules } });
+      case "/api/admin/occupancy/credentials":
+        savedGymCredentials = request.postDataJSON();
+        return route.fulfill({ json: { connection: { configured: true, status: "disconnected", lastSuccessfulSync: null, retryAt: null }, studios: [] } });
+      case "/api/admin/occupancy":
+        return route.fulfill({ json: { connection: { configured: false, status: "not-configured", lastSuccessfulSync: null, retryAt: null }, studios: [] } });
       case "/api/admin/users":
         return route.fulfill({ json: { users: [
           member,
@@ -52,6 +57,14 @@ try {
 
   await page.goto(base + "/admin");
   await page.getByText("No active invites.").waitFor();
+  const gym = page.getByRole("region", { name: "Gym Occupancy" });
+  await gym.getByRole("button", { name: "Set GYMPOD credentials" }).click();
+  await gym.getByLabel("GYMPOD email").fill("fixture@example.test");
+  await gym.getByLabel("GYMPOD password").fill("fixture-password");
+  await gym.getByRole("button", { name: "Save credentials" }).click();
+  await gym.getByRole("button", { name: "Replace GYMPOD credentials" }).waitFor();
+  assert.deepEqual(savedGymCredentials, { username: "fixture@example.test", password: "fixture-password" });
+  assert.equal(await gym.getByLabel("GYMPOD password").count(), 0);
   assert.equal(await page.locator(".invite-row").count(), 0);
   const avatarFor = name => page.locator(".admin-user").filter({ has: page.getByRole("button", { name: "Manage " + name, exact: true }) }).locator(".admin-avatar");
   assert.equal(await avatarFor("Member").textContent(), "M");
@@ -101,7 +114,7 @@ try {
   member.modules.boostcamp = false;
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === "/api/account/access"),
-    page.goto(base + "/"),
+    page.goto(base + "/home", { waitUntil: "domcontentloaded" }),
   ]);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await nav.getByRole("link", { name: "Nutrition", exact: true }).waitFor();
