@@ -292,7 +292,11 @@ try {
           await page.evaluate(()=>scrollTo(0,0));
           const start=await toolbar.evaluate(el=>el.getBoundingClientRect().top);
           await page.evaluate(top=>scrollTo(0,top+350),start);
-          await page.waitForTimeout(40);
+          const stickyTarget = await toolbar.elementHandle();
+          await page.waitForFunction(el =>
+            Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)) <= 2,
+          stickyTarget, { timeout: 5000 }).catch(() => undefined);
+          await stickyTarget.dispose();
           const sticky=await toolbar.evaluate(el=>({top:el.getBoundingClientRect().top,expected:parseFloat(getComputedStyle(el).top)}));
           assert.ok(Math.abs(sticky.top-sticky.expected)<=2,`${url}: toolbar stays visible at ${width}px: ${JSON.stringify(sticky)}`);
           await page.evaluate(()=>{document.querySelectorAll('[data-sticky-spacer]').forEach(el=>el.remove());scrollTo(0,0);});

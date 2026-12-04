@@ -8,9 +8,9 @@ const member = {
   modules: { files: false, atlas: true, boostcamp: false, nutrition: false, weight: false },
 };
 let accountRole = "admin", savedInvite, savedModules, savedGymCredentials, savedStudio;
-const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const openPage = () => browser.newPage({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
 try {
-  await page.route("**/*", route => {
+  const fixture = route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     switch (pathname) {
@@ -62,8 +62,9 @@ try {
       default:
         return route.continue();
     }
-  });
-
+  };
+  let page = await openPage();
+  await page.route("**/*", fixture);
   await page.goto(base + "/admin");
   await page.getByText("No active invites.").waitFor();
   const gym = page.getByRole("region", { name: "Gym Occupancy" });
@@ -124,9 +125,11 @@ try {
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "hidden" });
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.close();
   accountRole = "user";
   member.modules.boostcamp = false;
+  page = await openPage();
+  await page.route("**/*", fixture);
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === "/api/account/access"),
     page.goto(base + "/home", { waitUntil: "domcontentloaded" }),
