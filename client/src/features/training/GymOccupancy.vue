@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import "./gym-occupancy.css";
 
 type Gym = { id: number; name: string; timeZone: string };
@@ -8,7 +9,6 @@ type Point = { start: number; percentage: number };
 type Forecast = { start: number; baseline: number | null; provider: number | null };
 type Bar = { start: number; percentage: number | null; kind: "observed" | "forecast" | "live" | "missing"; label: string };
 type TrainingBlock = { weekday: string; start: string; end: string };
-const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 type Occupancy = {
   trainingBlocks?: TrainingBlock[];
   recommendedWindow?: { start: number; end: number } | null;
@@ -24,9 +24,6 @@ const hour = 3_600_000;
 const data = ref<Occupancy>();
 const error = ref("");
 const saving = ref(false);
-const editingSchedule = ref(false);
-const scheduleError = ref("");
-const draft = ref<TrainingBlock[]>([]);
 const clock = ref(Date.now());
 const timeZone = computed(() => data.value?.studio?.timeZone);
 const timeFormatter = computed(() => new Intl.DateTimeFormat("en-GB", {
@@ -77,9 +74,14 @@ const bars = computed(() => {
   const day: Bar[] = [];
   for (let start = first; dayFormatter.value.format(start) === date; start += hour)
     day.push(slots.get(start) ?? { start, percentage: null, kind: "missing", label: "No data" });
-  // Keep the daytime scale steady while still showing overnight measurements when present.
-  return day.some(bar => bar.percentage !== null && localTime(bar.start) < "06:00")
-    ? day : day.filter(bar => localTime(bar.start) >= "06:00");
+  const firstReading = day.findIndex(bar => bar.percentage !== null);
+  if (firstReading < 0) return [];
+  let lastReading = day.length - 1;
+  while (day[lastReading]?.percentage === null) lastReading--;
+  // Keep gaps between readings and give short series six hours of context.
+  const start = Math.min(firstReading, Math.max(0, lastReading - 5));
+  const end = Math.max(lastReading, Math.min(day.length - 1, start + 5));
+  return day.slice(start, end + 1);
 });
 
 const upcoming = computed(() => predictions.value.filter(slot => slot.start > clock.value));
@@ -120,30 +122,11 @@ const suggestedTime = computed(() => {
   return date + localTime(window.start) + "–" + localTime(window.end);
 });
 
-function openSchedule() {
-  draft.value = preferredTimes.value.map(block => ({ ...block }));
-  scheduleError.value = "";
-  editingSchedule.value = true;
+function showTick(index: number) {
+  const last = bars.value.length - 1;
+  const stride = Math.max(2, Math.ceil(last / 4));
+  return index === 0 || index === last || (index < last - 1 && index % stride === 0);
 }
-
-async function saveSchedule() {
-  if (draft.value.some(block => !block.start || !block.end || block.start >= block.end)) {
-    scheduleError.value = "Each training block must end after it starts.";
-    return;
-  }
-  saving.value = true;
-  scheduleError.value = "";
-  try {
-    data.value = await apiJson<Occupancy>("/training/occupancy/training-blocks", {
-      method: "PUT", body: JSON.stringify({ blocks: draft.value }),
-    });
-    clock.value = Date.now();
-    editingSchedule.value = false;
-  } catch { scheduleError.value = "Could not save your training times."; }
-  finally { saving.value = false; }
-}
-
-const ticks = new Set(["00:00", "06:00", "10:00", "14:00", "18:00", "22:00"]);
 function barLabel(bar: Bar) {
   return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${Math.round(bar.percentage)}%`}`;
 }
@@ -170,92 +153,83 @@ async function changeGym(event: Event) {
     });
     clock.value = Date.now();
     error.value = "";
-    editingSchedule.value = false;
   } catch { error.value = "Could not save your preferred gym."; }
   finally { saving.value = false; }
 }
 
-let timer: ReturnType<typeof setInterval>;
-onMounted(() => { void load(); timer = setInterval(() => { void load(); }, 60_000); });
-onUnmounted(() => clearInterval(timer));
+let timer: ReturnType<typeof setInterval> | undefined;
+function startPolling() {
+  if (timer !== undefined) return;
+  void load();
+  timer = setInterval(() => { void load(); }, 60_000);
+}
+function stopPolling() {
+  clearInterval(timer);
+  timer = undefined;
+}
+onMounted(startPolling);
+onActivated(startPolling);
+onDeactivated(stopPolling);
+onUnmounted(stopPolling);
 </script>
 
 <template>
-  <section v-if="data?.studios.length" class="dashboard-panel dashboard-inset gym-occupancy"
+  <section v-if="data?.studios.length" class="home-card gym-occupancy"
     aria-labelledby="gym-occupancy-heading" :data-level="level">
-    <header class="gym-occupancy-header">
-      <div>
-        <h2 id="gym-occupancy-heading">Gym Occupancy</h2>
-        <label class="gym-occupancy-picker">
-          <span class="visually-hidden">Preferred gym</span>
-          <select :value="data.studio?.id ?? ''" :disabled="saving" @change="changeGym">
-            <option value="">{{ data.studio ? "Hide occupancy" : "Choose a gym" }}</option>
-            <option v-for="gym in data.studios" :key="gym.id" :value="gym.id">{{ gym.name }}</option>
-          </select>
-        </label>
-      </div>
-      <time v-if="data.studio && latest" class="gym-occupancy-freshness"
-        :datetime="new Date(latest.sampledAt).toISOString()" :title="`Observed at ${localTime(latest.sampledAt)}`">{{ freshness }}</time>
+    <header class="home-card-heading">
+      <h3 id="gym-occupancy-heading"><AppIcon name="analysis" />Gym Occupancy</h3>
+      <label class="gym-occupancy-picker">
+        <span class="visually-hidden">Preferred gym</span>
+        <select :value="data.studio?.id ?? ''" :disabled="saving" @change="changeGym">
+          <option value="">{{ data.studio ? "Hide occupancy" : "Choose a gym" }}</option>
+          <option v-for="gym in data.studios" :key="gym.id" :value="gym.id">{{ gym.name }}</option>
+        </select>
+      </label>
     </header>
 
-    <div v-if="live && level" class="gym-occupancy-reading">
-      <strong class="gym-occupancy-value">{{ live.percentage }}%</strong>
+    <div v-if="data.studio" class="gym-occupancy-summary" :class="{ 'has-chart': bars.length }">
       <div>
-        <strong class="gym-occupancy-level">{{ levelLabels[level] }}</strong>
-        <p v-if="trend">{{ trend }}</p>
-      </div>
-    </div>
-    <p v-else-if="latest && (data.state === 'stale' || data.state === 'valid')" class="gym-occupancy-status muted">
-      Live data is stale. Last reading {{ latest.percentage }}%.
-    </p>
-    <p v-else-if="data.studio" class="gym-occupancy-status muted">No current occupancy reading.</p>
-
-    <figure v-if="bars.length" class="gym-occupancy-chart">
-      <ul class="gym-occupancy-bars" aria-label="Today's occupancy by hour">
-        <li v-for="bar in bars" :key="bar.start" :class="bar.kind"
-          :title="barLabel(bar)" :aria-label="barLabel(bar)">
-          <span v-if="bar.percentage !== null" class="gym-occupancy-meter" :style="{ height: `${bar.percentage}%` }"></span>
-          <span v-if="ticks.has(localTime(bar.start))" class="gym-occupancy-tick" aria-hidden="true">{{ localTime(bar.start) }}</span>
-        </li>
-      </ul>
-      <figcaption class="gym-occupancy-legend">
-        <span class="observed-key">Observed</span><span class="forecast-key">Forecast</span>
-      </figcaption>
-    </figure>
-
-    <div v-if="suggestedTime" class="gym-occupancy-window">
-      <span>{{ preferredTimes.length ? "Quietest time in your training blocks" : "Quietest upcoming window" }}</span>
-      <strong>{{ suggestedTime }}</strong>
-    </div>
-    <p v-else-if="data.studio && preferredTimes.length" class="gym-occupancy-status muted">
-      No forecast matches your preferred times yet.
-    </p>
-    <div v-if="data.studio" class="gym-occupancy-schedule">
-      <button v-if="!editingSchedule" type="button" class="gym-occupancy-settings"
-        @click="openSchedule">Training times</button>
-      <form v-else aria-label="Preferred training times" @submit.prevent="saveSchedule">
-        <p class="muted">Set weekly times in your gym’s time zone.</p>
-        <fieldset v-for="(block, index) in draft" :key="index" class="gym-occupancy-block">
-          <legend class="visually-hidden">Training block {{ index + 1 }}</legend>
-          <label>Day
-            <select v-model="block.weekday" aria-label="Day" :disabled="saving">
-              <option v-for="day in weekdays" :key="day" :value="day.toUpperCase()">{{ day }}</option>
-            </select>
-          </label>
-          <label>Starts<input v-model="block.start" type="time" required :disabled="saving"></label>
-          <label>Ends<input v-model="block.end" type="time" required :disabled="saving"></label>
-          <button type="button" :disabled="saving" :aria-label="'Remove training block ' + (index + 1)"
-            @click="draft.splice(index, 1)">Remove</button>
-        </fieldset>
-        <div class="gym-occupancy-schedule-actions">
-          <button type="button" :disabled="saving || draft.length >= 14"
-            @click="draft.push({ weekday: 'MONDAY', start: '17:00', end: '20:00' })">Add time block</button>
-          <button type="submit" class="dashboard-primary" :disabled="saving">Save training times</button>
-          <button type="button" :disabled="saving" @click="editingSchedule = false">Cancel</button>
+        <template v-if="live && level">
+          <div class="gym-occupancy-reading">
+            <strong class="home-number">{{ live.percentage }}%</strong>
+            <span class="home-note">{{ levelLabels[level] }}</span>
+          </div>
+        </template>
+        <p v-else-if="latest && (data.state === 'stale' || data.state === 'valid')" class="home-note gym-occupancy-status">
+          Live data is stale. Last reading {{ latest.percentage }}%.
+        </p>
+        <p v-else class="home-note gym-occupancy-status">No current occupancy reading.</p>
+        <div v-if="trend || latest" class="gym-occupancy-details">
+          <p v-if="trend" class="home-note">{{ trend }}</p>
+          <time v-if="latest" class="home-note gym-occupancy-freshness"
+            :datetime="new Date(latest.sampledAt).toISOString()" :title="`Observed at ${localTime(latest.sampledAt)}`">
+            {{ freshness }}
+          </time>
         </div>
-        <p v-if="scheduleError" class="gym-occupancy-status" role="status">{{ scheduleError }}</p>
-      </form>
+      </div>
+
+      <figure v-if="bars.length" class="gym-occupancy-chart" :style="{ '--chart-width': `${bars.length * 38}px` }">
+        <ul class="gym-occupancy-bars" aria-label="Today's occupancy by hour">
+          <li v-for="(bar, index) in bars" :key="bar.start" :class="bar.kind"
+            :title="barLabel(bar)" :aria-label="barLabel(bar)">
+            <span v-if="bar.percentage !== null" class="gym-occupancy-meter" :style="{ height: `${bar.percentage}%` }"></span>
+            <span v-if="showTick(index)" class="gym-occupancy-tick" aria-hidden="true">{{ localTime(bar.start) }}</span>
+          </li>
+        </ul>
+        <figcaption class="gym-occupancy-legend">
+          <span class="observed-key">Observed</span><span class="forecast-key">Forecast</span>
+        </figcaption>
+      </figure>
     </div>
-    <p v-if="error" role="status" class="gym-occupancy-status muted">{{ error }}</p>
+
+    <div v-if="data.studio" class="gym-occupancy-footer">
+      <p v-if="suggestedTime" class="home-note">
+        <span class="visually-hidden">{{ preferredTimes.length ? "Quietest time in your training blocks" : "Quietest upcoming window" }} </span>
+        <span aria-hidden="true">Quietest · </span><strong>{{ suggestedTime }}</strong>
+      </p>
+      <p v-else-if="preferredTimes.length" class="home-note">No forecast matches your preferred times yet.</p>
+      <a class="home-widget-action" href="/more?settings=activity#training-times"><AppIcon name="calendar" :size="16" />Training times</a>
+    </div>
+    <p v-if="error" role="status" class="home-note gym-occupancy-status">{{ error }}</p>
   </section>
 </template>

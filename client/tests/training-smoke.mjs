@@ -22,7 +22,7 @@ await page.route("**/api/training/analytics", route => route.fulfill({
     program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
 }));
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
-let savedStudio, savedBlocks;
+let savedStudio, savedBlocks, sparse = false;
 const occupied = { studios: [studio], studio, state: "valid",
   latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
   observed: [{ start: Date.parse("2026-11-24T11:00:00Z"), percentage: 18 }],
@@ -33,15 +33,23 @@ const occupied = { studios: [studio], studio, state: "valid",
     { start: Date.parse("2026-11-24T20:00:00Z"), baseline: null, provider: 15 },
     { start: Date.parse("2026-11-24T21:00:00Z"), baseline: null, provider: 8 },
   ] };
-await page.route("**/api/training/occupancy", route => route.fulfill({ json: { studios: [studio], studio: null } }));
+function occupancyView() {
+  const trainingBlocks = savedBlocks ?? [];
+  if (!savedStudio) return { studios: [studio], studio: null, trainingBlocks };
+  return { ...occupied, trainingBlocks,
+    ...(sparse ? { observed: [], forecasts: occupied.forecasts.slice(0, 2) } : {}),
+    recommendedWindow: trainingBlocks.length ? { start: Date.parse("2026-11-24T13:30:00Z"),
+      end: Date.parse("2026-11-24T14:30:00Z") } : null,
+  };
+}
+await page.route("**/api/training/occupancy", route => route.fulfill({ json: occupancyView() }));
 await page.route("**/api/training/occupancy/preference", route => {
   savedStudio = route.request().postDataJSON().studioId;
-  return route.fulfill({ json: savedStudio === null ? { studios: [studio], studio: null } : occupied });
+  return route.fulfill({ json: occupancyView() });
 });
 await page.route("**/api/training/occupancy/training-blocks", route => {
   savedBlocks = route.request().postDataJSON().blocks;
-  return route.fulfill({ json: { ...occupied, trainingBlocks: savedBlocks,
-    recommendedWindow: { start: Date.parse("2026-11-24T13:30:00Z"), end: Date.parse("2026-11-24T14:30:00Z") } } });
+  return route.fulfill({ json: occupancyView() });
 });
 let saved;
 await page.route("**/api/training/settings", route => {
@@ -72,20 +80,33 @@ try {
   await gym.getByLabel("18:00 · No data", { exact: true }).waitFor();
   await gym.getByLabel("21:00 · GYMPOD forecast 15%", { exact: true }).waitFor();
   await gym.getByText("21:00–23:00", { exact: true }).waitFor();
-  assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 18);
+  assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 11);
+  assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height <= 44, "chart uses a compact height");
+  assert.ok(await gym.evaluate(el => {
+    const training = getComputedStyle(document.querySelector(".home-training"));
+    const card = getComputedStyle(el);
+    return training.backgroundColor === card.backgroundColor && training.borderColor === card.borderColor &&
+      training.padding === card.padding;
+  }), "occupancy matches the neighboring Home card treatment");
   assert.equal(await gym.locator(".gym-occupancy-bars .missing .gym-occupancy-meter").count(), 0);
   assert.ok(await gym.evaluate(el => el.scrollWidth <= el.clientWidth), "occupancy fits at 320px");
   assert.equal(savedStudio, 1);
-  await gym.getByRole("button", { name: "Training times" }).click();
-  await gym.getByRole("button", { name: "Add time block" }).click();
-  await gym.getByLabel("Day", { exact: true }).selectOption("TUESDAY");
-  await gym.getByLabel("Starts").fill("14:30");
-  await gym.getByLabel("Ends").fill("16:00");
-  assert.ok(await gym.evaluate(el => el.scrollWidth <= el.clientWidth), "training times fit at 320px");
-  await gym.getByRole("button", { name: "Save training times" }).click();
-  await gym.getByText("Quietest time in your training blocks").waitFor();
-  await gym.getByText("14:30–15:30", { exact: true }).waitFor();
+  assert.equal(await gym.getByRole("form").count(), 0, "Home has no inline training editor");
+  await gym.getByRole("link", { name: "Training times" }).click();
+  const times = page.getByRole("region", { name: "Preferred training times" });
+  await times.getByRole("button", { name: "Add time block" }).click();
+  await times.getByLabel("Day", { exact: true }).selectOption("TUESDAY");
+  await times.getByLabel("Starts").fill("14:30");
+  await times.getByLabel("Ends").fill("16:00");
+  assert.ok(await times.evaluate(el => el.scrollWidth <= el.clientWidth), "training times fit at 320px");
+  await times.getByRole("button", { name: "Save training times" }).click();
+  await times.getByText("Training times saved.", { exact: true }).waitFor();
   assert.deepEqual(savedBlocks, [{ weekday: "TUESDAY", start: "14:30", end: "16:00" }]);
+  sparse = true;
+  await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Home", exact: true }).click();
+  await gym.getByText("14:30–15:30", { exact: true }).waitFor();
+  assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 6);
+  assert.equal(await gym.locator(".gym-occupancy-meter").count(), 3);
   await gym.getByLabel("Preferred gym").selectOption("");
   await gym.getByText("24%", { exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedStudio, null);
