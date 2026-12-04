@@ -6,6 +6,7 @@ import PageHeader from "../../shared/PageHeader.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { apiJson } from "../../shared/api";
 import type { AdminUser, InviteRecord, ModuleGrants } from "../../shared/types";
+import GymOccupancyAdmin from "./GymOccupancyAdmin.vue";
 import DeleteAccountDialog from "./DeleteAccountDialog.vue";
 
 const managedModules = [
@@ -174,6 +175,7 @@ onMounted(async () => {
     <PageHeader title="Admin" subtitle="Invites and user access." />
     <div class="page-body dashboard-stack">
       <InlineNotice v-if="status && !activeDialog" :tone="failed ? 'error' : 'neutral'">{{ status }}</InlineNotice>
+      <GymOccupancyAdmin />
 
       <section class="admin-directory dashboard-panel" aria-labelledby="admin-users-title">
         <header class="admin-section-header page-toolbar">

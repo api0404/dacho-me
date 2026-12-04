@@ -13,6 +13,7 @@ import { registerNutritionRoutes } from "../domains/nutrition/routes.js";
 import { registerNotionConnection } from "../domains/integrations/notion-connection.js";
 import { registerWeightRoutes } from "../domains/weight/routes.js";
 import { registerGoalRoutes } from "../domains/goals/routes.js";
+import { registerOccupancyRoutes } from "../domains/occupancy/routes.js";
 import { registerTrainingRoutes } from "../domains/training/routes.js";
 import { HttpError } from "../shared/errors.js";
 const retiredPaths = ["/landmark-api", "/landmark-api/*"];
@@ -80,6 +81,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerNutritionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);
+  await app.register(registerOccupancyRoutes);
   await app.register(registerGoalRoutes);
   await app.register(registerActivityRoutes);
   await app.register(registerShortcutDownload);

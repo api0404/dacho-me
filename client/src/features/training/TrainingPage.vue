@@ -17,6 +17,7 @@ import { useLocationUrl } from "../../shared/useLocationUrl";
 import CombinedActivityOverview from "../activity/CombinedActivityOverview.vue";
 import ActivityOverview from "../activity/ActivityOverview.vue";
 import TrainingChart from "./TrainingChart.vue";
+import GymOccupancy from "./GymOccupancy.vue";
 import SetTable from "./SetTable.vue";
 import {
   bestPoint, dateLabel, durationLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
@@ -296,6 +297,7 @@ onMounted(() => {
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
+      <GymOccupancy v-if="!settingsOnly && active === 'Overview'" />
       <PageToolbar v-if="active === 'Exercises' && focused" class="exercise-toolbar">
         <label>Exercise
           <select aria-label="Exercise" :value="focused.id" @change="choose">

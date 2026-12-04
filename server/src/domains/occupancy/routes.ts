@@ -1,0 +1,236 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { db } from "../../shared/database.js";
+import { HttpError } from "../../shared/errors.js";
+import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
+import { seal, unseal } from "../integrations/connection-store.js";
+import { currentHour, MySports, ProviderError, todayHours, weeklyForecast,
+  type MemberSession } from "./mysports.js";
+import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, studios,
+  type Studio } from "./storage.js";
+
+const connectionScope = "global:occupancy:mysports";
+const secretField = "member-session";
+const credentialField = "member-credentials";
+const ceiling = 60 * 60_000;
+let running: Promise<void> | undefined;
+
+const credentialInput = z.object({ username: z.string().trim().email().max(254), password: z.string().min(1).max(1024) });
+
+function credentials(encrypted: string | null) {
+  if (!encrypted) return null;
+  try { return credentialInput.parse(JSON.parse(unseal(connectionScope, credentialField, encrypted))); }
+  catch { return null; }
+}
+
+function openSession() {
+  const encrypted = connection().session_secret;
+  if (!encrypted) return {};
+  try { return JSON.parse(unseal(connectionScope, secretField, encrypted)) as MemberSession; }
+  catch { return {}; }
+}
+
+function storeSession(provider: MySports) {
+  db.prepare("UPDATE occupancy_connections SET session_secret=? WHERE id='mysports'")
+    .run(provider.hasSession ? seal(connectionScope, secretField, JSON.stringify(provider.session)) : null);
+}
+
+async function authenticate(provider: MySports, studio: Studio, auth: { username: string; password: string }) {
+  try {
+    await provider.login(studio.tenant, auth.username, auth.password);
+    storeSession(provider);
+    db.prepare("UPDATE occupancy_connections SET state='connected',retry_at=0 WHERE id='mysports'").run();
+  } catch (error) {
+    const status = error instanceof ProviderError ? error.status : 502;
+    db.prepare(`UPDATE occupancy_connections SET state=?,retry_at=? WHERE id='mysports'`).run(
+      status === 401 || status === 403 ? "reauthentication-required" : "unavailable",
+      Math.max(Date.now() + pollInterval, error instanceof ProviderError ? error.retryAt ?? 0 : 0),
+    );
+    throw error;
+  }
+}
+
+async function collect(studio: Studio, auth: { username: string; password: string }) {
+  let provider = new MySports(openSession());
+  try {
+    const hadSession = provider.hasSession;
+    if (!hadSession) await authenticate(provider, studio, auth);
+    async function read() {
+      if (!studio.last_success) {
+        const visibility = await provider.utilization(studio, "reveal");
+        if ((visibility as { value?: boolean } | null)?.value !== true) throw new ProviderError(403);
+      }
+      return provider.utilization(studio, "v2/today");
+    }
+    let value: unknown;
+    try { value = await read(); }
+    catch (error) {
+      if (!(error instanceof ProviderError) || error.status !== 401) throw error;
+      provider = new MySports({});
+      storeSession(provider);
+      try {
+        if (!hadSession) throw error;
+        await authenticate(provider, studio, auth);
+        value = await read();
+      }
+      catch (afterLogin) {
+        if (afterLogin instanceof ProviderError && afterLogin.status === 401)
+          db.prepare(`UPDATE occupancy_connections SET state='reauthentication-required',
+            session_secret=NULL WHERE id='mysports'`).run();
+        throw afterLogin;
+      }
+    }
+    const now = Date.now();
+    const hours = todayHours(value);
+    const current = currentHour(hours, now);
+    saveObservation(studio, now, current);
+    storeSession(provider);
+    db.prepare(`UPDATE occupancy_connections SET state='connected',last_success=?,retry_at=0 WHERE id='mysports'`).run(now);
+    if (current && studio.forecast_due <= now) {
+      try {
+        const week = await provider.utilization(studio, "v2/historic/week");
+        const issued = Date.now();
+        saveForecast(studio, issued, weeklyForecast(week, issued, current.start, studio.time_zone));
+        storeSession(provider);
+      } catch (error) {
+        if (error instanceof ProviderError) {
+          if (error.status === 429)
+            db.prepare("UPDATE occupancy_connections SET retry_at=? WHERE id='mysports'")
+              .run(Math.max(Date.now() + pollInterval, error.retryAt ?? 0));
+          if (error.status === 403 || error.status === 404)
+            db.prepare("UPDATE occupancy_studios SET forecast_due=? WHERE id=?")
+              .run(Date.now() + 24 * ceiling, studio.id);
+        }
+      }
+    }
+  } catch (error) {
+    const now = Date.now();
+    const status = error instanceof ProviderError ? error.status : 502;
+    const delay = Math.min(ceiling, pollInterval * 2 ** Math.min(studio.failures, 5));
+    const unavailable = status === 403 || status === 404;
+    const next = unavailable ? Number.MAX_SAFE_INTEGER :
+      Math.max(now + delay, error instanceof ProviderError ? error.retryAt ?? 0 : 0);
+    const result = status === 429 ? "rate-limited" : unavailable ? "unavailable" :
+      status === 401 ? "reauthentication-required" : "failed";
+    db.prepare(`UPDATE occupancy_studios SET last_result=?,failures=failures+1,next_run=? WHERE id=?`)
+      .run(result, next, studio.id);
+    if (status === 429) db.prepare("UPDATE occupancy_connections SET retry_at=? WHERE id='mysports'").run(next);
+  }
+}
+
+function runDue() {
+  if (running) return running;
+  const stored = connection();
+  if (stored.state === "reauthentication-required" || stored.retry_at > Date.now()) return;
+  const auth = credentials(stored.credential_secret);
+  if (!auth) return;
+  const studio = claimStudio(Date.now());
+  if (!studio) return;
+  const task = collect(studio, auth).finally(() => { running = undefined; });
+  running = task;
+  return task;
+}
+
+export function startOccupancyScheduler() {
+  const wake = () => { void runDue()?.catch(() => console.error("Gym occupancy scheduler failed.")); };
+  const timer = setInterval(wake, 30_000);
+  timer.unref();
+  wake();
+  return async () => { clearInterval(timer); await running; };
+}
+
+const config = z.object({
+  tenant: z.string().regex(/^[a-z0-9-]{1,60}$/),
+  externalId: z.string().regex(/^\d{1,20}$/),
+  name: z.string().trim().min(1).max(100),
+  timeZone: z.string().max(80).refine(zone => {
+    try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; } catch { return false; }
+  }),
+  enabled: z.boolean(), shared: z.boolean(),
+});
+
+function adminOverview() {
+  const state = connection();
+  const configured = !!credentials(state.credential_secret);
+  return {
+    connection: {
+      configured, status: configured ? state.state : "not-configured",
+      lastSuccessfulSync: state.last_success, retryAt: state.retry_at || null,
+    },
+    studios: studios().map(studio => ({
+      id: studio.id, tenant: studio.tenant, externalId: studio.external_id, name: studio.name,
+      timeZone: studio.time_zone, enabled: !!studio.enabled, shared: !!studio.shared,
+      lastSuccessfulSync: studio.last_success, lastResult: studio.last_result,
+    })),
+  };
+}
+
+export async function registerOccupancyRoutes(app: FastifyInstance) {
+  const training = { onRequest: requireAnyModule("boostcamp") };
+  const admin = { onRequest: requireAdmin };
+  app.get("/training/occupancy", training, async request =>
+    overview(request.principal!.id, request.current?.user.role === "admin"));
+  app.put<{ Body: { studioId?: unknown } }>("/training/occupancy/preference", training, async request => {
+    const id = request.body?.studioId;
+    const owner = request.principal!.id;
+    const isAdmin = request.current?.user.role === "admin";
+    if (id === null) {
+      db.prepare("DELETE FROM occupancy_preferences WHERE user_id=?").run(owner);
+      return overview(owner, isAdmin);
+    }
+    if (!Number.isSafeInteger(id) ||
+      !studios().some(studio => studio.id === id && studio.enabled && (studio.shared || isAdmin)))
+      throw new HttpError(404, "Gym is unavailable.");
+    db.prepare(`INSERT INTO occupancy_preferences VALUES (?,?) ON CONFLICT(user_id)
+      DO UPDATE SET studio_id=excluded.studio_id`).run(owner, id);
+    return overview(owner, isAdmin);
+  });
+  app.get("/admin/occupancy", admin, async () => adminOverview());
+  app.put("/admin/occupancy/credentials", admin, async request => {
+    const parsed = credentialInput.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, "Enter your GYMPOD email and password.");
+    saveCredentials(seal(connectionScope, credentialField, JSON.stringify(parsed.data)));
+    return adminOverview();
+  });
+  app.delete("/admin/occupancy/credentials", admin, async () => {
+    saveCredentials(null);
+    return adminOverview();
+  });
+  app.put("/admin/occupancy/studio", admin, async request => {
+    const parsed = config.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, "Enter a studio name, numeric ID, tenant and IANA time zone.");
+    const data = parsed.data;
+    if (data.shared && !data.enabled) throw new HttpError(400, "Enable collection before sharing this studio.");
+    db.prepare(`
+      INSERT INTO occupancy_studios (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+      VALUES ('mysports',?,?,?,?,?,?) ON CONFLICT(connection_id,tenant,external_id) DO UPDATE SET
+      name=excluded.name,time_zone=excluded.time_zone,enabled=excluded.enabled,shared=excluded.shared,
+      next_run=CASE WHEN excluded.enabled=1 AND
+                  (occupancy_studios.enabled=0 OR occupancy_studios.last_result='unavailable') THEN 0
+                    ELSE occupancy_studios.next_run END
+    `).run(data.tenant, data.externalId, data.name, data.timeZone, Number(data.enabled), Number(data.shared));
+    return adminOverview();
+  });
+  app.post("/admin/occupancy/reauthenticate", admin, async () => {
+    if (!credentials(connection().credential_secret)) throw new HttpError(409, "Save the GYMPOD credentials first.");
+    if (running) throw new HttpError(409, "A gym synchronization is running. Try again shortly.");
+    if (connection().retry_at > Date.now()) throw new HttpError(429, "Wait until the current retry window ends.");
+    if (!studios().some(studio => studio.enabled)) throw new HttpError(409, "Enable an authorized gym first.");
+    db.transaction(() => {
+      db.prepare(`UPDATE occupancy_connections SET session_secret=NULL,state='disconnected',retry_at=0
+        WHERE id='mysports'`).run();
+      db.prepare("UPDATE occupancy_studios SET next_run=0,forecast_due=0 WHERE enabled=1").run();
+    }).immediate();
+    await runDue();
+    return adminOverview();
+  });
+}
+
+function saveCredentials(encrypted: string | null) {
+  if (running) throw new HttpError(409, "A gym synchronization is running. Try again shortly.");
+  db.transaction(() => {
+    db.prepare(`UPDATE occupancy_connections SET credential_secret=?,session_secret=NULL,state='disconnected'
+      WHERE id='mysports'`).run(encrypted);
+    db.prepare("UPDATE occupancy_studios SET next_run=0,forecast_due=0 WHERE enabled=1").run();
+  }).immediate();
+}

@@ -21,6 +21,17 @@ await page.route("**/api/training/analytics", route => route.fulfill({
   json: { ...settings, sessions, omitted: 0,
     program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
 }));
+const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
+let savedStudio;
+const occupied = { studios: [studio], studio, state: "valid",
+  latest: { percentage: 64, sampledAt: Date.parse("2026-12-04T17:10:00Z") },
+  observed: [{ start: Date.parse("2026-12-04T17:00:00Z"), percentage: 64 }],
+  forecasts: [{ start: Date.parse("2026-12-04T18:00:00Z"), baseline: 25, provider: 20 }] };
+await page.route("**/api/training/occupancy", route => route.fulfill({ json: { studios: [studio], studio: null } }));
+await page.route("**/api/training/occupancy/preference", route => {
+  savedStudio = route.request().postDataJSON().studioId;
+  return route.fulfill({ json: savedStudio === null ? { studios: [studio], studio: null } : occupied });
+});
 let saved;
 await page.route("**/api/training/settings", route => {
   if (route.request().method() === "PUT") saved = route.request().postDataJSON().source;
@@ -33,6 +44,15 @@ await page.route("**/auth/get-session", route => route.fulfill({ json: { user: {
 try {
   await page.goto(base + "/training");
   await page.locator(".activity-combined").waitFor();
+  const gym = page.getByRole("region", { name: "Gym Occupancy" });
+  await gym.getByLabel("Preferred gym").selectOption("1");
+  await gym.getByText("64%", { exact: true }).waitFor();
+  await gym.getByLabel("18:00 · Observed 64%", { exact: true }).waitFor();
+  await gym.getByLabel("19:00 · Forecast 25%", { exact: true }).waitFor();
+  assert.equal(savedStudio, 1);
+  await gym.getByLabel("Preferred gym").selectOption("");
+  await gym.getByText("64%", { exact: true }).waitFor({ state: "hidden" });
+  assert.equal(savedStudio, null);
   await page.getByText("1h 34min", { exact: true }).first().waitFor();
   assert.equal(await page.locator(".activity-combined-summary > div").count(), 4);
   const weekly=page.getByRole('figure',{name:'Weekly steps and workouts'});

@@ -184,3 +184,67 @@
   }
   .exercise-toolbar select { padding-inline: 8px; }
 }
+
+.gym-occupancy-value {
+  font-size: 1.65rem;
+}
+
+.gym-occupancy-chart {
+  padding-bottom: 1.1rem;
+}
+
+.gym-occupancy-legend {
+  display: flex;
+  gap: 1rem;
+  font-size: .82rem;
+}
+
+.gym-occupancy-legend span::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-right: .38em;
+  background: currentColor;
+}
+
+.gym-occupancy-legend span + span::before {
+  background: transparent;
+  border: 1px dashed currentColor;
+}
+
+.gym-occupancy-bars {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: .16rem;
+  height: 4.5rem;
+  margin: .45rem 0 0;
+  padding: 0;
+  border-bottom: 1px solid currentColor;
+  list-style: none;
+}
+
+.gym-occupancy-bars li {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.gym-occupancy-bars small {
+  position: absolute;
+  top: 100%;
+  font-size: .65rem;
+}
+
+.gym-occupancy-meter {
+  width: 100%;
+  min-height: 1px;
+  background: currentColor;
+}
+
+.gym-occupancy-bars .forecast .gym-occupancy-meter {
+  background: transparent;
+  border: 1px dashed currentColor;
+}

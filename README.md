@@ -81,6 +81,12 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 
 **Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
 
+**GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, add a studio the account can access, and enable collection. Credentials and member sessions are encrypted in the existing SQLite database. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on the Activity Overview. Observations and forecasts are collected once per studio.
+
+The scheduler polls every five minutes and records only the provider value marked current as an observation. Historical weekday profiles are archived separately as forecasts for future slots. The Activity Overview uses a studio-specific average after two earlier observations for the same weekday and hour. The API reports chronological MAE, RMSE and signed bias where both forecasts and observations exist.
+
+Set `GYMPOD_PUBLIC_FACILITY_GROUP` in the service environment if the public routing identifier changes. The optional CLI probe reads `GYMPOD_USERNAME` and `GYMPOD_PASSWORD` from its own environment and prints only occupancy and status.
+
 **dacho.me MCP.** The Streamable HTTP endpoint is `https://app.dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and checks the enabled account modules. Use **Account → Connected apps** to revoke a connection. See the [tool catalog, scopes and data limits](docs/mcp-connector.md).
 
 - **Claude:** Add a custom Web connector with the endpoint above and choose **Use Claude’s published identity**.

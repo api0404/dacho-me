@@ -1,0 +1,179 @@
+import { strict as assert } from "node:assert";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { currentHour, localHour, MySports, ProviderError, retryAt, todayHours, weeklyForecast }
+  from "../dist/src/domains/occupancy/mysports.js";
+
+const current = {
+  startTime: "2026-12-04T18:00:00.000+01:00[Europe/Vienna]",
+  endTime: "2026-12-04T19:00:00.000+01:00[Europe/Vienna]",
+  current: true, percentage: 64,
+};
+const now = Date.parse("2026-12-04T17:15:00Z");
+const scope = { tenant: "gympod", external_id: "1215948360", time_zone: "Europe/Vienna" };
+
+test("today requires current=true and verifies the slot against the receipt timestamp", () => {
+  const parsed = todayHours([current, {
+    ...current, current: false, percentage: 5,
+    startTime: "2026-12-04T19:00:00.000+01:00[Europe/Vienna]",
+    endTime: "2026-12-04T20:00:00.000+01:00[Europe/Vienna]",
+  }]);
+  assert.equal(currentHour(parsed, now).percentage, 64);
+  assert.equal(currentHour(parsed, Date.parse("2026-12-04T18:00:00Z")), null);
+  assert.throws(() => todayHours([{ ...current, startTime: "18:00" }]), ProviderError);
+});
+
+test("weekly snapshots target future local hours and handle the repeated DST hour", () => {
+  const rows = weeklyForecast({ days: { FRIDAY: [
+    { startTime: "18:00:00", percentage: 80 }, { startTime: "19:00:00", percentage: 20 },
+  ] } }, now, Date.parse("2026-12-04T17:00:00Z"), scope.time_zone);
+  assert.deepEqual(rows, [{ start: Date.parse("2026-12-04T18:00:00Z"), percentage: 20 }]);
+  const dst = Date.parse("2026-10-24T23:15:00Z");
+  const twice = weeklyForecast({ days: { SUNDAY: [{ startTime: "02:00:00", percentage: 16 }] } },
+    dst, Date.parse("2026-10-24T23:00:00Z"), scope.time_zone);
+  assert.deepEqual(twice.map(row => localHour(row.start, scope.time_zone).hour), [2, 2]);
+  assert.notEqual(twice[0].start, twice[1].start);
+});
+
+test("server login keeps the session cookie server-side and never follows a redirect", async () => {
+  const calls = [];
+  const provider = new MySports({}, async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/login")) return new Response(null, { status: 204,
+      headers: { "Set-Cookie": "SESSION=fixture; Path=/; Max-Age=600; HttpOnly; Secure" } });
+    return Response.json([current]);
+  });
+  await provider.login("gympod", "fixture", "example");
+  assert.equal(provider.hasSession, true);
+  assert.deepEqual(await provider.utilization(scope, "v2/today"), [current]);
+  assert.equal(calls[0].init.headers.has("Cookie"), false);
+  assert.equal(calls[0].init.headers.get("X-Public-Facility-Group"),
+    process.env.GYMPOD_PUBLIC_FACILITY_GROUP?.trim() || "BRANDEDAPP-A7719B0E9AF04A0EBDA5B35FB1E3AEE0");
+  assert.equal(calls[0].init.headers.get("X-MS-Web-Context"), "");
+  assert.equal(calls[0].init.headers.get("X-Nox-Web-Context"), "");
+  assert.equal(calls[1].init.headers.get("Cookie"), "SESSION=fixture");
+  assert.equal(calls[1].init.headers.has("Authorization"), false);
+  assert.equal(calls[1].init.headers.get("X-Public-Facility-Group"), calls[0].init.headers.get("X-Public-Facility-Group"));
+  const identity = encodeURIComponent(Buffer.from(`${scope.tenant}:${scope.external_id}`).toString("base64"));
+  assert.equal(calls[1].init.headers.get("X-MS-Web-Context"), `/studio/${identity}`);
+  assert.equal(calls[1].init.headers.get("X-Nox-Web-Context"), "v=1");
+  assert.ok(calls.every(call => call.init.redirect === "manual"));
+  assert.equal(retryAt("300", now), now + 300_000);
+  assert.equal(retryAt("unrecognized", now), null);
+});
+
+const directory = await mkdtemp(join(tmpdir(), "dacho-occupancy-"));
+process.env.UPLOAD_DIR = join(directory, "uploads");
+process.env.BETTER_AUTH_SECRET = "test-only-gym-occupancy-fixture-with-more-than-32-characters";
+process.env.EMAIL_TRANSPORT = "test";
+const { db } = await import("../dist/src/shared/database.js");
+const { buildApp } = await import("../dist/src/app.js");
+const { overview, saveForecast, saveObservation, studios } = await import("../dist/src/domains/occupancy/storage.js");
+const { startOccupancyScheduler } = await import("../dist/src/domains/occupancy/routes.js");
+const { seal } = await import("../dist/src/domains/integrations/connection-store.js");
+const { hashPassword } = await import("../dist/src/shared/security.js");
+const app = await buildApp();
+after(async () => { await app.close(); db.close(); await rm(directory, { force: true, recursive: true }); });
+
+const writeHeaders = { host: "dacho.me", origin: "https://dacho.me" };
+async function signIn(id, role) {
+  const email = `${id}@example.test`;
+  const password = "local-test-account-password";
+  db.prepare("INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role) VALUES (?,?,?,?,?,?,?)")
+    .run(id, id, email, 1, now, now, role);
+  db.prepare("INSERT INTO account (id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)")
+    .run(`credential-${id}`, id, "credential", id, await hashPassword(password), now, now);
+  const signedIn = await app.inject({ method: "POST", url: "/auth/sign-in/email", headers: writeHeaders, payload: { email, password } });
+  assert.equal(signedIn.statusCode, 200);
+  return { ...writeHeaders, cookie: signedIn.cookies.map(item => `${item.name}=${item.value}`).join("; ") };
+}
+
+test("only an administrator can save or remove credentials and the response exposes status only", async () => {
+  const payload = { username: "member@example.test", password: "provider-test-password" };
+  const url = "/admin/occupancy/credentials";
+  assert.equal((await app.inject({ method: "PUT", url, headers: writeHeaders, payload })).statusCode, 401);
+  assert.equal((await app.inject({ method: "PUT", url, headers: await signIn("viewer-account", "user"), payload })).statusCode, 403);
+  const headers = await signIn("provider-admin", "admin");
+  const saved = await app.inject({ method: "PUT", url, headers, payload });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.json().connection.configured, true);
+  assert.equal(saved.body.includes(payload.username) || saved.body.includes(payload.password), false);
+  assert.equal((await app.inject({ method: "DELETE", url, headers })).json().connection.configured, false);
+});
+
+test("member-only data stays restricted and observations and forecasts stay separate", async () => {
+  assert.equal((await app.inject({ url: "/training/occupancy", headers: { host: "dacho.me" } })).statusCode, 401);
+  assert.equal((await app.inject({ url: "/admin/occupancy", headers: { host: "dacho.me" } })).statusCode, 401);
+  const id = Number(db.prepare(`INSERT INTO occupancy_studios
+    (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+    VALUES ('mysports','gympod','1215948360','Enns','Europe/Vienna',1,0)`).run().lastInsertRowid);
+  const studio = studios().find(row => row.id === id);
+  const parsed = todayHours([current])[0];
+  saveObservation(studio, now, parsed);
+  saveObservation(studio, now + 1, { ...parsed, percentage: 70 });
+  saveForecast(studio, now, [{ start: parsed.end, percentage: 20 }]);
+  assert.equal(overview("viewer", false, now).studio, null);
+  assert.equal(overview("admin", true, now).studio, null);
+  db.prepare("INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role) VALUES (?,?,?,?,?,?,?)")
+    .run("admin", "Admin", "admin@example.test", 1, now, now, "admin");
+  db.prepare("INSERT INTO occupancy_preferences VALUES (?,?)").run("admin", id);
+  const visible = overview("admin", true, now);
+  assert.equal(visible.state, "valid");
+  assert.equal(visible.latest.percentage, 64);
+  assert.equal(visible.observed[0].samples, 1);
+  assert.equal(visible.forecasts[0].provider, 20);
+  assert.equal(overview("admin", true, now + 20 * 60_000).state, "stale");
+  saveObservation(studio, now + 30 * 60_000, null);
+  assert.equal(overview("admin", true, now + 30 * 60_000).state, "missing");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM occupancy_observations").get().count, 1);
+});
+
+test("the collection job signs in, stores encrypted session state and archives the weekly forecast", async () => {
+  db.prepare("DELETE FROM occupancy_studios").run();
+  const id = Number(db.prepare(`INSERT INTO occupancy_studios
+    (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+    VALUES ('mysports','gympod','1215948360','Enns','Europe/Vienna',1,0)`).run().lastInsertRowid);
+  const originalFetch = globalThis.fetch;
+  const slot = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  const next = localHour(slot + 3_600_000, scope.time_zone);
+  const at = String(next.hour).padStart(2, "0");
+  const until = String((next.hour + 1) % 24).padStart(2, "0");
+  const calls = [];
+  const credentials = { username: "scheduler@example.test", password: "not-a-real-password" };
+  db.prepare("UPDATE occupancy_connections SET credential_secret=? WHERE id='mysports'").run(
+    seal("global:occupancy:mysports", "member-credentials", JSON.stringify(credentials)));
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    if (path === "/login") {
+      assert.deepEqual(JSON.parse(init.body), credentials);
+      return new Response(null, { status: 204,
+        headers: { "Set-Cookie": "SESSION=scheduler-fixture; Path=/; HttpOnly; Secure" } });
+    }
+    assert.equal(init.headers.get("Cookie"), "SESSION=scheduler-fixture");
+    if (path.endsWith("/reveal")) return Response.json({ value: true });
+    if (path.endsWith("/today")) return Response.json([{
+      startTime: new Date(slot).toISOString(), endTime: new Date(slot + 3_600_000).toISOString(),
+      current: true, percentage: 44,
+    }]);
+    assert.ok(path.endsWith("/historic/week"));
+    return Response.json({ days: { [next.weekday]: [{ startTime: `${at}:00:00`, endTime: `${until}:00:00`, percentage: 19 }] } });
+  };
+  try {
+    await startOccupancyScheduler()();
+    const row = db.prepare("SELECT session_secret,state,last_success FROM occupancy_connections").get();
+    assert.ok(row.session_secret && !row.session_secret.includes("scheduler-fixture"));
+    assert.equal(row.state, "connected");
+    assert.ok(row.last_success);
+    assert.deepEqual(calls.map(path => path.split("/").at(-1)), ["login", "reveal", "today", "week"]);
+    assert.equal(db.prepare("SELECT percentage FROM occupancy_observations WHERE studio_id=?").get(id).percentage, 44);
+    assert.equal(db.prepare(`SELECT percentage FROM occupancy_provider_forecasts
+      WHERE studio_id=? ORDER BY target_start LIMIT 1`).get(id).percentage, 19);
+    await startOccupancyScheduler()();
+    assert.equal(calls.length, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
