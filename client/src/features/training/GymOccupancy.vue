@@ -5,47 +5,108 @@ import { apiJson } from "../../shared/api";
 type Gym = { id: number; name: string; timeZone: string };
 type Point = { start: number; percentage: number };
 type Forecast = { start: number; baseline: number | null; provider: number | null };
+type Bar = { start: number; percentage: number | null; kind: "observed" | "forecast" | "live" | "missing"; label: string };
 type Occupancy = {
   studios: Gym[];
   studio: Gym | null;
   state?: "missing" | "stale" | "valid";
-  latest?: { percentage: number; sampledAt: number } | null;
+  latest?: { percentage: number; sampledAt: number; hourEnd: number } | null;
   observed?: Point[];
   forecasts?: Forecast[];
 };
+
+const hour = 3_600_000;
 const data = ref<Occupancy>();
 const error = ref("");
 const saving = ref(false);
+const clock = ref(Date.now());
+const timeZone = computed(() => data.value?.studio?.timeZone);
+const timeFormatter = computed(() => new Intl.DateTimeFormat("en-GB", {
+  timeZone: timeZone.value, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+}));
+const dayFormatter = computed(() => new Intl.DateTimeFormat("en-CA", { timeZone: timeZone.value }));
+const localTime = (time: number) => timeFormatter.value.format(time);
+const latest = computed(() => data.value?.latest);
+const live = computed(() => {
+  const sample = latest.value;
+  return sample && data.value?.state === "valid" && sample.hourEnd > clock.value
+    ? { start: sample.hourEnd - hour, percentage: sample.percentage } : null;
+});
+const level = computed(() => {
+  const percentage = live.value?.percentage;
+  if (percentage === undefined) return null;
+  if (percentage < 40) return "low";
+  if (percentage < 70) return "moderate";
+  return "high";
+});
+const levelLabels = { low: "Low occupancy", moderate: "Moderate occupancy", high: "High occupancy" };
+const freshness = computed(() => {
+  if (!latest.value) return "";
+  const minutes = Math.max(0, Math.floor((clock.value - latest.value.sampledAt) / 60_000));
+  if (!minutes) return "Updated just now";
+  if (minutes < 60) return `Updated ${minutes} min ago`;
+  return `Last reading at ${localTime(latest.value.sampledAt)}`;
+});
+const predictions = computed(() => (data.value?.forecasts ?? []).flatMap(slot => {
+  const percentage = slot.baseline ?? slot.provider;
+  return percentage === null ? [] : [{
+    start: slot.start, percentage, label: slot.baseline !== null ? "Forecast" : "GYMPOD forecast",
+  }];
+}).sort((a, b) => a.start - b.start));
+
 const bars = computed(() => {
-  const points = [
-    ...(data.value?.observed ?? []).map(point => ({ ...point, type: "Observed" })),
-    ...(data.value?.forecasts ?? []).filter(point => point.baseline !== null || point.provider !== null)
-      .map(point => ({ start: point.start, percentage: point.baseline ?? point.provider!,
-        type: point.baseline !== null ? "Forecast" : "GYMPOD forecast" })),
-  ].sort((a, b) => a.start - b.start);
-  if (!points.length) return [];
-  const result: { start: number; percentage: number | null; type: string }[] = [];
-  const byTime = new Map(points.map(point => [point.start, point]));
-  for (let start = points[0]!.start; start <= points.at(-1)!.start; start += 3_600_000) {
-    result.push(byTime.get(start) ?? { start, percentage: null, type: "Missing" });
-  }
-  return result;
+  const slots = new Map<number, Bar>();
+  for (const point of predictions.value) slots.set(point.start, { ...point, kind: "forecast" });
+  for (const point of data.value?.observed ?? [])
+    slots.set(point.start, { ...point, kind: "observed", label: "Observed" });
+  if (live.value) slots.set(live.value.start, { ...live.value, kind: "live", label: "Live" });
+  const anchor = live.value?.start ?? predictions.value[0]?.start ?? data.value?.observed?.at(-1)?.start;
+  if (anchor === undefined) return [];
+
+  const date = dayFormatter.value.format(anchor);
+  let first = anchor;
+  while (dayFormatter.value.format(first - hour) === date) first -= hour;
+  const day: Bar[] = [];
+  for (let start = first; dayFormatter.value.format(start) === date; start += hour)
+    day.push(slots.get(start) ?? { start, percentage: null, kind: "missing", label: "No data" });
+  // Keep the daytime scale steady while still showing overnight measurements when present.
+  return day.some(bar => bar.percentage !== null && localTime(bar.start) < "06:00")
+    ? day : day.filter(bar => localTime(bar.start) >= "06:00");
 });
 
-function localTime(time: number) {
-  return new Intl.DateTimeFormat(undefined, { timeZone: data.value?.studio?.timeZone,
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(time);
-}
-function hourLabel(time: number) {
-  const part = new Intl.DateTimeFormat(undefined, { timeZone: data.value?.studio?.timeZone,
-    hour: "2-digit", hourCycle: "h23" }).formatToParts(time).find(value => value.type === "hour")?.value;
-  return part && Number(part) % 3 === 0 ? part : undefined;
-}
-function barLabel(bar: { start: number; type: string; percentage: number | null }) {
-  return `${localTime(bar.start)} · ${bar.type}${bar.percentage === null ? "" : ` ${Math.round(bar.percentage)}%`}`;
+const upcoming = computed(() => predictions.value.filter(slot => slot.start > clock.value));
+const trend = computed(() => {
+  const sample = live.value;
+  const next = upcoming.value[0];
+  if (!sample || !next || next.start !== sample.start + hour) return "";
+  const step = next.percentage - sample.percentage;
+  if (Math.abs(step) < 4) return "";
+  const direction = Math.sign(step);
+  let last = next;
+  for (const slot of upcoming.value.slice(1)) {
+    if (slot.start !== last.start + hour || (slot.percentage - last.percentage) * direction <= 0) break;
+    last = slot;
+  }
+  return `Expected to ${direction > 0 ? "increase" : "decrease"} until ${localTime(last.start)}`;
+});
+const quietest = computed(() => {
+  let best: { start: number; average: number } | undefined;
+  for (const [index, slot] of upcoming.value.entries()) {
+    const next = upcoming.value[index + 1];
+    if (!next || next.start !== slot.start + hour) continue;
+    const average = (slot.percentage + next.percentage) / 2;
+    if (!best || average < best.average) best = { start: slot.start, average };
+  }
+  return best ? `${localTime(best.start)}–${localTime(best.start + 2 * hour)}` : "";
+});
+
+const ticks = new Set(["00:00", "06:00", "10:00", "14:00", "18:00", "22:00"]);
+function barLabel(bar: Bar) {
+  return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${Math.round(bar.percentage)}%`}`;
 }
 
 async function load() {
+  clock.value = Date.now();
   if (saving.value) return;
   try { data.value = await apiJson<Occupancy>("/training/occupancy"); error.value = ""; }
   catch {
@@ -64,6 +125,7 @@ async function changeGym(event: Event) {
     data.value = await apiJson<Occupancy>("/training/occupancy/preference", {
       method: "PUT", body: JSON.stringify({ studioId }),
     });
+    clock.value = Date.now();
     error.value = "";
   } catch { error.value = "Could not save your preferred gym."; }
   finally { saving.value = false; }
@@ -75,34 +137,52 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <section v-if="data?.studios.length" class="dashboard-panel dashboard-inset gym-occupancy" aria-labelledby="gym-occupancy-heading">
-    <div class="training-section-title">
-      <h2 id="gym-occupancy-heading">Gym Occupancy</h2>
-      <label>Preferred gym
-        <select :value="data.studio?.id ?? ''" :disabled="saving" @change="changeGym">
-          <option value="">Hide occupancy</option>
-          <option v-for="gym in data.studios" :key="gym.id" :value="gym.id">{{ gym.name }}</option>
-        </select>
-      </label>
+  <section v-if="data?.studios.length" class="dashboard-panel dashboard-inset gym-occupancy"
+    aria-labelledby="gym-occupancy-heading" :data-level="level">
+    <header class="gym-occupancy-header">
+      <div>
+        <h2 id="gym-occupancy-heading">Gym Occupancy</h2>
+        <label class="gym-occupancy-picker">
+          <span class="visually-hidden">Preferred gym</span>
+          <select :value="data.studio?.id ?? ''" :disabled="saving" @change="changeGym">
+            <option value="">{{ data.studio ? "Hide occupancy" : "Choose a gym" }}</option>
+            <option v-for="gym in data.studios" :key="gym.id" :value="gym.id">{{ gym.name }}</option>
+          </select>
+        </label>
+      </div>
+      <time v-if="data.studio && latest" class="gym-occupancy-freshness"
+        :datetime="new Date(latest.sampledAt).toISOString()" :title="`Observed at ${localTime(latest.sampledAt)}`">{{ freshness }}</time>
+    </header>
+
+    <div v-if="live && level" class="gym-occupancy-reading">
+      <strong class="gym-occupancy-value">{{ live.percentage }}%</strong>
+      <div>
+        <strong class="gym-occupancy-level">{{ levelLabels[level] }}</strong>
+        <p v-if="trend">{{ trend }}</p>
+      </div>
     </div>
-    <p v-if="data.state === 'valid' && data.latest">
-      <strong class="gym-occupancy-value">{{ data.latest.percentage }}%</strong>
-      <span class="muted"> · Observed at {{ localTime(data.latest.sampledAt) }}</span>
+    <p v-else-if="latest && (data.state === 'stale' || data.state === 'valid')" class="gym-occupancy-status muted">
+      Live data is stale. Last reading {{ latest.percentage }}%.
     </p>
-    <p v-else-if="data.state === 'stale' && data.latest" class="muted">
-      Live data is stale. Last reading {{ data.latest.percentage }}% at {{ localTime(data.latest.sampledAt) }}.
-    </p>
-    <p v-else-if="data.studio" class="muted">No current occupancy reading.</p>
-    <div v-if="bars.length" class="gym-occupancy-chart">
-      <div class="gym-occupancy-legend muted"><span>Observed</span><span>Forecast</span></div>
+    <p v-else-if="data.studio" class="gym-occupancy-status muted">No current occupancy reading.</p>
+
+    <figure v-if="bars.length" class="gym-occupancy-chart">
       <ul class="gym-occupancy-bars" aria-label="Today's occupancy by hour">
-        <li v-for="bar in bars" :key="bar.start" :class="{ forecast: bar.type !== 'Observed' }"
+        <li v-for="bar in bars" :key="bar.start" :class="bar.kind"
           :title="barLabel(bar)" :aria-label="barLabel(bar)">
           <span v-if="bar.percentage !== null" class="gym-occupancy-meter" :style="{ height: `${bar.percentage}%` }"></span>
-          <small v-if="hourLabel(bar.start)">{{ hourLabel(bar.start) }}</small>
+          <span v-if="ticks.has(localTime(bar.start))" class="gym-occupancy-tick" aria-hidden="true">{{ localTime(bar.start) }}</span>
         </li>
       </ul>
+      <figcaption class="gym-occupancy-legend">
+        <span class="observed-key">Observed</span><span class="forecast-key">Forecast</span>
+      </figcaption>
+    </figure>
+
+    <div v-if="quietest" class="gym-occupancy-window">
+      <span>Quietest upcoming window</span>
+      <strong>{{ quietest }}</strong>
     </div>
-    <p v-if="error" role="status" class="muted">{{ error }}</p>
+    <p v-if="error" role="status" class="gym-occupancy-status muted">{{ error }}</p>
   </section>
 </template>

@@ -185,66 +185,131 @@
   .exercise-toolbar select { padding-inline: 8px; }
 }
 
-.gym-occupancy-value {
-  font-size: 1.65rem;
+.dashboard-page .gym-occupancy {
+  --gym-observed: #59697e;
+  --gym-forecast: #454b54;
+  --gym-live: #238746;
+  --gym-live-text: #55d180;
+  padding: clamp(14px, 2.4vw, 23px);
+  background: color-mix(in srgb, var(--panel), var(--text) 3%);
+  border-color: color-mix(in srgb, var(--line), var(--text) 11%);
 }
 
-.gym-occupancy-chart {
-  padding-bottom: 1.1rem;
+.gym-occupancy[data-level="moderate"] { --gym-live: #99712e; --gym-live-text: #e7bb67; }
+.gym-occupancy[data-level="high"] { --gym-live: #b94f4d; --gym-live-text: #f39490; }
+:root[data-theme="light"] .gym-occupancy {
+  --gym-observed: #57718d;
+  --gym-forecast: #a0a9b5;
+  --gym-live: #288245;
+  --gym-live-text: #26713e;
 }
+:root[data-theme="light"] .gym-occupancy[data-level="moderate"] { --gym-live: #9c7228; --gym-live-text: #805500; }
+:root[data-theme="light"] .gym-occupancy[data-level="high"] { --gym-live: #b94f4d; --gym-live-text: #9b302f; }
 
-.gym-occupancy-legend {
+.gym-occupancy-header {
   display: flex;
-  gap: 1rem;
-  font-size: .82rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
 }
 
-.gym-occupancy-legend span::before {
-  content: "";
-  display: inline-block;
-  width: .72em;
-  height: .72em;
-  margin-right: .38em;
-  background: currentColor;
-}
-
-.gym-occupancy-legend span + span::before {
+.gym-occupancy-header > div { min-inline-size: 0; }
+.dashboard-page .gym-occupancy-header h2 { margin: 0; line-height: 1.25; }
+.gym-occupancy-picker { display: block; margin-top: 4px; }
+.dashboard-page .gym-occupancy-picker select {
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  margin-inline-start: -4px;
+  padding: 2px 6px 2px 3px;
+  border-color: transparent;
   background: transparent;
-  border: 1px dashed currentColor;
+  color: var(--muted);
+  font-size: .92rem;
+  cursor: pointer;
 }
+.dashboard-page .gym-occupancy-picker select:hover { border-color: var(--line); }
+.gym-occupancy-picker option { background: var(--panel); color: var(--text); }
+.gym-occupancy-freshness { flex: 0 0 auto; color: var(--muted); font-size: .83rem; }
 
+.gym-occupancy-reading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: clamp(8px, 1.5vw, 16px);
+}
+.gym-occupancy-reading strong { color: var(--gym-live-text); }
+.gym-occupancy-value { font-size: clamp(1.65rem, 3.2vw, 2rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.gym-occupancy-level { display: block; font-size: 1rem; }
+.dashboard-page .gym-occupancy-reading p,
+.dashboard-page .gym-occupancy-status { margin: 5px 0 0; color: var(--muted); font-size: .9rem; }
+
+.gym-occupancy-chart { margin: clamp(22px, 3vw, 32px) 0 0; }
 .gym-occupancy-bars {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: .16rem;
-  height: 4.5rem;
-  margin: .45rem 0 0;
-  padding: 0;
-  border-bottom: 1px solid currentColor;
+  gap: clamp(3px, .95vw, 12px);
+  block-size: clamp(108px, 22vw, 190px);
+  margin: 0 0 32px;
+  padding: 0 clamp(10px, 2vw, 20px);
   list-style: none;
 }
-
 .gym-occupancy-bars li {
   position: relative;
   display: flex;
+  min-inline-size: 0;
   align-items: flex-end;
-  min-width: 0;
+  justify-content: center;
 }
-
-.gym-occupancy-bars small {
-  position: absolute;
-  top: 100%;
-  font-size: .65rem;
-}
-
 .gym-occupancy-meter {
-  width: 100%;
-  min-height: 1px;
-  background: currentColor;
+  inline-size: 100%;
+  max-inline-size: 42px;
+  min-block-size: 2px;
+  border-radius: clamp(3px, .7vw, 7px);
+  background: var(--gym-observed);
 }
+.gym-occupancy-bars .forecast .gym-occupancy-meter { background: var(--gym-forecast); }
+.gym-occupancy-bars .live .gym-occupancy-meter { background: var(--gym-live); }
+.gym-occupancy-bars .live::after {
+  position: absolute;
+  inset: -6px auto -6px 50%;
+  border-inline-start: 2px dashed var(--gym-live-text);
+  opacity: .8;
+  content: "";
+}
+.gym-occupancy-tick {
+  position: absolute;
+  top: calc(100% + 10px);
+  color: var(--muted);
+  font-size: clamp(.68rem, 1.5vw, .95rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gym-occupancy-legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  color: var(--muted);
+  font-size: .7rem;
+}
+.gym-occupancy-legend span::before {
+  content: "";
+  display: inline-block;
+  inline-size: .72em;
+  block-size: .72em;
+  margin-inline-end: .38em;
+  border-radius: 2px;
+}
+.gym-occupancy-legend .observed-key::before { background: var(--gym-observed); }
+.gym-occupancy-legend .forecast-key::before { background: var(--gym-forecast); }
 
-.gym-occupancy-bars .forecast .gym-occupancy-meter {
-  background: transparent;
-  border: 1px dashed currentColor;
+.gym-occupancy-window {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: clamp(10px, 2vw, 19px);
+  color: var(--muted);
+  font-size: .9rem;
 }
+.gym-occupancy-window strong { color: var(--text); font-variant-numeric: tabular-nums; }

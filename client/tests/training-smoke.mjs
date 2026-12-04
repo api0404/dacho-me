@@ -24,9 +24,15 @@ await page.route("**/api/training/analytics", route => route.fulfill({
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
 let savedStudio;
 const occupied = { studios: [studio], studio, state: "valid",
-  latest: { percentage: 64, sampledAt: Date.parse("2026-12-04T17:10:00Z") },
-  observed: [{ start: Date.parse("2026-12-04T17:00:00Z"), percentage: 64 }],
-  forecasts: [{ start: Date.parse("2026-12-04T18:00:00Z"), baseline: 25, provider: 20 }] };
+  latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
+  observed: [{ start: Date.parse("2026-11-24T11:00:00Z"), percentage: 18 }],
+  forecasts: [
+    { start: Date.parse("2026-11-24T13:00:00Z"), baseline: 35, provider: 20 },
+    { start: Date.parse("2026-11-24T14:00:00Z"), baseline: 50, provider: 30 },
+    { start: Date.parse("2026-11-24T15:00:00Z"), baseline: 28, provider: 27 },
+    { start: Date.parse("2026-11-24T20:00:00Z"), baseline: null, provider: 15 },
+    { start: Date.parse("2026-11-24T21:00:00Z"), baseline: null, provider: 8 },
+  ] };
 await page.route("**/api/training/occupancy", route => route.fulfill({ json: { studios: [studio], studio: null } }));
 await page.route("**/api/training/occupancy/preference", route => {
   savedStudio = route.request().postDataJSON().studioId;
@@ -46,12 +52,22 @@ try {
   await page.locator(".activity-combined").waitFor();
   const gym = page.getByRole("region", { name: "Gym Occupancy" });
   await gym.getByLabel("Preferred gym").selectOption("1");
-  await gym.getByText("64%", { exact: true }).waitFor();
-  await gym.getByLabel("18:00 · Observed 64%", { exact: true }).waitFor();
-  await gym.getByLabel("19:00 · Forecast 25%", { exact: true }).waitFor();
+  await gym.getByText("24%", { exact: true }).waitFor();
+  await gym.getByText("Low occupancy", { exact: true }).waitFor();
+  await gym.getByText("Updated 2 min ago", { exact: true }).waitFor();
+  await gym.getByText("Expected to increase until 15:00", { exact: true }).waitFor();
+  await gym.getByLabel("12:00 · Observed 18%", { exact: true }).waitFor();
+  await gym.getByLabel("13:00 · Live 24%", { exact: true }).waitFor();
+  await gym.getByLabel("14:00 · Forecast 35%", { exact: true }).waitFor();
+  await gym.getByLabel("18:00 · No data", { exact: true }).waitFor();
+  await gym.getByLabel("21:00 · GYMPOD forecast 15%", { exact: true }).waitFor();
+  await gym.getByText("21:00–23:00", { exact: true }).waitFor();
+  assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 18);
+  assert.equal(await gym.locator(".gym-occupancy-bars .missing .gym-occupancy-meter").count(), 0);
+  assert.ok(await gym.evaluate(el => el.scrollWidth <= el.clientWidth), "occupancy fits at 320px");
   assert.equal(savedStudio, 1);
   await gym.getByLabel("Preferred gym").selectOption("");
-  await gym.getByText("64%", { exact: true }).waitFor({ state: "hidden" });
+  await gym.getByText("24%", { exact: true }).waitFor({ state: "hidden" });
   assert.equal(savedStudio, null);
   await page.getByText("1h 34min", { exact: true }).first().waitFor();
   assert.equal(await page.locator(".activity-combined-summary > div").count(), 4);
