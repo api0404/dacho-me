@@ -42,6 +42,7 @@ try{
   if(path==='/api/nutrition/day')return route.fulfill({json:{day:'2026-12-02',count:3,totals:{kcal:2750.5,protein:180,carbs:300,fat:90},completeness:'Wahrscheinlich vollständig',partial:true,entries:[]}});
   if(path==='/api/nutrition/goals')return route.fulfill({json:{kcal:3500,protein:200,carbs:450,fat:100}});
   if(path==='/api/nutrition/history')return route.fulfill({json:{days:[]}});
+  if(path==='/api/training/occupancy'&&request.method()==='GET')return route.fulfill({json:{studios:[],studio:null,trainingBlocks:[]}});
   if(path==='/api/training/analytics')return route.fulfill({json:{connected:false,program:{days:[]},sessions:[]}});
   if(path==='/api/activity/history')return route.fulfill({json:{connected:false,days:[]}});
   if(path.startsWith('/api/')){unexpected.push(request.method()+' '+path);return route.fulfill({status:501,json:{error:'Unexpected fixture request: '+path}});}
