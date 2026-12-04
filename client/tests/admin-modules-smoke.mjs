@@ -7,7 +7,7 @@ const member = {
   id: "member", image: null, name: "Member", email: "member@example.test", role: "user", emailVerified: true, sessionCount: 0,
   modules: { files: false, atlas: true, boostcamp: false, nutrition: false, weight: false },
 };
-let accountRole = "admin", savedInvite, savedModules, savedGymCredentials;
+let accountRole = "admin", savedInvite, savedModules, savedGymCredentials, savedStudio;
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 try {
   await page.route("**/*", route => {
@@ -19,6 +19,15 @@ try {
       case "/api/account/access":
         return route.fulfill({ json: { modules: accountRole === "admin"
           ? { files: true, atlas: true, boostcamp: true, nutrition: true } : member.modules } });
+      case "/api/admin/occupancy/directory":
+        return route.fulfill({ json: { studios: [
+          { tenant: "gympod", externalId: "1215948360", name: "GYMPOD Enns", timeZone: "Europe/Vienna", city: "Enns" },
+          { tenant: "gympod", externalId: "1210016500", name: "GYMPOD Oldenburg", timeZone: "Europe/Berlin", city: "Oldenburg" },
+        ] } });
+      case "/api/admin/occupancy/studio":
+        savedStudio = request.postDataJSON();
+        return route.fulfill({ json: { connection: { configured: true, status: "disconnected", lastSuccessfulSync: null, retryAt: null },
+          studios: [{ ...savedStudio, id: 1, lastSuccessfulSync: null, lastResult: null }] } });
       case "/api/admin/occupancy/credentials":
         savedGymCredentials = request.postDataJSON();
         return route.fulfill({ json: { connection: { configured: true, status: "disconnected", lastSuccessfulSync: null, retryAt: null }, studios: [] } });
@@ -65,6 +74,12 @@ try {
   await gym.getByRole("button", { name: "Replace GYMPOD credentials" }).waitFor();
   assert.deepEqual(savedGymCredentials, { username: "fixture@example.test", password: "fixture-password" });
   assert.equal(await gym.getByLabel("GYMPOD password").count(), 0);
+  await gym.getByRole("button", { name: "Add studio" }).click();
+  await gym.getByLabel("Choose a GYMPOD studio").selectOption({ label: "GYMPOD Enns" });
+  await gym.getByRole("button", { name: "Save studio" }).click();
+  await gym.getByText("Studio settings saved.").waitFor();
+  assert.deepEqual(savedStudio, { tenant: "gympod", externalId: "1215948360",
+    name: "GYMPOD Enns", timeZone: "Europe/Vienna", enabled: true, shared: false });
   assert.equal(await page.locator(".invite-row").count(), 0);
   const avatarFor = name => page.locator(".admin-user").filter({ has: page.getByRole("button", { name: "Manage " + name, exact: true }) }).locator(".admin-avatar");
   assert.equal(await avatarFor("Member").textContent(), "M");

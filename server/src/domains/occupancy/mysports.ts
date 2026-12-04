@@ -1,4 +1,5 @@
 const origin = "https://member.gym-pod.de";
+export const directoryTenant = "gympod";
 const defaultFacilityGroup = "BRANDEDAPP-A7719B0E9AF04A0EBDA5B35FB1E3AEE0";
 
 export class ProviderError extends Error {
@@ -151,6 +152,11 @@ export class MySports {
     });
     await response.body?.cancel();
     if (!this.hasSession) throw new ProviderError(401);
+  }
+
+  async publicStudios(): Promise<unknown> {
+    const response = await this.request(directoryTenant, "/nox/public/v1/studios");
+    try { return await response.json(); } catch { throw new ProviderError(502); }
   }
 
   async utilization(studio: StudioIdentity, resource: "reveal" | "v2/today" | "v2/historic/week") {

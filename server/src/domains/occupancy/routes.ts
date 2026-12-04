@@ -4,7 +4,7 @@ import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
-import { currentHour, MySports, ProviderError, todayHours, weeklyForecast,
+import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
 import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, studios,
   type Studio } from "./storage.js";
@@ -149,6 +149,31 @@ const config = z.object({
   enabled: z.boolean(), shared: z.boolean(),
 });
 
+const directoryStudio = z.object({
+  id: z.union([z.number().int().positive().max(Number.MAX_SAFE_INTEGER), config.shape.externalId]).transform(String),
+  name: config.shape.name,
+  zoneId: config.shape.timeZone,
+  address: z.object({ city: z.string().trim().max(100).nullish() }).nullish(),
+});
+
+async function publicDirectory() {
+  try {
+    const response = await new MySports({}).publicStudios();
+    if (!Array.isArray(response)) throw new ProviderError(502);
+    const unique = new Map<string, { tenant: string; externalId: string; name: string; timeZone: string; city: string }>();
+    for (const raw of response) {
+      const studio = directoryStudio.safeParse(raw);
+      if (!studio.success) continue;
+      const { id, name, zoneId, address } = studio.data;
+      unique.set(id, { tenant: directoryTenant, externalId: id, name, timeZone: zoneId, city: address?.city ?? "" });
+    }
+    if (response.length && !unique.size) throw new ProviderError(502);
+    return { studios: [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, "de")) };
+  } catch {
+    throw new HttpError(502, "Could not load the GYMPOD studio directory.");
+  }
+}
+
 function adminOverview() {
   const state = connection();
   const configured = !!credentials(state.credential_secret);
@@ -186,6 +211,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     return overview(owner, isAdmin);
   });
   app.get("/admin/occupancy", admin, async () => adminOverview());
+  app.get("/admin/occupancy/directory", admin, publicDirectory);
   app.put("/admin/occupancy/credentials", admin, async request => {
     const parsed = credentialInput.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, "Enter your GYMPOD email and password.");

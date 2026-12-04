@@ -103,6 +103,33 @@ test("only an administrator can save or remove credentials and the response expo
   assert.equal((await app.inject({ method: "DELETE", url, headers })).json().connection.configured, false);
 });
 
+test("the public directory provides studio choices without credentials or raw provider fields", async () => {
+  const headers = await signIn("directory-admin", "admin");
+  const url = "/admin/occupancy/directory";
+  assert.equal((await app.inject({ url, headers: writeHeaders })).statusCode, 401);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (target, init) => {
+    assert.equal(new URL(target).pathname, "/nox/public/v1/studios");
+    assert.equal(init.headers.get("X-Tenant"), "gympod");
+    assert.equal(init.headers.has("Cookie"), false);
+    assert.equal(init.headers.has("Authorization"), false);
+    return Response.json([
+      { id: 1215948360, name: "GYMPOD Enns", zoneId: "Europe/Vienna", address: { city: "Enns", street: "omitted" }, phone: "omitted" },
+      { id: "1210016500", name: "GYMPOD Oldenburg", zoneId: "Europe/Berlin", address: { city: "Oldenburg" } },
+      { id: "bad", name: "Invalid studio", zoneId: "Europe/Berlin" },
+    ]);
+  };
+  try {
+    const result = await app.inject({ url, headers });
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(result.json().studios, [
+      { tenant: "gympod", externalId: "1215948360", name: "GYMPOD Enns", timeZone: "Europe/Vienna", city: "Enns" },
+      { tenant: "gympod", externalId: "1210016500", name: "GYMPOD Oldenburg", timeZone: "Europe/Berlin", city: "Oldenburg" },
+    ]);
+    assert.equal(result.body.includes("omitted"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("member-only data stays restricted and observations and forecasts stay separate", async () => {
   assert.equal((await app.inject({ url: "/training/occupancy", headers: { host: "dacho.me" } })).statusCode, 401);
   assert.equal((await app.inject({ url: "/admin/occupancy", headers: { host: "dacho.me" } })).statusCode, 401);
