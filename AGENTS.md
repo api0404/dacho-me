@@ -1,0 +1,26 @@
+# dacho.me repository guide
+
+Read [the developer guide](docs/development.md) for setup, targeted tests, and host-routing details. [README.md](README.md) describes the product and integrations.
+
+## Find the code
+
+- **Workspace UI** lives in `client/src/features/`. Start with `client/src/shared/page.ts` for routes, `shared/navigation.ts` for navigation, and `shared/mobile/` for the PWA shell. Body uses `/weight` and Activity uses `/training`. Preserve existing URLs and deep links.
+- **Backend** starts with `server/src/app.ts`. Host constraints are in `server/src/hosts/`, and feature routes and services are in `server/src/domains/`. Browser module visibility is separate from server-side authorization.
+- **Tracker data** uses account-scoped Notion connections. Reuse the Notion adapter in `server/src/domains/integrations/notion/`. For a mutation that affects other views, follow `client/src/shared/records.ts`, `api.ts`, and `useRecordRefresh.ts`.
+- **MCP** uses `server/src/hosts/integrations.ts` and `server/src/domains/integrations/`. Check the OAuth scope, module grant, argument schema, and underlying service together when changing a tool.
+- **Hosting and releases** live in `infra/` and `.github/workflows/release.yml`. Public HTML is generated on the backend, so Vue changes alone may leave the initial public response unchanged.
+
+## Work in this codebase
+
+- Use the existing components, services, and test fixtures. For workspace UI, start with the shared toolbar, date controls, mobile shell, and styles in `client/src/styles/`. Keep English labels and use the shared locale formatters.
+- Preserve host, account, and module boundaries. Use temporary SQLite databases, mock integrations, and sample data for development and tests. Keep production credentials and private data out of source, logs, screenshots, and fixtures.
+- Maintain the distinction between absent data and recorded zero values. Preserve stored precision when changing presentation. Reuse existing validation and retry behavior for Notion and MCP mutations.
+- Make database changes compatible with the previous release, since production rollback restores application files.
+- Treat past implementation reports as historical context. Verify current behavior in source and tests.
+
+## Verify and release
+
+- Use Node.js 22.14 or newer. Install dependencies with `npm --prefix client ci` and `npm --prefix server ci`.
+- Run `npm run check` for both type checks and `npm run build` for a production build. Use `npm test` for backend and client model tests. For UI changes, build the client and run the relevant Playwright scripts. The [test map](docs/development.md#choose-tests-by-change) lists commands.
+- Inspect screenshots for layout changes at narrow mobile and desktop widths. For PWA changes, distinguish Chromium and WebKit verification from physical iPhone testing.
+- Deploy when requested through the [release workflow](infra/release/README.md). A push to `main` prepares a candidate. Confirm the deploy job and the result on the correct live host before reporting it live.
