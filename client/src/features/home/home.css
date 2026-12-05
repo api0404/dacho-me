@@ -1,7 +1,9 @@
 .home-page.dashboard-page { --dashboard-gap: 12px; }
 .home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--dashboard-gap); }
 .home-card { margin: 0; min-width: 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); }
-.home-cards > [data-width="full"] { grid-column: 1 / -1; }
+.home-card-slot { position: relative; min-width: 0; }
+.home-card-slot:not(:has(> .home-card-content > .home-card)) { display: none; }
+.home-card-slot[data-width="full"] { grid-column: 1 / -1; }
 .home-card { container-type: inline-size; }
 .home-page .page-toolbar { --toolbar-control-width: clamp(8rem, 42.1vw, 10.25rem); }
 .home-page .home-customize { border-color: var(--line); }
@@ -48,7 +50,7 @@
 .home-card, .home-action-buttons > * { overflow-wrap: anywhere; }
 
 
-.home-cards > .home-card {display:flex;flex-direction:column;}
+.home-card-content > .home-card {display:flex;flex-direction:column;}
 .home-cards .home-widget-action {margin-top:auto;padding-top:8px;}
 
 
@@ -92,4 +94,42 @@
     gap: 16px;
   }
   .home-training-details .home-week { width: 100%; max-width: 480px; justify-self: end; margin: 0; }
+}
+
+.home-page .home-add-card { display: inline-flex; align-items: center; gap: 5px; }
+.home-page .home-edit-done { background: var(--text); color: var(--bg); font-weight: 550; }
+.home-is-editing .home-card-content > .home-card { padding-block-start: 40px; padding-block-end: 40px; }
+.home-is-editing .home-card-slot { border-radius: var(--panel-radius); }
+.home-card-slot.home-drag-source { opacity: .48; }
+.home-card-slot.home-drop-target { outline: 2px solid var(--text); outline-offset: -2px; }
+.home-page .home-card-edit {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--muted);
+}
+.home-page .home-card-edit:is(:hover, :focus-visible, :active) { background: var(--panel-hover); color: var(--text); }
+.home-card-remove { inset: 3px auto auto 3px; }
+.home-card-drag { inset: 3px 3px auto auto; cursor: grab; }
+.home-card-resize { inset: auto 3px 3px auto; cursor: ew-resize; }
+.home-page .home-card-edit:is(.home-card-drag, .home-card-resize) { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.home-card-edit .app-icon { pointer-events: none; }
+.home-drag-preview {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, calc(-100% - 12px));
+  pointer-events: none;
+  padding: 8px 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  background: var(--panel);
+  font-size: .85rem;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .2);
 }

@@ -220,15 +220,40 @@ try {
   await tab("Home").click();
   await page.locator(".home-nutrition .intake-calories strong").getByText("502", { exact: true }).waitFor();
   await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
-  assert.equal(await page.locator(".home-cards > .home-card:visible").count(), 7);
+  assert.equal(await page.locator(".home-card-content > .home-card:visible").count(), 7);
   await page.getByRole("button", { name: "Customize Home", exact: true }).click();
-  const homeEditor = page.getByRole("dialog", { name: "Customize Home", exact: true });
-  await homeEditor.getByLabel("Nutrition width", { exact: true }).selectOption("half");
-  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  const resizeNutrition = page.getByRole("button", { name: "Nutrition · Make half width", exact: true });
+  if (engine === chromium) {
+    const touch = await context.newCDPSession(page);
+    async function drag(from, to) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+    await resizeNutrition.evaluate(button => button.scrollIntoView({ block: "center" }));
+    const handle = await resizeNutrition.boundingBox();
+    const y = Math.round(handle.y + handle.height / 2), x = Math.round(handle.x + handle.width / 2);
+    assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("aria-label"), { x, y }), "Nutrition · Make half width");
+    await drag({ x, y }, { x: x - 60, y });
+    const moveNutrition = page.getByRole("button", { name: "Move Nutrition", exact: true });
+    const moveWeight = page.getByRole("button", { name: "Move Weight", exact: true });
+    await page.evaluate(() => scrollTo(0, 0));
+    const [nutritionBox, weightBox] = await Promise.all([moveNutrition.boundingBox(), moveWeight.boundingBox()]);
+    await drag({ x: Math.round(nutritionBox.x + 22), y: Math.round(nutritionBox.y + 22) },
+      { x: Math.round(weightBox.x + 22), y: Math.round(weightBox.y + 22) });
+    assert.equal(await page.locator("[data-home-card]").first().getAttribute("data-home-card"), "weight");
+    await touch.detach();
+  } else {
+    await resizeNutrition.tap();
+  }
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   assert.equal(await page.locator(".home-nutrition").getAttribute("data-width"), "half");
   await page.getByRole("button", { name: "Customize Home", exact: true }).click();
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
+  const homeEditor = page.getByRole("dialog", { name: "Add cards", exact: true });
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("heading", { name: "Last 4 weeks", exact: true }).waitFor();
   const weeklyTable = page.getByRole("table", { name: "Weekly averages and total training time" });
   for (const label of ["Week", "Calories kcal/day", "Steps per day", "Weight avg. kg", "Training total time"]) {

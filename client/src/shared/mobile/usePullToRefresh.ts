@@ -7,7 +7,7 @@ const scrollTop = () => window.scrollY <= 1;
 
 function allowsPull(target: EventTarget | null) {
   if (!(target instanceof Element) || !target.closest("main")) return false;
-  if (target.closest("input, textarea, select, button, [contenteditable], [role=slider]")) return false;
+  if (target.closest("input, textarea, select, button, [contenteditable], [role=slider], [data-disable-pull-refresh]")) return false;
   for (let node: Element | null = target; node && node !== document.body; node = node.parentElement) {
     if (node.scrollHeight > node.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) return false;
   }

@@ -93,11 +93,11 @@ try {
   assert.equal(savedStudio, 1);
   assert.equal(await gym.getByRole("form").count(), 0, "Home keeps bedtime settings in Activity");
   const customize = page.getByRole("button", { name: "Customize Home", exact: true });
-  const homeEditor = page.getByRole("dialog", { name: "Customize Home", exact: true });
+  const homeEditor = page.getByRole("dialog", { name: "Add cards", exact: true });
   await customize.click();
-  await homeEditor.getByLabel("Training width").selectOption("half");
-  await homeEditor.getByLabel("Gym Occupancy width").selectOption("half");
-  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Training · Make half width", exact: true }).click();
+  await page.getByRole("button", { name: "Gym Occupancy · Make half width", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     const layout = await gym.evaluate(card => ({
@@ -111,8 +111,10 @@ try {
   }
   await gym.screenshot({ path: "/tmp/dacho-gym-half.png" });
   await customize.click();
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height > 64, "full-width desktop forecast uses available space");
   await gym.screenshot({ path: "/tmp/dacho-gym-full.png" });
   await page.setViewportSize({ width: 320, height: 860 });

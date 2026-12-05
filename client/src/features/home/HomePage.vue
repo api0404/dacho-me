@@ -3,13 +3,14 @@ import { toast } from "../../shared/mobile/toast";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
 import GymOccupancy from "../training/GymOccupancy.vue";
 import WeeklySummary from "./WeeklySummary.vue";
 import HomeActions from "./HomeActions.vue";
-import HomeLayoutEditor from "./HomeLayoutEditor.vue";
+import HomeCardGallery from "./HomeCardGallery.vue";
+import { useHomeLayoutGestures } from "./useHomeLayoutGestures";
 import DailyIntake from "../nutrition/DailyIntake.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -45,6 +46,11 @@ const permitted = (module: keyof NonNullable<typeof appGrants.value>) => appUser
 const available = computed(() => ({ nutrition: permitted("nutrition"), weight: permitted("weight"), training: permitted("boostcamp") }));
 const layout = useAccountPreference("home-layout", defaultHomeLayout, restoreHomeLayout);
 const editingLayout = ref(false);
+const galleryOpen = ref(false);
+const cardGrid = ref<HTMLElement>();
+const customizeButton = ref<HTMLButtonElement>();
+const doneButton = ref<HTMLButtonElement>();
+const editStatus = ref("");
 const hasTrackers = computed(() => Object.values(available.value).some(Boolean));
 const eligibleCards = computed(() => {
   const { nutrition, weight, training } = available.value;
@@ -61,9 +67,46 @@ function moveCard(from: HomeCard["id"], to: HomeCard["id"]) {
   const source = layout.value.findIndex(card => card.id === from);
   const target = layout.value.findIndex(card => card.id === to);
   const next = [...layout.value];
-  [next[source], next[target]] = [next[target], next[source]];
+  const [moved] = next.splice(source, 1);
+  next.splice(target, 0, moved);
   layout.value = next;
+  editStatus.value = moved.label + " moved.";
 }
+function resizeCard(id: HomeCard["id"], width: HomeCard["width"]) {
+  const card = layout.value.find(item => item.id === id);
+  if (!card || card.width === width) return;
+  changeCard({ ...card, width });
+  editStatus.value = card.label + (width === "full" ? " is full width." : " is half width.");
+}
+const { gesture, start: startGesture, track: trackGesture, finish: finishGesture, cancel: cancelGesture } =
+  useHomeLayoutGestures(() => cardGrid.value, moveCard, resizeCard);
+function moveWithKeys(event: KeyboardEvent, card: HomeCard) {
+  const shift = { ArrowUp: -1, ArrowLeft: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+  if (!shift) return;
+  event.preventDefault();
+  const ids = [...(cardGrid.value?.querySelectorAll<HTMLElement>("[data-home-card]") ?? [])]
+    .filter(element => element.getClientRects().length).map(element => element.dataset.homeCard as HomeCard["id"]);
+  const target = ids[ids.indexOf(card.id) + shift];
+  if (target) {
+    moveCard(card.id, target);
+    const handle = event.currentTarget as HTMLButtonElement;
+    void nextTick(() => handle.focus());
+  }
+}
+function setEditing(open: boolean, focus = true) {
+  editingLayout.value = open;
+  editStatus.value = "";
+  if (!open) { galleryOpen.value = false; cancelGesture(); }
+  if (focus) void nextTick(() => (open ? doneButton.value : customizeButton.value)?.focus({ preventScroll: true }));
+}
+function onEditorEscape(event: KeyboardEvent) {
+  if (!editingLayout.value || galleryOpen.value) return;
+  event.preventDefault();
+  if (gesture.value) cancelGesture();
+  else setEditing(false);
+}
+onDeactivated(() => setEditing(false, false));
+watch(() => appUser.value?.id, () => setEditing(false, false));
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = (value: number | null | undefined) => value == null ? "—" : number.format(value);
 const shortDate = (value: string) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(value + "T12:00:00Z"));
@@ -161,16 +204,26 @@ onMounted(() => { window.addEventListener("focus", activityShortcutReturned); do
 onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned); document.removeEventListener("visibilitychange", activityShortcutReturned); });
 </script>
 <template>
-  <main class="home-page page-grid site-frame dashboard-page">
+  <main class="home-page page-grid site-frame dashboard-page" :class="{ 'home-is-editing': editingLayout }"
+    :data-disable-pull-refresh="editingLayout ? '' : undefined" @keydown.esc="onEditorEscape">
     <PageHeader title="Home" />
     <div class="page-body dashboard-stack">
-      <PageToolbar :title="day === today() ? 'Today' : 'Daily overview'">
-        <button v-if="appUser" type="button" class="toolbar-icon-button home-customize"
-          aria-label="Customize Home" title="Customize Home" aria-haspopup="dialog" @click="editingLayout = true"><AppIcon name="edit" :size="18" /></button>
-        <DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" />
+      <PageToolbar :title="editingLayout ? 'Edit Home' : day === today() ? 'Today' : 'Daily overview'">
+        <template v-if="editingLayout">
+          <button type="button" class="home-add-card" aria-haspopup="dialog" @click="galleryOpen = true"><AppIcon name="add" :size="17" />Add card</button>
+          <button ref="doneButton" type="button" class="home-edit-done" @click="setEditing(false)">Done</button>
+        </template>
+        <template v-else>
+          <button v-if="appUser" ref="customizeButton" type="button" class="toolbar-icon-button home-customize"
+            aria-label="Customize Home" title="Customize Home" @click="setEditing(true)"><AppIcon name="edit" :size="18" /></button>
+          <DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" />
+        </template>
       </PageToolbar>
-      <div class="home-cards">
-        <template v-for="card in eligibleCards" :key="card.id">
+      <div ref="cardGrid" class="home-cards" @pointermove="trackGesture" @pointerup="finishGesture" @pointercancel="cancelGesture" @lostpointercapture="cancelGesture">
+        <div v-for="card in eligibleCards" v-show="card.visible" :key="card.id" class="home-card-slot"
+          :data-home-card="card.id" :data-width="gesture?.mode === 'resize' && gesture.id === card.id ? gesture.width : card.width"
+          :class="{ 'home-drag-source': gesture?.active && gesture.mode === 'move' && gesture.id === card.id, 'home-drop-target': gesture?.target === card.id && gesture.id !== card.id }">
+          <div class="home-card-content" :inert="editingLayout">
           <article v-if="card.id === 'nutrition' && card.visible" class="home-card home-nutrition" :data-width="card.width" :aria-busy="loading.nutrition">
             <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.nutrition && !nutrition" :count="2" label="Loading daily intake…" />
@@ -234,13 +287,30 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
             @synced="afterSync"
             @activity-sync="launchActivityShortcut"
           />
-        </template>
+          </div>
+          <template v-if="editingLayout && card.visible">
+            <button type="button" class="home-card-edit home-card-remove" :aria-label="'Remove ' + card.label"
+              @click="changeCard({ ...card, visible: false }); editStatus = card.label + ' removed.'"><AppIcon name="minus" :size="18" /></button>
+            <button type="button" class="home-card-edit home-card-drag" :aria-label="'Move ' + card.label"
+              title="Drag to move or use the arrow keys" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+              @pointerdown="startGesture($event, card, 'move')" @keydown="moveWithKeys($event, card)"><AppIcon name="grip" :size="18" /></button>
+            <button type="button" class="home-card-edit home-card-resize"
+              :aria-label="card.label + (card.width === 'half' ? ' · Make full width' : ' · Make half width')"
+              title="Drag or tap to change width" @pointerdown="startGesture($event, card, 'resize')"
+              @click="event => { if (!event.detail) resizeCard(card.id, card.width === 'full' ? 'half' : 'full'); }"><AppIcon name="resize" :size="18" /></button>
+          </template>
+        </div>
       </div>
       <p v-if="appUser && !eligibleCards.some(card => card.visible)" class="home-note">No cards selected.</p>
       <p v-else-if="!hasTrackers" class="muted">Open the account menu to access your enabled tools and settings.</p>
       <button v-if="Object.values(errors).some(Boolean)" type="button" @click="load">Retry summaries</button>
     </div>
-    <HomeLayoutEditor :open="editingLayout" :cards="eligibleCards" @close="editingLayout = false"
-      @change="changeCard" @move="moveCard" @reset="layout = defaultHomeLayout" />
+    <HomeCardGallery :open="galleryOpen" :cards="eligibleCards.filter(card => !card.visible)" @close="galleryOpen = false"
+      @add="card => { changeCard({ ...card, visible: true }); editStatus = card.label + ' added.'; }" @reset="layout = defaultHomeLayout" />
+    <p v-if="editingLayout" class="visually-hidden" role="status">{{ editStatus }}</p>
+    <Teleport to="body">
+      <div v-if="gesture?.active && gesture.mode === 'move'" aria-hidden="true" class="home-drag-preview"
+        :style="{ left: gesture.x + 'px', top: gesture.y + 'px' }">{{ gesture.label }}</div>
+    </Teleport>
   </main>
 </template>

@@ -155,7 +155,7 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Home has no overflow at '+width);
    assert.equal(await summary.evaluate(el=>getComputedStyle(el).marginTop),'0px');
    const spacing=await page.evaluate(()=>{
-    const cards=[...document.querySelectorAll('.home-cards > :is(.home-training,.home-goals,.home-weekly,.home-actions)')].map(el=>el.getBoundingClientRect());
+    const cards=[...document.querySelectorAll('.home-card-content > :is(.home-training,.home-goals,.home-weekly,.home-actions)')].map(el=>el.getBoundingClientRect());
     return {inner:getComputedStyle(document.querySelector('.home-cards')).gap,
      gaps:cards.slice(1).map((card,index)=>Math.round((card.top-cards[index].bottom)*100)/100)};
    });
@@ -201,15 +201,31 @@ try{
 
  await page.goto(base+'/home');
  const customize=page.getByRole('button',{name:'Customize Home',exact:true});
- const homeEditor=page.getByRole('dialog',{name:'Customize Home',exact:true});
- const cards=page.locator('.home-cards > .home-card:visible');
+ const gallery=page.getByRole('dialog',{name:'Add cards',exact:true});
+ const done=page.getByRole('button',{name:'Done',exact:true});
+ const cards=page.locator('.home-card-content > .home-card:visible');
  await customize.click();
- await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).uncheck();
- await homeEditor.getByRole('button',{name:'Move Weight up',exact:true}).click();
- await homeEditor.getByLabel('Weight width',{exact:true}).selectOption('full');
- await homeEditor.getByLabel('Nutrition width',{exact:true}).selectOption('half');
- await homeEditor.getByLabel('Weekly history width',{exact:true}).selectOption('half');
- await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Remove Movement',exact:true}).click();
+ await page.evaluate(()=>scrollTo(0,0));
+ const weightHandle=await page.getByRole('button',{name:'Move Weight',exact:true}).boundingBox();
+ const nutritionHandle=await page.getByRole('button',{name:'Move Nutrition',exact:true}).boundingBox();
+ await page.mouse.move(weightHandle.x+22,weightHandle.y+22);
+ await page.mouse.down();
+ await page.mouse.move(nutritionHandle.x+22,nutritionHandle.y+29,{steps:8});
+ await page.locator('[data-home-card="nutrition"].home-drop-target').waitFor();
+ await page.mouse.up();
+ assert.equal(await cards.first().locator('h3').textContent(),'Weight');
+ const resizeWeight=page.getByRole('button',{name:'Weight · Make full width',exact:true});
+ await resizeWeight.scrollIntoViewIfNeeded();
+ const resize=await resizeWeight.boundingBox();
+ await page.mouse.move(resize.x+22,resize.y+22);
+ await page.mouse.down();
+ await page.mouse.move(resize.x+64,resize.y+22,{steps:6});
+ await page.mouse.up();
+ assert.equal(await cards.first().getAttribute('data-width'),'full');
+ await page.getByRole('button',{name:'Nutrition · Make half width',exact:true}).press('Space');
+ await page.getByRole('button',{name:'Weekly history · Make half width',exact:true}).click();
+ await done.click();
  await page.reload();
  await cards.first().waitFor();
  const layout=await cards.evaluateAll(items=>items.map(card=>[card.classList[1],card.dataset.width]));
@@ -226,17 +242,21 @@ try{
  }
  await page.setViewportSize({width:320,height:844});
  await customize.click();
- assert.equal(await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).isChecked(),false);
+ assert.equal(await page.locator('.home-activity').isVisible(),false);
  await page.screenshot({path:screenshots+'/home-layout-editor.png'});
- await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).check();
- for(const field of await homeEditor.getByRole('combobox').all())await field.selectOption('half');
- await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Add card',exact:true}).click();
+ await gallery.getByRole('button',{name:'Movement',exact:true}).click();
+ await gallery.getByRole('button',{name:'Close',exact:true}).click();
+ for(const button of await page.getByRole('button',{name:/Make half width$/}).all().then(items=>items.reverse()))await button.click();
+ await done.click();
  assert.deepEqual(await cards.evaluateAll(items=>items.filter(card=>card.scrollWidth>card.clientWidth+1).map(card=>card.className)),[]);
  assert.equal(await page.locator('.weekly-compact-label').first().isVisible(),true,'weekly metrics keep their labels on narrow cards');
  await page.screenshot({path:screenshots+'/home-all-half.png',fullPage:true});
  await customize.click();
- await homeEditor.getByRole('button',{name:'Restore default layout',exact:true}).click();
- await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Add card',exact:true}).click();
+ await gallery.getByRole('button',{name:'Restore default layout',exact:true}).click();
+ await gallery.getByRole('button',{name:'Close',exact:true}).click();
+ await done.click();
  assert.equal(await cards.first().getAttribute('data-width'),'full');
  assert.equal(await cards.first().locator('h3').textContent(),'Nutrition');
  assert.equal(await page.locator('.home-activity').getAttribute('data-width'),'half');
