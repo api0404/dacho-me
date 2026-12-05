@@ -8,10 +8,10 @@ type Gym = { id: number; name: string; timeZone: string };
 type Point = { start: number; percentage: number };
 type Forecast = { start: number; baseline: number | null; provider: number | null };
 type Bar = { start: number; percentage: number | null; kind: "observed" | "forecast" | "live" | "missing"; label: string };
-type TrainingBlock = { weekday: string; start: string; end: string };
 type Occupancy = {
-  trainingBlocks?: TrainingBlock[];
-  recommendedWindow?: { start: number; end: number } | null;
+  bedtime?: string | null;
+  recommendation?: { kind: "now" | "busy" | "bedtime" }
+    | { kind: "wait" | "forecast"; start: number; percentage: number } | null;
   studios: Gym[];
   studio: Gym | null;
   state?: "missing" | "stale" | "valid";
@@ -99,27 +99,20 @@ const trend = computed(() => {
   }
   return `Expected to ${direction > 0 ? "increase" : "decrease"} until ${localTime(last.start)}`;
 });
-const quietest = computed(() => {
-  let best: { start: number; average: number } | undefined;
-  for (const [index, slot] of upcoming.value.entries()) {
-    const next = upcoming.value[index + 1];
-    if (!next || next.start !== slot.start + hour) continue;
-    const average = (slot.percentage + next.percentage) / 2;
-    if (!best || average < best.average) best = { start: slot.start, average };
+const gymAdvice = computed(() => {
+  const advice = data.value?.recommendation;
+  if (!advice || error.value) return "";
+  switch (advice.kind) {
+    case "now": return live.value ? "Go now" : "";
+    case "busy": return live.value ? "No meaningfully quieter slot in the next 3 hours" : "";
+    case "bedtime": return `Too close to bedtime · ${data.value?.bedtime}`;
+    case "wait":
+    case "forecast": {
+      if (advice.start <= clock.value || (advice.kind === "wait" && !live.value)) return "";
+      const tomorrow = dayFormatter.value.format(advice.start) !== dayFormatter.value.format(clock.value);
+      return `${advice.kind === "wait" ? "Quieter at" : "Quiet forecast at"} ${localTime(advice.start)}${tomorrow ? " tomorrow" : ""} · ~${Math.round(advice.percentage)}%`;
+    }
   }
-  return best ? `${localTime(best.start)}–${localTime(best.start + 2 * hour)}` : "";
-});
-
-const preferredTimes = computed(() => data.value?.trainingBlocks ?? []);
-const suggestedTime = computed(() => {
-  if (!preferredTimes.value.length) return quietest.value;
-  const window = data.value?.recommendedWindow;
-  if (!window || window.start <= clock.value) return "";
-  const day = dayFormatter.value;
-  const later = day.format(window.start) !== day.format(clock.value);
-  const date = later ? new Intl.DateTimeFormat("en-GB", { timeZone: timeZone.value,
-    weekday: "short", day: "numeric", month: "short" }).format(window.start) + " · " : "";
-  return date + localTime(window.start) + "–" + localTime(window.end);
 });
 
 function showTick(index: number) {
@@ -223,12 +216,8 @@ onUnmounted(stopPolling);
     </div>
 
     <div v-if="data.studio" class="gym-occupancy-footer">
-      <p v-if="suggestedTime" class="home-note">
-        <span class="visually-hidden">{{ preferredTimes.length ? "Quietest time in your training blocks" : "Quietest upcoming window" }} </span>
-        <span aria-hidden="true">Quietest · </span><strong>{{ suggestedTime }}</strong>
-      </p>
-      <p v-else-if="preferredTimes.length" class="home-note">No forecast matches your preferred times yet.</p>
-      <a class="home-widget-action" href="/more?settings=activity#training-times"><AppIcon name="calendar" :size="16" />Training times</a>
+      <p v-if="gymAdvice" class="home-note"><strong>{{ gymAdvice }}</strong></p>
+      <a class="home-widget-action" href="/more?settings=activity#bedtime"><AppIcon name="calendar" :size="16" />Bedtime</a>
     </div>
     <p v-if="error" role="status" class="home-note gym-occupancy-status">{{ error }}</p>
   </section>

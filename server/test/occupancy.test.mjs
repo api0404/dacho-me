@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { currentHour, localHour, MySports, ProviderError, retryAt, todayHours, weeklyForecast }
   from "../dist/src/domains/occupancy/mysports.js";
 
-import { recommendTrainingWindow } from "../dist/src/domains/occupancy/recommendations.js";
+import { recommendTraining } from "../dist/src/domains/occupancy/recommendations.js";
 
 const current = {
   startTime: "2026-12-04T18:00:00.000+01:00[Europe/Vienna]",
@@ -39,22 +39,32 @@ test("weekly snapshots target future local hours and handle the repeated DST hou
   assert.notEqual(twice[0].start, twice[1].start);
 });
 
-test("training recommendations fit the studio-local weekday and the full preferred block", () => {
+test("gym advice favors going now or the first worthwhile quieter hour, within three hours", () => {
+  const local = time => Date.parse("2026-12-07T" + time + ":00+01:00");
   const slots = [
-    { start: Date.parse("2026-12-04T20:00:00Z"), baseline: 5, provider: null },
-    { start: Date.parse("2026-12-07T17:00:00Z"), baseline: 40, provider: null },
-    { start: Date.parse("2026-12-07T18:00:00Z"), baseline: null, provider: 20 },
+    { start: local("18:00"), baseline: 62, provider: 10 },
+    { start: local("19:00"), baseline: null, provider: 47 },
+    { start: local("20:00"), baseline: 32, provider: null },
+    { start: local("23:00"), baseline: 10, provider: null },
   ];
-  const blocks = [{ weekday: "MONDAY", start: "18:30", end: "19:30" }];
-  assert.deepEqual(recommendTrainingWindow(slots, blocks, scope.time_zone), {
-    start: Date.parse("2026-12-07T17:30:00Z"), end: Date.parse("2026-12-07T18:30:00Z"), percentage: 30,
-  });
-  assert.equal(recommendTrainingWindow(slots.slice(0, 2), blocks, scope.time_zone), null);
-  const untilHalfPast = [{ weekday: "MONDAY", start: "18:00", end: "19:30" }];
-  assert.equal(recommendTrainingWindow(slots, untilHalfPast, scope.time_zone).start, Date.parse("2026-12-07T17:30:00Z"));
-  const future = weeklyForecast({ days: { MONDAY: [{ startTime: "18:00:00", percentage: 40 }] } },
-    now, Date.parse("2026-12-04T17:00:00Z"), scope.time_zone);
-  assert.deepEqual(future, [{ start: Date.parse("2026-12-07T17:00:00Z"), percentage: 40 }]);
+  const advise = (percentage, bedtime, forecasts = slots) =>
+    recommendTraining(forecasts, percentage, local("17:00"), bedtime, scope.time_zone);
+  assert.deepEqual(advise(32, "23:00"), { kind: "now" });
+  assert.deepEqual(advise(70, "23:00"), { kind: "wait", start: local("19:00"), percentage: 47 });
+  assert.deepEqual(advise(70, "20:00"), { kind: "busy" });
+  assert.equal(advise(70, null, slots.slice(-1)), null);
+  assert.deepEqual(advise(null, "23:00"), { kind: "forecast", start: local("20:00"), percentage: 32 });
+  assert.deepEqual(recommendTraining([], 30, local("21:30"), "23:00", scope.time_zone), { kind: "now" });
+  assert.deepEqual(recommendTraining([], 30, local("21:31"), "23:00", scope.time_zone), { kind: "bedtime" });
+});
+
+test("bedtime uses the gym clock and keeps after-midnight slots with the previous evening", () => {
+  const now = Date.parse("2026-12-07T21:40:00Z");
+  const start = Date.parse("2026-12-07T23:00:00Z");
+  const slots = [{ start, baseline: 24, provider: null }];
+  assert.deepEqual(recommendTraining(slots, 68, now, "01:30", scope.time_zone),
+    { kind: "wait", start, percentage: 24 });
+  assert.deepEqual(recommendTraining([], 68, start, "23:00", scope.time_zone), { kind: "bedtime" });
 });
 
 test("server login keeps the session cookie server-side and never follows a redirect", async () => {
@@ -150,21 +160,20 @@ test("the public directory provides studio choices without credentials or raw pr
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("training blocks are private per account and invalid time ranges are rejected", async () => {
+test("bedtime is private per account and can be saved or cleared", async () => {
   const one = await signIn("schedule-one", "admin");
   const two = await signIn("schedule-two", "admin");
-  const url = "/training/occupancy/training-blocks";
-  const blocks = [{ weekday: "MONDAY", start: "18:30", end: "19:30" }];
-  const saved = await app.inject({ method: "PUT", url, headers: one, payload: { blocks } });
+  const url = "/training/occupancy/bedtime";
+  const save = bedtime => app.inject({ method: "PUT", url, headers: one, payload: { bedtime } });
+  const saved = await save("23:00");
   assert.equal(saved.statusCode, 200);
-  assert.deepEqual(saved.json().trainingBlocks, blocks);
+  assert.equal(saved.json().bedtime, "23:00");
   const other = await app.inject({ url: "/training/occupancy", headers: two });
-  assert.deepEqual(other.json().trainingBlocks, []);
-  const rejected = await app.inject({ method: "PUT", url, headers: one,
-    payload: { blocks: [{ ...blocks[0], end: "18:00" }] } });
-  assert.equal(rejected.statusCode, 400);
+  assert.equal(other.json().bedtime, null);
+  assert.equal((await save("24:00")).statusCode, 400);
   const again = await app.inject({ url: "/training/occupancy", headers: one });
-  assert.deepEqual(again.json().trainingBlocks, blocks);
+  assert.equal(again.json().bedtime, "23:00");
+  assert.equal((await save(null)).json().bedtime, null);
 });
 
 test("member-only data stays restricted and observations and forecasts stay separate", async () => {

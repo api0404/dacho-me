@@ -6,9 +6,8 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, saveTrainingBlocks, studios,
+import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
   type Studio } from "./storage.js";
-import { weekdays } from "./recommendations.js";
 
 const connectionScope = "global:occupancy:mysports";
 const secretField = "member-session";
@@ -191,11 +190,7 @@ function adminOverview() {
   };
 }
 
-const trainingTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
-const trainingSchedule = z.object({
-  blocks: z.array(z.object({ weekday: z.enum(weekdays), start: trainingTime, end: trainingTime })
-    .refine(block => block.start < block.end)).max(14),
-});
+const bedtimeInput = z.object({ bedtime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable() });
 
 export async function registerOccupancyRoutes(app: FastifyInstance) {
   const training = { onRequest: requireAnyModule("boostcamp") };
@@ -217,11 +212,11 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
       DO UPDATE SET studio_id=excluded.studio_id`).run(owner, id);
     return overview(owner, isAdmin);
   });
-  app.put("/training/occupancy/training-blocks", training, async request => {
-    const parsed = trainingSchedule.safeParse(request.body);
-    if (!parsed.success) throw new HttpError(400, "Enter up to 14 training blocks with an end time after the start.");
+  app.put("/training/occupancy/bedtime", training, async request => {
+    const parsed = bedtimeInput.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, "Enter a bedtime in HH:MM format or clear it.");
     const owner = request.principal!.id;
-    saveTrainingBlocks(owner, parsed.data.blocks);
+    saveBedtime(owner, parsed.data.bedtime);
     return overview(owner, request.current?.user.role === "admin");
   });
   app.get("/admin/occupancy", admin, async () => adminOverview());

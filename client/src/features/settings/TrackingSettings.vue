@@ -6,7 +6,7 @@ import type { Analytics } from "../training/model";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import SettingsRow from "./SettingsRow.vue";
-import PreferredTrainingTimes from "./PreferredTrainingTimes.vue";
+import PreferredSleepTime from "./PreferredSleepTime.vue";
 const props = defineProps<{ area: string }>();
 const weight = ref<WeightSettings>(); const program = ref<Analytics>(); const target = ref(80);
 const busy = ref(false), loaded = ref(false); const error = ref(""), message = ref("");
@@ -20,7 +20,7 @@ onMounted(load);
   <InlineNotice v-if="message">{{ message }}</InlineNotice>
   <section v-if="area === 'body' && weight" class="dashboard-panel dashboard-inset"><h2>Weight target</h2><p v-if="weight.goalsManaged"><a href="/goals">Manage body weight goals and milestones</a></p><form v-else @submit.prevent="save"><label>Target weight (kg)<input v-model.number="target" type="number" inputmode="decimal" min="1" max="1000" step="any" required></label><button :disabled="busy">Save target</button></form></section>
   <section v-if="area === 'activity' && program" class="dashboard-panel dashboard-inset"><h2>Training plan</h2><p v-if="program.planSource && !program.planError">{{ program.program.days.length }} planned days · {{ program.program.sets ?? '—' }} sets</p><p v-else class="muted">Connect your training plan in Notion settings.</p><a href="/training#program">View split and exercise targets</a></section>
-  <PreferredTrainingTimes v-if="area === 'activity'" />
+  <PreferredSleepTime v-if="area === 'activity'" />
   <div class="settings-group">
     <SettingsRow v-if="area === 'body'" href="/weight#body" title="Body measurements" />
     <SettingsRow v-if="area === 'activity'" href="/more?settings=boostcamp" title="Boostcamp synchronization" />

@@ -1,6 +1,6 @@
 import { db } from "../../shared/database.js";
 import { localHour, type Forecast, type Hour, type StudioIdentity } from "./mysports.js";
-import { recommendTrainingWindow, type TrainingBlock } from "./recommendations.js";
+import { recommendationHorizon, recommendTraining } from "./recommendations.js";
 
 export const pollInterval = 5 * 60_000;
 const hour = 60 * 60_000;
@@ -40,9 +40,9 @@ db.exec(`
     user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
     studio_id INTEGER NOT NULL REFERENCES occupancy_studios(id) ON DELETE CASCADE
   );
-  CREATE TABLE IF NOT EXISTS occupancy_training_blocks (
+  CREATE TABLE IF NOT EXISTS occupancy_bedtimes (
     user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
-    blocks TEXT NOT NULL
+    bedtime TEXT NOT NULL
   );
 `);
 
@@ -163,9 +163,10 @@ function forecastAccuracy(studio: Studio, history: Summary[], now: number, basel
   return { hours: ownErrors.length, baseline: metrics(ownErrors), provider: metrics(providerErrors) };
 }
 
-export function saveTrainingBlocks(userId: string, blocks: TrainingBlock[]) {
-  db.prepare(`INSERT INTO occupancy_training_blocks (user_id,blocks) VALUES (?,?)
-    ON CONFLICT(user_id) DO UPDATE SET blocks=excluded.blocks`).run(userId, JSON.stringify(blocks));
+export function saveBedtime(userId: string, bedtime: string | null) {
+  if (bedtime === null) db.prepare("DELETE FROM occupancy_bedtimes WHERE user_id=?").run(userId);
+  else db.prepare("INSERT INTO occupancy_bedtimes (user_id,bedtime) VALUES (?,?) " +
+    "ON CONFLICT(user_id) DO UPDATE SET bedtime=excluded.bedtime").run(userId, bedtime);
 }
 
 export function overview(userId: string, admin: boolean, now = Date.now()) {
@@ -175,11 +176,9 @@ export function overview(userId: string, admin: boolean, now = Date.now()) {
     "SELECT studio_id FROM occupancy_preferences WHERE user_id=?",
   ).get(userId);
   const studio = allowed.find(item => item.id === preferred?.studio_id);
-  const record = db.prepare<[string], { blocks: string }>(
-    "SELECT blocks FROM occupancy_training_blocks WHERE user_id=?",
-  ).get(userId);
-  const trainingBlocks: TrainingBlock[] = record ? JSON.parse(record.blocks) as TrainingBlock[] : [];
-  if (!studio) return { studios: choices, studio: null, trainingBlocks };
+  const bedtime = db.prepare<[string], { bedtime: string }>(
+    "SELECT bedtime FROM occupancy_bedtimes WHERE user_id=?").get(userId)?.bedtime ?? null;
+  if (!studio) return { studios: choices, studio: null, bedtime };
   const latest = db.prepare<[number], {
     percentage: number; sampledAt: number; hourEnd: number;
   }>(`SELECT percentage,sampled_at AS sampledAt,hour_end AS hourEnd FROM occupancy_observations
@@ -196,16 +195,18 @@ export function overview(userId: string, admin: boolean, now = Date.now()) {
   const start = anchor + Math.max(0, Math.floor((now - anchor) / hour)) * hour;
   const forecasts = [];
   const upcoming = [];
-  for (let target = start + hour; target <= now + week; target += hour) {
+  for (let target = start + hour;; target += hour) {
     const today = localHour(target, studio.time_zone).date === day;
-    if (!today && !trainingBlocks.length) break;
+    const soon = target <= now + recommendationHorizon;
+    if (!today && !soon) break;
     const prediction = { start: target, baseline: baseline(target),
       provider: official.get(studio.id, target, Math.min(now + 1, target))?.percentage ?? null };
     if (today) forecasts.push(prediction);
-    if (trainingBlocks.length) upcoming.push(prediction);
+    if (soon) upcoming.push(prediction);
   }
-  const recommendedWindow = trainingBlocks.length ? recommendTrainingWindow(upcoming, trainingBlocks, studio.time_zone) : null;
+  const recommendation = recommendTraining(upcoming, state === "valid" ? latest!.percentage : null,
+    now, bedtime, studio.time_zone);
   return { studios: choices, studio: { id: studio.id, name: studio.name, timeZone: studio.time_zone },
-    state, latest: latest ?? null, lastSuccessfulSync: studio.last_success, observed, forecasts, trainingBlocks, recommendedWindow,
+    state, latest: latest ?? null, lastSuccessfulSync: studio.last_success, observed, forecasts, bedtime, recommendation,
     accuracy: forecastAccuracy(studio, history, now, baseline) };
 }

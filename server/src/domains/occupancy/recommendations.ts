@@ -1,45 +1,51 @@
 import { localHour } from "./mysports.js";
 
-export const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const;
-export type TrainingBlock = { weekday: typeof weekdays[number]; start: string; end: string };
 const minute = 60_000;
 const hour = 60 * minute;
+export const recommendationHorizon = 3 * hour;
+const timeBeforeBed = 90 * minute;
+const quiet = 40;
+const busy = 70;
+const improvement = 15;
 
-function minutesOfDay(time: string) {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
+type Forecast = { start: number; baseline: number | null; provider: number | null };
+type Recommendation =
+  | { kind: "now" | "busy" | "bedtime" }
+  | { kind: "wait" | "forecast"; start: number; percentage: number };
+
+function nightClock(timestamp: number, zone: string) {
+  const local = localHour(timestamp, zone);
+  const minutes = local.hour * 60 + local.minute;
+  // Times before 04:00 belong to the previous evening for bedtime purposes.
+  return minutes >= 240 ? { date: local.date, minutes } : {
+    date: new Date(Date.parse(local.date) - 24 * hour).toISOString().slice(0, 10),
+    minutes: minutes + 1440,
+  };
 }
 
-export function recommendTrainingWindow(slots: { start: number; baseline: number | null; provider: number | null }[],
-  blocks: TrainingBlock[], zone: string) {
-  const forecasts = new Map(slots.map(slot => [slot.start, slot.baseline ?? slot.provider]));
-  const windows = blocks.map(block => ({ weekday: block.weekday, start: minutesOfDay(block.start), end: minutesOfDay(block.end) }));
-  let best: { start: number; end: number; percentage: number } | null = null;
-  for (const [slot, percentage] of forecasts) {
-    if (percentage == null) continue;
-    const local = localHour(slot, zone);
-    const slotMinute = local.hour * 60 + local.minute;
-    for (const block of windows) {
-      if (block.weekday !== local.weekday) continue;
-      const duration = Math.min(60, block.end - block.start);
-      const earliest = Math.max(0, block.start - slotMinute);
-      const latest = block.end - slotMinute - duration;
-      for (const offset of new Set([earliest, latest])) {
-        if (offset < earliest || offset >= 60 || offset > latest) continue;
-        const start = slot + offset * minute;
-        const end = start + duration * minute;
-        const localEnd = localHour(end, zone);
-        if (localEnd.date !== local.date ||
-            localEnd.hour * 60 + localEnd.minute !== slotMinute + offset + duration)
-          continue;
-        const firstPart = Math.min(duration, 60 - offset);
-        const afterwards = forecasts.get(slot + hour);
-        if (firstPart < duration && afterwards == null) continue;
-        const average = (percentage * firstPart + (afterwards ?? percentage) * (duration - firstPart)) / duration;
-        if (!best || average < best.percentage || (average === best.percentage && start < best.start))
-          best = { start, end, percentage: average };
-      }
-    }
+export function recommendTraining(slots: Forecast[], live: number | null, now: number,
+  bedtime: string | null, zone: string): Recommendation | null {
+  const night = bedtime ? nightClock(now, zone).date : "";
+  const time = bedtime?.split(":").map(Number);
+  const cutoff = time ? time[0] * 60 + time[1] + (time[0] < 4 ? 1440 : 0) : 0;
+  function fits(start: number) {
+    if (!bedtime) return true;
+    const finish = nightClock(start + timeBeforeBed, zone);
+    return finish.date === night && finish.minutes <= cutoff;
   }
-  return best;
+
+  if (!fits(now)) return { kind: "bedtime" };
+  if (live !== null && live < quiet) return { kind: "now" };
+  let hasForecast = false;
+  for (const slot of [...slots].sort((a, b) => a.start - b.start)) {
+    if (slot.start <= now || slot.start > now + recommendationHorizon || !fits(slot.start)) continue;
+    const percentage = slot.baseline ?? slot.provider;
+    if (percentage === null) continue;
+    hasForecast = true;
+    if (live === null ? percentage < quiet : live - percentage >= improvement)
+      return { kind: live === null ? "forecast" : "wait", start: slot.start, percentage };
+  }
+  if (live === null) return null;
+  if (live < busy) return { kind: "now" };
+  return hasForecast ? { kind: "busy" } : null;
 }
