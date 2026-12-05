@@ -92,6 +92,30 @@ try {
   assert.ok(await gym.evaluate(el => el.scrollWidth <= el.clientWidth), "occupancy fits at 320px");
   assert.equal(savedStudio, 1);
   assert.equal(await gym.getByRole("form").count(), 0, "Home keeps bedtime settings in Activity");
+  const customize = page.getByRole("button", { name: "Customize Home", exact: true });
+  const homeEditor = page.getByRole("dialog", { name: "Customize Home", exact: true });
+  await customize.click();
+  await homeEditor.getByLabel("Training width").selectOption("half");
+  await homeEditor.getByLabel("Gym Occupancy width").selectOption("half");
+  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    const layout = await gym.evaluate(card => ({
+      fits: card.scrollWidth <= card.clientWidth,
+      chartFits: card.querySelector("figure").scrollWidth <= card.querySelector("figure").clientWidth,
+      sameRow: Math.abs(card.getBoundingClientRect().top - document.querySelector(".home-training").getBoundingClientRect().top) < 1,
+      trailingSpace: card.getBoundingClientRect().bottom - card.querySelector("footer, .gym-occupancy-footer").getBoundingClientRect().bottom,
+    }));
+    assert.ok(layout.fits && layout.chartFits && layout.sameRow, "half-width gym fits beside Training at " + width + " " + JSON.stringify(layout));
+    assert.ok(layout.trailingSpace <= 18, "gym card ends at its own content");
+  }
+  await gym.screenshot({ path: "/tmp/dacho-gym-half.png" });
+  await customize.click();
+  await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height > 64, "full-width desktop forecast uses available space");
+  await gym.screenshot({ path: "/tmp/dacho-gym-full.png" });
+  await page.setViewportSize({ width: 320, height: 860 });
   await gym.getByRole("link", { name: "Bedtime" }).click();
   const settings = page.getByRole("region", { name: "Preferred sleep time" });
   await settings.getByLabel("Bedtime").fill("14:00");

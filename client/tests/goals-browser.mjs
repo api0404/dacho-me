@@ -228,6 +228,13 @@ try{
  await customize.click();
  assert.equal(await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).isChecked(),false);
  await page.screenshot({path:screenshots+'/home-layout-editor.png'});
+ await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).check();
+ for(const field of await homeEditor.getByRole('combobox').all())await field.selectOption('half');
+ await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
+ assert.deepEqual(await cards.evaluateAll(items=>items.filter(card=>card.scrollWidth>card.clientWidth+1).map(card=>card.className)),[]);
+ assert.equal(await page.locator('.weekly-compact-label').first().isVisible(),true,'weekly metrics keep their labels on narrow cards');
+ await page.screenshot({path:screenshots+'/home-all-half.png',fullPage:true});
+ await customize.click();
  await homeEditor.getByRole('button',{name:'Restore default layout',exact:true}).click();
  await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
  assert.equal(await cards.first().getAttribute('data-width'),'full');

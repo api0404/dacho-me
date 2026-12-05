@@ -29,5 +29,10 @@ onMounted(()=>{void load();});
 .home-goal-link:active {opacity:.65;}
 .home-goal-name {display:block;margin-bottom:6px;font-size:.875rem;font-weight:500;overflow-wrap:anywhere;}
 .home-goal-name>span {color:var(--muted);font-weight:400;}
-@container(max-width:400px){.home-goals-list{grid-template-columns:1fr;gap:14px;}}
+@container(min-width:780px){.home-goals-list{grid-template-columns:repeat(4,minmax(0,1fr));}}
+@container(max-width:400px){.home-goals-list{grid-template-columns:1fr;gap:8px;margin-top:12px;}}
+@container(max-width:155px){
+  .home-goals-list :deep(.goal-progress-heading){gap:4px;font-size:.75rem;}
+  .home-goals-list :deep(.goal-progress-heading strong){white-space:nowrap;}
+}
 </style>

@@ -1,5 +1,5 @@
 .home-page.dashboard-page { --dashboard-gap: 12px; }
-.home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dashboard-gap); }
+.home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--dashboard-gap); }
 .home-card { margin: 0; min-width: 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); }
 .home-cards > [data-width="full"] { grid-column: 1 / -1; }
 .home-card { container-type: inline-size; }
@@ -59,4 +59,37 @@
   .home-card-heading h3 { gap: 5px; }
   .home-training .home-week { gap: 2px; }
   .home-training .home-day { width: min(100%, 22px); height: auto; aspect-ratio: 1; }
+}
+@container (max-width: 155px) {
+  .home-card-heading h3 { font-size: .9rem; }
+  .home-card-heading h3 > .app-icon { display: none; }
+  .home-card-heading > .app-icon { width: 14px; height: 14px; }
+}
+
+.home-card-summary { min-width: 0; }
+.home-weight-details, .home-training-details, .home-movement-details {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+}
+.home-weight-details .home-sparkline { display: block; min-width: 0; }
+@container (min-width: 360px) {
+  .home-movement-details:has(.home-average), .home-weight-details:has(.home-sparkline) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .home-movement-details .home-average {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--line);
+    padding: 0 0 0 16px;
+    margin: 0;
+  }
+  .home-weight-details .home-sparkline { height: 56px; justify-self: end; max-width: 480px; }
+}
+@container (min-width: 420px) {
+  .home-training-details {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .home-training-details .home-week { width: 100%; max-width: 480px; justify-self: end; margin: 0; }
 }

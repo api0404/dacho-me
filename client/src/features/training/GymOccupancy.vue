@@ -204,7 +204,7 @@ onUnmounted(stopPolling);
         </div>
       </div>
 
-      <figure v-if="bars.length" class="gym-occupancy-chart" :style="{ '--chart-width': `${bars.length * 38}px` }">
+      <figure v-if="bars.length" class="gym-occupancy-chart">
         <ul class="gym-occupancy-bars" aria-label="Today's occupancy by hour">
           <li v-for="(bar, index) in bars" :key="bar.start" :class="bar.kind"
             :title="barLabel(bar)" :aria-label="barLabel(bar)">

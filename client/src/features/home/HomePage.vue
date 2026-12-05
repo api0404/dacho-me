@@ -182,22 +182,26 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <article v-else-if="card.id === 'weight' && card.visible" class="home-card home-weight" :data-width="card.width" :aria-busy="loading.weight">
             <a class="home-card-heading" href="/weight"><h3><AppIcon name="weight" />Weight</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.weight && !weight" :count="2" label="Loading weight…" />
-            <template v-else-if="weight?.latest">
-              <p class="home-number">{{ weight.average == null ? '—' : kgText(weight.average) }} <small>kg</small></p>
-              <p class="home-note home-weight-label"><span>7-day avg.</span><button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.', 'error', { label: 'Retry', run: load })"><AppIcon name="warning" :size="16" /></button></p>
-              <svg v-if="weight.sparkline" class="home-sparkline" viewBox="0 0 220 60" preserveAspectRatio="none" role="img" aria-label="Recent weight measurements"><polyline :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              <p v-if="weightGap != null" class="home-note home-goal">{{ weightGap === 0 ? 'At target' : kgText(Math.abs(weightGap)) + ' kg to target' }}</p>
-            </template>
+            <div v-else-if="weight?.latest" class="home-weight-details">
+              <div class="home-card-summary">
+                <p class="home-number">{{ weight.average == null ? '—' : kgText(weight.average) }} <small>kg</small></p>
+                <p class="home-note home-weight-label"><span>7-day avg.</span><button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.', 'error', { label: 'Retry', run: load })"><AppIcon name="warning" :size="16" /></button></p>
+                <p v-if="weightGap != null" class="home-note home-goal">{{ weightGap === 0 ? 'At target' : kgText(Math.abs(weightGap)) + ' kg to target' }}</p>
+              </div>
+              <svg v-if="weight.sparkline" class="home-sparkline" viewBox="0 0 220 60" preserveAspectRatio="none" role="img" aria-label="Recent weight measurements"><polyline :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </div>
             <p v-else class="home-note">{{ errors.weight || (weightSettings?.source ? 'No weight recorded yet.' : 'Connect Weight in Settings.') }}</p>
             <a class="home-widget-action" href="/weight?action=log#weight"><AppIcon name="add" :size="16" />Log weight</a>
           </article>
           <article v-else-if="card.id === 'activity' && card.visible" class="home-card home-activity" :data-width="card.width" :aria-busy="loading.activity">
             <a class="home-card-heading" href="/training#movement"><h3><AppIcon name="activity" />Movement</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
-            <template v-else-if="activity?.connected && activity.source">
-              <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">Steps</p>
+            <div v-else-if="activity?.connected && activity.source" class="home-movement-details">
+              <div class="home-card-summary">
+                <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">Steps</p>
+              </div>
               <p class="home-note home-average">7-day avg. · {{ count(activityAverage) }}</p>
-            </template>
+            </div>
             <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Settings.' }}</p>
             <p v-if="activity && errors.activity" class="home-note" role="status">Could not refresh · showing loaded data.</p>
             <a v-if="activityShortcutUrl" class="home-widget-action" :href="activityShortcutUrl" rel="external" @click="awaitingActivityShortcut = true">Sync activity <AppIcon name="external" :size="16" /></a>
@@ -206,13 +210,15 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <article v-else-if="card.id === 'training' && card.visible" class="home-card home-training" :data-width="card.width" :aria-busy="loading.training">
             <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training#sessions'"><h3><AppIcon name="training" />Training</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.training && !training" :count="2" label="Loading training…" />
-            <template v-else-if="training?.connected && training.logSource && workout && !training.logError">
-              <p class="home-training-title">{{ trainingTitle }}</p>
-              <p v-if="workoutDuration" class="home-note">{{ durationLabel(workoutDuration) }} recorded</p>
-              <p v-if="workout.next" class="home-note">Next workout · {{ workout.next.name }} · {{ formatDay(workout.next.day) }}</p>
-              <p v-else-if="!workout.logged.length && !workout.planned.length" class="home-note">No dated schedule available.</p>
+            <div v-else-if="training?.connected && training.logSource && workout && !training.logError" class="home-training-details">
+              <div class="home-card-summary">
+                <p class="home-training-title">{{ trainingTitle }}</p>
+                <p v-if="workoutDuration" class="home-note">{{ durationLabel(workoutDuration) }} recorded</p>
+                <p v-if="workout.next" class="home-note">Next workout · {{ workout.next.name }} · {{ formatDay(workout.next.day) }}</p>
+                <p v-else-if="!workout.logged.length && !workout.planned.length" class="home-note">No dated schedule available.</p>
+              </div>
               <ol class="home-week" aria-label="Workouts this week"><li v-for="(item, index) in workout.week" :key="item.day"><span>{{ ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index] }}</span><span class="home-day" :class="{ recorded: item.logged, future: item.future }" :aria-label="item.day + (item.logged ? ': workout logged' : ': no workout logged')"><AppIcon :name="item.logged ? 'check' : 'minus'" :size="14" /></span></li></ol>
-            </template>
+            </div>
             <p v-else class="home-note">{{ errors.training || training?.logError || 'Connect your training log in Settings.' }}</p>
             <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>
           </article>

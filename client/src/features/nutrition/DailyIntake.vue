@@ -6,18 +6,20 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
 
 <template>
   <div class="daily-intake">
-    <div class="intake-energy">
-      <p class="intake-calories">
-        <strong>{{ kcal(summary?.totals.kcal) }}</strong>
-        <span>{{ goals ? '/ ' + kcal(goals.kcal) + ' kcal' : 'kcal' }}</span>
-      </p>
-      <p v-if="goals && summary?.totals.kcal != null" class="intake-remaining">
-        <strong>{{ kcal(Math.abs(goals.kcal - summary.totals.kcal)) }}</strong>
-        <span>kcal {{ summary.totals.kcal > goals.kcal ? 'over target' : 'remaining' }}</span>
-      </p>
+    <div class="intake-total">
+      <div class="intake-energy">
+        <p class="intake-calories">
+          <strong>{{ kcal(summary?.totals.kcal) }}</strong>
+          <span>{{ goals ? '/ ' + kcal(goals.kcal) + ' kcal' : 'kcal' }}</span>
+        </p>
+        <p v-if="goals && summary?.totals.kcal != null" class="intake-remaining">
+          <strong>{{ kcal(Math.abs(goals.kcal - summary.totals.kcal)) }}</strong>
+          <span>kcal {{ summary.totals.kcal > goals.kcal ? 'over target' : 'remaining' }}</span>
+        </p>
+      </div>
+      <progress v-if="goals && goals.kcal > 0 && summary?.totals.kcal != null"
+        :value="Math.min(summary.totals.kcal, goals.kcal)" :max="goals.kcal" aria-label="Calories against daily target"></progress>
     </div>
-    <progress v-if="goals && goals.kcal > 0 && summary?.totals.kcal != null"
-      :value="Math.min(summary.totals.kcal, goals.kcal)" :max="goals.kcal" aria-label="Calories against daily target"></progress>
     <dl class="intake-macros">
       <div v-for="(label, key) in macroLabels" :key="key">
         <dt>{{ label }}</dt>
@@ -63,6 +65,18 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
   .intake-remaining { text-align: start; }
   .intake-macros { gap: 4px; }
   .intake-macros small { display: block; }
+}
+@container (max-width: 155px) {
+  .intake-macros { display: grid; gap: 6px; }
+  .intake-macros > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 0 4px; }
+  .intake-macros dd { text-align: end; }
+  .intake-macros progress { grid-column: 1 / -1; margin: 3px 0 0; }
+}
+:global(.home-cards) .daily-intake { align-items: center; }
+@container (min-width: 520px) {
+  :global(.home-cards) .daily-intake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
+  :global(.home-cards) .intake-macros { margin: 0; }
+  :global(.home-cards) .intake-status { grid-column: 1 / -1; }
 }
 @media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
   .intake-calories strong { font-size: 1.8rem; line-height: 1.15; }

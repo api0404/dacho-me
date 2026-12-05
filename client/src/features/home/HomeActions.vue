@@ -113,7 +113,7 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
 </template>
 <style scoped>
 .home-actions h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 550; }
-.home-action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.home-action-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .home-action-buttons > .home-action-tile {
   display: grid; grid-template-rows: auto 1fr; gap: 12px; width: 100%; min-width: 0;
   min-height: 100px; padding: 12px; border: 1px solid var(--line); border-radius: var(--control-radius);
@@ -130,5 +130,22 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
 @keyframes action-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .action-spinning { animation: none; } }
 @media (max-width: 350px) { .home-action-buttons > .home-action-tile { padding: 10px; gap: 9px; } }
-@container (max-width: 220px) { .home-action-buttons { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 370px) {
+  .home-action-buttons { grid-template-columns: minmax(0, 1fr); }
+  .home-action-buttons > .home-action-tile {
+    grid-template: auto / auto minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px;
+    gap: 6px;
+  }
+  .action-icons { display: contents; }
+  .action-icons > :last-child { grid-column: 3; grid-row: 1; }
+  .action-copy { grid-column: 2; grid-row: 1; }
+}
+@container (max-width: 155px) {
+  .home-action-buttons > .home-action-tile { grid-template-columns: minmax(0, 1fr); }
+  .action-icons { display: none; }
+  .action-copy { grid-column: 1; }
+}
 </style>

@@ -21,7 +21,7 @@
 
 .gym-occupancy-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  grid-template-columns: minmax(160px, .75fr) minmax(0, 2fr);
   align-items: center;
   gap: 12px 24px;
 }
@@ -36,7 +36,7 @@
 
 .gym-occupancy-chart {
   min-inline-size: 0;
-  inline-size: min(100%, var(--chart-width));
+  inline-size: 100%;
   justify-self: end;
   margin: 0;
 }
@@ -45,7 +45,7 @@
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: clamp(2px, .6vw, 8px);
-  block-size: 44px;
+  block-size: clamp(52px, 12cqi, 100px);
   margin: 0 0 17px;
   padding: 0 13px;
   list-style: none;
@@ -119,11 +119,13 @@
   .home-page .gym-occupancy-picker select { text-overflow: ellipsis; }
   .gym-occupancy-summary { grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .gym-occupancy-chart { justify-self: stretch; inline-size: 100%; }
-  .gym-occupancy-bars { block-size: 36px; }
-  .gym-occupancy-footer .home-widget-action { margin-inline-start: 0; }
+  .gym-occupancy-bars { block-size: clamp(40px, 14cqi, 64px); }
 }
 @container (max-width: 220px) {
+  .gym-occupancy-bars { gap: 2px; padding-inline: 8px; }
   .gym-occupancy-legend { flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; }
   .gym-occupancy-footer strong { white-space: normal; }
   .gym-occupancy-bars li:not(:first-child, :last-child) .gym-occupancy-tick { display: none; }
+  .gym-occupancy-bars li:first-child .gym-occupancy-tick { inset-inline-start: 0; }
+  .gym-occupancy-bars li:last-child .gym-occupancy-tick { inset-inline-end: 0; }
 }
