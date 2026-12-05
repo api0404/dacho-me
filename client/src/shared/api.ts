@@ -67,6 +67,7 @@ function invalidate(area?: string) {
   for (const name of area ? [area] : recordDomains)
     generations.set(name, (generations.get(name) || 0) + 1);
 }
+export function invalidateRecordReads() { invalidate(); }
 window.addEventListener("dacho:clear-records", () => invalidate());
 window.addEventListener("dacho:resume", () => invalidate());
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;

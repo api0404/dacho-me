@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageRefresh } from "../../shared/pageRefresh";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -151,6 +152,7 @@ async function changeGym(event: Event) {
   finally { saving.value = false; }
 }
 
+usePageRefresh(load);
 let timer: ReturnType<typeof setInterval> | undefined;
 function startPolling() {
   if (timer !== undefined) return;

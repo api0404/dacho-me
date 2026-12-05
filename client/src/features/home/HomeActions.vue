@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageRefresh } from "../../shared/pageRefresh";
 import ChatGPTLink from "../../shared/ChatGPTLink.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { today, formatDay } from "../nutrition/types";
@@ -77,6 +78,7 @@ function handoff(event: MouseEvent, text: string | null | undefined, title: stri
     } catch { fallback.value = true; }
   })();
 }
+usePageRefresh(readStatus);
 function activate() { active.value = true; void readStatus(); schedule(); }
 watch(() => props.enabled, enabled => { if (enabled) activate(); else clearTimeout(timer); });
 onMounted(activate);

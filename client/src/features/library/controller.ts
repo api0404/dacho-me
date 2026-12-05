@@ -16,6 +16,7 @@ interface FilesResponse {files:FileRecord[];total:number;hasMore:boolean;storage
 
 interface LibraryController {
   start(isAdmin: boolean, userId: string): void;
+  refresh(view: "library" | "collections" | "links" | "upload"): Promise<void>;
   openLinks(): void;
   toast(message: string): void;
   dispose(): void;
@@ -623,6 +624,11 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           }
           void loadFiles();
           void loadBundles();
+        },
+        refresh(view: "library" | "collections" | "links" | "upload") {
+          if (view === "collections") return loadBundles();
+          if (view === "links") return loadLinks();
+          return loadFiles();
         },
         openLinks() {
           if (linksRequested) return;

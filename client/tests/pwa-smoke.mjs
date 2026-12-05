@@ -8,6 +8,7 @@ const context = await browser.newContext(mobileOptions);
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
+let historyRefreshGate;
 let syncRequests = 0;
 let activityReads = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
@@ -47,7 +48,10 @@ async function mockWorkspace(route) {
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
   if (path === "/api/activity/history") { activityReads++; return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-24", to: "2026-11-30", days: [{ day: "2026-11-30", steps: 8420, capturedAt: "2026-11-30T17:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, 30, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, 30, hour + 1)).toISOString(), steps: hour === 1 ? 8420 : 0, complete: true })) }] }); }
   if (path === "/api/nutrition/settings") return json({ connected: true, sources: { catalog: source, entries: source, daily: source, goals: source } });
-  if (path === "/api/nutrition/history") return json({ days: [] });
+  if (path === "/api/nutrition/history") {
+    await historyRefreshGate;
+    return json({ days: [] });
+  }
   if (path === "/api/nutrition/goals") return json(goals);
   if (path === "/api/nutrition/foods") return json({ foods: [food] });
   if (path === "/api/nutrition/day") {
@@ -448,6 +452,37 @@ try {
     await nutritionRange(fresh).waitFor();
     assert.equal(await nutritionRange(fresh).inputValue(), "30");
     await historyRead;
+    await fresh.getByText("Data coverage", { exact: true }).waitFor();
+    if (emulateStandalone) {
+      const gesture = (dx, dy) => fresh.evaluate(({ dx, dy }) => {
+        const target = document.querySelector("main");
+        const dispatch = (type, x, y, ended = false) => {
+          const event = new Event(type, { cancelable: true, bubbles: true });
+          Object.defineProperty(event, "touches", { value: ended ? [] : [{ identifier: 1, clientX: x, clientY: y }] });
+          target.dispatchEvent(event);
+        };
+        window.scrollTo(0, 0);
+        dispatch("touchstart", 120, 180);
+        dispatch("touchmove", 120 + dx, 180 + dy);
+        dispatch("touchend", 120 + dx, 180 + dy, true);
+      }, { dx, dy });
+      let release;
+      historyRefreshGate = new Promise(resolve => { release = resolve; });
+      const indicator = fresh.getByRole("status").filter({ hasText: "Refreshing page" });
+      try {
+        await gesture(110, 30);
+        await gesture(0, -120);
+        assert.equal(await indicator.count(), 0, "sideways and upward gestures do not refresh");
+        const originalDocument = await fresh.evaluate(() => performance.timeOrigin);
+        const request = fresh.waitForRequest("**/api/nutrition/history?days=30", { timeout: 12_000 });
+        await gesture(0, 130);
+        await request;
+        await indicator.waitFor();
+        assert.equal(await nutritionRange(fresh).inputValue(), "30");
+        assert.equal(await fresh.evaluate(() => performance.timeOrigin), originalDocument);
+      } finally { release(); historyRefreshGate = undefined; }
+      await indicator.waitFor({ state: "hidden" });
+    }
     await fresh.goto(base + "/training#movement");
     assert.equal(await fresh.getByLabel("Date range", { exact: true }).inputValue(), "90");
     await fresh.goto(base + "/weight");

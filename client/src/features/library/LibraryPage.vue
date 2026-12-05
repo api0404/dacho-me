@@ -8,6 +8,7 @@ import PageTabs from "../../shared/PageTabs.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { browserSession } from "../../shared/browserSession";
 import { signInUrl } from "../../shared/session";
+import { usePageRefresh } from "../../shared/pageRefresh";
 import { useLocationHash } from "../../shared/useLocationHash";
 import { mountLibrary } from "./controller";
 import "./library.css";
@@ -62,6 +63,7 @@ onMounted(async () => {
     sessionPending.value = false;
   }
 });
+usePageRefresh(() => controller?.refresh(view.value), () => signedIn.value && location.pathname.replace(/\/$/, "") === "/files");
 onBeforeUnmount(() => {
   controller?.dispose();
   controller = undefined;

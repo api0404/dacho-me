@@ -6,6 +6,8 @@ import { appReady, mobile, standalone } from "./runtime";
 import { contextualBack, isWorkspace, locationUrl, navigate, rememberUser, sectionFor, switchTab, tabHref } from "../navigation";
 import { exportActions } from "./pageActions";
 import { currentToast, toast } from "./toast";
+import { pendingMutations } from "../pending";
+import { usePullToRefresh } from "./usePullToRefresh";
 import AppIcon from "./AppIcon.vue";
 import AppSheet from "./AppSheet.vue";
 import AccountButton from "./AccountButton.vue";
@@ -15,6 +17,9 @@ const sheet = ref(false);
 const keyboard = ref(false);
 const offline = ref(!navigator.onLine);
 const active = computed(() => mobile.value && isWorkspace(locationUrl.value.pathname));
+const { pull, refreshing } = usePullToRefresh(() => active.value && standalone.value, () => appReady.value &&
+  !!appUser.value && !offline.value && !keyboard.value && !sheet.value && !pendingMutations.value &&
+  !document.querySelector("dialog[open]") && !document.activeElement?.matches("input,textarea,select,[contenteditable]"));
 const section = computed(() => sectionFor(locationUrl.value.pathname));
 const currentPage = computed(() => pageForPath(locationUrl.value.pathname));
 const label = computed(() => ({ goals: "Goals", home: "Home", more: "More", pages: "Pages", admin: "Admin", library: "Files", nutrition: "Nutrition", weight: "Body", boostcamp: "Activity", account: locationUrl.value.pathname === "/pages" ? "Pages" : locationUrl.value.pathname === "/admin" ? "Admin" : "Account" } as Record<string, string>)[currentPage.value] || "dacho.me");
@@ -105,6 +110,15 @@ async function runToastAction() {
       <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
       <button v-if="settingsLink || exportAvailable" type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>
     </header>
+    <div class="app-refresh-indicator" :class="{ pulling: pull > 0 }"
+      :style="{ blockSize: (refreshing ? 44 : pull) + 'px' }"
+      :role="refreshing ? 'status' : undefined" :aria-hidden="!refreshing">
+      <div v-if="pull || refreshing" class="app-refresh-badge">
+        <AppIcon v-if="!refreshing" name="sync" :size="18" />
+        <span v-else class="app-refresh-spinner" aria-hidden="true"></span>
+      </div>
+      <span v-if="refreshing" class="visually-hidden">Refreshing page</span>
+    </div>
     <div v-if="offline" class="app-offline" role="status">Offline · loaded content remains available. Changes need a connection.</div>
     <Teleport to="body"><div v-if="appUser" class="mobile-tab-dock" :class="{ 'is-standalone': standalone }">
     <nav class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">

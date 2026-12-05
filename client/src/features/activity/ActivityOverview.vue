@@ -72,7 +72,7 @@ watch(range, load, { immediate: true });
 <template>
   <div class="activity-page dashboard-stack">
     <PageToolbar title="Daily steps"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /><button type="button" class="toolbar-icon-button" aria-label="Refresh" title="Refresh" :disabled="loading" @click="load"><AppIcon name="sync" :size="18" /></button></PageToolbar>
-    <LoadingSkeleton v-if="loading" layout="cards" label="Loading daily activity…" />
+    <LoadingSkeleton v-if="loading && !result" layout="cards" label="Loading daily activity…" />
     <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
     <section v-else-if="result && (!result.connected || !result.source)" class="dashboard-panel dashboard-inset">
       <h3>Connect Apple Health</h3>

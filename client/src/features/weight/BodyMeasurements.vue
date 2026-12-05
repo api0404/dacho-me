@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageRefresh } from "../../shared/pageRefresh";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -142,6 +143,7 @@ async function remove(row: BodyRow) {
 }
 const fieldLabel = (name: string) => name.replace(/ \(cm\)$/, "");
 const signed = (value: number) => (value > 0 ? "+" : "") + formatValue(value);
+usePageRefresh(() => { if (!busy.value) return run(load); });
 onMounted(() => { void run(load); });
 </script>
 
