@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useViewPreference } from "../../shared/mobile/preferences";
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
@@ -42,7 +43,8 @@ function routeDay() {
 const day = ref(routeDay());
 const summary = ref<Day>();
 const history = ref<Summary[]>();
-const historyDays = ref(7);
+const historyRanges = [7, 30];
+const historyDays = useViewPreference("nutrition:history-range", 7, historyRanges);
 const foods = ref<Food[]>([]);
 const catalogLoaded = ref(false);
 const settings = ref<Settings>();
@@ -56,7 +58,7 @@ const entryList = ref<HTMLElement>();
 const expandedEntry = ref<string>();
 const foodSearch = useViewState("food-search", "");
 const category = useViewState("category", "");
-const favoritesOnly = useViewState("favorites-only", false);
+const favoritesOnly = useViewPreference("nutrition:favorites-only", false, [false, true]);
 const foodDraft = ref<Food | "new">();
 const entryDraft = ref<{ id: string; quantity: number | null; notes: string; revision: string }>();
 const quantities = reactive<Record<string, number | null>>({});
@@ -137,11 +139,11 @@ function chooseDate(value: string) {
   if (target.href === nutritionUrl.value.href) { applyRouteDay(); return; }
   navigate(target.href, { replace: tab.value === "Today" });
 }
-function setRange(value: number) {
-  historyDays.value = value;
+watch(historyDays, () => {
+  if (tab.value !== "History" || !configured.value) return;
   history.value = undefined;
   void load();
-}
+});
 
 async function load(quiet = false, refreshCatalog = false) {
   const version = ++readVersion, freshnessVersion=refresh.freshness.capture();
@@ -372,7 +374,7 @@ onActivated(() => { void focusQuickAction(); });
     </PageTabs>
     <div class="page-body">
       <PageToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DateFilter :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" /></PageToolbar>
-      <PageToolbar v-if="configured && tab === 'History'" title="History"><DateFilter :model-value="historyDays" label="Date range" :options="[7, 30].map(value => ({ value, label: 'Last ' + value + ' days' }))" @update:model-value="setRange" /></PageToolbar>
+      <PageToolbar v-if="configured && tab === 'History'" title="History"><DateFilter v-model="historyDays" label="Date range" :options="historyRanges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !settings"

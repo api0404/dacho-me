@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useViewPreference } from "../../shared/mobile/preferences";
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -18,7 +19,8 @@ const fields = ref<string[]>([]);
 const hasNotes = ref(false);
 const rows = ref<BodyRow[]>([]);
 const metric = ref("");
-const range = ref(90);
+const ranges = [30, 90, 180, 365, 0];
+const range = useViewPreference("body-measurements:history-range", 90, ranges);
 const selectedRatio = ref(0);
 const day = ref(today());
 const notes = ref("");
@@ -145,7 +147,7 @@ onMounted(() => { void run(load); });
 
 <template>
   <div class="page-body dashboard-stack body-measurements">
-    <PageToolbar v-if="fields.length" title="Measurements"><DateFilter v-model="range" label="Date range" :options="[30, 90, 180, 365, 0].map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" /></PageToolbar>
+    <PageToolbar v-if="fields.length" title="Measurements"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" /></PageToolbar>
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">

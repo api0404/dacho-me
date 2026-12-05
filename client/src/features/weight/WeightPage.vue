@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { useViewPreference } from "../../shared/mobile/preferences";
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import { appUser } from "../../shared/mobile/access";
 import { confirmBooking, pendingBooking } from "../../shared/pendingBooking";
 import DecimalField from "../../shared/DecimalField.vue";
-import { mobile, useViewState } from "../../shared/mobile/runtime";
+import { mobile } from "../../shared/mobile/runtime";
 import { toast } from "../../shared/mobile/toast";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -43,8 +44,8 @@ const settings = ref<WeightSettings>();
 const measurements = ref<Measurement[]>([]);
 const omitted = ref(0);
 const currentDay = ref(today());
-const range = useViewState<Range>("range", "30D");
-const horizon = useViewState<ProjectionHorizon | 0>("horizon", 0);
+const range = useViewPreference<Range>("weight:chart-range", "30D", ranges);
+const horizon = useViewPreference<ProjectionHorizon | 0>("weight:projection", 0, [0, ...projectionHorizons]);
 const kg = ref<number | null>(null);
 const day = ref(currentDay.value);
 const time = ref("");

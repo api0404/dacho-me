@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useViewPreference } from "../../shared/mobile/preferences";
 import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -62,7 +63,6 @@ const settingsMessage = ref("");
 const error = ref("");
 const busy = ref(false);
 const seriesId = ref("");
-const metric = useViewState<Metric>("metric", "load");
 const measureOptions: Record<Metric, string> = {
   load: "Top load",
   estimate: "Est. 1RM",
@@ -70,7 +70,10 @@ const measureOptions: Record<Metric, string> = {
   sets: "Sets / session",
   volume: "Load × reps",
 };
-const dateRange = useViewState("date-range", 0);
+const metric = useViewPreference<Metric>("exercises:metric", "load", Object.keys(measureOptions) as Metric[]);
+const chartRanges = [{ value: 0, label: "All time" }, { value: 30, label: "30 days" },
+  { value: 90, label: "90 days" }, { value: 365, label: "1 year" }];
+const dateRange = useViewPreference("exercises:chart-range", 0, chartRanges.map(range => range.value));
 const referenceChoice = ref<number>();
 const compareDays = ref(false);
 const openSession = ref("");
@@ -313,7 +316,7 @@ onMounted(() => {
             <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
           </select>
         </label>
-        <DateFilter v-model="dateRange" label="Date range" :options="[{ value: 0, label: 'All time' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }, { value: 365, label: '1 year' }]" @update:model-value="limit = 15; referenceChoice = undefined" />
+        <DateFilter v-model="dateRange" label="Date range" :options="chartRanges" @update:model-value="limit = 15; referenceChoice = undefined" />
       </PageToolbar>
       <template v-if="settings">
         <section id="training-notion" class="dashboard-panel dashboard-inset">

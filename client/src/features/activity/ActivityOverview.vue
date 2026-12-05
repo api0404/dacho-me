@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useViewPreference } from "../../shared/mobile/preferences";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import DateFilter from "../../shared/DateFilter.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -19,7 +20,7 @@ import "./activity.css";
 const props = defineProps<{ sessions: Session[]; trainingAvailable: boolean }>();
 const emit = defineEmits<{ available: [connected: boolean] }>();
 const ranges = [7, 14, 30, 90, 180, 365];
-const range = useViewState<number>("movement-range", 30);
+const range = useViewPreference("movement:history-range", 30, ranges);
 const result = ref<ActivityHistory>();
 const showAllHistory=ref(false);
 const selected = useViewState<string>("movement-day", "");

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 const engine = process.env.PWA_ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch();
-const context = await browser.newContext({ serviceWorkers: process.env.PWA_ENGINE === "webkit" ? "block" : "allow", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const mobileOptions = { serviceWorkers: process.env.PWA_ENGINE === "webkit" ? "block" : "allow",
+  viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const context = await browser.newContext(mobileOptions);
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "mobile@example.test" };
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
@@ -26,7 +28,7 @@ const goals = { kcal: 2000, protein: 150, carbs: 200, fat: 70 };
 const emulateStandalone = process.env.PWA_STANDALONE !== "false";
 if (emulateStandalone) await context.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
 await context.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.copiedWorkout = text; } } }); });
-await context.route("**/*", async route => {
+async function mockWorkspace(route) {
   const req = route.request(), url = new URL(req.url()), path = url.pathname;
   const json = value => route.fulfill({ json: value });
   if (path === "/auth/get-session") return json(authenticated ? { user } : null);
@@ -72,7 +74,8 @@ await context.route("**/*", async route => {
   if (path === "/api/links") return json({ links: [] });
   if (path.startsWith("/api/")) return json({});
   return route.continue();
-});
+}
+await context.route("**/*", mockWorkspace);
 const page = await context.newPage();
 page.setDefaultTimeout(12000);
 await page.clock.setFixedTime(new Date("2026-11-30T18:00:00Z"));
@@ -426,6 +429,35 @@ try {
   await page.goto(base + "/training#activity-settings");
   await page.getByRole("button", { name: "Save shortcut", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("settings"), "apple-health");
+
+  await page.goto(base + "/training#movement");
+  await page.getByLabel("Date range", { exact: true }).selectOption("90");
+  await page.goto(base + "/weight");
+  await page.getByLabel("Chart range", { exact: true }).selectOption("90D");
+  await page.goto(base + "/nutrition#history");
+  const nutritionRange = view => view.getByLabel("Date range", { exact: true });
+  await nutritionRange(page).selectOption("30");
+  const restarted = await browser.newContext({ ...mobileOptions, storageState: await context.storageState() });
+  try {
+    if (emulateStandalone)
+      await restarted.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
+    await restarted.route("**/*", mockWorkspace);
+    const fresh = await restarted.newPage();
+    const historyRead = fresh.waitForRequest("**/api/nutrition/history?days=30", { timeout: 12_000 });
+    await fresh.goto(base + (emulateStandalone ? "/home?launch=app" : "/nutrition#history"));
+    await nutritionRange(fresh).waitFor();
+    assert.equal(await nutritionRange(fresh).inputValue(), "30");
+    await historyRead;
+    await fresh.goto(base + "/training#movement");
+    assert.equal(await fresh.getByLabel("Date range", { exact: true }).inputValue(), "90");
+    await fresh.goto(base + "/weight");
+    assert.equal(await fresh.getByLabel("Chart range", { exact: true }).inputValue(), "90D");
+
+    await restarted.route("**/auth/get-session", route => route.fulfill({ json: { user: { ...user, id: "another-user" } } }));
+    await fresh.goto(base + "/nutrition#history");
+    await nutritionRange(fresh).waitFor();
+    assert.equal(await nutritionRange(fresh).inputValue(), "7", "a different account gets its own preference");
+  } finally { await restarted.close(); }
 
   previousWeightReads = weightReads;
   grants = { files: true, nutrition: true, weight: false, boostcamp: false };
