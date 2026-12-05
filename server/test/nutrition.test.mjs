@@ -367,9 +367,17 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
     }
     const reader = await connect("nutrition:read");
     const writer = await connect(undefined, true);
-    const tools = (await writer.listTools()).tools.map(tool => tool.name);
+    const readTools = (await reader.listTools()).tools.map(tool => tool.name);
+    assert.ok(readTools.includes("get_nutrition"));
+    assert.ok(!readTools.includes("log_nutrition"));
+    assert.ok(!readTools.includes("set_nutrition_day_status"));
+    assert.ok(!readTools.includes("create_short_link"));
+    const definitions = (await writer.listTools()).tools;
+    const tools = definitions.map(tool => tool.name);
     for (const name of ["search_nutrition_foods", "get_nutrition", "log_nutrition", "save_nutrition_food",
       "correct_nutrition_entries", "set_nutrition_day_status"]) assert.ok(tools.includes(name));
+    for (const name of ["get_nutrition", "log_nutrition", "correct_nutrition_entries", "get_timeseries", "compare_periods"])
+      assert.equal(definitions.find(tool => tool.name === name).outputSchema.type, "object");
     const invoke = async (name, args) => {
       const result = await writer.callTool({ name, arguments: args });
       assert.ok(!result.isError, JSON.stringify(result));
@@ -481,6 +489,34 @@ test("authenticated Nutrition reads live Notion shapes and keeps records and tar
     assert.equal(preserved.quantity, 190);
     assert.equal(preserved.loggedQuantity.value, 19);
     assert.equal(preserved.loggedQuantity.baseAmountPerUnit, 10);
+
+    oldLog.properties.Vollständigkeit = { type: "select", select: { name: "Wahrscheinlich vollständig" } };
+    const range = { start: loggedDate, end: loggedDate };
+    const probable = await invoke("get_nutrition", { ...range, includeFrequent: false });
+    assert.equal(probable.days[0].status, "probably_complete");
+    const comparison = await invoke("compare_periods", {
+      metrics: ["calories"], baseline: { start: previousDay, end: previousDay }, comparison: range,
+    });
+    assert.equal(comparison.metrics[0].comparison.comparableDays, 1);
+    assert.equal(comparison.metrics[0].comparison.comparableAverage, probable.averages.completed.kcal.average);
+
+    const pending = uncertain.items[1];
+    db.prepare("DELETE FROM nutrition_mcp_booking_attempts WHERE booking=?").run(pending.requestId);
+    const retry = recovery => invoke("log_nutrition", { day: loggedDate,
+      items: [{ ...pending, ...(recovery && { recovery }) }] }).then(result => result.results[0]);
+    const legacy = await retry();
+    assert.equal(legacy.code, "booking_unconfirmed");
+    assert.ok(legacy.recovery.retryAfterSeconds > 0);
+    db.prepare("UPDATE nutrition_mcp_booking_attempts SET attempted_at=? WHERE booking=?")
+      .run(Date.now() - 301_000, pending.requestId);
+    const confirmation = await retry();
+    assert.equal(confirmation.code, "booking_recovery_confirmation_required");
+    assert.equal(confirmation.recovery.target, "entry");
+    assert.equal((await retry({ target: "entry", token: "A".repeat(43) })).ok, false);
+    const recovered = await retry(confirmation.recovery);
+    assert.equal(recovered.entry.quantity, 5);
+    assert.equal((await retry(confirmation.recovery)).entry.id, recovered.entry.id);
+    assert.equal(secondary.bookingCount, 7);
     db.prepare("UPDATE user_modules SET nutrition=0 WHERE user_id='other'").run();
     try { await assert.rejects(() => writer.listTools(), { code: 403 }); }
     finally { db.prepare("UPDATE user_modules SET nutrition=1 WHERE user_id='other'").run(); }

@@ -12,7 +12,7 @@ import { registerTrackerTools } from "./tracker-tools.js";
 import { writeReceipt } from "./write-receipt.js";
 import { createLink } from "../library/link-service.js";
 import { registerNutritionTools } from "../nutrition/mcp-tools.js";
-import { security } from "./tool-contract.js";
+import { security, toolFailure } from "./tool-contract.js";
 import { issuer, scopeEnabled, type McpAuthorization, type Scope } from "./oauth.js";
 
 const visibility = z.enum(["public", "private", "protected"]);
@@ -52,10 +52,12 @@ export function createMcpServer(authorization: McpAuthorization) {
       return { structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };
     } catch (error) {
       if (!(error instanceof HttpError)) console.error("MCP tool failed", error);
-      return { isError: true, content: [{ type: "text" as const, text: error instanceof HttpError ? error.message : "The operation failed. Try again later." }] };
+      const failure = toolFailure(error);
+      return { isError: true, _meta: { "dacho.me/error": failure },
+        content: [{ type: "text" as const, text: JSON.stringify(failure) }] };
     }
   }
-  server.registerTool("search_files", {
+  if (permitted("files:read")) server.registerTool("search_files", {
     title: "Search files", description: "Find your files by filename, media type, visibility, or upload date. Searches metadata only. Results include existing links; private links still require the owner's browser session.",
     inputSchema: {
       query: z.string().trim().max(100).optional().describe("Literal substring of the filename; omit to list recent files."),
@@ -70,7 +72,7 @@ export function createMcpServer(authorization: McpAuthorization) {
     if (input.created_after && input.created_before && Date.parse(input.created_after) >= Date.parse(input.created_before)) throw new HttpError(400, "created_after must be before created_before.");
     return searchLibraryFiles(authorization.principal, input);
   }));
-  server.registerTool("get_file", {
+  if (permitted("files:read")) server.registerTool("get_file", {
     title: "Get file details", description: "Read metadata and current sharing status for one of your files. Does not return file contents or change sharing permissions.",
     inputSchema: { file_id: resourceId }, outputSchema: { file: fileSchema, collectionShares: z.array(z.object({
       id: z.string(), name: z.string(), visibility, expiresAt: z.number().nullable(), url: z.string(),
@@ -79,19 +81,19 @@ export function createMcpServer(authorization: McpAuthorization) {
     file: getLibraryFile(authorization.principal, file_id),
     ...(permitted("collections:read") && { collectionShares: fileShares(authorization.principal, file_id) }),
   })));
-  server.registerTool("list_collections", {
+  if (permitted("collections:read")) server.registerTool("list_collections", {
     title: "Browse collections", description: "List your collections with file counts and existing links. Use get_collection to browse a collection's files.",
     inputSchema: pagination,
     outputSchema: { items: z.array(collectionSchema), total: z.number(), nextOffset: z.number().nullable() },
     annotations: readAnnotations, _meta: security("collections:read"),
   }, (input) => run("collections:read", () => browseCollections(authorization.principal, input)));
-  server.registerTool("get_collection", {
+  if (permitted("collections:read")) server.registerTool("get_collection", {
     title: "Get collection", description: "Browse a page of file metadata in one of your collections. Existing visibility and password requirements remain in effect.",
     inputSchema: { collection_id: resourceId, ...pagination },
     outputSchema: { collection: collectionSchema, files: z.object(filePage) },
     annotations: readAnnotations, _meta: security("collections:read"),
   }, ({ collection_id, ...page }) => run("collections:read", () => getLibraryCollection(authorization.principal, collection_id, page)));
-  server.registerTool("create_short_link", {
+  if (permitted("links:write")) server.registerTool("create_short_link", {
     title: "Create short link", description: "Create a public s.dacho.me redirect to an HTTP or HTTPS URL supplied by the user. Anyone with the short link can see its destination. Does not change the target's access rules. Supply requestId to safely retry the same creation.",
     inputSchema: {
       requestId: z.uuid().optional(), target: z.string().url().max(2048).describe("Destination URL, without embedded credentials."),
@@ -105,10 +107,10 @@ export function createMcpServer(authorization: McpAuthorization) {
   }, ({ requestId, ...input }) => run("links:write", () => withAccountWrite(authorization.principal.id, () => requestId
     ? writeReceipt(authorization.principal.id, "short-link-create", requestId, input, () => createLink(authorization.principal, input))
     : createLink(authorization.principal, input))));
-  if (authorization.scopes.some(scope => scope.startsWith("nutrition:")))
-    registerNutritionTools(server, authorization.principal.id, run);
+  if (permitted("nutrition:read") || permitted("nutrition:write"))
+    registerNutritionTools(server, authorization.principal.id, run, permitted);
   const user = authorization.principal.id;
-  const has = (scope: Scope) => authorization.scopes.includes(scope);
+  const has = permitted;
   if (has("files:content") || has("collections:write") || has("links:read") || has("sharing:write"))
     registerLibraryTools(server, authorization.principal, run, has);
   if (has("body:read") || has("body:write")) registerBodyTools(server, user, run, has);

@@ -224,6 +224,8 @@ export async function editEntry(notion: Notion, sources: Sources, id: string, in
   return entryItem(await notion.patch(id, { properties }));
 }
 
+export const nutritionDayComplete = (status: string) => status === "Vollständig" || status === "Wahrscheinlich vollständig";
+
 export function summarize(day: string, entries: ReturnType<typeof entryItem>[], log?: Page) {
   const totals = Object.fromEntries(macroKeys.map(key => {
     const values = entries.flatMap(entry => entry.macros[key] === null ? [] : [entry.macros[key]]);
@@ -235,7 +237,7 @@ export function summarize(day: string, entries: ReturnType<typeof entryItem>[], 
     ? "Vollständig" : storedCompleteness;
   const confidence = log ? label(log, "Sicherheit") : "";
   const partial = entries.length > 0 && (
-    !["Vollständig", "Wahrscheinlich vollständig"].includes(completeness) ||
+    !nutritionDayComplete(completeness) ||
     entries.some(entry => entry.quantityStatus !== "Genau" || entry.source === "Schätzung" || macroKeys.some(key => entry.macros[key] === null))
   );
   return { day, count: entries.length, totals, completeness, confidence, partial };

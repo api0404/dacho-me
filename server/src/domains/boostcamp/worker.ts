@@ -19,6 +19,7 @@ interface Outcome {
     review_count?: number;
     latest_workout_finished_at?: string | null;
     recent_workouts?: RecentWorkout[];
+    latest_verified_session_id?: string | null;
     created_session_ids?: string[];
     changed_session_ids?: string[];
   };

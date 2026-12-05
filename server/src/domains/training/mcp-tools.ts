@@ -11,6 +11,14 @@ export type Session = ReturnType<typeof sessionsFrom>["sessions"][number];
 type Exercise = Session["exercises"][number];
 const exerciseId = z.string().min(1).max(1000).describe("Stable exercise series ID from exercise search; separates load modes and variants.");
 const sessionId = z.string().min(1).max(200);
+const sessionOutput = z.looseObject({
+  id: sessionId, day: z.string().nullable(), url: z.string(), source: z.literal("boostcamp_training_log"),
+  title: z.string().nullable(), split: z.string().nullable(),
+  startedAt: z.string().nullable(), completedAt: z.string().nullable(), durationSeconds: z.number().nullable(),
+  exercises: z.array(z.looseObject({ id: exerciseId, name: z.string(), mode: z.string(), loadUnit: z.string().nullable(),
+    sets: z.array(z.looseObject({ id: z.string(), order: z.number().nullable(), load: z.number().nullable(),
+      reps: z.number().nullable(), rir: z.number().nullable() })).optional() })),
+});
 const loadedModes = new Set(["barbell", "dumbbell", "equipment", "weighted"]);
 const loadUnits: Record<Exercise["mode"], string | null> = {
   dumbbell: "kg_per_dumbbell", barbell: "kg", equipment: "kg_equipment", weighted: "kg_added",
@@ -92,6 +100,8 @@ export function registerTrainingTools(server: McpServer, user: string, run: RunT
     ...read, description: "Read exact sessions, or the latest session optionally by split. Include preceding sessions of the same split and available plan references.",
     inputSchema: { ids: z.array(sessionId).max(10).default([]), split: z.string().max(120).optional(),
       comparePrevious: z.number().int().min(0).max(3).default(0), includePlan: z.boolean().default(false) },
+    outputSchema: { sessions: z.array(sessionOutput.extend({ comparisons: z.array(sessionOutput) })),
+      missingIds: z.array(sessionId), planError: z.string().nullable().optional() },
   }, input => run("training:read", async () => {
     const { sessions, planError } = await trainingHistory(user);
     const filtered = filterSessions(sessions, input);

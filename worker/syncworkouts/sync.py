@@ -199,7 +199,7 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
                            exercise=entry.exercise, exercise_id=entry.exercise_id, number=entry.number,
                            kg=entry.weight, reps=entry.reps, rir=entry.rir, note=entry.note)
         if not dry and verified and workout.sets:
-            recent.append((workout.completed, {
+            recent.append((workout.completed, session_id, {
                 "id": anchor,
                 "title": (workout.title or workout.day or workout.program or "Workout")[:160],
                 "startedAt": workout.completed.isoformat(),
@@ -213,7 +213,9 @@ def reconcile(workouts: list[Workout], pages: dict[str, Page], notion: Notion, s
                exercise=page.meta.get("exercise"), number=page.meta.get("order"), page=page.id)
     if not dry:
         state.confirm(pages)
-    workouts = [item for _, item in sorted(recent, key=lambda entry: entry[0], reverse=True)[:5]]
+    ordered_recent = sorted(recent, key=lambda entry: entry[0], reverse=True)
+    workouts = [item for _, _, item in ordered_recent[:5]]
     return {**counts, "latest_workout_finished_at": workouts[0]["startedAt"] if workouts else None,
-            "recent_workouts": workouts, "created_session_ids": sorted(created_sessions),
+            "recent_workouts": workouts, "latest_verified_session_id": ordered_recent[0][1] if ordered_recent else None,
+            "created_session_ids": sorted(created_sessions),
             "changed_session_ids": sorted(changed_sessions)}

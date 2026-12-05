@@ -1,6 +1,6 @@
 import { HttpError } from "../../shared/errors.js";
 import type { Notion } from "../integrations/notion/client.js";
-import { dayOf, entryItem, foodItem, macroKeys, range, readGoals, shift, summarize, targetHistory, today, validDay } from "./data.js";
+import { dayOf, entryItem, foodItem, macroKeys, nutritionDayComplete, range, readGoals, shift, summarize, targetHistory, today, validDay } from "./data.js";
 import type { Sources } from "./settings.js";
 
 function groupBy<T>(items: T[], keyFor: (item: T) => string) {
@@ -152,7 +152,7 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
     return [key, { average: values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null, days: values.length }];
   }));
   const tracked = daily.filter(day => day.count > 0);
-  const completed = tracked.filter(day => day.status === "complete" || day.status === "probably_complete");
+  const completed = tracked.filter(day => nutritionDayComplete(day.completeness));
   const entries = days.flatMap(day => day.entries.sort((a, b) =>
     (Date.parse(b.consumedAt ?? b.createdAt) || 0) - (Date.parse(a.consumedAt ?? a.createdAt) || 0) || a.id.localeCompare(b.id)));
   const lower = options.consumedAfter ? Date.parse(options.consumedAfter) : -Infinity;

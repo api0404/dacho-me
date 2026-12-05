@@ -64,6 +64,7 @@ class RecentWorkoutsTest(unittest.TestCase):
             "id": "6", "title": "Workout 6", "startedAt": (start + timedelta(hours=6)).isoformat(), "sets": 1,
         })
         self.assertEqual(result["latest_workout_finished_at"], result["recent_workouts"][0]["startedAt"])
+        self.assertEqual(result["latest_verified_session_id"], "workout:6")
         self.assertEqual(result["created_session_ids"], [f"workout:{i}" for i in range(8)])
         self.assertEqual(result["changed_session_ids"], [])
         self.assertEqual(reconcile(workouts, {}, Notion(), State(), dry=True, **options)["recent_workouts"], [])

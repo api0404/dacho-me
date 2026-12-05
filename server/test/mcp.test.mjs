@@ -16,6 +16,7 @@ const { buildApp } = await import(`${buildRoot}/src/app.js`);
 const { db } = await import(`${buildRoot}/src/shared/database.js`);
 const { hashPassword, tokenHash } = await import(`${buildRoot}/src/shared/security.js`);
 const { setModules } = await import(`${buildRoot}/src/domains/identity/modules.js`);
+const { ensureConnection, seal } = await import(`${buildRoot}/src/domains/integrations/connection-store.js`);
 const { issuer, resource, clientId, chatgptMetadataClientId, claudeClientId } = await import(`${buildRoot}/src/domains/integrations/oauth.js`);
 const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
 let app, aliceCookie, bobCookie;
@@ -262,7 +263,8 @@ test("scopes prevent writes; short links reuse validation and do not expose priv
   assert.equal((await call(read.access_token, "search_files")).structuredContent.total, 2);
   const denied = await call(read.access_token, "create_short_link", { target: "https://example.com" });
   assert.equal(denied.isError, true);
-  assert.match(denied._meta["mcp/www_authenticate"][0], /links:write/);
+  assert.deepEqual((await rpc(read.access_token, "tools/list")).json().result.tools.map(tool => tool.name).sort(),
+    ["get_file", "search_files"]);
   assert.equal((await call(read.access_token, "list_collections")).isError, true);
   const write = await connect(aliceCookie, "links:write");
   const created = await call(write.access_token, "create_short_link", { target: "https://f.dacho.me/raw/alice-one.png", slug: "mcp-test-link", expiry: "1h" });
@@ -272,6 +274,64 @@ test("scopes prevent writes; short links reuse validation and do not expose priv
   assert.equal((await call(write.access_token, "create_short_link", { target: "https://example.com", slug: "mcp-test-link" })).isError, true);
   for (const target of ["javascript:alert(1)", "https://user:password@example.com", "https://s.dacho.me/loop"]) {
     assert.equal((await call(write.access_token, "create_short_link", { target })).isError, true);
+  }
+});
+
+test("Boostcamp review distinguishes pending, verified unchanged, legacy, and held imports", async () => {
+  const priorFetch = global.fetch;
+  setModules("alice", { boostcamp: true });
+  try {
+    const { access_token: token } = await connect(aliceCookie, "training:read training:sync");
+    const names = (await rpc(token, "tools/list")).json().result.tools;
+    assert.equal(names.find(tool => tool.name === "get_boostcamp_sync").outputSchema.type, "object");
+    assert.ok(names.find(tool => tool.name === "get_training_session").outputSchema);
+    const start = await call(token, "start_boostcamp_sync", { requestId: randomUUID() });
+    assert.equal(JSON.parse(start.content[0].text).code, "sync_not_configured");
+    assert.equal((await call(token, "get_boostcamp_sync")).structuredContent.run, null);
+    const runId = randomUUID();
+    const now = Date.now();
+    db.prepare("INSERT INTO boostcamp_runs (id,user_id,started_at) VALUES (?,?,?)").run(runId, "alice", now);
+    const read = async () => (await call(token, "get_boostcamp_sync", { runId })).structuredContent;
+    assert.equal((await read()).state, "interrupted");
+    assert.equal((await read()).nextAction, null);
+    const finish = result => db.prepare("UPDATE boostcamp_runs SET finished_at=?,result=? WHERE id=?")
+      .run(now + 1000, JSON.stringify(result), runId);
+    finish({ createdSessionIds: [], changedSessionIds: [], latestVerifiedSessionId: "workout:already-synced" });
+    assert.deepEqual((await read()).nextAction, { type: "get_session", selection: "latest_verified",
+      arguments: { ids: ["workout:already-synced"], comparePrevious: 2 } });
+    const source = randomUUID();
+    ensureConnection("alice");
+    db.prepare("UPDATE boostcamp_connections SET notion_secret=?,notion_source=? WHERE user_id='alice'")
+      .run(seal("alice", "notion", "fixture-training-token"), source);
+    const logged = (id, workout, date) => ({ id, object: "page", last_edited_time: date, properties: {
+      Übung: { type: "select", select: { name: "Bench Press" } },
+      Trainingstag: { type: "select", select: { name: "Torso A" } },
+      Datum: { type: "date", date: { start: date } },
+      Wiederholungen: { type: "number", number: 8 },
+      "Gewicht (kg)": { type: "number", number: 50 },
+      "Boostcamp-Quelle": { type: "rich_text", rich_text: [{ plain_text: JSON.stringify({ workout_id: workout }) }] },
+    } });
+    global.fetch = async (url, init) => {
+      assert.equal(String(url), `https://api.notion.com/v1/data_sources/${source}/query`);
+      assert.equal(init.headers.Authorization, "Bearer fixture-training-token");
+      return Response.json({ results: [
+        logged("one", "already-synced", "2026-12-03T19:00:00Z"),
+        logged("two", "older", "2026-11-29T19:00:00Z"),
+      ], has_more: false, next_cursor: null });
+    };
+    const session = await call(token, "get_training_session", (await read()).nextAction.arguments);
+    assert.ok(!session.isError, JSON.stringify(session));
+    assert.equal(session.structuredContent.sessions[0].id, "workout:already-synced");
+    assert.equal(session.structuredContent.sessions[0].url, "https://app.dacho.me/training?session=workout%3Aalready-synced");
+    assert.equal(session.structuredContent.sessions[0].comparisons[0].id, "workout:older");
+    finish({ createdSessionIds: [], changedSessionIds: [] });
+    assert.equal((await read()).nextAction.selection, "latest_recorded");
+    finish({ attention: true, reviewCount: 2 });
+    assert.equal((await read()).nextAction.type, "review_sync_issues");
+  } finally {
+    global.fetch = priorFetch;
+    db.prepare("DELETE FROM boostcamp_connections WHERE user_id='alice'").run();
+    setModules("alice", { boostcamp: false });
   }
 });
 

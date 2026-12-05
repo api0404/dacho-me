@@ -8,6 +8,7 @@ import { sourcesFor, validateSources } from "../nutrition/settings.js";
 import { Notion } from "../integrations/notion/client.js";
 import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
+import { McpToolError } from "../integrations/tool-contract.js";
 import { connection, ensureConnection, minimumIntervalMinutes, seal, unseal, type Connection } from "../integrations/connection-store.js";
 import { notionTokenFor, sealNotionToken, unsealNotionToken } from "../integrations/notion/connection.js";
 import { intervalMs, legacySource, recordFailedSync, recordSuccessfulSync, schedule, rememberStateDirectory, syncActivity, type SyncTrigger } from "./storage.js";
@@ -96,11 +97,13 @@ export function boostcampRun(user: string, runId?: string) {
 
 export function startBoostcampRun(userId: string, reuse: boolean) {
   if (reuse && running?.userId === userId) return { runId: running.runId, state: "running", reused: true };
-  if (running || changing.has(userId)) throw new HttpError(409, "A sync is already running. Try again shortly.");
+  if (running || changing.has(userId))
+    throw new McpToolError(409, "A sync is already running. Try again shortly.", "sync_busy", { retryAfterSeconds: 5 });
   const row = connection(userId);
   if (!row?.notion_secret || !row.notion_source || !row.boostcamp_secret)
-    throw new HttpError(409, "Connect the training log and Boostcamp in Account settings.");
-  if (Date.now() - (row.last_attempt || 0) < 30_000) throw new HttpError(429, "Wait 30 seconds before starting another sync.");
+    throw new McpToolError(409, "Connect the training log and Boostcamp in Account settings.", "sync_not_configured");
+  const wait = Math.ceil(((row.last_attempt || 0) + 30_000 - Date.now()) / 1000);
+  if (wait > 0) throw new McpToolError(429, "Wait 30 seconds before starting another sync.", "sync_cooldown", { retryAfterSeconds: wait });
   return { runId: launch(row, "manual"), state: "running", reused: false };
 }
 
@@ -133,7 +136,8 @@ function launch(row: Connection, trigger: SyncTrigger) {
         latest_workout_finished_at, trigger, recent_workouts);
       finishRun(runId, { workouts, createdSets: create, updatedSets: update, unchangedSets: unchanged, attention,
         reviewCount: review_count ?? 0, createdSessionIds: response.metrics.created_session_ids ?? null,
-        changedSessionIds: response.metrics.changed_session_ids ?? null }, null);
+        changedSessionIds: response.metrics.changed_session_ids ?? null,
+        latestVerifiedSessionId: response.metrics.latest_verified_session_id ?? null }, null);
       recordsChanged(userId);
     } catch {
       recordFailedSync(userId, row.boostcamp_secret, messages.worker, trigger);

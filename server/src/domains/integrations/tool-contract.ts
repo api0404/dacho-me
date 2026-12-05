@@ -9,6 +9,32 @@ export const security = (...scopes: Scope[]) => ({
   securitySchemes: scopes.map(scope => ({ type: "oauth2", scopes: [scope] })),
 });
 export const readHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+export class McpToolError extends HttpError {
+  constructor(status: number, message: string, readonly code: string, readonly recovery?: {
+    retryAfterSeconds?: number;
+    token?: string;
+    target?: "food" | "entry";
+  }) { super(status, message); }
+}
+
+export function toolFailure(error: unknown) {
+  const status = error instanceof HttpError ? error.status : 502;
+  const code = error instanceof McpToolError ? error.code : ({
+    400: "invalid_input", 401: "sign_in_required", 403: "permission_required", 404: "not_found",
+    409: "conflict", 422: "invalid_input", 429: "rate_limited",
+  } as Record<number, string>)[status] ?? "upstream_error";
+  const retryable = status >= 500 || status === 429 ||
+    (error instanceof McpToolError && error.recovery?.retryAfterSeconds !== undefined);
+  return { status, code, retryable,
+    error: error instanceof HttpError ? error.message : "The operation could not be confirmed.",
+    ...(error instanceof McpToolError && error.recovery ? { recovery: error.recovery } : {}) };
+}
+
+export const failureFields = {
+  error: z.string(), status: z.number().int(), code: z.string(), retryable: z.boolean(),
+  recovery: z.object({ retryAfterSeconds: z.number().int().optional(), token: z.string().optional(),
+    target: z.enum(["food", "entry"]).optional() }).optional(),
+};
 export const pageInput = {
   limit: z.number().int().min(1).max(100).default(25),
   offset: z.number().int().min(0).max(1_000_000).default(0),
@@ -36,9 +62,7 @@ export async function itemResults<T>(items: T[], operation: (item: T, index: num
     try { results.push({ index, ok: true, ...await operation(item, index) }); }
     catch (error) {
       if (!(error instanceof HttpError)) console.error("MCP batch item failed", error);
-      const status = error instanceof HttpError ? error.status : 502;
-      results.push({ index, ok: false, status, retryable: status >= 500 || status === 429,
-        error: error instanceof HttpError ? error.message : "The operation could not be confirmed." });
+      results.push({ index, ok: false, ...toolFailure(error) });
     }
   }
   return results;

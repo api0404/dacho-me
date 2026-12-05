@@ -8,6 +8,7 @@ import { activityDiagnostics, activitySettings, pendingActivityWrites } from "..
 import { boostcampStatus } from "../boostcamp/routes.js";
 import { goalOverview } from "../goals/service.js";
 import { nutritionContext } from "../nutrition/context.js";
+import { nutritionDayComplete } from "../nutrition/data.js";
 import { nutritionDays, readNutrition } from "../nutrition/queries.js";
 import { trainingHistory } from "../training/mcp-tools.js";
 import { bodyReport } from "../weight/mcp-tools.js";
@@ -38,6 +39,14 @@ const known = (value: number | null): value is number => value !== null;
 const activityZone = (user: string) => activitySettings(user).timezone ?? defaultActivityZone;
 const errorText = (error: unknown) => error instanceof HttpError ? error.message : "The source could not be loaded.";
 const sessionMetrics = ["training_sessions", "training_sets", "training_minutes"] as const;
+const timezonesSchema = z.record(z.string(), z.string());
+const coverageSchema = z.object({
+  value: z.number().nullable(), average: z.number().nullable(), comparableAverage: z.number().nullable(),
+  comparableDays: z.number().int(), observedDays: z.number().int(), expectedDays: z.number().int(),
+  completeDays: z.number().int(), incompleteDays: z.number().int(), unknownCompletenessDays: z.number().int(),
+});
+const intervalSchema = z.object({ start: day, end: day });
+const sourceFailures = z.record(z.string(), z.string());
 
 async function observations(user: string, selected: Metric[], start: string, end: string) {
   const values: Observations = {};
@@ -49,7 +58,7 @@ async function observations(user: string, selected: Metric[], start: string, end
       for (const [metric, key] of [["calories", "kcal"], ["protein", "protein"], ["carbs", "carbs"], ["fat", "fat"]] as const) {
         values[metric] = new Map(days.flatMap(day => {
           const value = day.totals[key];
-          return value === null ? [] : [[day.day, { value, complete: day.completeness === "Vollständig" && !day.entries.some(entry => entry.macros[key] === null) }]];
+          return value === null ? [] : [[day.day, { value, complete: nutritionDayComplete(day.completeness) }]];
         }));
       }
     },
@@ -138,6 +147,10 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     description: "Align arbitrary requested nutrition, weight, step and training metrics on local calendar dates. Weeks start Monday. Weight uses daily medians and period means; other metrics sum observed days. Null indicates no observations. Rolling averages use preceding returned buckets excluding missing values.",
     inputSchema: { ...dateRange, metrics: metricList, granularity: z.enum(["day", "week", "month"]).default("day"),
       rollingWindow: z.number().int().min(2).max(90).optional() },
+    outputSchema: { ...intervalSchema.shape, granularity: z.enum(["day", "week", "month"]), timezones: timezonesSchema,
+      failures: sourceFailures, series: z.array(z.object({ metric: z.string(), unit: z.string(),
+        points: z.array(coverageSchema.extend({ ...intervalSchema.shape, period: day,
+          rollingAverage: z.number().nullable().optional(), rollingSamples: z.number().int().optional() })) })) },
   }, input => run(trackerScopes.slice(0, 4), async () => {
     const selected = checkMetrics(input.metrics), { start, end } = dates(input);
     const { values, failures } = await observations(user, selected, start, end);
@@ -154,8 +167,13 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
   }));
   if (trackerScopes.slice(0, 4).some(has)) server.registerTool("compare_periods", {
     ...seriesRead,
-    description: "Compare two inclusive date ranges using daily means of observed, not explicitly incomplete days. Reports sample sizes, coverage, absolute change and percentage change relative to the first period.",
-    inputSchema: { metrics: metricList, baseline: z.object({ start: day, end: day }), comparison: z.object({ start: day, end: day }) },
+    description: "Compare two inclusive date ranges using daily means. Nutrition includes complete and probably complete days with observed values, as in Nutrition History. Steps require complete days. Reports sample sizes, coverage, and change from the first period.",
+    inputSchema: { metrics: metricList, baseline: intervalSchema, comparison: intervalSchema },
+    outputSchema: { baseline: intervalSchema, comparison: intervalSchema, timezones: timezonesSchema,
+      failures: z.object({ baseline: sourceFailures, comparison: sourceFailures }),
+      metrics: z.array(z.object({ metric: z.string(), unit: z.string(), baseline: coverageSchema, comparison: coverageSchema,
+        absoluteChange: z.number().nullable(), pairedOffsets: z.number().int(), pairedMeanChange: z.number().nullable(),
+        relativeChangePercent: z.number().nullable() })) },
   }, input => run(trackerScopes.slice(0, 4), async () => {
     const selected = checkMetrics(input.metrics), baseline = dates(input.baseline), comparison = dates(input.comparison);
     const first = localDays(baseline.start, baseline.end), second = localDays(comparison.start, comparison.end);
