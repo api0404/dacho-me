@@ -203,6 +203,43 @@ test("member-only data stays restricted and observations and forecasts stay sepa
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM occupancy_observations").get().count, 1);
 });
 
+test("cold-start forecasts yield to studio observations and stop after a sufficiently covered week", () => {
+  const cutoff = Date.parse("2026-12-08T11:15:00Z");
+  const target = Date.parse("2026-12-08T12:00:00Z");
+  const gap = target + 9 * 3_600_000;
+  const id = Number(db.prepare(`INSERT INTO occupancy_studios
+    (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+    VALUES ('mysports','gympod','1210044500','Forecast fixture','Europe/Vienna',1,1)`).run().lastInsertRowid);
+  db.prepare("UPDATE occupancy_preferences SET studio_id=? WHERE user_id='admin'").run(id);
+  const studio = studios().find(row => row.id === id);
+  saveForecast(studio, cutoff, [{ start: target, percentage: 90 }, { start: gap, percentage: 80 }]);
+  const forecast = start => {
+    const slot = overview("admin", true, cutoff).forecasts.find(slot => slot.start === start);
+    return slot?.baseline ?? slot?.provider ?? null;
+  };
+  assert.equal(forecast(target), 90);
+
+  const insert = db.prepare(`INSERT INTO occupancy_observations
+    (studio_id,poll_slot,sampled_at,hour_start,hour_end,percentage) VALUES (?,?,?,?,?,?)`);
+  const seed = (hourStart, percentages) => {
+    for (const [index, pct] of percentages.entries()) {
+      const sampledAt = hourStart + index * 300_000;
+      insert.run(id, sampledAt / 300_000, sampledAt, hourStart, hourStart + 3_600_000, pct);
+    }
+  };
+  const lastWeek = target - 7 * 86_400_000;
+  seed(lastWeek, [10, 10, 10, 10, 50, 50, 50, 50]);
+  assert.equal(forecast(target), 30);
+  assert.equal(forecast(gap), 80);
+
+  for (let day = 0; day < 7; day++)
+    for (let hour = 1; hour <= 5; hour++)
+      seed(lastWeek + day * 86_400_000 + hour * 3_600_000, Array(8).fill(40));
+  assert.equal(forecast(target), 30);
+  assert.equal(forecast(gap), null);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM occupancy_provider_forecasts WHERE studio_id=?").get(id).count, 2);
+});
+
 test("the collection job signs in, stores encrypted session state and archives the weekly forecast", async () => {
   db.prepare("DELETE FROM occupancy_studios").run();
   const id = Number(db.prepare(`INSERT INTO occupancy_studios

@@ -59,6 +59,16 @@ export function localHour(timestamp: number, zone: string) {
     hour: Number(parts.hour), minute: Number(parts.minute) };
 }
 
+export function nextLocalHour(after: number, zone: string) {
+  const minute = 60_000;
+  const candidate = Math.floor(after / minute) * minute + (60 - localHour(after, zone).minute) * minute;
+  const offset = localHour(candidate, zone).minute;
+  if (!offset) return candidate;
+  // A fractional DST shift can move the estimated boundary off the hour.
+  const earlier = candidate - offset * minute;
+  return earlier > after && localHour(earlier, zone).minute === 0 ? earlier : candidate + (60 - offset) * minute;
+}
+
 export function weeklyForecast(value: unknown, now: number, slot: number, zone: string): Forecast[] {
   const days = (value as { days?: Record<string, unknown> } | null)?.days;
   if (!days || typeof days !== "object") throw new ProviderError(502);
@@ -73,7 +83,7 @@ export function weeklyForecast(value: unknown, now: number, slot: number, zone: 
     }
   }
   const result: Forecast[] = [];
-  for (let start = slot + hour; start < slot + 7 * 24 * hour; start += hour) {
+  for (let start = nextLocalHour(slot, zone); start < slot + 7 * 24 * hour; start = nextLocalHour(start, zone)) {
     if (start <= now) continue;
     const local = localHour(start, zone);
     const pct = profile.get(`${local.weekday}-${local.hour}`);

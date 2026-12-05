@@ -6,7 +6,7 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
+import { claimStudio, connection, needsProviderForecast, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
   type Studio } from "./storage.js";
 
 const connectionScope = "global:occupancy:mysports";
@@ -87,6 +87,10 @@ async function collect(studio: Studio, auth: { username: string; password: strin
     storeSession(provider);
     db.prepare(`UPDATE occupancy_connections SET state='connected',last_success=?,retry_at=0 WHERE id='mysports'`).run(now);
     if (current && studio.forecast_due <= now) {
+      if (!needsProviderForecast(studio, now)) {
+        db.prepare("UPDATE occupancy_studios SET forecast_due=? WHERE id=?").run(now + 24 * ceiling, studio.id);
+        return;
+      }
       try {
         const week = await provider.utilization(studio, "v2/historic/week");
         const issued = Date.now();

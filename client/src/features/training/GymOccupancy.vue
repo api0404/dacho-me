@@ -15,7 +15,7 @@ type Occupancy = {
   studios: Gym[];
   studio: Gym | null;
   state?: "missing" | "stale" | "valid";
-  latest?: { percentage: number; sampledAt: number; hourEnd: number } | null;
+  latest?: { percentage: number; sampledAt: number; hourStart?: number; hourEnd: number } | null;
   observed?: Point[];
   forecasts?: Forecast[];
 };
@@ -35,7 +35,7 @@ const latest = computed(() => data.value?.latest);
 const live = computed(() => {
   const sample = latest.value;
   return sample && data.value?.state === "valid" && sample.hourEnd > clock.value
-    ? { start: sample.hourEnd - hour, percentage: sample.percentage } : null;
+    ? { start: sample.hourStart ?? sample.hourEnd - hour, percentage: sample.percentage } : null;
 });
 const level = computed(() => {
   const percentage = live.value?.percentage;
@@ -54,9 +54,7 @@ const freshness = computed(() => {
 });
 const predictions = computed(() => (data.value?.forecasts ?? []).flatMap(slot => {
   const percentage = slot.baseline ?? slot.provider;
-  return percentage === null ? [] : [{
-    start: slot.start, percentage, label: slot.baseline !== null ? "Forecast" : "GYMPOD forecast",
-  }];
+  return percentage === null ? [] : [{ start: slot.start, percentage, label: "Forecast" }];
 }).sort((a, b) => a.start - b.start));
 
 const bars = computed(() => {
@@ -71,9 +69,12 @@ const bars = computed(() => {
   const date = dayFormatter.value.format(anchor);
   let first = anchor;
   while (dayFormatter.value.format(first - hour) === date) first -= hour;
-  const day: Bar[] = [];
-  for (let start = first; dayFormatter.value.format(start) === date; start += hour)
-    day.push(slots.get(start) ?? { start, percentage: null, kind: "missing", label: "No data" });
+  for (let start = first; dayFormatter.value.format(start) === date; start += hour) {
+    if (!slots.has(start) && localTime(start).endsWith(":00"))
+      slots.set(start, { start, percentage: null, kind: "missing", label: "No data" });
+  }
+  const day = [...slots.values()].filter(bar => dayFormatter.value.format(bar.start) === date)
+    .sort((a, b) => a.start - b.start);
   const firstReading = day.findIndex(bar => bar.percentage !== null);
   if (firstReading < 0) return [];
   let lastReading = day.length - 1;

@@ -1,10 +1,10 @@
 import { db } from "../../shared/database.js";
-import { localHour, type Forecast, type Hour, type StudioIdentity } from "./mysports.js";
+import { localHour, nextLocalHour, type Forecast, type Hour, type StudioIdentity } from "./mysports.js";
 import { recommendationHorizon, recommendTraining } from "./recommendations.js";
+import { accuracyHistory, evaluateForecasts, forecastAt, freshReading, hasWeekOfCoverage, historicalProfile, hour, profileHistory,
+  type HourlyObservation, type LiveReading } from "./forecast.js";
 
 export const pollInterval = 5 * 60_000;
-const hour = 60 * 60_000;
-const week = 7 * 24 * hour;
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS occupancy_connections (
@@ -109,58 +109,43 @@ export function saveForecast(studio: Studio, issued: number, rows: Forecast[]) {
   }).immediate();
 }
 
-type Summary = { start: number; percentage: number; samples: number };
-
-function observations(id: number, since: number, until: number) {
-  return db.prepare<[number, number, number], Summary>(`
-    SELECT hour_start AS start,AVG(percentage) AS percentage,COUNT(*) AS samples FROM occupancy_observations
-    WHERE studio_id=? AND hour_start>=? AND hour_start<? GROUP BY hour_start ORDER BY hour_start
-  `).all(id, since, until);
-}
-
-function baselineFor(history: Summary[], zone: string) {
-  const index = new Map<string, (Summary & { date: string })[]>();
-  for (const row of history) {
-    const local = localHour(row.start, zone);
-    const key = `${local.weekday}-${local.hour}`;
-    const group = index.get(key) ?? [];
-    group.push({ ...row, date: local.date });
-    index.set(key, group);
-  }
-  return (target: number) => {
-    const local = localHour(target, zone);
-    const group = index.get(`${local.weekday}-${local.hour}`) ?? [];
-    const earlier = group.filter(row => row.date < local.date && row.start >= target - 12 * week);
-    return earlier.length >= 2
-      ? earlier.reduce((sum, row) => sum + row.percentage, 0) / earlier.length : null;
-  };
+function observations(id: number, since: number, now: number) {
+  return db.prepare<[number, number, number], HourlyObservation>(`
+    SELECT hour_start AS start,MAX(hour_end) AS end,MAX(sampled_at) AS lastSampledAt,
+      AVG(percentage) AS percentage,COUNT(*) AS samples FROM occupancy_observations
+    WHERE studio_id=? AND hour_start>=? AND sampled_at<=? GROUP BY hour_start ORDER BY hour_start
+  `).all(id, since, now);
 }
 
 const latestForecastSql = `
   SELECT percentage FROM occupancy_provider_forecasts
-  WHERE studio_id=? AND target_start=? AND issued_at<? ORDER BY issued_at DESC LIMIT 1
+  WHERE studio_id=? AND target_start=? AND issued_at<=? ORDER BY issued_at DESC LIMIT 1
+`;
+const latestReadingSql = `
+  SELECT percentage,sampled_at AS sampledAt,hour_start AS hourStart,hour_end AS hourEnd
+  FROM occupancy_observations WHERE studio_id=? AND poll_slot<=? AND sampled_at<=?
+  ORDER BY poll_slot DESC LIMIT 1
 `;
 
-function forecastAccuracy(studio: Studio, history: Summary[], now: number, baseline: ReturnType<typeof baselineFor>) {
+export function needsProviderForecast(studio: Studio, now: number) {
+  return !hasWeekOfCoverage(observations(studio.id, now - profileHistory, now), now, studio.time_zone);
+}
+
+const accuracyCache = new Map<number, {
+  hourStart: number; zone: string; scores: ReturnType<typeof evaluateForecasts>;
+}>();
+function forecastAccuracy(studio: Studio, history: HourlyObservation[], now: number,
+  hourStart: number, profile: ReturnType<typeof historicalProfile>) {
+  const cached = accuracyCache.get(studio.id);
+  if (cached?.hourStart === hourStart && cached.zone === studio.time_zone) return cached.scores;
   const provider = db.prepare<[number, number, number], { percentage: number }>(latestForecastSql);
-  const ownErrors: number[] = [];
-  const providerErrors: number[] = [];
-  for (const actual of history) {
-    if (actual.start + hour > now || actual.start < now - 8 * week) continue;
-    const expected = baseline(actual.start);
-    const official = provider.get(studio.id, actual.start, actual.start)?.percentage;
-    if (expected !== null && official !== undefined) {
-      ownErrors.push(expected - actual.percentage);
-      providerErrors.push(official - actual.percentage);
-    }
-  }
-  if (!ownErrors.length) return null;
-  function metrics(errors: number[]) {
-    return { mae: errors.reduce((sum, error) => sum + Math.abs(error), 0) / errors.length,
-      rmse: Math.sqrt(errors.reduce((sum, error) => sum + error ** 2, 0) / errors.length),
-      bias: errors.reduce((sum, error) => sum + error, 0) / errors.length };
-  }
-  return { hours: ownErrors.length, baseline: metrics(ownErrors), provider: metrics(providerErrors) };
+  const reading = db.prepare<[number, number, number], LiveReading>(latestReadingSql);
+  const scores = evaluateForecasts(history, profile, now,
+    issuedAt => reading.get(studio.id, Math.floor(issuedAt / pollInterval) * pollInterval, issuedAt) ?? null,
+    (target, issuedAt) => provider.get(studio.id, target, issuedAt)?.percentage ?? null);
+  if (accuracyCache.size >= 32) accuracyCache.clear();
+  accuracyCache.set(studio.id, { hourStart, zone: studio.time_zone, scores });
+  return scores;
 }
 
 export function saveBedtime(userId: string, bedtime: string | null) {
@@ -179,34 +164,33 @@ export function overview(userId: string, admin: boolean, now = Date.now()) {
   const bedtime = db.prepare<[string], { bedtime: string }>(
     "SELECT bedtime FROM occupancy_bedtimes WHERE user_id=?").get(userId)?.bedtime ?? null;
   if (!studio) return { studios: choices, studio: null, bedtime };
-  const latest = db.prepare<[number], {
-    percentage: number; sampledAt: number; hourEnd: number;
-  }>(`SELECT percentage,sampled_at AS sampledAt,hour_end AS hourEnd FROM occupancy_observations
-    WHERE studio_id=? ORDER BY poll_slot DESC LIMIT 1`).get(studio.id);
-  const state = studio.last_result === "missing" || !latest ? "missing" :
-    studio.last_result === "valid" && latest.hourEnd > now && now - latest.sampledAt < 2 * pollInterval
-      ? "valid" : "stale";
-  const day = localHour(now, studio.time_zone).date;
-  const history = observations(studio.id, now - 20 * week, now + hour);
-  const baseline = baselineFor(history, studio.time_zone);
-  const observed = history.filter(row => localHour(row.start, studio.time_zone).date === day);
-  const official = db.prepare<[number, number, number], { percentage: number }>(latestForecastSql);
-  const anchor = latest ? latest.hourEnd - hour : Math.floor(now / hour) * hour;
-  const start = anchor + Math.max(0, Math.floor((now - anchor) / hour)) * hour;
+  const latest = db.prepare<[number, number, number], LiveReading>(latestReadingSql)
+    .get(studio.id, Math.floor(now / pollInterval) * pollInterval, now) ?? null;
+  const live = studio.last_result === "valid" ? freshReading(latest, now) : null;
+  const state = studio.last_result === "missing" || !latest ? "missing" : live ? "valid" : "stale";
+  const local = localHour(now, studio.time_zone);
+  const history = observations(studio.id, now - profileHistory - accuracyHistory, now);
+  const profile = historicalProfile(history, studio.time_zone);
+  const observed = history.filter(row => localHour(row.start, studio.time_zone).date === local.date)
+    .map(({ start, percentage, samples }) => ({ start, percentage, samples }));
+  const provider = hasWeekOfCoverage(history, now, studio.time_zone) ? null :
+    db.prepare<[number, number, number], { percentage: number }>(latestForecastSql);
+  const start = live?.hourStart ?? Math.floor(now / 60_000) * 60_000 - local.minute * 60_000;
   const forecasts = [];
   const upcoming = [];
-  for (let target = start + hour;; target += hour) {
-    const today = localHour(target, studio.time_zone).date === day;
+  for (let target = nextLocalHour(now, studio.time_zone);; target = nextLocalHour(target, studio.time_zone)) {
+    const today = localHour(target, studio.time_zone).date === local.date;
     const soon = target <= now + recommendationHorizon;
     if (!today && !soon) break;
-    const prediction = { start: target, baseline: baseline(target),
-      provider: official.get(studio.id, target, Math.min(now + 1, target))?.percentage ?? null };
+    const baseline = forecastAt(profile, target, now, live);
+    const prediction = { start: target, baseline,
+      provider: baseline === null ? provider?.get(studio.id, target, now)?.percentage ?? null : null };
     if (today) forecasts.push(prediction);
     if (soon) upcoming.push(prediction);
   }
-  const recommendation = recommendTraining(upcoming, state === "valid" ? latest!.percentage : null,
+  const recommendation = recommendTraining(upcoming, live?.percentage ?? null,
     now, bedtime, studio.time_zone);
   return { studios: choices, studio: { id: studio.id, name: studio.name, timeZone: studio.time_zone },
     state, latest: latest ?? null, lastSuccessfulSync: studio.last_success, observed, forecasts, bedtime, recommendation,
-    accuracy: forecastAccuracy(studio, history, now, baseline) };
+    accuracy: forecastAccuracy(studio, history, now, start, profile) };
 }

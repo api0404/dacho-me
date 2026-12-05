@@ -78,7 +78,7 @@ try {
   await gym.getByLabel("13:00 · Live 24%", { exact: true }).waitFor();
   await gym.getByLabel("14:00 · Forecast 35%", { exact: true }).waitFor();
   await gym.getByLabel("18:00 · No data", { exact: true }).waitFor();
-  await gym.getByLabel("21:00 · GYMPOD forecast 15%", { exact: true }).waitFor();
+  await gym.getByLabel("21:00 · Forecast 15%", { exact: true }).waitFor();
   await gym.getByText("Go now", { exact: true }).waitFor();
   assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 11);
   assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height <= 44, "chart uses a compact height");
