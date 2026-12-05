@@ -219,7 +219,7 @@ try {
   }
   await tab("Home").click();
   await page.locator(".home-nutrition .intake-calories strong").getByText("502", { exact: true }).waitFor();
-  await page.locator(".home-activity").getByText("8,420", { exact: true }).waitFor();
+  await page.locator(".home-activity .home-number").getByText("8,420", { exact: true }).waitFor();
   assert.equal(await page.locator(".home-card-content > .home-card:visible").count(), 7);
   await page.getByRole("button", { name: "Customize Home", exact: true }).click();
   const resizeNutrition = page.getByRole("button", { name: "Nutrition · Make half width", exact: true });

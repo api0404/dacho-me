@@ -23,12 +23,13 @@ onMounted(()=>{void load();});
 </template>
 <style scoped>
 .home-goals-title {margin:8px 0 4px;font-weight:550;}
-.home-goals-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;list-style:none;padding:0;margin:16px 0 0;}
+.home-goals-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px;list-style:none;padding:0;margin:12px 0 0;}
 .home-goals-list li {min-width:0;}
 .home-goal-link {display:block;color:inherit;text-decoration:none;padding-block:4px;}
 .home-goal-link:active {opacity:.65;}
 .home-goal-name {display:block;margin-bottom:6px;font-size:.875rem;font-weight:500;overflow-wrap:anywhere;}
 .home-goal-name>span {color:var(--muted);font-weight:400;}
+.home-goals-list :deep(.goal-progress-compact progress){margin-block:6px 2px;}
 @container(min-width:780px){.home-goals-list{grid-template-columns:repeat(4,minmax(0,1fr));}}
 @container(max-width:400px){.home-goals-list{grid-template-columns:1fr;gap:8px;margin-top:12px;}}
 @container(max-width:155px){

@@ -17,7 +17,8 @@
 .home-note { margin: 8px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 .home-note small { font: inherit; font-size: .78rem; }
 .home-sparkline { display: block; width: 100%; height: 56px; margin: 12px 0; }
-.home-average { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 18px; }
+.home-average { display: flex; flex-wrap: wrap; gap: 2px 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.home-average strong { color: var(--text); font-weight: 550; font-variant-numeric: tabular-nums; }
 .home-training-title { font-weight: 550; font-size: 1.2rem; margin: 8px 0; }
 .home-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); list-style: none; gap: 6px; padding: 0; margin: 14px 0 0; }
 .home-week li { display: grid; justify-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
@@ -53,6 +54,12 @@
 .home-card-content > .home-card {display:flex;flex-direction:column;}
 .home-cards .home-widget-action {margin-top:auto;padding-top:8px;}
 
+/* Match the edges of desktop pairs, including the cards inside the editor's wrappers. */
+@media (min-width: 740px) {
+  .home-cards { align-items: stretch; }
+  .home-card-slot, .home-card-content { display: flex; flex-direction: column; }
+  .home-card-content, .home-card-content > .home-card { flex: 1; }
+}
 
 .home-card .home-weight-label {display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:0;font-size:.75rem;}
 .home-page .home-refresh-status {flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px;border:0;background:transparent;color:var(--muted);}
@@ -81,11 +88,14 @@
     gap: 16px;
   }
   .home-movement-details .home-average {
+    flex-direction: column-reverse;
     border-block-start: 0;
     border-inline-start: 1px solid var(--line);
-    padding: 0 0 0 16px;
+    padding: 0;
+    padding-inline-start: 16px;
     margin: 0;
   }
+  .home-movement-details .home-average strong { font-size: 1.25rem; line-height: 1.2; }
   .home-weight-details .home-sparkline { height: 56px; justify-self: end; max-width: 480px; }
 }
 @container (min-width: 420px) {

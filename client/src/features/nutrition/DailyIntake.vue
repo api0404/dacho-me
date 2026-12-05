@@ -72,11 +72,10 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
   .intake-macros dd { text-align: end; }
   .intake-macros progress { grid-column: 1 / -1; margin: 3px 0 0; }
 }
-:global(.home-cards) .daily-intake { align-items: center; }
 @container (min-width: 520px) {
-  :global(.home-cards) .daily-intake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
-  :global(.home-cards) .intake-macros { margin: 0; }
-  :global(.home-cards) .intake-status { grid-column: 1 / -1; }
+  .home-intake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 0 24px; }
+  .home-intake .intake-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+  .home-intake .intake-status { grid-column: 1 / -1; }
 }
 @media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
   .intake-calories strong { font-size: 1.8rem; line-height: 1.15; }

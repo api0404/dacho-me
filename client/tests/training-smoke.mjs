@@ -110,6 +110,15 @@ try {
     assert.ok(layout.trailingSpace <= 18, "gym card ends at its own content");
   }
   await gym.screenshot({ path: "/tmp/dacho-gym-half.png" });
+  const trainingCard = page.locator(".home-training");
+  const gymChart = gym.locator(".gym-occupancy-bars");
+  const originalChartHeight = (await gymChart.boundingBox()).height;
+  await trainingCard.evaluate(card => { card.style.minHeight = "360px"; });
+  const [gymBounds, trainingBounds, chartBounds] = await Promise.all([gym.boundingBox(), trainingCard.boundingBox(), gymChart.boundingBox()]);
+  assert.ok(Math.abs(gymBounds.height - trainingBounds.height) < 1, "desktop cards share a bottom edge");
+  assert.ok(chartBounds.height > originalChartHeight + 20, "gym uses additional height for the chart");
+  await gym.screenshot({ path: "/tmp/dacho-gym-aligned.png" });
+  await trainingCard.evaluate(card => { card.style.removeProperty("min-height"); });
   await customize.click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();

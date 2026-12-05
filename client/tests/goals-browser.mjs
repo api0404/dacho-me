@@ -260,6 +260,19 @@ try{
  assert.equal(await cards.first().getAttribute('data-width'),'full');
  assert.equal(await cards.first().locator('h3').textContent(),'Nutrition');
  assert.equal(await page.locator('.home-activity').getAttribute('data-width'),'half');
+ await page.setViewportSize({width:1448,height:920});
+ await page.locator('.home-intake .intake-macros').waitFor();
+ const desktopHome=await page.evaluate(()=>{
+  const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+  const weight=rect('.home-weight'), movement=rect('.home-activity');
+  const nutrition=rect('.home-intake'), totals=rect('.intake-total'), macros=rect('.intake-macros');
+  return {
+   matchingEdges:Math.abs(weight.top-movement.top)<1&&Math.abs(weight.bottom-movement.bottom)<1,
+   groupedIntake:Math.abs(totals.top-macros.top)<20&&macros.left>=totals.right&&macros.width<nutrition.width*.6,
+  };
+ });
+ assert.deepEqual(desktopHome,{matchingEdges:true,groupedIntake:true});
+ await page.screenshot({path:screenshots+'/home-desktop-aligned.png',fullPage:true});
  assert.deepEqual(errors,[]);
  assert.deepEqual(unexpected,[],'all Goals API requests have an explicit contract fixture');
  console.log('Goals overview/details, five tabs, separate global/page menus, forms, localized decimals, milestone edits, deletion, Home summary and responsive themes passed. Screenshots: '+screenshots);
