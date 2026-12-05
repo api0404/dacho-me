@@ -130,4 +130,5 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
 @keyframes action-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .action-spinning { animation: none; } }
 @media (max-width: 350px) { .home-action-buttons > .home-action-tile { padding: 10px; gap: 9px; } }
+@container (max-width: 220px) { .home-action-buttons { grid-template-columns: minmax(0, 1fr); } }
 </style>

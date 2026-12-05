@@ -1,7 +1,10 @@
 .home-page.dashboard-page { --dashboard-gap: 12px; }
 .home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dashboard-gap); }
 .home-card { margin: 0; min-width: 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); }
-.home-nutrition, .home-training { grid-column: 1 / -1; }
+.home-cards > [data-width="full"] { grid-column: 1 / -1; }
+.home-card { container-type: inline-size; }
+.home-page .page-toolbar { --toolbar-control-width: clamp(8rem, 42.1vw, 10.25rem); }
+.home-page .home-customize { border-color: var(--line); }
 .home-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text); text-decoration: none; min-height: 44px; margin-bottom: 6px; }
 .home-card-heading h3 { font-size: 1.02rem; font-weight: 550; margin: 0; }
 .home-card-heading > span { color: var(--muted); font-size: 1.4rem; line-height: 1; }
@@ -51,3 +54,9 @@
 
 .home-card .home-weight-label {display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:0;font-size:.75rem;}
 .home-page .home-refresh-status {flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px;border:0;background:transparent;color:var(--muted);}
+
+@container (max-width: 240px) {
+  .home-card-heading h3 { gap: 5px; }
+  .home-training .home-week { gap: 2px; }
+  .home-training .home-day { width: min(100%, 22px); height: auto; aspect-ratio: 1; }
+}

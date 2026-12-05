@@ -29,5 +29,5 @@ onMounted(()=>{void load();});
 .home-goal-link:active {opacity:.65;}
 .home-goal-name {display:block;margin-bottom:6px;font-size:.875rem;font-weight:500;overflow-wrap:anywhere;}
 .home-goal-name>span {color:var(--muted);font-weight:400;}
-@media(max-width:440px){.home-goals-list{grid-template-columns:1fr;gap:14px;}}
+@container(max-width:400px){.home-goals-list{grid-template-columns:1fr;gap:14px;}}
 </style>

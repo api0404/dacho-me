@@ -113,12 +113,17 @@
 .gym-occupancy-footer .home-widget-action { margin-top: 0; margin-inline-start: auto; }
 .gym-occupancy-footer .app-icon { color: var(--muted); }
 
-@media (max-width: 520px) {
-  .gym-occupancy .home-card-heading h3 { white-space: nowrap; }
-  .gym-occupancy-picker { max-inline-size: 42%; }
+@container (max-width: 480px) {
+  .gym-occupancy .home-card-heading { flex-wrap: wrap; }
+  .gym-occupancy-picker { max-inline-size: 100%; }
   .home-page .gym-occupancy-picker select { text-overflow: ellipsis; }
   .gym-occupancy-summary { grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .gym-occupancy-chart { justify-self: stretch; inline-size: 100%; }
   .gym-occupancy-bars { block-size: 36px; }
   .gym-occupancy-footer .home-widget-action { margin-inline-start: 0; }
+}
+@container (max-width: 220px) {
+  .gym-occupancy-legend { flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; }
+  .gym-occupancy-footer strong { white-space: normal; }
+  .gym-occupancy-bars li:not(:first-child, :last-child) .gym-occupancy-tick { display: none; }
 }

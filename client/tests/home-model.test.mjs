@@ -1,8 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
+import { defaultHomeLayout, restoreHomeLayout } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
 const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+test("Home keeps saved card order and appends cards missing from an older layout", () => {
+  const layout = restoreHomeLayout([
+    { id: "activity", width: "full", visible: false },
+    { id: "retired" },
+    { id: "activity", width: "half" },
+    { id: "nutrition", width: "invalid" },
+  ]);
+  assert.deepEqual(layout.slice(0, 2), [
+    { id: "activity", label: "Movement", width: "full", visible: false },
+    { id: "nutrition", label: "Nutrition", width: "full", visible: true },
+  ]);
+  assert.deepEqual(layout.slice(2), defaultHomeLayout.filter(({ id }) => id !== "activity" && id !== "nutrition"));
+});
+
 test("Home only labels rest days when a real weekly schedule is available", () => {
   const data = { sessions: [], program: { days: [{ name: "Limbs A", weekday: "Mittwoch" }] }, planError: null, logError: null };
   const view = trainingOverview(data, "2026-11-30");

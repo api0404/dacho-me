@@ -34,7 +34,8 @@ const dates = (start: string, end: string) => {
 <template>
   <article class="home-card home-weekly" aria-labelledby="weekly-title" :aria-busy="loading">
     <div class="home-weekly-heading"><h2 id="weekly-title">{{ expanded ? 'Weekly history' : 'Last 4 weeks' }}</h2><span>Mon–Sun</span></div>
-    <table v-if="rows.length" aria-label="Weekly averages and total training time">
+    <div v-if="rows.length" class="home-weekly-table" tabindex="0" role="region" aria-label="Weekly totals and averages">
+    <table aria-label="Weekly averages and total training time">
       <thead>
         <tr>
           <th scope="col">Week</th>
@@ -53,6 +54,7 @@ const dates = (start: string, end: string) => {
         </td>
       </tr></tbody>
     </table>
+    </div>
     <p v-if="!rows.length" class="home-note">{{ loading ? "Loading weekly records…" : "No weekly records yet." }}</p>
     <p v-if="error" class="home-note" role="status">Some records could not refresh. Showing available data.</p>
     <button class="home-weekly-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Show 4 weeks' : 'Show 12 weeks & coverage' }}</button>
@@ -62,8 +64,9 @@ const dates = (start: string, end: string) => {
 .home-weekly { min-width: 0; }
 .home-weekly-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .home-weekly-heading h2 { margin: 0; font-size: 1rem; font-weight: 550; }
-.home-weekly-heading > span { color: var(--muted); font-size: .75rem; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.home-weekly-heading > span { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.home-weekly-table { overflow-x: auto; }
+table { width: 100%; min-width: 250px; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 3px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
 tr > :first-child { text-align: left; width: 16%; padding-left: 0; }
 tr > :last-child { padding-right: 0; width: 26%; }
@@ -78,4 +81,5 @@ small { display: block; color: var(--muted); font-size: .68rem; line-height: 1.4
 .home-weekly .home-note { font-size: .72rem; line-height: 1.45; }
 .home-weekly .home-weekly-toggle { margin-top: 10px; min-height: 44px; padding: 6px 10px; font-size: .8rem; border-color: var(--line); }
 @media (max-width:350px) { table { font-size: .75rem; } th, td { padding-inline: 2px; } thead th { font-size: .69rem; } thead .weekly-column-unit, small { font-size: .63rem; } }
+@container (max-width: 249px) { table { min-width: 310px; } }
 </style>

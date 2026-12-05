@@ -155,7 +155,7 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Home has no overflow at '+width);
    assert.equal(await summary.evaluate(el=>getComputedStyle(el).marginTop),'0px');
    const spacing=await page.evaluate(()=>{
-    const cards=[...document.querySelectorAll('.home-page > .page-body > :is(.home-cards,.home-card)')].map(el=>el.getBoundingClientRect());
+    const cards=[...document.querySelectorAll('.home-cards > :is(.home-training,.home-goals,.home-weekly,.home-actions)')].map(el=>el.getBoundingClientRect());
     return {inner:getComputedStyle(document.querySelector('.home-cards')).gap,
      gaps:cards.slice(1).map((card,index)=>Math.round((card.top-cards[index].bottom)*100)/100)};
    });
@@ -198,6 +198,41 @@ try{
  await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();
  assert.equal(new URL(page.url()).pathname,'/more');
  assert.equal(new URL(page.url()).searchParams.get('settings'),'goals');
+
+ await page.goto(base+'/home');
+ const customize=page.getByRole('button',{name:'Customize Home',exact:true});
+ const homeEditor=page.getByRole('dialog',{name:'Customize Home',exact:true});
+ const cards=page.locator('.home-cards > .home-card:visible');
+ await customize.click();
+ await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).uncheck();
+ await homeEditor.getByRole('button',{name:'Move Weight up',exact:true}).click();
+ await homeEditor.getByLabel('Weight width',{exact:true}).selectOption('full');
+ await homeEditor.getByLabel('Nutrition width',{exact:true}).selectOption('half');
+ await homeEditor.getByLabel('Weekly history width',{exact:true}).selectOption('half');
+ await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
+ await page.reload();
+ await cards.first().waitFor();
+ const layout=await cards.evaluateAll(items=>items.map(card=>[card.classList[1],card.dataset.width]));
+ assert.deepEqual(layout,[
+  ['home-weight','full'],['home-nutrition','half'],['home-training','full'],
+  ['home-goals','full'],['home-weekly','half'],['home-card','full'],
+ ]);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:844});
+  const [full,half]=await Promise.all([cards.nth(0).boundingBox(),cards.nth(1).boundingBox()]);
+  assert.ok(Math.abs(full.width-2*half.width-12)<1,'card widths match the two-column grid');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'custom Home fits at '+width);
+  if(width===390)await page.screenshot({path:screenshots+'/home-custom-layout.png',fullPage:true});
+ }
+ await page.setViewportSize({width:320,height:844});
+ await customize.click();
+ assert.equal(await homeEditor.getByRole('checkbox',{name:'Movement',exact:true}).isChecked(),false);
+ await page.screenshot({path:screenshots+'/home-layout-editor.png'});
+ await homeEditor.getByRole('button',{name:'Restore default layout',exact:true}).click();
+ await homeEditor.getByRole('button',{name:'Close',exact:true}).click();
+ assert.equal(await cards.first().getAttribute('data-width'),'full');
+ assert.equal(await cards.first().locator('h3').textContent(),'Nutrition');
+ assert.equal(await page.locator('.home-activity').getAttribute('data-width'),'half');
  assert.deepEqual(errors,[]);
  assert.deepEqual(unexpected,[],'all Goals API requests have an explicit contract fixture');
  console.log('Goals overview/details, five tabs, separate global/page menus, forms, localized decimals, milestone edits, deletion, Home summary and responsive themes passed. Screenshots: '+screenshots);
