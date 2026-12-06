@@ -72,11 +72,6 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
   .intake-macros dd { text-align: end; }
   .intake-macros progress { grid-column: 1 / -1; margin: 3px 0 0; }
 }
-@container (min-width: 520px) {
-  .home-intake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 0 24px; }
-  .home-intake .intake-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
-  .home-intake .intake-status { grid-column: 1 / -1; }
-}
 @media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
   .intake-calories strong { font-size: 1.8rem; line-height: 1.15; }
   .intake-macros { margin-block: 8px; }

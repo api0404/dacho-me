@@ -227,7 +227,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <article v-if="card.id === 'nutrition' && card.visible" class="home-card home-nutrition" :data-width="card.width" :aria-busy="loading.nutrition">
             <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.nutrition && !nutrition" :count="2" label="Loading daily intake…" />
-            <DailyIntake v-else-if="nutrition" class="home-intake" :summary="nutrition" :goals="goals" />
+            <DailyIntake v-else-if="nutrition" :summary="nutrition" :goals="goals" />
             <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
             <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
             <a class="home-widget-action" :href="'/nutrition?date=' + today() + '&action=quick-add#today'"><AppIcon name="add" :size="16" />Add food</a>

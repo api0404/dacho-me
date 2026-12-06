@@ -103,7 +103,7 @@ try {
     const layout = await gym.evaluate(card => ({
       fits: card.scrollWidth <= card.clientWidth,
       chartFits: card.querySelector("figure").scrollWidth <= card.querySelector("figure").clientWidth,
-      sameRow: Math.abs(card.getBoundingClientRect().top - document.querySelector(".home-training").getBoundingClientRect().top) < 1,
+      sameRow: ["top", "bottom"].every(edge => Math.abs(card.getBoundingClientRect()[edge] - document.querySelector(".home-training").getBoundingClientRect()[edge]) < 1),
       trailingSpace: card.getBoundingClientRect().bottom - card.querySelector("footer, .gym-occupancy-footer").getBoundingClientRect().bottom,
     }));
     assert.ok(layout.fits && layout.chartFits && layout.sameRow, "half-width gym fits beside Training at " + width + " " + JSON.stringify(layout));
@@ -151,7 +151,7 @@ try {
   await page.reload();
   await gym.getByText("Quieter at 14:00 · ~35%", { exact: true }).waitFor();
   await gym.getByLabel("Preferred gym").selectOption("");
-  await gym.getByText("24%", { exact: true }).waitFor({ state: "hidden" });
+  await gym.locator(".gym-occupancy-summary").waitFor({ state: "hidden" });
   assert.equal(savedStudio, null);
   await page.goto(base + "/training");
   await page.locator(".activity-combined").waitFor();
