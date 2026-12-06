@@ -9,6 +9,7 @@ export const mutationBodySchema = {
     visibility: { type: "string" },
     expiry: { type: "string" },
     password: { type: "string" },
+    fitnessCategory: { type: "string", enum: ["photo", "recording", "analysis"] },
     transcode: { type: "boolean" },
     keepLocation: { type: "boolean" },
     muteAudio: { type: "boolean" },

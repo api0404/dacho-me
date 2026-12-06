@@ -1,0 +1,38 @@
+.fitness-gallery, .fitness-day, .fitness-fields, .fitness-editor fieldset, .fitness-analyses { display: grid; gap: 12px; }
+.fitness-day h3, .fitness-editor p, .fitness-sheet p { margin: 0; }
+.fitness-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr)); gap: 12px; }
+.fitness-card { min-width: 0; overflow: hidden; }
+.fitness-card-caption, .fitness-comparison figcaption { display: grid; gap: 4px; padding: 10px 12px; overflow-wrap: anywhere; }
+button.fitness-view-button { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.fitness-view-button:focus-visible { outline-offset: -3px; }
+.fitness-preview { background: var(--surface-alt, var(--surface)); display: grid; place-content: center; aspect-ratio: 4 / 3; overflow: hidden; }
+.fitness-preview img, .fitness-preview video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.fitness-view-button .fitness-preview img { position: absolute; inset: 0; }
+.fitness-view-button .fitness-preview { position: relative; }
+.fitness-sheet .fitness-preview { display: flex; flex-direction: column; justify-content: center; align-items: center; aspect-ratio: auto; }
+.fitness-sheet .fitness-preview img, .fitness-sheet .fitness-preview video { max-height: 67dvh; }
+.fitness-compare-controls, .fitness-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fitness-field-row, .fitness-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fitness-comparison figure { margin: 0; display: grid; align-content: start; gap: 4px; min-width: 0; }
+.fitness-comparison-summary { text-align: center; }
+.fitness-editor fieldset { border: 0; padding: 0; min-width: 0; margin: 0; }
+.fitness-editor label:not(.fitness-file-button):not(.fitness-checkbox) { display: grid; gap: 4px; min-width: 0; }
+.fitness-editor :is(input:not([type="checkbox"]), select, textarea) { width: 100%; min-width: 0; }
+.fitness-editor select, .fitness-filename, .fitness-notes, .fitness-analyses li { overflow-wrap: anywhere; }
+.fitness-notes { white-space: pre-wrap; }
+.fitness-checkbox { display: flex; gap: 8px; align-items: center; min-height: 36px; }
+.fitness-file-button { position: relative; display: inline-flex; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; align-items: center; min-height: 36px; }
+.fitness-file-button:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.fitness-file-button input { position: absolute; width: 1px !important; height: 1px; opacity: 0; }
+.fitness-analyses ul { list-style: none; margin: 0; padding: 0; }
+.fitness-analyses li + li { margin-top: 6px; }
+dialog.site-dialog.fitness-sheet { width: min(650px, calc(100% - 32px)); max-width: none; }
+dialog.site-dialog.fitness-fullscreen { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; margin: 0; }
+.fitness-fullscreen .app-sheet-body, .fitness-fullscreen .app-sheet-heading { width: min(1120px, 100%); margin-inline: auto; }
+.fitness-fullscreen .fitness-comparison .fitness-preview { min-height: 100px; }
+@media (max-width: 600px) {
+  .fitness-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fitness-comparison { gap: 6px; }
+  .fitness-comparison figcaption { padding: 4px; }
+  .has-mobile-shell dialog.site-dialog.fitness-sheet { width: 100%; }
+}

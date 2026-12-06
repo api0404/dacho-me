@@ -1,6 +1,9 @@
 import { open } from "node:fs/promises";
 import path from "node:path";
 import { chunkSize, resolveMime, tempDir } from "../../shared/config.js";
+import { areaFor, category, validated } from "../fitness-media/contracts.js";
+import { authorizeMedia, permitsFitnessMime } from "../fitness-media/file-policy.js";
+import { HttpError } from "../../shared/errors.js";
 import { db } from "../../shared/database.js";
 import type * as Models from "../../shared/types.js";
 import { mutationBodySchema } from "../../shared/validation.js";
@@ -12,6 +15,13 @@ import { canStartUpload, uploadPolicy } from "./access.js";
 import { publicRecord } from "./records.js";
 import { expiryFrom, finalize, reserveCapacity } from "./storage.js";
 import { appendUploadChunk, parseMultipart } from "./uploads.js";
+
+function fitnessUpload(user: string, value: string | null | undefined) {
+  if (value == null) return null;
+  const kind = validated(category, value);
+  authorizeMedia(user, areaFor(kind));
+  return kind;
+}
 
 export async function registerUploadRoutes(app: FastifyInstance) {
   app.post<ApiRoute>(
@@ -42,6 +52,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       }
       const policy = uploadPolicy(principal.id);
       const body = request.body;
+      const fitness = fitnessUpload(principal.id, body.fitnessCategory);
       const size = Number(body.size);
       const mime = resolveMime(
         String(body.type || ""),
@@ -51,7 +62,9 @@ export async function registerUploadRoutes(app: FastifyInstance) {
         response.code(400).send({ error: "The file is empty or invalid." });
         return;
       }
-      const visibility = ["public", "private", "protected"].includes(
+      if (fitness && !permitsFitnessMime(mime, fitness, body.transcode === true))
+        throw new HttpError(422, "Choose a supported fitness media file.");
+      const visibility = !fitness && ["public", "private", "protected"].includes(
         body.visibility || "",
       )
         ? body.visibility!
@@ -75,7 +88,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       await reserveCapacity(size, () =>
         db
           .prepare(
-            "INSERT INTO pending_uploads (id,temp_name,original_name,mime,expected_size,created_at,visibility,expires_at,password_hash,user_id,transcode,keep_location,mute_audio) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO pending_uploads (id,temp_name,original_name,mime,expected_size,created_at,visibility,expires_at,password_hash,user_id,transcode,keep_location,mute_audio,fitness_category) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
           .run(
             uploadId,
@@ -85,12 +98,13 @@ export async function registerUploadRoutes(app: FastifyInstance) {
             size,
             now(),
             visibility,
-            expiryFrom(body.expiry ?? policy.defaultExpiry),
+            fitness ? null : expiryFrom(body.expiry ?? policy.defaultExpiry),
             pendingPasswordHash,
             principal.id,
             body.transcode ? 1 : 0,
-            body.keepLocation === true ? 1 : 0,
+            !fitness && body.keepLocation === true ? 1 : 0,
             body.muteAudio === true ? 1 : 0,
+            fitness,
           ),
         policy.maxBytes,
       );
@@ -119,6 +133,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
         response.code(404).send({ error: "Upload not found." });
         return;
       }
+      fitnessUpload(principal.id, pending.fitness_category);
       response.code(200).send({
         uploadId: pending.id,
         offset: pending.received_size,
@@ -142,6 +157,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
         response.code(404).send({ error: "Upload not found." });
         return;
       }
+      fitnessUpload(principal.id, pending.fitness_category);
       const offset = Number(request.headers["upload-offset"]);
       if (offset !== pending.received_size) {
         response.code(409).send({

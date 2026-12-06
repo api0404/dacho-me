@@ -1,14 +1,15 @@
-export const recordDomains = ["nutrition", "weight", "training", "activity", "goals"] as const;
+export const recordDomains = ["nutrition", "weight", "training", "activity", "goals", "fitness-media"] as const;
 export type RecordDomain = typeof recordDomains[number];
 export function recordDomain(path: string): RecordDomain | undefined {
-  const name = /^\/api\/(nutrition|weight|training|activity|goals)(?:\/|\?|$)/.exec(path)?.[1];
+  const name = /^\/api\/(nutrition|weight|training|activity|goals|fitness-media)(?:\/|\?|$)/.exec(path)?.[1];
   return name as RecordDomain | undefined;
 }
 export function affectedDomains(path?: string): readonly RecordDomain[] {
   if (!path) return recordDomains;
   const domain = recordDomain(path) ?? (path.startsWith("/api/boostcamp/") ? "training" : undefined);
+  if (/^\/api\/(files|collections|bundles)(?:\/|\?|$)/.test(path)) return ["fitness-media"];
   if (domain === "goals") return ["goals", "weight"];
-  if (domain === "weight" || domain === "training") return [domain, "goals"];
+  if (domain === "weight" || domain === "training") return [domain, "goals", "fitness-media"];
   if (/^\/api\/account\/notion(?:\/|$)/.test(path)) return recordDomains;
   return domain ? [domain] : [];
 }

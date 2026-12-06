@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 320, height: 860 } });
+const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
+const png = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=180x260:r=1", "-threads", "1",
+  "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"]);
+const video = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x96:r=10", "-t", "1.5",
+  "-threads", "1", "-f", "webm", "-c:v", "libvpx", "pipe:1"]);
+const sessions = [{
+  id: "workout:fixture", mediaSessionId: "fixture", day: "2026-02-10", startedAt: null, completedAt: null, split: "Leg day",
+  title: "Leg day", count: 1, durationSeconds: null,
+  exercises: [{ name: "Barbell Squat", series: "squat", mode: "barbell", perSide: false, mediaExerciseId: "squat-key",
+    sets: [{ id: "set-a", pageId: "page-a", mediaIdentity: "stable-key", order: 1, load: 60, reps: 8, rir: 0, note: "" }] }],
+}];
+const training = {
+  session: { id: "workout:fixture", day: "2026-02-10", title: "Leg day" },
+  exercise: { name: "Barbell Squat", series: "squat", perSide: false }, set: { load: 60, reps: 8, rir: 0 }, unresolved: false,
+};
+function item(id, day, category, extra = {}) {
+  const area = category === "photo" ? "body" : "training";
+  const path = `/api/fitness-media/${area}/items/${id}`;
+  return { id, fileId: id + "-file", day, category, time: null, perspective: "front", notes: "",
+    allowSharing: false, attachmentCount: 0, weight: null, training: null, status: "ready",
+    name: id + (category === "photo" ? ".png" : ".webm"), mime: category === "photo" ? "image/png" : "video/webm",
+    mediaUrl: path + "/media", downloadUrl: path + "/download", posterUrl: category === "photo" ? null : path + "/poster", ...extra };
+}
+const items = [
+  item("first", "2026-02-10", "photo", { weight: { kg: 80.5 } }),
+  item("second", "2026-02-01", "photo", { weight: { kg: 82 } }),
+  item("squat", "2026-02-10", "recording", { exerciseId: "source:squat-key", sessionId: "source:fixture", setPageId: "page-a", training, attachmentCount: 1 }),
+  item("before-import", "2026-02-05", "recording"),
+  item("review", "2026-02-10", "analysis", { name: "review.pdf", parentId: "squat", mime: "application/pdf", posterUrl: null }),
+];
+let savedPhoto, savedRecording, uploadInput, lastSetFilter, lastExerciseFilter;
+const user = { id: "test", name: "Test", role: "user" };
+const errors = [];
+page.on("pageerror", error => errors.push(error.message));
+await page.route("**/auth/get-session", route => route.fulfill({ json: { user } }));
+await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { files: true, weight: true, boostcamp: true } } }));
+await page.route("**/api/weight/body/readings", route => route.fulfill({ status: 409, json: { error: "Not configured." } }));
+await page.route("**/api/training/analytics", route => route.fulfill({
+  json: { sessions, omitted: 0, connected: true, logSource: "training", planSource: null, program: { days: [], omitted: 0 } },
+}));
+await page.route("**/api/uploads**", route => {
+  if (route.request().method() === "POST") {
+    uploadInput = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: { uploadId: "fitness-upload", offset: 0, chunkSize: 8388608 } });
+  }
+  return route.fulfill({ status: 201, json: { complete: true, file: { id: "new-video", name: "new-video.webm" },
+    offset: route.request().postDataBuffer().length } });
+});
+await page.route("**/api/fitness-media/**", route => {
+  const url = new URL(route.request().url());
+  const [, , , area, action, id, variant] = url.pathname.split("/");
+  if (variant === "poster") return route.fulfill({ contentType: "image/png", body: png });
+  if (variant === "media") return route.fulfill(area === "body" ? { contentType: "image/png", body: png } : { contentType: "video/webm", body: video });
+  if (action === "library") return route.fulfill({ json: { items: [
+    { id: "library-photo", name: "Library photo.png", mime: "image/png", shared: 0 },
+  ], nextOffset: null } });
+  if (action === "counts") return route.fulfill({ json: { sets: [{ pageId: "page-a", setId: "set-a", count: 1, identity: "stable-key" }] } });
+  if (route.request().method() === "POST") {
+    const input = route.request().postDataJSON();
+    if (area === "body") savedPhoto = input;
+    else savedRecording = input;
+    items.push(item(area + "-saved", input.day, input.category, { ...input, ...(area === "training" && { training }) }));
+    return route.fulfill({ status: 201, json: { id: area + "-saved" } });
+  }
+  if (route.request().method() === "PATCH") {
+    Object.assign(items.find(item => item.id === id), route.request().postDataJSON(), { training });
+    return route.fulfill({ json: { id } });
+  }
+  const filters = url.searchParams;
+  if (filters.has("setPageId")) lastSetFilter = filters.get("setPageId");
+  if (filters.has("exerciseId")) lastExerciseFilter = filters.get("exerciseId");
+  const results = items.filter(item => {
+    if (filters.has("id")) return item.id === filters.get("id");
+    if (filters.has("parentId")) return item.parentId === filters.get("parentId");
+    return item.category === (area === "body" ? "photo" : "recording") &&
+      (!filters.has("setPageId") || filters.get("setPageId") === item.setPageId) &&
+      (!filters.has("exerciseId") || filters.get("exerciseId") === item.exerciseId) &&
+      (!filters.has("from") || filters.get("from") <= item.day);
+  });
+  return route.fulfill({ json: { items: results.sort((a, b) => b.day.localeCompare(a.day)), nextOffset: null } });
+});
+
+async function fits(locator) {
+  assert.ok(await locator.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "view has no horizontal overflow");
+}
+try {
+  await page.goto(base + "/weight#photos");
+  await page.getByRole("button", { name: "View first.png" }).waitFor();
+  await fits(page.locator(".fitness-gallery"));
+  await page.getByRole("button", { name: "Select to compare" }).click();
+  await page.getByRole("checkbox", { name: "Compare first.png" }).check();
+  await page.getByRole("checkbox", { name: "Compare second.png" }).check();
+  await page.getByRole("button", { name: "Compare photos" }).click();
+  const comparison = page.getByRole("dialog", { name: "Compare photos" });
+  await comparison.getByText("9 days apart · Weight change -1.5 kg").waitFor();
+  assert.equal(await comparison.locator("figure").count(), 2);
+  assert.ok(await comparison.locator("figure").evaluateAll(figures => figures[0].offsetTop === figures[1].offsetTop));
+  await fits(comparison);
+  await page.screenshot({ path: "/tmp/dacho-fitness-comparison-mobile.png" });
+  await comparison.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Add photo" }).click();
+  const photoEditor = page.getByRole("dialog", { name: "Add progress photo" });
+  await photoEditor.getByText("Body measurements are unavailable.", { exact: false }).waitFor();
+  assert.equal(await photoEditor.getByLabel("Allow sharing through Library").isChecked(), false);
+  await photoEditor.getByRole("button", { name: "Choose from Library" }).click();
+  await photoEditor.getByRole("button", { name: "Library photo.png" }).click();
+  await photoEditor.getByLabel("Perspective").selectOption("side");
+  await photoEditor.getByRole("button", { name: "Save", exact: true }).click();
+  await photoEditor.waitFor({ state: "hidden" });
+  assert.equal(savedPhoto.fileId, "library-photo");
+  assert.equal(savedPhoto.perspective, "side");
+  assert.equal(savedPhoto.allowSharing, false);
+
+  await page.goto(base + "/training?session=workout%3Afixture#sessions");
+  await page.getByRole("link", { name: "Set 1: 1 attachment" }).click();
+  await page.getByRole("button", { name: "View squat.webm" }).waitFor();
+  assert.equal(lastSetFilter, "page-a");
+  await page.getByRole("button", { name: "Add recording" }).click();
+  const recordingEditor = page.getByRole("dialog", { name: "Add recording" });
+  assert.equal(await recordingEditor.getByLabel("Set", { exact: true }).inputValue(), "page-a");
+  await recordingEditor.getByLabel("Choose file").setInputFiles({ name: "new-video.webm", mimeType: "video/webm", buffer: video });
+  await recordingEditor.getByLabel("Technique notes").fill("Steady tempo");
+  await recordingEditor.getByRole("button", { name: "Save", exact: true }).click();
+  await recordingEditor.waitFor({ state: "hidden" });
+  assert.equal(savedRecording.setPageId, "page-a");
+  assert.equal(uploadInput.fitnessCategory, "recording");
+  assert.equal(uploadInput.visibility, "private");
+  assert.equal(uploadInput.keepLocation, false);
+  await page.getByRole("button", { name: "Show all recordings" }).click();
+  await page.getByLabel("Filter by exercise").selectOption("source:squat-key");
+  await page.getByLabel("Capture date from").fill("2026-02-08");
+  await page.getByRole("button", { name: "View squat.webm" }).click();
+  assert.equal(lastExerciseFilter, "source:squat-key");
+  const viewer = page.getByRole("dialog", { name: "Barbell Squat" });
+  await viewer.getByText("60 kg · 8 reps · 0 RIR", { exact: false }).waitFor();
+  const player = viewer.locator("video");
+  await player.evaluate(element => element.play());
+  await page.waitForFunction(() => document.querySelector("dialog video")?.currentTime > 0);
+  await viewer.getByRole("button", { name: "review.pdf" }).waitFor();
+  await viewer.getByRole("button", { name: "Close" }).click();
+
+  await page.getByLabel("Filter by exercise").selectOption("");
+  await page.getByLabel("Capture date from").fill("");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(base + "/training#media");
+  await page.getByRole("button", { name: "View squat.webm" }).waitFor();
+  await fits(page.locator(".fitness-gallery"));
+  await page.screenshot({ path: "/tmp/dacho-fitness-training-desktop.png" });
+  await page.getByRole("button", { name: "Select to compare" }).click();
+  await page.getByRole("checkbox", { name: "Compare squat.webm" }).check();
+  await page.getByRole("checkbox", { name: "Compare before-import.webm" }).check();
+  await page.getByRole("button", { name: "Compare recordings" }).click();
+  const videoComparison = page.getByRole("dialog", { name: "Compare recordings" });
+  assert.equal(await videoComparison.locator("video").count(), 2);
+  await fits(videoComparison);
+  await page.screenshot({ path: "/tmp/dacho-fitness-training-comparison.png" });
+  assert.deepEqual(errors, []);
+} finally { await browser.close(); }

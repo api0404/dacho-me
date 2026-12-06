@@ -494,3 +494,37 @@ test("PDF content reports page and text continuation", async t => {
   assert.equal(file.totalPages, 1);
   assert.equal((await call(token, "read_file_content", { fileId: "alice-document", firstPage: 2 })).isError, true);
 });
+
+test("fitness media MCP requires Library and tracker scopes and separates metadata reads from writes", async () => {
+  setModules("alice", { weight: true, boostcamp: true });
+  setModules("bob", { weight: true });
+  db.prepare("UPDATE files SET final_hash='fixture' WHERE id='alice-one'").run();
+  try {
+    const { access_token: library } = await connect(aliceCookie, "files:read");
+    const { access_token: read } = await connect(aliceCookie, "files:read body:read training:read");
+    const { access_token: write } = await connect(aliceCookie, "files:read body:read body:media-write");
+    const { access_token: other } = await connect(bobCookie, "files:read body:read body:media-write");
+    const toolNames = async token => (await rpc(token, "tools/list")).json().result.tools.map(tool => tool.name);
+    assert.ok(!(await toolNames(library)).includes("list_body_media"));
+    assert.ok((await toolNames(read)).includes("list_training_media_targets"));
+    assert.ok(!(await toolNames(read)).includes("attach_body_media"));
+    const input = { fileId: "alice-one", category: "photo", day: "2026-02-01", notes: "MCP note", requestId: randomUUID() };
+    assert.equal((await call(other, "attach_body_media", input)).isError, true);
+    const own = (await call(write, "attach_body_media", input)).structuredContent;
+    assert.ok(own?.id);
+    assert.deepEqual((await call(write, "attach_body_media", input)).structuredContent, own);
+    assert.equal((await call(write, "update_body_media", { id: own.id, notes: "MCP edit" })).structuredContent.id, own.id);
+    assert.equal((await call(other, "update_body_media", { id: own.id, notes: "Bad edit" })).isError, true);
+    const { items } = (await call(read, "list_body_media", { id: own.id })).structuredContent;
+    assert.equal(items[0].notes, "MCP edit");
+    assert.equal(items[0].fileId, input.fileId);
+    assert.equal(items[0].mediaUrl, undefined);
+    assert.equal(items[0].downloadUrl, undefined);
+    assert.deepEqual((await call(other, "list_body_media", { id: own.id })).structuredContent.items, []);
+    setModules("alice", { files: false });
+    assert.ok(!(await toolNames(read)).includes("list_body_media"));
+  } finally {
+    setModules("alice", { files: true, weight: false, boostcamp: false });
+    setModules("bob", { weight: false });
+  }
+});

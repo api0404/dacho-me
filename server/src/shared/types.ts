@@ -13,6 +13,7 @@ export interface MutationBody {
   visibility?: Visibility;
   expiry?: string;
   password?: string;
+  fitnessCategory?: string;
   transcode?: boolean;
   keepLocation?: boolean;
   muteAudio?: boolean;
@@ -82,6 +83,7 @@ export interface PendingUpload extends Omit<
   | "source_hash"
   | "source_mime"
 > {
+  fitness_category: string | null;
   temp_name: string;
   expected_size: number;
   received_size: number;

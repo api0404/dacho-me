@@ -16,7 +16,7 @@ const chatgptCallback = "https://chatgpt.com/connector_platform_oauth_redirect";
 export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
-const additionalScopes = ["body:read", "body:write", "training:read", "training:sync", "activity:read",
+const additionalScopes = ["body:read", "body:write", "body:media-write", "training:media-write", "training:read", "training:sync", "activity:read",
   "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write"] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
@@ -28,6 +28,8 @@ const scopeLabels: Record<Scope, string> = {
   "nutrition:read": "Read food profiles, nutrition logs, and intake targets",
   "nutrition:write": "Create or edit foods, update nutrition targets, and log, correct, or remove nutrition entries",
   "body:read": "Read weight, body measurements and weight targets",
+  "body:media-write": "Attach Library photos and edit progress photo metadata",
+  "training:media-write": "Attach Library recordings and analyses and edit training media metadata",
   "body:write": "Log, correct or remove body measurements",
   "training:read": "Read workouts, exercise performance and training plans",
   "training:sync": "Start Boostcamp imports and read their results",
@@ -108,6 +110,8 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
 }
 export function scopeEnabled(userId: string, scope: Scope) {
   const grants = modulesFor(userId);
+  if (scope === "body:media-write") return grants.files && grants.weight;
+  if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;
   if (scope.startsWith("body:")) return grants.weight;
   if (scope.startsWith("training:") || scope.startsWith("activity:")) return grants.boostcamp;

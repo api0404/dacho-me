@@ -1,7 +1,7 @@
 import { ApiError, apiJson } from "../../shared/api";
 import type { FileRecord } from "../../shared/types";
 import { sendUploadChunk } from "./upload-api";
-export interface UploadOptions {visibility:string;expiry:string;password:string;transcode:boolean;keepLocation:boolean;muteAudio:boolean}
+export interface UploadOptions {visibility:string;expiry:string;password:string;transcode:boolean;keepLocation:boolean;muteAudio:boolean;fitnessCategory?:"photo"|"recording"|"analysis"}
 interface UploadSession {uploadId:string;offset:number;chunkSize:number}
 
 export class ResumableUpload {
@@ -14,7 +14,10 @@ export class ResumableUpload {
   async upload(file:File, options:UploadOptions, progress:(bytes:number)=>void, retry:(attempt:number)=>void):Promise<FileRecord> {
     this.checkCancelled();
     const fingerprint=JSON.stringify([this.owner,file.name,file.size,file.lastModified,options.visibility,options.expiry,options.transcode,options.keepLocation,options.muteAudio]);
-    const key='dacho-upload:'+fingerprint;
+    const key = "dacho-upload:" + (options.fitnessCategory
+      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(options.fitnessCategory + fingerprint))),
+        byte => byte.toString(16).padStart(2, "0")).join("")
+      : fingerprint);
     let saved:unknown;
     try { saved=JSON.parse(localStorage.getItem(key)||'null'); } catch { /* Optional resumability storage. */ }
     let session:UploadSession|undefined;

@@ -1,6 +1,7 @@
+import { registerFitnessMediaTools } from "../fitness-media/mcp-tools.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { HttpError } from "../../shared/errors.js";
+import { fitnessSharingConflict, HttpError } from "../../shared/errors.js";
 import { browseCollections, getLibraryCollection, getLibraryFile, searchLibraryFiles } from "../library/integration-service.js";
 import { registerBoostcampTools } from "../boostcamp/mcp-tools.js";
 import { registerGoalTools } from "../goals/mcp-tools.js";
@@ -50,7 +51,8 @@ export function createMcpServer(authorization: McpAuthorization) {
     try {
       const result = await operation();
       return { structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };
-    } catch (error) {
+    } catch (cause) {
+      const error = fitnessSharingConflict(cause);
       if (!(error instanceof HttpError)) console.error("MCP tool failed", error);
       const failure = toolFailure(error);
       return { isError: true, _meta: { "dacho.me/error": failure },
@@ -111,6 +113,7 @@ export function createMcpServer(authorization: McpAuthorization) {
     registerNutritionTools(server, authorization.principal.id, run, permitted);
   const user = authorization.principal.id;
   const has = permitted;
+  registerFitnessMediaTools(server, user, run, has);
   if (has("files:content") || has("collections:write") || has("links:read") || has("sharing:write"))
     registerLibraryTools(server, authorization.principal, run, has);
   if (has("body:read") || has("body:write")) registerBodyTools(server, user, run, has);

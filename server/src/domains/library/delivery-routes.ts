@@ -15,6 +15,7 @@ import {
   mayReadFile,
 } from "./access.js";
 import { accessPage, bundlePage, viewPage } from "./pages.js";
+import { hasFitnessAssociation } from "./records.js";
 import { ensureFinalHash } from "./storage.js";
 import { serveBundleZip } from "./zip.js";
 import { modulesFor } from "../identity/modules.js";
@@ -22,6 +23,10 @@ const fileUserId = (request: { current: { user: { id: string } } | null }) => {
   const id = request.current?.user.id;
   return id && modulesFor(id).files ? id : undefined;
 };
+const deliveryCachePolicy = (file: Models.FileRecord) =>
+  hasFitnessAssociation(file.id)
+    ? { ...file, visibility: "private" as const }
+    : file;
 export async function registerDeliveryRoutes(app: FastifyInstance) {
   app.route<ApiRoute>({
     method: ["GET", "HEAD"],
@@ -41,7 +46,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
       return serveFile(
         request,
         response,
-        record,
+        deliveryCachePolicy(record),
         path.join(uploadDir, record.stored_name),
         record.mime,
       );
@@ -65,7 +70,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
       return serveFile(
         request,
         response,
-        record,
+        deliveryCachePolicy(record),
         path.join(uploadDir, record.stored_name),
         record.mime,
         true,
@@ -90,7 +95,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
       return serveFile(
         request,
         response,
-        record,
+        deliveryCachePolicy(record),
         path.join(uploadDir, record.stored_name),
         record.mime,
         true,
@@ -118,7 +123,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
         request,
         response,
         {
-          ...record,
+          ...deliveryCachePolicy(record),
           mime: "image/jpeg",
           original_name: `${record.original_name}.jpg`,
         },

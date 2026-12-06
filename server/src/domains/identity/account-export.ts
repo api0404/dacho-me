@@ -1,3 +1,4 @@
+import { exportFitnessMedia } from "../fitness-media/service.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { db } from "../../shared/database.js";
@@ -21,6 +22,7 @@ function accountData(user: string) {
   if (!profile) throw new HttpError(404, "Account not found.");
   return {
     profile,
+    fitnessMedia: exportFitnessMedia(user),
     publicPages: ownedPublicPages(user),
     modules: modulesFor(user),
     files: db.prepare<[string], FileRecord>("SELECT * FROM files WHERE user_id=? ORDER BY created_at").all(user).map(publicRecord),

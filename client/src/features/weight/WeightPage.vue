@@ -20,6 +20,7 @@ import { useLocationUrl } from "../../shared/useLocationUrl";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { formatDay, today } from "../nutrition/types";
+import FitnessMedia from "../fitness-media/FitnessMedia.vue";
 import BodySettings from "./BodySettings.vue";
 import BodyMeasurements from "./BodyMeasurements.vue";
 import WeightChart from "./WeightChart.vue";
@@ -34,8 +35,8 @@ const { url, follow } = useLocationUrl();
 const view = computed(() => {
   if (props.settingsOnly) return "settings";
   const hash = url.value.hash.slice(1);
-  const requested = hash === "weight" || hash === "body" || hash === "settings" ? hash : url.value.searchParams.get("view");
-  return requested === "body" || requested === "settings" ? requested : "weight";
+  const requested = hash === "weight" || hash === "body" || hash === "photos" || hash === "settings" ? hash : url.value.searchParams.get("view");
+  return requested === "body" || requested === "photos" || requested === "settings" ? requested : "weight";
 });
 const showBody = computed(() => view.value === "body");
 const showSettings = computed(() => view.value === "settings");
@@ -241,12 +242,14 @@ onActivated(() => { void focusQuickAction(); });
     <PageTabs v-if="!settingsOnly" class="weight-nav" label="Body">
       <a href="/weight#weight" :aria-current="view === 'weight' ? 'location' : undefined" @click="follow">Weight</a>
       <a href="/weight#body" :aria-current="showBody ? 'location' : undefined" @click="follow">Body measurements</a>
+      <a href="/weight#photos" :aria-current="view === 'photos' ? 'location' : undefined" @click="follow">Photos</a>
     </PageTabs>
     <div v-if="showSettings" class="page-body dashboard-stack">
       <WeightSettingsPanel />
       <BodySettings />
     </div>
     <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
+    <FitnessMedia v-else-if="view === 'photos'" area="body" class="page-body" />
     <div v-else class="page-body">
       <PageToolbar v-if="configured" title="Weight"><DateFilter v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="weight-feedback">{{ feedback }}</InlineNotice>
@@ -368,7 +371,7 @@ onActivated(() => { void focusQuickAction(); });
         </section>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="!showSettings && !showBody && configured"
+    <NotionAnalysisPrompt v-if="view === 'weight' && configured"
       mode="weight" />
   </component>
 </template>

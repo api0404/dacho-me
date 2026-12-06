@@ -93,7 +93,9 @@ function logRow(page: Page) {
     durationSeconds: typeof source.duration_seconds === "number" && Number.isSafeInteger(source.duration_seconds)
       && source.duration_seconds > 0 ? source.duration_seconds : null,
     session: workout ? "workout:" + workout : completedAt ? "end:" + completedAt : startedAt ? "start:" + startedAt : "set:" + page.id,
-    id, pageId: page.id, exercise, series, names, startedAt, completedAt, day, note, load, mode, perSide,
+    id, pageId: page.id, exercise, series, names,
+    workoutAnchor: string(source.workout), exerciseSourceId: string(source.exercise_id), setSourceId: string(source.set_id),
+    setSignature: Array.isArray(source.signature) ? source.signature : null, startedAt, completedAt, day, note, load, mode, perSide,
     split: field(page, "Trainingstag"), title: string(source.title), program: string(source.program),
     exerciseOrder: typeof source.exercise_order === "number" && Number.isSafeInteger(source.exercise_order) && source.exercise_order > 0
       ? source.exercise_order : null,
@@ -117,6 +119,17 @@ export function sessionsFrom(pages: Page[], program: Program) {
   }
   const sessions = [...groupBy(dedup.values(), row => row.session)].map(([id, rows]) => {
     const groups = [...groupBy(rows, row => row.series)];
+    const sourceSetKey = (row: Row) => row.exerciseSourceId && row.setSourceId
+      ? JSON.stringify([row.exerciseSourceId, row.setSourceId]) : "";
+    const sourceCounts = new Map<string, number>();
+    for (const row of rows) {
+      const key = sourceSetKey(row);
+      if (key) sourceCounts.set(key, (sourceCounts.get(key) ?? 0) + 1);
+    }
+    const mediaIdentity = (row: Row) => sourceCounts.get(sourceSetKey(row)) === 1
+      ? JSON.stringify([row.workoutAnchor, row.exerciseSourceId, row.setSourceId])
+      : JSON.stringify([row.workoutAnchor, row.exerciseSourceId, row.setSourceId, row.setSignature]);
+
     const rawDay = unanimous(rows.map(row => row.split));
     const titleDay = unanimous(rows.map(row => program.days.find(day => normalize(day.name) === normalize(row.title))?.name ?? null));
     const scores = program.days.map(day => ({
@@ -143,9 +156,11 @@ export function sessionsFrom(pages: Page[], program: Program) {
       return {
         recordedOrder: recorded.length === 1 ? recorded[0] : null,
         planOrder: candidates.length === 1 ? candidate.order : null,
-        series, aliases: first.names, name: first.exercise, mode: first.mode, perSide: first.perSide, target,
+        series, mediaExerciseId: first.exerciseSourceId ? JSON.stringify([first.exerciseSourceId, first.mode, first.perSide]) : null, aliases: first.names, name: first.exercise, mode: first.mode, perSide: first.perSide, target,
         sets: sets.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(row => ({
-          id: row.id, pageId: row.pageId, order: row.order, load: row.load, reps: row.reps, setType: row.setType, rir: row.rir, note: row.note,
+          id: row.id, pageId: row.pageId,
+          mediaIdentity: mediaIdentity(row),
+          order: row.order, load: row.load, reps: row.reps, setType: row.setType, rir: row.rir, note: row.note,
         })),
       };
     });
@@ -157,7 +172,7 @@ export function sessionsFrom(pages: Page[], program: Program) {
       return (rank(a) ?? Infinity) - (rank(b) ?? Infinity) || a.name.localeCompare(b.name);
     });
     return {
-      id, day, orderSource, startedAt, completedAt, durationSeconds, split, inferred: !!split && !rawDay && !titleDay,
+      id, mediaSessionId: unanimous(rows.map(row => row.workoutAnchor)), day, orderSource, startedAt, completedAt, durationSeconds, split, inferred: !!split && !rawDay && !titleDay,
       title: unanimous(rows.map(row => row.title)), program: unanimous(rows.map(row => row.program)),
       count: rows.length, exercises,
     };

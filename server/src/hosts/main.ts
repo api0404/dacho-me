@@ -1,3 +1,4 @@
+import { registerFitnessMediaRoutes } from "../domains/fitness-media/routes.js";
 import { recordsChanged } from "../shared/record-events.js";
 import type { FastifyInstance } from "fastify";
 import { auth, requestHeaders, sessionFor } from "../domains/identity/auth.js";
@@ -78,6 +79,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerIdentityRoutes);
   await app.register(registerBoostcampRoutes);
   await app.register(registerLibraryRoutes);
+  await app.register(registerFitnessMediaRoutes);
   await app.register(registerNutritionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);

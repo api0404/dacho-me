@@ -57,6 +57,7 @@ export const initializeLibrarySchema = (db: Database) => {
     "INTEGER NOT NULL DEFAULT 0",
   );
   addColumn(db, "pending_uploads", "mute_audio", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(db, "pending_uploads", "fitness_category", "TEXT");
   addColumn(db, "files", "source_hash", "TEXT");
   addColumn(db, "files", "source_mime", "TEXT");
   addColumn(db, "files", "transcode", "INTEGER NOT NULL DEFAULT 0");

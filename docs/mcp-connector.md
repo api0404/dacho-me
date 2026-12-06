@@ -40,3 +40,9 @@ Der Connector läuft am bestehenden Streamable-HTTP-Endpunkt `https://app.dacho.
 | `get_nutrient_coverage` und Abnahmefall N11 | Der vorhandene Lebensmittelkatalog enthält Kalorien und Makronährstoffe, aber keine ausreichend belastbaren Mikronährstoffdaten. Es gibt keine externe Nährwertdatenbank und keine Ersatzberechnung. Gemessene oder geschätzte konsumierte Lebensmittelmengen stehen über `get_nutrition` bereit. |
 | `update_training_program` | Der Connector verfügt über keinen autoritativen Schreibpfad für das Trainingsprogramm. Änderungen erfolgen in der zuständigen Quelle. |
 | Historische Trainingsplan-Snapshots | Die vorhandene Plananbindung liefert aktive Einträge und vorhandene Versionsbezeichnungen. Vollständige historische Planstände lassen sich daraus nicht verlässlich rekonstruieren. |
+
+## Fitness media
+
+`list_body_media` and `list_training_media` return private association metadata, attachment IDs, and any linked tracker data that can still be resolved. These tools require `files:read` and the matching `body:read` or `training:read` scope. For analyses, pass the recording association as `parentId`. `list_training_media_targets` provides the stable links accepted by the training media tools.
+
+To attach an owned, permanent Library file or edit an existing association, also grant `body:media-write` or `training:media-write`. Send an optional UUID as `requestId` when attaching a file so the same operation can be safely retried. Fitness media tools return file IDs and metadata. Photo-sharing controls are available in the workspace.

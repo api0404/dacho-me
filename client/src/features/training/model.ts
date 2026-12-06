@@ -11,13 +11,13 @@ export interface Slot {
 }
 type Mode = "barbell" | "dumbbell" | "equipment" | "bodyweight" | "weighted" | "assisted" | "logged";
 export interface SetEntry {
-  id: string; pageId?: string; order: number | null; load: number | null; reps: number | null; rir: number | null; note: string;
+  id: string; pageId?: string; mediaIdentity?: string; order: number | null; load: number | null; reps: number | null; rir: number | null; note: string;
 }
 export interface Exercise {
-  series: string; name: string; mode: Mode; perSide: boolean; target: Slot | null; sets: SetEntry[];
+  series: string; mediaExerciseId?: string | null; name: string; mode: Mode; perSide: boolean; target: Slot | null; sets: SetEntry[];
 }
 export interface Session {
-  id: string; day: string | null; startedAt: string | null; completedAt: string | null;
+  id: string; mediaSessionId?: string | null; day: string | null; startedAt: string | null; completedAt: string | null;
   split: string | null; inferred: boolean; title: string | null; program: string | null;
   orderSource?: "boostcamp" | "program" | "alphabetical";
   durationSeconds?: number | null;

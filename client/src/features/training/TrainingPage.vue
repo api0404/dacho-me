@@ -19,16 +19,19 @@ import CombinedActivityOverview from "../activity/CombinedActivityOverview.vue";
 import ActivityOverview from "../activity/ActivityOverview.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
+import FitnessMedia from "../fitness-media/FitnessMedia.vue";
+import { exerciseRef, sessionRef, type Context } from "../fitness-media/model";
+import { appGrants } from "../../shared/mobile/access";
 import {
   bestPoint, dateLabel, durationLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
   periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime, setLabel,
-  targetLabel, type Analytics, type Exercise, type History, type Metric, type SetEntry, type TrainingSettings,
+  targetLabel, type Analytics, type Exercise, type History, type Metric, type Session, type SetEntry, type TrainingSettings,
 } from "./model";
 import "./training.css";
 
 const { url, follow } = useLocationUrl();
 const props = defineProps<{ settingsOnly?: boolean }>();
-const tabs = ["Overview", "Movement", "Exercises", "Program", "Sessions"] as const;
+const tabs = ["Overview", "Movement", "Exercises", "Program", "Sessions", "Media"] as const;
 type Tab = typeof tabs[number] | "Settings";
 const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
 const active = computed(() => {
@@ -82,6 +85,45 @@ const limit = ref(15);
 
 const sessions = computed(() => data.value?.sessions ?? []);
 const series = computed(() => exerciseHistory(sessions.value));
+const canUseMedia = computed(() => appGrants.value?.files === true);
+const mediaContext = computed<Context>(() => ({
+  exerciseId: url.value.searchParams.get("mediaExercise") ?? "",
+  sessionId: url.value.searchParams.get("mediaSession") ?? "",
+  setPageId: url.value.searchParams.get("mediaSet") ?? "",
+}));
+function mediaHref(session?: Session, exercise?: Exercise, set?: SetEntry) {
+  const params = new URLSearchParams();
+  if (session) params.set("mediaSession", sessionRef(session));
+  if (exercise && exerciseRef(exercise)) params.set("mediaExercise", exerciseRef(exercise));
+  if (set?.pageId) params.set("mediaSet", set.pageId);
+  return href("Media", params.size ? "?" + params : "");
+}
+const historyMediaExercise = computed(() => {
+  const history = series.value.find(item => item.id === seriesId.value) ?? series.value[0];
+  return history?.entries[0]?.session.exercises.find(exercise => exercise.series === history.id);
+});
+type SetAttachment = { pageId: string; setId: string; identity: string; count: number };
+const attachments = ref<Map<string, number>>(new Map());
+const attachmentKey = (id: string, pageId?: string, identity?: string) => JSON.stringify([pageId, id, identity]);
+function setCount(set: SetEntry) { return attachments.value.get(attachmentKey(set.id, set.pageId, set.mediaIdentity)) ?? 0; }
+const countsActive = () => location.pathname.replace(/\/$/, "") === "/training" &&
+  (active.value === "Exercises" || active.value === "Sessions");
+async function loadMediaCounts() {
+  if (!canUseMedia.value || !countsActive()) return;
+  const revision = mediaRefresh.freshness.capture();
+  try {
+    const { sets } = await apiJson<{ sets: SetAttachment[] }>("/fitness-media/training/counts", { cache: "no-store" });
+    if (!canUseMedia.value) return;
+    attachments.value = new Map(sets.map(set => [attachmentKey(set.setId, set.pageId, set.identity), set.count]));
+    mediaRefresh.freshness.markFresh(revision);
+  } catch { attachments.value = new Map(); }
+}
+const mediaRefresh = useRecordRefresh({ domains: ["fitness-media"], isActive: countsActive, load: loadMediaCounts });
+watch([canUseMedia, active], () => {
+  if (!canUseMedia.value) attachments.value = new Map();
+  else if (countsActive()) void mediaRefresh.refresh();
+});
+
 const seriesLabels = computed(() => {
   const names = new Map<string, History[]>();
   for (const item of series.value) {
@@ -335,6 +377,8 @@ onMounted(() => {
           <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
       </template>
+      <FitnessMedia v-else-if="active === 'Media'" area="training" :sessions="sessions" :context="mediaContext"
+        @clear-context="navigate(href('Media'), { replace: true })" />
       <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)" @available="activityAvailable = $event" />
       <CombinedActivityOverview v-else-if="active === 'Overview'" :data="data" :error="error" @retry="load(true)" />
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
@@ -433,11 +477,13 @@ onMounted(() => {
               <p v-if="session.program || (session.title && session.title !== session.split)" class="muted">{{ [session.program, session.title].filter(Boolean).join(' · ') }}</p>
               <p v-if="session.orderSource === 'program'" class="training-order-note muted">Program order</p>
               <p v-else-if="session.orderSource === 'alphabetical'" class="training-order-note muted">Alphabetical order</p>
+              <p v-if="canUseMedia"><a :href="mediaHref(session)" @click="follow">Workout recordings</a></p>
               <div class="training-session-exercises">
                 <div v-for="exercise in session.exercises" :key="exercise.series" class="training-session-exercise">
                   <h3><a :href="exerciseHref(exercise.series)" @click="follow">{{ exercise.name }}</a></h3>
                   <p v-if="exercise.target" class="training-target">Current target · {{ targetLabel(exercise.target) }}</p>
-                  <SetTable :exercise="exercise" />
+                  <SetTable :exercise="exercise" :media-count="canUseMedia ? setCount : undefined"
+                    :media-href="canUseMedia ? set => mediaHref(session, exercise, set) : undefined" @navigate="follow" />
                 </div>
               </div>
             </div>
@@ -446,18 +492,24 @@ onMounted(() => {
         </section>
 
         <section v-if="active === 'Exercises' && filteredHistory">
-          <div class="training-section-title"><h2>Logged sets</h2><span class="muted">{{ filteredHistory.entries.length }} sessions</span></div>
+          <div class="training-section-title"><h2>Logged sets</h2>
+            <a v-if="canUseMedia && historyMediaExercise" :href="mediaHref(undefined, historyMediaExercise)" @click="follow">Exercise recordings</a>
+            <span class="muted">{{ filteredHistory.entries.length }} sessions</span>
+          </div>
           <p v-if="!filteredHistory.entries.length" class="muted">No logged sets in this range.</p>
           <article v-for="{ session, sets } in filteredHistory.entries.slice(0, limit)" :key="session.id" class="training-session dashboard-panel dashboard-inset">
             <h3><a :href="sessionHref(session.id)" @click="follow">{{ dateLabel(session.day) }} · {{ sessionLabel(session) }}</a></h3>
-            <SetTable :exercise="{ sets, mode: filteredHistory.mode, perSide: filteredHistory.perSide }" />
+            <SetTable :exercise="{ sets, mode: filteredHistory.mode, perSide: filteredHistory.perSide }"
+              :media-count="canUseMedia ? setCount : undefined"
+              :media-href="canUseMedia ? set => mediaHref(session, session.exercises.find(exercise => exercise.sets.some(row => row.pageId === set.pageId)), set) : undefined"
+              @navigate="follow" />
           </article>
           <button v-if="filteredHistory.entries.length > limit" type="button" @click="limit += 15">Show older sets</button>
         </section>
         <p v-if="data.omitted || data.program.omitted" class="muted">{{ data.omitted }} duplicate or incomplete log rows and {{ data.program.omitted }} incomplete active plan slots were excluded.</p>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="!settings && active !== 'Movement' && data?.connected && data.logSource && !data.logError"
+    <NotionAnalysisPrompt v-if="!settings && active !== 'Movement' && active !== 'Media' && data?.connected && data.logSource && !data.logError"
       mode="training" />
   </component>
 </template>

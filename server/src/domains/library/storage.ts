@@ -379,7 +379,8 @@ const finalizeNow = async ({
     try {
       await run(
         "exiftool",
-        ["-overwrite_original", "-GPS:All=", "-Location:All=", temporary],
+        ["-overwrite_original", "-GPS:All=", "-Location:All=", "-GPSLatitude=", "-GPSLongitude=", "-GPSAltitude=",
+          "-GPSCoordinates=", "-LocationInformation=", "-LocationName=", "-LocationCreated=", "-LocationShown=", temporary],
         { timeout: 2 * 60 * 1000 },
       );
       size = (await stat(temporary)).size;

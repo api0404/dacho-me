@@ -3,7 +3,7 @@ import { registerFileDeliveryHost } from "./hosts/file-delivery.js";
 import { registerIntegrationHost } from "./hosts/integrations.js";
 import { registerMainHost } from "./hosts/main.js";
 import { registerShortLinkHost } from "./hosts/short-links.js";
-import { HttpError } from "./shared/errors.js";
+import { fitnessSharingConflict, HttpError } from "./shared/errors.js";
 export async function buildApp() {
   const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 0 });
   app.decorateRequest("current", null);
@@ -18,7 +18,8 @@ export async function buildApp() {
     if (!request.raw.complete) reply.header("Connection", "close");
     return payload;
   });
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((cause, _request, reply) => {
+    const error = fitnessSharingConflict(cause);
     const status =
       error instanceof HttpError
         ? error.status

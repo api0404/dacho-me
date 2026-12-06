@@ -18,12 +18,14 @@ test("all workspace routes share navigation and session metadata, including lega
 });
 test("one dependency map covers mutation invalidation for cache and retained views", () => {
  assert.equal(recordDomain('/api/goals?day=today'),'goals');
- assert.deepEqual(affectedDomains('/api/weight/measurements'),['weight','goals']);
+ assert.deepEqual(affectedDomains('/api/weight/measurements'),['weight','goals','fitness-media']);
  assert.deepEqual(affectedDomains('/api/goals/abc'),['goals','weight']);
- assert.deepEqual(affectedDomains('/api/boostcamp/sync'),['training','goals']);
+ assert.deepEqual(affectedDomains('/api/boostcamp/sync'),['training','goals','fitness-media']);
  assert.deepEqual(affectedDomains('/api/nutrition/entries'),['nutrition']);
  assert.deepEqual(affectedDomains('/api/account/profile'),[]);
- assert.equal(affectedDomains().length,5);
+ assert.deepEqual(affectedDomains('/api/files/id'),['fitness-media']);
+ assert.deepEqual(affectedDomains('/api/fitness-media/body'),['fitness-media']);
+ assert.equal(affectedDomains().length,6);
 });
 test("refreshes cannot swallow invalidations that arrive while a request is in flight", () => {
  const freshness=new RecordFreshness();
