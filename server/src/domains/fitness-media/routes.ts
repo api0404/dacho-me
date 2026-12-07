@@ -12,7 +12,7 @@ import { authorizeMedia } from "./file-policy.js";
 import { area, category, createInput, filters, resourceId, updateInput, validated } from "./contracts.js";
 import { attachmentCounts, createMedia, libraryCandidates, libraryPreview, listMedia, mediaFile, removeMedia, updateMedia } from "./service.js";
 
-type Route = { Params: { area: string; id: string; variant: string } };
+type Route = { Params: { area: string; id: string; variant: string }; Querystring: Record<string, unknown> };
 const picker = z.strictObject({
   category,
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
@@ -54,7 +54,7 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
   });
   app.get("/fitness-media/training/counts", request => attachmentCounts(request.principal!.id));
   app.get<Route>("/fitness-media/training/items/:id/share", request =>
-    inspectLiftShare(request.principal!.id, validated(resourceId, request.params.id)));
+    inspectLiftShare(request.principal!.id, validated(resourceId, request.params.id), request.query.bodyweight === "true"));
   app.post<Route>("/fitness-media/training/items/:id/share", async (request, reply) =>
     reply.code(201).send(await createLiftShare(request.principal!.id, validated(resourceId, request.params.id),
       validated(liftShareInput, request.body))));

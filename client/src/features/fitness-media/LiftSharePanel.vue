@@ -3,13 +3,12 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import { formatDay } from "../nutrition/types";
-import MediaPreview from "./MediaPreview.vue";
+import { liftStatEntries, type LiftCardDetails, type LiftStat, type LiftStats } from "../../../../server/src/domains/fitness-media/lift-card";
+import LiftShareCard from "./LiftShareCard.vue";
 import type { Item } from "./model";
 
-type Details = { title: string; lift: string | null; pr: string | null; day: string | null };
-type Draft = { details: Details; revision: string };
-type Share = { url: string; expiresAt: number | null; details: Details & { caption: string } };
+type Draft = { details: LiftCardDetails; optionalStats: LiftStats; canCheckBodyweight: boolean; revision: string };
+type Share = { url: string; expiresAt: number | null; details: LiftCardDetails & { caption: string } };
 const props = defineProps<{ item: Item }>();
 const emit = defineEmits<{ back: [] }>();
 const endpoint = `/fitness-media/training/items/${encodeURIComponent(props.item.id)}/share`;
@@ -17,15 +16,24 @@ const draft = ref<Draft>();
 const share = ref<Share>();
 const caption = ref("");
 const includeDate = ref(false);
+const statistics = ref<LiftStat[]>([]);
 const expiry = ref("7d");
 const loading = ref(true);
+const refreshing = ref(false);
 const busy = ref(false);
 const error = ref("");
 const notice = ref("");
 const confirmRevoke = ref(false);
 const linkField = ref<HTMLInputElement>();
 const canShare = typeof navigator.share === "function";
-const details = computed(() => share.value?.details ?? draft.value?.details);
+const details = computed(() => {
+  if (share.value) return share.value.details;
+  if (!draft.value) return;
+  const stats = Object.fromEntries(liftStatEntries(draft.value.optionalStats)
+    .filter(stat => statistics.value.includes(stat.key)).map(stat => [stat.key, stat.value]));
+  return { ...draft.value.details, stats };
+});
+const safeStats = computed(() => liftStatEntries(draft.value?.optionalStats).filter(stat => stat.key !== "bodyweight"));
 const shownDate = computed(() => share.value ? share.value.details.day : includeDate.value ? details.value?.day : null);
 const shownCaption = computed(() => share.value?.details.caption ?? caption.value.trim());
 const dateAndTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -34,10 +42,12 @@ let controller: AbortController | undefined;
 async function load() {
   controller?.abort();
   const request = controller = new AbortController();
-  loading.value = true;
+  loading.value = !draft.value && !share.value;
+  refreshing.value = !loading.value;
   error.value = "";
   try {
-    const result = await apiJson<Draft | { share: Share }>(endpoint, { signal: request.signal, cache: "no-store" });
+    const query = statistics.value.includes("bodyweight") ? "?bodyweight=true" : "";
+    const result = await apiJson<Draft | { share: Share }>(endpoint + query, { signal: request.signal, cache: "no-store" });
     if (request.signal.aborted) return;
     if ("share" in result) {
       share.value = result.share;
@@ -48,21 +58,24 @@ async function load() {
     }
   } catch (cause) {
     if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : "Could not load sharing details.";
-  } finally { if (!request.signal.aborted) loading.value = false; }
+  } finally {
+    if (!request.signal.aborted) { loading.value = false; refreshing.value = false; }
+  }
 }
 
 onMounted(() => { void load(); });
 onUnmounted(() => controller?.abort());
 
 async function publish() {
-  if (!draft.value || busy.value) return;
+  if (!draft.value || busy.value || refreshing.value) return;
   busy.value = true;
   error.value = "";
   notice.value = "";
   try {
     const { share: link } = await apiJson<{ share: Share }>(endpoint, {
       method: "POST",
-      body: JSON.stringify({ revision: draft.value.revision, caption: caption.value, includeDate: includeDate.value, expiry: expiry.value }),
+      body: JSON.stringify({ revision: draft.value.revision, caption: caption.value, includeDate: includeDate.value,
+        expiry: expiry.value, statistics: statistics.value }),
     });
     share.value = link;
     draft.value = undefined;
@@ -104,6 +117,7 @@ async function revoke() {
     confirmRevoke.value = false;
     caption.value = "";
     includeDate.value = false;
+    statistics.value = [];
     notice.value = "Share link revoked.";
     await load();
   } catch (cause) {
@@ -116,18 +130,26 @@ async function revoke() {
   <div class="lift-share">
     <button type="button" class="secondary" :disabled="busy" @click="emit('back')">Back to recording</button>
     <LoadingSkeleton v-if="loading" layout="list" :count="2" label="Loading sharing details…" />
-    <article v-else-if="details" class="dashboard-panel dashboard-inset lift-share-card" aria-label="Public preview">
-      <small>{{ details.pr || 'Training lift' }}</small>
-      <h3>{{ details.title }}</h3>
-      <p v-if="details.lift">{{ details.lift }}</p>
-      <p v-if="shownDate" class="muted">{{ formatDay(shownDate) }}</p>
-      <MediaPreview :item="item" full />
-      <p v-if="shownCaption" class="fitness-notes">{{ shownCaption }}</p>
-    </article>
+    <LiftShareCard v-else-if="details" :details="details" :item="item" :day="shownDate" :caption="shownCaption" />
     <form v-if="draft && !loading" class="fitness-editor" @submit.prevent="publish">
       <fieldset :disabled="busy">
         <label>Caption <textarea v-model="caption" rows="2" maxlength="280" /></label>
         <label v-if="draft.details.day" class="fitness-checkbox"><input v-model="includeDate" type="checkbox" /> Include date</label>
+        <div v-if="safeStats.length || draft.canCheckBodyweight" class="lift-share-options" role="group" aria-label="Optional statistics">
+          <label v-for="stat in safeStats" :key="stat.key" class="fitness-checkbox">
+            <input v-model="statistics" type="checkbox" :value="stat.key" /> {{ stat.label }}
+          </label>
+          <template v-if="draft.canCheckBodyweight">
+            <label class="fitness-checkbox">
+              <input v-model="statistics" type="checkbox" value="bodyweight" @change="load" /> Load relative to bodyweight
+            </label>
+            <small v-if="statistics.includes('bodyweight')" role="status">
+              {{ refreshing ? 'Checking historical bodyweight…' : draft.optionalStats?.bodyweight
+                ? 'Viewers can use this ratio to estimate your bodyweight.'
+                : 'No eligible bodyweight measurement for this lift.' }}
+            </small>
+          </template>
+        </div>
         <label>Link expires
           <select v-model="expiry">
             <option value="1d">In 1 day</option>
@@ -138,7 +160,7 @@ async function revoke() {
         </label>
         <p class="muted">Anyone with the link can watch this video and see the details above.</p>
         <div class="fitness-actions fitness-editor-actions">
-          <button type="submit" class="primary">{{ busy ? 'Creating link…' : 'Create share link' }}</button>
+          <button type="submit" class="primary" :disabled="refreshing">{{ busy ? 'Creating link…' : 'Create share link' }}</button>
         </div>
       </fieldset>
     </form>
@@ -167,9 +189,8 @@ async function revoke() {
 </template>
 
 <style scoped>
-.lift-share, .lift-share-card { display: grid; gap: 8px; min-width: 0; }
-.lift-share-card h3 { margin: 0; }
-.lift-share-card :is(h3, p) { overflow-wrap: anywhere; }
-.lift-share-card :deep(.fitness-preview video) { max-height: 34dvh; }
+.lift-share { display: grid; gap: 12px; min-width: 0; }
+.lift-share-options { display: grid; gap: 2px; min-width: 0; }
+.lift-share-options small { margin-inline-start: calc(1.15rem + 8px); }
 .lift-share label input[type="url"] { min-width: 0; width: 100%; }
 </style>

@@ -209,6 +209,7 @@ test("late set linking survives repeated imports, resolves zero values and avoid
     Satznummer: num(order), Wiederholungen: num(8), "Gewicht (kg)": num(load), RIR: num(0),
   });
   const linkedPage = "page-1";
+  let weightReads = 0;
   let logRows = [src(linkedPage, 1, "Back Squat (Barbell)", 60, "boostcamp-set-1")];
   let logUnavailable = false, bodyRows = [page("body-1", { Date: date, Waist: num(80) })];
   const originalFetch = global.fetch;
@@ -217,6 +218,7 @@ test("late set linking survives repeated imports, resolves zero values and avoid
     const [, , , source, action] = new URL(url).pathname.split("/");
     if (source === log && logUnavailable) return Response.json({}, { status: 503 });
     if (source === body && !action) return Response.json({ properties: { Name: { type: "title" }, Date: { type: "date" }, Waist: { type: "number" } } });
+    if (source === weigh) weightReads++;
     const rows = source === log ? logRows : source === weigh ? [page("weight-1", { Datum: date, "Gewicht (kg)": num(81.25) })] : bodyRows;
     return Response.json({ results: rows, has_more: false, next_cursor: null });
   };
@@ -240,6 +242,9 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(linked.training.exercise.name, "Barbell Squat");
   const preview = await ok(request("GET", shareEndpoint));
   assert.equal(preview.details.pr, "8-rep PR");
+  assert.deepEqual(preview.optionalStats, { estimated: "82.3 kg", improvement: "+25 kg" });
+  assert.equal(preview.canCheckBodyweight, true);
+  assert.equal(weightReads, 0, "preparing a normal share does not read bodyweight");
   assert.equal((await request("POST", shareEndpoint, "alice", { revision: firstPreview.revision })).statusCode, 409);
   assert.equal((await request("POST", shareEndpoint, "bob", { revision: preview.revision })).statusCode, 404);
   const privateUrl = new URL(video.mediaUrl).pathname.replace(/^\/raw\//, "/media/");
@@ -258,6 +263,7 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(recipient.headers["cache-control"], "private, no-store");
   assert.match(recipient.body, /8-rep PR/);
   assert.match(recipient.body, /First &lt;script&gt; attempt/);
+  assert.doesNotMatch(recipient.body, /<dl class="lift-card-stats">/);
   assert.doesNotMatch(recipient.body, /Keep tension|review\.pdf|form\.mp4|<time /);
   const publicRange = await request("GET", publicMedia, null, undefined, { ...fileHost, range: "bytes=0-9" });
   assert.equal(publicRange.statusCode, 206);
@@ -267,6 +273,25 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal((await request("GET", privateUrl, null, undefined, fileHost)).statusCode, 403);
   assert.equal((await request("DELETE", shareEndpoint, "bob")).statusCode, 404);
   assert.equal((await ok(request("GET", "/account/export/account"))).data.fitnessLiftShares[0].url, share.url);
+  assert.equal(weightReads, 0, "publishing default details does not read bodyweight");
+  await ok(request("DELETE", shareEndpoint));
+  for (const url of [publicPage, publicMedia, publicPoster])
+    assert.equal((await request("GET", url, null, undefined, fileHost)).statusCode, 404);
+  const withRatio = await ok(request("GET", shareEndpoint + "?bodyweight=true"));
+  assert.equal(withRatio.optionalStats.bodyweight, "0.80×");
+  assert.equal(weightReads, 1);
+  assert.equal((await request("POST", shareEndpoint, "alice", {
+    revision: preview.revision, statistics: ["bodyweight"],
+  })).statusCode, 409);
+  const { share: optedIn } = await ok(request("POST", shareEndpoint, "alice", {
+    revision: withRatio.revision, statistics: ["estimated", "improvement", "bodyweight"],
+  }), 201);
+  assert.deepEqual(optedIn.details.stats, { estimated: "82.3 kg", improvement: "+25 kg", bodyweight: "0.80×" });
+  const optedInPath = new URL(optedIn.url).pathname;
+  const optedPage = await request("GET", optedInPath, null, undefined, fileHost);
+  assert.match(optedPage.body, /<dt>Estimated 1RM<\/dt><dd>82\.3 kg<\/dd>/);
+  assert.match(optedPage.body, /<dt>Load \/ bodyweight<\/dt><dd>0\.80×<\/dd>/);
+  assert.doesNotMatch(optedPage.body, /81\.25/);
   logRows = [src("other-page", 2, "Barbell Squat", 99, "boostcamp-set-1")];
   refreshImport("2026-02-04");
   ({ items: [linked] } = await ok(request("GET", recordingPath)));
@@ -274,8 +299,7 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(linked.training.set, null);
   assert.equal((await ok(request("GET", shareEndpoint))).share.details.lift, "65 kg × 8", "the approved card is a snapshot");
   await ok(request("DELETE", shareEndpoint));
-  for (const url of [publicPage, publicMedia, publicPoster])
-    assert.equal((await request("GET", url, null, undefined, fileHost)).statusCode, 404);
+  assert.equal((await request("GET", optedInPath, null, undefined, fileHost)).statusCode, 404);
   const plainDraft = await ok(request("GET", shareEndpoint));
   assert.equal(plainDraft.details.pr, null);
   const { share: datedShare } = await ok(request("POST", shareEndpoint, "alice", {

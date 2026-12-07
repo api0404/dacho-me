@@ -1,12 +1,15 @@
 import type { FastifyInstance } from "fastify";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { mediaTypes, uploadDir } from "../../shared/config.js";
+import { mediaTypes, projectDir, uploadDir } from "../../shared/config.js";
 import { serveFile } from "../../shared/delivery.js";
 import { HttpError } from "../../shared/errors.js";
 import { escapeHtml } from "../../shared/html.js";
 import { standaloneStyle } from "../../shared/standalone-style.js";
+import { liftCardTitle, liftPerformance, liftStatEntries } from "./lift-card.js";
 import { readPublicLiftShare } from "./lift-shares.js";
 
+const cardStyle = await readFile(path.join(projectDir, "templates/lift-card.css"), "utf8");
 const metadataDate = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
 const privateHeaders = {
   "Cache-Control": "private, no-store",
@@ -17,11 +20,16 @@ const privateHeaders = {
 };
 
 function liftPage({ token, file, details }: ReturnType<typeof readPublicLiftShare>) {
-  const title = escapeHtml(details.title);
+  const title = escapeHtml(liftCardTitle(details.title));
   const label = escapeHtml(details.pr ?? "Training lift");
   const description = escapeHtml([details.lift, details.pr].filter(Boolean).join(" · ") || "Shared training video");
   const day = details.day ? metadataDate.format(new Date(details.day)) : null;
   const poster = file.poster_name ? `/thumb/pr/${token}` : null;
+  const stats = liftStatEntries(details.stats);
+  const performance = details.lift ? liftPerformance(details.lift).map(group =>
+    `<span class="lift-card-group" aria-hidden="true">${group.map(({ role, text }) =>
+      `<span class="lift-card-${role}">${escapeHtml(text)}</span>`).join("")}</span>`)
+    .join('<span class="lift-card-operator" aria-hidden="true">×</span>') : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -32,31 +40,24 @@ function liftPage({ token, file, details }: ReturnType<typeof readPublicLiftShar
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
   ${poster ? `<meta property="og:image" content="https://f.dacho.me${poster}">` : ""}
-  <style>${standaloneStyle}
-    body { padding: clamp(20px, 5vw, 56px) 16px; }
-    main { max-width: 720px; margin: 0 auto; }
-    header { margin-bottom: 20px; }
-    h1 { margin: 4px 0 0; font-size: clamp(1.7rem, 5vw, 2.8rem); line-height: 1.15; overflow-wrap: anywhere; }
-    p { margin: 0; overflow-wrap: anywhere; }
-    .label { color: var(--muted); font-size: .9rem; }
-    .lift { margin-top: 8px; font-size: clamp(1.15rem, 3vw, 1.45rem); }
-    .date { margin-top: 4px; color: var(--muted); }
-    video { display: block; width: 100%; max-height: 68svh; border: 1px solid var(--line); border-radius: 12px; background: #000; }
-    .caption { margin-top: 16px; white-space: pre-wrap; }
-    footer { margin-top: 22px; color: var(--muted); font-size: .85rem; }
+  <style>${standaloneStyle}${cardStyle}
+    body { padding: clamp(24px, 6vw, 56px) 16px; }
+    main { max-width: 720px; margin-inline: auto; }
   </style>
 </head>
 <body>
-  <main>
-    <header>
-      <p class="label">${label}</p>
-      <h1>${title}</h1>
-      ${details.lift ? `<p class="lift">${escapeHtml(details.lift)}</p>` : ""}
-      ${day ? `<p class="date"><time datetime="${escapeHtml(details.day)}">${escapeHtml(day)}</time></p>` : ""}
+  <main class="lift-card">
+    <header class="lift-card-header">
+      <p class="lift-card-label">${label}</p>
+      ${performance ? `<p class="lift-card-performance"><span class="lift-card-sr">${escapeHtml(details.lift)}</span>${performance}</p>` : ""}
+      <h1 class="lift-card-title">${title}</h1>
+      ${day ? `<time class="lift-card-date" datetime="${escapeHtml(details.day)}">${escapeHtml(day)}</time>` : ""}
     </header>
-    <video controls playsinline preload="metadata" aria-label="${title}" src="/raw/pr/${token}"${poster ? ` poster="${poster}"` : ""}></video>
-    ${details.caption ? `<p class="caption">${escapeHtml(details.caption)}</p>` : ""}
-    <footer>dacho.me</footer>
+    <video class="lift-card-player" controls playsinline preload="metadata" aria-label="${title}" src="/raw/pr/${token}"${poster ? ` poster="${poster}"` : ""}></video>
+    ${stats.length ? `<dl class="lift-card-stats">${stats.map(({ label, value }) =>
+      `<div class="lift-card-stat"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
+    ${details.caption ? `<p class="lift-card-caption">${escapeHtml(details.caption)}</p>` : ""}
+    <footer class="lift-card-brand">dacho.me</footer>
   </main>
 </body>
 </html>`;

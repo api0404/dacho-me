@@ -46,7 +46,9 @@ let uploadChunks = 0, attachAttempts = 0, recordingRequestId;
 let completionReads = 0;
 const prDraft = {
   revision: "fixture-revision",
-  details: { title: "Barbell Squat", lift: "60 kg × 8", pr: "8-rep PR", day: "2026-02-10" },
+  details: { title: "Barbell Squat (Barbell)", lift: "60 kg × 8", pr: "8-rep PR", day: "2026-02-10" },
+  canCheckBodyweight: true,
+  optionalStats: { estimated: "76 kg", improvement: "+5 kg" },
 };
 const prUrl = "https://f.dacho.me/view/pr/test-pr";
 let liftShare;
@@ -87,14 +89,20 @@ await page.route("**/api/fitness-media/**", route => {
     }
     if (route.request().method() === "POST") {
       const input = route.request().postDataJSON();
-      assert.equal(input.revision, prDraft.revision);
+      assert.equal(input.revision, "fixture-with-ratio");
       assert.equal(input.caption, "New 8-rep best");
       assert.equal(input.includeDate, true);
       assert.equal(input.expiry, "7d");
-      liftShare = { url: prUrl, expiresAt: Date.now() + 604800000, details: { ...prDraft.details, caption: input.caption } };
+      assert.deepEqual(input.statistics, ["estimated", "bodyweight"]);
+      liftShare = { url: prUrl, expiresAt: Date.now() + 604800000, details: {
+        ...prDraft.details, caption: input.caption, stats: { estimated: "76 kg", bodyweight: "0.80×" },
+      } };
       return route.fulfill({ status: 201, json: { share: liftShare } });
     }
-    return route.fulfill({ json: liftShare ? { share: liftShare } : prDraft });
+    const draft = url.searchParams.has("bodyweight") ? {
+      ...prDraft, revision: "fixture-with-ratio", optionalStats: { ...prDraft.optionalStats, bodyweight: "0.80×" },
+    } : prDraft;
+    return route.fulfill({ json: liftShare ? { share: liftShare } : draft });
   }
   if (variant === "poster" || variant === "preview") return route.fulfill({ contentType: "image/png", body: png });
   if (variant === "media") return route.fulfill(area === "body" ? { contentType: "image/png", body: png } : { contentType: "video/webm", body: video });
@@ -264,12 +272,22 @@ try {
   const sharing = page.getByRole("dialog", { name: "Share recording" });
   const prPreview = sharing.getByRole("article", { name: "Public preview" });
   await prPreview.getByText("8-rep PR").waitFor();
+  await prPreview.getByRole("heading", { name: "Barbell Squat", exact: true }).waitFor();
   assert.equal(await sharing.getByRole("checkbox", { name: "Include date" }).isChecked(), false);
+  assert.equal(await prPreview.locator("dl").count(), 0);
+  await sharing.getByRole("checkbox", { name: "Estimated 1RM" }).check();
+  await prPreview.getByText("76 kg").waitFor();
+  await sharing.getByRole("checkbox", { name: "Load relative to bodyweight" }).check();
+  await prPreview.getByText("0.80×").waitFor();
   await sharing.getByLabel("Caption").fill("New 8-rep best");
   await sharing.getByRole("checkbox", { name: "Include date" }).check();
   await prPreview.getByText("New 8-rep best").waitFor();
   await fits(sharing);
+  await sharing.evaluate(dialog => { dialog.scrollTop = 0; });
   await page.screenshot({ path: "/tmp/dacho-lift-share-mobile.png" });
+  await page.setViewportSize({ width: 390, height: 860 });
+  await fits(sharing);
+  await page.screenshot({ path: "/tmp/dacho-lift-share-390.png" });
   await sharing.getByRole("button", { name: "Create share link" }).click();
   await sharing.getByLabel("Share link", { exact: true }).waitFor();
   assert.equal(await sharing.getByLabel("Share link", { exact: true }).inputValue(), prUrl);
@@ -280,6 +298,7 @@ try {
   assert.equal(await page.evaluate(() => window.copiedLift), prUrl);
   await page.setViewportSize({ width: 1280, height: 900 });
   await fits(sharing);
+  await sharing.evaluate(dialog => { dialog.scrollTop = 0; });
   await page.screenshot({ path: "/tmp/dacho-lift-share-desktop.png" });
   await sharing.getByRole("button", { name: "Revoke link" }).click();
   await sharing.getByRole("button", { name: "Revoke", exact: true }).click();
