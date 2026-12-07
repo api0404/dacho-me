@@ -46,7 +46,7 @@ try {
   const base = `http://127.0.0.1:${server.address().port}`;
   const reset = () => { signedIn = true; listRequests = 0; signOutRequests = 0; denySignOut = false; expiredBoostcamp = false; expiredGoals = false; };
   const signOut = async () => {
-    const account = page.getByRole("dialog", { name: "Account", exact: true });
+    const account = page.getByRole("dialog", { name: "More", exact: true });
     if (!await account.isVisible()) await page.getByRole("button", { name: "Account menu", exact: true }).click();
     return account.getByRole("button",{name:"Sign out",exact:true});
   };

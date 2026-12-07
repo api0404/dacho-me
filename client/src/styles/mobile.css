@@ -17,8 +17,16 @@
 .app-sheet-heading h2 { margin: 0; font-size: 1.1rem; }
 .app-sheet-heading button { min-height: 44px; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .app-sheet-body { display: grid; gap: 8px; }
-.app-account-menu { display: grid; gap: 6px; }
-.app-account-menu > a, .app-account-menu > button, .app-menu-link { padding: 12px 4px; min-height: 44px; color: var(--text); background: transparent; border: 0; text-align: left; text-decoration: none; font: inherit; }
+.app-account-menu { display: grid; gap: 0; }
+.app-account-group { display: grid; gap: 0; min-width: 0; }
+.app-account-group + .app-account-group { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
+.app-account-group > a, .app-account-group > button, .app-menu-link { padding: 12px 4px; min-height: 44px; color: var(--text); background: transparent; border: 0; text-align: left; text-decoration: none; font: inherit; }
+.app-account-group > a, .app-account-group > button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 4px; border-radius: 8px; }
+.app-account-group .app-icon { color: var(--muted); flex: none; }
+.app-account-group .app-menu-chevron { margin-inline-start: auto; opacity: .7; }
+.app-account-group > a:focus-visible, .app-account-group > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.app-account-group > a:active, .app-account-group > button:active { background: var(--bg); }
+.app-account-group > button:disabled { opacity: .65; cursor: wait; }
 .appearance-control { border: 0; padding: 12px 0; margin: 0; min-width: 0; }
 .appearance-control legend { font-size: .88rem; color: var(--muted); }
 .app-segmented { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; gap: 3px; background: var(--bg); }

@@ -176,7 +176,7 @@ try {
   await page.getByRole("button", { name: "Light", exact: true }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   await page.getByRole("button", { name: "Account menu", exact: true }).click();
-  await page.getByRole("dialog", { name: "Account", exact: true }).getByRole("link", { name: "Pages", exact: true }).click();
+  await page.getByRole("dialog", { name: "More", exact: true }).getByRole("link", { name: "Pages", exact: true }).click();
   await page.waitForURL("**/pages");
   assert.equal(await page.getByRole("navigation", { name: "Application tabs" }).locator('[aria-current="page"]').count(), 0);
   await page.getByRole("button", { name: "Back", exact: true }).click();

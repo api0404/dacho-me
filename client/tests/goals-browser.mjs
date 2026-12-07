@@ -80,7 +80,7 @@ try{
  await page.setViewportSize({width:390,height:844});
  await page.locator('.mobile-app-header').waitFor({state:'visible'});
  await page.locator('.mobile-app-header').getByRole('button',{name:'Account menu',exact:true}).click();
- const account=page.getByRole('dialog',{name:'Account',exact:true});
+ const account=page.getByRole('dialog',{name:'More',exact:true});
  for(const label of ['Account','Settings','Integrations','Files','Pages','Admin'])assert.equal(await account.getByRole('link',{name:label,exact:true}).isVisible(),true);
  assert.equal(await account.getByRole('button',{name:'Sign out',exact:true}).isVisible(),true);
  await account.getByRole('button',{name:'Close',exact:true}).click();

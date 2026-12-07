@@ -1,16 +1,25 @@
 <script setup lang="ts">
 import { appUser, appGrants } from "./access";
+import AppIcon from "./AppIcon.vue";
 import SignOutButton from "../../features/account/SignOutButton.vue";
 </script>
 <template>
   <div class="app-account-menu">
-    <a href="/more?settings=profile">Account</a>
-    <a href="/more?settings=all">Settings</a>
-    <a href="/more?settings=integrations">Integrations</a>
-    <a v-if="appUser?.role === 'admin' || appGrants?.files === true" href="/files">Files</a>
-    <a v-if="appUser?.role === 'admin' || appGrants?.places === true" href="/places">Places</a>
-    <a href="/pages">Pages</a>
-    <a v-if="appUser?.role === 'admin'" href="/admin">Admin</a>
-    <SignOutButton />
+    <div class="app-account-group" role="group" aria-label="Modules">
+      <a v-if="appUser?.role === 'admin' || appGrants?.places === true" href="/places"><AppIcon name="pin" :size="20" /><span>Places</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+      <a v-if="appUser?.role === 'admin' || appGrants?.files === true" href="/files"><AppIcon name="folder" :size="20" /><span>Files</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+      <a href="/pages"><AppIcon name="file" :size="20" /><span>Pages</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+    </div>
+    <div class="app-account-group" role="group" aria-label="Configuration">
+      <a href="/more?settings=profile"><AppIcon name="account" :size="20" /><span>Account</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+      <a href="/more?settings=all"><AppIcon name="settings" :size="20" /><span>Settings</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+      <a href="/more?settings=integrations"><AppIcon name="integrations" :size="20" /><span>Integrations</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+    </div>
+    <div v-if="appUser?.role === 'admin'" class="app-account-group" role="group" aria-label="Administration">
+      <a href="/admin"><AppIcon name="security" :size="20" /><span>Admin</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+    </div>
+    <div class="app-account-group" role="group" aria-label="Session">
+      <SignOutButton><template #icon><AppIcon name="logout" :size="20" /></template></SignOutButton>
+    </div>
   </div>
 </template>

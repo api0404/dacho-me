@@ -17,7 +17,7 @@ watch(locationUrl, () => { open.value = false; });
   <button type="button" class="account-avatar-button" aria-label="Account menu" aria-haspopup="dialog" :aria-expanded="open" @click="open = true">
     <img v-if="image && !failed" :src="image" alt="" @error="failed = true"><span v-else aria-hidden="true">{{ initials }}</span>
   </button>
-  <AppSheet :open="open" title="Account" @close="open = false"><AccountMenu /></AppSheet>
+  <AppSheet :open="open" title="More" @close="open = false"><AccountMenu /></AppSheet>
 </template>
 <style>
 .account-avatar-button { display:inline-grid; place-items:center; flex:none; width:44px; height:44px; min-height:44px; padding:5px; background:transparent; border:0; border-radius:50%; color:var(--text); font-size:.8rem;font-weight:600;line-height:1; cursor:pointer; }
