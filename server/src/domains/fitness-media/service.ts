@@ -70,8 +70,8 @@ export function libraryCandidates(user: string, area: Area, kind: Category, quer
   if (area !== areaFor(kind)) throw new HttpError(422, "Invalid media category.");
   const types = [...inlineTypes].filter(mime => permitsFitnessMime(mime, kind));
   if (kind === "analysis") types.push("application/pdf");
-  const rows = db.prepare<unknown[], { id: string; name: string; mime: string; visibility: string; shared: number }>(`
-    SELECT f.id, f.original_name AS name, f.mime, f.visibility, (f.visibility!='private' OR EXISTS (
+  const rows = db.prepare<unknown[], { id: string; name: string; mime: string; visibility: string; shared: number; poster: string | null }>(`
+    SELECT f.id, f.original_name AS name, f.mime, f.visibility, f.poster_name AS poster, (f.visibility!='private' OR EXISTS (
       SELECT 1 FROM bundle_files bf JOIN bundles b ON b.id=bf.bundle_id WHERE bf.file_id=f.id AND b.visibility!='private'
     )) AS shared FROM files f
     WHERE f.user_id=? AND f.expires_at IS NULL AND f.keep_location=0 AND f.status='ready' AND f.final_hash IS NOT NULL
@@ -81,7 +81,24 @@ export function libraryCandidates(user: string, area: Area, kind: Category, quer
       )))
     ORDER BY f.created_at DESC, f.id LIMIT 25 OFFSET ?
   `).all(user, ...types, query, Number(kind === "photo" && allowSharing), offset);
-  return { items: rows.slice(0, 24), nextOffset: rows.length > 24 ? offset + 24 : null };
+  const previewQuery = new URLSearchParams({ category: kind, sharing: String(kind === "photo" && allowSharing) });
+  const items = rows.slice(0, 24).map(({ poster, ...file }) => ({
+    ...file,
+    thumbnailUrl: file.mime.startsWith("image/") || (file.mime.startsWith("video/") && poster)
+      ? `/api/fitness-media/${area}/library/${file.id}/preview?${previewQuery}`
+      : null,
+  }));
+  return { items, nextOffset: rows.length > 24 ? offset + 24 : null };
+}
+
+export function libraryPreview(user: string, area: Area, kind: Category, fileId: string, allowSharing: boolean) {
+  authorizeMedia(user, area);
+  if (area !== areaFor(kind)) throw new HttpError(422, "Invalid media category.");
+  const file = checkFile(user, fileId, kind, kind === "photo" && allowSharing);
+  if (file.mime.startsWith("image/")) return file;
+  if (file.mime.startsWith("video/") && file.poster_name)
+    return { ...file, mime: "image/jpeg", stored_name: file.poster_name };
+  throw new HttpError(404, "Preview not available.");
 }
 
 function checkLinks(input: Update, kind: Category) {

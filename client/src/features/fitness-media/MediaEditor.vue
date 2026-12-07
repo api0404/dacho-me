@@ -3,12 +3,14 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LibraryFilePicker from "../library/LibraryFilePicker.vue";
+import LibraryThumbnail from "../library/LibraryThumbnail.vue";
+import type { LibraryChoice } from "../library/presentation";
 import { startFitnessTransfer, type AttachmentDetails } from "./transfers";
 import { formatDay, today } from "../nutrition/types";
 import { number } from "../training/model";
 import type { Session } from "../training/model";
 import { emptyLinks, exerciseOptions, exerciseRef, perspectiveName, perspectives, sessionOptions, sessionRef,
-  type Area, type Candidate, type Category, type Context, type Item, type Perspective } from "./model";
+  type Area, type Category, type Context, type Item, type Perspective } from "./model";
 
 const props = defineProps<{ area: Area; category: Category; item?: Item; parent?: Item; context?: Context; sessions: Session[] }>();
 const emit = defineEmits<{ saved: []; removed: []; uploadStarted: [] }>();
@@ -34,7 +36,7 @@ const sets = computed(() => (chosenSession.value?.exercises ?? [])
     id: set.pageId!, label: `${exercise.name} · Set ${number(set.order)} · ${number(set.reps)} reps`,
   }))));
 const source = ref<File>();
-const candidate = ref<Candidate>();
+const candidate = ref<LibraryChoice>();
 const picking = ref(false);
 const error = ref("");
 const status = ref("");
@@ -56,7 +58,7 @@ function selectFile(event: Event) {
   }
   input.value = "";
 }
-function selectCandidate(file: Candidate) {
+function selectCandidate(file: LibraryChoice) {
   candidate.value = file;
   source.value = undefined;
   picking.value = false;
@@ -122,7 +124,11 @@ async function remove() {
           <label v-if="category !== 'analysis'" class="fitness-file-button"><span>Camera</span><input type="file" :accept="category === 'photo' ? 'image/*' : 'video/*'" capture="environment" @change="selectFile" /></label>
           <button type="button" @click="picking = !picking" :aria-expanded="picking">Library</button>
         </div>
-        <p v-if="source || candidate" class="fitness-filename">{{ source?.name || candidate?.name }}</p>
+        <div v-if="candidate" class="fitness-selected-file">
+          <LibraryThumbnail :thumbnail-url="candidate.thumbnailUrl" :mime="candidate.mime" />
+          <p class="fitness-filename">{{ candidate.name }}</p>
+        </div>
+        <p v-else-if="source" class="fitness-filename">{{ source.name }}</p>
         <LibraryFilePicker v-if="picking" :endpoint="`${base}/library?category=${category}&sharing=${sharing}`" @select="selectCandidate" />
       </div>
       <div class="fitness-field-row">

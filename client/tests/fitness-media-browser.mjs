@@ -70,11 +70,18 @@ await page.route("**/api/uploads**", async route => {
 await page.route("**/api/fitness-media/**", route => {
   const url = new URL(route.request().url());
   const [, , , area, action, id, variant] = url.pathname.split("/");
-  if (variant === "poster") return route.fulfill({ contentType: "image/png", body: png });
+  if (variant === "poster" || variant === "preview") return route.fulfill({ contentType: "image/png", body: png });
   if (variant === "media") return route.fulfill(area === "body" ? { contentType: "image/png", body: png } : { contentType: "video/webm", body: video });
-  if (action === "library") return route.fulfill({ json: { items: [
-    { id: "library-photo", name: "Library photo.png", mime: "image/png", shared: 0 },
-  ], nextOffset: null } });
+  if (action === "library") {
+    const body = area === "body";
+    const file = body ? { id: "library-photo", name: "Library photo.png", mime: "image/png" } :
+      { id: "library-video", name: "Library video.webm", mime: "video/webm" };
+    const withoutPreview = { id: "without-preview", name: "Recording without poster.webm", mime: "video/webm", shared: 0, thumbnailUrl: null };
+    return route.fulfill({ json: { items: [
+      { ...file, shared: 0, thumbnailUrl: `/api/fitness-media/${area}/library/${file.id}/preview` },
+      ...(body ? [] : [withoutPreview]),
+    ], nextOffset: null } });
+  }
   if (action === "counts") return route.fulfill({ json: { sets: [{ pageId: "page-a", setId: "set-a", count: 1, identity: "stable-key" }] } });
   if (route.request().method() === "POST") {
     const input = route.request().postDataJSON();
@@ -112,6 +119,10 @@ await page.route("**/api/fitness-media/**", route => {
 async function fits(locator) {
   assert.ok(await locator.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "view has no horizontal overflow");
 }
+async function previewLoaded(locator) {
+  const image = await locator.locator("img").elementHandle();
+  await page.waitForFunction(element => element.complete && element.naturalWidth > 0, image);
+}
 async function checkEditorLayout(dialog) {
   await fits(dialog);
   assert.ok(await dialog.locator(".fitness-field-row").evaluate(row => {
@@ -148,7 +159,12 @@ try {
   await checkEditorLayout(photoEditor);
   await page.screenshot({ path: "/tmp/dacho-fitness-photo-editor-mobile.png" });
   await photoEditor.getByRole("button", { name: "Library", exact: true }).click();
-  await photoEditor.getByRole("button", { name: "Library photo.png" }).click();
+  const libraryPhoto = photoEditor.getByRole("button", { name: "Library photo.png" });
+  await previewLoaded(libraryPhoto);
+  await fits(photoEditor);
+  await page.screenshot({ path: "/tmp/dacho-fitness-library-picker-mobile.png" });
+  await libraryPhoto.click();
+  await previewLoaded(photoEditor.locator(".fitness-selected-file"));
   await photoEditor.getByLabel("Perspective").selectOption("side");
   await photoEditor.getByRole("button", { name: "Save", exact: true }).click();
   await photoEditor.waitFor({ state: "hidden" });
@@ -235,5 +251,12 @@ try {
   assert.equal(await videoComparison.locator("video").count(), 2);
   await fits(videoComparison);
   await page.screenshot({ path: "/tmp/dacho-fitness-training-comparison.png" });
+  await videoComparison.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Add recording" }).click();
+  await recordingEditor.getByRole("button", { name: "Library", exact: true }).click();
+  await previewLoaded(recordingEditor.getByRole("button", { name: "Library video.webm" }));
+  await recordingEditor.getByRole("button", { name: "Recording without poster.webm" }).locator(".library-thumbnail svg").waitFor();
+  await fits(recordingEditor);
+  await page.screenshot({ path: "/tmp/dacho-fitness-library-picker-desktop.png" });
   assert.deepEqual(errors, []);
 } finally { finishUpload(); await browser.close(); }

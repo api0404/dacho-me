@@ -1,4 +1,12 @@
 import type { FileRecord } from "../../shared/types";
+export interface LibraryChoice {
+  id: string;
+  name: string;
+  mime: string;
+  shared: number;
+  thumbnailUrl: string | null;
+}
+
 export const inlineImageTypes = new Set([
   "image/jpeg",
   "image/png",

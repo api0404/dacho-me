@@ -1,14 +1,15 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import path from "node:path";
 import { z } from "zod";
 import { uploadDir } from "../../shared/config.js";
 import { serveFile } from "../../shared/delivery.js";
 import { HttpError } from "../../shared/errors.js";
+import type { FileRecord } from "../../shared/types.js";
 import { requireBrowser } from "../identity/authorization.js";
 import { writeReceipt } from "../integrations/write-receipt.js";
 import { authorizeMedia } from "./file-policy.js";
 import { area, category, createInput, filters, resourceId, updateInput, validated } from "./contracts.js";
-import { attachmentCounts, createMedia, libraryCandidates, listMedia, mediaFile, removeMedia, updateMedia } from "./service.js";
+import { attachmentCounts, createMedia, libraryCandidates, libraryPreview, listMedia, mediaFile, removeMedia, updateMedia } from "./service.js";
 
 type Route = { Params: { area: string; id: string; variant: string } };
 const picker = z.strictObject({
@@ -16,6 +17,19 @@ const picker = z.strictObject({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   sharing: z.enum(["true", "false"]).optional(),
 });
+
+const preview = picker.omit({ offset: true });
+
+async function servePrivateMedia(request: FastifyRequest, reply: FastifyReply, file: FileRecord, download = false) {
+  try {
+    return await serveFile(request, reply, { ...file, visibility: "private" },
+      path.join(uploadDir, file.stored_name), file.mime, download);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      throw new HttpError(404, "Library file not found.");
+    throw error;
+  }
+}
 
 export async function registerFitnessMediaRoutes(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
@@ -30,6 +44,12 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
     } catch { throw new HttpError(400, "Invalid filename search."); }
     return libraryCandidates(request.principal!.id, validated(area, request.params.area),
       input.category, validated(z.string().trim().max(100), search), input.offset, input.sharing === "true");
+  });
+  app.get<Route>("/fitness-media/:area/library/:id/preview", { exposeHeadRoute: true }, (request, reply) => {
+    const input = validated(preview, request.query);
+    const file = libraryPreview(request.principal!.id, validated(area, request.params.area),
+      input.category, validated(resourceId, request.params.id), input.sharing === "true");
+    return servePrivateMedia(request, reply, file);
   });
   app.get("/fitness-media/training/counts", request => attachmentCounts(request.principal!.id));
   app.post<Route>("/fitness-media/:area", (request, reply) => {
@@ -53,15 +73,6 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
     const record = variant === "poster"
       ? { ...file, mime: "image/jpeg", stored_name: file.poster_name! }
       : file;
-    // Fitness views always use session authentication and no-store, even when
-    // a photo has a separate, deliberately shared Library link.
-    try {
-      return await serveFile(request, reply, { ...record, visibility: "private" },
-        path.join(uploadDir, record.stored_name), record.mime, variant === "download");
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        throw new HttpError(404, "Library file not found.");
-      throw error;
-    }
+    return servePrivateMedia(request, reply, record, variant === "download");
   });
 }

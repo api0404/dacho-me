@@ -4,11 +4,12 @@ import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 
-interface Choice { id: string; name: string; mime: string; shared: number }
+import LibraryThumbnail from "./LibraryThumbnail.vue";
+import type { LibraryChoice } from "./presentation";
 const props = defineProps<{ endpoint: string }>();
-const emit = defineEmits<{ select: [file: Choice] }>();
+const emit = defineEmits<{ select: [file: LibraryChoice] }>();
 const search = ref("");
-const items = ref<Choice[]>([]);
+const items = ref<LibraryChoice[]>([]);
 const offset = ref<number | null>(null);
 const loading = ref(false);
 const error = ref("");
@@ -23,7 +24,7 @@ async function load(more = false) {
   error.value = "";
   if (!more) items.value = [];
   try {
-    const data = await apiJson<{ items: Choice[]; nextOffset: number | null }>(path.pathname + path.search, { headers, signal: request.signal });
+    const data = await apiJson<{ items: LibraryChoice[]; nextOffset: number | null }>(path.pathname + path.search, { headers, signal: request.signal });
     if (request.signal.aborted) return;
     items.value = more ? [...items.value, ...data.items] : data.items;
     offset.value = data.nextOffset;
@@ -49,7 +50,8 @@ onUnmounted(() => { clearTimeout(searchTimer); controller?.abort(); });
     <ul v-if="items.length">
       <li v-for="file in items" :key="file.id">
         <button type="button" class="secondary" @click="emit('select', file)">
-          {{ file.name }}<small v-if="file.shared">Already shared</small>
+          <LibraryThumbnail :thumbnail-url="file.thumbnailUrl" :mime="file.mime" />
+          <span>{{ file.name }}<small v-if="file.shared">Already shared</small></span>
         </button>
       </li>
     </ul>
@@ -63,6 +65,7 @@ onUnmounted(() => { clearTimeout(searchTimer); controller?.abort(); });
 <style scoped>
 .library-file-picker { display: grid; gap: 8px; }
 ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
-li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+li button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+li button > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 small { display: block; }
 </style>

@@ -45,6 +45,7 @@ button.fitness-view-button { display: block; width: 100%; padding: 0; border: 0;
 .fitness-gallery label.fitness-checkbox { display: flex; gap: 8px; align-items: center; min-height: 36px; }
 .fitness-checkbox input { flex: none; width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; padding: 0; }
 .fitness-editor .fitness-sharing { min-height: 44px; padding-inline: 10px; border: 1px solid var(--line); border-radius: var(--control-radius); }
+.fitness-selected-file { display: flex; align-items: center; gap: 10px; }
 .fitness-sources { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .fitness-sources :is(label.fitness-file-button, button) {
   position: relative;

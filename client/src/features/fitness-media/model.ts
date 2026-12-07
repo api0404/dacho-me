@@ -23,7 +23,6 @@ export interface Item {
 }
 export interface Page { items: Item[]; nextOffset: number | null }
 export interface Option { id: string; label: string }
-export interface Candidate { id: string; name: string; mime: string; shared: number }
 export interface Context extends Links { label?: string }
 
 export const perspectiveName = (value: Perspective) => value[0].toUpperCase() + value.slice(1);

@@ -116,6 +116,14 @@ test("photo reuse, ownership, explicit sharing, lifecycle and rollback guards", 
   await ok(request("PATCH", "/files", "alice", { ids: [photo.id], expiry: "permanent" }));
   const picker = await ok(request("GET", photoPath + "/library?category=photo"));
   assert.deepEqual(picker.items.map(item => item.id), [photo.id]);
+  const photoPreview = picker.items[0].thumbnailUrl.replace(/^\/api/, "");
+  const preview = await request("GET", photoPreview);
+  assert.equal(preview.statusCode, 200);
+  assert.equal(preview.headers["content-type"], "image/jpeg");
+  assert.equal(preview.headers["cache-control"], "private, no-store");
+  assert.equal((await request("GET", photoPreview, null)).statusCode, 401);
+  assert.equal((await request("GET", photoPreview, "bob")).statusCode, 404);
+  assert.equal((await request("GET", photoPreview, "library-only")).statusCode, 403);
   assert.deepEqual((await ok(request("GET", photoPath + "/library?category=photo", "bob"))).items, []);
   const requestId = randomUUID();
   const first = await ok(associate(photoPath, photo, "photo", { requestId, perspective: "front", notes: "private" }), 201);
@@ -162,6 +170,11 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   const videoPath = path.join(root, "form.mp4");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=48x32:r=10", "-t", "1.5", "-threads", "1", "-pix_fmt", "yuv420p", videoPath]);
   const video = await upload(await readFile(videoPath), "form.mp4", "video/mp4", "recording");
+  const choices = await ok(request("GET", recordingPath + "/library?category=recording"));
+  const thumbnail = choices.items.find(item => item.id === video.id).thumbnailUrl;
+  const cover = await request("GET", thumbnail.replace(/^\/api/, ""));
+  assert.equal(cover.statusCode, 200);
+  assert.equal(cover.headers["content-type"], "image/jpeg");
   const recording = await ok(associate(recordingPath, video, "recording"), 201);
   const endpoint = recordingPath + "/items/" + recording.id;
   const playback = await request("GET", endpoint + "/media", "alice", undefined, { range: "bytes=0-9" });
@@ -169,6 +182,8 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(playback.headers["content-type"], "video/mp4");
   assert.equal((await request("HEAD", endpoint + "/poster")).statusCode, 200);
   const pdf = await upload(Buffer.from("%PDF-1.4\n%%EOF"), "review.pdf", "application/pdf");
+  const analysisChoices = await ok(request("GET", recordingPath + "/library?category=analysis"));
+  assert.equal(analysisChoices.items.find(item => item.id === pdf.id).thumbnailUrl, null);
   assert.equal((await associate(recordingPath, pdf, "analysis", { parentId: recording.id }, "bob")).statusCode, 404);
   await ok(associate(recordingPath, pdf, "analysis", { parentId: recording.id }), 201);
   assert.equal((await ok(request("GET", recordingPath + "?parentId=" + recording.id))).items[0].mime, "application/pdf");
