@@ -69,13 +69,26 @@ jobs:
           wait "$server" || failed=1
           wait "$client" || failed=1
           exit "$failed"
-      - name: Cache Playwright browser binaries
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Restore Ubuntu package downloads
+        id: apt-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/dacho-apt/*.deb
+          key: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('infra/release/check.sh', 'infra/release/prepare-apt.sh', 'client/package-lock.json') }}
+          restore-keys: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-
+      - name: Configure CI package downloads
+        env:
+          DACHO_APT_MIRROR: ${{ vars.DACHO_APT_MIRROR }}
+        run: bash infra/release/prepare-apt.sh
+      - name: Restore Playwright browser binaries
+        id: playwright-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
-      - name: Cache Python downloads
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Restore Python downloads
+        id: pip-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('worker/boostcamp-requirements.txt') }}
@@ -113,6 +126,26 @@ jobs:
         env:
           PLAYWRIGHT_READY: 'true'
         run: bash infra/release/check.sh
+      # Dependency downloads are independent of test outcomes. Keep useful
+      # downloads even when a test fails; subsequent installs still verify them.
+      - name: Save Ubuntu package downloads
+        if: ${{ !cancelled() && steps.apt-cache.outcome == 'success' && steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/dacho-apt/*.deb
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+      - name: Save Playwright browser binaries
+        if: ${{ !cancelled() && steps.playwright-cache.outcome == 'success' && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+      - name: Save Python downloads
+        if: ${{ !cancelled() && steps.pip-cache.outcome == 'success' && steps.pip-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.pip-cache.outputs.cache-primary-key }}
 
   deploy:
     needs: [find-package, check]

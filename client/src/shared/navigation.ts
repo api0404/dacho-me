@@ -171,7 +171,9 @@ export function installNavigation() {
   document.addEventListener("click", event => {
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || link.hasAttribute("data-app-tab") || link.target || link.hasAttribute("download") || link.relList.contains("external")) return;
+    // Embedded widgets may use anchors as controls. Their own click handlers
+    // must run before any application navigation (e.g. Leaflet zoom links).
+    if (!link || link.closest('[data-app-navigation="ignore"]') || link.hasAttribute("data-app-tab") || link.target || link.hasAttribute("download") || link.relList.contains("external")) return;
     const target = new URL(link.href);
     if (target.origin !== location.origin || !isWorkspace(target.pathname)) return;
     event.preventDefault();

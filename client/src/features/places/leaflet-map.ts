@@ -11,6 +11,7 @@ export const latLng = ({ lat, lon }: Coordinate, anchor?: number): L.LatLngTuple
   [lat, anchor === undefined ? lon : nearLongitude(lon, anchor)];
 export const toPoint = ({ lat, lng }: L.LatLng): Coordinate => ({ lat, lon: wrapLongitude(lng) });
 export function privateMap(node: HTMLElement, initial: Coordinate, zoom: number) {
+  node.dataset.appNavigation = "ignore";
   const map = L.map(node, {
     minZoom: 3, maxZoom: 19, scrollWheelZoom: false,
     zoomAnimation: false, worldCopyJump: true,
