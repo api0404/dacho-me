@@ -3,7 +3,7 @@ export type Device = {
   id: string; name: string; tracker: string; createdAt: number; revokedAt: number | null; lastReceived: number | null;
   lastLocation: (Coordinate & { stamp: number; accuracy: number | null }) | null;
   battery: { battery: number; charging: number | null } | null;
-  syncEnabled: boolean; syncRequested: number | null; syncSent: number | null; syncVerified: number | null; status: string;
+  syncEnabled: boolean; syncRequested: number | null; syncSent: number | null; syncVerified: number | null; syncRemovals?: number; status: string;
 };
 export type ZoneDraft = Coordinate & {
   name: string; address: string | null; category: string; radius: number; color: string; icon: string; notes: string;

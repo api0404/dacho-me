@@ -48,6 +48,7 @@ function deviceStatus(device: Device) {
   return { id, name, tracker, createdAt: created_at, revokedAt: revoked_at, lastReceived: last_received,
     lastLocation, battery: lastBattery.get(user_id, id) ?? null, syncEnabled: !!sync_enabled,
     syncRequested: sync_requested, syncSent: sync_sent, syncVerified: sync_verified,
+    syncRemovals: sync_enabled ? pendingRemovals(device).length : 0,
     status: revoked_at !== null ? "Revoked" : !lastLocation || last_received === null ? "Waiting for location" :
       Date.now() - last_received! > dayMs ? "No recent reports" : "Reporting" };
 }
@@ -94,8 +95,9 @@ export function revokeDevice(user: string, id: string) {
 export function changeSync(user: string, id: string, enabled: boolean, queue: boolean, remove: boolean) {
   const device = requireDevice(user, id);
   if (device.revoked_at) throw new HttpError(409, "This device is revoked.");
-  db.prepare(`UPDATE places_devices SET sync_enabled=?,sync_requested=?,sync_remove=?
-    WHERE user_id=? AND id=?`).run(Number(enabled), enabled && queue ? Date.now() : null, Number(remove), user, id);
+  db.prepare(`UPDATE places_devices SET sync_enabled=?,sync_requested=?,sync_remove=?,
+    sync_verified=CASE WHEN ? THEN NULL ELSE sync_verified END
+    WHERE user_id=? AND id=?`).run(Number(enabled), enabled && queue ? Date.now() : null, Number(enabled && queue && remove), Number(enabled && queue), user, id);
   return deviceStatus(requireDevice(user, id));
 }
 export function authenticateDevice(authorization?: string) {
@@ -125,6 +127,7 @@ export function addCategory(user: string, name: string) {
 }
 export function saveZone(user: string, input: ZoneInput, id?: string) {
   return db.transaction(() => {
+    const before = waypointSignature(user);
     const zones = zonesFor(user);
     const previous = zones.find(zone => zone.id === id);
     if (id && !previous) throw new HttpError(404, "Zone unavailable.");
@@ -144,12 +147,17 @@ export function saveZone(user: string, input: ZoneInput, id?: string) {
       WHERE places_zones.user_id=excluded.user_id`)
       .run({ ...input, address: input.address === undefined && previous?.lat === input.lat && previous.lon === input.lon ? previous.address : input.address ?? null,
         key, user, waypointStamp, waypointName, sync: +input.sync, commute: +input.commute, enabled: +input.enabled });
+    queueChangedWaypoints(user, before);
     return zonesFor(user).find(zone => zone.id === key)!;
   }).immediate();
 }
 export function deleteZone(user: string, id: string) {
-  if (!db.prepare("DELETE FROM places_zones WHERE user_id=? AND id=?").run(user, id).changes)
-    throw new HttpError(404, "Zone unavailable.");
+  db.transaction(() => {
+    const before = waypointSignature(user);
+    if (!db.prepare("DELETE FROM places_zones WHERE user_id=? AND id=?").run(user, id).changes)
+      throw new HttpError(404, "Zone unavailable.");
+    queueChangedWaypoints(user, before);
+  }).immediate();
 }
 export function waypointsFor(user: string) {
   return { _type: "waypoints", waypoints: zonesFor(user).filter(zone => zone.enabled && zone.sync).map(zone => ({
@@ -157,6 +165,17 @@ export function waypointsFor(user: string) {
   })) };
 }
 
+function waypointSignature(user: string) {
+  return JSON.stringify(waypointsFor(user).waypoints.sort((a, b) => a.tst - b.tst));
+}
+function queueChangedWaypoints(user: string, before: string) {
+  if (before === waypointSignature(user)) return;
+  // Only additive/update commands may be queued automatically. A changed
+  // selection invalidates any earlier removal authorization.
+  const queue = waypointsFor(user).waypoints.length ? Date.now() : null;
+  db.prepare(`UPDATE places_devices SET sync_requested=?,sync_remove=0,sync_verified=NULL
+    WHERE user_id=? AND sync_enabled=1 AND revoked_at IS NULL`).run(queue, user);
+}
 type Waypoint = ReturnType<typeof waypointsFor>["waypoints"][number];
 type WantedWaypoint = { desc: string; stamp: number; lat: number; lon: number; radius: number; obsolete: number };
 const syncState = db.prepare<[string], WantedWaypoint>(
@@ -167,16 +186,19 @@ function saveWaypointIntent(device: Device, waypoints: Waypoint[]) {
     radius=excluded.radius,obsolete=0`);
   for (const zone of waypoints) write.run(device.id, zone.desc, zone.tst, zone.lat, zone.lon, zone.rad);
 }
-function removeWaypoints(device: Device, desired: Waypoint[]) {
+function pendingRemovals(device: Device, desired = waypointsFor(device.user_id).waypoints) {
   const names = new Set(desired.map(zone => zone.desc));
-  const obsolete = syncState.all(device.id).filter(zone => !names.has(zone.desc)).slice(0, regionLimit);
+  return syncState.all(device.id).filter(zone => !names.has(zone.desc));
+}
+function removeWaypoints(device: Device, desired: Waypoint[]) {
+  const obsolete = pendingRemovals(device, desired).slice(0, regionLimit);
   const mark = db.prepare("UPDATE places_device_waypoints SET obsolete=1 WHERE device_id=? AND desc=?");
   for (const zone of obsolete) mark.run(device.id, zone.desc);
   // Recent iOS treats invalid coordinates as a targeted removal, keyed by desc.
   return obsolete.map(zone => ({ _type: "waypoint", desc: zone.desc, tst: zone.stamp, lat: -1_000_000, lon: -1_000_000, rad: zone.radius }));
 }
 function verifyWaypoints(device: Device, incoming: { desc: string; lat?: number; lon?: number; rad?: number }[], now: number) {
-  if (!device.sync_enabled) return;
+  if (!device.sync_enabled || device.sync_requested !== null) return;
   const wanted = syncState.all(device.id);
   if (!wanted.length || !wanted.every(zone => {
     const found = incoming.find(waypoint => waypoint.desc === zone.desc);
@@ -236,7 +258,7 @@ export const ingest = db.transaction((device: Device, body: Payload, now = Date.
   saveWaypointIntent(device, waypoints.waypoints);
   const removals = device.sync_remove ? removeWaypoints(device, waypoints.waypoints) : [];
   waypoints.waypoints.unshift(...removals);
-  db.prepare(`UPDATE places_devices SET sync_requested=NULL,sync_sent=?,sync_verified=NULL WHERE id=? AND user_id=?`).run(now, device.id, user);
+  db.prepare(`UPDATE places_devices SET sync_requested=NULL,sync_remove=0,sync_sent=CASE WHEN ? THEN ? ELSE sync_sent END,sync_verified=NULL WHERE id=? AND user_id=?`).run(Number(waypoints.waypoints.length > 0), now, device.id, user);
   return waypoints.waypoints.length ? [{ _type: "cmd", action: "setWaypoints", waypoints }] : [];
 });
 

@@ -2,6 +2,7 @@
 import { onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import PlacesDisclosure from "./PlacesDisclosure.vue";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import type { Config, Device, Settings } from "./model";
 import { coordinate, stampLabel } from "./model";
@@ -23,6 +24,20 @@ const from = ref(props.config.today), to = ref(props.config.today);
 const deletion = ref<"range" | "all">();
 const devices = ref(props.config.devices);
 const regionCount = () => props.config.zones.filter(zone => zone.sync && zone.enabled).length;
+function lastReport(device: Device) {
+  if (!device.lastReceived) return "No reports yet";
+  const minutes = Math.max(0, Math.floor((Date.now() - device.lastReceived) / 60_000));
+  return minutes < 1 ? "Last report just now" : minutes < 60 ? "Last report " + minutes + " min ago" :
+    "Last report " + stampLabel(device.lastReceived, props.config.settings.timezone);
+}
+function geofenceStatus(device: Device) {
+  if (!device.syncEnabled) return "Off";
+  if (device.syncRequested) return "Pending · next report";
+  if (device.syncRemovals) return "Outdated regions to remove";
+  if (device.syncVerified) return "Verified · " + stampLabel(device.syncVerified, props.config.settings.timezone);
+  if (device.syncSent) return "Sent · awaiting verification";
+  return "Not yet verified";
+}
 watch(() => props.config.devices, value => { devices.value = value; });
 let timer: ReturnType<typeof setInterval> | undefined;
 async function refreshDevices() {
@@ -63,16 +78,16 @@ async function revoke(id: string) {
   await run(async () => {
     await apiJson(`/places/devices/${id}`, json("DELETE"));
     if (setup.value?.device.id === id) setup.value = undefined;
-    notice.value = "Device revoked.";
+    notice.value = "Device disconnected.";
     emit("refresh");
   });
 }
 async function sync(device: Device, enabled: boolean, queue: boolean, remove = false) {
-  if (remove && !confirm("Send targeted removals for previously sent Places regions that are no longer selected? Use OwnTracks 27.1.2 or newer and verify the result in Regions.")) return;
+  if (remove && !confirm("Remove outdated Places regions on this device? This requires OwnTracks 27.1.2 or newer. On older versions, remove outdated regions manually in OwnTracks.")) return;
   await run(async () => {
     const next = await apiJson<Device>(`/places/devices/${device.id}/sync`, json("PUT", { enabled, queue, remove }));
     devices.value = devices.value.map(item => item.id === next.id ? next : item);
-    notice.value = queue ? "Sync queued for the next report." : enabled ? "Geofence sync enabled." : "Geofence sync disabled.";
+    notice.value = queue ? "Geofences will sync on the next report." : enabled ? "Geofence sync enabled." : "Geofence sync disabled.";
     emit("refresh");
   });
 }
@@ -117,29 +132,52 @@ async function erase() {
     <section class="places-section">
       <h2>Devices</h2>
       <div class="places-disclosures">
-        <PlacesDisclosure v-for="device in devices" :key="device.id" :label="device.name" icon="phone"
-          :description="device.status + (device.battery ? ' · ' + device.battery.battery + '% battery' + (device.battery.charging === 2 ? ' · Charging' : '') : '')">
-          <small v-if="device.lastReceived">Received {{ stampLabel(device.lastReceived, config.settings.timezone) }}</small>
-          <small v-if="device.lastLocation">Last fix {{ stampLabel(device.lastLocation.stamp, config.settings.timezone) }} · {{ coordinate(device.lastLocation) }}</small>
-          <div class="places-actions">
-            <button type="button" :disabled="busy" @click="rotate(device.id)">{{ device.revokedAt ? 'Reconnect' : 'Rotate password' }}</button>
-            <button v-if="!device.revokedAt" type="button" :disabled="busy" @click="revoke(device.id)">Revoke</button>
+        <div v-for="device in devices" :key="device.id" class="places-device" role="group" :aria-label="device.name">
+          <div class="places-row device-heading">
+            <AppIcon name="phone" :size="28" class="places-row-icon" />
+            <span class="places-row-label">
+              <strong>{{ device.name }}</strong>
+              <small :class="{ 'device-reporting': device.status === 'Reporting' }">{{ device.revokedAt ? 'Disconnected' : device.status }}</small>
+              <small>{{ lastReport(device) }}</small>
+            </span>
+            <span v-if="device.battery && !device.revokedAt" class="places-row-value">{{ device.battery.battery }}%<small v-if="device.battery.charging === 2"> · Charging</small></span>
           </div>
-          <details v-if="!device.revokedAt" class="places-details">
-            <summary>Device geofences</summary>
-            <p class="muted">{{ regionCount() }} of 20 selected. The limit includes any other regions already monitored by OwnTracks.</p>
-            <label class="places-check"><input type="checkbox" :checked="device.syncEnabled" :disabled="busy" @change="sync(device, ($event.target as HTMLInputElement).checked, false)"> Allow sending selected geofences to this device</label>
-            <div v-if="device.syncEnabled" class="places-actions">
-              <button type="button" :disabled="busy || !regionCount()" @click="sync(device, true, true)">{{ device.syncRequested ? 'Queue again' : 'Queue sync' }}</button>
-              <button type="button" :disabled="busy" @click="sync(device, true, true, true)">Sync with removals</button>
-              <small v-if="device.syncRequested">Waiting for the next report</small>
-              <small v-else-if="device.syncVerified">Verified from waypoint report {{ stampLabel(device.syncVerified, config.settings.timezone) }}</small>
-              <small v-else-if="device.syncSent">Last sent {{ stampLabel(device.syncSent, config.settings.timezone) }}. Verify Regions in OwnTracks.</small>
+          <div v-if="!device.revokedAt" class="device-geofences">
+            <div class="places-entry">
+              <a class="device-zone-link" href="/places#zones"><AppIcon name="pin" :size="19" /> <strong>Geofences</strong></a>
+              <small>{{ regionCount() }} / 20 selected</small>
             </div>
-            <p class="muted">In OwnTracks allow commands for this connection, keep remote configuration and location requests off, and choose Publish Waypoints to check the result. For older iOS app versions, remove outdated regions manually. A renamed zone keeps its original device label.</p>
-            <a href="/api/places/zones/owntracks" download>Download selected geofences (.otrw)</a>
-          </details>
-        </PlacesDisclosure>
+            <progress :value="regionCount()" max="20" aria-label="Selected geofences" />
+            <div class="places-entry device-sync-line">
+              <small role="status">{{ geofenceStatus(device) }}</small>
+              <button v-if="device.syncEnabled" type="button" :disabled="busy || !!device.syncRequested || (!regionCount() && !device.syncRemovals)" @click="sync(device, true, true, !!device.syncRemovals)">Sync geofences</button>
+              <button v-else type="button" :disabled="busy" @click="sync(device, true, !!regionCount())">Enable sync</button>
+            </div>
+          </div>
+          <PlacesDisclosure label="Advanced settings" icon="settings">
+            <template v-if="!device.revokedAt">
+              <label class="places-check"><input type="checkbox" :checked="device.syncEnabled" :disabled="busy" @change="sync(device, ($event.target as HTMLInputElement).checked, ($event.target as HTMLInputElement).checked && !!regionCount())"> Geofence sync</label>
+              <small v-if="device.syncSent">Last sent {{ stampLabel(device.syncSent, config.settings.timezone) }}</small>
+              <small v-if="device.syncVerified">Last verified {{ stampLabel(device.syncVerified, config.settings.timezone) }}</small>
+              <div v-if="device.syncEnabled" class="places-actions">
+                <button type="button" :disabled="busy" @click="sync(device, true, true, true)">Remove outdated regions</button>
+              </div>
+              <a href="/api/places/zones/owntracks" download>Download geofences (.otrw)</a>
+              <PlacesDisclosure label="OwnTracks help" icon="security">
+                <p class="muted">Allow commands for this connection, keep remote configuration and location requests off, and choose Publish Waypoints to verify the result. The 20-region limit includes regions from other sources. On older iOS app versions remove outdated regions manually. Renaming a zone keeps its original device label.</p>
+              </PlacesDisclosure>
+            </template>
+            <PlacesDisclosure label="Diagnostics" icon="analysis">
+              <small v-if="device.lastReceived">Received {{ stampLabel(device.lastReceived, config.settings.timezone) }}</small>
+              <small v-if="device.lastLocation">Last fix {{ stampLabel(device.lastLocation.stamp, config.settings.timezone) }} · {{ coordinate(device.lastLocation) }}</small>
+              <small>Tracker ID: {{ device.tracker }}</small>
+            </PlacesDisclosure>
+            <div class="places-actions">
+              <button type="button" :disabled="busy" @click="rotate(device.id)">{{ device.revokedAt ? 'Reconnect' : 'Rotate password' }}</button>
+              <button v-if="!device.revokedAt" type="button" :disabled="busy" @click="revoke(device.id)">Disconnect device</button>
+            </div>
+          </PlacesDisclosure>
+        </div>
         <PlacesDisclosure label="Connect another device" icon="add">
           <form class="places-form" @submit.prevent="connect">
             <div class="places-grid two">
@@ -202,10 +240,6 @@ async function erase() {
             <button type="submit" :disabled="busy">Save settings</button>
           </form>
         </PlacesDisclosure>
-        <PlacesDisclosure label="Geofences" icon="pin" :value="regionCount() + ' / 20'">
-          <p class="muted">Select regions in Zones and manage syncing under each device.</p>
-          <a href="/places#zones">Manage zones</a>
-        </PlacesDisclosure>
       </div>
     </section>
     <section class="places-section">
@@ -249,3 +283,15 @@ async function erase() {
     <p v-if="notice" role="status">{{ notice }}</p>
   </div>
 </template>
+
+<style scoped>
+.places-device { display: grid; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); min-width: 0; }
+.device-heading { padding-block: 4px; }
+.device-reporting { color: #438d69; }
+.device-geofences { display: grid; gap: 6px; padding: 8px 4px; border-top: 1px solid var(--line); }
+.device-geofences .places-entry { justify-content: space-between; flex-wrap: wrap; }
+.device-zone-link { display: inline-flex; align-items: center; gap: 7px; color: var(--text); text-decoration: none; }
+.device-geofences progress { width: 100%; height: 5px; accent-color: #769bc9; }
+.device-sync-line button { min-height: 44px; }
+.places-device > .places-disclosure { border-top: 1px solid var(--line); }
+</style>

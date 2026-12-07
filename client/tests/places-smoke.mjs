@@ -13,9 +13,9 @@ const user = { id: "mock", name: "Synthetic user", role: "user" };
 const day = "2026-03-29", start = Date.parse("2026-03-28T23:00:00Z");
 const h = 3_600_000;
 const zone = { id: "zone", name: "Training Studio", category: "Training", lat: 48.11111, lon: 14.22222,
-  radius: 150, color: "#769bc9", notes: "", icon: "training", enabled: true, sync: false };
+  radius: 150, color: "#769bc9", notes: "", icon: "training", enabled: true, sync: true };
 const device = { id: "phone", name: "Example iPhone", tracker: "IP", createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
-  status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: false };
+  status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: true, syncRequested: null, syncSent: start + 12*h, syncVerified: null, syncRemovals: 0 };
 const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false }, today: day, zones: [zone],
   devices: [device], categories: ["Home", "Education", "Work", "Training", "Social", "Shopping", "Leisure", "Travel", "Other", "Custom"], trainingAvailable: false };
 const visit = { start: start + 10*h, end: start + 12*h, zoneId: zone.id, deviceId: device.id, method: "confirmed", open: false };
@@ -79,6 +79,12 @@ await page.route("**/api/places/**", route => {
     case "timeline": return route.fulfill({ json: { items: [...(openVisit ? [{ type: "unknown", start: visit.end, end: openEnd }] : []), { ...(openVisit ? currentVisit : visit), type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
     case "measurements": return route.fulfill({ json: { items: measurements, next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
+    case "devices/phone/sync": {
+      const body = request.postDataJSON();
+      assert.deepEqual(body, { enabled: true, queue: true, remove: false });
+      device.syncRequested = start + 13*h;
+      return route.fulfill({ json: device });
+    }
     case "devices": return route.fulfill({ json: request.method() === "POST" ? { device, configuration } : { devices: [device] } });
     default: return route.fulfill({ status: 404, json: {} });
   }
@@ -184,6 +190,15 @@ try {
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByText("Connect another device", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Device name").isVisible(), false);
+  const devicePanel = page.getByRole("group", { name: "Example iPhone", exact: true });
+  await devicePanel.getByText("Sent · awaiting verification", { exact: true }).waitFor();
+  assert.equal(await devicePanel.getByRole("button", { name: "Rotate password" }).isVisible(), false);
+  await devicePanel.getByRole("button", { name: "Sync geofences" }).click();
+  await devicePanel.getByText("Pending · next report", { exact: true }).waitFor();
+  assert.equal(await devicePanel.getByRole("button", { name: "Sync geofences" }).isDisabled(), true);
+  await devicePanel.getByText("Advanced settings", { exact: true }).click();
+  await devicePanel.getByRole("button", { name: "Disconnect device" }).waitFor();
+  await devicePanel.getByText("Advanced settings", { exact: true }).click();
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-settings-redesign.png" });
   await page.getByText("Connect another device", { exact: true }).click();
   await page.getByLabel("Device name").waitFor();
