@@ -88,7 +88,7 @@ try {
   await page.getByRole("button", { name: "Use location" }).waitFor();
   assert.equal(historyDate, day);
   await page.getByRole("button", { name: "History filters" }).click();
-  await page.getByLabel("Device", { exact: true }).selectOption(device.id);
+  await page.locator("#places-history-filters").getByRole("combobox", { name: /^Device/ }).selectOption(device.id);
   await page.getByRole("button", { name: "Apply filters" }).click();
   await page.getByRole("button", { name: "Use location" }).waitFor();
   assert.equal(historyDevice, device.id);
