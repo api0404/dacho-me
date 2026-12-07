@@ -115,7 +115,7 @@ export function zonesFor(user: string): Zone[] {
     .all(user).map(zone => ({ ...zone, enabled: !!zone.enabled, sync: !!zone.sync, commute: !!zone.commute }));
 }
 export function categoriesFor(user: string) {
-  return [...categories, ...db.prepare<[string], { name: string }>("SELECT name FROM places_categories WHERE user_id=? ORDER BY name").all(user).map(row => row.name)];
+  return [...new Set([...categories, ...db.prepare<[string], { name: string }>("SELECT name FROM places_categories WHERE user_id=? ORDER BY name").all(user).map(row => row.name)])];
 }
 export function addCategory(user: string, name: string) {
   if (categoriesFor(user).some(value => value.toLowerCase() === name.toLowerCase())) throw new HttpError(409, "Category already exists.");

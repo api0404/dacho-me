@@ -32,7 +32,7 @@ const expandedVisit = ref<string>();
 const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
 const rangeModes = ["Day", "Week", "Month"] as const;
 const anchor = ref("");
-const categoryIcons: Record<string, string> = { Home: "home", Education: "education", Work: "work", Training: "training", Shopping: "shopping", Leisure: "leisure", Travel: "travel" };
+const categoryIcons: Record<string, string> = { Home: "home", Education: "education", Work: "work", Training: "training", Social: "social", Shopping: "shopping", Leisure: "leisure", Travel: "travel" };
 const loading = ref(true), error = ref(""), historyError = ref(""), rawBusy = ref(false), timelineBusy = ref(false);
 const filterVersion = ref(0);
 let read: AbortController | undefined, mapRequest: AbortController | undefined;

@@ -48,6 +48,18 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.equal(scopeEnabled("alice","places:summary"),true);
   assert.equal(scopeEnabled("nogrant","places:summary"),false);
   assert.equal((await call("GET","/places/config","alice",undefined,{host:"dacho.me"})).statusCode,404);
+  // Built-in Social is available to existing users without duplicating an existing custom category.
+  db.prepare("INSERT INTO places_categories (user_id,name) VALUES (?,?)").run("alice","Social");
+  for (const owner of ["alice", "bob"]) {
+    const categories = (await call("GET","/places/config",owner)).json().categories;
+    assert.equal(categories.filter(name => name === "Social").length,1);
+  }
+  assert.equal((await call("POST","/places/categories","alice",{ name:"Social" })).statusCode,409);
+  const social = await call("POST","/places/zones","bob",{...siteZone,name:"Synthetic social place",category:"Social",icon:"social",color:"#c17ba5",sync:false});
+  assert.equal(social.statusCode,201,social.body);
+  assert.equal(social.json().category,"Social");
+  assert.equal(social.json().icon,"social");
+  assert.equal((await call("DELETE",`/places/zones/${social.json().id}`,"bob")).statusCode,204);
   const tile = { z: 2, x: 1, y: 1 };
   const referer = { referer: "https://app.dacho.me/places" };
   assert.equal((await call("POST","/places/map-tiles","alice",tile,referer)).statusCode,403);

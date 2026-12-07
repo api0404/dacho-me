@@ -35,7 +35,7 @@ const error = ref(""), notice = ref(""), busy = ref(false);
 const newCategory = ref("");
 type Suggestion = Coordinate & { days: number };
 const suggested = ref<Suggestion[]>();
-const icons = ["pin", "home", "education", "work", "training", "shopping", "leisure", "travel"];
+const icons = ["pin", "home", "education", "work", "training", "social", "shopping", "leisure", "travel"];
 const showMap = ref(false);
 const selectedZone = computed(() => props.config.zones.find(zone => zone.id === editing.value));
 const selection = computed(() => props.config.zones.filter(zone => zone.sync && zone.enabled).length);
@@ -56,6 +56,17 @@ function edit(zone: Zone) {
   draft.value = { name, address, category, lat, lon, radius, color, icon, notes, enabled, sync, commute };
   error.value = ""; notice.value = "";
   requestAnimationFrame(() => editor.value?.scrollIntoView({ block: "nearest" }));
+}
+function categoryChanged() {
+  const value = draft.value;
+  if (!value || editing.value) return;
+  if (value.category === "Social" && value.icon === "pin" && value.color === "#769bc9") {
+    value.icon = "social";
+    value.color = "#c17ba5";
+  } else if (value.category !== "Social" && value.icon === "social" && value.color === "#c17ba5") {
+    value.icon = "pin";
+    value.color = "#769bc9";
+  }
 }
 function consume() { if (props.seed) { add(props.seed); emit("clearSeed"); } }
 onMounted(consume);
@@ -165,7 +176,7 @@ async function category() {
         <ZoneEditorMap v-if="position || picking" :point="position" :focus="focus" :nearby="defaultCoordinate ?? null" :zones="config.zones"
           :radius="draft.radius" :picking="picking" :street-map="config.settings.streetMap" @place="place" @move="move" />
         <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>
-        <label>Category<select v-model="draft.category"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></label>
+        <label>Category<select v-model="draft.category" @change="categoryChanged"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></label>
         <label class="zone-radius"><span class="places-entry"><span>Radius</span><output>{{ draft.radius }} m</output></span>
           <input type="range" min="0" max="100" :aria-valuetext="draft.radius + ' meters'" :value="radiusSlider"
             @input="draft.radius = fromSlider(Number(($event.target as HTMLInputElement).value))">

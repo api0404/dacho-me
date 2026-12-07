@@ -6,7 +6,7 @@ export const minute = 60_000;
 export const dayMs = 1440 * minute;
 export const regionLimit = 20;
 export const historyLimit = 93;
-export const categories = ["Home", "Education", "Work", "Training", "Shopping", "Leisure", "Travel", "Other"];
+export const categories = ["Home", "Education", "Work", "Training", "Social", "Shopping", "Leisure", "Travel", "Other"];
 export const endpoint = "https://app.dacho.me/api/integrations/owntracks";
 export const intakePath = "/integrations/owntracks";
 export const latitude = z.number().min(-90).max(90);
@@ -17,7 +17,7 @@ export const zoneInput = z.strictObject({
   address: z.string().trim().min(1).max(400).nullable().optional(),
   name: z.string().trim().min(1).max(60), category: categoryName, lat: latitude, lon: longitude,
   radius: z.number().int().min(30).max(5000), color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  icon: z.enum(["pin", "home", "education", "work", "training", "shopping", "leisure", "travel"]),
+  icon: z.enum(["pin", "home", "education", "work", "training", "social", "shopping", "leisure", "travel"]),
   notes: z.string().trim().max(800), enabled: z.boolean(), sync: z.boolean(), commute: z.boolean(),
 });
 export const deviceInput = z.strictObject({
