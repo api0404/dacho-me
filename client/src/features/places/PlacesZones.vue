@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
+import PlacesDisclosure from "./PlacesDisclosure.vue";
 import PlacesMap from "./PlacesMap.vue";
 import ZoneAddressSearch from "./ZoneAddressSearch.vue";
 const ZoneEditorMap = defineAsyncComponent(() => import("./ZoneEditorMap.vue"));
@@ -35,6 +36,8 @@ const newCategory = ref("");
 type Suggestion = Coordinate & { days: number };
 const suggested = ref<Suggestion[]>();
 const icons = ["pin", "home", "education", "work", "training", "shopping", "leisure", "travel"];
+const showMap = ref(false);
+const selectedZone = computed(() => props.config.zones.find(zone => zone.id === editing.value));
 const selection = computed(() => props.config.zones.filter(zone => zone.sync && zone.enabled).length);
 function add(seed?: Coordinate) {
   editing.value = undefined;
@@ -117,21 +120,37 @@ async function category() {
 <template>
   <div class="places-stack">
     <section v-if="!draft" class="places-section">
-      <div class="places-entry"><h2>Zones</h2><button class="primary" type="button" @click="add()">Add zone</button></div>
-      <p class="muted">{{ selection }} of 20 selected for device monitoring. All enabled zones can classify history on the server.</p>
-      <PlacesMap v-if="config.zones.length" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
-      <ul v-if="config.zones.length" class="places-list">
+      <div class="places-entry"><h2>Zones</h2><button class="places-icon-button" type="button" aria-label="Add zone" @click="add()"><AppIcon name="add" :size="22" /></button></div>
+      <p class="muted">{{ config.zones.length }} {{ config.zones.length === 1 ? 'saved place' : 'saved places' }}</p>
+      <ul v-if="config.zones.length" class="places-list places-row-list">
         <li v-for="zone in config.zones" :key="zone.id">
-          <div class="places-entry">
-            <div class="places-spotted"><AppIcon :name="zone.icon" :size="19" :style="{ color: zone.color }" /><div><strong>{{ zone.name }}</strong>
-              <small v-if="zone.address">{{ zone.address }}</small>
-              <small>{{ zone.category }} · {{ zone.radius }} m · {{ zone.enabled ? (zone.sync ? 'Selected for device sync' : 'Server zone') : 'Disabled' }}</small></div></div>
-            <div class="places-actions"><button type="button" :aria-label="'Edit ' + zone.name" @click="edit(zone)">Edit</button><button type="button" :aria-label="'Delete ' + zone.name" :disabled="busy" @click="remove(zone)">Delete</button></div>
-          </div>
-          <small v-if="zone.notes">{{ zone.notes }}</small>
+          <button type="button" class="places-row" :aria-label="'Edit ' + zone.name" @click="edit(zone)">
+            <AppIcon :name="zone.icon" class="places-place-icon" :style="{ color: zone.color }" :size="20" />
+            <span class="places-row-label"><strong>{{ zone.name }}</strong>
+              <small>{{ zone.radius }} m<template v-if="!zone.enabled"> · Disabled</template></small>
+            </span>
+            <AppIcon name="right" class="places-chevron" :size="16" />
+          </button>
         </li>
       </ul>
       <p v-else class="muted">Add a zone here or start from a measurement in History.</p>
+      <div class="places-disclosures">
+        <PlacesDisclosure label="View all on map" icon="pin" @toggle="showMap = $event">
+          <PlacesMap v-if="showMap" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Discover recurring places" icon="analysis">
+          <p class="muted">Look for places with stationary measurements on at least three days in the last four weeks.</p>
+          <button type="button" :disabled="busy" @click="run(async () => { suggested = (await apiJson<{ items: Suggestion[] }>('/places/zones/suggestions', { cache: 'no-store' })).items; })">Find recurring places</button>
+          <ul v-if="suggested?.length" class="places-list">
+            <li v-for="item in suggested" :key="coordinate(item)" class="places-entry"><span>{{ coordinate(item) }} · {{ item.days }} days</span><button type="button" @click="add(item)">Review zone</button></li>
+          </ul>
+          <p v-else-if="suggested" class="muted">No recurring places found.</p>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Categories" icon="settings">
+          <form class="places-form" @submit.prevent="category"><label>New category<input v-model.trim="newCategory" required maxlength="40"></label><button type="submit" :disabled="busy">Add category</button></form>
+        </PlacesDisclosure>
+      </div>
+      <small>{{ selection }} of 20 device geofences selected</small>
     </section>
     <section v-if="draft" ref="editor" class="places-section">
       <h2>{{ editing ? 'Edit zone' : 'New zone' }}</h2>
@@ -165,21 +184,8 @@ async function category() {
           <label class="places-check"><input v-model="draft.sync" type="checkbox" :disabled="!draft.enabled"> Include in device geofence sync</label>
           <label class="places-check"><input v-model="draft.commute" type="checkbox"> Count trips between Home and this zone as commuting</label>
         </details>
-        <div class="places-actions"><button type="submit" class="primary" :disabled="busy || !position">Save zone</button><button type="button" @click="draft = undefined">Cancel</button></div>
+        <div class="places-actions"><button type="submit" class="primary" :disabled="busy || !position">Save zone</button><button type="button" @click="draft = undefined">Cancel</button><button v-if="selectedZone" type="button" :disabled="busy" @click="remove(selectedZone)">Delete zone</button></div>
       </form>
-    </section>
-    <section v-if="!draft" class="places-section">
-      <h2>Suggestions</h2>
-      <p class="muted">Look for places with stationary measurements on at least three days in the last four weeks.</p>
-      <button type="button" :disabled="busy" @click="run(async () => { suggested = (await apiJson<{ items: Suggestion[] }>('/places/zones/suggestions', { cache: 'no-store' })).items; })">Find recurring places</button>
-      <ul v-if="suggested?.length" class="places-list">
-        <li v-for="item in suggested" :key="coordinate(item)" class="places-entry"><span>{{ coordinate(item) }} · {{ item.days }} days</span><button type="button" @click="add(item)">Review zone</button></li>
-      </ul>
-      <p v-else-if="suggested" class="muted">No recurring places found.</p>
-    </section>
-    <section v-if="!draft" class="places-section">
-      <h2>Categories</h2>
-      <form class="places-form" @submit.prevent="category"><label>New category<input v-model.trim="newCategory" required maxlength="40"></label><button type="submit" :disabled="busy">Add category</button></form>
     </section>
     <InlineNotice v-if="error" tone="error" role="alert">{{ error }}</InlineNotice>
     <p v-if="notice" role="status">{{ notice }}</p>

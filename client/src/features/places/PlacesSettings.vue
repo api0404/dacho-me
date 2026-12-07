@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
+import PlacesDisclosure from "./PlacesDisclosure.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import type { Config, Device, Settings } from "./model";
 import { coordinate, stampLabel } from "./model";
@@ -13,6 +14,8 @@ const name = ref("");
 const tracker = ref("");
 const detailed = ref(false), bundleZones = ref(false);
 const busy = ref(false), error = ref(""), notice = ref("");
+const persisted = ref(props.config.settings);
+watch(() => props.config.settings, value => { persisted.value = value; });
 const timezone = ref(props.config.settings.timezone);
 const streetMap = ref(props.config.settings.streetMap);
 const retentionDays = ref<number | "">(props.config.settings.retentionDays ?? "");
@@ -84,14 +87,17 @@ async function copy(value: string) {
   try { await navigator.clipboard.writeText(value); notice.value = "Copied."; }
   catch { notice.value = "Select the field to copy it manually."; }
 }
-async function save() {
-  if (retentionDays.value !== "" && props.config.settings.retentionDays !== retentionDays.value &&
+async function save(field: "timezone" | "streetMap" | "retentionDays") {
+  if (field === "retentionDays" && retentionDays.value !== "" && persisted.value.retentionDays !== retentionDays.value &&
       !confirm("Apply retention now and delete measurements older than this limit?")) return;
   await run(async () => {
     const saved = await apiJson<Settings>("/places/settings", json("PUT", {
-      timezone: timezone.value, retentionDays: retentionDays.value === "" ? null : Number(retentionDays.value), streetMap: streetMap.value,
+      timezone: field === "timezone" ? timezone.value : persisted.value.timezone,
+      retentionDays: field === "retentionDays" ? (retentionDays.value === "" ? null : Number(retentionDays.value)) : persisted.value.retentionDays,
+      streetMap: field === "streetMap" ? streetMap.value : persisted.value.streetMap,
     }));
-    timezone.value = saved.timezone;
+    persisted.value = saved;
+    if (field === "timezone") timezone.value = saved.timezone;
     notice.value = "Settings saved.";
     emit("refresh");
   });
@@ -110,13 +116,10 @@ async function erase() {
   <div class="places-stack">
     <section class="places-section">
       <h2>Devices</h2>
-      <p class="muted">OwnTracks reports automatically after setup. Significant mode uses less battery and may leave gaps in your history.</p>
-      <ul v-if="devices.length" class="places-list">
-        <li v-for="device in devices" :key="device.id">
-          <div class="places-entry">
-            <div><strong>{{ device.name }}</strong><small>{{ device.tracker }} · {{ device.status }}<template v-if="device.battery"> · {{ device.battery.battery }}% battery<template v-if="device.battery.charging === 2"> · Charging</template></template></small></div>
-            <small v-if="device.lastReceived">Received {{ stampLabel(device.lastReceived, config.settings.timezone) }}</small>
-          </div>
+      <div class="places-disclosures">
+        <PlacesDisclosure v-for="device in devices" :key="device.id" :label="device.name" icon="phone"
+          :description="device.status + (device.battery ? ' · ' + device.battery.battery + '% battery' + (device.battery.charging === 2 ? ' · Charging' : '') : '')">
+          <small v-if="device.lastReceived">Received {{ stampLabel(device.lastReceived, config.settings.timezone) }}</small>
           <small v-if="device.lastLocation">Last fix {{ stampLabel(device.lastLocation.stamp, config.settings.timezone) }} · {{ coordinate(device.lastLocation) }}</small>
           <div class="places-actions">
             <button type="button" :disabled="busy" @click="rotate(device.id)">{{ device.revokedAt ? 'Reconnect' : 'Rotate password' }}</button>
@@ -136,18 +139,20 @@ async function erase() {
             <p class="muted">In OwnTracks allow commands for this connection, keep remote configuration and location requests off, and choose Publish Waypoints to check the result. For older iOS app versions, remove outdated regions manually. A renamed zone keeps its original device label.</p>
             <a href="/api/places/zones/owntracks" download>Download selected geofences (.otrw)</a>
           </details>
-        </li>
-      </ul>
-      <form class="places-form" @submit.prevent="connect">
-        <div class="places-grid two">
-          <label>Device name<input v-model.trim="name" required maxlength="60" placeholder="iPhone"></label>
-          <label>Tracker ID<input v-model.trim="tracker" required minlength="2" maxlength="2" pattern="[A-Za-z0-9]{2}" placeholder="IP" autocapitalize="characters"></label>
-        </div>
-        <label class="places-check"><input v-model="detailed" type="checkbox"> Use Move mode for the next configuration</label>
-        <small class="muted">Move mode records more detail and uses more battery. Significant mode is the default.</small>
-        <label v-if="regionCount()" class="places-check"><input v-model="bundleZones" type="checkbox"> Include selected geofences and enable sync for this device</label>
-        <button type="submit" class="primary" :disabled="busy">Connect device</button>
-      </form>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Connect another device" icon="add">
+          <form class="places-form" @submit.prevent="connect">
+            <div class="places-grid two">
+              <label>Device name<input v-model.trim="name" required maxlength="60" placeholder="iPhone"></label>
+              <label>Tracker ID<input v-model.trim="tracker" required minlength="2" maxlength="2" pattern="[A-Za-z0-9]{2}" placeholder="IP" autocapitalize="characters"></label>
+            </div>
+            <label class="places-check"><input v-model="detailed" type="checkbox"> Use Move mode for the next configuration</label>
+            <small class="muted">Move mode records more detail and uses more battery. Significant mode is the default.</small>
+            <label v-if="regionCount()" class="places-check"><input v-model="bundleZones" type="checkbox"> Include selected geofences and enable sync for this device</label>
+            <button type="submit" class="primary" :disabled="busy">Connect device</button>
+          </form>
+        </PlacesDisclosure>
+      </div>
     </section>
 
     <section v-if="setup" class="places-section" aria-label="OwnTracks setup">
@@ -178,38 +183,67 @@ async function erase() {
     </section>
 
     <section class="places-section">
-      <h2>Data and privacy</h2>
-      <form class="places-form" @submit.prevent="save">
-        <div class="places-grid two">
-          <label>Time zone<input v-model.trim="timezone" required maxlength="80" placeholder="Europe/Vienna"></label>
-          <label>Keep history (days)<input v-model="retentionDays" type="number" min="7" max="3650" placeholder="Keep all"></label>
-        </div>
-        <label class="places-check"><input v-model="streetMap" type="checkbox"> Show OpenStreetMap streets</label>
-        <small class="muted">OpenStreetMap receives the map squares you view, which can reveal the area around a recorded location. dacho.me sends the tile requests and draws your points and zones separately.</small>
-        <button type="submit" :disabled="busy">Save settings</button>
-      </form>
-      <div class="places-actions">
-        <a href="/api/places/export?format=json" download>Export JSON</a>
-        <a href="/api/places/export?format=csv" download>Export CSV</a>
+      <h2>Preferences</h2>
+      <div class="places-disclosures">
+        <PlacesDisclosure label="Monitoring" icon="activity" :value="detailed ? 'Move' : 'Significant'">
+          <label class="places-check"><input v-model="detailed" type="checkbox"> Use Move mode for the next configuration</label>
+          <p class="muted">Significant mode is the default. Move mode records more detail and uses more battery. Existing devices can change modes in OwnTracks.</p>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Time zone" icon="history" :value="persisted.timezone">
+          <form class="places-form" @submit.prevent="save('timezone')">
+            <label>Time zone<input v-model.trim="timezone" required maxlength="80" placeholder="Europe/Vienna"></label>
+            <button type="submit" :disabled="busy">Save time zone</button>
+          </form>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Street map" icon="pin" :value="persisted.streetMap ? 'Enabled' : 'Disabled'">
+          <form class="places-form" @submit.prevent="save('streetMap')">
+            <label class="places-check"><input v-model="streetMap" type="checkbox"> Show OpenStreetMap streets</label>
+            <small class="muted">OpenStreetMap receives the map squares you view, which can reveal the area around a recorded location. dacho.me sends the tile requests and draws your points and zones separately.</small>
+            <button type="submit" :disabled="busy">Save settings</button>
+          </form>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Geofences" icon="pin" :value="regionCount() + ' / 20'">
+          <p class="muted">Select regions in Zones and manage syncing under each device.</p>
+          <a href="/places#zones">Manage zones</a>
+        </PlacesDisclosure>
       </div>
-      <form v-if="!deletion" class="places-form" @submit.prevent="deletion = 'range'">
-        <div class="places-grid two">
-          <label>Delete from<input v-model="from" type="date" required></label>
-          <label>Through<input v-model="to" type="date" :min="from" required></label>
-        </div>
-        <div class="places-actions">
-          <button type="submit" :disabled="busy">Delete date range</button>
-          <button type="button" :disabled="busy" @click="deletion = 'all'">Delete all history</button>
-        </div>
-      </form>
-      <div v-else class="places-form">
-        <p>Delete {{ deletion === 'all' ? 'all measurements and transitions' : 'measurements and transitions from ' + from + ' through ' + to }}? Devices and zones stay configured.</p>
-        <div class="places-actions">
-          <button type="button" :disabled="busy" @click="erase">Confirm deletion</button>
-          <button type="button" :disabled="busy" @click="deletion = undefined">Cancel</button>
-        </div>
+    </section>
+    <section class="places-section">
+      <h2>Data &amp; privacy</h2>
+      <div class="places-disclosures">
+        <PlacesDisclosure label="History retention" icon="history" :value="persisted.retentionDays ? persisted.retentionDays + ' days' : 'Keep all'">
+          <form class="places-form" @submit.prevent="save('retentionDays')">
+            <label>Keep history (days)<input v-model="retentionDays" type="number" min="7" max="3650" placeholder="Keep all"></label>
+            <button type="submit" :disabled="busy">Save retention</button>
+          </form>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Export data" icon="data">
+          <div class="places-actions"><a href="/api/places/export?format=json" download>Export JSON</a><a href="/api/places/export?format=csv" download>Export CSV</a></div>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Privacy information" icon="security">
+          <p class="muted">Deleted records are removed from live history. Copies may remain in backups until those backups expire. Revoking a device does not change location monitoring on the phone.</p>
+          <p class="muted">Address searches send only entered text and a broad Austria preference to the search provider.</p>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Delete history" icon="trash">
+          <form v-if="!deletion" class="places-form" @submit.prevent="deletion = 'range'">
+            <div class="places-grid two">
+              <label>Delete from<input v-model="from" type="date" required></label>
+              <label>Through<input v-model="to" type="date" :min="from" required></label>
+            </div>
+            <div class="places-actions">
+              <button type="submit" :disabled="busy">Delete date range</button>
+              <button type="button" :disabled="busy" @click="deletion = 'all'">Delete all history</button>
+            </div>
+          </form>
+          <div v-else class="places-form">
+            <p>Delete {{ deletion === 'all' ? 'all measurements and transitions' : 'measurements and transitions from ' + from + ' through ' + to }}? Devices and zones stay configured.</p>
+            <div class="places-actions">
+              <button type="button" :disabled="busy" @click="erase">Confirm deletion</button>
+              <button type="button" :disabled="busy" @click="deletion = undefined">Cancel</button>
+            </div>
+          </div>
+        </PlacesDisclosure>
       </div>
-      <p class="muted">Deleted records are removed from live history. Copies may remain in backups until those backups expire. Revoking a device does not change location monitoring on the phone.</p>
     </section>
     <InlineNotice v-if="error" tone="error" role="alert">{{ error }}</InlineNotice>
     <p v-if="notice" role="status">{{ notice }}</p>

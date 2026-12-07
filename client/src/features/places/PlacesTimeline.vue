@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { duration, type Analysis, type Zone } from "./model";
-const props = defineProps<{ analysis: Analysis; zones: Zone[] }>();
+const props = defineProps<{ analysis: Analysis; zones: Zone[]; compact?: boolean }>();
 const zone = (id?: string) => props.zones.find(zone => zone.id === id);
 const span = computed(() => props.analysis.from === props.analysis.to ? props.analysis.calendarEnd - props.analysis.start : props.analysis.end - props.analysis.start);
 const day = computed(() => props.analysis.from === props.analysis.to);
@@ -19,8 +19,8 @@ const positions = computed(() => {
         :title="(zone(block.zoneId)?.name ?? (block.type === 'movement' ? 'Estimated movement' : 'Unknown')) + ' · ' + duration(block.end - block.start)"
         :style="{ width: (block.end - block.start) * 100 / span + '%', '--places-zone': zone(block.zoneId)?.color }"></span>
     </div>
-    <div v-if="day" class="places-entry muted" aria-hidden="true"><small v-for="position in positions" :key="position">{{ position }}</small></div>
-    <div class="places-coverage" aria-label="Tracking coverage">
+    <div v-if="day && !compact" class="places-entry muted" aria-hidden="true"><small v-for="position in positions" :key="position">{{ position }}</small></div>
+    <div v-if="!compact" class="places-coverage" aria-label="Tracking coverage">
       <small><i class="places-time-known" /> {{ duration(analysis.totals.known) }} in zones</small>
       <small><i class="places-time-movement" /> {{ duration(analysis.totals.movement) }} estimated movement</small>
       <small><i class="places-time-unknown" /> {{ duration(analysis.totals.unknown) }} unknown</small>

@@ -32,7 +32,7 @@ const points = [{ ...device.lastLocation, id: 2 }, { id: 1, lat: zone.lat, lon: 
 const geometry = { points, segments: [points] };
 const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
   username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
-let saved, tileRequests = 0;
+let saved, historyDate, historyDevice, tileRequests = 0;
 const searchTerms = [];
 const publicPlace = { name: "Synthetic School", address: "Example Street 1, 1000 Example, Austria", lat: 48.201, lon: 14.627 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
@@ -43,7 +43,12 @@ await page.route("**/api/places/**", route => {
   switch (pathname.replace("/api/places/", "")) {
     case "config": return route.fulfill({ json: config });
     case "overview": return route.fulfill({ json: { today: analysis, weekly: analysis, recentVisits: [visit], map: geometry } });
-    case "history": return route.fulfill({ json: analysis });
+    case "history": {
+      const url = new URL(request.url());
+      historyDate = url.searchParams.get("from");
+      historyDevice = url.searchParams.get("device");
+      return route.fulfill({ json: analysis });
+    }
     case "settings": config.settings = request.postDataJSON(); return route.fulfill({ json: config.settings });
     case "map-tiles": {
       const coordinates = request.postDataJSON();
@@ -74,6 +79,20 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-mobile.png", fullPage: true });
   await page.getByRole("link", { name: "History", exact: true }).first().click();
+  await page.getByRole("button", { name: "Use location" }).waitFor();
+  assert.equal(await page.getByLabel("From", { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Previous period" }).click();
+  await page.getByRole("button", { name: "Use location" }).waitFor();
+  assert.equal(historyDate, "2026-03-28");
+  await page.getByRole("button", { name: "Next period" }).click();
+  await page.getByRole("button", { name: "Use location" }).waitFor();
+  assert.equal(historyDate, day);
+  await page.getByRole("button", { name: "History filters" }).click();
+  await page.getByLabel("Device", { exact: true }).selectOption(device.id);
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("button", { name: "Use location" }).waitFor();
+  assert.equal(historyDevice, device.id);
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-history-redesign.png" });
   await page.getByRole("button", { name: "Use location" }).click();
   await page.getByRole("heading", { name: "New zone" }).waitFor();
   assert.equal(await page.getByLabel("Latitude").inputValue(), String(zone.lat));
@@ -110,7 +129,12 @@ try {
   await page.getByRole("button", { name: "Use last known location" }).click();
   assert.equal(await page.getByLabel("Latitude").inputValue(), String(device.lastLocation.lat));
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-zones-redesign.png" });
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByText("Connect another device", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Device name").isVisible(), false);
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-settings-redesign.png" });
+  await page.getByText("Connect another device", { exact: true }).click();
   await page.getByLabel("Device name").waitFor();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).filter), "none",
@@ -125,6 +149,7 @@ try {
   assert.equal(file.suggestedFilename(), "owntracks.otrc");
   assert.deepEqual(JSON.parse(await readFile(await file.path(), "utf8")), configuration);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByText("Street map", { exact: true }).click();
   await page.getByLabel("Show OpenStreetMap streets").check();
   await page.getByRole("button", { name: "Save settings" }).click();
   await page.getByText("Settings saved.", { exact: true }).waitFor();

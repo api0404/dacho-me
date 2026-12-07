@@ -60,3 +60,44 @@
 @media (max-width: 359px) {
   .places-page .places-current .places-place-icon { width: 36px; height: 36px; padding: 7px; }
 }
+
+/* Compact Places navigation and rows shared across the four views. */
+.places-page .places-content { width: min(100%, 790px); justify-self: center; }
+.places-page .places-gear, .places-page .places-icon-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--text); border-radius: 9px; }
+.places-page .places-gear:hover, .places-page .places-icon-button:hover { background: var(--panel); }
+.places-page .places-reporting { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; color: #438d69; }
+.places-page .places-current .places-spotted { align-items: center; }
+.places-page .places-current .places-place-icon { margin: 0; }
+.places-page .places-current h2 { font-size: clamp(1.25rem, 3vw, 1.65rem); margin: 0; }
+.places-page .places-disclosures { border-block: 1px solid var(--line); }
+.places-page .places-disclosure + .places-disclosure { border-top: 1px solid var(--line); }
+.places-page .places-row-list li { padding: 0; }
+.places-page .places-row { display: flex; align-items: center; gap: 10px; text-align: start; width: 100%; padding: 10px 4px; min-height: 47px; font-size: .96rem; border: 0; border-radius: 8px; background: transparent; color: var(--text); list-style: none; }
+.places-page .places-row::-webkit-details-marker { display: none; }
+.places-page .places-row:hover { background: var(--panel); }
+.places-page .places-row-label { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.places-page .places-row-label small { display: block; margin-top: 1px; }
+.places-page .places-row-value { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: .82rem; text-align: end; overflow-wrap: anywhere; }
+.places-page .places-row-icon, .places-page .places-chevron { flex: 0 0 auto; color: var(--muted); }
+.places-page .places-disclosure[open] > summary .places-chevron { transform: rotate(90deg); }
+.places-page .places-disclosure-body { display: grid; align-items: start; justify-items: start; gap: 10px; padding: 4px 8px 14px; min-width: 0; }
+.places-page .places-disclosure-body > :is(form, .places-map) { width: 100%; }
+.places-page .places-totals { display: grid; gap: 8px; }
+.places-page .places-totals > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.places-page .places-totals dt { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+.places-page .places-totals svg { color: var(--muted); flex: 0 0 auto; }
+.places-page .places-totals dd { font-variant-numeric: tabular-nums; font-weight: 600; }
+.places-page .places-date-nav { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; text-align: center; }
+.places-page .places-date-nav button { display: grid; place-items: center; background: transparent; border: 0; height: 44px; padding: 0; }
+.places-page .places-period { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)) 44px; padding: 3px; border-radius: 10px; background: var(--panel); }
+.places-page .places-period button { border: 0; padding: 6px; background: transparent; min-height: 39px; color: var(--muted); }
+.places-page .places-period [aria-pressed="true"], .places-page .places-period [aria-expanded="true"] { background: var(--panel-hover); color: var(--text); font-weight: 600; }
+.places-page .places-history-stats { display: flex; gap: clamp(32px, 10vw, 100px); font-variant-numeric: tabular-nums; }
+.places-page .places-history-stats dt { color: var(--muted); font-size: .84rem; }
+.places-page .places-history-stats dd { font-size: 1.4rem; font-weight: 650; }
+.places-page .places-history-timeline { display: grid; margin: 0; padding: 0; list-style: none; }
+.places-page .places-history-timeline li { position: relative; display: grid; grid-template-columns: 21px minmax(0,1fr); align-items: start; gap: 12px; padding: 0 0 17px; }
+.places-page .places-history-timeline li:not(:last-child)::after { content: ""; position: absolute; inset: 25px auto 4px 9px; width: 1px; background: var(--line); }
+.places-page .places-history-timeline li > svg { color: var(--muted); margin-top: 1px; }
+.places-page .places-history-event { display: grid; gap: 3px; min-width: 0; }
+.places-page .places-quiet-action { padding: 0; font-size: .77rem; text-decoration: underline; border: 0; background: transparent; color: var(--muted); }

@@ -1,7 +1,7 @@
 import { h, render } from "vue";
 import { House, Utensils, Scale, Footprints, Dumbbell, Ellipsis, CalendarDays,
   ChevronLeft, ChevronRight, Menu, X, Copy, Check, ArrowUpRight, Sun, Moon, RefreshCw,
-  Shield, Palette, Database, HeartPulse, Plug, Settings, Download, UserRound, ChartNoAxesCombined, Plus, Minus, LoaderCircle, Pencil, File, GripVertical, Target, CircleAlert, MoveHorizontal, MapPin, GraduationCap, BriefcaseBusiness, ShoppingBag, Compass, TrainFront } from "@lucide/vue";
+  Shield, Palette, Database, HeartPulse, Plug, Settings, Download, UserRound, ChartNoAxesCombined, Plus, Minus, LoaderCircle, Pencil, File, GripVertical, Target, CircleAlert, MoveHorizontal, MapPin, GraduationCap, BriefcaseBusiness, ShoppingBag, Compass, TrainFront, ListFilter, Smartphone, History, Trash2 } from "@lucide/vue";
 
 // One Lucide set for Vue views and the existing imperative Files controller.
 export const icons = {
@@ -13,6 +13,7 @@ export const icons = {
   analysis: ChartNoAxesCombined, add: Plus, minus: Minus, loading: LoaderCircle,
   security: Shield, appearance: Palette, notion: Database, health: HeartPulse, integrations: Plug, settings: Settings, data: Download,
   pin: MapPin, education: GraduationCap, work: BriefcaseBusiness, shopping: ShoppingBag, leisure: Compass, travel: TrainFront,
+  filter: ListFilter, phone: Smartphone, history: History, trash: Trash2,
   edit: Pencil, file: File, grip: GripVertical, sync: RefreshCw,
 };
 export type IconName = keyof typeof icons;

@@ -111,6 +111,7 @@ async function runToastAction() {
       <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><AppIcon name="back" /></button>
       <h1>{{ title }}</h1>
       <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
+      <a v-if="currentPage === 'places' && locationUrl.hash !== '#settings'" class="app-icon-button" href="/places#settings" aria-label="Places settings"><AppIcon name="settings" /></a>
       <button v-if="settingsLink || exportAvailable" type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>
     </header>
     <div class="app-refresh-indicator" :class="{ pulling: pull > 0 }"

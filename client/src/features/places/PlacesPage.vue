@@ -9,6 +9,7 @@ import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+import PlacesDisclosure from "./PlacesDisclosure.vue";
 import PlacesMap from "./PlacesMap.vue";
 import PlacesTimeline from "./PlacesTimeline.vue";
 import PlacesMobility from "./PlacesMobility.vue";
@@ -26,6 +27,11 @@ const timeline = ref<TimelineItem[]>([]), nextTimeline = ref<number | null>(null
 const raw = ref<Measurement[]>(), nextRaw = ref<string | null>(null);
 const selectedPoint = ref<Point>(), seed = ref<Coordinate | null>(null);
 const from = ref(""), to = ref(""), preset = ref("day"), device = ref(""), zone = ref(""), category = ref("");
+const historyFilters = ref(false), historyMap = ref(false);
+const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
+const rangeModes = ["Day", "Week", "Month"] as const;
+const anchor = ref("");
+const categoryIcons: Record<string, string> = { Home: "home", Education: "education", Work: "work", Training: "training", Shopping: "shopping", Leisure: "leisure", Travel: "travel" };
 const loading = ref(true), error = ref(""), historyError = ref(""), rawBusy = ref(false), timelineBusy = ref(false);
 const filterVersion = ref(0);
 let read: AbortController | undefined, mapRequest: AbortController | undefined;
@@ -53,15 +59,62 @@ function visitDetail(visit: Visit) {
   return duration(visit.end - visit.start) + (visit.open ? " observed · Last seen " + time(visit.end) : visit.method === "confirmed" ? " · Confirmed" : " · Inferred");
 }
 function historyPath(path: string) { return path + "?" + query.value.toString(); }
+const displayDay = (day: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) =>
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(new Date(day + "T00:00:00Z"));
+const rangeLabel = computed(() => {
+  if (!from.value || !to.value) return "";
+  if (preset.value === "month") return displayDay(from.value, { month: "long", year: "numeric" });
+  if (from.value === to.value) return displayDay(from.value, { weekday: "long", day: "numeric", month: "short" });
+  return displayDay(from.value) + " – " + displayDay(to.value);
+});
+const canAdvance = computed(() => !!config.value && to.value < config.value.today);
 function range() {
   const today = config.value?.today;
   if (!today || preset.value === "custom") return;
-  to.value = today;
-  from.value = preset.value === "month" ? today.slice(0, 7) + "-01" : preset.value === "week" ?
-    daysAfter(today, -((new Date(today + "T00:00:00Z").getUTCDay() + 6) % 7)) : today;
+  const day = anchor.value || today;
+  if (preset.value === "month") {
+    from.value = day.slice(0, 7) + "-01";
+    const end = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).toISOString().slice(0, 10);
+    to.value = end < today ? end : today;
+  } else if (preset.value === "week") {
+    from.value = daysAfter(day, -((new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7));
+    const end = daysAfter(from.value, 6);
+    to.value = end < today ? end : today;
+  } else from.value = to.value = day;
+}
+function chooseRange(mode: string) {
+  if (preset.value === "custom") anchor.value = to.value;
+  preset.value = mode.toLowerCase();
+  range();
+  void history();
+}
+function moveRange(direction: number) {
+  if (!config.value || preset.value === "custom" || (direction > 0 && !canAdvance.value)) return;
+  const day = from.value;
+  const next = preset.value === "month"
+    ? new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 + direction, 1)).toISOString().slice(0, 10)
+    : daysAfter(day, direction * (preset.value === "week" ? 7 : 1));
+  anchor.value = next > config.value.today ? config.value.today : next;
+  range();
+  void history();
+}
+function toggleHistoryFilters() {
+  if (!historyFilters.value) pendingFilters.value = {
+    from: from.value, to: to.value, device: device.value, zone: zone.value, category: category.value,
+  };
+  historyFilters.value = !historyFilters.value;
+}
+function applyHistoryFilters() {
+  const values = pendingFilters.value;
+  if (values.from !== from.value || values.to !== to.value) preset.value = "custom";
+  from.value = values.from; to.value = values.to;
+  device.value = values.device; zone.value = values.zone; category.value = values.category;
+  historyFilters.value = false;
+  void history();
 }
 async function configure(signal?: AbortSignal) {
   config.value = await apiJson<Config>("/places/config", { signal, cache: "no-store" });
+  if (!anchor.value) anchor.value = config.value.today;
   if (!from.value) range();
 }
 async function refresh() {
@@ -165,41 +218,55 @@ function stop() {
   window.removeEventListener("dacho:resume", refresh);
 }
 onMounted(start); onActivated(start); onDeactivated(stop); onUnmounted(stop);
-watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; void refresh(); });
+watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; historyFilters.value = false; historyMap.value = false; void refresh(); });
 </script>
 
 <template>
   <main class="places-page dashboard-page page-grid site-frame">
-    <PageHeader title="Places" />
+    <PageHeader title="Places">
+      <template v-if="tab !== 'Settings'" #actions><a href="/places#settings" class="places-gear" aria-label="Places settings"><AppIcon name="settings" :size="21" /></a></template>
+    </PageHeader>
     <PageTabs label="Places">
       <a v-for="item in tabs" :key="item" :href="'/places#' + item.toLowerCase()" :aria-current="tab === item ? 'page' : undefined">{{ item }}</a>
     </PageTabs>
-    <div class="page-body places-stack">
+    <div class="page-body places-stack places-content">
       <InlineNotice v-if="error" tone="error" role="alert">{{ error }} <button type="button" @click="refresh">Retry</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !error" layout="list" label="Loading Places…" />
       <template v-if="config">
         <template v-if="tab === 'Overview' && overview">
           <section class="places-section">
             <div class="places-entry places-current">
-              <div class="places-spotted"><AppIcon class="places-place-icon" :name="place ? zoneFor(place.zoneId)?.icon ?? 'pin' : 'pin'" :size="26" /><div><p class="muted">{{ place ? (overview.today.current ? 'Current place estimate' : 'Most recent visit') : 'Last known place' }}</p>
-                <h2>{{ heading }}</h2>
-                <small v-if="place">{{ visitDetail(place) }}</small>
-                <small v-if="last">Last fix {{ stamp(last.stamp) }}<template v-if="!place"> · {{ coordinate(last) }}</template></small>
-              </div></div>
-              <a :class="['places-status', { reporting }]" href="/places#settings">{{ reporting ? (reporting === 1 ? 'Reporting' : reporting + ' reporting') : config.devices.length ? 'No recent reports' : 'Connect device' }}</a>
+              <div class="places-spotted">
+                <AppIcon class="places-place-icon" :name="place ? zoneFor(place.zoneId)?.icon ?? 'pin' : 'pin'" :size="24" />
+                <div>
+                  <h2>{{ heading }}</h2>
+                  <small v-if="overview.today.current">Since {{ time(overview.today.current.start) }} · Estimated</small>
+                  <small v-else-if="place">Last visit {{ stamp(place.start) }}</small>
+                  <small v-else-if="last">Last fix {{ stamp(last.stamp) }}</small>
+                  <small v-else>Waiting for a location</small>
+                </div>
+              </div>
+              <a v-if="reporting" class="places-reporting" href="/places#settings" aria-label="Device reporting" title="Device reporting"><AppIcon name="check" :size="15" /></a>
+              <a v-else class="places-status" href="/places#settings">{{ config.devices.length ? 'Device status' : 'Connect device' }}</a>
             </div>
             <PlacesMap :street-map="config.settings.streetMap" :geometry="overview.map" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
             <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
             <p v-if="!last" class="muted">Connect OwnTracks and publish a location to start your history.</p>
           </section>
           <section class="places-section">
-            <div class="places-entry"><h2>Today</h2><small>{{ overview.today.sampleCount }} fixes · {{ config.settings.timezone }}</small></div>
-            <PlacesTimeline :analysis="overview.today" :zones="config.zones" />
-            <dl class="places-metrics">
-              <div v-for="item in overview.today.byCategory.slice(0, 7)" :key="item.name"><dt>{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd></div>
-              <div v-if="overview.today.mobility.travelDuration"><dt>Estimated travel</dt><dd>{{ duration(overview.today.mobility.travelDuration) }}</dd></div>
-              <div><dt>Visits</dt><dd>{{ overview.today.periods.count }}</dd></div>
+            <div class="places-entry"><h2>Today</h2><small>{{ displayDay(config.today, { day: 'numeric', month: 'long' }) }}</small></div>
+            <PlacesTimeline :analysis="overview.today" :zones="config.zones" compact />
+            <dl class="places-totals">
+              <div v-for="item in overview.today.byCategory" :key="item.name">
+                <dt><AppIcon :name="categoryIcons[item.name] ?? 'pin'" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd>
+              </div>
+              <div v-if="overview.today.mobility.travelDuration"><dt><AppIcon name="travel" :size="18" />Estimated travel</dt><dd>{{ duration(overview.today.mobility.travelDuration) }}</dd></div>
             </dl>
+            <p v-if="!overview.today.byCategory.length && !overview.today.mobility.travelDuration" class="muted">No time recorded in zones today.</p>
+            <PlacesDisclosure label="Tracking coverage" icon="analysis" :value="overview.today.sampleCount + ' fixes'">
+              <p class="muted">{{ duration(overview.today.totals.known) }} in zones · {{ duration(overview.today.totals.movement) }} estimated movement · {{ duration(overview.today.totals.unknown) }} unknown</p>
+              <small>{{ config.settings.timezone }}<template v-if="last"> · Last fix {{ stamp(last.stamp) }}</template></small>
+            </PlacesDisclosure>
           </section>
           <section class="places-section">
             <div class="places-entry"><h2>Recent visits</h2><a href="/places#history">History</a></div>
@@ -219,41 +286,64 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; voi
         </template>
 
         <template v-if="tab === 'History'">
-          <section class="places-section">
-            <form class="places-form" @submit.prevent="history">
+          <section class="places-section places-history-controls">
+            <h2>History</h2>
+            <div class="places-date-nav">
+              <button type="button" aria-label="Previous period" :disabled="preset === 'custom'" @click="moveRange(-1)"><AppIcon name="back" :size="19" /></button>
+              <strong aria-live="polite">{{ rangeLabel }}</strong>
+              <button type="button" aria-label="Next period" :disabled="preset === 'custom' || !canAdvance" @click="moveRange(1)"><AppIcon name="right" :size="19" /></button>
+            </div>
+            <div class="places-period" role="group" aria-label="History range">
+              <button v-for="mode in rangeModes" :key="mode" type="button" :aria-pressed="preset === mode.toLowerCase()" @click="chooseRange(mode)">{{ mode }}</button>
+              <button type="button" class="places-filter" aria-label="History filters" aria-controls="places-history-filters" :aria-expanded="historyFilters" @click="toggleHistoryFilters"><AppIcon name="filter" :size="19" /></button>
+            </div>
+            <form v-if="historyFilters" id="places-history-filters" class="places-form" @submit.prevent="applyHistoryFilters">
               <div class="places-grid two">
-                <label>Range<select v-model="preset" @change="range(); if (preset !== 'custom') history()"><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option><option value="custom">Custom</option></select></label>
-                <label>Device<select v-model="device" @change="history"><option value="">All devices</option><option v-for="item in config.devices" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-                <label>From<input type="date" v-model="from" required @change="preset = 'custom'"></label>
-                <label>Through<input type="date" v-model="to" :min="from" required @change="preset = 'custom'"></label>
-                <label>Zone<select v-model="zone" @change="history"><option value="">All zones</option><option v-for="item in config.zones" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-                <label>Category<select v-model="category" @change="history"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select></label>
+                <label>From<input type="date" v-model="pendingFilters.from" required></label>
+                <label>Through<input type="date" v-model="pendingFilters.to" :min="pendingFilters.from" required></label>
+                <label>Device<select v-model="pendingFilters.device"><option value="">All devices</option><option v-for="item in config.devices" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+                <label>Zone<select v-model="pendingFilters.zone"><option value="">All zones</option><option v-for="item in config.zones" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+                <label>Category<select v-model="pendingFilters.category"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select></label>
               </div>
-              <button type="submit">Apply date range</button>
+              <button type="submit">Apply filters</button>
             </form>
+            <small v-else-if="device || zone || category">Filters applied</small>
             <InlineNotice v-if="historyError" tone="error" role="alert">{{ historyError }}</InlineNotice>
+            <dl v-if="analysis" class="places-history-stats">
+              <div><dt>Estimated travel</dt><dd>{{ duration(analysis.mobility.travelDuration) }}</dd></div>
+              <div><dt>Visits</dt><dd>{{ analysis.periods.count }}</dd></div>
+            </dl>
           </section>
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
           <template v-if="analysis">
-            <section class="places-section">
-              <PlacesMap :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
-              <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
-              <p class="muted places-note">Dashed lines estimate short connections between measured fixes.</p>
-              <PlacesTimeline :analysis="analysis" :zones="config.zones" />
+            <section class="places-section" aria-label="Timeline">
+              <p v-if="!timeline.length" class="muted">No timeline in this range.</p>
+              <ol v-else class="places-history-timeline">
+                <li v-for="(item, index) in timeline" :key="`${item.start}-${index}`">
+                  <AppIcon :name="item.type === 'visit' && 'zoneId' in item ? zoneFor(item.zoneId)?.icon ?? 'pin' : item.type === 'trip' ? 'travel' : 'history'" :size="19" />
+                  <div class="places-history-event">
+                    <small>{{ from === to ? time(item.start) : stamp(item.start) }}</small>
+                    <template v-if="item.type === 'visit' && 'deviceId' in item">
+                      <div class="places-entry"><strong>{{ zoneName(item.zoneId) }}</strong>
+                        <button v-if="zoneFor(item.zoneId)" type="button" class="places-quiet-action" @click="newZone(zoneFor(item.zoneId)!)">Use location</button>
+                      </div>
+                      <small>{{ visitDetail(item) }}</small>
+                    </template>
+                    <template v-else-if="item.type === 'trip' && 'from' in item"><strong>{{ item.commute ? 'Commute' : 'Travel' }}</strong><small>{{ zoneName(item.from) }} → {{ zoneName(item.to) }} · {{ duration(item.end - item.start) }} estimated</small></template>
+                    <template v-else><span class="muted">{{ zone || category ? 'Unknown or outside filters' : 'Unknown' }}</span><small>{{ duration(item.end - item.start) }}</small></template>
+                  </div>
+                </li>
+              </ol>
+              <button v-if="nextTimeline !== null" type="button" :disabled="timelineBusy" @click="moreTimeline">Load more timeline entries</button>
             </section>
             <section class="places-section">
-              <h2>Timeline</h2>
-              <p v-if="!timeline.length" class="muted">No timeline in this range.</p>
-              <ul v-else class="places-list">
-                <li v-for="(item, index) in timeline" :key="`${item.start}-${index}`" class="places-entry">
-                  <div v-if="item.type === 'visit' && 'deviceId' in item"><strong>{{ zoneName(item.zoneId) }}</strong><small>{{ visitDetail(item) }}</small></div>
-                  <div v-else-if="item.type === 'trip' && 'from' in item"><strong>{{ zoneName(item.from) }} → {{ zoneName(item.to) }}</strong><small>{{ duration(item.end - item.start) }} · {{ item.commute ? 'Estimated commute' : 'Estimated travel' }}</small></div>
-                  <div v-else><span class="muted">{{ zone || category ? 'Unknown or outside filters' : 'Unknown' }}</span><small>{{ duration(item.end - item.start) }}</small></div>
-                  <div class="places-actions"><small>{{ stamp(item.start) }}</small>
-                    <button v-if="item.type === 'visit' && 'deviceId' in item && zoneFor(item.zoneId)" type="button" @click="newZone(zoneFor(item.zoneId)!)">Use location</button></div>
-                </li>
-              </ul>
-              <button v-if="nextTimeline !== null" type="button" :disabled="timelineBusy" @click="moreTimeline">Load more timeline entries</button>
+              <details class="places-details" @toggle="historyMap = ($event.target as HTMLDetailsElement).open">
+                <summary>View history on map</summary>
+                <PlacesMap v-if="historyMap" :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
+                <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
+                <p class="muted places-note">Dashed lines estimate short connections between measured fixes.</p>
+                <PlacesTimeline :analysis="analysis" :zones="config.zones" />
+              </details>
             </section>
             <section class="places-section">
               <h2>Time and mobility</h2>
