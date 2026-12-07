@@ -135,17 +135,17 @@ async function remove() {
   <form class="fitness-editor" @submit.prevent="save">
     <fieldset :disabled="busy">
       <div v-if="!item" class="fitness-fields">
-        <div class="fitness-actions">
-          <label class="fitness-file-button">Choose file<input type="file" :accept="accept" @change="selectFile" /></label>
-          <label v-if="category !== 'analysis'" class="fitness-file-button">Camera<input type="file" :accept="category === 'photo' ? 'image/*' : 'video/*'" capture="environment" @change="selectFile" /></label>
-          <button type="button" @click="picking = !picking" :aria-expanded="picking">Choose from Library</button>
+        <div class="fitness-sources">
+          <label class="fitness-file-button"><span>Files</span><input type="file" aria-label="Choose file" :accept="accept" @change="selectFile" /></label>
+          <label v-if="category !== 'analysis'" class="fitness-file-button"><span>Camera</span><input type="file" :accept="category === 'photo' ? 'image/*' : 'video/*'" capture="environment" @change="selectFile" /></label>
+          <button type="button" @click="picking = !picking" :aria-expanded="picking">Library</button>
         </div>
         <p v-if="source || candidate" class="fitness-filename">{{ source?.name || candidate?.name }}</p>
         <LibraryFilePicker v-if="picking" :endpoint="`${base}/library?category=${category}&sharing=${sharing}`" @select="selectCandidate" />
       </div>
       <div class="fitness-field-row">
-        <label>Capture date<input v-model="day" type="date" required /></label>
-        <label>Capture time <span class="muted">(optional)</span><input v-model="time" type="time" /></label>
+        <label>Date<input v-model="day" type="date" required /></label>
+        <label><span>Time <small>(optional)</small></span><input v-model="time" type="time" /></label>
       </div>
       <label v-if="category !== 'analysis'">Perspective
         <select v-model="perspective">
@@ -163,8 +163,8 @@ async function remove() {
             </option>
           </select>
         </label>
-        <p v-if="unavailableMeasurements" class="muted">Body measurements are unavailable. You can still save the photo.</p>
-        <label class="fitness-checkbox"><input v-model="sharing" type="checkbox" /> Allow sharing through Library</label>
+        <small v-if="unavailableMeasurements" class="muted">Body measurements are unavailable.</small>
+        <label class="fitness-checkbox fitness-sharing"><input v-model="sharing" type="checkbox" /> <span>Allow sharing through Library</span></label>
         <small v-if="sharing" class="muted">A Library link can share the image. When choosing an already shared file, anyone with its existing access keeps it.</small>
       </template>
       <template v-if="category === 'recording'">
@@ -191,8 +191,8 @@ async function remove() {
         </label>
         <p v-if="!sessions.length" class="muted">You can link this recording after your workout imports.</p>
       </template>
-      <label>{{ category === 'recording' ? 'Technique notes' : 'Notes' }}<textarea v-model="notes" rows="3" maxlength="1800" /></label>
-      <div class="fitness-actions">
+      <label>{{ category === 'recording' ? 'Technique notes' : 'Notes' }}<textarea v-model="notes" rows="2" maxlength="1800" /></label>
+      <div class="fitness-actions fitness-editor-actions">
         <button class="primary" :disabled="!item && !source && !candidate">Save</button>
         <button v-if="item && !confirmingRemoval" type="button" @click="confirmingRemoval = true">Remove attachment</button>
       </div>

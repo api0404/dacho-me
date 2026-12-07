@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 320, height: 860 } });
+const page = await browser.newPage({ viewport: { width: 320, height: 860 }, isMobile: true, hasTouch: true });
+await page.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const png = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=180x260:r=1", "-threads", "1",
   "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"]);
@@ -12,7 +13,7 @@ const video = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "tests
 const sessions = [{
   id: "workout:fixture", mediaSessionId: "fixture", day: "2026-02-10", startedAt: null, completedAt: null, split: "Leg day",
   title: "Leg day", count: 1, durationSeconds: null,
-  exercises: [{ name: "Barbell Squat", series: "squat", mode: "barbell", perSide: false, mediaExerciseId: "squat-key",
+  exercises: [{ name: "Barbell Squat (long exercise name for narrow screens)", series: "squat", mode: "barbell", perSide: false, mediaExerciseId: "squat-key",
     sets: [{ id: "set-a", pageId: "page-a", mediaIdentity: "stable-key", order: 1, load: 60, reps: 8, rir: 0, note: "" }] }],
 }];
 const training = {
@@ -89,11 +90,22 @@ await page.route("**/api/fitness-media/**", route => {
 async function fits(locator) {
   assert.ok(await locator.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "view has no horizontal overflow");
 }
+async function checkEditorLayout(dialog) {
+  await fits(dialog);
+  assert.ok(await dialog.locator(".fitness-field-row").evaluate(row => {
+    const [day, time] = [...row.querySelectorAll("input")].map(input => input.getBoundingClientRect());
+    return day.top === time.top && day.height === time.height && Math.abs(day.width - time.width) <= 1;
+  }), "date and time controls align in equal columns");
+  assert.ok(await dialog.locator(".fitness-sources").evaluate(row => {
+    const sources = [...row.children].map(element => element.getBoundingClientRect());
+    return sources.every(source => source.top === sources[0].top && source.height === sources[0].height && source.height >= 44);
+  }), "source controls share one row and a common touch target");
+}
 try {
   await page.goto(base + "/weight#photos");
   await page.getByRole("button", { name: "View first.png" }).waitFor();
   await fits(page.locator(".fitness-gallery"));
-  await page.getByRole("button", { name: "Select to compare" }).click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByRole("checkbox", { name: "Compare first.png" }).check();
   await page.getByRole("checkbox", { name: "Compare second.png" }).check();
   await page.getByRole("button", { name: "Compare photos" }).click();
@@ -107,8 +119,12 @@ try {
   await page.getByRole("button", { name: "Add photo" }).click();
   const photoEditor = page.getByRole("dialog", { name: "Add progress photo" });
   await photoEditor.getByText("Body measurements are unavailable.", { exact: false }).waitFor();
-  assert.equal(await photoEditor.getByLabel("Allow sharing through Library").isChecked(), false);
-  await photoEditor.getByRole("button", { name: "Choose from Library" }).click();
+  const share = photoEditor.getByLabel("Allow sharing through Library");
+  assert.equal(await share.isChecked(), false);
+  assert.equal(await share.evaluate(input => getComputedStyle(input.parentElement).display), "flex");
+  await checkEditorLayout(photoEditor);
+  await page.screenshot({ path: "/tmp/dacho-fitness-photo-editor-mobile.png" });
+  await photoEditor.getByRole("button", { name: "Library", exact: true }).click();
   await photoEditor.getByRole("button", { name: "Library photo.png" }).click();
   await photoEditor.getByLabel("Perspective").selectOption("side");
   await photoEditor.getByRole("button", { name: "Save", exact: true }).click();
@@ -124,6 +140,8 @@ try {
   await page.getByRole("button", { name: "Add recording" }).click();
   const recordingEditor = page.getByRole("dialog", { name: "Add recording" });
   assert.equal(await recordingEditor.getByLabel("Set", { exact: true }).inputValue(), "page-a");
+  await checkEditorLayout(recordingEditor);
+  await page.screenshot({ path: "/tmp/dacho-fitness-recording-editor-mobile.png" });
   await recordingEditor.getByLabel("Choose file").setInputFiles({ name: "new-video.webm", mimeType: "video/webm", buffer: video });
   await recordingEditor.getByLabel("Technique notes").fill("Steady tempo");
   await recordingEditor.getByRole("button", { name: "Save", exact: true }).click();
@@ -133,6 +151,16 @@ try {
   assert.equal(uploadInput.visibility, "private");
   assert.equal(uploadInput.keepLocation, false);
   await page.getByRole("button", { name: "Show all recordings" }).click();
+  const filters = page.getByRole("group", { name: "Recording filters" });
+  await filters.getByLabel("Filter by exercise").waitFor();
+  await fits(filters);
+  await fits(page.getByRole("navigation", { name: "Activity", exact: true }));
+  assert.ok(await filters.evaluate(group => {
+    const [exercise, from, to] = [...group.querySelectorAll("select, input")].map(el => el.getBoundingClientRect());
+    return exercise.top < from.top && from.top === to.top && from.left < to.left &&
+      from.width >= 120 && Math.abs(from.width - to.width) <= 1;
+  }), "the exercise spans the filter row and date controls stay equal and usable");
+  await page.screenshot({ path: "/tmp/dacho-fitness-filters-mobile.png" });
   await page.getByLabel("Filter by exercise").selectOption("source:squat-key");
   await page.getByLabel("Capture date from").fill("2026-02-08");
   await page.getByRole("button", { name: "View squat.webm" }).click();
@@ -152,7 +180,7 @@ try {
   await page.getByRole("button", { name: "View squat.webm" }).waitFor();
   await fits(page.locator(".fitness-gallery"));
   await page.screenshot({ path: "/tmp/dacho-fitness-training-desktop.png" });
-  await page.getByRole("button", { name: "Select to compare" }).click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByRole("checkbox", { name: "Compare squat.webm" }).check();
   await page.getByRole("checkbox", { name: "Compare before-import.webm" }).check();
   await page.getByRole("button", { name: "Compare recordings" }).click();

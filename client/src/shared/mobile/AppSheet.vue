@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
-const props = defineProps<{ open: boolean; title: string }>();
+const props = withDefaults(defineProps<{ open: boolean; title: string; closeText?: string }>(), { closeText: "Done" });
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
 let opener: HTMLElement | null = null;
@@ -39,7 +39,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <dialog ref="dialog" class="site-dialog app-sheet" :aria-label="title" @cancel.prevent="dismiss" @click="event => { if (event.target === dialog) dismiss(); }">
-    <header class="app-sheet-heading"><h2>{{ title }}</h2><button type="button" aria-label="Close" autofocus @click="dismiss">Done</button></header>
+    <header class="app-sheet-heading"><h2>{{ title }}</h2><button type="button" aria-label="Close" autofocus @click="dismiss">{{ closeText }}</button></header>
     <div class="app-sheet-body"><slot /></div>
   </dialog>
 </template>

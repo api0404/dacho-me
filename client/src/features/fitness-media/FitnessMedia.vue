@@ -162,18 +162,18 @@ async function saved(removed = false) {
 </script>
 
 <template>
-  <section class="fitness-gallery">
-    <PageToolbar :title="title">
+  <section class="fitness-gallery page-section-flush">
+    <PageToolbar :title="title" class="fitness-toolbar">
       <template v-if="canUseMedia">
         <button v-if="items.length || compareMode" type="button" class="secondary" :aria-pressed="compareMode"
-          @click="compareMode = !compareMode; selection = []">Select to compare</button>
+          @click="compareMode = !compareMode; selection = []">Compare</button>
         <button type="button" class="primary" @click="editor = { category }">{{ body ? 'Add photo' : 'Add recording' }}</button>
       </template>
     </PageToolbar>
     <p v-if="!canUseMedia" class="muted">Library access is required to store fitness media.</p>
     <template v-else>
-      <PageToolbar v-if="!body">
-        <label v-if="!hasContext && exerciseChoices.length">Exercise
+      <div v-if="!body" class="fitness-filters" role="group" aria-label="Recording filters">
+        <label v-if="!hasContext && exerciseChoices.length" class="fitness-filter-exercise">Exercise
           <select v-model="exercise" aria-label="Filter by exercise">
             <option value="">All exercises</option>
             <option v-for="option in exerciseChoices" :key="option.id" :value="option.id">{{ option.label }}</option>
@@ -181,8 +181,8 @@ async function saved(removed = false) {
         </label>
         <label>From<input v-model="from" type="date" aria-label="Capture date from" /></label>
         <label>To<input v-model="to" type="date" aria-label="Capture date to" /></label>
-        <button v-if="hasContext" type="button" @click="emit('clearContext')">Show all recordings</button>
-      </PageToolbar>
+        <button v-if="hasContext" class="fitness-filter-reset" type="button" @click="emit('clearContext')">Show all recordings</button>
+      </div>
       <p v-if="hasContext" class="muted">{{ context?.label || (context?.setPageId ? 'Recordings for this set' : context?.sessionId ? 'Recordings for this workout' : 'Recordings for this exercise') }}</p>
       <div v-if="compareMode" class="fitness-compare-controls">
         <span aria-live="polite">{{ selection.length }} of 2 selected<span v-if="body"> · Choose the same perspective for a closer comparison.</span></span>
@@ -220,7 +220,7 @@ async function saved(removed = false) {
     </template>
 
     <AppSheet class="fitness-sheet" :class="{ 'fitness-fullscreen': !editor && (viewer || comparingOpen) }"
-      :open="dialogOpen" :title="dialogTitle" @close="close">
+      :open="dialogOpen" :title="dialogTitle" :close-text="editor ? 'Cancel' : 'Done'" @close="close">
       <MediaEditor v-if="editor" :key="editor.item?.id ?? editor.category" :area="area" :category="editor.category" :item="editor.item"
         :parent="editor.parent" :context="context" :sessions="sessions" @saved="saved()" @removed="saved(true)" />
       <template v-else-if="comparingOpen && comparing">
