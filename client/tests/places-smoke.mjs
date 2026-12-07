@@ -139,9 +139,11 @@ try {
   assert.equal(await page.getByLabel("Latitude").isVisible(), false);
   assert.equal(await page.getByRole("slider").getAttribute("aria-valuetext"), "100 meters");
   await page.getByLabel("Name", { exact: true }).fill("Sample zone");
+  await page.getByText("Advanced settings", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Icon", exact: true }).waitFor({ state: "visible" });
   for (const [category, icon] of Object.entries({ Home:"home", Education:"education", Work:"work", Training:"training", Shopping:"shopping", Leisure:"leisure", Travel:"travel", Custom:"pin", Social:"social" })) {
-    await page.getByLabel("Category", { exact: true }).selectOption(category);
-    assert.equal(await page.getByLabel("Icon", { exact: true }).inputValue(), icon);
+    await page.getByRole("combobox", { name: "Category", exact: true }).selectOption(category);
+    assert.equal(await page.getByRole("combobox", { name: "Icon", exact: true }).inputValue(), icon);
     assert.notEqual(await page.getByLabel("Color", { exact: true }).inputValue(), zone.color);
   }
   await page.getByRole("button", { name: "Save zone" }).click();

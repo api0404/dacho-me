@@ -172,7 +172,7 @@ async function category() {
         <ZoneEditorMap v-if="position || picking" :point="position" :focus="focus" :nearby="defaultCoordinate ?? null" :zones="config.zones"
           :radius="draft.radius" :color="draft.color" :picking="picking" :street-map="config.settings.streetMap" @place="place" @move="move" />
         <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>
-        <label>Category<span class="zone-category-select"><AppIcon :name="draft.icon" :size="21" :style="{ color: draft.color }" /><select v-model="draft.category" @change="categoryChanged"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></span></label>
+        <label>Category<span class="zone-category-select"><AppIcon :name="draft.icon" :size="21" :style="{ color: draft.color }" /><select v-model="draft.category" aria-label="Category" @change="categoryChanged"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></span></label>
         <label class="zone-radius"><span class="places-entry"><span>Radius</span><output>{{ draft.radius }} m</output></span>
           <input type="range" min="0" max="100" :aria-valuetext="draft.radius + ' meters'" :value="radiusSlider"
             @input="draft.radius = fromSlider(Number(($event.target as HTMLInputElement).value))">
@@ -183,9 +183,9 @@ async function category() {
             <label>Latitude<input v-model.number="draft.lat" type="number" step="any" min="-90" max="90" @change="updateCoordinates"></label>
             <label>Longitude<input v-model.number="draft.lon" type="number" step="any" min="-180" max="180" @change="updateCoordinates"></label>
             <label>Radius (m)<input v-model.number="draft.radius" type="number" min="30" max="5000" required></label>
-            <label>Icon<select v-model="draft.icon"><option v-for="icon in icons" :key="icon" :value="icon">{{ icon }}</option></select></label>
+            <label>Icon<select v-model="draft.icon" aria-label="Icon"><option v-for="icon in icons" :key="icon" :value="icon">{{ icon }}</option></select></label>
           </div>
-          <label>Color<input v-model="draft.color" type="color"></label>
+          <label>Color<input v-model="draft.color" type="color" aria-label="Color"></label>
           <label>Notes<textarea v-model.trim="draft.notes" rows="2" maxlength="800" /></label>
           <label class="places-check"><input v-model="draft.enabled" type="checkbox"> Enable server zone</label>
           <label class="places-check"><input v-model="draft.sync" type="checkbox" :disabled="!draft.enabled"> Include in device geofence sync</label>
