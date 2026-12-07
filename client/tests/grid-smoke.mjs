@@ -236,9 +236,9 @@ try {
     ["/weight?view=body", "Body", ".page-body section", "Body measurements"],
     ["/more?settings=body&advanced=databases", "Body", "#weight-settings"],
     ["/training", "Activity", ".activity-combined", "Overview"],
-    ["/training#sessions", "Activity", ".page-toolbar", "Sessions"],
+    ["/training#sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Sessions"],
     ["/training?view=program", "Activity", ".training-program", "Program"],
-    ["/training?view=sessions", "Activity", ".page-toolbar", "Sessions"],
+    ["/training?view=sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Sessions"],
     ["/training?view=exercises", "Activity", ".training-progression", "Exercises"],
     ["/more?settings=activity&advanced=databases", "Activity", "#training-notion"],
     ["/account", "Profile", ".account-profile"],
@@ -288,10 +288,13 @@ try {
         // Empty fixture lists still need enough room to exercise actual sticky positioning.
         const toolbar=page.locator('main .page-body .page-toolbar').filter({visible:true}).first();
         if(views===privateViews&&await toolbar.count()){
+          // Hash navigation restores scroll on the next animation frame. Scroll
+          // the fixture after that frame instead of racing the restoration.
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           await toolbar.evaluate(el=>{const space=document.createElement('div');space.dataset.stickySpacer='';space.style.height='1400px';el.parentElement.append(space);});
-          await page.evaluate(()=>scrollTo(0,0));
+          await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
           const start=await toolbar.evaluate(el=>el.getBoundingClientRect().top);
-          await page.evaluate(top=>scrollTo(0,top+350),start);
+          await page.evaluate(top=>scrollTo({top:top+350,behavior:"instant"}),start);
           const stickyTarget = await toolbar.elementHandle();
           await page.waitForFunction(el =>
             Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top)) <= 2,
