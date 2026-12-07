@@ -30,6 +30,13 @@ const analysis = { timezone: "Europe/Vienna", from: day, to: day, today: day, st
 };
 const points = [{ ...device.lastLocation, id: 2 }, { id: 1, lat: zone.lat, lon: zone.lon, stamp: visit.start }].reverse();
 const geometry = { points, segments: [points] };
+const outside = { lat: 48.12, lon: 14.23 };
+const measurements = [
+  { id: 1, kind: "location", stamp: visit.start, device_id: device.id, lat: zone.lat, lon: zone.lon, accuracy: 10, transition: null, region: null },
+  { id: 2, kind: "location", stamp: visit.end + 1, device_id: device.id, ...outside, accuracy: 10, transition: null, region: null },
+  { id: 3, kind: "transition", stamp: visit.end, device_id: device.id, lat: null, lon: null, accuracy: null, transition: "leave", region: zone.name },
+];
+
 const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
   username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
 let saved, historyDate, historyDevice, tileRequests = 0;
@@ -63,7 +70,8 @@ await page.route("**/api/places/**", route => {
       return body.query === "unavailable" ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { items: [publicPlace] } });
     }
     case "map": return route.fulfill({ json: geometry });
-    case "timeline": return route.fulfill({ json: { items: [{ ...visit, type: "visit" }], next: null } });
+    case "timeline": return route.fulfill({ json: { items: [{ ...visit, type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
+    case "measurements": return route.fulfill({ json: { items: measurements, next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
     case "devices": return route.fulfill({ json: request.method() === "POST" ? { device, configuration } : { devices: [device] } });
     default: return route.fulfill({ status: 404, json: {} });
@@ -79,23 +87,31 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-mobile.png", fullPage: true });
   await page.getByRole("link", { name: "History", exact: true }).first().click();
-  await page.getByRole("button", { name: "Use location" }).waitFor();
+  await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
   assert.equal(await page.getByLabel("From", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Previous period" }).click();
-  await page.getByRole("button", { name: "Use location" }).waitFor();
+  await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
   assert.equal(historyDate, "2026-03-28");
   await page.getByRole("button", { name: "Next period" }).click();
-  await page.getByRole("button", { name: "Use location" }).waitFor();
+  await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
   assert.equal(historyDate, day);
   await page.getByRole("button", { name: "History filters" }).click();
   await page.locator("#places-history-filters").getByRole("combobox", { name: /^Device/ }).selectOption(device.id);
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await page.getByRole("button", { name: "Use location" }).waitFor();
+  await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
   assert.equal(historyDevice, device.id);
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-history-redesign.png" });
-  await page.getByRole("button", { name: "Use location" }).click();
+  const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+  assert.equal(await timeline.getByRole("button", { name: "Use location" }).count(), 0);
+  assert.equal(await timeline.getByRole("button", { name: "Create zone" }).count(), 0);
+  await page.getByText("Location measurements · 6 fixes", { exact: true }).click();
+  await page.getByRole("button", { name: "Show measurements" }).click();
+  const create = page.getByRole("button", { name: "Create zone", exact: true });
+  await create.waitFor();
+  assert.equal(await create.count(), 1, "Only an unclassified coordinate offers zone creation");
+  await create.click();
   await page.getByRole("heading", { name: "New zone" }).waitFor();
-  assert.equal(await page.getByLabel("Latitude").inputValue(), String(zone.lat));
+  assert.equal(await page.getByLabel("Latitude").inputValue(), String(outside.lat));
   assert.equal(await page.getByLabel("Latitude").isVisible(), false);
   assert.equal(await page.getByRole("slider").getAttribute("aria-valuetext"), "100 meters");
   await page.getByLabel("Name", { exact: true }).fill("Sample zone");

@@ -201,6 +201,19 @@ async function workouts() {
     if (version === filterVersion.value) historyError.value = cause instanceof Error ? cause.message : "Could not compare workouts.";
   } finally { if (version === filterVersion.value) trainingBusy.value = false; }
 }
+// UI-only check: avoid offering a new zone at a point already inside an enabled zone.
+function canCreateZone(point: { lat: number | null; lon: number | null }) {
+  const { lat, lon } = point;
+  if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const rad = Math.PI / 180;
+  return !config.value?.zones.some(zone => {
+    if (!zone.enabled) return false;
+    const hav = Math.sin((zone.lat - lat) * rad / 2) ** 2 +
+      Math.cos(lat * rad) * Math.cos(zone.lat * rad) * Math.sin((zone.lon - lon) * rad / 2) ** 2;
+    const meters = 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, hav)));
+    return meters <= zone.radius;
+  });
+}
 function newZone(point: Coordinate) {
   seed.value = { lat: point.lat, lon: point.lon };
   location.hash = "zones";
@@ -250,7 +263,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
               <a v-else class="places-status" href="/places#settings">{{ config.devices.length ? 'Device status' : 'Connect device' }}</a>
             </div>
             <PlacesMap :street-map="config.settings.streetMap" :geometry="overview.map" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
-            <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
+            <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
             <p v-if="!last" class="muted">Connect OwnTracks and publish a location to start your history.</p>
           </section>
           <section class="places-section">
@@ -324,9 +337,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
                   <div class="places-history-event">
                     <small>{{ from === to ? time(item.start) : stamp(item.start) }}</small>
                     <template v-if="item.type === 'visit' && 'deviceId' in item">
-                      <div class="places-entry"><strong>{{ zoneName(item.zoneId) }}</strong>
-                        <button v-if="zoneFor(item.zoneId)" type="button" class="places-quiet-action" @click="newZone(zoneFor(item.zoneId)!)">Use location</button>
-                      </div>
+                      <strong>{{ zoneName(item.zoneId) }}</strong>
                       <small>{{ visitDetail(item) }}</small>
                     </template>
                     <template v-else-if="item.type === 'trip' && 'from' in item"><strong>{{ item.commute ? 'Commute' : 'Travel' }}</strong><small>{{ zoneName(item.from) }} → {{ zoneName(item.to) }} · {{ duration(item.end - item.start) }} estimated</small></template>
@@ -340,7 +351,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
               <details class="places-details" @toggle="historyMap = ($event.target as HTMLDetailsElement).open">
                 <summary>View history on map</summary>
                 <PlacesMap v-if="historyMap" :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
-                <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
+                <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
                 <p class="muted places-note">Dashed lines estimate short connections between measured fixes.</p>
                 <PlacesTimeline :analysis="analysis" :zones="config.zones" />
               </details>
@@ -384,7 +395,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
                   <ul v-else class="places-list"><li v-for="event in raw" :key="event.id" class="places-entry">
                     <div><strong>{{ event.kind === 'transition' ? (event.transition ?? 'Transition') + (event.region ? ' · ' + event.region : '') : event.lat === null ? 'Location' : coordinate({ lat: event.lat, lon: event.lon! }) }}</strong>
                     <small>{{ stamp(event.stamp) }} · {{ config.devices.find(item => item.id === event.device_id)?.name ?? 'Device' }}<template v-if="event.accuracy !== null"> · ±{{ event.accuracy }} m</template></small></div>
-                    <button v-if="event.lat !== null && event.lon !== null" type="button" @click="newZone({ lat: event.lat, lon: event.lon })">Create zone</button>
+                    <button v-if="event.lat !== null && event.lon !== null && canCreateZone(event)" type="button" @click="newZone({ lat: event.lat, lon: event.lon })">Create zone</button>
                   </li></ul>
                   <button v-if="nextRaw" type="button" :disabled="rawBusy" @click="measurements">Load more measurements</button>
                 </template>

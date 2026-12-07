@@ -100,4 +100,3 @@
 .places-page .places-history-timeline li:not(:last-child)::after { content: ""; position: absolute; inset: 25px auto 4px 9px; width: 1px; background: var(--line); }
 .places-page .places-history-timeline li > svg { color: var(--muted); margin-top: 1px; }
 .places-page .places-history-event { display: grid; gap: 3px; min-width: 0; }
-.places-page .places-quiet-action { padding: 0; font-size: .77rem; text-decoration: underline; border: 0; background: transparent; color: var(--muted); }
