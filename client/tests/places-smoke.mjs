@@ -40,6 +40,12 @@ const measurements = [
 const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
   username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
 let saved, historyDate, historyDevice, tileRequests = 0;
+let openVisit = false;
+const openEnd = visit.end + 4 * 60_000;
+const currentVisit = { ...visit, open: true, method: "inferred" };
+const openHistory = { ...analysis, end: openEnd, current: currentVisit, lastPlace: currentVisit,
+  totals: { known: 2*h, movement: 0, unknown: 10*h + 4*60_000 },
+  spans: [{ start, end: visit.start, type: "unknown" }, { start: visit.start, end: visit.end, type: "known", zoneId: zone.id, method: "inferred" }, { start: visit.end, end: openEnd, type: "unknown" }] };
 const searchTerms = [];
 const publicPlace = { name: "Synthetic School", address: "Example Street 1, 1000 Example, Austria", lat: 48.201, lon: 14.627 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
@@ -54,7 +60,7 @@ await page.route("**/api/places/**", route => {
       const url = new URL(request.url());
       historyDate = url.searchParams.get("from");
       historyDevice = url.searchParams.get("device");
-      return route.fulfill({ json: analysis });
+      return route.fulfill({ json: openVisit ? openHistory : analysis });
     }
     case "settings": config.settings = request.postDataJSON(); return route.fulfill({ json: config.settings });
     case "map-tiles": {
@@ -70,7 +76,7 @@ await page.route("**/api/places/**", route => {
       return body.query === "unavailable" ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { items: [publicPlace] } });
     }
     case "map": return route.fulfill({ json: geometry });
-    case "timeline": return route.fulfill({ json: { items: [{ ...visit, type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
+    case "timeline": return route.fulfill({ json: { items: [...(openVisit ? [{ type: "unknown", start: visit.end, end: openEnd }] : []), { ...(openVisit ? currentVisit : visit), type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
     case "measurements": return route.fulfill({ json: { items: measurements, next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
     case "devices": return route.fulfill({ json: request.method() === "POST" ? { device, configuration } : { devices: [device] } });
@@ -100,7 +106,25 @@ try {
   await page.getByRole("button", { name: "Apply filters" }).click();
   await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
   assert.equal(historyDevice, device.id);
+  assert.equal(await page.getByRole("heading", { name: "History", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Places settings" }).count(), 0);
+  openVisit = true;
+  await page.getByRole("button", { name: "Day", exact: true }).click();
+  await page.getByText("Likely ongoing", { exact: false }).waitFor();
+  assert.equal(await page.locator(".places-history-timeline li").count(), 2);
+  assert.equal(await page.locator(".places-time-pending").count(), 1);
+  assert.equal(await page.locator(".places-history-stats dd").first().innerText(), "2 h 0 min");
+  await page.getByRole("button", { name: /Training Studio/ }).click();
+  await page.getByText("4 min unconfirmed since last update", { exact: false }).waitFor();
+  await page.getByRole("button", { name: /Training Studio/ }).click();
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await page.getByRole("group", { name: /Private location map/ }).waitFor();
+  await page.getByRole("button", { name: "Hide map", exact: true }).click();
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-history-redesign.png" });
+  openVisit = false;
+  await page.getByRole("button", { name: "Day", exact: true }).click();
+  await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
+  assert.equal(await page.getByText("Likely ongoing", { exact: false }).count(), 0);
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
   assert.equal(await timeline.getByRole("button", { name: "Use location" }).count(), 0);
   assert.equal(await timeline.getByRole("button", { name: "Create zone" }).count(), 0);

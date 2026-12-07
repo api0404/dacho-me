@@ -28,6 +28,7 @@ const raw = ref<Measurement[]>(), nextRaw = ref<string | null>(null);
 const selectedPoint = ref<Point>(), seed = ref<Coordinate | null>(null);
 const from = ref(""), to = ref(""), preset = ref("day"), device = ref(""), zone = ref(""), category = ref("");
 const historyFilters = ref(false), historyMap = ref(false);
+const expandedVisit = ref<string>();
 const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
 const rangeModes = ["Day", "Week", "Month"] as const;
 const anchor = ref("");
@@ -57,6 +58,27 @@ const heading = computed(() => place.value ? zoneName(place.value.zoneId) : "Unk
 function visitDetail(visit: Visit) {
   if (visit.open && visit.end === visit.start) return "Recent arrival · Awaiting another fix";
   return duration(visit.end - visit.start) + (visit.open ? " observed · Last seen " + time(visit.end) : visit.method === "confirmed" ? " · Confirmed" : " · Inferred");
+}
+// Use the backend's open-visit hint only for a short trailing gap today.
+// This is presentation only: measured durations and analytics remain unchanged.
+const pendingVisit = computed(() => {
+  const data = analysis.value, visit = data?.current;
+  if (!data || !visit?.open || to.value !== config.value?.today ||
+      data.end - visit.end <= 0 || data.end - visit.end > 30 * 60_000 ||
+      !zoneFor(visit.zoneId)?.enabled ||
+      !data.spans.some(span => span.type === "unknown" && span.start === visit.end && span.end === data.end) ||
+      !timeline.value.some(item => item.type === "visit" && item.open &&
+        item.deviceId === visit.deviceId && item.zoneId === visit.zoneId && item.end === visit.end)) return undefined;
+  return visit;
+});
+const visibleTimeline = computed(() => timeline.value.filter(item => !(pendingVisit.value &&
+  item.type === "unknown" && item.start === pendingVisit.value.end && item.end === analysis.value?.end)));
+const visitKey = (visit: Visit) => [visit.deviceId, visit.zoneId, visit.start, visit.end].join(":");
+const isPending = (visit: Visit) => !!pendingVisit.value && visit.open &&
+  visit.deviceId === pendingVisit.value.deviceId && visit.zoneId === pendingVisit.value.zoneId && visit.end === pendingVisit.value.end;
+function toggleVisit(visit: Visit) {
+  const key = visitKey(visit);
+  expandedVisit.value = expandedVisit.value === key ? undefined : key;
 }
 function historyPath(path: string) { return path + "?" + query.value.toString(); }
 const displayDay = (day: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) =>
@@ -138,7 +160,7 @@ async function refresh() {
 async function history() {
   if (!active || !from.value || !to.value) return;
   const version = ++filterVersion.value;
-  selectedPoint.value = undefined;
+  selectedPoint.value = undefined; expandedVisit.value = undefined;
   historyError.value = ""; analysis.value = undefined; raw.value = undefined; rawBusy.value = false; timelineBusy.value = false; training.value = undefined; trainingBusy.value = false;
   timeline.value = []; nextTimeline.value = null; geometry.value = emptyGeometry;
   try {
@@ -236,13 +258,11 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
 
 <template>
   <main class="places-page dashboard-page page-grid site-frame">
-    <PageHeader title="Places">
-      <template v-if="tab !== 'Settings'" #actions><a href="/places#settings" class="places-gear" aria-label="Places settings"><AppIcon name="settings" :size="21" /></a></template>
-    </PageHeader>
+    <PageHeader title="Places" />
     <PageTabs label="Places">
       <a v-for="item in tabs" :key="item" :href="'/places#' + item.toLowerCase()" :aria-current="tab === item ? 'page' : undefined">{{ item }}</a>
     </PageTabs>
-    <div class="page-body places-stack places-content">
+    <div class="page-body places-stack places-content" :class="{ 'places-history-content': tab === 'History' }">
       <InlineNotice v-if="error" tone="error" role="alert">{{ error }} <button type="button" @click="refresh">Retry</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !error" layout="list" label="Loading Places…" />
       <template v-if="config">
@@ -300,7 +320,6 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
 
         <template v-if="tab === 'History'">
           <section class="places-section places-history-controls">
-            <h2>History</h2>
             <div class="places-date-nav">
               <button type="button" aria-label="Previous period" :disabled="preset === 'custom'" @click="moveRange(-1)"><AppIcon name="back" :size="19" /></button>
               <strong aria-live="polite">{{ rangeLabel }}</strong>
@@ -323,43 +342,62 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
             <small v-else-if="device || zone || category">Filters applied</small>
             <InlineNotice v-if="historyError" tone="error" role="alert">{{ historyError }}</InlineNotice>
             <dl v-if="analysis" class="places-history-stats">
-              <div><dt>Estimated travel</dt><dd>{{ duration(analysis.mobility.travelDuration) }}</dd></div>
+              <div><dt>At places</dt><dd>{{ duration(analysis.totals.known) }}</dd></div>
+              <div><dt>Est. travel</dt><dd>{{ duration(analysis.mobility.travelDuration) }}</dd></div>
               <div><dt>Visits</dt><dd>{{ analysis.periods.count }}</dd></div>
             </dl>
+            <PlacesTimeline v-if="analysis && from === to" :analysis="analysis" :zones="config.zones" :pending="pendingVisit" :show-legend="false" />
           </section>
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
           <template v-if="analysis">
-            <section class="places-section" aria-label="Timeline">
-              <p v-if="!timeline.length" class="muted">No timeline in this range.</p>
+            <section class="places-section places-history-list" aria-label="Timeline">
+              <div class="places-entry places-history-heading">
+                <h2>Timeline</h2>
+                <button type="button" class="places-row places-history-map-toggle" :aria-expanded="historyMap" aria-controls="places-history-map" @click="historyMap = !historyMap; selectedPoint = undefined"><AppIcon name="pin" :size="18" />{{ historyMap ? 'Hide map' : 'Map' }}</button>
+              </div>
+              <div v-if="historyMap" id="places-history-map" class="places-history-map">
+                <PlacesMap :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
+                <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
+                <small>Dashed lines estimate connections between recorded locations.</small>
+              </div>
+              <p v-if="!visibleTimeline.length" class="muted">No timeline in this range.</p>
               <ol v-else class="places-history-timeline">
-                <li v-for="(item, index) in timeline" :key="`${item.start}-${index}`">
-                  <AppIcon :name="item.type === 'visit' && 'zoneId' in item ? zoneFor(item.zoneId)?.icon ?? 'pin' : item.type === 'trip' ? 'travel' : 'history'" :size="19" />
+                <li v-for="(item, index) in visibleTimeline" :key="`${item.start}-${index}`">
+                  <small class="places-history-time">{{ from === to ? time(item.start) : stamp(item.start) }}</small>
+                  <span class="places-history-icon" :style="{ color: item.type === 'visit' ? zoneFor(item.zoneId)?.color : undefined }">
+                    <AppIcon :name="item.type === 'visit' ? zoneFor(item.zoneId)?.icon ?? 'pin' : item.type === 'trip' ? 'travel' : 'history'" :size="19" />
+                  </span>
                   <div class="places-history-event">
-                    <small>{{ from === to ? time(item.start) : stamp(item.start) }}</small>
-                    <template v-if="item.type === 'visit' && 'deviceId' in item">
-                      <strong>{{ zoneName(item.zoneId) }}</strong>
-                      <small>{{ visitDetail(item) }}</small>
+                    <template v-if="item.type === 'visit'">
+                      <button type="button" class="places-history-visit" :aria-expanded="expandedVisit === visitKey(item)" @click="toggleVisit(item)">
+                        <span class="places-row-label">
+                          <strong>{{ zoneName(item.zoneId) }}</strong>
+                          <small>{{ zoneFor(item.zoneId)?.category ?? 'Other' }} · {{ duration(item.end - item.start) }}{{ item.open ? ' observed' : '' }}</small>
+                          <small v-if="isPending(item)" class="places-ongoing">Likely ongoing · Last seen {{ time(item.end) }}</small>
+                          <small v-else-if="item.open">Last seen {{ time(item.end) }}</small>
+                        </span>
+                        <AppIcon name="right" :size="16" class="places-chevron" />
+                      </button>
+                      <div v-if="expandedVisit === visitKey(item)" class="places-history-detail">
+                        <small>{{ stamp(item.start) }} – {{ stamp(item.end) }}</small>
+                        <small>{{ visitDetail(item) }} · {{ config.devices.find(entry => entry.id === item.deviceId)?.name ?? 'Device' }}</small>
+                        <small v-if="isPending(item)">{{ duration(analysis.end - item.end) }} unconfirmed since last update; not included in time at places.</small>
+                      </div>
                     </template>
-                    <template v-else-if="item.type === 'trip' && 'from' in item"><strong>{{ item.commute ? 'Commute' : 'Travel' }}</strong><small>{{ zoneName(item.from) }} → {{ zoneName(item.to) }} · {{ duration(item.end - item.start) }} estimated</small></template>
-                    <template v-else><span class="muted">{{ zone || category ? 'Unknown or outside filters' : 'Unknown' }}</span><small>{{ duration(item.end - item.start) }}</small></template>
+                    <template v-else-if="item.type === 'trip'"><strong>{{ item.commute ? 'Commute' : 'Travel' }}</strong><small>{{ zoneName(item.from) }} → {{ zoneName(item.to) }} · {{ duration(item.end - item.start) }} estimated</small></template>
+                    <template v-else><span class="muted">{{ zone || category ? 'No data or outside filters' : 'No location data' }}</span><small>{{ duration(item.end - item.start) }}</small></template>
                   </div>
                 </li>
               </ol>
               <button v-if="nextTimeline !== null" type="button" :disabled="timelineBusy" @click="moreTimeline">Load more timeline entries</button>
             </section>
             <section class="places-section">
-              <details class="places-details" @toggle="historyMap = ($event.target as HTMLDetailsElement).open">
-                <summary>View history on map</summary>
-                <PlacesMap v-if="historyMap" :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
-                <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
-                <p class="muted places-note">Dashed lines estimate short connections between measured fixes.</p>
-                <PlacesTimeline :analysis="analysis" :zones="config.zones" />
-              </details>
-            </section>
-            <section class="places-section">
-              <h2>Time and mobility</h2>
-              <details class="places-details"><summary>Time by category and zone</summary>
-                <dl class="places-metrics"><div v-for="item in analysis.byCategory" :key="item.name"><dt>{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd></div></dl>
+              <h2>Time by category</h2>
+              <dl v-if="analysis.byCategory.length" class="places-totals">
+                <div v-for="item in analysis.byCategory" :key="item.name"><dt><AppIcon :name="categoryIcons[item.name] ?? 'pin'" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd></div>
+              </dl>
+              <p v-else class="muted">No time recorded at places.</p>
+              <details class="places-details"><summary>Time by zone</summary>
                 <ul class="places-list">
                   <li v-for="item in analysis.byZone" :key="item.id" class="places-entry"><div><strong>{{ item.name }}</strong><small>{{ item.count }} visits · {{ duration(item.average) }} average<template v-if="item.arrival && item.departure"> · Typically {{ item.arrival }}–{{ item.departure }}</template></small></div><strong>{{ duration(item.duration) }}</strong></li>
                 </ul>
