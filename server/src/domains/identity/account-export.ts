@@ -1,3 +1,4 @@
+import { exportLiftShares } from "../fitness-media/lift-shares.js";
 import { exportFitnessMedia } from "../fitness-media/service.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -23,6 +24,7 @@ function accountData(user: string) {
   return {
     profile,
     fitnessMedia: exportFitnessMedia(user),
+    fitnessLiftShares: exportLiftShares(user),
     publicPages: ownedPublicPages(user),
     modules: modulesFor(user),
     files: db.prepare<[string], FileRecord>("SELECT * FROM files WHERE user_id=? ORDER BY created_at").all(user).map(publicRecord),

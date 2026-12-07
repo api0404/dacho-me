@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { sessionFor } from "../domains/identity/auth.js";
+import { registerLiftShareDelivery } from "../domains/fitness-media/lift-share-delivery.js";
 import { registerDeliveryRoutes } from "../domains/library/delivery-routes.js";
 import { HttpError } from "../shared/errors.js";
 export async function registerFileDeliveryHost(app: FastifyInstance) {
@@ -23,4 +24,5 @@ export async function registerFileDeliveryHost(app: FastifyInstance) {
     (_req, body, done) => done(null, body),
   );
   await app.register(registerDeliveryRoutes);
+  await app.register(registerLiftShareDelivery);
 }

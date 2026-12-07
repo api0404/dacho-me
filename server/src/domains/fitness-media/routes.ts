@@ -7,6 +7,7 @@ import { HttpError } from "../../shared/errors.js";
 import type { FileRecord } from "../../shared/types.js";
 import { requireBrowser } from "../identity/authorization.js";
 import { writeReceipt } from "../integrations/write-receipt.js";
+import { createLiftShare, inspectLiftShare, liftShareInput, revokeLiftShare } from "./lift-shares.js";
 import { authorizeMedia } from "./file-policy.js";
 import { area, category, createInput, filters, resourceId, updateInput, validated } from "./contracts.js";
 import { attachmentCounts, createMedia, libraryCandidates, libraryPreview, listMedia, mediaFile, removeMedia, updateMedia } from "./service.js";
@@ -52,6 +53,14 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
     return servePrivateMedia(request, reply, file);
   });
   app.get("/fitness-media/training/counts", request => attachmentCounts(request.principal!.id));
+  app.get<Route>("/fitness-media/training/items/:id/share", request =>
+    inspectLiftShare(request.principal!.id, validated(resourceId, request.params.id)));
+  app.post<Route>("/fitness-media/training/items/:id/share", async (request, reply) =>
+    reply.code(201).send(await createLiftShare(request.principal!.id, validated(resourceId, request.params.id),
+      validated(liftShareInput, request.body))));
+  app.delete<Route>("/fitness-media/training/items/:id/share", request =>
+    revokeLiftShare(request.principal!.id, validated(resourceId, request.params.id)));
+
   app.post<Route>("/fitness-media/:area", (request, reply) => {
     const user = request.principal!.id, kind = validated(area, request.params.area);
     authorizeMedia(user, kind);

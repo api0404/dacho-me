@@ -14,6 +14,7 @@ import MediaEditor from "./MediaEditor.vue";
 import MediaPreview from "./MediaPreview.vue";
 import { captureLabel, comparePhotos, exerciseOptions, itemTitle, perspectiveName, trainingLabel,
   type Area, type Category, type Context, type Item, type Page } from "./model";
+import LiftSharePanel from "./LiftSharePanel.vue";
 import "./fitness-media.css";
 
 const props = withDefaults(defineProps<{ area: Area; sessions?: Session[]; context?: Context }>(), { sessions: () => [] });
@@ -45,6 +46,7 @@ const comparing = computed(() => selection.value.length === 2 ? selection.value 
 const photoComparison = computed(() => body.value && comparing.value ? comparePhotos(comparing.value) : null);
 const comparisonItems = computed(() => photoComparison.value ? [photoComparison.value.before, photoComparison.value.after] : comparing.value ?? []);
 const viewer = ref<Item>();
+const sharing = ref(false);
 const sheet = ref<InstanceType<typeof AppSheet>>();
 const editor = ref<{ category: Category; item?: Item; parent?: Item }>();
 const comparingOpen = ref(false);
@@ -57,7 +59,7 @@ const canUseMedia = computed(() => appGrants.value?.files === true);
 const dialogTitle = computed(() => editor.value ? (editor.value.item ? "Edit attachment" :
   editor.value.category === "photo" ? "Add progress photo" :
     editor.value.category === "analysis" ? "Add analysis" : "Add recording") :
-  comparingOpen.value ? (body.value ? "Compare photos" : "Compare recordings") : viewer.value ? itemTitle(viewer.value) : title.value);
+  sharing.value ? "Share recording" : comparingOpen.value ? (body.value ? "Compare photos" : "Compare recordings") : viewer.value ? itemTitle(viewer.value) : title.value);
 const dialogOpen = computed(() => !!(editor.value || viewer.value || comparingOpen.value));
 let controller: AbortController | undefined;
 let analysisController: AbortController | undefined;
@@ -118,6 +120,7 @@ function toggleCompare(item: Item) {
   else if (selection.value.length < 2) selection.value = [...selection.value, item];
 }
 function close() {
+  sharing.value = false;
   viewer.value = undefined;
   editor.value = undefined;
   comparingOpen.value = false;
@@ -140,6 +143,7 @@ async function loadAnalyses(parent: Item, more = false) {
   } finally { if (!request.signal.aborted) analysesLoading.value = false; }
 }
 function open(item: Item) {
+  sharing.value = false;
   viewer.value = item;
   editor.value = undefined;
   if (item.category === "recording") {
@@ -220,7 +224,7 @@ async function saved(removed = false) {
       <button v-if="nextOffset !== null && items.length" type="button" :disabled="loading" @click="load(true)">Show older media</button>
     </template>
 
-    <AppSheet ref="sheet" class="fitness-sheet" :class="{ 'fitness-fullscreen': !editor && (viewer || comparingOpen) }"
+    <AppSheet ref="sheet" class="fitness-sheet" :class="{ 'fitness-fullscreen': !editor && !sharing && (viewer || comparingOpen) }"
       :open="dialogOpen" :title="dialogTitle" :close-text="editor ? 'Cancel' : 'Done'" @close="close">
       <MediaEditor v-if="editor" :key="editor.item?.id ?? editor.category" :area="area" :category="editor.category" :item="editor.item"
         :parent="editor.parent" :context="context" :sessions="sessions" @saved="saved()" @removed="saved(true)" @upload-started="sheet?.dismiss()" />
@@ -239,6 +243,7 @@ async function saved(removed = false) {
           </figure>
         </div>
       </template>
+      <LiftSharePanel v-else-if="viewer && sharing" :item="viewer" @back="sharing = false" />
       <template v-else-if="viewer">
         <MediaPreview :item="viewer" full />
         <p>{{ captureLabel(viewer) }}<template v-if="viewer.perspective && viewer.category !== 'photo'"> · {{ perspectiveName(viewer.perspective) }}</template>
@@ -251,6 +256,8 @@ async function saved(removed = false) {
         </p>
         <div class="fitness-actions">
           <button v-if="viewer.category === 'analysis' && topRecording" type="button" @click="open(topRecording)">Back to recording</button>
+          <button v-if="viewer.category === 'recording' && viewer.mime.startsWith('video/')" type="button"
+            @click="sharing = true">Share PR</button>
           <button type="button" @click="editor = { category: viewer.category, item: viewer }">Edit details</button>
           <a :href="viewer.downloadUrl">Download</a>
         </div>

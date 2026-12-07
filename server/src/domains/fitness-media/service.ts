@@ -252,6 +252,16 @@ export function mediaFile(user: string, area: Area, mediaId: string) {
   return fileFor(user, ownedMedia(user, area, mediaId).fileId);
 }
 
+export function recordingForShare(user: string, mediaId: string) {
+  authorizeMedia(user, "training");
+  const row = ownedMedia(user, "training", mediaId);
+  const file = fileFor(user, row.fileId);
+  if (row.category !== "recording" || !file.mime.startsWith("video/") || !inlineTypes.has(file.mime) ||
+      file.status !== "ready" || !file.final_hash)
+    throw new HttpError(422, "Choose a playable training video to share.");
+  return row;
+}
+
 export function exportFitnessMedia(user: string) {
   return db.prepare(`SELECT ${columns} FROM fitness_media m WHERE m.user_id=? ORDER BY m.created_at, m.id`).all(user);
 }

@@ -27,6 +27,14 @@ export function initializeFitnessMediaSchema(db: BetterSqlite3.Database) {
     CREATE INDEX IF NOT EXISTS fitness_media_parent ON fitness_media(parent_id);
     CREATE INDEX IF NOT EXISTS fitness_media_set ON fitness_media(user_id, set_page_id);
 
+    CREATE TABLE IF NOT EXISTS fitness_lift_shares (
+      token TEXT PRIMARY KEY,
+      media_id TEXT NOT NULL UNIQUE REFERENCES fitness_media(id) ON DELETE CASCADE,
+      snapshot TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER
+    );
+
     -- These protections must also apply when the previous app release is running.
     CREATE TRIGGER IF NOT EXISTS fitness_media_guard_file
       BEFORE UPDATE OF visibility, expires_at ON files

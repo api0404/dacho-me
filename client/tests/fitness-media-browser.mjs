@@ -4,7 +4,11 @@ import { chromium } from "playwright";
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 320, height: 860 }, isMobile: true, hasTouch: true });
-await page.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
+await page.addInitScript(() => {
+  Object.defineProperty(navigator, "standalone", { value: true });
+  Object.defineProperty(navigator, "share", { value: async input => { window.sharedLift = input; } });
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async url => { window.copiedLift = url; } } });
+});
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const png = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=180x260:r=1", "-threads", "1",
   "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"]);
@@ -40,6 +44,12 @@ let finishUpload;
 const uploadGate = new Promise(resolve => { finishUpload = resolve; });
 let uploadChunks = 0, attachAttempts = 0, recordingRequestId;
 let completionReads = 0;
+const prDraft = {
+  revision: "fixture-revision",
+  details: { title: "Barbell Squat", lift: "60 kg × 8", pr: "8-rep PR", day: "2026-02-10" },
+};
+const prUrl = "https://f.dacho.me/view/pr/test-pr";
+let liftShare;
 const user = { id: "test", name: "Test", role: "user" };
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
@@ -70,6 +80,22 @@ await page.route("**/api/uploads**", async route => {
 await page.route("**/api/fitness-media/**", route => {
   const url = new URL(route.request().url());
   const [, , , area, action, id, variant] = url.pathname.split("/");
+  if (variant === "share") {
+    if (route.request().method() === "DELETE") {
+      liftShare = undefined;
+      return route.fulfill({ json: { revoked: true } });
+    }
+    if (route.request().method() === "POST") {
+      const input = route.request().postDataJSON();
+      assert.equal(input.revision, prDraft.revision);
+      assert.equal(input.caption, "New 8-rep best");
+      assert.equal(input.includeDate, true);
+      assert.equal(input.expiry, "7d");
+      liftShare = { url: prUrl, expiresAt: Date.now() + 604800000, details: { ...prDraft.details, caption: input.caption } };
+      return route.fulfill({ status: 201, json: { share: liftShare } });
+    }
+    return route.fulfill({ json: liftShare ? { share: liftShare } : prDraft });
+  }
   if (variant === "poster" || variant === "preview") return route.fulfill({ contentType: "image/png", body: png });
   if (variant === "media") return route.fulfill(area === "body" ? { contentType: "image/png", body: png } : { contentType: "video/webm", body: video });
   if (action === "library") {
@@ -234,6 +260,32 @@ try {
   await player.evaluate(element => element.play());
   await page.waitForFunction(() => document.querySelector("dialog video")?.currentTime > 0);
   await viewer.getByRole("button", { name: "review.pdf" }).waitFor();
+  await viewer.getByRole("button", { name: "Share PR" }).click();
+  const sharing = page.getByRole("dialog", { name: "Share recording" });
+  const prPreview = sharing.getByRole("article", { name: "Public preview" });
+  await prPreview.getByText("8-rep PR").waitFor();
+  assert.equal(await sharing.getByRole("checkbox", { name: "Include date" }).isChecked(), false);
+  await sharing.getByLabel("Caption").fill("New 8-rep best");
+  await sharing.getByRole("checkbox", { name: "Include date" }).check();
+  await prPreview.getByText("New 8-rep best").waitFor();
+  await fits(sharing);
+  await page.screenshot({ path: "/tmp/dacho-lift-share-mobile.png" });
+  await sharing.getByRole("button", { name: "Create share link" }).click();
+  await sharing.getByLabel("Share link", { exact: true }).waitFor();
+  assert.equal(await sharing.getByLabel("Share link", { exact: true }).inputValue(), prUrl);
+  await sharing.getByRole("button", { name: "Share", exact: true }).click();
+  assert.equal(await page.evaluate(() => window.sharedLift.url), prUrl);
+  await sharing.getByRole("button", { name: "Copy link" }).click();
+  await sharing.getByText("Link copied.").waitFor();
+  assert.equal(await page.evaluate(() => window.copiedLift), prUrl);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await fits(sharing);
+  await page.screenshot({ path: "/tmp/dacho-lift-share-desktop.png" });
+  await sharing.getByRole("button", { name: "Revoke link" }).click();
+  await sharing.getByRole("button", { name: "Revoke", exact: true }).click();
+  await sharing.getByText("Share link revoked.").waitFor();
+  assert.equal(await sharing.getByLabel("Share link", { exact: true }).count(), 0);
+  await sharing.getByRole("button", { name: "Back to recording" }).click();
   await viewer.getByRole("button", { name: "Close" }).click();
 
   await page.getByLabel("Filter by exercise").selectOption("");

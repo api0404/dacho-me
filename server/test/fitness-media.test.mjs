@@ -177,6 +177,9 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(cover.headers["content-type"], "image/jpeg");
   const recording = await ok(associate(recordingPath, video, "recording"), 201);
   const endpoint = recordingPath + "/items/" + recording.id;
+  const shareEndpoint = endpoint + "/share";
+  assert.equal((await ok(request("GET", shareEndpoint))).details.pr, null);
+  assert.equal((await request("GET", shareEndpoint, "bob")).statusCode, 404);
   const playback = await request("GET", endpoint + "/media", "alice", undefined, { range: "bytes=0-9" });
   assert.equal(playback.statusCode, 206);
   assert.equal(playback.headers["content-type"], "video/mp4");
@@ -224,6 +227,9 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   let { items: [linked] } = await ok(request("GET", recordingPath + "?setPageId=" + linkedPage));
   assert.equal(linked.training.set.load, 60);
   assert.equal(linked.training.set.rir, 0);
+  const firstPreview = await ok(request("GET", shareEndpoint));
+  assert.equal(firstPreview.details.lift, "60 kg × 8");
+  assert.equal(firstPreview.details.pr, null, "a first recorded set cannot be called a PR");
   assert.equal((await ok(request("GET", recordingPath + "?from=2026-02-02"))).items.length, 0);
   assert.equal((await ok(request("GET", recordingPath + "?exerciseId=" + encodeURIComponent(linked.exerciseId)))).items.length, 1);
   logRows = [src("inserted-set", 1, "Barbell Squat", 40, "new-set"), src(linkedPage, 2, "Barbell Squat", 65, "boostcamp-set-1")];
@@ -232,11 +238,58 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(linked.training.set.order, 2);
   assert.equal(linked.training.set.load, 65);
   assert.equal(linked.training.exercise.name, "Barbell Squat");
+  const preview = await ok(request("GET", shareEndpoint));
+  assert.equal(preview.details.pr, "8-rep PR");
+  assert.equal((await request("POST", shareEndpoint, "alice", { revision: firstPreview.revision })).statusCode, 409);
+  assert.equal((await request("POST", shareEndpoint, "bob", { revision: preview.revision })).statusCode, 404);
+  const privateUrl = new URL(video.mediaUrl).pathname.replace(/^\/raw\//, "/media/");
+  const fileHost = { host: "f.dacho.me" };
+  assert.equal((await request("GET", privateUrl, null, undefined, fileHost)).statusCode, 403);
+  const caption = "First <script> attempt";
+  const { share } = await ok(request("POST", shareEndpoint, "alice", { revision: preview.revision, caption }), 201);
+  assert.equal(share.details.day, null);
+  assert.equal(share.details.caption, caption);
+  assert.ok(share.expiresAt > Date.now());
+  const publicPage = new URL(share.url).pathname;
+  const publicMedia = publicPage.replace("/view/", "/media/");
+  const publicPoster = publicPage.replace("/view/", "/thumb/");
+  const recipient = await request("GET", publicPage, null, undefined, fileHost);
+  assert.equal(recipient.statusCode, 200);
+  assert.equal(recipient.headers["cache-control"], "private, no-store");
+  assert.match(recipient.body, /8-rep PR/);
+  assert.match(recipient.body, /First &lt;script&gt; attempt/);
+  assert.doesNotMatch(recipient.body, /Keep tension|review\.pdf|form\.mp4|<time /);
+  const publicRange = await request("GET", publicMedia, null, undefined, { ...fileHost, range: "bytes=0-9" });
+  assert.equal(publicRange.statusCode, 206);
+  assert.equal(publicRange.headers["cache-control"], "private, no-store");
+  assert.equal(publicRange.rawPayload.length, 10);
+  assert.equal((await request("GET", publicPoster, null, undefined, fileHost)).statusCode, 200);
+  assert.equal((await request("GET", privateUrl, null, undefined, fileHost)).statusCode, 403);
+  assert.equal((await request("DELETE", shareEndpoint, "bob")).statusCode, 404);
+  assert.equal((await ok(request("GET", "/account/export/account"))).data.fitnessLiftShares[0].url, share.url);
   logRows = [src("other-page", 2, "Barbell Squat", 99, "boostcamp-set-1")];
   refreshImport("2026-02-04");
   ({ items: [linked] } = await ok(request("GET", recordingPath)));
   assert.equal(linked.training.unresolved, true);
   assert.equal(linked.training.set, null);
+  assert.equal((await ok(request("GET", shareEndpoint))).share.details.lift, "65 kg × 8", "the approved card is a snapshot");
+  await ok(request("DELETE", shareEndpoint));
+  for (const url of [publicPage, publicMedia, publicPoster])
+    assert.equal((await request("GET", url, null, undefined, fileHost)).statusCode, 404);
+  const plainDraft = await ok(request("GET", shareEndpoint));
+  assert.equal(plainDraft.details.pr, null);
+  const { share: datedShare } = await ok(request("POST", shareEndpoint, "alice", {
+    revision: plainDraft.revision, includeDate: true, expiry: "1d",
+  }), 201);
+  assert.equal(datedShare.details.day, day);
+  const datedPath = new URL(datedShare.url).pathname;
+  assert.strictEqual((await request("GET", datedPath, null, undefined, fileHost)).statusCode, 200);
+  db.prepare("UPDATE fitness_lift_shares SET expires_at=1 WHERE media_id=?").run(recording.id);
+  assert.equal((await request("GET", datedPath, null, undefined, fileHost)).statusCode, 404);
+  const { share: replacement } = await ok(request("POST", shareEndpoint, "alice", {
+    revision: plainDraft.revision, expiry: "never",
+  }), 201);
+  assert.equal(replacement.expiresAt, null);
   logUnavailable = true;
   refreshImport("2026-02-05");
   ({ items: [linked] } = await ok(request("GET", recordingPath)));
@@ -253,6 +306,7 @@ test("late set linking survives repeated imports, resolves zero values and avoid
   assert.equal(progressPage.items[0].measurement, null);
   assert.equal(progressPage.items[0].bodyId, "body-1");
   await ok(request("DELETE", "/files/" + video.id));
+  assert.equal((await request("GET", new URL(replacement.url).pathname, null, undefined, fileHost)).statusCode, 404);
   assert.equal((await ok(request("GET", recordingPath + "?parentId=" + recording.id))).items.length, 0);
   assert.ok((await ok(request("GET", "/files"))).files.some(file => file.id === pdf.id));
   await ok(request("DELETE", "/account/delete", "alice", { password }));
