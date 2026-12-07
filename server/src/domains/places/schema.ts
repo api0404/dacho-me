@@ -63,4 +63,7 @@ export function initializePlacesSchema(db: Database) {
   const settings = db.prepare("PRAGMA table_info(places_settings)").all() as { name: string }[];
   if (!settings.some(column => column.name === "street_map"))
     db.exec("ALTER TABLE places_settings ADD COLUMN street_map INTEGER NOT NULL DEFAULT 0 CHECK(street_map IN (0,1))");
+  if (!settings.some(column => column.name === "bridge_minutes")) db.exec("ALTER TABLE places_settings ADD COLUMN bridge_minutes INTEGER NOT NULL DEFAULT 1440 CHECK(bridge_minutes BETWEEN 30 AND 1440)");
+  if (!settings.some(column => column.name === "ongoing_minutes")) db.exec("ALTER TABLE places_settings ADD COLUMN ongoing_minutes INTEGER NOT NULL DEFAULT 360 CHECK(ongoing_minutes BETWEEN 0 AND 1440)");
+  if (!settings.some(column => column.name === "geofence_hours")) db.exec("ALTER TABLE places_settings ADD COLUMN geofence_hours INTEGER NOT NULL DEFAULT 24 CHECK(geofence_hours BETWEEN 1 AND 24)");
 }

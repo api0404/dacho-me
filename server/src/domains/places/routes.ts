@@ -106,7 +106,7 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     const input = parse(filters.pick({ device: true }), request.query);
     const today = readPlaces(user, input);
     const week = readPlaces(user, { ...input, from: shiftDay(today.today, -6), to: today.today });
-    return { today, weekly: { sampleCount: week.sampleCount, totals: week.totals, byCategory: week.byCategory, mobility: week.mobility },
+    return { today, weekly: { sampleCount: week.sampleCount, totals: week.totals, reconstructedDuration: week.reconstructedDuration, byCategory: week.byCategory, mobility: week.mobility },
       recentVisits: week.visits.slice(-12).reverse(), map: geometry(user, { ...input, from: shiftDay(today.today, -2), to: today.today }) };
   });
   app.get("/places/history", request => {

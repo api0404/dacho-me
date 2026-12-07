@@ -5,7 +5,7 @@ import PlacesDisclosure from "./PlacesDisclosure.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import type { Config, Device, Settings } from "./model";
-import { coordinate, stampLabel } from "./model";
+import { coordinate, stampLabel, defaultReconstruction } from "./model";
 
 const props = defineProps<{ config: Config }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -20,6 +20,7 @@ watch(() => props.config.settings, value => { persisted.value = value; });
 const timezone = ref(props.config.settings.timezone);
 const streetMap = ref(props.config.settings.streetMap);
 const retentionDays = ref<number | "">(props.config.settings.retentionDays ?? "");
+const reconstruction = ref({ ...defaultReconstruction, ...props.config.settings.reconstruction });
 const from = ref(props.config.today), to = ref(props.config.today);
 const deletion = ref<"range" | "all">();
 const devices = ref(props.config.devices);
@@ -102,7 +103,7 @@ async function copy(value: string) {
   try { await navigator.clipboard.writeText(value); notice.value = "Copied."; }
   catch { notice.value = "Select the field to copy it manually."; }
 }
-async function save(field: "timezone" | "streetMap" | "retentionDays") {
+async function save(field: "timezone" | "streetMap" | "retentionDays" | "reconstruction") {
   if (field === "retentionDays" && retentionDays.value !== "" && persisted.value.retentionDays !== retentionDays.value &&
       !confirm("Apply retention now and delete measurements older than this limit?")) return;
   await run(async () => {
@@ -110,9 +111,11 @@ async function save(field: "timezone" | "streetMap" | "retentionDays") {
       timezone: field === "timezone" ? timezone.value : persisted.value.timezone,
       retentionDays: field === "retentionDays" ? (retentionDays.value === "" ? null : Number(retentionDays.value)) : persisted.value.retentionDays,
       streetMap: field === "streetMap" ? streetMap.value : persisted.value.streetMap,
+      reconstruction: field === "reconstruction" ? reconstruction.value : persisted.value.reconstruction,
     }));
     persisted.value = saved;
     if (field === "timezone") timezone.value = saved.timezone;
+    if (field === "reconstruction") reconstruction.value = { ...defaultReconstruction, ...saved.reconstruction };
     notice.value = "Settings saved.";
     emit("refresh");
   });
@@ -226,6 +229,17 @@ async function erase() {
         <PlacesDisclosure label="Monitoring" icon="activity" :value="detailed ? 'Move' : 'Significant'">
           <label class="places-check"><input v-model="detailed" type="checkbox"> Use Move mode for the next configuration</label>
           <p class="muted">Significant mode is the default. Move mode records more detail and uses more battery. Existing devices can change modes in OwnTracks.</p>
+        </PlacesDisclosure>
+        <PlacesDisclosure label="Visit reconstruction" icon="history" :value="(persisted.reconstruction ?? defaultReconstruction).bridgeMinutes / 60 + ' h gap limit'">
+          <form class="places-form" @submit.prevent="save('reconstruction')">
+            <label>Maximum GPS gap (minutes)<input v-model.number="reconstruction.bridgeMinutes" type="number" min="30" max="1440" step="1" required></label>
+            <small class="muted">Bridge matching location fixes up to this limit when there is no contradictory evidence. 30 restores the original conservative behavior.</small>
+            <label>Current-place freshness (minutes)<input v-model.number="reconstruction.ongoingMinutes" type="number" min="0" max="1440" step="1" required></label>
+            <small class="muted">How long to show a likely ongoing stay. Unconfirmed time is never added to totals. Set 0 to disable the hint.</small>
+            <label>Maximum geofence stay (hours)<input v-model.number="reconstruction.geofenceHours" type="number" min="1" max="24" step="1" required></label>
+            <small class="muted">Maximum duration of a matched enter/leave pair. These settings recalculate history without changing raw measurements.</small>
+            <div class="places-actions"><button type="submit" :disabled="busy">Save reconstruction</button><button type="button" :disabled="busy" @click="reconstruction = { ...defaultReconstruction }">Reset defaults</button></div>
+          </form>
         </PlacesDisclosure>
         <PlacesDisclosure label="Time zone" icon="history" :value="persisted.timezone">
           <form class="places-form" @submit.prevent="save('timezone')">

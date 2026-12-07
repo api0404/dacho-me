@@ -73,6 +73,12 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.equal((await call("POST","/places/map-tiles","alice",tile,referer)).statusCode,403);
   const preference = await call("PUT","/places/settings","alice",{ timezone:"Europe/Vienna",retentionDays:null,streetMap:true });
   assert.equal(preference.json().streetMap,true);
+  assert.deepEqual(preference.json().reconstruction,{bridgeMinutes:1440,ongoingMinutes:360,geofenceHours:24});
+  const reconstruction={bridgeMinutes:120,ongoingMinutes:45,geofenceHours:12};
+  assert.equal((await call("PUT","/places/settings","alice",{timezone:"Europe/Vienna",retentionDays:null,reconstruction:{...reconstruction,bridgeMinutes:1441}})).statusCode,400);
+  assert.deepEqual((await call("PUT","/places/settings","alice",{timezone:"Europe/Vienna",retentionDays:null,reconstruction})).json().reconstruction,reconstruction);
+  assert.deepEqual((await call("PUT","/places/settings","alice",{timezone:"Europe/Vienna",retentionDays:null})).json().reconstruction,reconstruction);
+  assert.deepEqual((await call("GET","/places/config","bob")).json().settings.reconstruction,{bridgeMinutes:1440,ongoingMinutes:360,geofenceHours:24});
   assert.equal((await call("POST","/places/map-tiles","bob",tile,referer)).statusCode,403);
   assert.equal((await call("POST","/places/map-tiles","alice",{ ...tile, x: 4 },referer)).statusCode,400);
   const originalFetch = globalThis.fetch;

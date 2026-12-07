@@ -13,7 +13,7 @@ export function registerPlacesTools(server: McpServer, user: string, run: RunToo
   }, input => run(scope, () => {
     const data = readPlaces(user, input);
     return { from: data.from, to: data.to, timezone: data.timezone, sampleCount: data.sampleCount,
-      totalsMilliseconds: data.totals, zones: data.byZone.map(({ name, category, count, duration, average }) => ({ name, category, count, duration, average })) };
+      totalsMilliseconds: data.totals, reconstructedMilliseconds: data.reconstructedDuration, zones: data.byZone.map(({ name, category, count, duration, average }) => ({ name, category, count, duration, average })) };
   }));
   server.registerTool("get_time_distribution", {
     ...read, inputSchema, description: "Get duration in milliseconds by zone category and local calendar day. Unknown periods are reported separately.",

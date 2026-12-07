@@ -3,7 +3,7 @@ import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
 import { dateRange, distance, minute, dayMs, type Event, type Zone } from "./model.js";
 import { eventFields, settingsFor, zonesFor } from "./store.js";
-import { deriveDevice, explicitGap, geographicZone, observedLeg, reliable, resolveOverlaps, tripsFrom, type Trip, type Visit } from "./visits.js";
+import { deriveDevice, explicitGap, clipReconstruction, crossesDeletion, geographicZone, observedLeg, reliable, resolveOverlaps, tripsFrom, type Interval, type Trip, type Visit } from "./visits.js";
 
 export type Filters = { from?: string; to?: string; device?: string; zone?: string; category?: string };
 type Bounds = { south: number; north: number; west: number; east: number };
@@ -11,11 +11,11 @@ const eventLimit = 150_000;
 const mapLimit = 440;
 const maxPage = 80;
 function filtersFor(user: string, input: Filters, now = Date.now()) {
-  const { timezone } = settingsFor(user);
+  const { timezone, reconstruction } = settingsFor(user);
   const range = dateRange(timezone, input.from, input.to, undefined, now);
   const zones = zonesFor(user);
   const selected = zones.filter(zone => (!input.zone || zone.id === input.zone) && (!input.category || zone.category === input.category));
-  return { range, timezone, zones, selected, now, filtered: !!(input.zone || input.category) };
+  return { range, timezone, reconstruction, zones, selected, now, filtered: !!(input.zone || input.category) };
 }
 
 function loadEvents(user: string, start: number, end: number, device?: string) {
@@ -27,10 +27,23 @@ function loadEvents(user: string, start: number, end: number, device?: string) {
 }
 
 type Span = { start: number; end: number };
-type Coverage = Span & { type: "known" | "movement" | "unknown"; zoneId?: string; method?: Visit["method"] };
+type Coverage = Span & { type: "known" | "movement" | "unknown"; zoneId?: string; method?: Visit["method"]; reconstructed?: boolean };
 function timeline(start: number, end: number, visits: Visit[], trips: Trip[]) {
   const items: Coverage[] = [
-    ...visits.map(visit => ({ start: visit.start, end: visit.end, type: "known" as const, zoneId: visit.zoneId, method: visit.method })),
+    ...visits.flatMap(visit => {
+      const blocks: Coverage[] = [];
+      let cursor = visit.start;
+      const add = (start: number, end: number, reconstructed: boolean) => {
+        if (end > start) blocks.push({ start, end, type: "known", zoneId: visit.zoneId, method: visit.method, ...(reconstructed && { reconstructed: true }) });
+      };
+      for (const gap of visit.reconstructed) {
+        add(cursor, gap.start, false);
+        add(gap.start, gap.end, true);
+        cursor = gap.end;
+      }
+      add(cursor, visit.end, false);
+      return blocks;
+    }),
     ...trips.map(trip => ({ start: trip.start, end: trip.end, type: "movement" as const })),
   ].sort((a, b) => a.start - b.start);
   const output: Coverage[] = [];
@@ -161,7 +174,7 @@ export function geometry(user: string, input: Filters, bounds?: Bounds) {
 }
 
 export function readPlaces(user: string, input: Filters, now = Date.now()) {
-  const { range, selected, zones, timezone, filtered } = filtersFor(user, input, now);
+  const { range, selected, zones, timezone, reconstruction, filtered } = filtersFor(user, input, now);
   const end = Math.min(range.end, now);
   const events = loadEvents(user, range.start - explicitGap, Math.min(now, range.end + explicitGap), input.device);
   const byDevice = new Map<string, Event[]>();
@@ -172,26 +185,29 @@ export function readPlaces(user: string, input: Filters, now = Date.now()) {
   }
   const enabled = zones.filter(zone => zone.enabled);
   const map = new Map(zones.map(zone => [zone.id, zone]));
-  const candidates = [...byDevice.values()].flatMap(stream => deriveDevice(stream, enabled, now));
+  const deleted = db.prepare<[string, number, number], Interval>("SELECT start,end FROM places_deleted_ranges WHERE user_id=? AND start<? AND end>? ORDER BY start")
+    .all(user, Math.min(now, range.end + explicitGap), range.start - explicitGap);
+  const candidates = [...byDevice.values()].flatMap(stream => deriveDevice(stream, enabled, now, reconstruction, deleted));
   const best = resolveOverlaps(candidates, enabled);
   const matching = new Set(selected.map(zone => zone.id));
   const included = (zoneId: string) => !filtered || matching.has(zoneId);
   const clipped = best.filter(visit => overlap(visit, range.start, end) && included(visit.zoneId))
-    .map(visit => ({ ...visit, start: Math.max(visit.start, range.start), end: Math.min(visit.end, end) }));
+    .map(visit => ({ ...visit, start: Math.max(visit.start, range.start), end: Math.min(visit.end, end), reconstructed: clipReconstruction(visit.reconstructed, range.start, end) }));
   const trips = tripsFrom(best, byDevice, enabled).filter(trip =>
-    overlap(trip, range.start, end) && (!filtered || included(trip.from) || included(trip.to)))
+    overlap(trip, range.start, end) && !crossesDeletion(deleted, trip.start, trip.end) && (!filtered || included(trip.from) || included(trip.to)))
     .map(trip => ({ ...trip, start: Math.max(trip.start, range.start), end: Math.min(trip.end, end) }));
   const spans = timeline(range.start, end, clipped, trips);
   const byZone = visitStats(clipped, map, timezone);
   const totals = { known: 0, movement: 0, unknown: 0 };
   for (const span of spans) totals[span.type] += ms(span);
+  const reconstructedDuration = spans.reduce((sum, span) => sum + (span.reconstructed ? ms(span) : 0), 0);
   const current = candidates.filter(item => item.open && included(item.zoneId) && item.end <= end &&
     !best.some(visit => visit.start >= item.end && visit.zoneId !== item.zoneId))
     .sort((a, b) => b.end - a.end || map.get(a.zoneId)!.radius - map.get(b.zoneId)!.radius || a.zoneId.localeCompare(b.zoneId))[0] ?? null;
   const lastPlace = current ?? clipped.at(-1) ?? null;
   return { timezone, from: range.from, to: range.to, today: range.today, start: range.start, end, calendarEnd: range.end,
     ...(last && { last: { lat: last.lat, lon: last.lon, stamp: last.stamp, accuracy: last.accuracy } }),
-    current, lastPlace, visits: clipped, trips, spans, byZone, totals,
+    current, lastPlace, visits: clipped, trips, spans, byZone, totals, reconstructedDuration,
     byCategory: sumBy(byZone.map(zone => ({ name: zone.category, duration: zone.duration }))),
     periods: periodStats(clipped, spans, range),
     mobility: mobility(trips, byDevice, map, range.start, end, timezone),

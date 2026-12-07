@@ -16,7 +16,7 @@ const zone = { id: "zone", name: "Training Studio", category: "Training", lat: 4
   radius: 150, color: "#769bc9", notes: "", icon: "training", enabled: true, sync: true };
 const device = { id: "phone", name: "Example iPhone", tracker: "IP", createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
   status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: true, syncRequested: null, syncSent: start + 12*h, syncVerified: null, syncRemovals: 0 };
-const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false }, today: day, zones: [zone],
+const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false, reconstruction: { bridgeMinutes: 1440, ongoingMinutes: 360, geofenceHours: 24 } }, today: day, zones: [zone],
   devices: [device], categories: ["Home", "Education", "Work", "Training", "Social", "Shopping", "Leisure", "Travel", "Other", "Custom"], trainingAvailable: false };
 const visit = { start: start + 10*h, end: start + 12*h, zoneId: zone.id, deviceId: device.id, method: "confirmed", open: false };
 const movement = { observedMeters: 2320, legCount: 6, tripCount: 1, travelDuration: h/2, commuteDuration: 0, pairs: [] };
@@ -254,6 +254,13 @@ try {
   assert.equal(file.suggestedFilename(), "owntracks.otrc");
   assert.deepEqual(JSON.parse(await readFile(await file.path(), "utf8")), configuration);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByText("Visit reconstruction", { exact: true }).click();
+  await page.getByLabel("Maximum GPS gap (minutes)").fill("720");
+  await page.getByLabel("Current-place freshness (minutes)").fill("90");
+  await page.getByLabel("Maximum geofence stay (hours)").fill("18");
+  await page.getByRole("button", { name: "Save reconstruction", exact: true }).click();
+  await page.getByText("Settings saved.", { exact: true }).waitFor();
+  assert.deepEqual(config.settings.reconstruction, { bridgeMinutes: 720, ongoingMinutes: 90, geofenceHours: 18 });
   await page.getByText("Street map", { exact: true }).click();
   await page.getByLabel("Show OpenStreetMap streets").check();
   await page.getByRole("button", { name: "Save settings" }).click();

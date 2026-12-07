@@ -4,14 +4,14 @@ import { authSecret } from "../../shared/config.js";
 import { HttpError } from "../../shared/errors.js";
 import { defaultActivityZone, activityZone } from "../activity/model.js";
 import { modulesFor } from "../identity/modules.js";
-import { categories, dayMs, endpoint, regionLimit, type Event, type Payload, type Zone, type ZoneInput } from "./model.js";
+import { categories, dayMs, endpoint, regionLimit, defaultReconstruction, type Reconstruction, type Event, type Payload, type Zone, type ZoneInput } from "./model.js";
 
 type Device = {
   id: string; user_id: string; name: string; credential_hash: string; tracker: string;
   created_at: number; revoked_at: number | null; last_received: number | null;
   sync_enabled: number; sync_requested: number | null; sync_sent: number | null; sync_remove: number; sync_verified: number | null;
 };
-type Settings = { timezone: string; retentionDays: number | null; streetMap: boolean };
+type Settings = { timezone: string; retentionDays: number | null; streetMap: boolean; reconstruction: Reconstruction };
 const accountDevices = db.prepare<[string], Device>("SELECT * FROM places_devices WHERE user_id=? ORDER BY created_at,id");
 const locationFor = db.prepare<[string, string], Event>(`SELECT id,stamp,lat,lon,accuracy,battery,charging FROM places_events
   WHERE user_id=? AND device_id=? AND kind='location' ORDER BY stamp DESC,id DESC LIMIT 1`);
@@ -22,19 +22,21 @@ function defaultStreetMap(user: string) {
   return !!db.prepare("SELECT 1 FROM user,places_defaults WHERE user.id=? AND places_defaults.id=1 AND user.createdAt>=places_defaults.street_map_since").get(user);
 }
 export function settingsFor(user: string): Settings {
-  const row = db.prepare<[string], Omit<Settings, "streetMap"> & { street_map: number }>(
-    "SELECT timezone,retention_days AS retentionDays,street_map FROM places_settings WHERE user_id=?").get(user);
-  return row ? { timezone: row.timezone, retentionDays: row.retentionDays, streetMap: row.street_map === 1 }
-    : { timezone: defaultActivityZone, retentionDays: null, streetMap: defaultStreetMap(user) };
+  const row = db.prepare<[string], { timezone: string; retentionDays: number | null; street_map: number; bridge_minutes: number; ongoing_minutes: number; geofence_hours: number }>(
+    "SELECT timezone,retention_days AS retentionDays,street_map,bridge_minutes,ongoing_minutes,geofence_hours FROM places_settings WHERE user_id=?").get(user);
+  return row ? { timezone: row.timezone, retentionDays: row.retentionDays, streetMap: row.street_map === 1,
+    reconstruction: { bridgeMinutes: row.bridge_minutes, ongoingMinutes: row.ongoing_minutes, geofenceHours: row.geofence_hours } }
+    : { timezone: defaultActivityZone, retentionDays: null, streetMap: defaultStreetMap(user), reconstruction: { ...defaultReconstruction } };
 }
-export function saveSettings(user: string, input: Omit<Settings, "streetMap"> & { streetMap?: boolean }) {
+export function saveSettings(user: string, input: Omit<Settings, "streetMap" | "reconstruction"> & { streetMap?: boolean; reconstruction?: Reconstruction }) {
   const timezone = activityZone(input.timezone);
   db.transaction(() => {
-    db.prepare(`INSERT INTO places_settings (user_id,timezone,retention_days,street_map) VALUES (?,?,?,?)
+    const prior = settingsFor(user);
+    const reconstruction = input.reconstruction ?? prior.reconstruction;
+    db.prepare(`INSERT INTO places_settings (user_id,timezone,retention_days,street_map,bridge_minutes,ongoing_minutes,geofence_hours) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET timezone=excluded.timezone,retention_days=excluded.retention_days,
-      street_map=COALESCE(?,places_settings.street_map)`)
-      .run(user, timezone, input.retentionDays, input.streetMap === undefined ? +settingsFor(user).streetMap : +input.streetMap,
-        input.streetMap === undefined ? null : +input.streetMap);
+      street_map=excluded.street_map,bridge_minutes=excluded.bridge_minutes,ongoing_minutes=excluded.ongoing_minutes,geofence_hours=excluded.geofence_hours`)
+      .run(user, timezone, input.retentionDays, Number(input.streetMap ?? prior.streetMap), reconstruction.bridgeMinutes, reconstruction.ongoingMinutes, reconstruction.geofenceHours);
     if (input.retentionDays !== null)
       deleteHistory(user, 0, Date.now() - input.retentionDays * dayMs);
   }).immediate();

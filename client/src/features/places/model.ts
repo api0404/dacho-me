@@ -10,14 +10,16 @@ export type ZoneDraft = Coordinate & {
   enabled: boolean; sync: boolean; commute: boolean;
 };
 export type Zone = ZoneDraft & { id: string; waypoint_name: string };
-export type Settings = { timezone: string; retentionDays: number | null; streetMap: boolean };
+export type Reconstruction = { bridgeMinutes: number; ongoingMinutes: number; geofenceHours: number };
+export const defaultReconstruction: Reconstruction = { bridgeMinutes: 1440, ongoingMinutes: 360, geofenceHours: 24 };
+export type Settings = { timezone: string; retentionDays: number | null; streetMap: boolean; reconstruction?: Reconstruction };
 export type Config = { settings: Settings; today: string; zones: Zone[]; categories: string[]; devices: Device[]; trainingAvailable: boolean };
 export type Bounds = { south: number; north: number; west: number; east: number };
 export type Point = Coordinate & { id: number; stamp: number };
 export type Geometry = { points: Point[]; segments: Point[][] };
-export type Visit = { start: number; end: number; zoneId: string; deviceId: string; method: "inferred" | "confirmed"; open: boolean };
+export type Visit = { start: number; end: number; zoneId: string; deviceId: string; method: "inferred" | "confirmed"; open: boolean; reconstructed?: { start: number; end: number }[] };
 export type Trip = { start: number; end: number; from: string; to: string; commute: boolean };
-export type Span = { start: number; end: number; type: "known" | "movement" | "unknown"; zoneId?: string; method?: Visit["method"] };
+export type Span = { start: number; end: number; type: "known" | "movement" | "unknown"; zoneId?: string; method?: Visit["method"]; reconstructed?: boolean };
 export type TimelineItem = (Visit & { type: "visit" }) | (Trip & { type: "trip" }) | Span;
 export type Distribution = { name: string; duration: number };
 type Totals = { known: number; movement: number; unknown: number };
@@ -25,7 +27,7 @@ export type Mobility = {
   observedMeters: number | null; legCount: number; tripCount: number; travelDuration: number; commuteDuration: number;
   pairs: { from: string; to: string; count: number; average: number; departure: string | null }[];
 };
-type Summary = { sampleCount: number; totals: Totals; byCategory: Distribution[]; mobility: Mobility };
+type Summary = { sampleCount: number; totals: Totals; reconstructedDuration?: number; byCategory: Distribution[]; mobility: Mobility };
 export type Analysis = Summary & {
   timezone: string; from: string; to: string; today: string; start: number; end: number; calendarEnd: number;
   last?: Coordinate & { stamp: number; accuracy: number | null }; current: Visit | null; lastPlace: Visit | null;
@@ -46,20 +48,22 @@ export function duration(ms: number) {
 export const coordinate = ({ lat, lon }: Coordinate) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 export const stampLabel = (stamp: number, timezone: string) => new Intl.DateTimeFormat(undefined, { timeZone: timezone, dateStyle: "medium", timeStyle: "short" }).format(stamp);
 
-export function coveragePercent(totals: Totals) {
+export function reconstructedTime(visit: Visit) {
+  return (visit.reconstructed ?? []).reduce((sum, gap) => sum + gap.end - gap.start, 0);
+}
+export function coveragePercent(totals: Totals, reconstructed = 0) {
   const elapsed = totals.known + totals.movement + totals.unknown;
-  return elapsed > 0 ? Math.round((totals.known + totals.movement) * 100 / elapsed) : 0;
+  return elapsed > 0 ? Math.round(Math.max(0, totals.known + totals.movement - reconstructed) * 100 / elapsed) : 0;
 }
 export function ongoingVisit(analysis?: Analysis): Visit | undefined {
   const visit = analysis?.current;
   if (!analysis || !visit?.open || analysis.to !== analysis.today || analysis.end - visit.end <= 0 ||
-      analysis.end - visit.end > 30 * 60_000 ||
       !analysis.spans.some(span => span.type === "unknown" && span.start === visit.end && span.end === analysis.end)) return undefined;
   return visit;
 }
 export function isTrailingUnknown(item: TimelineItem, visit: Visit, end: number) {
   return item.type === "unknown" && item.start === visit.end && item.end > item.start &&
-    item.end - visit.end <= 30 * 60_000 && Math.abs(item.end - end) <= 60_000;
+    Math.abs(item.end - end) <= 60_000;
 }
 export function canCreateZoneAt(point: { lat: number | null; lon: number | null }, zones: readonly Zone[]) {
   const { lat, lon } = point;

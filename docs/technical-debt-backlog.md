@@ -39,7 +39,7 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | TD-017 | P2 | Open | Extract Places views and shared lifecycle | M |
 | TD-018 | P2 | Open | Dedicated OwnTracks onboarding | M |
 | TD-019 | P2 | Verify | Interactive day timeline | M |
-| TD-020 | P2 | Investigate | Significant-mode visit inference and live freshness | M |
+| TD-020 | P2 | Verify | Significant-mode visit inference and live freshness | M |
 | TD-021 | P2 | Open | Incremental migration of Files UI to Vue | L |
 | TD-022 | P2 | Open | Extract Nutrition, Training and Public Pages responsibilities | M–L |
 | TD-023 | P2 | Open | Versioned SQLite migrations | M |
@@ -264,6 +264,8 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 - [ ] Preserve different treatments of unknown, unconfirmed continuation, movement and future time, including 23/25-hour DST days.
 
 ### TD-020 — Significant-mode visit inference and live freshness
+
+**Implementation:** configurable GPS bridge limit, current-place freshness and matched geofence duration; separate reconstructed intervals and coverage; same-device contradictory fixes, matched transitions and deleted ranges block bridging. Direct evidence from overlapping devices takes priority. Synthetic tests include the 79-minute missing interval. CI and physical-device verification remain open.
 
 **Finding:** Inferred visits require a four-minute dwell, allow 30-minute gaps, and expire open status after 30 minutes. Explicit enter/leave pairing permits up to 24 hours; trips have a 120-minute gap limit. Recent UI changes hide a short trailing unknown segment as likely ongoing without changing totals. This is not a validated solution for long stationary gaps.
 

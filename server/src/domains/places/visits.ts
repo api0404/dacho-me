@@ -1,15 +1,25 @@
-import { distance, minute, type Event, type Zone } from "./model.js";
+import { distance, minute, defaultReconstruction, type Reconstruction, type Event, type Zone } from "./model.js";
 
 export const inferenceGap = 30 * minute;
 export const explicitGap = 24 * 60 * minute;
 export const dwell = 4 * minute;
 const tripGap = 120 * minute;
-export type Visit = { start: number; end: number; zoneId: string; deviceId: string; method: "confirmed" | "inferred"; open: boolean };
+export type Interval = { start: number; end: number };
+export type Visit = Interval & { zoneId: string; deviceId: string; method: "confirmed" | "inferred"; open: boolean; reconstructed: Interval[] };
+export function clipReconstruction(intervals: Interval[], start: number, end: number) {
+  return intervals.map(interval => ({ start: Math.max(start, interval.start), end: Math.min(end, interval.end) })).filter(interval => interval.end > interval.start);
+}
+export function crossesDeletion(ranges: Interval[], start: number, end: number) {
+  return ranges.some(range => range.start < end && range.end > start);
+}
+function extendEvidence(gaps: Interval[], last: number, at: number) {
+  if (at - last > inferenceGap) gaps.push({ start: last, end: at });
+}
 export type Trip = { start: number; end: number; from: string; to: string; commute: boolean };
 type Position = { lat: number; lon: number };
 
 export function reliable(event: Event): (Event & Position) | null {
-  return event.lat !== null && event.lon !== null && event.accuracy !== null && event.accuracy <= 100
+  return event.lat !== null && event.lon !== null && event.accuracy !== null && event.accuracy >= 0 && event.accuracy <= 100
     ? event as Event & Position : null;
 }
 
@@ -34,19 +44,31 @@ function matchTransition(event: Event, zones: Zone[], aliases: Map<string, strin
   return undefined;
 }
 
-export function deriveDevice(events: Event[], zones: Zone[], now: number): Visit[] {
+export function deriveDevice(events: Event[], zones: Zone[], now: number, config: Reconstruction = defaultReconstruction, deleted: Interval[] = []): Visit[] {
   const ordered = events.filter(event => event.stamp <= now).sort((a, b) => a.stamp - b.stamp || a.id - b.id);
   const visits: Visit[] = [];
-  const active = new Map<string, { start: number; evidence: number; outside: number | null }>();
+  const active = new Map<string, { start: number; evidence: number; outside: number | null; gaps: Interval[] }>();
+  const bridge = config.bridgeMinutes * minute, ongoing = config.ongoingMinutes * minute, geofence = config.geofenceHours * 60 * minute;
+  let priorStamp: number | undefined;
   const aliases = new Map<string, string>();
-  let inferred: { zone: Zone; start: number; last: number } | undefined;
+  let inferred: { zone: Zone; start: number; last: number; gaps: Interval[] } | undefined;
   function flush(open = false) {
     if (inferred && inferred.last - inferred.start >= dwell)
       visits.push({ start: inferred.start, end: inferred.last, zoneId: inferred.zone.id, deviceId: ordered[0].device_id,
-        method: "inferred", open: open && now - inferred.last <= inferenceGap });
+        method: "inferred", open: open && ongoing > 0 && now - inferred.last <= ongoing, reconstructed: inferred.gaps });
     inferred = undefined;
   }
+  function closeActive(zoneId: string, state: { start: number; evidence: number; gaps: Interval[] }, deviceId: string) {
+    if (state.evidence - state.start >= dwell)
+      visits.push({ start: state.start, end: state.evidence, zoneId, deviceId, method: "inferred", open: false, reconstructed: state.gaps });
+  }
   for (const event of ordered) {
+    if (priorStamp !== undefined && crossesDeletion(deleted, priorStamp, event.stamp)) {
+      flush();
+      for (const [zoneId, state] of active) closeActive(zoneId, state, event.device_id);
+      active.clear();
+    }
+    priorStamp = event.stamp;
     if (event.kind === "waypoint") {
       const match = zones.find(zone => zone.waypoint_stamp === event.waypoint_stamp && zone.waypoint_name === event.region);
       if (match && event.region_id) aliases.set(event.region_id, match.id);
@@ -57,16 +79,23 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number): Visit
       const zone = matchTransition(event, zones, aliases);
       if (!zone) continue;
       const previous = active.get(zone.id);
+      // A matched exit or a new arrival is a boundary even without GPS.
+      if (inferred && (event.transition === "leave" && inferred.zone.id === zone.id ||
+          event.transition === "enter" && (inferred.zone.id !== zone.id || !previous || previous.outside !== null))) flush();
       if (event.transition === "enter") {
-        if (previous && at - previous.start <= explicitGap && previous.outside === null) continue;
-        if (previous && previous.evidence - previous.start >= dwell)
-          visits.push({ start: previous.start, end: previous.evidence, zoneId: zone.id, deviceId: event.device_id, method: "inferred", open: false });
-        active.set(zone.id, { start: at, evidence: at, outside: null });
+        for (const target of zones) {
+          const state = active.get(target.id);
+          if (state && target.id !== zone.id && state.outside === null && distance(target, zone) > target.radius + zone.radius)
+            state.outside = at;
+        }
+        if (previous && at - previous.start <= geofence && previous.outside === null) continue;
+        if (previous) closeActive(zone.id, previous, event.device_id);
+        active.set(zone.id, { start: at, evidence: at, outside: null, gaps: [] });
       } else if (previous) {
-        const confirmed = at - previous.start <= explicitGap && (previous.outside === null || at - previous.outside <= inferenceGap);
+        const confirmed = at - previous.start <= geofence && (previous.outside === null || at - previous.outside <= inferenceGap);
         const end = confirmed ? at : previous.evidence;
         if (end - previous.start >= dwell) visits.push({ start: previous.start, end, zoneId: zone.id, deviceId: event.device_id,
-          method: confirmed ? "confirmed" : "inferred", open: false });
+          method: confirmed ? "confirmed" : "inferred", open: false, reconstructed: confirmed ? [] : previous.gaps });
         active.delete(zone.id);
       }
       continue;
@@ -74,25 +103,26 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number): Visit
     const fix = reliable(event);
     if (!fix) continue;
     const zone = geographicZone(event, zones, inferred?.zone.id);
-    if (inferred && (at - inferred.last > inferenceGap || zone?.id !== inferred.zone.id)) flush();
+    if (inferred && (at - inferred.last > bridge || zone?.id !== inferred.zone.id)) flush();
     if (zone) {
-      if (!inferred) inferred = { zone, start: at, last: at };
-      else inferred.last = at;
+      if (!inferred) inferred = { zone, start: at, last: at, gaps: [] };
+      else { extendEvidence(inferred.gaps, inferred.last, at); inferred.last = at; }
     }
     for (const target of zones) {
       const state = active.get(target.id);
-      if (!state || state.outside !== null || at - state.start > explicitGap) continue;
+      if (!state || state.outside !== null || at - state.start > geofence) continue;
       const meters = distance(target, fix);
-      if (meters + fix.accuracy! <= target.radius) state.evidence = at;
+      if (meters + fix.accuracy! <= target.radius) { extendEvidence(state.gaps, state.evidence, at); state.evidence = at; }
       if (meters - fix.accuracy! > target.radius * 1.18) state.outside = at;
     }
   }
-  flush(true);
+  const afterDeletion = priorStamp !== undefined && crossesDeletion(deleted, priorStamp, now);
+  flush(!afterDeletion);
   for (const [zoneId, state] of active) {
-    const open = state.outside === null && now - state.evidence <= inferenceGap;
+    const open = !afterDeletion && ongoing > 0 && state.outside === null && now - state.evidence <= ongoing && now - state.start <= geofence;
     // An unpaired enter gives a current-place hint, but elapsed history stops at its last evidence.
     if (open || state.evidence - state.start >= dwell)
-      visits.push({ start: state.start, end: state.evidence, zoneId, deviceId: ordered[0].device_id, method: "inferred", open });
+      visits.push({ start: state.start, end: state.evidence, zoneId, deviceId: ordered[0].device_id, method: "inferred", open, reconstructed: state.gaps });
   }
   return visits;
 }
@@ -101,24 +131,33 @@ export function resolveOverlaps(visits: Visit[], zones: Zone[]): Visit[] {
   const size = new Map(zones.map(zone => [zone.id, zone.radius]));
   const priority = (a: Visit, b: Visit) => Number(b.method === "confirmed") - Number(a.method === "confirmed") ||
     size.get(a.zoneId)! - size.get(b.zoneId)! || a.zoneId.localeCompare(b.zoneId) || a.deviceId.localeCompare(b.deviceId);
-  const edges = visits.flatMap(visit => visit.end > visit.start
-    ? [{ at: visit.start, visit, start: true }, { at: visit.end, visit, start: false }] : []).sort((a, b) => a.at - b.at);
+  type Edge = { at: number; visit: Visit; start: boolean | null };
+  const edges: Edge[] = visits.flatMap(visit => visit.end > visit.start
+    ? [{ at: visit.start, visit, start: true }, { at: visit.end, visit, start: false },
+      ...visit.reconstructed.flatMap(gap => [{ at: gap.start, visit, start: null }, { at: gap.end, visit, start: null }])] : []).sort((a, b) => a.at - b.at);
   const active = new Set<Visit>();
   const result: Visit[] = [];
   let previous: number | undefined;
   for (const edge of edges) {
     if (previous !== undefined && edge.at > previous && active.size) {
-      const winner = [...active].sort(priority)[0];
+      const at = previous;
+      const isGap = (visit: Visit) => visit.reconstructed.some(gap => gap.start <= at && gap.end > at);
+      const winner = [...active].sort((a, b) => Number(isGap(a)) - Number(isGap(b)) || priority(a, b))[0];
       const last = result.at(-1);
       const open = winner.open && edge.at === winner.end;
       if (last && last.end === previous && last.zoneId === winner.zoneId && last.deviceId === winner.deviceId && last.method === winner.method) {
+        for (const gap of clipReconstruction(winner.reconstructed, previous, edge.at)) {
+          const prior = last.reconstructed.at(-1);
+          if (prior?.end === gap.start) prior.end = gap.end;
+          else last.reconstructed.push(gap);
+        }
         last.end = edge.at;
         last.open = open;
-      } else result.push({ ...winner, start: previous, end: edge.at, open });
+      } else result.push({ ...winner, start: previous, end: edge.at, open, reconstructed: clipReconstruction(winner.reconstructed, previous, edge.at) });
     }
     previous = edge.at;
     if (edge.start) active.add(edge.visit);
-    else active.delete(edge.visit);
+    else if (edge.start === false) active.delete(edge.visit);
   }
   return result;
 }

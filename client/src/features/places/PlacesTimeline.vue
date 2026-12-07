@@ -18,7 +18,7 @@ function time(value: number) {
 }
 function describe(block: Span) {
   return label(block) + " · " + time(block.start) + "–" + time(block.end) + " · " + duration(block.end - block.start) +
-    (block.method ? " · " + block.method : "");
+    (block.reconstructed ? " · Reconstructed GPS gap" : block.method ? " · " + block.method : "");
 }
 const positions = computed(() => {
   const { start, calendarEnd, timezone } = props.analysis;
@@ -30,13 +30,14 @@ const positions = computed(() => {
 <template>
   <div v-if="span > 0" class="places-time">
     <div class="places-time-bar" role="group" aria-label="Day timeline">
-      <button v-for="block in analysis.spans" :key="block.start" type="button" :aria-label="describe(block)" :aria-pressed="selected?.start === block.start" @click="selected = selected?.start === block.start ? undefined : block" :class="['places-time-' + block.type, block.method, { 'places-time-pending': pending && block.type === 'unknown' && block.start === pending.end && block.end === analysis.end }]"
+      <button v-for="block in analysis.spans" :key="block.start" type="button" :aria-label="describe(block)" :aria-pressed="selected?.start === block.start" @click="selected = selected?.start === block.start ? undefined : block" :class="['places-time-' + block.type, block.method, { 'places-time-reconstructed': block.reconstructed, 'places-time-pending': pending && block.type === 'unknown' && block.start === pending.end && block.end === analysis.end }]"
         :title="(pending && block.type === 'unknown' && block.start === pending.end && block.end === analysis.end ? 'Unconfirmed continuation' : zone(block.zoneId)?.name ?? (block.type === 'movement' ? 'Estimated movement' : 'Unknown')) + ' · ' + duration(block.end - block.start)"
         :style="{ width: (block.end - block.start) * 100 / span + '%', '--places-zone': zone(block.zoneId ?? (pending && block.type === 'unknown' && block.start === pending.end && block.end === analysis.end ? pending.zoneId : undefined))?.color }"></button>
       <span v-if="day && analysis.end < analysis.calendarEnd" class="places-time-future" :style="{ width: (analysis.calendarEnd - analysis.end) * 100 / span + '%' }" title="Future time"></span>
     </div>
     <div v-if="day && !compact" class="places-entry muted" aria-hidden="true"><small v-for="position in positions" :key="position">{{ position }}</small></div>
     <div v-if="selected" class="places-time-selection" role="status"><strong>{{ label(selected) }}</strong><small>{{ describe(selected).slice(label(selected).length + 3) }}</small></div>
+    <small v-if="analysis.reconstructedDuration" class="muted">Striped gaps: {{ duration(analysis.reconstructedDuration) }} reconstructed (excluded from coverage)</small>
     <small v-if="pending" class="places-ongoing">Striped segment: unconfirmed continuation ({{ duration(analysis.end - pending.end) }})</small>
     <div v-if="!compact && showLegend !== false" class="places-coverage" aria-label="Tracking coverage">
       <small><i class="places-time-known" /> {{ duration(analysis.totals.known) }} in zones</small>

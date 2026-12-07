@@ -20,7 +20,7 @@ import PlacesZones from "./PlacesZones.vue";
 import PlacesSettings from "./PlacesSettings.vue";
 import { coordinate, daysAfter, duration, emptyGeometry, stampLabel, type Analysis, type Bounds, type Config,
   type Coordinate, type Geometry, type Overview, type Point, type TimelineItem, type Visit } from "./model";
-import { coveragePercent, ongoingVisit, isTrailingUnknown, canCreateZoneAt } from "./model";
+import { coveragePercent, ongoingVisit, isTrailingUnknown, canCreateZoneAt, reconstructedTime } from "./model";
 import "./places.css";
 
 const tabs = ["Overview", "History", "Zones", "Settings"] as const;
@@ -60,7 +60,8 @@ const place = computed(() => overview.value?.today.lastPlace ?? overview.value?.
 const heading = computed(() => place.value ? zoneName(place.value.zoneId) : "Unknown place");
 function visitDetail(visit: Visit) {
   if (visit.open && visit.end === visit.start) return "Recent arrival · Awaiting another fix";
-  return duration(visit.end - visit.start) + (visit.open ? " observed · Last seen " + time(visit.end) : visit.method === "confirmed" ? " · Confirmed" : " · Inferred");
+  const reconstructed = reconstructedTime(visit);
+  return duration(visit.end - visit.start) + (reconstructed ? " · " + duration(reconstructed) + " reconstructed" : visit.open ? " observed" : visit.method === "confirmed" ? " · Confirmed" : " · Inferred") + (visit.open ? " · Last seen " + time(visit.end) : "");
 }
 // The independently requested timeline can end a few milliseconds later than
 // the summary. Match its trailing unknown span by evidence boundary and tolerance.
@@ -271,10 +272,10 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             <dl class="places-history-stats">
               <div><dt>At places</dt><dd>{{ duration(overview.today.totals.known) }}</dd></div>
               <div><dt>Visits</dt><dd>{{ overview.today.periods.count }}</dd></div>
-              <div><dt>Coverage</dt><dd>{{ coveragePercent(overview.today.totals) }}%</dd></div>
+              <div><dt>Coverage</dt><dd>{{ coveragePercent(overview.today.totals, overview.today.reconstructedDuration) }}%</dd></div>
             </dl>
             <PlacesTimeline :analysis="overview.today" :zones="config.zones" :pending="overviewPending" :show-legend="false" />
-            <small>{{ overview.today.sampleCount }} fixes · {{ duration(overview.today.totals.unknown) }} without confirmed coverage</small>
+            <small>{{ overview.today.sampleCount }} fixes · {{ duration(overview.today.totals.unknown) }} unknown<template v-if="overview.today.reconstructedDuration"> · {{ duration(overview.today.reconstructedDuration) }} reconstructed</template></small>
             <PlacesDistribution :analysis="overview.today" :zones="config.zones" />
           </section>
           <section class="places-section">
@@ -329,7 +330,7 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
               <div><dt>Visits</dt><dd>{{ analysis.periods.count }}</dd></div>
             </dl>
             <PlacesTimeline v-if="analysis && from === to" :analysis="analysis" :zones="config.zones" :pending="pendingVisit" :show-legend="false" />
-            <small v-if="analysis">{{ coveragePercent(analysis.totals) }}% coverage · {{ analysis.sampleCount }} fixes · {{ duration(analysis.totals.unknown) }} unknown</small>
+            <small v-if="analysis">{{ coveragePercent(analysis.totals, analysis.reconstructedDuration) }}% coverage · {{ analysis.sampleCount }} fixes · {{ duration(analysis.totals.unknown) }} unknown<template v-if="analysis.reconstructedDuration"> · {{ duration(analysis.reconstructedDuration) }} reconstructed</template></small>
           </section>
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
           <template v-if="analysis">
@@ -358,7 +359,7 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
                       <button type="button" class="places-history-visit" :aria-expanded="expandedVisit === visitKey(item)" @click="toggleVisit(item)">
                         <span class="places-row-label">
                           <strong>{{ zoneName(item.zoneId) }}</strong>
-                          <small>{{ zoneFor(item.zoneId)?.category ?? 'Other' }} · {{ duration(item.end - item.start) }}{{ item.open ? ' observed' : '' }}</small>
+                          <small>{{ zoneFor(item.zoneId)?.category ?? 'Other' }} · {{ duration(item.end - item.start) }}{{ reconstructedTime(item) ? ' · ' + duration(reconstructedTime(item)) + ' reconstructed' : item.open ? ' observed' : '' }}</small>
                           <small v-if="isPending(item)" class="places-ongoing">Likely ongoing · Last seen {{ time(item.end) }}</small>
                           <small v-else-if="item.open">Last seen {{ time(item.end) }}</small>
                         </span>
