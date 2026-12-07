@@ -17,6 +17,7 @@ import PlacesZones from "./PlacesZones.vue";
 import PlacesSettings from "./PlacesSettings.vue";
 import { coordinate, daysAfter, duration, emptyGeometry, stampLabel, type Analysis, type Bounds, type Config,
   type Coordinate, type Geometry, type Measurement, type Overview, type Point, type TimelineItem, type Visit } from "./model";
+import { categoryIcon } from "./zone-appearance";
 import "./places.css";
 
 const tabs = ["Overview", "History", "Zones", "Settings"] as const;
@@ -32,7 +33,6 @@ const expandedVisit = ref<string>();
 const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
 const rangeModes = ["Day", "Week", "Month"] as const;
 const anchor = ref("");
-const categoryIcons: Record<string, string> = { Home: "home", Education: "education", Work: "work", Training: "training", Social: "social", Shopping: "shopping", Leisure: "leisure", Travel: "travel" };
 const loading = ref(true), error = ref(""), historyError = ref(""), rawBusy = ref(false), timelineBusy = ref(false);
 const filterVersion = ref(0);
 let read: AbortController | undefined, mapRequest: AbortController | undefined;
@@ -291,7 +291,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
             <PlacesTimeline :analysis="overview.today" :zones="config.zones" compact />
             <dl class="places-totals">
               <div v-for="item in overview.today.byCategory" :key="item.name">
-                <dt><AppIcon :name="categoryIcons[item.name] ?? 'pin'" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd>
+                <dt><AppIcon :name="categoryIcon(item.name)" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd>
               </div>
               <div v-if="overview.today.mobility.travelDuration"><dt><AppIcon name="travel" :size="18" />Estimated travel</dt><dd>{{ duration(overview.today.mobility.travelDuration) }}</dd></div>
             </dl>
@@ -394,7 +394,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
             <section class="places-section">
               <h2>Time by category</h2>
               <dl v-if="analysis.byCategory.length" class="places-totals">
-                <div v-for="item in analysis.byCategory" :key="item.name"><dt><AppIcon :name="categoryIcons[item.name] ?? 'pin'" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd></div>
+                <div v-for="item in analysis.byCategory" :key="item.name"><dt><AppIcon :name="categoryIcon(item.name)" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd></div>
               </dl>
               <p v-else class="muted">No time recorded at places.</p>
               <details class="places-details"><summary>Time by zone</summary>

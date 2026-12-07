@@ -7,6 +7,7 @@ import PlacesDisclosure from "./PlacesDisclosure.vue";
 import PlacesMap from "./PlacesMap.vue";
 import ZoneAddressSearch from "./ZoneAddressSearch.vue";
 const ZoneEditorMap = defineAsyncComponent(() => import("./ZoneEditorMap.vue"));
+import { categoryIcon, distinctZoneColor } from "./zone-appearance";
 import { coordinate, emptyGeometry, type Config, type Coordinate, type Zone, type ZoneDraft } from "./model";
 
 const props = defineProps<{ config: Config; seed?: Coordinate | null }>();
@@ -44,7 +45,7 @@ function add(seed?: Coordinate) {
   focus.value = seed ?? null;
   picking.value = false; advanced.value = false; suggestedName = "";
   draft.value = { name: "", address: null, category: "Other", lat: seed?.lat ?? null, lon: seed?.lon ?? null, radius: 100,
-    color: "#769bc9", icon: "pin", notes: "", enabled: true, sync: false, commute: false };
+    color: distinctZoneColor(props.config.zones.map(zone => zone.color)), icon: categoryIcon("Other"), notes: "", enabled: true, sync: false, commute: false };
   notice.value = ""; error.value = "";
   requestAnimationFrame(() => editor.value?.scrollIntoView({ block: "nearest" }));
 }
@@ -59,14 +60,9 @@ function edit(zone: Zone) {
 }
 function categoryChanged() {
   const value = draft.value;
-  if (!value || editing.value) return;
-  if (value.category === "Social" && value.icon === "pin" && value.color === "#769bc9") {
-    value.icon = "social";
-    value.color = "#c17ba5";
-  } else if (value.category !== "Social" && value.icon === "social" && value.color === "#c17ba5") {
-    value.icon = "pin";
-    value.color = "#769bc9";
-  }
+  if (!value) return;
+  value.icon = categoryIcon(value.category);
+  value.color = distinctZoneColor(props.config.zones.filter(zone => zone.id !== editing.value).map(zone => zone.color));
 }
 function consume() { if (props.seed) { add(props.seed); emit("clearSeed"); } }
 onMounted(consume);
@@ -174,9 +170,9 @@ async function category() {
         </div>
         <small v-if="picking" class="muted">Tap the map or pan it and use the map center.<template v-if="!config.settings.streetMap"> Street names are available when you enable the street map in Places settings.</template></small>
         <ZoneEditorMap v-if="position || picking" :point="position" :focus="focus" :nearby="defaultCoordinate ?? null" :zones="config.zones"
-          :radius="draft.radius" :picking="picking" :street-map="config.settings.streetMap" @place="place" @move="move" />
+          :radius="draft.radius" :color="draft.color" :picking="picking" :street-map="config.settings.streetMap" @place="place" @move="move" />
         <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>
-        <label>Category<select v-model="draft.category" @change="categoryChanged"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></label>
+        <label>Category<span class="zone-category-select"><AppIcon :name="draft.icon" :size="21" :style="{ color: draft.color }" /><select v-model="draft.category" @change="categoryChanged"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></span></label>
         <label class="zone-radius"><span class="places-entry"><span>Radius</span><output>{{ draft.radius }} m</output></span>
           <input type="range" min="0" max="100" :aria-valuetext="draft.radius + ' meters'" :value="radiusSlider"
             @input="draft.radius = fromSlider(Number(($event.target as HTMLInputElement).value))">
@@ -205,6 +201,9 @@ async function category() {
 
 <style scoped>
 .zone-advanced, .zone-radius { width: 100%; }
+.zone-category-select { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.zone-category-select > svg { flex: 0 0 auto; }
+.zone-category-select > select { flex: 1; }
 .zone-radius output { color: var(--text); font-variant-numeric: tabular-nums; }
 .zone-advanced > label { margin-top: 10px; }
 </style>

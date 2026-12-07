@@ -8,7 +8,7 @@ import type { Coordinate, Zone } from "./model";
 
 const props = defineProps<{
   point: Coordinate | null; focus: Coordinate | null; nearby: Coordinate | null;
-  zones: Zone[]; radius: number; picking: boolean; streetMap: boolean;
+  zones: Zone[]; radius: number; color: string; picking: boolean; streetMap: boolean;
 }>();
 const emit = defineEmits<{ place: [point: Coordinate]; move: [point: Coordinate] }>();
 const node = ref<HTMLElement>();
@@ -77,9 +77,9 @@ function drawPoint() {
   }
   const position = latLng(props.point);
   if (!boundary) boundary = L.circle(position, {
-    radius: props.radius, color: "#769bc9", weight: 2, fillOpacity: .16, interactive: false,
+    radius: props.radius, color: props.color, weight: 2, fillOpacity: .16, interactive: false,
   }).addTo(map);
-  else boundary.setLatLng(position).setRadius(props.radius);
+  else boundary.setLatLng(position).setRadius(props.radius).setStyle({ color: props.color });
   if (!marker) {
     marker = L.marker(position, { icon: pin, draggable: true, title: "Zone center" }).addTo(map);
     marker.on("drag", () => { if (marker) boundary?.setLatLng(marker.getLatLng()); });
@@ -113,7 +113,7 @@ onMounted(() => {
   drawStreets();
   drawPoint();
 });
-watch(() => [props.point, props.radius], drawPoint);
+watch(() => [props.point, props.radius, props.color], drawPoint);
 watch(() => props.focus, point => { if (point) map?.setView(latLng(point), 16); });
 watch(() => [props.nearby, props.zones], drawContext);
 watch(() => props.streetMap, drawStreets);
@@ -126,7 +126,7 @@ onUnmounted(() => {
 
 <template>
   <div class="zone-map-wrap">
-    <div ref="node" class="zone-map" :class="{ 'zone-map-picking': picking }" :style="{ '--zone-street-filter': lightMode ? 'none' : 'invert(.9) hue-rotate(180deg) saturate(.7)' }" aria-label="Zone location map" role="region"></div>
+    <div ref="node" class="zone-map" :class="{ 'zone-map-picking': picking }" :style="{ '--zone-color': color, '--zone-street-filter': lightMode ? 'none' : 'invert(.9) hue-rotate(180deg) saturate(.7)' }" aria-label="Zone location map" role="region"></div>
     <div v-if="picking" class="zone-map-actions">
       <button type="button" @click="centerPick">Use map center</button>
     </div>
@@ -139,7 +139,7 @@ onUnmounted(() => {
 .zone-map { height: clamp(210px, 40vw, 350px); background-color: var(--panel); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 32px 32px; border: 1px solid var(--line); border-radius: 12px; z-index: 0; }
 .zone-map-picking { cursor: crosshair; }
 .zone-map-actions { margin-top: 6px; }
-.zone-map :deep(.zone-marker) { padding: 0; border-radius: 50%; border: 3px solid white; background: #527bac; cursor: grab; }
+.zone-map :deep(.zone-marker) { padding: 0; border-radius: 50%; border: 3px solid white; background: var(--zone-color, #527bac); cursor: grab; }
 .zone-map :deep(.zone-street-layer) { filter: var(--zone-street-filter, none); }
 .zone-map :deep(.leaflet-bar a), .zone-map :deep(.leaflet-control-attribution) { background: var(--panel); color: var(--text); }
 </style>

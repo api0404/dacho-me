@@ -17,7 +17,7 @@ const zone = { id: "zone", name: "Training Studio", category: "Training", lat: 4
 const device = { id: "phone", name: "Example iPhone", tracker: "IP", createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
   status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: false };
 const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false }, today: day, zones: [zone],
-  devices: [device], categories: ["Home", "Training", "Social", "Other"], trainingAvailable: false };
+  devices: [device], categories: ["Home", "Education", "Work", "Training", "Social", "Shopping", "Leisure", "Travel", "Other", "Custom"], trainingAvailable: false };
 const visit = { start: start + 10*h, end: start + 12*h, zoneId: zone.id, deviceId: device.id, method: "confirmed", open: false };
 const movement = { observedMeters: 2320, legCount: 6, tripCount: 1, travelDuration: h/2, commuteDuration: 0, pairs: [] };
 const totals = { known: 2*h, movement: h/2, unknown: 10.5*h };
@@ -139,13 +139,18 @@ try {
   assert.equal(await page.getByLabel("Latitude").isVisible(), false);
   assert.equal(await page.getByRole("slider").getAttribute("aria-valuetext"), "100 meters");
   await page.getByLabel("Name", { exact: true }).fill("Sample zone");
-  await page.getByLabel("Category", { exact: true }).selectOption("Social");
+  for (const [category, icon] of Object.entries({ Home:"home", Education:"education", Work:"work", Training:"training", Shopping:"shopping", Leisure:"leisure", Travel:"travel", Custom:"pin", Social:"social" })) {
+    await page.getByLabel("Category", { exact: true }).selectOption(category);
+    assert.equal(await page.getByLabel("Icon", { exact: true }).inputValue(), icon);
+    assert.notEqual(await page.getByLabel("Color", { exact: true }).inputValue(), zone.color);
+  }
   await page.getByRole("button", { name: "Save zone" }).click();
   await page.getByText("Zone saved.", { exact: false }).waitFor();
   assert.equal(saved.name, "Sample zone");
   assert.equal(saved.category, "Social");
   assert.equal(saved.icon, "social");
-  assert.equal(saved.color, "#c17ba5");
+  assert.match(saved.color, /^#[0-9a-f]{6}$/);
+  assert.notEqual(saved.color, zone.color);
   await page.getByRole("button", { name: "Add zone" }).click();
   assert.equal(await page.getByRole("button", { name: "Save zone" }).isDisabled(), true);
   const search = page.getByRole("combobox", { name: "Location" });
