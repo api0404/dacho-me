@@ -36,3 +36,18 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
   }
   return [...layout, ...defaultHomeLayout.filter(card => !seen.has(card.id))];
 }
+
+export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "visible">[], available: { nutrition: boolean; weight: boolean; training: boolean }) {
+  const shown = (id: HomeCard["id"]) => cards.some(card => card.id === id && card.visible);
+  const weeks = shown("weeks"), actions = shown("actions");
+  return {
+    nutritionSettings: available.nutrition && (shown("nutrition") || weeks || actions),
+    nutritionDay: available.nutrition && shown("nutrition"),
+    nutritionHistory: available.nutrition && weeks,
+    weightSettings: available.weight && (shown("weight") || weeks || actions),
+    weightHistory: available.weight && (shown("weight") || weeks),
+    training: available.training && (shown("training") || weeks || actions),
+    activityHistory: available.training && (shown("activity") || weeks),
+    activitySource: available.training && actions,
+  };
+}

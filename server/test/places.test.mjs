@@ -32,6 +32,10 @@ const siteZone = { name: "Synthetic gym", category: "Training", lat: 48.11111, l
 
 test("OwnTracks setup, isolation, offline backfill, visit recalculation and deletion", async t => {
   t.after(async () => { await app.close(); db.close(); await rm(root,{ recursive: true, force: true }); });
+  const health = await call("GET","/health",null);
+  assert.equal(health.statusCode,200);
+  assert.deepEqual(health.json(),{ok:true});
+  assert.match(health.headers["cache-control"],/no-store/);
   const password = "Synthetic account passphrase";
   const hash = await hashPassword(password);
   for (const id of ["alice", "bob", "nogrant"]) {
@@ -60,6 +64,10 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.equal(social.json().category,"Social");
   assert.equal(social.json().icon,"social");
   assert.equal((await call("DELETE",`/places/zones/${social.json().id}`,"bob")).statusCode,204);
+  assert.equal((await call("GET","/places/config","alice")).json().settings.streetMap,true);
+  db.prepare("UPDATE user SET createdAt=(SELECT street_map_since-1 FROM places_defaults WHERE id=1) WHERE id='bob'").run();
+  assert.equal((await call("GET","/places/config","bob")).json().settings.streetMap,false);
+  assert.equal((await call("PUT","/places/settings","alice",{ timezone:"Europe/Vienna",retentionDays:null,streetMap:false })).json().streetMap,false);
   const tile = { z: 2, x: 1, y: 1 };
   const referer = { referer: "https://app.dacho.me/places" };
   assert.equal((await call("POST","/places/map-tiles","alice",tile,referer)).statusCode,403);

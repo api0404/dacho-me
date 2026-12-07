@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { defaultHomeLayout, restoreHomeLayout } from "../src/features/home/layout.ts";
+import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
 const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
@@ -112,4 +112,26 @@ test('Home labels historical movement and never replaces an unobserved day with 
  assert.equal(movementForDay([recorded],'2026-11-29').day,undefined);
  const zero={...recorded,day:'2026-12-01',steps:0,buckets:[{steps:0,complete:true}]};
  assert.equal(movementForDay([recorded,zero],'2026-12-01').historical,false);
+});
+
+test("Home reads only visible-card dependencies and preserves shared sources", () => {
+  const available = { nutrition: true, weight: true, training: true };
+  const only = (...ids) => defaultHomeLayout.map(card => ({ ...card, visible: ids.includes(card.id) }));
+  assert.ok(Object.values(homeReadNeeds(only("gym", "goals"), available)).every(value => !value));
+  const actions = homeReadNeeds(only("actions"), available);
+  assert.equal(actions.nutritionSettings, true);
+  assert.equal(actions.nutritionDay, false);
+  assert.equal(actions.nutritionHistory, false);
+  assert.equal(actions.weightSettings, true);
+  assert.equal(actions.weightHistory, false);
+  assert.equal(actions.activityHistory, false);
+  assert.equal(actions.activitySource, true);
+  assert.equal(actions.training, true);
+  const weeks = homeReadNeeds(only("weeks"), available);
+  assert.equal(weeks.nutritionHistory, true);
+  assert.equal(weeks.nutritionDay, false);
+  assert.equal(weeks.weightHistory, true);
+  assert.equal(weeks.training, true);
+  assert.equal(weeks.activityHistory, true);
+  assert.ok(Object.values(homeReadNeeds(only("weeks", "actions"), { nutrition: false, weight: false, training: false })).every(value => !value));
 });

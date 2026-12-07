@@ -22,12 +22,12 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | --- | --- | --- | --- | --- |
 | TD-001 | P0 | Verify | Backup and tested recovery of persistent data | S–M |
 | TD-002 | P1 | Verify | Consolidate Places maps on Leaflet | M |
-| TD-003 | P1 | Open | Street map default and privacy-safe preference handling | S–M |
-| TD-004 | P1 | Open | Stale zone address after marker movement | S |
-| TD-005 | P1 | Open | CI dependency installation and caching | S–M |
+| TD-003 | P1 | Verify | Street map default and privacy-safe preference handling | S–M |
+| TD-004 | P1 | Verify | Stale zone address after marker movement | S |
+| TD-005 | P1 | Verify | CI dependency installation and caching | S–M |
 | TD-006 | P1 | Open | Parallelize independent browser tests | M |
 | TD-007 | P1 | Open | Bound Notion queries and food catalog reads | M |
-| TD-008 | P1 | Open | Fetch Home data only for required cards | M |
+| TD-008 | P1 | Verify | Fetch Home data only for required cards | M |
 | TD-009 | P1 | Open | Compact Home read contracts | M |
 | TD-010 | P1 | Open | Deduplicate Places analytics and defer map queries | M |
 | TD-011 | P1 | Open | Reduce Places map query and pagination cost | M |
@@ -38,16 +38,16 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | TD-016 | P2 | Open | Improve Places week/month views | M |
 | TD-017 | P2 | Open | Extract Places views and shared lifecycle | M |
 | TD-018 | P2 | Open | Dedicated OwnTracks onboarding | M |
-| TD-019 | P2 | Open | Interactive day timeline | M |
+| TD-019 | P2 | Verify | Interactive day timeline | M |
 | TD-020 | P2 | Investigate | Significant-mode visit inference and live freshness | M |
 | TD-021 | P2 | Open | Incremental migration of Files UI to Vue | L |
 | TD-022 | P2 | Open | Extract Nutrition, Training and Public Pages responsibilities | M–L |
 | TD-023 | P2 | Open | Versioned SQLite migrations | M |
-| TD-024 | P2 | Open | Operational readiness and deployment checks | M |
+| TD-024 | P2 | Partial | Operational readiness and deployment checks | M |
 | TD-025 | P2 | Investigate | Local Notion read model feasibility | L |
-| TD-026 | P3 | Open | Zone search, filtering sheet and fullscreen map | S–M |
+| TD-026 | P3 | Verify | Zone search, filtering sheet and fullscreen map | S–M |
 | TD-027 | P3 | Investigate | Occupancy forecast and aggregation optimization | M |
-| TD-028 | P3 | Open | Duplicate oversized image assets | S |
+| TD-028 | P3 | Verify | Duplicate oversized image assets | S |
 
 Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delivery promises. Investigate/Verify items require evidence before an implementation decision. Items of equal priority are ordered by suggested execution sequence, subject to dependencies.
 
@@ -372,6 +372,20 @@ These are present in the audited source; recent commits still require the verifi
 - Automatic category icons and perceptually distinct zone colors; live map preview (`759e72b`).
 
 The earlier route registry, shared API cache/invalidation, read-only Goals overview, typed Files transport, shared Epley calculation, ZIP64 streaming, encrypted integration credentials, account deletion protections, private-data PWA cache policy and versioned release/rollback architecture should be retained, not indiscriminately rewritten.
+
+## Small TD implementation batch
+
+Implemented in the consolidated TD commit; verification remains open:
+- TD-003: durable default cutoff preserves old accounts and explicit choices; new accounts default to street tiles.
+- TD-004: clear stale address on coordinate edits; no reverse geocoding.
+- TD-005: pinned Playwright and pip caches, combined browser OS dependency install for full validation. Cold/warm measurements pending.
+- TD-008: visible-card dependency map, including Quick actions and weekly shared dependencies. Compact server read contracts remain TD-009.
+- TD-019: selectable day segments with keyboard access and evidence detail. Map/visit row cross-selection remains open.
+- TD-026: zone search/category filter, History filter sheet, expanded Leaflet maps using the same instance.
+- TD-028: one source artwork; generated 128px favicon, retained public asset paths and full-resolution social metadata.
+- TD-024: bounded local database read in existing health endpoint; full readiness, scheduler and rollback verification remain open.
+- TD-010: deferred map requests implemented in the Leaflet commit; analytics deduplication remains open.
+- TD-016/017: initial period charts and extracted analysis/diagnostics components implemented; broader validation/refactoring remains open.
 
 ## Definition of done
 

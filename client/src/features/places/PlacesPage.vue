@@ -6,6 +6,7 @@ import { locationUrl } from "../../shared/navigation";
 import { signInUrl } from "../../shared/session";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageHeader from "../../shared/PageHeader.vue";
+import AppSheet from "../../shared/mobile/AppSheet.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -32,6 +33,7 @@ const selectedPoint = ref<Point>(), seed = ref<Coordinate | null>(null);
 const from = ref(""), to = ref(""), preset = ref("day"), device = ref(""), zone = ref(""), category = ref("");
 const historyFilters = ref(false), historyMap = ref(false), mapLoaded = ref(false), mapBusy = ref(false), mapError = ref("");
 const expandedVisit = ref<string>();
+const filterSheet = ref<InstanceType<typeof AppSheet>>();
 const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
 const rangeModes = ["Day", "Week", "Month"] as const;
 const anchor = ref("");
@@ -133,6 +135,7 @@ function applyHistoryFilters() {
   if (values.from !== from.value || values.to !== to.value) preset.value = "custom";
   from.value = values.from; to.value = values.to;
   device.value = values.device; zone.value = values.zone; category.value = values.category;
+  filterSheet.value?.dismiss();
   historyFilters.value = false;
   void history();
 }
@@ -304,19 +307,21 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             </div>
             <div class="places-period" role="group" aria-label="History range">
               <button v-for="mode in rangeModes" :key="mode" type="button" :aria-pressed="preset === mode.toLowerCase()" @click="chooseRange(mode)">{{ mode }}</button>
-              <button type="button" class="places-filter" aria-label="History filters" aria-controls="places-history-filters" :aria-expanded="historyFilters" @click="toggleHistoryFilters"><AppIcon name="filter" :size="19" /></button>
+              <button type="button" class="places-filter" aria-label="History filters" aria-haspopup="dialog" :aria-expanded="historyFilters" @click="toggleHistoryFilters"><AppIcon name="filter" :size="19" /></button>
             </div>
-            <form v-if="historyFilters" id="places-history-filters" class="places-form" @submit.prevent="applyHistoryFilters">
+            <AppSheet ref="filterSheet" :open="historyFilters" title="History filters" close-text="Cancel" @close="historyFilters = false">
+            <form id="places-history-filters" class="places-form" @submit.prevent="applyHistoryFilters">
               <div class="places-grid two">
                 <label>From<input type="date" v-model="pendingFilters.from" required></label>
                 <label>Through<input type="date" v-model="pendingFilters.to" :min="pendingFilters.from" required></label>
-                <label>Device<select v-model="pendingFilters.device"><option value="">All devices</option><option v-for="item in config.devices" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-                <label>Zone<select v-model="pendingFilters.zone"><option value="">All zones</option><option v-for="item in config.zones" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-                <label>Category<select v-model="pendingFilters.category"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select></label>
+                <label>Device<select v-model="pendingFilters.device" aria-label="Device"><option value="">All devices</option><option v-for="item in config.devices" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+                <label>Zone<select v-model="pendingFilters.zone" aria-label="Zone"><option value="">All zones</option><option v-for="item in config.zones" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+                <label>Category<select v-model="pendingFilters.category" aria-label="Category"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select></label>
               </div>
               <button type="submit">Apply filters</button>
             </form>
-            <small v-else-if="device || zone || category">Filters applied</small>
+            </AppSheet>
+            <small v-if="device || zone || category">Filters: {{ [device ? config.devices.find(item => item.id === device)?.name ?? "Device" : "", zone ? zoneName(zone) : "", category].filter(Boolean).join(" · ") }}</small>
             <InlineNotice v-if="historyError" tone="error" role="alert">{{ historyError }}</InlineNotice>
             <dl v-if="analysis" class="places-history-stats">
               <div><dt>At places</dt><dd>{{ duration(analysis.totals.known) }}</dd></div>

@@ -25,10 +25,13 @@ backend=$!
   cd client
   npm test
   if [[ "${PLAYWRIGHT_READY:-false}" != true ]]; then
-    npx playwright install --with-deps --only-shell chromium
+    npx playwright install-deps chromium webkit
+    npx playwright install --only-shell chromium
+  else
+    npx playwright install-deps webkit
   fi
+  npx playwright install webkit
   npm run test:browser
-  npx playwright install --with-deps webkit
   PWA_ENGINE=webkit npm run test:browser -- pwa-smoke.mjs
   PWA_ENGINE=webkit PWA_STANDALONE=false npm run test:browser -- pwa-smoke.mjs
 ) > >(tee "$RUNNER_TEMP/browser.log" | sed -u 's/^/[browser] /') 2>&1 &

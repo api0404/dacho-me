@@ -4,7 +4,8 @@ export function initializePlacesSchema(db: Database) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS places_settings (
       user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
-      timezone TEXT NOT NULL, retention_days INTEGER
+      timezone TEXT NOT NULL, retention_days INTEGER,
+      street_map INTEGER NOT NULL DEFAULT 1 CHECK(street_map IN (0,1))
     );
     CREATE TABLE IF NOT EXISTS places_devices (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -54,6 +55,8 @@ export function initializePlacesSchema(db: Database) {
       PRIMARY KEY(user_id,stamp)
     );
   `);
+  db.exec("CREATE TABLE IF NOT EXISTS places_defaults (id INTEGER PRIMARY KEY CHECK(id=1), street_map_since INTEGER NOT NULL)");
+  db.prepare("INSERT OR IGNORE INTO places_defaults (id,street_map_since) VALUES (1,?)").run(Date.now());
   const zones = db.prepare("PRAGMA table_info(places_zones)").all() as { name: string }[];
   if (!zones.some(column => column.name === "address"))
     db.exec("ALTER TABLE places_zones ADD COLUMN address TEXT");

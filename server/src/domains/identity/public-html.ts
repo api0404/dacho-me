@@ -6,7 +6,7 @@ const origin = "https://dacho.me";
 export const jsonScript = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
 const anchor = (url: string, label: string, extra = "") => `<a href="${e(url)}" rel="noopener noreferrer"${extra}>${e(label)}</a>`;
 
-export function publicMetadata(title: string, description: string, pathname: string, indexable: boolean, image = "/favicon-sun.png", type = "website", siteOrigin = origin) {
+export function publicMetadata(title: string, description: string, pathname: string, indexable: boolean, image = "/sun.png", type = "website", siteOrigin = origin) {
   const meta = (key: string, value: string, property = false) => `<meta ${property ? "property" : "name"}="${key}" content="${e(value)}">`;
   return [meta("description", description), meta("robots", indexable ? "index, follow" : "noindex, follow"),
     `<link rel="canonical" href="${siteOrigin}${e(pathname)}">`,

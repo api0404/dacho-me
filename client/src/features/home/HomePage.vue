@@ -24,7 +24,7 @@ import { kgText, weightTargetGap, type Measurement, type WeightSettings } from "
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
 import { dateAt, recordedDuration, trainingOverview, weightOverview, movementForDay, type ProgressSources } from "./model";
-import { defaultHomeLayout, restoreHomeLayout, type HomeCard } from "./layout";
+import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, type HomeCard } from "./layout";
 import "./home.css";
 
 let currentDay = today();
@@ -60,6 +60,12 @@ const eligibleCards = computed(() => {
   };
   return layout.value.filter(card => allowed[card.id]);
 });
+const readNeeds = computed(() => homeReadNeeds(eligibleCards.value, available.value));
+let readSignature = "";
+watch(() => JSON.stringify(readNeeds.value), signature => {
+  if (!readSignature || signature === readSignature || location.pathname.replace(/\/$/, "") !== "/home") return;
+  void load();
+}, { flush: "post" });
 function changeCard(card: HomeCard) {
   layout.value = layout.value.map(item => item.id === card.id ? card : item);
 }
@@ -125,8 +131,12 @@ async function load() {
   reading = true;
   const version = ++revision, selectedDay = day.value, freshnessVersion = refresh.freshness.capture();
   try { await loadAccess(); } catch { errors.connection = "Could not check your session. Reconnect and retry."; reading = false; return; }
+  if (version !== revision) return;
   errors.connection = "";
   if (!appUser.value) { location.replace(signInUrl(true)); return; }
+  const needs = readNeeds.value;
+  readSignature = JSON.stringify(needs);
+  for (const key of ["nutrition", "weeks", "weight", "training", "activity"]) { loading[key] = false; errors[key] = ""; }
   async function card(key: string, read: () => Promise<() => void>) {
     loading[key] = true; errors[key] = "";
     try { const apply = await read(); if (version === revision) apply(); }
@@ -134,30 +144,32 @@ async function load() {
     finally { if (version === revision) loading[key] = false; }
   }
   await Promise.all([
-    available.value.nutrition ? card("nutrition", async () => {
+    needs.nutritionSettings ? card("nutrition", async () => {
       const config = await apiJson<Settings>("/nutrition/settings");
       if (!config.connected || !config.sources) return () => { nutritionSettings.value = config; nutrition.value = undefined; goals.value = undefined; };
+      if (!needs.nutritionDay) return () => { nutritionSettings.value = config; nutrition.value = undefined; goals.value = undefined; };
       const [log, targets] = await Promise.all([apiJson<Day>("/nutrition/day?date=" + selectedDay), apiJson<Goals>("/nutrition/goals")]);
       return () => { nutritionSettings.value = config; nutrition.value = log; goals.value = targets; };
     }) : Promise.resolve(),
-    available.value.nutrition ? card("weeks", async () => {
+    needs.nutritionHistory ? card("weeks", async () => {
       const config = await apiJson<Settings>("/nutrition/settings");
       if (!config.connected || !config.sources) return () => { nutritionHistory.value = []; };
       const data = await apiJson<{ days: Summary[] }>("/nutrition/history?days=98");
       return () => { nutritionHistory.value = data.days ?? []; };
     }) : Promise.resolve(),
-    available.value.weight ? card("weight", async () => {
+    needs.weightSettings ? card("weight", async () => {
       const config = await apiJson<WeightSettings>("/weight/settings");
       if (!config.connected || !config.source) return () => { weightSettings.value = config; measurements.value = undefined; };
+      if (!needs.weightHistory) return () => { weightSettings.value = config; measurements.value = undefined; };
       const log = await apiJson<{ measurements: Measurement[] }>("/weight/measurements");
       return () => { weightSettings.value = config; measurements.value = log.measurements; };
     }) : Promise.resolve(),
-    available.value.training ? card("training", async () => {
+    needs.training ? card("training", async () => {
       const data = await apiJson<Analytics>("/training/analytics");
       return () => { training.value = data; };
     }) : Promise.resolve(),
-    available.value.training ? card("activity", async () => {
-      const days = Math.min(365, Math.max(98, Math.ceil((Date.parse(today()) - Date.parse(selectedDay)) / 86400000) + 7));
+    (needs.activityHistory || needs.activitySource) ? card("activity", async () => {
+      const days = needs.activityHistory ? Math.min(365, Math.max(98, Math.ceil((Date.parse(today()) - Date.parse(selectedDay)) / 86400000) + 7)) : 1;
       const data = await apiJson<ActivityHistory>("/activity/history?days=" + days);
       return () => { activity.value = data; };
     }) : Promise.resolve(),
@@ -278,7 +290,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <GymOccupancy v-else-if="card.id === 'gym' && card.visible" :data-width="card.width" />
           <GoalsSummary v-else-if="card.id === 'goals' && card.visible" :data-width="card.width" />
           <WeeklySummary v-else-if="card.id === 'weeks' && card.visible" :data-width="card.width" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
-          <HomeActions v-else-if="card.id === 'actions'" v-show="card.visible" :data-width="card.width"
+          <HomeActions v-else-if="card.id === 'actions' && card.visible" :data-width="card.width"
             :training="available.training ? training : undefined"
             :enabled="available.training"
             :refreshing="!!(loading.training || loading.nutrition || loading.weight || loading.activity || loading.weeks)"

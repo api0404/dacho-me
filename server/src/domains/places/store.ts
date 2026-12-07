@@ -18,19 +18,22 @@ const locationFor = db.prepare<[string, string], Event>(`SELECT id,stamp,lat,lon
 const lastBattery = db.prepare<[string, string], Pick<Event, "battery" | "charging">>(`SELECT battery,charging FROM places_events
   WHERE user_id=? AND device_id=? AND kind IN ('location','transition') AND battery IS NOT NULL ORDER BY stamp DESC,id DESC LIMIT 1`);
 
+function defaultStreetMap(user: string) {
+  return !!db.prepare("SELECT 1 FROM user,places_defaults WHERE user.id=? AND places_defaults.id=1 AND user.createdAt>=places_defaults.street_map_since").get(user);
+}
 export function settingsFor(user: string): Settings {
   const row = db.prepare<[string], Omit<Settings, "streetMap"> & { street_map: number }>(
     "SELECT timezone,retention_days AS retentionDays,street_map FROM places_settings WHERE user_id=?").get(user);
   return row ? { timezone: row.timezone, retentionDays: row.retentionDays, streetMap: row.street_map === 1 }
-    : { timezone: defaultActivityZone, retentionDays: null, streetMap: false };
+    : { timezone: defaultActivityZone, retentionDays: null, streetMap: defaultStreetMap(user) };
 }
 export function saveSettings(user: string, input: Omit<Settings, "streetMap"> & { streetMap?: boolean }) {
   const timezone = activityZone(input.timezone);
   db.transaction(() => {
-    db.prepare(`INSERT INTO places_settings (user_id,timezone,retention_days,street_map) VALUES (?,?,?,COALESCE(?,0))
+    db.prepare(`INSERT INTO places_settings (user_id,timezone,retention_days,street_map) VALUES (?,?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET timezone=excluded.timezone,retention_days=excluded.retention_days,
       street_map=COALESCE(?,places_settings.street_map)`)
-      .run(user, timezone, input.retentionDays, input.streetMap === undefined ? null : +input.streetMap,
+      .run(user, timezone, input.retentionDays, input.streetMap === undefined ? +settingsFor(user).streetMap : +input.streetMap,
         input.streetMap === undefined ? null : +input.streetMap);
     if (input.retentionDays !== null)
       deleteHistory(user, 0, Date.now() - input.retentionDays * dayMs);

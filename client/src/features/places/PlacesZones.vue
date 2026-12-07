@@ -19,11 +19,14 @@ const focus = ref<Coordinate | null>(null);
 const picking = ref(false);
 const advanced = ref(false);
 let suggestedName = "";
+let addressPoint: Coordinate | undefined;
 const radiusSlider = computed(() => Math.round(100 * Math.log((draft.value?.radius || 100) / 30) / Math.log(5000 / 30)));
 const fromSlider = (value: number) => value === 0 ? 30 : value === 100 ? 5000 : Math.round(30 * (5000 / 30) ** (value / 100) / 5) * 5;
 function updateCoordinates() {
   if (!draft.value) return;
-  draft.value.address = null;
+  if (!position.value || !addressPoint || position.value.lat !== addressPoint.lat || position.value.lon !== addressPoint.lon) {
+    draft.value.address = null; addressPoint = undefined;
+  }
   focus.value = position.value;
 }
 const position = computed(() => {
@@ -38,10 +41,16 @@ type Suggestion = Coordinate & { days: number };
 const suggested = ref<Suggestion[]>();
 const icons = ["pin", "home", "education", "work", "training", "social", "shopping", "leisure", "travel"];
 const showMap = ref(false);
+const search = ref(""), categoryFilter = ref("");
+const filteredZones = computed(() => {
+  const term = search.value.trim().toLocaleLowerCase();
+  return props.config.zones.filter(zone => (!categoryFilter.value || zone.category === categoryFilter.value) &&
+    (!term || [zone.name, zone.address, zone.category].some(value => value?.toLocaleLowerCase().includes(term))));
+});
 const selectedZone = computed(() => props.config.zones.find(zone => zone.id === editing.value));
 const selection = computed(() => props.config.zones.filter(zone => zone.sync && zone.enabled).length);
 function add(seed?: Coordinate) {
-  editing.value = undefined;
+  editing.value = undefined; addressPoint = undefined;
   focus.value = seed ?? null;
   picking.value = false; advanced.value = false; suggestedName = "";
   draft.value = { name: "", address: null, category: "Other", lat: seed?.lat ?? null, lon: seed?.lon ?? null, radius: 100,
@@ -51,7 +60,7 @@ function add(seed?: Coordinate) {
 }
 function edit(zone: Zone) {
   const { name, address, category, lat, lon, radius, color, icon, notes, enabled, sync, commute } = zone;
-  editing.value = zone.id;
+  editing.value = zone.id; addressPoint = address ? { lat, lon } : undefined;
   focus.value = { lat, lon };
   picking.value = false; advanced.value = false; suggestedName = "";
   draft.value = { name, address, category, lat, lon, radius, color, icon, notes, enabled, sync, commute };
@@ -69,14 +78,16 @@ onMounted(consume);
 watch(() => props.seed, consume);
 function move(point: Coordinate) {
   if (!draft.value) return;
-  draft.value.lat = Math.round(point.lat * 1e6) / 1e6;
-  draft.value.lon = Math.round(point.lon * 1e6) / 1e6;
+  const lat = Math.round(point.lat * 1e6) / 1e6, lon = Math.round(point.lon * 1e6) / 1e6;
+  if (draft.value.lat !== lat || draft.value.lon !== lon) { draft.value.address = null; addressPoint = undefined; }
+  draft.value.lat = lat; draft.value.lon = lon;
 }
 function place(point: Coordinate, address: string | null = null) {
   if (!draft.value) return;
   move(point);
   focus.value = point;
   draft.value.address = address;
+  addressPoint = address && position.value ? { ...position.value } : undefined;
   picking.value = false;
 }
 function choose(result: Coordinate & { name: string; address: string }) {
@@ -96,6 +107,7 @@ async function run(action: () => Promise<void>) {
 async function save() {
   if (!draft.value || !position.value) return;
   const value = { ...draft.value, ...position.value };
+  if (!addressPoint || value.lat !== addressPoint.lat || value.lon !== addressPoint.lon) value.address = null;
   await run(async () => {
     await apiJson(editing.value ? `/places/zones/${editing.value}` : "/places/zones", {
       method: editing.value ? "PUT" : "POST", body: JSON.stringify(value),
@@ -128,9 +140,13 @@ async function category() {
   <div class="places-stack">
     <section v-if="!draft" class="places-section">
       <div class="places-entry"><h2>Zones</h2><button class="places-icon-button" type="button" aria-label="Add zone" @click="add()"><AppIcon name="add" :size="22" /></button></div>
-      <p class="muted">{{ config.zones.length }} {{ config.zones.length === 1 ? 'saved place' : 'saved places' }}</p>
-      <ul v-if="config.zones.length" class="places-list places-row-list">
-        <li v-for="zone in config.zones" :key="zone.id">
+      <div v-if="config.zones.length" class="places-grid two places-zone-filters">
+        <input v-model="search" type="search" aria-label="Search zones" placeholder="Search zones">
+        <select v-model="categoryFilter" aria-label="Filter zone category"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select>
+      </div>
+      <small>{{ filteredZones.length }}<template v-if="search || categoryFilter"> of {{ config.zones.length }}</template> {{ config.zones.length === 1 ? 'saved place' : 'saved places' }}</small>
+      <ul v-if="filteredZones.length" class="places-list places-row-list">
+        <li v-for="zone in filteredZones" :key="zone.id">
           <button type="button" class="places-row" :aria-label="'Edit ' + zone.name" @click="edit(zone)">
             <AppIcon :name="zone.icon" class="places-place-icon" :style="{ color: zone.color }" :size="20" />
             <span class="places-row-label"><strong>{{ zone.name }}</strong>
@@ -140,6 +156,7 @@ async function category() {
           </button>
         </li>
       </ul>
+      <p v-else-if="config.zones.length" class="muted">No matching zones. <button type="button" @click="search = ''; categoryFilter = ''">Clear filters</button></p>
       <p v-else class="muted">Add a zone here, from the map, or from measurements in Settings.</p>
       <div class="places-disclosures">
         <PlacesDisclosure label="View all on map" icon="pin" @toggle="showMap = $event">

@@ -36,7 +36,7 @@
 .places-page .places-steps li + li { margin-top: 7px; }
 .places-page .places-time { display: grid; gap: 7px; }
 .places-page .places-time-bar { display: flex; height: 17px; overflow: hidden; border-radius: 30px; background: var(--line); }
-.places-page .places-time-bar > span { flex: 0 0 auto; height: 100%; }
+.places-page .places-time-bar > :is(span, button) { flex: 0 0 auto; height: 100%; }
 .places-page .places-time-known { background: var(--places-zone, #769bc9); }
 .places-page .places-time-known.inferred { opacity: .7; }
 .places-page .places-time-movement { background: #b69156; }
@@ -141,3 +141,18 @@
 .places-page .places-period-accessible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .places-page .places-comparison-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .places-page .places-mobility-stats dd { font-size: clamp(1rem, 3.5vw, 1.3rem); overflow-wrap: anywhere; }
+
+.places-page .places-zone-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.places-page .places-zone-filters :is(input, select) { min-width: 0; width: 100%; font-size: 16px; }
+.places-page .places-map-frame-host { width: 100%; min-width: 0; }
+.places-page .places-map-frame { position: relative; width: 100%; min-width: 0; }
+.places-page .places-map-expand { position: absolute; z-index: 1; top: 10px; right: 10px; display: grid; place-items: center; width: 38px; height: 38px; min-height: 38px; padding: 0; background: var(--panel); color: var(--text); }
+.places-page .places-map-dialog { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(100%, 1000px); max-width: 100%; height: 100dvh; max-height: 100dvh; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); border: 0; background: var(--bg); color: var(--text); }
+.places-page .places-map-dialog::backdrop { background: #000a; }
+.places-page .places-map-expanded { display: flex; flex-direction: column; height: 100%; gap: 6px; }
+.places-page .places-map-expanded .private-map-surface { flex: 1 1 0; height: auto; min-height: 0; }
+
+.places-page .places-time-bar { height: 24px; }
+.places-page .places-time-bar > button { border: 0; border-radius: 0; padding: 0; min-width: 0; min-height: 0; box-shadow: none; }
+.places-page .places-time-bar > button[aria-pressed="true"], .places-page .places-time-bar > button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; opacity: 1; }
+.places-page .places-time-selection { display: grid; gap: 2px; padding: 6px 9px; border-left: 2px solid var(--line); }

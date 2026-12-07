@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import * as L from "leaflet";
+import PlacesMapFrame from "./PlacesMapFrame.vue";
 import { lightMode } from "../../shared/theme";
 import { austria, latLng, toPoint, privateMap, privateStreetLayer } from "./leaflet-map";
 import type { Coordinate, Zone } from "./model";
@@ -80,10 +81,12 @@ onUnmounted(() => {
 
 <template>
   <div class="zone-map-wrap">
+    <PlacesMapFrame>
     <div ref="node" class="zone-map private-map-surface" :class="{ 'zone-map-picking': picking }" :style="{ '--zone-color': color, '--places-map-filter': lightMode ? 'none' : 'invert(.9) hue-rotate(180deg) saturate(.7)' }" aria-label="Zone location map" role="region"></div>
     <div v-if="picking" class="zone-map-actions">
       <button type="button" @click="centerPick">Use map center</button>
     </div>
+    </PlacesMapFrame>
     <div v-if="tileError" class="places-entry"><small role="status">Some streets are unavailable.</small><button type="button" @click="drawStreets">Retry streets</button></div>
   </div>
 </template>

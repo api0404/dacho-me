@@ -69,6 +69,16 @@ jobs:
           wait "$server" || failed=1
           wait "$client" || failed=1
           exit "$failed"
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
+      - name: Cache Python downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('worker/boostcamp-requirements.txt') }}
       - name: Install headless Chromium for the Training check
         if: steps.scope.outputs.fast == 'true'
         working-directory: client

@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { db } from "./shared/database.js";
 import { registerFileDeliveryHost } from "./hosts/file-delivery.js";
 import { registerIntegrationHost } from "./hosts/integrations.js";
 import { registerMainHost } from "./hosts/main.js";
@@ -47,7 +48,15 @@ export async function buildApp() {
   app.setNotFoundHandler((_request, reply) =>
     reply.code(404).send({ error: "Not found" }),
   );
-  app.get("/health", async () => ({ ok: true }));
+  app.get("/health", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    try {
+      db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+      return { ok: true };
+    } catch {
+      return reply.code(503).send({ ok: false });
+    }
+  });
   await app.register(registerMainHost);
   await app.register(registerIntegrationHost);
   await app.register(registerFileDeliveryHost);

@@ -4,12 +4,14 @@ import * as L from "leaflet";
 import { lightMode } from "../../shared/theme";
 import { iconMarkup, icons, type IconName } from "../../shared/icons";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
+import PlacesMapFrame from "./PlacesMapFrame.vue";
 import { austria, latLng, privateMap, privateStreetLayer, viewportBounds } from "./leaflet-map";
 import type { Bounds, Geometry, Point, Zone } from "./model";
 
 const props = defineProps<{ geometry: Geometry; zones: Zone[]; activePoint?: number | null; streetMap?: boolean }>();
 const emit = defineEmits<{ select: [point: Point]; viewport: [bounds: Bounds]; reset: [] }>();
 const node = ref<HTMLElement>();
+const frame = ref<InstanceType<typeof PlacesMapFrame>>();
 const tileError = ref(false);
 const hasLocations = computed(() => !!(props.geometry.points.length || props.zones.length));
 let map: L.Map | undefined, tracks: L.LayerGroup | undefined, places: L.LayerGroup | undefined, fixes: L.LayerGroup | undefined;
@@ -83,10 +85,10 @@ function draw() {
       title: "Select location measurement", keyboard: point.id === props.activePoint || point.id === latest?.id,
       zIndexOffset: point.id === props.activePoint || point.id === latest?.id ? 200 : 0,
     }).addTo(fixes);
-    marker.on("click", () => emit("select", point));
+    marker.on("click", () => { frame.value?.close(); emit("select", point); });
     marker.on("keypress", (event: L.LeafletKeyboardEvent) => {
       if (event.originalEvent.key === " " || event.originalEvent.key === "Enter") {
-        event.originalEvent.preventDefault(); emit("select", point);
+        event.originalEvent.preventDefault(); frame.value?.close(); emit("select", point);
       }
     });
     markers.set(point.id, marker);
@@ -101,8 +103,8 @@ function changed() {
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (!map) return;
-    draw();
     emit("viewport", viewportBounds(map));
+    draw();
   }, 180);
 }
 function reset() {
@@ -116,7 +118,7 @@ function mount() {
   map = privateMap(node.value, austria, 7);
   tracks = L.layerGroup().addTo(map); places = L.layerGroup().addTo(map); fixes = L.layerGroup().addTo(map);
   fit(); draw(); drawStreets();
-  map.on("moveend", changed);
+  map.on("moveend zoomend", changed);
   resize = new ResizeObserver(() => {
     if (!map) return;
     quietly(() => map?.invalidateSize({ pan: false, animate: false }));
@@ -125,7 +127,7 @@ function mount() {
 }
 function unmount() {
   clearTimeout(timer); resize?.disconnect(); streets?.remove(); streets = undefined;
-  map?.off("moveend", changed); map?.remove(); map = undefined;
+  map?.off("moveend zoomend", changed); map?.remove(); map = undefined;
   tracks = places = fixes = undefined; markers.clear();
 }
 watch(() => props.geometry, (next) => {
@@ -148,19 +150,19 @@ onMounted(mount); onActivated(mount); onDeactivated(unmount); onUnmounted(unmoun
 
 <template>
   <div class="places-leaflet-wrap">
-    <div class="places-leaflet-frame">
+    <PlacesMapFrame ref="frame">
       <div ref="node" class="private-map-surface" :style="{ '--places-map-filter': lightMode ? 'none' : 'invert(.9) hue-rotate(180deg) saturate(.7)' }"
         role="group" aria-label="Private location map. Use the arrow keys to pan."></div>
       <button v-if="hasLocations" type="button" class="places-fit-button" aria-label="Fit map to all locations" @click="reset"><AppIcon name="goals" :size="18" /> Fit</button>
       <div v-if="!hasLocations" class="places-map-empty muted">No locations in this view</div>
-    </div>
+    </PlacesMapFrame>
+    <small v-if="streetMap && hasLocations">Street tiles via OpenStreetMap · <a href="/places#settings">Privacy settings</a></small>
     <div v-if="tileError" class="places-entry"><small role="status">Some streets are unavailable.</small><button type="button" @click="drawStreets">Retry streets</button></div>
   </div>
 </template>
 
 <style scoped>
 .places-leaflet-wrap { display: grid; gap: 6px; min-width: 0; width: 100%; }
-.places-leaflet-frame { position: relative; min-width: 0; }
-.places-fit-button { position: absolute; z-index: 1; top: 10px; right: 10px; display: inline-flex; gap: 5px; align-items: center; min-height: 38px; padding: 5px 9px; background: var(--panel); color: var(--text); }
+.places-fit-button { position: absolute; z-index: 1; top: 10px; right: 56px; display: inline-flex; gap: 5px; align-items: center; min-height: 38px; padding: 5px 9px; background: var(--panel); color: var(--text); }
 .places-map-empty { position: absolute; inset: 45% 45px auto; text-align: center; pointer-events: none; }
 </style>

@@ -28,7 +28,7 @@ async function profileShell(slug: string | undefined, reply: FastifyReply, publi
   const indexable = profile.indexable && publicHost;
   reply.header("X-Robots-Tag", indexable ? "index, follow" : "noindex, follow");
   return reply.send(documentShell(shell, title,
-    publicMetadata(title, description, profile.path, indexable, profile.image || "/favicon-sun.png", "profile") + profileStructuredData(profile),
+    publicMetadata(title, description, profile.path, indexable, profile.image || "/sun.png", "profile") + profileStructuredData(profile),
     profileHtml(profile), profile));
 }
 
@@ -46,7 +46,7 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
     const title = page.title + " · dacho.me";
     return reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store")
       .header("X-Robots-Tag", indexable ? "index, follow" : "noindex, follow")
-      .send(documentShell(shell, title, publicMetadata(title, page.description, "/" + request.params.page, indexable, "/favicon-sun.png", "website", request.hostname === "app.dacho.me" ? "https://app.dacho.me" : "https://dacho.me"),
+      .send(documentShell(shell, title, publicMetadata(title, page.description, "/" + request.params.page, indexable, "/sun.png", "website", request.hostname === "app.dacho.me" ? "https://app.dacho.me" : "https://dacho.me"),
         `<main class="account-page page-grid site-frame"><h1>${escapeHtml(page.title)}</h1><div class="page-body dashboard-stack site-information">${page.html}</div></main>`, undefined, request.hostname === "app.dacho.me"));
   });
 

@@ -236,7 +236,7 @@ async function erase() {
         <PlacesDisclosure label="Street map" icon="pin" :value="persisted.streetMap ? 'Enabled' : 'Disabled'">
           <form class="places-form" @submit.prevent="save('streetMap')">
             <label class="places-check"><input v-model="streetMap" type="checkbox"> Show OpenStreetMap streets</label>
-            <small class="muted">OpenStreetMap receives the map squares you view, which can reveal the area around a recorded location. dacho.me sends the tile requests and draws your points and zones separately.</small>
+            <small class="muted">New accounts default to the street map. Existing preferences are preserved. OpenStreetMap receives the map squares you view, which can reveal the area around a recorded location. dacho.me sends the tile requests and draws your points and zones separately.</small>
             <button type="submit" :disabled="busy">Save settings</button>
           </form>
         </PlacesDisclosure>
