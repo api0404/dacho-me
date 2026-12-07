@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { lightMode } from "../../shared/theme";
 import { clamp, latitudeAt, northing, tilesInView, wrap } from "./mercator";
 import type { Bounds, Coordinate, Geometry, Point, Zone } from "./model";
 
@@ -160,7 +161,7 @@ const visible = (point: Coordinate) => {
   <div class="places-map">
     <svg ref="canvas" :viewBox="`0 0 ${width} ${height}`" tabindex="0" role="group" aria-label="Private location map. Use the arrow keys to pan."
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @keydown="key">
-      <g v-if="showTiles" class="places-street-tiles" aria-hidden="true">
+      <g v-if="showTiles" class="places-street-tiles" :class="{ 'places-street-tiles-dark': !lightMode }" aria-hidden="true">
         <template v-for="tile in tileLayout" :key="tile.key">
           <image v-if="loaded.has(tile.id)" :href="loaded.get(tile.id)" :x="tile.left" :y="tile.top" :width="tile.size" :height="tile.size" />
         </template>
@@ -211,7 +212,7 @@ const visible = (point: Coordinate) => {
 .places-map-scale { position: absolute; left: 10px; bottom: 9px; border-bottom: 1px solid currentColor; color: var(--muted); font-size: .73rem; white-space: nowrap; text-align: center; }
 .places-map-empty { position: absolute; inset: 45% 0 auto; text-align: center; pointer-events: none; }
 .places-street-tiles { pointer-events: none; }
-:global(:root:not([data-theme="light"])) .places-street-tiles { filter: invert(.9) hue-rotate(180deg) saturate(.7); }
+.places-street-tiles-dark { filter: invert(.9) hue-rotate(180deg) saturate(.7); }
 .places-map-credit, .places-map-unavailable { position: absolute; background: var(--panel); color: var(--text); font-size: .73rem; padding: 3px 6px; border-radius: 4px; }
 .places-map-credit { bottom: 6px; right: 6px; }
 .places-map-unavailable { top: 50px; right: 8px; }

@@ -74,6 +74,10 @@ try {
   await page.getByText("Zone saved.", { exact: false }).waitFor();
   assert.equal(saved.name, "Sample zone");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Device name").waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).filter), "none",
+    "Loading Places must not invert the app shell");
   await page.getByLabel("Device name").fill("Second iPhone");
   await page.getByLabel("Tracker ID").fill("IP");
   await page.getByRole("button", { name: "Connect device", exact: true }).click();
@@ -93,7 +97,16 @@ try {
   await page.getByRole("link", { name: "© OpenStreetMap contributors" }).waitFor();
   await page.waitForFunction(() => !!document.querySelector(".places-street-tiles image"));
   assert.ok(tileRequests > 0);
+  const tileFilter = () => page.locator(".places-street-tiles").evaluate(el => getComputedStyle(el).filter);
+  assert.match(await tileFilter(), /^invert\(/);
+  assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).filter), "none");
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-desktop.png", fullPage: true });
+  await page.evaluate(() => {
+    localStorage.setItem("dacho-theme", "light");
+    window.dispatchEvent(new StorageEvent("storage", { key: "dacho-theme" }));
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  assert.equal(await tileFilter(), "none");
   assert.deepEqual(unexpected, []);
 } finally {
   await browser.close();
