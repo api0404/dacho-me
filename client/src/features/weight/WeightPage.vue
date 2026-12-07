@@ -241,7 +241,7 @@ onActivated(() => { void focusQuickAction(); });
     </PageHeader>
     <PageTabs v-if="!settingsOnly" class="weight-nav" label="Body">
       <a href="/weight#weight" :aria-current="view === 'weight' ? 'location' : undefined" @click="follow">Weight</a>
-      <a href="/weight#body" :aria-current="showBody ? 'location' : undefined" @click="follow">Body measurements</a>
+      <a href="/weight#body" :aria-current="showBody ? 'location' : undefined" @click="follow">Measurements</a>
       <a href="/weight#photos" :aria-current="view === 'photos' ? 'location' : undefined" @click="follow">Photos</a>
     </PageTabs>
     <div v-if="showSettings" class="page-body dashboard-stack">

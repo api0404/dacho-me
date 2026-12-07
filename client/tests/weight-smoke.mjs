@@ -279,7 +279,7 @@ try {
     { id: "unpaired", day: daysAgo(1), values: [{ field: "Shoulder circumference (cm)", value: 130 }], notes: "", revision: "fixture" },
   ];
   await unconfigured.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Body", exact: true }).click();
-  await unconfigured.getByRole("link", { name: "Body measurements" }).click();
+  await unconfigured.getByRole("link", { name: "Measurements", exact: true }).click();
   assert.equal(new URL(unconfigured.url()).hash, "#body");
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist · 1.45/ }).waitFor();
