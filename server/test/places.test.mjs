@@ -89,7 +89,33 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.equal((await report(configuration,location(5),{"x-forwarded-proto":"http"})).statusCode,403);
   assert.equal((await report({...configuration,password:"x".repeat(43)},location(5))).statusCode,401);
   assert.equal((await report(configuration,location(5,91))).statusCode,400);
-  const zone = (await call("POST","/places/zones","alice",siteZone)).json();
+  assert.equal((await call("POST", "/places/geocode", null, { query: "School" })).statusCode, 401);
+  assert.equal((await call("POST", "/places/geocode", "nogrant", { query: "School" })).statusCode, 403);
+  assert.equal((await call("POST", "/places/geocode", "alice", { query: "ab" })).statusCode, 400);
+  assert.equal((await call("POST", "/places/geocode", "alice", { query: "School", lat: 89 })).statusCode, 400);
+  const realFetch = globalThis.fetch;
+  let providerCalls = 0;
+  try {
+    globalThis.fetch = async (input, options) => {
+      const url = new URL(input);
+      if (url.hostname !== "photon.komoot.io") return realFetch(input, options);
+      providerCalls++;
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        q: "Example School", limit: "6", lat: "47.6", lon: "14.1", zoom: "7", location_bias_scale: "0.8",
+      });
+      return Response.json({ features: [{ geometry: { type: "Point", coordinates: [14.22222, 48.11111] },
+        properties: { name: "Example School", city: "Example", country: "Austria" } }] });
+    };
+    for (const owner of ["alice", "alice", "bob"]) {
+      const results = await call("POST", "/places/geocode", owner, { query: "Example School" });
+      assert.equal(results.statusCode, 200);
+      assert.deepEqual(results.json().items, [{ name: "Example School", address: "Example, Austria", lat: 48.11111, lon: 14.22222 }]);
+    }
+    assert.equal(providerCalls, 2);
+  } finally { globalThis.fetch = realFetch; }
+  const zone = (await call("POST","/places/zones","alice",{...siteZone,address:"Example, Austria"})).json();
+  assert.equal(zone.address,"Example, Austria");
+  assert.equal((await call("PUT",`/places/zones/${zone.id}`,"alice",siteZone)).json().address,"Example, Austria");
   assert.equal((await call("PUT",`/places/zones/${zone.id}`,"bob",siteZone)).statusCode,404);
   assert.deepEqual((await report(configuration,location(12,48.11111,14.22222,{ batt: 80 }))).json(),[]);
   assert.equal((await call("PUT",`/places/devices/${device.id}/sync`,"alice",{ enabled:true, queue:true })).statusCode,200);

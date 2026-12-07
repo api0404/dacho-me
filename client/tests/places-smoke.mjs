@@ -33,6 +33,8 @@ const geometry = { points, segments: [points] };
 const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
   username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
 let saved, tileRequests = 0;
+const searchTerms = [];
+const publicPlace = { name: "Synthetic School", address: "Example Street 1, 1000 Example, Austria", lat: 48.201, lon: 14.627 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user } }));
 await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { places: true, files: true, nutrition: true, weight: true, boostcamp: true } } }));
@@ -48,6 +50,12 @@ await page.route("**/api/places/**", route => {
       assert.deepEqual(Object.keys(coordinates).sort(), ["x", "y", "z"]);
       tileRequests++;
       return route.fulfill({ contentType: "image/png", body: png });
+    }
+    case "geocode": {
+      const body = request.postDataJSON();
+      assert.deepEqual(Object.keys(body), ["query"]);
+      searchTerms.push(body.query);
+      return body.query === "unavailable" ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { items: [publicPlace] } });
     }
     case "map": return route.fulfill({ json: geometry });
     case "timeline": return route.fulfill({ json: { items: [{ ...visit, type: "visit" }], next: null } });
@@ -69,10 +77,39 @@ try {
   await page.getByRole("button", { name: "Use location" }).click();
   await page.getByRole("heading", { name: "New zone" }).waitFor();
   assert.equal(await page.getByLabel("Latitude").inputValue(), String(zone.lat));
+  assert.equal(await page.getByLabel("Latitude").isVisible(), false);
+  assert.equal(await page.getByRole("slider").getAttribute("aria-valuetext"), "100 meters");
   await page.getByLabel("Name", { exact: true }).fill("Sample zone");
   await page.getByRole("button", { name: "Save zone" }).click();
   await page.getByText("Zone saved.", { exact: false }).waitFor();
   assert.equal(saved.name, "Sample zone");
+  await page.getByRole("button", { name: "Add zone" }).click();
+  assert.equal(await page.getByRole("button", { name: "Save zone" }).isDisabled(), true);
+  const search = page.getByRole("combobox", { name: "Location" });
+  await search.fill("Sy");
+  await search.fill("Synthetic School");
+  await page.getByRole("option", { name: /Synthetic School/ }).waitFor();
+  assert.deepEqual(searchTerms, ["Synthetic School"]);
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await page.getByRole("region", { name: "Zone location map" }).locator(".zone-marker").waitFor();
+  assert.equal(await page.getByLabel("Name", { exact: true }).inputValue(), publicPlace.name);
+  await page.getByText(publicPlace.address, { exact: true }).waitFor();
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-zone-address-mobile.png", fullPage: true });
+  await page.getByRole("button", { name: "Save zone" }).click();
+  await page.getByText("Zone saved.", { exact: false }).waitFor();
+  assert.equal(saved.address, publicPlace.address);
+  assert.equal(saved.lat, publicPlace.lat);
+  assert.equal(saved.radius, 100);
+  await page.getByRole("button", { name: "Add zone" }).click();
+  await search.fill("unavailable");
+  await page.getByText("Address search is unavailable.", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Select location on map" }).click();
+  await page.getByRole("button", { name: "Use map center" }).click();
+  await page.getByRole("region", { name: "Zone location map" }).locator(".zone-marker").waitFor();
+  await page.getByRole("button", { name: "Use last known location" }).click();
+  assert.equal(await page.getByLabel("Latitude").inputValue(), String(device.lastLocation.lat));
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByLabel("Device name").waitFor();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
@@ -107,6 +144,21 @@ try {
   });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   assert.equal(await tileFilter(), "none");
+  await page.getByRole("link", { name: "Zones", exact: true }).click();
+  await page.getByRole("button", { name: "Add zone" }).click();
+  await search.fill("Synthetic School");
+  await page.getByRole("option", { name: /Synthetic School/ }).click();
+  const marker = page.locator(".zone-map .zone-marker");
+  await marker.waitFor();
+  await page.locator(".zone-map .zone-street-layer img").first().waitFor();
+  const box = await marker.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 25, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  assert.notEqual(await page.getByLabel("Longitude").inputValue(), String(publicPlace.lon));
+  await page.getByText(publicPlace.address, { exact: true }).waitFor();
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-zone-address-desktop.png", fullPage: true });
   assert.deepEqual(unexpected, []);
 } finally {
   await browser.close();

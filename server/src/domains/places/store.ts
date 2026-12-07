@@ -111,7 +111,7 @@ export function authenticateDevice(authorization?: string) {
 }
 
 export function zonesFor(user: string): Zone[] {
-  return db.prepare<[string], Zone>("SELECT id,name,category,lat,lon,radius,color,icon,notes,enabled,sync,commute,waypoint_stamp,waypoint_name FROM places_zones WHERE user_id=? ORDER BY name,id")
+  return db.prepare<[string], Zone>("SELECT id,name,category,lat,lon,radius,color,icon,notes,enabled,sync,commute,waypoint_stamp,waypoint_name,address FROM places_zones WHERE user_id=? ORDER BY name,id")
     .all(user).map(zone => ({ ...zone, enabled: !!zone.enabled, sync: !!zone.sync, commute: !!zone.commute }));
 }
 export function categoriesFor(user: string) {
@@ -137,12 +137,13 @@ export function saveZone(user: string, input: ZoneInput, id?: string) {
     const waypointStamp = previous?.waypoint_stamp ?? Math.max(last + 1, Math.floor(Date.now() / 1000));
     const waypointName = previous?.waypoint_name ?? `${input.name} [D-${key.slice(0, 8)}]`;
     if (!previous) db.prepare("INSERT INTO places_waypoint_keys (user_id,stamp) VALUES (?,?)").run(user, waypointStamp);
-    db.prepare(`INSERT INTO places_zones (id,user_id,name,category,lat,lon,radius,color,icon,notes,enabled,sync,commute,waypoint_stamp,waypoint_name)
-      VALUES (@key,@user,@name,@category,@lat,@lon,@radius,@color,@icon,@notes,@enabled,@sync,@commute,@waypointStamp,@waypointName)
-      ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,lat=excluded.lat,lon=excluded.lon,
+    db.prepare(`INSERT INTO places_zones (id,user_id,name,category,lat,lon,radius,color,icon,notes,enabled,sync,commute,waypoint_stamp,waypoint_name,address)
+      VALUES (@key,@user,@name,@category,@lat,@lon,@radius,@color,@icon,@notes,@enabled,@sync,@commute,@waypointStamp,@waypointName,@address)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,lat=excluded.lat,lon=excluded.lon,address=excluded.address,
       radius=excluded.radius,color=excluded.color,icon=excluded.icon,notes=excluded.notes,enabled=excluded.enabled,sync=excluded.sync,commute=excluded.commute
       WHERE places_zones.user_id=excluded.user_id`)
-      .run({ ...input, key, user, waypointStamp, waypointName, sync: +input.sync, commute: +input.commute, enabled: +input.enabled });
+      .run({ ...input, address: input.address === undefined && previous?.lat === input.lat && previous.lon === input.lon ? previous.address : input.address ?? null,
+        key, user, waypointStamp, waypointName, sync: +input.sync, commute: +input.commute, enabled: +input.enabled });
     return zonesFor(user).find(zone => zone.id === key)!;
   }).immediate();
 }

@@ -12,6 +12,7 @@ import { categoryInput, dateRange, day, deviceInput, intakePath, latitude, longi
 import { addCategory, authenticateDevice, categoriesFor, changeSync, createDevice, deleteHistory, deleteZone,
   devicesFor, deleteThrough, exportHistory, ingest, revokeDevice, rotateDevice, saveSettings, saveZone, settingsFor, waypointsFor, zonesFor } from "./store.js";
 
+import { placeSearchInput, searchPlaces } from "./geocoding.js";
 import { readTile, tileInput } from "./tiles.js";
 
 const filters = z.object({ from: day.optional(), to: day.optional(), device: z.uuid().optional(), zone: z.uuid().optional(), category: z.string().max(40).optional() });
@@ -82,6 +83,17 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     if (!referrer || !/^https:\/\/app\.dacho\.me\/places\/?$/.test(referrer))
       throw new HttpError(403, "Open the map from Places.");
     return reply.type("image/png").send(await readTile(user, parse(tileInput, request.body), referrer));
+  });
+  app.post("/places/geocode", {
+    bodyLimit: 1024, config: { rateLimit: { max: 22, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    const { query } = parse(placeSearchInput, request.body);
+    const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    reply.raw.once("close", disconnect);
+    try {
+      return { items: await searchPlaces(userFor(request), query, controller.signal) };
+    } finally { reply.raw.removeListener("close", disconnect); }
   });
   app.get("/places/config", request => {
     const user = userFor(request);

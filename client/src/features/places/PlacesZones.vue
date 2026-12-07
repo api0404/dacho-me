@@ -1,15 +1,33 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import PlacesMap from "./PlacesMap.vue";
+import ZoneAddressSearch from "./ZoneAddressSearch.vue";
+const ZoneEditorMap = defineAsyncComponent(() => import("./ZoneEditorMap.vue"));
 import { coordinate, emptyGeometry, type Config, type Coordinate, type Zone, type ZoneDraft } from "./model";
 
 const props = defineProps<{ config: Config; seed?: Coordinate | null }>();
 const emit = defineEmits<{ refresh: []; clearSeed: [] }>();
 const defaultCoordinate = computed(() => props.config.devices.filter(device => device.lastLocation).sort((a, b) => b.lastLocation!.stamp - a.lastLocation!.stamp)[0]?.lastLocation);
-const draft = ref<ZoneDraft>();
+type Draft = Omit<ZoneDraft, keyof Coordinate> & { lat: number | null; lon: number | null };
+const draft = ref<Draft>();
+const focus = ref<Coordinate | null>(null);
+const picking = ref(false);
+const advanced = ref(false);
+let suggestedName = "";
+const radiusSlider = computed(() => Math.round(100 * Math.log((draft.value?.radius || 100) / 30) / Math.log(5000 / 30)));
+const fromSlider = (value: number) => value === 0 ? 30 : value === 100 ? 5000 : Math.round(30 * (5000 / 30) ** (value / 100) / 5) * 5;
+function updateCoordinates() {
+  if (!draft.value) return;
+  draft.value.address = null;
+  focus.value = position.value;
+}
+const position = computed(() => {
+  const { lat, lon } = draft.value ?? {};
+  return typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+});
 const editing = ref<string>();
 const editor = ref<HTMLElement>();
 const error = ref(""), notice = ref(""), busy = ref(false);
@@ -20,16 +38,19 @@ const icons = ["pin", "home", "education", "work", "training", "shopping", "leis
 const selection = computed(() => props.config.zones.filter(zone => zone.sync && zone.enabled).length);
 function add(seed?: Coordinate) {
   editing.value = undefined;
-  const point = seed ?? defaultCoordinate.value;
-  draft.value = { name: "", category: "Other", lat: point?.lat ?? 0, lon: point?.lon ?? 0, radius: 150,
+  focus.value = seed ?? null;
+  picking.value = false; advanced.value = false; suggestedName = "";
+  draft.value = { name: "", address: null, category: "Other", lat: seed?.lat ?? null, lon: seed?.lon ?? null, radius: 100,
     color: "#769bc9", icon: "pin", notes: "", enabled: true, sync: false, commute: false };
   notice.value = ""; error.value = "";
   requestAnimationFrame(() => editor.value?.scrollIntoView({ block: "nearest" }));
 }
 function edit(zone: Zone) {
-  const { name, category, lat, lon, radius, color, icon, notes, enabled, sync, commute } = zone;
+  const { name, address, category, lat, lon, radius, color, icon, notes, enabled, sync, commute } = zone;
   editing.value = zone.id;
-  draft.value = { name, category, lat, lon, radius, color, icon, notes, enabled, sync, commute };
+  focus.value = { lat, lon };
+  picking.value = false; advanced.value = false; suggestedName = "";
+  draft.value = { name, address, category, lat, lon, radius, color, icon, notes, enabled, sync, commute };
   error.value = ""; notice.value = "";
   requestAnimationFrame(() => editor.value?.scrollIntoView({ block: "nearest" }));
 }
@@ -41,6 +62,20 @@ function move(point: Coordinate) {
   draft.value.lat = Math.round(point.lat * 1e6) / 1e6;
   draft.value.lon = Math.round(point.lon * 1e6) / 1e6;
 }
+function place(point: Coordinate, address: string | null = null) {
+  if (!draft.value) return;
+  move(point);
+  focus.value = point;
+  draft.value.address = address;
+  picking.value = false;
+}
+function choose(result: Coordinate & { name: string; address: string }) {
+  if (!draft.value) return;
+  const name = result.name.slice(0, 60);
+  if (!draft.value.name || draft.value.name === suggestedName) draft.value.name = name;
+  suggestedName = name;
+  place(result, result.address);
+}
 async function run(action: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true; error.value = ""; notice.value = "";
@@ -49,9 +84,11 @@ async function run(action: () => Promise<void>) {
   finally { busy.value = false; }
 }
 async function save() {
+  if (!draft.value || !position.value) return;
+  const value = { ...draft.value, ...position.value };
   await run(async () => {
     await apiJson(editing.value ? `/places/zones/${editing.value}` : "/places/zones", {
-      method: editing.value ? "PUT" : "POST", body: JSON.stringify(draft.value),
+      method: editing.value ? "PUT" : "POST", body: JSON.stringify(value),
     });
     notice.value = "Zone saved. History will use the updated boundary.";
     draft.value = undefined;
@@ -79,14 +116,15 @@ async function category() {
 
 <template>
   <div class="places-stack">
-    <section class="places-section">
+    <section v-if="!draft" class="places-section">
       <div class="places-entry"><h2>Zones</h2><button class="primary" type="button" @click="add()">Add zone</button></div>
       <p class="muted">{{ selection }} of 20 selected for device monitoring. All enabled zones can classify history on the server.</p>
-      <PlacesMap v-if="config.zones.length && !draft" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
+      <PlacesMap v-if="config.zones.length" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
       <ul v-if="config.zones.length" class="places-list">
         <li v-for="zone in config.zones" :key="zone.id">
           <div class="places-entry">
             <div class="places-spotted"><AppIcon :name="zone.icon" :size="19" :style="{ color: zone.color }" /><div><strong>{{ zone.name }}</strong>
+              <small v-if="zone.address">{{ zone.address }}</small>
               <small>{{ zone.category }} · {{ zone.radius }} m · {{ zone.enabled ? (zone.sync ? 'Selected for device sync' : 'Server zone') : 'Disabled' }}</small></div></div>
             <div class="places-actions"><button type="button" :aria-label="'Edit ' + zone.name" @click="edit(zone)">Edit</button><button type="button" :aria-label="'Delete ' + zone.name" :disabled="busy" @click="remove(zone)">Delete</button></div>
           </div>
@@ -97,26 +135,40 @@ async function category() {
     </section>
     <section v-if="draft" ref="editor" class="places-section">
       <h2>{{ editing ? 'Edit zone' : 'New zone' }}</h2>
-      <PlacesMap :key="editing ?? 'new'" :street-map="config.settings.streetMap" :geometry="emptyGeometry" :zones="[]" :editing="draft" @move="move" />
       <form class="places-form" @submit.prevent="save">
-        <div class="places-grid two">
-          <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>
-          <label>Category<select v-model="draft.category"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></label>
-          <label>Latitude<input v-model.number="draft.lat" type="number" step="any" min="-90" max="90" required></label>
-          <label>Longitude<input v-model.number="draft.lon" type="number" step="any" min="-180" max="180" required></label>
-          <label>Radius (m)<input v-model.number="draft.radius" type="number" min="30" max="5000" required></label>
-          <label>Icon<select v-model="draft.icon"><option v-for="icon in icons" :key="icon" :value="icon">{{ icon }}</option></select></label>
+        <ZoneAddressSearch :key="editing ?? 'new'" @select="choose" />
+        <p v-if="draft.address" class="places-spotted"><AppIcon name="pin" :size="18" />{{ draft.address }}</p>
+        <div class="places-actions">
+          <button type="button" :disabled="!defaultCoordinate" @click="defaultCoordinate && place(defaultCoordinate)">Use last known location</button>
+          <button type="button" :aria-pressed="picking" @click="picking = !picking">Select location on map</button>
         </div>
-        <label>Adjust radius<input :value="Math.min(draft.radius, 1000)" type="range" min="30" max="1000" @input="draft.radius = Number(($event.target as HTMLInputElement).value)"></label>
-        <label>Color<input v-model="draft.color" type="color"></label>
-        <label>Notes<textarea v-model.trim="draft.notes" rows="2" maxlength="800" /></label>
-        <label class="places-check"><input v-model="draft.enabled" type="checkbox"> Enable server zone</label>
-        <label class="places-check"><input v-model="draft.sync" type="checkbox" :disabled="!draft.enabled"> Include in device geofence sync</label>
-        <label class="places-check"><input v-model="draft.commute" type="checkbox"> Count trips between Home and this zone as commuting</label>
-        <div class="places-actions"><button type="submit" class="primary" :disabled="busy">Save zone</button><button type="button" @click="draft = undefined">Cancel</button></div>
+        <small v-if="picking" class="muted">Tap the map or pan it and use the map center.<template v-if="!config.settings.streetMap"> Street names are available when you enable the street map in Places settings.</template></small>
+        <ZoneEditorMap v-if="position || picking" :point="position" :focus="focus" :nearby="defaultCoordinate ?? null" :zones="config.zones"
+          :radius="draft.radius" :picking="picking" :street-map="config.settings.streetMap" @place="place" @move="move" />
+        <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>
+        <label>Category<select v-model="draft.category"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></label>
+        <label class="zone-radius"><span class="places-entry"><span>Radius</span><output>{{ draft.radius }} m</output></span>
+          <input type="range" min="0" max="100" :aria-valuetext="draft.radius + ' meters'" :value="radiusSlider"
+            @input="draft.radius = fromSlider(Number(($event.target as HTMLInputElement).value))">
+        </label>
+        <details class="places-details zone-advanced" :open="advanced" @toggle="advanced = ($event.target as HTMLDetailsElement).open">
+          <summary>Advanced settings</summary>
+          <div class="places-grid two">
+            <label>Latitude<input v-model.number="draft.lat" type="number" step="any" min="-90" max="90" @change="updateCoordinates"></label>
+            <label>Longitude<input v-model.number="draft.lon" type="number" step="any" min="-180" max="180" @change="updateCoordinates"></label>
+            <label>Radius (m)<input v-model.number="draft.radius" type="number" min="30" max="5000" required></label>
+            <label>Icon<select v-model="draft.icon"><option v-for="icon in icons" :key="icon" :value="icon">{{ icon }}</option></select></label>
+          </div>
+          <label>Color<input v-model="draft.color" type="color"></label>
+          <label>Notes<textarea v-model.trim="draft.notes" rows="2" maxlength="800" /></label>
+          <label class="places-check"><input v-model="draft.enabled" type="checkbox"> Enable server zone</label>
+          <label class="places-check"><input v-model="draft.sync" type="checkbox" :disabled="!draft.enabled"> Include in device geofence sync</label>
+          <label class="places-check"><input v-model="draft.commute" type="checkbox"> Count trips between Home and this zone as commuting</label>
+        </details>
+        <div class="places-actions"><button type="submit" class="primary" :disabled="busy || !position">Save zone</button><button type="button" @click="draft = undefined">Cancel</button></div>
       </form>
     </section>
-    <section class="places-section">
+    <section v-if="!draft" class="places-section">
       <h2>Suggestions</h2>
       <p class="muted">Look for places with stationary measurements on at least three days in the last four weeks.</p>
       <button type="button" :disabled="busy" @click="run(async () => { suggested = (await apiJson<{ items: Suggestion[] }>('/places/zones/suggestions', { cache: 'no-store' })).items; })">Find recurring places</button>
@@ -125,7 +177,7 @@ async function category() {
       </ul>
       <p v-else-if="suggested" class="muted">No recurring places found.</p>
     </section>
-    <section class="places-section">
+    <section v-if="!draft" class="places-section">
       <h2>Categories</h2>
       <form class="places-form" @submit.prevent="category"><label>New category<input v-model.trim="newCategory" required maxlength="40"></label><button type="submit" :disabled="busy">Add category</button></form>
     </section>
@@ -133,3 +185,9 @@ async function category() {
     <p v-if="notice" role="status">{{ notice }}</p>
   </div>
 </template>
+
+<style scoped>
+.zone-advanced, .zone-radius { width: 100%; }
+.zone-radius output { color: var(--text); font-variant-numeric: tabular-nums; }
+.zone-advanced > label { margin-top: 10px; }
+</style>

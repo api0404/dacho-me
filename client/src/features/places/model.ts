@@ -6,7 +6,7 @@ export type Device = {
   syncEnabled: boolean; syncRequested: number | null; syncSent: number | null; syncVerified: number | null; status: string;
 };
 export type ZoneDraft = Coordinate & {
-  name: string; category: string; radius: number; color: string; icon: string; notes: string;
+  name: string; address: string | null; category: string; radius: number; color: string; icon: string; notes: string;
   enabled: boolean; sync: boolean; commute: boolean;
 };
 export type Zone = ZoneDraft & { id: string; waypoint_name: string };

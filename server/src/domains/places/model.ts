@@ -14,6 +14,7 @@ export const longitude = z.number().min(-180).max(180);
 export const day = z.string().refine(value => Number.isFinite(calendarDate(value)), "Use a valid YYYY-MM-DD date.");
 const categoryName = z.string().trim().min(1).max(40);
 export const zoneInput = z.strictObject({
+  address: z.string().trim().min(1).max(400).nullable().optional(),
   name: z.string().trim().min(1).max(60), category: categoryName, lat: latitude, lon: longitude,
   radius: z.number().int().min(30).max(5000), color: z.string().regex(/^#[0-9a-f]{6}$/i),
   icon: z.enum(["pin", "home", "education", "work", "training", "shopping", "leisure", "travel"]),
@@ -52,7 +53,7 @@ const incoming = z.union([
 export const payload = z.union([incoming, z.array(incoming).min(1).max(256)]);
 export type Payload = z.output<typeof payload>;
 export type ZoneInput = z.output<typeof zoneInput>;
-export type Zone = ZoneInput & { id: string; waypoint_stamp: number; waypoint_name: string };
+export type Zone = ZoneInput & { address: string | null; id: string; waypoint_stamp: number; waypoint_name: string };
 export type Event = {
   id: number; device_id: string; kind: "location" | "transition" | "waypoint";
   stamp: number; received: number; lat: number | null; lon: number | null; accuracy: number | null;

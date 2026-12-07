@@ -54,6 +54,9 @@ export function initializePlacesSchema(db: Database) {
       PRIMARY KEY(user_id,stamp)
     );
   `);
+  const zones = db.prepare("PRAGMA table_info(places_zones)").all() as { name: string }[];
+  if (!zones.some(column => column.name === "address"))
+    db.exec("ALTER TABLE places_zones ADD COLUMN address TEXT");
   const settings = db.prepare("PRAGMA table_info(places_settings)").all() as { name: string }[];
   if (!settings.some(column => column.name === "street_map"))
     db.exec("ALTER TABLE places_settings ADD COLUMN street_map INTEGER NOT NULL DEFAULT 0 CHECK(street_map IN (0,1))");

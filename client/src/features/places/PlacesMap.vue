@@ -2,6 +2,7 @@
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { lightMode } from "../../shared/theme";
 import { clamp, latitudeAt, northing, tilesInView, wrap } from "./mercator";
+import { streetTile } from "./street-tiles";
 import type { Bounds, Coordinate, Geometry, Point, Zone } from "./model";
 
 const props = defineProps<{ geometry: Geometry; zones: Zone[]; editing?: (Coordinate & { radius: number }) | null; activePoint?: number | null; streetMap?: boolean }>();
@@ -43,12 +44,7 @@ function requestTiles() {
     failed.value = false;
     await Promise.all([...wanted.values()].filter(tile => !retained.has(tile.id)).map(async ({ id, z, x, y }) => {
       try {
-        const response = await fetch("/api/places/map-tiles", {
-          method: "POST", cache: "no-store", credentials: "same-origin", signal: controller.signal,
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ z, x, y }),
-        });
-        if (!response.ok) throw new Error("Tile unavailable.");
-        const image = await response.blob();
+        const image = await streetTile({ z, x, y }, controller.signal);
         if (controller.signal.aborted) return;
         const next = new Map(loaded.value);
         next.set(id, URL.createObjectURL(image));
