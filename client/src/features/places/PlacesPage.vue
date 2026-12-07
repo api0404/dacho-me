@@ -30,7 +30,7 @@ const timeline = ref<TimelineItem[]>([]), nextTimeline = ref<number | null>(null
 const mobilityPeriod = ref<"Today" | "Week">("Today");
 const selectedPoint = ref<Point>(), seed = ref<Coordinate | null>(null);
 const from = ref(""), to = ref(""), preset = ref("day"), device = ref(""), zone = ref(""), category = ref("");
-const historyFilters = ref(false), historyMap = ref(false);
+const historyFilters = ref(false), historyMap = ref(false), mapLoaded = ref(false), mapBusy = ref(false), mapError = ref("");
 const expandedVisit = ref<string>();
 const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
 const rangeModes = ["Day", "Week", "Month"] as const;
@@ -162,17 +162,18 @@ async function refresh() {
 async function history() {
   if (!active || !from.value || !to.value) return;
   const version = ++filterVersion.value;
+  mapRequest?.abort(); mapLoaded.value = false; mapBusy.value = false; mapError.value = "";
   selectedPoint.value = undefined; expandedVisit.value = undefined;
   historyError.value = ""; analysis.value = undefined; timelineBusy.value = false;
   timeline.value = []; nextTimeline.value = null; geometry.value = emptyGeometry;
   try {
-    const [stats, events, shapes] = await Promise.all([
+    const [stats, events] = await Promise.all([
       apiJson<Analysis>(historyPath("/places/history"), { cache: "no-store" }),
       apiJson<{ items: TimelineItem[]; next: number | null }>(historyPath("/places/timeline"), { cache: "no-store" }),
-      fetchMap(),
     ]);
     if (version !== filterVersion.value) return;
-    analysis.value = stats; timeline.value = events.items; nextTimeline.value = events.next; geometry.value = shapes;
+    analysis.value = stats; timeline.value = events.items; nextTimeline.value = events.next;
+    if (historyMap.value) void viewport();
   } catch (cause) {
     if (version === filterVersion.value) historyError.value = cause instanceof Error ? cause.message : "Could not load history.";
   }
@@ -184,15 +185,21 @@ function fetchMap(bounds?: Bounds, signal?: AbortSignal) {
 async function viewport(bounds?: Bounds) {
   mapRequest?.abort();
   const controller = mapRequest = new AbortController();
-  const page = tab.value;
+  const page = tab.value, version = filterVersion.value;
+  mapBusy.value = true; mapError.value = "";
   try {
     const shapes = await fetchMap(bounds, controller.signal);
-    if (controller.signal.aborted || tab.value !== page) return;
+    if (controller.signal.aborted || tab.value !== page || version !== filterVersion.value) return;
     if (page === "Overview" && overview.value) overview.value.map = shapes;
-    if (page === "History") geometry.value = shapes;
+    if (page === "History") { geometry.value = shapes; mapLoaded.value = true; }
   } catch (cause) {
-    if (!controller.signal.aborted) historyError.value = cause instanceof Error ? cause.message : "Could not load this map area.";
-  }
+    if (!controller.signal.aborted) mapError.value = cause instanceof Error ? cause.message : "Could not load this map area.";
+  } finally { if (!controller.signal.aborted) mapBusy.value = false; }
+}
+function toggleHistoryMap() {
+  historyMap.value = !historyMap.value; selectedPoint.value = undefined;
+  if (historyMap.value && !mapLoaded.value) void viewport();
+  if (!historyMap.value) { mapRequest?.abort(); mapBusy.value = false; mapLoaded.value = false; }
 }
 async function moreTimeline() {
   const version = filterVersion.value;
@@ -222,7 +229,7 @@ function stop() {
   window.removeEventListener("dacho:resume", refresh);
 }
 onMounted(start); onActivated(start); onDeactivated(stop); onUnmounted(stop);
-watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; historyFilters.value = false; historyMap.value = false; void refresh(); });
+watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = ""; mapLoaded.value = false; selectedPoint.value = undefined; historyError.value = ""; historyFilters.value = false; historyMap.value = false; void refresh(); });
 </script>
 
 <template>
@@ -253,6 +260,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
             </div>
             <PlacesMap :street-map="config.settings.streetMap" :geometry="overview.map" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
             <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
+            <InlineNotice v-if="mapError" tone="error" role="alert">{{ mapError }} <button type="button" @click="viewport()">Retry map</button></InlineNotice>
             <p v-if="!last" class="muted">Connect OwnTracks and publish a location to start your history.</p>
           </section>
           <section class="places-section">
@@ -324,12 +332,14 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
             <section class="places-section places-history-list" aria-label="Timeline">
               <div class="places-entry places-history-heading">
                 <h2>Timeline</h2>
-                <button type="button" class="places-row places-history-map-toggle" :aria-expanded="historyMap" aria-controls="places-history-map" @click="historyMap = !historyMap; selectedPoint = undefined"><AppIcon name="pin" :size="18" />{{ historyMap ? 'Hide map' : 'Map' }}</button>
+                <button type="button" class="places-row places-history-map-toggle" :aria-expanded="historyMap" aria-controls="places-history-map" @click="toggleHistoryMap"><AppIcon name="pin" :size="18" />{{ historyMap ? 'Hide map' : 'Map' }}</button>
               </div>
               <div v-if="historyMap" id="places-history-map" class="places-history-map">
-                <PlacesMap :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
+                <PlacesMap v-if="mapLoaded" :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
                 <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
-                <small>Dashed lines estimate connections between recorded locations.</small>
+                <small v-if="mapBusy" role="status">Loading map…</small>
+                <InlineNotice v-if="mapError" tone="error" role="alert">{{ mapError }} <button type="button" @click="viewport()">Retry map</button></InlineNotice>
+                <small v-if="mapLoaded">Dashed lines estimate connections between recorded locations.</small>
               </div>
               <p v-if="!visibleTimeline.length" class="muted">No timeline in this range.</p>
               <ol v-else class="places-history-timeline">

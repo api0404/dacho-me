@@ -21,7 +21,7 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | ID | Priority | Status | Problem / work package | Size |
 | --- | --- | --- | --- | --- |
 | TD-001 | P0 | Verify | Backup and tested recovery of persistent data | S–M |
-| TD-002 | P1 | Open | Consolidate Places maps on Leaflet | M |
+| TD-002 | P1 | Verify | Consolidate Places maps on Leaflet | M |
 | TD-003 | P1 | Open | Street map default and privacy-safe preference handling | S–M |
 | TD-004 | P1 | Open | Stale zone address after marker movement | S |
 | TD-005 | P1 | Open | CI dependency installation and caching | S–M |
@@ -71,9 +71,9 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 **Finding:** The zone editor uses Leaflet while Overview, History and Zones still use a custom SVG/Mercator renderer and gesture handling. The original redesign required one map engine.
 
-**References:** [PlacesMap.vue](../client/src/features/places/PlacesMap.vue), [ZoneEditorMap.vue](../client/src/features/places/ZoneEditorMap.vue), [mercator.ts](../client/src/features/places/mercator.ts), [street-tiles.ts](../client/src/features/places/street-tiles.ts).
+**References:** [PlacesMap.vue](../client/src/features/places/PlacesMap.vue), [ZoneEditorMap.vue](../client/src/features/places/ZoneEditorMap.vue), [shared Leaflet foundation](../client/src/features/places/leaflet-map.ts), [street-tiles.ts](../client/src/features/places/street-tiles.ts).
 
-- [ ] Use a shared Leaflet foundation for read-only tracks, zone display and editing; remove obsolete renderer/projection code after verifying its consumers.
+- [x] Use a shared Leaflet foundation for read-only tracks, zone display and editing; remove obsolete renderer/projection code after verifying its consumers. (Implementation on main; CI and physical-device verification pending.)
 - [ ] Preserve selection, zoom, panning, viewport requests, zone circles/colors, editing and keyboard/touch access.
 - [ ] Reuse the authenticated tile proxy, attribution, privacy controls, and a usable grid fallback; no browser-side disclosure of private fixes.
 - [ ] Verify dark/light themes, mobile/desktop layouts, resize, lifecycle cleanup and existing map/browser tests.

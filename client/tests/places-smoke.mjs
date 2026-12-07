@@ -39,7 +39,7 @@ const measurements = [
 
 const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
   username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
-let saved, historyDate, historyDevice, tileRequests = 0;
+let saved, historyDate, historyDevice, tileRequests = 0, mapRequests = 0, lastBounds;
 let openVisit = false;
 const openEnd = visit.end + 4 * 60_000;
 const currentVisit = { ...visit, open: true, method: "inferred" };
@@ -75,7 +75,7 @@ await page.route("**/api/places/**", route => {
       searchTerms.push(body.query);
       return body.query === "unavailable" ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { items: [publicPlace] } });
     }
-    case "map": return route.fulfill({ json: geometry });
+    case "map": mapRequests++; lastBounds = request.postDataJSON().bounds; return route.fulfill({ json: geometry });
     case "timeline": return route.fulfill({ json: { items: [...(openVisit ? [{ type: "unknown", start: visit.end, end: openEnd + 750 }] : []), { ...(openVisit ? currentVisit : visit), type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
     case "measurements": return route.fulfill({ json: { items: measurements, next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
@@ -123,8 +123,17 @@ try {
   await page.getByRole("button", { name: /Training Studio/ }).click();
   await page.getByText("4 min unconfirmed since last update", { exact: false }).waitFor();
   await page.getByRole("button", { name: /Training Studio/ }).click();
+  assert.equal(mapRequests, 0, "Closed History map does not fetch geometry");
   await page.getByRole("button", { name: "Map", exact: true }).click();
-  await page.getByRole("group", { name: /Private location map/ }).waitFor();
+  const historyMap = page.getByRole("group", { name: /Private location map/ });
+  await historyMap.waitFor();
+  assert.ok(await historyMap.locator(".leaflet-container, .leaflet-pane").count());
+  assert.ok((await historyMap.boundingBox()).height >= 245);
+  await historyMap.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await page.waitForFunction(() => !!document.querySelector(".places-fix"));
+  await page.waitForTimeout(300);
+  assert.ok(lastBounds && lastBounds.north >= lastBounds.south);
+  await page.getByRole("button", { name: "Fit map to all locations" }).click();
   await page.getByRole("button", { name: "Hide map", exact: true }).click();
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-history-redesign.png" });
   openVisit = false;
@@ -230,9 +239,9 @@ try {
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
   await page.getByRole("link", { name: "© OpenStreetMap contributors" }).waitFor();
-  await page.waitForFunction(() => !!document.querySelector(".places-street-tiles image"));
+  await page.waitForFunction(() => !!document.querySelector(".private-street-layer img"));
   assert.ok(tileRequests > 0);
-  const tileFilter = () => page.locator(".places-street-tiles").evaluate(el => getComputedStyle(el).filter);
+  const tileFilter = () => page.locator(".private-street-layer").evaluate(el => getComputedStyle(el).filter);
   assert.match(await tileFilter(), /^invert\(/);
   assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).filter), "none");
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-desktop.png", fullPage: true });
@@ -248,7 +257,7 @@ try {
   await page.getByRole("option", { name: /Synthetic School/ }).click();
   const marker = page.locator(".zone-map .zone-marker");
   await marker.waitFor();
-  await page.locator(".zone-map .zone-street-layer img").first().waitFor();
+  await page.locator(".zone-map .private-street-layer img").first().waitFor();
   const box = await marker.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

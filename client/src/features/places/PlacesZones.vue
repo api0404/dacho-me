@@ -140,7 +140,7 @@ async function category() {
           </button>
         </li>
       </ul>
-      <p v-else class="muted">Add a zone here or start from a measurement in History.</p>
+      <p v-else class="muted">Add a zone here, from the map, or from measurements in Settings.</p>
       <div class="places-disclosures">
         <PlacesDisclosure label="View all on map" icon="pin" @toggle="showMap = $event">
           <PlacesMap v-if="showMap" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
