@@ -121,3 +121,23 @@
   .places-page .places-history-timeline li { grid-template-columns: minmax(38px,max-content) 28px minmax(0,1fr); gap: 6px; }
   .places-page .places-history-icon { width: 28px; height: 28px; }
 }
+
+/* Primary analytics are visible, with compact grouping/period controls instead of accordions. */
+.places-page .places-analysis-block { display: grid; gap: 10px; min-width: 0; }
+.places-page .places-segment { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--panel); }
+.places-page .places-segment button { background: transparent; border: 0; min-height: 36px; border-radius: 7px; color: var(--muted); padding: 5px 10px; font-size: .85rem; }
+.places-page .places-segment button[aria-pressed="true"] { background: var(--panel-hover); color: var(--text); font-weight: 600; }
+.places-page .places-distribution-list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.places-page .places-distribution-list li { display: grid; gap: 5px; }
+.places-page .places-distribution-label { display: inline-flex; gap: 8px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.places-page .places-distribution-label svg { flex: 0 0 auto; }
+.places-page .places-distribution-track { display: flex; overflow: hidden; background: var(--panel); border-radius: 9px; height: 6px; }
+.places-page .places-distribution-track > span { flex: 0 0 auto; }
+.places-page .places-period-chart { display: grid; gap: 8px; }
+.places-page .places-period-chart-row { display: grid; grid-template-columns: minmax(64px,auto) minmax(0,1fr) max-content; align-items: center; gap: 8px; }
+.places-page .places-period-chart-row strong { font-size: .82rem; font-variant-numeric: tabular-nums; }
+.places-page .places-period-chart-row .places-distribution-track { height: 9px; }
+.places-page .period-known { background: #769bc9; }
+.places-page .places-period-accessible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.places-page .places-comparison-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.places-page .places-mobility-stats dd { font-size: clamp(1rem, 3.5vw, 1.3rem); overflow-wrap: anywhere; }

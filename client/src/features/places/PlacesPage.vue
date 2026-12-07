@@ -9,15 +9,17 @@ import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import PlacesDisclosure from "./PlacesDisclosure.vue";
+import PlacesDistribution from "./PlacesDistribution.vue";
+import PlacesHistoryAnalysis from "./PlacesHistoryAnalysis.vue";
+import PlacesDiagnostics from "./PlacesDiagnostics.vue";
 import PlacesMap from "./PlacesMap.vue";
 import PlacesTimeline from "./PlacesTimeline.vue";
 import PlacesMobility from "./PlacesMobility.vue";
 import PlacesZones from "./PlacesZones.vue";
 import PlacesSettings from "./PlacesSettings.vue";
 import { coordinate, daysAfter, duration, emptyGeometry, stampLabel, type Analysis, type Bounds, type Config,
-  type Coordinate, type Geometry, type Measurement, type Overview, type Point, type TimelineItem, type Visit } from "./model";
-import { categoryIcon } from "./zone-appearance";
+  type Coordinate, type Geometry, type Overview, type Point, type TimelineItem, type Visit } from "./model";
+import { coveragePercent, ongoingVisit, isTrailingUnknown, canCreateZoneAt } from "./model";
 import "./places.css";
 
 const tabs = ["Overview", "History", "Zones", "Settings"] as const;
@@ -25,7 +27,7 @@ const tab = computed(() => tabs.find(item => "#" + item.toLowerCase() === locati
 const config = ref<Config>(), overview = ref<Overview>(), analysis = ref<Analysis>();
 const geometry = ref<Geometry>(emptyGeometry);
 const timeline = ref<TimelineItem[]>([]), nextTimeline = ref<number | null>(null);
-const raw = ref<Measurement[]>(), nextRaw = ref<string | null>(null);
+const mobilityPeriod = ref<"Today" | "Week">("Today");
 const selectedPoint = ref<Point>(), seed = ref<Coordinate | null>(null);
 const from = ref(""), to = ref(""), preset = ref("day"), device = ref(""), zone = ref(""), category = ref("");
 const historyFilters = ref(false), historyMap = ref(false);
@@ -33,12 +35,11 @@ const expandedVisit = ref<string>();
 const pendingFilters = ref({ from: "", to: "", device: "", zone: "", category: "" });
 const rangeModes = ["Day", "Week", "Month"] as const;
 const anchor = ref("");
-const loading = ref(true), error = ref(""), historyError = ref(""), rawBusy = ref(false), timelineBusy = ref(false);
+const loading = ref(true), error = ref(""), historyError = ref(""), timelineBusy = ref(false);
 const filterVersion = ref(0);
 let read: AbortController | undefined, mapRequest: AbortController | undefined;
 let active = false;
-type Match = { id: string; name: string; zone: string; start: number; workout: number; visit: number; method: string };
-const training = ref<{ available: boolean; matches: Match[] }>(), trainingBusy = ref(false);
+
 const zoneFor = (id?: string) => config.value?.zones.find(item => item.id === id);
 const zoneName = (id: string) => zoneFor(id)?.name ?? "Unknown zone";
 const stamp = (value: number) => stampLabel(value, config.value?.settings.timezone ?? "UTC");
@@ -59,20 +60,21 @@ function visitDetail(visit: Visit) {
   if (visit.open && visit.end === visit.start) return "Recent arrival · Awaiting another fix";
   return duration(visit.end - visit.start) + (visit.open ? " observed · Last seen " + time(visit.end) : visit.method === "confirmed" ? " · Confirmed" : " · Inferred");
 }
-// Use the backend's open-visit hint only for a short trailing gap today.
-// This is presentation only: measured durations and analytics remain unchanged.
+// The independently requested timeline can end a few milliseconds later than
+// the summary. Match its trailing unknown span by evidence boundary and tolerance.
 const pendingVisit = computed(() => {
-  const data = analysis.value, visit = data?.current;
-  if (!data || !visit?.open || to.value !== config.value?.today ||
-      data.end - visit.end <= 0 || data.end - visit.end > 30 * 60_000 ||
-      !zoneFor(visit.zoneId)?.enabled ||
-      !data.spans.some(span => span.type === "unknown" && span.start === visit.end && span.end === data.end) ||
+  const data = analysis.value;
+  const visit = ongoingVisit(data);
+  if (!data || !visit || !zoneFor(visit.zoneId)?.enabled ||
       !timeline.value.some(item => item.type === "visit" && item.open &&
-        item.deviceId === visit.deviceId && item.zoneId === visit.zoneId && item.end === visit.end)) return undefined;
+        item.deviceId === visit.deviceId && item.zoneId === visit.zoneId && item.end === visit.end) ||
+      !timeline.value.some(item => isTrailingUnknown(item, visit, data.end)) ||
+      timeline.value.some(item => item.type !== "unknown" && item.start >= visit.end)) return undefined;
   return visit;
 });
 const visibleTimeline = computed(() => timeline.value.filter(item => !(pendingVisit.value &&
-  item.type === "unknown" && item.start === pendingVisit.value.end && item.end === analysis.value?.end)));
+  analysis.value && isTrailingUnknown(item, pendingVisit.value, analysis.value.end))));
+const overviewPending = computed(() => ongoingVisit(overview.value?.today));
 const visitKey = (visit: Visit) => [visit.deviceId, visit.zoneId, visit.start, visit.end].join(":");
 const isPending = (visit: Visit) => !!pendingVisit.value && visit.open &&
   visit.deviceId === pendingVisit.value.deviceId && visit.zoneId === pendingVisit.value.zoneId && visit.end === pendingVisit.value.end;
@@ -161,7 +163,7 @@ async function history() {
   if (!active || !from.value || !to.value) return;
   const version = ++filterVersion.value;
   selectedPoint.value = undefined; expandedVisit.value = undefined;
-  historyError.value = ""; analysis.value = undefined; raw.value = undefined; rawBusy.value = false; timelineBusy.value = false; training.value = undefined; trainingBusy.value = false;
+  historyError.value = ""; analysis.value = undefined; timelineBusy.value = false;
   timeline.value = []; nextTimeline.value = null; geometry.value = emptyGeometry;
   try {
     const [stats, events, shapes] = await Promise.all([
@@ -202,40 +204,7 @@ async function moreTimeline() {
     if (version === filterVersion.value) historyError.value = cause instanceof Error ? cause.message : "Could not load the timeline.";
   } finally { if (version === filterVersion.value) timelineBusy.value = false; }
 }
-async function measurements() {
-  const version = filterVersion.value;
-  rawBusy.value = true; historyError.value = "";
-  try {
-    const result = await apiJson<{ items: Measurement[]; next: string | null }>(historyPath("/places/measurements") +
-      (raw.value && nextRaw.value ? "&cursor=" + encodeURIComponent(nextRaw.value) : ""), { cache: "no-store" });
-    if (version === filterVersion.value) { raw.value = [...(raw.value ?? []), ...result.items]; nextRaw.value = result.next; }
-  } catch (cause) {
-    if (version === filterVersion.value) historyError.value = cause instanceof Error ? cause.message : "Could not load measurements.";
-  } finally { if (version === filterVersion.value) rawBusy.value = false; }
-}
-async function workouts() {
-  const version = filterVersion.value;
-  trainingBusy.value = true; historyError.value = "";
-  try {
-    const result = await apiJson<NonNullable<typeof training.value>>(historyPath("/places/training"), { cache: "no-store" });
-    if (version === filterVersion.value) training.value = result;
-  } catch (cause) {
-    if (version === filterVersion.value) historyError.value = cause instanceof Error ? cause.message : "Could not compare workouts.";
-  } finally { if (version === filterVersion.value) trainingBusy.value = false; }
-}
-// UI-only check: avoid offering a new zone at a point already inside an enabled zone.
-function canCreateZone(point: { lat: number | null; lon: number | null }) {
-  const { lat, lon } = point;
-  if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-  const rad = Math.PI / 180;
-  return !config.value?.zones.some(zone => {
-    if (!zone.enabled) return false;
-    const hav = Math.sin((zone.lat - lat) * rad / 2) ** 2 +
-      Math.cos(lat * rad) * Math.cos(zone.lat * rad) * Math.sin((zone.lon - lon) * rad / 2) ** 2;
-    const meters = 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, hav)));
-    return meters <= zone.radius;
-  });
-}
+const canCreateZone = (point: { lat: number | null; lon: number | null }) => canCreateZoneAt(point, config.value?.zones ?? []);
 function newZone(point: Coordinate) {
   seed.value = { lat: point.lat, lon: point.lon };
   location.hash = "zones";
@@ -270,10 +239,10 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
           <section class="places-section">
             <div class="places-entry places-current">
               <div class="places-spotted">
-                <AppIcon class="places-place-icon" :name="place ? zoneFor(place.zoneId)?.icon ?? 'pin' : 'pin'" :size="24" />
+                <AppIcon class="places-place-icon" :name="place ? zoneFor(place.zoneId)?.icon ?? 'pin' : 'pin'" :style="{ color: place ? zoneFor(place.zoneId)?.color : undefined }" :size="24" />
                 <div>
                   <h2>{{ heading }}</h2>
-                  <small v-if="overview.today.current">Since {{ time(overview.today.current.start) }} · Estimated</small>
+                  <small v-if="overview.today.current">Likely ongoing · Last seen {{ time(overview.today.current.end) }}</small>
                   <small v-else-if="place">Last visit {{ stamp(place.start) }}</small>
                   <small v-else-if="last">Last fix {{ stamp(last.stamp) }}</small>
                   <small v-else>Waiting for a location</small>
@@ -288,18 +257,14 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
           </section>
           <section class="places-section">
             <div class="places-entry"><h2>Today</h2><small>{{ displayDay(config.today, { day: 'numeric', month: 'long' }) }}</small></div>
-            <PlacesTimeline :analysis="overview.today" :zones="config.zones" compact />
-            <dl class="places-totals">
-              <div v-for="item in overview.today.byCategory" :key="item.name">
-                <dt><AppIcon :name="categoryIcon(item.name)" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd>
-              </div>
-              <div v-if="overview.today.mobility.travelDuration"><dt><AppIcon name="travel" :size="18" />Estimated travel</dt><dd>{{ duration(overview.today.mobility.travelDuration) }}</dd></div>
+            <dl class="places-history-stats">
+              <div><dt>At places</dt><dd>{{ duration(overview.today.totals.known) }}</dd></div>
+              <div><dt>Visits</dt><dd>{{ overview.today.periods.count }}</dd></div>
+              <div><dt>Coverage</dt><dd>{{ coveragePercent(overview.today.totals) }}%</dd></div>
             </dl>
-            <p v-if="!overview.today.byCategory.length && !overview.today.mobility.travelDuration" class="muted">No time recorded in zones today.</p>
-            <PlacesDisclosure label="Tracking coverage" icon="analysis" :value="overview.today.sampleCount + ' fixes'">
-              <p class="muted">{{ duration(overview.today.totals.known) }} in zones · {{ duration(overview.today.totals.movement) }} estimated movement · {{ duration(overview.today.totals.unknown) }} unknown</p>
-              <small>{{ config.settings.timezone }}<template v-if="last"> · Last fix {{ stamp(last.stamp) }}</template></small>
-            </PlacesDisclosure>
+            <PlacesTimeline :analysis="overview.today" :zones="config.zones" :pending="overviewPending" :show-legend="false" />
+            <small>{{ overview.today.sampleCount }} fixes · {{ duration(overview.today.totals.unknown) }} without confirmed coverage</small>
+            <PlacesDistribution :analysis="overview.today" :zones="config.zones" />
           </section>
           <section class="places-section">
             <div class="places-entry"><h2>Recent visits</h2><a href="/places#history">History</a></div>
@@ -312,9 +277,13 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
             <p v-else class="muted">Visits appear when a device reports a geofence transition or enough reliable fixes in a zone.</p>
           </section>
           <section class="places-section">
-            <h2>Mobility</h2>
-            <details class="places-details"><summary>Today</summary><PlacesMobility :data="overview.today.mobility" /></details>
-            <details class="places-details"><summary>Last seven days · {{ overview.weekly.sampleCount }} fixes</summary><PlacesMobility :data="overview.weekly.mobility" /></details>
+            <div class="places-entry">
+              <h2>Mobility</h2>
+              <div class="places-segment" role="group" aria-label="Mobility period">
+                <button v-for="mode in (['Today', 'Week'] as const)" :key="mode" type="button" :aria-pressed="mobilityPeriod === mode" @click="mobilityPeriod = mode">{{ mode === 'Week' ? '7 days' : mode }}</button>
+              </div>
+            </div>
+            <PlacesMobility :data="mobilityPeriod === 'Today' ? overview.today.mobility : overview.weekly.mobility" compact />
           </section>
         </template>
 
@@ -347,9 +316,11 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
               <div><dt>Visits</dt><dd>{{ analysis.periods.count }}</dd></div>
             </dl>
             <PlacesTimeline v-if="analysis && from === to" :analysis="analysis" :zones="config.zones" :pending="pendingVisit" :show-legend="false" />
+            <small v-if="analysis">{{ coveragePercent(analysis.totals) }}% coverage · {{ analysis.sampleCount }} fixes · {{ duration(analysis.totals.unknown) }} unknown</small>
           </section>
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
           <template v-if="analysis">
+            <PlacesHistoryAnalysis v-if="from !== to" :analysis="analysis" :zones="config.zones" :training-available="config.trainingAvailable" :query="query.toString()" />
             <section class="places-section places-history-list" aria-label="Timeline">
               <div class="places-entry places-history-heading">
                 <h2>Timeline</h2>
@@ -391,58 +362,14 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; his
               </ol>
               <button v-if="nextTimeline !== null" type="button" :disabled="timelineBusy" @click="moreTimeline">Load more timeline entries</button>
             </section>
-            <section class="places-section">
-              <h2>Time by category</h2>
-              <dl v-if="analysis.byCategory.length" class="places-totals">
-                <div v-for="item in analysis.byCategory" :key="item.name"><dt><AppIcon :name="categoryIcon(item.name)" :size="18" />{{ item.name }}</dt><dd>{{ duration(item.duration) }}</dd></div>
-              </dl>
-              <p v-else class="muted">No time recorded at places.</p>
-              <details class="places-details"><summary>Time by zone</summary>
-                <ul class="places-list">
-                  <li v-for="item in analysis.byZone" :key="item.id" class="places-entry"><div><strong>{{ item.name }}</strong><small>{{ item.count }} visits · {{ duration(item.average) }} average<template v-if="item.arrival && item.departure"> · Typically {{ item.arrival }}–{{ item.departure }}</template></small></div><strong>{{ duration(item.duration) }}</strong></li>
-                </ul>
-              </details>
-              <details class="places-details"><summary>Daily, weekly and monthly comparison</summary>
-                <dl class="places-metrics">
-                  <div v-if="analysis.periods.weekdayAverage !== null"><dt>Average weekday in zones</dt><dd>{{ duration(analysis.periods.weekdayAverage) }}</dd></div>
-                  <div v-if="analysis.periods.weekendAverage !== null"><dt>Average weekend day in zones</dt><dd>{{ duration(analysis.periods.weekendAverage) }}</dd></div>
-                </dl>
-                <ul class="places-list">
-                  <li v-for="[week, value] in analysis.periods.weeks" :key="week" class="places-entry"><span>Week of {{ week }}</span><strong>{{ duration(value) }} in zones</strong></li>
-                  <li v-for="[month, value] in analysis.periods.months" :key="month" class="places-entry"><span>{{ month }}</span><strong>{{ duration(value) }} in zones</strong></li>
-                </ul>
-                <details class="places-details"><summary>By day</summary><ul class="places-list"><li v-for="day in analysis.periods.daily" :key="day.day" class="places-entry"><span>{{ day.day }}</span><small>{{ duration(day.known) }} in zones · {{ duration(day.unknown) }} unknown</small></li></ul></details>
-              </details>
-              <details class="places-details"><summary>Estimated trips and observed distance</summary><PlacesMobility :data="analysis.mobility" /></details>
-              <details v-if="config.trainingAvailable" class="places-details"><summary>Boostcamp workout comparison</summary>
-                <p class="muted">Matches timed workouts fully contained in a visit to a Training zone.</p>
-                <button v-if="!training" type="button" :disabled="trainingBusy" @click="workouts">Compare workouts</button>
-                <p v-else-if="!training.available">No available Training log.</p>
-                <p v-else-if="!training.matches.length">No matching workouts in this range.</p>
-                <ul v-else class="places-list"><li v-for="match in training.matches" :key="match.id" class="places-entry">
-                  <div><a :href="'/training?session=' + encodeURIComponent(match.id)">{{ match.name }}</a><small>{{ match.zone }} · {{ stamp(match.start) }}</small></div>
-                  <small>{{ duration(match.workout) }} workout · {{ duration(match.visit) }} visit ({{ match.method }})</small>
-                </li></ul>
-              </details>
-            </section>
-            <section class="places-section">
-              <details class="places-details"><summary>Location measurements · {{ analysis.sampleCount }} fixes</summary>
-                <button v-if="!raw" type="button" :disabled="rawBusy" @click="measurements">Show measurements</button>
-                <template v-else>
-                  <p v-if="!raw.length" class="muted">No measurements in this page.</p>
-                  <ul v-else class="places-list"><li v-for="event in raw" :key="event.id" class="places-entry">
-                    <div><strong>{{ event.kind === 'transition' ? (event.transition ?? 'Transition') + (event.region ? ' · ' + event.region : '') : event.lat === null ? 'Location' : coordinate({ lat: event.lat, lon: event.lon! }) }}</strong>
-                    <small>{{ stamp(event.stamp) }} · {{ config.devices.find(item => item.id === event.device_id)?.name ?? 'Device' }}<template v-if="event.accuracy !== null"> · ±{{ event.accuracy }} m</template></small></div>
-                    <button v-if="event.lat !== null && event.lon !== null && canCreateZone(event)" type="button" @click="newZone({ lat: event.lat, lon: event.lon })">Create zone</button>
-                  </li></ul>
-                  <button v-if="nextRaw" type="button" :disabled="rawBusy" @click="measurements">Load more measurements</button>
-                </template>
-              </details>
-            </section>
+            <PlacesHistoryAnalysis v-if="from === to" :analysis="analysis" :zones="config.zones" :training-available="config.trainingAvailable" :query="query.toString()" />
           </template>
         </template>
         <PlacesZones v-if="tab === 'Zones'" :config="config" :seed="seed" @clear-seed="seed = null" @refresh="refresh" />
-        <PlacesSettings v-if="tab === 'Settings'" :config="config" @refresh="refresh" />
+        <template v-if="tab === 'Settings'">
+          <PlacesSettings :config="config" @refresh="refresh" />
+          <PlacesDiagnostics :config="config" :initial-from="from" :initial-to="to" :initial-device="device" :initial-zone="zone" :initial-category="category" @create-zone="newZone" />
+        </template>
       </template>
     </div>
   </main>

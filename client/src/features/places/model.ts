@@ -45,3 +45,30 @@ export function duration(ms: number) {
 }
 export const coordinate = ({ lat, lon }: Coordinate) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 export const stampLabel = (stamp: number, timezone: string) => new Intl.DateTimeFormat(undefined, { timeZone: timezone, dateStyle: "medium", timeStyle: "short" }).format(stamp);
+
+export function coveragePercent(totals: Totals) {
+  const elapsed = totals.known + totals.movement + totals.unknown;
+  return elapsed > 0 ? Math.round((totals.known + totals.movement) * 100 / elapsed) : 0;
+}
+export function ongoingVisit(analysis?: Analysis): Visit | undefined {
+  const visit = analysis?.current;
+  if (!analysis || !visit?.open || analysis.to !== analysis.today || analysis.end - visit.end <= 0 ||
+      analysis.end - visit.end > 30 * 60_000 ||
+      !analysis.spans.some(span => span.type === "unknown" && span.start === visit.end && span.end === analysis.end)) return undefined;
+  return visit;
+}
+export function isTrailingUnknown(item: TimelineItem, visit: Visit, end: number) {
+  return item.type === "unknown" && item.start === visit.end && item.end > item.start &&
+    item.end - visit.end <= 30 * 60_000 && Math.abs(item.end - end) <= 60_000;
+}
+export function canCreateZoneAt(point: { lat: number | null; lon: number | null }, zones: readonly Zone[]) {
+  const { lat, lon } = point;
+  if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const rad = Math.PI / 180;
+  return !zones.some(zone => {
+    if (!zone.enabled) return false;
+    const hav = Math.sin((zone.lat - lat) * rad / 2) ** 2 +
+      Math.cos(lat * rad) * Math.cos(zone.lat * rad) * Math.sin((zone.lon - lon) * rad / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, hav))) <= zone.radius;
+  });
+}

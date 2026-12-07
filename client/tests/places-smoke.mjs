@@ -76,7 +76,7 @@ await page.route("**/api/places/**", route => {
       return body.query === "unavailable" ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { items: [publicPlace] } });
     }
     case "map": return route.fulfill({ json: geometry });
-    case "timeline": return route.fulfill({ json: { items: [...(openVisit ? [{ type: "unknown", start: visit.end, end: openEnd }] : []), { ...(openVisit ? currentVisit : visit), type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
+    case "timeline": return route.fulfill({ json: { items: [...(openVisit ? [{ type: "unknown", start: visit.end, end: openEnd + 750 }] : []), { ...(openVisit ? currentVisit : visit), type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
     case "measurements": return route.fulfill({ json: { items: measurements, next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
     case "devices/phone/sync": {
@@ -134,7 +134,14 @@ try {
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
   assert.equal(await timeline.getByRole("button", { name: "Use location" }).count(), 0);
   assert.equal(await timeline.getByRole("button", { name: "Create zone" }).count(), 0);
-  await page.getByText("Location measurements · 6 fixes", { exact: true }).click();
+  const distribution = page.getByRole("region", { name: "Time distribution", exact: true });
+  await distribution.getByRole("button", { name: "Zone", exact: true }).click();
+  await distribution.getByText(zone.name, { exact: true }).waitFor();
+  await distribution.getByRole("button", { name: "Category", exact: true }).click();
+  await distribution.getByText("Training", { exact: true }).waitFor();
+  assert.equal(await page.locator("main .places-section details").count(), 0, "Primary History analytics are not accordions");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByText("Location measurements", { exact: true }).click();
   await page.getByRole("button", { name: "Show measurements" }).click();
   const create = page.getByRole("button", { name: "Create zone", exact: true });
   await create.waitFor();
