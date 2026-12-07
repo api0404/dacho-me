@@ -14,8 +14,9 @@ const managedModules = [
   ["boostcamp", "Activity", "Training and daily movement"],
   ["nutrition", "Nutrition", "Food and calorie tracking"],
   ["weight", "Body", "Weight and body measurements"],
+  ["places", "Places", "Private location history and visits"],
 ] as const;
-const initialModules = (): ModuleGrants => ({ files: true, boostcamp: false, nutrition: false, weight: false });
+const initialModules = (): ModuleGrants => ({ files: true, boostcamp: false, nutrition: false, weight: false, places: false });
 const initialInvite = () => ({ maxUses: 1, expiresIn: 604800, modules: initialModules() });
 const users = ref<AdminUser[]>([]);
 const failedAvatars = ref(new Set<string>());

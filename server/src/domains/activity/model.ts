@@ -55,7 +55,7 @@ export function activityCalendar(zone: string) {
     for (let at = start; at < end; at += HOUR) result.set(instant(at), Math.min(at + HOUR, end));
     return result;
   }
-  return { dayAt, buckets };
+  return { dayAt, buckets, startOfDay };
 }
 
 function timestamp(value: unknown, label: string) {

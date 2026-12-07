@@ -1,0 +1,245 @@
+import { db } from "../../shared/database.js";
+import { HttpError } from "../../shared/errors.js";
+import { calendarDate, shiftDay } from "../activity/model.js";
+import { dateRange, distance, minute, dayMs, type Event, type Zone } from "./model.js";
+import { eventFields, settingsFor, zonesFor } from "./store.js";
+import { deriveDevice, explicitGap, geographicZone, observedLeg, reliable, resolveOverlaps, tripsFrom, type Trip, type Visit } from "./visits.js";
+
+export type Filters = { from?: string; to?: string; device?: string; zone?: string; category?: string };
+type Bounds = { south: number; north: number; west: number; east: number };
+const eventLimit = 150_000;
+const mapLimit = 440;
+const maxPage = 80;
+function filtersFor(user: string, input: Filters, now = Date.now()) {
+  const { timezone } = settingsFor(user);
+  const range = dateRange(timezone, input.from, input.to, undefined, now);
+  const zones = zonesFor(user);
+  const selected = zones.filter(zone => (!input.zone || zone.id === input.zone) && (!input.category || zone.category === input.category));
+  return { range, timezone, zones, selected, now, filtered: !!(input.zone || input.category) };
+}
+
+function loadEvents(user: string, start: number, end: number, device?: string) {
+  const all = db.prepare<unknown[], Event>(`SELECT ${eventFields} FROM places_events WHERE user_id=? AND stamp>=? AND stamp<=?
+    ${device ? "AND device_id=?" : ""} ORDER BY stamp,id LIMIT ${eventLimit + 1}`)
+    .all(user, start, end, ...(device ? [device] : []));
+  if (all.length > eventLimit) throw new HttpError(422, "There are too many measurements for this range. Choose fewer days.");
+  return all;
+}
+
+type Span = { start: number; end: number };
+type Coverage = Span & { type: "known" | "movement" | "unknown"; zoneId?: string; method?: Visit["method"] };
+function timeline(start: number, end: number, visits: Visit[], trips: Trip[]) {
+  const items: Coverage[] = [
+    ...visits.map(visit => ({ start: visit.start, end: visit.end, type: "known" as const, zoneId: visit.zoneId, method: visit.method })),
+    ...trips.map(trip => ({ start: trip.start, end: trip.end, type: "movement" as const })),
+  ].sort((a, b) => a.start - b.start);
+  const output: Coverage[] = [];
+  let cursor = start;
+  for (const item of items) {
+    const from = Math.max(cursor, item.start), to = Math.min(end, item.end);
+    if (to <= from) continue;
+    if (from > cursor) output.push({ start: cursor, end: from, type: "unknown" });
+    output.push({ ...item, start: from, end: to });
+    cursor = to;
+  }
+  if (cursor < end) output.push({ start: cursor, end, type: "unknown" });
+  return output;
+}
+const ms = (span: Span) => span.end - span.start;
+const overlap = (span: Span, start: number, end: number) => Math.max(0, Math.min(end, span.end) - Math.max(start, span.start));
+function typical(values: number[], time: Intl.DateTimeFormat) {
+  if (!values.length) return null;
+  let x = 0, y = 0;
+  for (const value of values) {
+    const parts = time.formatToParts(value);
+    const fraction = (Number(parts.find(part => part.type === "hour")!.value) * 60 + Number(parts.find(part => part.type === "minute")!.value)) / 1440;
+    x += Math.cos(2 * Math.PI * fraction);
+    y += Math.sin(2 * Math.PI * fraction);
+  }
+  if (Math.hypot(x, y) / values.length < .45) return null;
+  const minutes = (Math.round(Math.atan2(y, x) / (2 * Math.PI) * 1440) + 1440) % 1440;
+  return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
+}
+
+function sumBy(items: { name: string; duration: number }[]) {
+  const totals = new Map<string, number>();
+  for (const { name, duration } of items) totals.set(name, (totals.get(name) ?? 0) + duration);
+  return [...totals].map(([name, duration]) => ({ name, duration })).sort((a, b) => b.duration - a.duration || a.name.localeCompare(b.name));
+}
+function visitStats(visits: Visit[], zones: Map<string, Zone>, timezone: string) {
+  const grouped = new Map<string, Visit[]>();
+  for (const visit of visits) {
+    if (!grouped.has(visit.zoneId)) grouped.set(visit.zoneId, []);
+    grouped.get(visit.zoneId)!.push(visit);
+  }
+  const time = new Intl.DateTimeFormat("en", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return [...grouped].map(([id, entries]) => {
+    const zone = zones.get(id)!;
+    const duration = entries.reduce((sum, item) => sum + ms(item), 0);
+    const continuous = entries.filter(item => item.method === "confirmed");
+    return { id, name: zone.name, category: zone.category, duration, count: entries.length,
+      average: duration / entries.length, arrival: typical(continuous.map(item => item.start), time),
+      departure: typical(continuous.map(item => item.end), time) };
+  }).sort((a, b) => b.duration - a.duration || a.name.localeCompare(b.name));
+}
+function periodStats(visits: Visit[], timeline: Coverage[], range: ReturnType<typeof dateRange>) {
+  const weeks = new Map<string, number>(), months = new Map<string, number>();
+  let weekdays = 0, weekends = 0, weekdayDays = 0, weekendDays = 0;
+  const daily: { day: string; known: number; movement: number; unknown: number }[] = [];
+  let index = 0;
+  for (let day = range.from; day <= range.to && day <= range.today; day = shiftDay(day, 1)) {
+    const start = range.calendar.startOfDay(day), end = range.calendar.startOfDay(shiftDay(day, 1));
+    while (timeline[index] && timeline[index].end <= start) index++;
+    const sums = { known: 0, movement: 0, unknown: 0 };
+    for (let i = index; timeline[i] && timeline[i].start < end; i++)
+      sums[timeline[i].type] += overlap(timeline[i], start, end);
+    daily.push({ day, ...sums });
+    const weekday = new Date(calendarDate(day)).getUTCDay();
+    const week = shiftDay(day, -((weekday + 6) % 7)), month = day.slice(0, 7);
+    weeks.set(week, (weeks.get(week) ?? 0) + sums.known);
+    months.set(month, (months.get(month) ?? 0) + sums.known);
+    if (weekday === 0 || weekday === 6) { weekends += sums.known; weekendDays++; }
+    else { weekdays += sums.known; weekdayDays++; }
+  }
+  return { daily, weeks: [...weeks], months: [...months], weekdayAverage: weekdayDays ? weekdays / weekdayDays : null,
+    weekendAverage: weekendDays ? weekends / weekendDays : null, count: visits.length };
+}
+function mobility(trips: Trip[], byDevice: Map<string, Event[]>, names: Map<string, Zone>, start: number, end: number, timezone: string) {
+  let meters = 0, legCount = 0;
+  // Do not add two phones following the same person to one distance total.
+  const streams = [...byDevice.values()].map(events => events.filter(event => event.kind === "location" && event.stamp >= start && event.stamp < end));
+  const points = streams.sort((a, b) => b.length - a.length || (a[0]?.device_id ?? "").localeCompare(b[0]?.device_id ?? ""))[0] ?? [];
+  for (let i = 1; i < points.length; i++) {
+    const leg = observedLeg(points[i - 1], points[i]);
+    if (leg !== null) { meters += leg; legCount++; }
+  }
+  const pairs = new Map<string, { from: string; to: string; count: number; duration: number; departure: number[] }>();
+  for (const trip of trips) {
+    const key = trip.from + ":" + trip.to;
+    const previous = pairs.get(key) ?? { from: names.get(trip.from)!.name, to: names.get(trip.to)!.name, count: 0, duration: 0, departure: [] };
+    previous.count++;
+    previous.duration += ms(trip);
+    previous.departure.push(trip.start);
+    pairs.set(key, previous);
+  }
+  const time = new Intl.DateTimeFormat("en", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return { observedMeters: legCount ? Math.round(meters) : null, legCount, distanceDevice: points[0]?.device_id ?? null,
+    tripCount: trips.length, travelDuration: trips.reduce((sum, trip) => sum + ms(trip), 0),
+    commuteDuration: trips.reduce((sum, trip) => sum + (trip.commute ? ms(trip) : 0), 0),
+    pairs: [...pairs.values()].sort((a, b) => b.count - a.count).slice(0, 20).map(pair => ({
+      from: pair.from, to: pair.to, count: pair.count, average: pair.duration / pair.count, departure: typical(pair.departure, time),
+    })) };
+}
+
+function eligibleEvent(event: Event, selected: Zone[]) {
+  if (event.kind === "transition") return selected.some(zone => zone.waypoint_stamp === event.waypoint_stamp && zone.waypoint_name === event.region);
+  return !!geographicZone(event, selected);
+}
+function coordinateFilter(event: Event, bounds?: Bounds) {
+  if (event.lat === null || event.lon === null) return false;
+  return !bounds || (event.lat >= bounds.south && event.lat <= bounds.north &&
+    (bounds.west <= bounds.east ? event.lon >= bounds.west && event.lon <= bounds.east : event.lon >= bounds.west || event.lon <= bounds.east));
+}
+function subset<T>(items: T[], max: number) {
+  if (items.length <= max) return items;
+  return Array.from({ length: max }, (_, index) => items[Math.round(index * (items.length - 1) / (max - 1))]);
+}
+export function geometry(user: string, input: Filters, bounds?: Bounds) {
+  const { range, selected, filtered, now } = filtersFor(user, input);
+  const entries = loadEvents(user, range.start, Math.min(range.end - 1, now), input.device)
+    .filter(row => row.kind === "location");
+  const inViewport = (row: Event) => coordinateFilter(row, bounds) && (!filtered || eligibleEvent(row, selected));
+  const fix = (row: Event) => ({ id: row.id, lat: row.lat!, lon: row.lon!, stamp: row.stamp });
+  const segments = [];
+  const previous = new Map<string, Event>();
+  for (const row of entries) {
+    const prior = previous.get(row.device_id);
+    if (prior && inViewport(prior) && inViewport(row) && (observedLeg(prior, row) ?? 0) > 0) segments.push([fix(prior), fix(row)]);
+    previous.set(row.device_id, row);
+  }
+  return { points: subset(entries.filter(inViewport), mapLimit).map(fix), segments: subset(segments, 180) };
+}
+
+export function readPlaces(user: string, input: Filters, now = Date.now()) {
+  const { range, selected, zones, timezone, filtered } = filtersFor(user, input, now);
+  const end = Math.min(range.end, now);
+  const events = loadEvents(user, range.start - explicitGap, Math.min(now, range.end + explicitGap), input.device);
+  const byDevice = new Map<string, Event[]>();
+  const last = events.filter(row => row.kind === "location" && row.stamp >= range.start && row.stamp < end).at(-1) ?? null;
+  for (const event of events) {
+    if (!byDevice.has(event.device_id)) byDevice.set(event.device_id, []);
+    byDevice.get(event.device_id)!.push(event);
+  }
+  const enabled = zones.filter(zone => zone.enabled);
+  const map = new Map(zones.map(zone => [zone.id, zone]));
+  const candidates = [...byDevice.values()].flatMap(stream => deriveDevice(stream, enabled, now));
+  const best = resolveOverlaps(candidates, enabled);
+  const matching = new Set(selected.map(zone => zone.id));
+  const included = (zoneId: string) => !filtered || matching.has(zoneId);
+  const clipped = best.filter(visit => overlap(visit, range.start, end) && included(visit.zoneId))
+    .map(visit => ({ ...visit, start: Math.max(visit.start, range.start), end: Math.min(visit.end, end) }));
+  const trips = tripsFrom(best, byDevice, enabled).filter(trip =>
+    overlap(trip, range.start, end) && (!filtered || included(trip.from) || included(trip.to)))
+    .map(trip => ({ ...trip, start: Math.max(trip.start, range.start), end: Math.min(trip.end, end) }));
+  const spans = timeline(range.start, end, clipped, trips);
+  const byZone = visitStats(clipped, map, timezone);
+  const totals = { known: 0, movement: 0, unknown: 0 };
+  for (const span of spans) totals[span.type] += ms(span);
+  const current = candidates.filter(item => item.open && included(item.zoneId) && item.end <= end &&
+    !best.some(visit => visit.start >= item.end && visit.zoneId !== item.zoneId))
+    .sort((a, b) => b.end - a.end || map.get(a.zoneId)!.radius - map.get(b.zoneId)!.radius || a.zoneId.localeCompare(b.zoneId))[0] ?? null;
+  const lastPlace = current ?? clipped.at(-1) ?? null;
+  return { timezone, from: range.from, to: range.to, today: range.today, start: range.start, end, calendarEnd: range.end,
+    ...(last && { last: { lat: last.lat, lon: last.lon, stamp: last.stamp, accuracy: last.accuracy } }),
+    current, lastPlace, visits: clipped, trips, spans, byZone, totals,
+    byCategory: sumBy(byZone.map(zone => ({ name: zone.category, duration: zone.duration }))),
+    periods: periodStats(clipped, spans, range),
+    mobility: mobility(trips, byDevice, map, range.start, end, timezone),
+    sampleCount: events.filter(event => event.kind === "location" && event.stamp >= range.start && event.stamp < end && (!filtered || eligibleEvent(event, selected))).length,
+  };
+}
+
+export function measurements(user: string, input: Filters, before?: { stamp: number; id: number }) {
+  const { range, selected, filtered, now } = filtersFor(user, input);
+  const at = before?.stamp ?? Math.min(range.end, now + 1);
+  let cursor = { stamp: at, id: before?.id ?? 0 };
+  const page: Event[] = [];
+  const statement = db.prepare<unknown[], Event>(`SELECT ${eventFields} FROM places_events WHERE user_id=? AND (stamp,id)<(?,?) AND stamp>=?
+    AND kind IN ('location','transition') ${input.device ? "AND device_id=?" : ""} ORDER BY stamp DESC,id DESC LIMIT 500`);
+  let scanned = 0;
+  while (scanned < 5000 && page.length < maxPage) {
+    const rows = statement.all(user, cursor.stamp, cursor.id, range.start, ...(input.device ? [input.device] : []));
+    for (const row of rows) {
+      cursor = row; scanned++;
+      if (!filtered || eligibleEvent(row, selected)) page.push(row);
+      if (page.length >= maxPage) break;
+    }
+    if (rows.length < 500 && cursor.id === rows.at(-1)?.id || !rows.length) return { items: page, next: null };
+  }
+  return { items: page, next: { stamp: cursor.stamp, id: cursor.id } };
+}
+
+export function suggestions(user: string, now = Date.now()) {
+  const events = loadEvents(user, now - 28 * dayMs, now);
+  const zones = zonesFor(user).filter(zone => zone.enabled);
+  const recurring: { lat: number; lon: number; days: Set<string>; observations: number }[] = [];
+  const calendar = dateRange(settingsFor(user).timezone, undefined, undefined, undefined, now).calendar;
+  const previous = new Map<string, Event>();
+  for (const row of events) {
+    if (row.kind !== "location") continue;
+    const prior = previous.get(row.device_id);
+    previous.set(row.device_id, row);
+    const fix = reliable(row), first = prior && reliable(prior);
+    if (!fix || !first || fix.accuracy! > 45 || first.accuracy! > 45 || row.stamp - prior!.stamp < 4 * minute ||
+        row.stamp - prior!.stamp > 45 * minute || distance(fix, first) > 60 || zones.some(zone => distance(zone, fix) < zone.radius + 60)) continue;
+    const existing = recurring.find(item => distance(item, fix) < 85);
+    if (!existing && recurring.length >= 1000) continue;
+    const cluster = existing ?? { lat: fix.lat, lon: fix.lon, days: new Set<string>(), observations: 0 };
+    if (!existing) recurring.push(cluster);
+    if (cluster.days.has(calendar.dayAt(row.stamp))) continue;
+    cluster.days.add(calendar.dayAt(row.stamp));
+    cluster.observations++;
+  }
+  return recurring.filter(cluster => cluster.days.size >= 3).sort((a, b) => b.days.size - a.days.size)
+    .slice(0, 12).map(({ lat, lon, days }) => ({ lat, lon, days: days.size }));
+}

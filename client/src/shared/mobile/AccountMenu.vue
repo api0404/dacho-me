@@ -8,6 +8,7 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
     <a href="/more?settings=all">Settings</a>
     <a href="/more?settings=integrations">Integrations</a>
     <a v-if="appUser?.role === 'admin' || appGrants?.files === true" href="/files">Files</a>
+    <a v-if="appUser?.role === 'admin' || appGrants?.places === true" href="/places">Places</a>
     <a href="/pages">Pages</a>
     <a v-if="appUser?.role === 'admin'" href="/admin">Admin</a>
     <SignOutButton />

@@ -96,8 +96,8 @@ export const auth = betterAuth({
           message: "Unable to create account.",
         });
       const hash = tokenHash(raw);
-      const invite = db.prepare<unknown[], { files: number; atlas: number; boostcamp: number; nutrition: number; weight: number }>(
-        "SELECT files,atlas,boostcamp,nutrition,weight FROM invites WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND use_count<max_uses",
+      const invite = db.prepare<unknown[], { files: number; atlas: number; boostcamp: number; nutrition: number; weight: number; places: number }>(
+        "SELECT files,atlas,boostcamp,nutrition,weight,places FROM invites WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND use_count<max_uses",
       ).get(hash, now());
       if (!invite)
         throw new APIError("FORBIDDEN", {
@@ -117,7 +117,7 @@ export const auth = betterAuth({
         at: now(),
         modules: {
           files: invite.files === 1, atlas: invite.atlas === 1,
-          boostcamp: invite.boostcamp === 1, nutrition: invite.nutrition === 1, weight: invite.weight === 1,
+          boostcamp: invite.boostcamp === 1, nutrition: invite.nutrition === 1, weight: invite.weight === 1, places: invite.places === 1,
         },
       });
     }),

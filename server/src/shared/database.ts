@@ -6,6 +6,7 @@ import { initializeIdentitySchema } from "../domains/identity/schema.js";
 import { initializeLibrarySchema } from "../domains/library/schema.js";
 import { dataDir, tempDir, uploadDir } from "./config.js";
 import { initializeFitnessMediaSchema } from "../domains/fitness-media/schema.js";
+import { initializePlacesSchema } from "../domains/places/schema.js";
 import { migrateOwnership } from "./ownership-migration.js";
 
 await mkdir(uploadDir, { recursive: true });
@@ -20,5 +21,6 @@ initializeIntegrationSchema(db);
 initializeLibrarySchema(db);
 await migrateOwnership(db);
 initializeFitnessMediaSchema(db);
+initializePlacesSchema(db);
 
 export const authDb = db;

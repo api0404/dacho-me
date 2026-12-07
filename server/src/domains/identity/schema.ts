@@ -79,6 +79,10 @@ export const initializeIdentitySchema = (db: Database) => {
     db.exec("ALTER TABLE user_modules ADD COLUMN weight INTEGER NOT NULL DEFAULT 0 CHECK (weight IN (0,1))");
   if (!columns.some(column => column.name === "weight"))
     db.exec("ALTER TABLE invites ADD COLUMN weight INTEGER NOT NULL DEFAULT 0 CHECK (weight IN (0,1))");
+  for (const [table, existing] of [["user_modules", grantColumns], ["invites", columns]] as const) {
+    if (!existing.some(column => column.name === "places"))
+      db.exec(`ALTER TABLE ${table} ADD COLUMN places INTEGER NOT NULL DEFAULT 0 CHECK (places IN (0,1))`);
+  }
   const profileColumns = db.prepare("PRAGMA table_info(user_profiles)").all() as { name: string }[];
   if (!profileColumns.some((column) => column.name === "slug"))
     db.exec("ALTER TABLE user_profiles ADD COLUMN slug TEXT");

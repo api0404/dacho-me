@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, KeepAlive, ref, watch, watchEffect } from "vue";
 import { publicSite } from "./shared/hosts";
-import { pageForPath, routeForPath } from "./shared/page";
+import { normalizePath, pageForPath, routeForPath } from "./shared/page";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
 import PublicProfilePage from "./features/site/PublicProfilePage.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
@@ -13,6 +13,7 @@ const pathname = computed(() => locationUrl.value.pathname);
 const pages = {
   home: defineAsyncComponent(() => import("./features/home/HomePage.vue")),
   goals: defineAsyncComponent(() => import("./features/goals/GoalsPage.vue")),
+  places: defineAsyncComponent(() => import("./features/places/PlacesPage.vue")),
   more: defineAsyncComponent(() => import("./features/home/MorePage.vue")),
   profile: PublicProfilePage,
   nutrition: defineAsyncComponent(
@@ -33,7 +34,9 @@ const pages = {
     () => import("./features/site/NotFoundPage.vue"),
   ),
 };
-const page = computed(() => pageForPath(pathname.value));
+// /places is a workspace route on the app host and can still be a public profile slug.
+const publicPlacesSlug = computed(() => publicSite && normalizePath(pathname.value) === "/places");
+const page = computed(() => publicPlacesSlug.value ? "profile" : pageForPath(pathname.value));
 const accessKey = ref(0);
 watch([() => appUser.value?.id, () => JSON.stringify(appGrants.value)], ([id, grants], [previousId, previousGrants]) => {
   if (previousId && (id !== previousId || (previousGrants && grants !== previousGrants))) accessKey.value++;
@@ -51,7 +54,7 @@ const routeSkeleton = computed(() => {
   if (page.value === "weight") return "chart";
   return page.value === "library" || page.value === "boostcamp" || page.value === "nutrition" ? "cards" : "list";
 });
-const wideApp = computed(() => isWorkspace(pathname.value));
+const wideApp = computed(() => !publicPlacesSlug.value && isWorkspace(pathname.value));
 watchEffect(() => {
   document.body.classList.toggle("app-surface", wideApp.value || page.value === "account");
   document.body.classList.toggle("public-profile-surface", page.value === "profile");

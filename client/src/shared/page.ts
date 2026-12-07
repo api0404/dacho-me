@@ -1,7 +1,7 @@
 import type { ModuleGrants } from "./types";
 
 export type FrontendPage =
-  "home" | "goals" | "more" | "profile" | "nutrition" | "weight" | "boostcamp" | "account" | "pages" | "admin" | "library" | "information" | "not-found";
+  "home" | "places" | "goals" | "more" | "profile" | "nutrition" | "weight" | "boostcamp" | "account" | "pages" | "admin" | "library" | "information" | "not-found";
 interface RouteDefinition {
   paths: readonly string[];
   page: FrontendPage;
@@ -17,6 +17,7 @@ export const routes: readonly RouteDefinition[] = [
   { paths: ["/nutrition"], page: "nutrition", workspace: true, module: "nutrition" },
   { paths: ["/weight"], page: "weight", workspace: true, module: "weight" },
   { paths: ["/training", "/training/settings"], page: "boostcamp", workspace: true, module: "boostcamp" },
+  { paths: ["/places"], page: "places", workspace: true, section: "more", module: "places" },
   { paths: ["/files"], page: "library", workspace: true, section: "more", module: "files" },
   { paths: ["/pages"], page: "pages", workspace: true, section: "more" },
   { paths: ["/admin"], page: "admin", workspace: true, section: "more", admin: true },

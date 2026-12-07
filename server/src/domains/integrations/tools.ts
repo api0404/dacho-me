@@ -1,3 +1,4 @@
+import { registerPlacesTools } from "../places/mcp-tools.js";
 import { registerFitnessMediaTools } from "../fitness-media/mcp-tools.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -114,6 +115,7 @@ export function createMcpServer(authorization: McpAuthorization) {
   const user = authorization.principal.id;
   const has = permitted;
   registerFitnessMediaTools(server, user, run, has);
+  if (has("places:summary")) registerPlacesTools(server, user, run);
   if (has("files:content") || has("collections:write") || has("links:read") || has("sharing:write"))
     registerLibraryTools(server, authorization.principal, run, has);
   if (has("body:read") || has("body:write")) registerBodyTools(server, user, run, has);

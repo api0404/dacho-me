@@ -50,7 +50,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
         response.code(200).send({
           invites: db
             .prepare<unknown[], Record<string, unknown>>(
-              "SELECT id,created_at,expires_at,max_uses,use_count,revoked_at,files,atlas,boostcamp,nutrition,weight FROM invites ORDER BY created_at DESC",
+              "SELECT id,created_at,expires_at,max_uses,use_count,revoked_at,files,atlas,boostcamp,nutrition,weight,places FROM invites ORDER BY created_at DESC",
             )
             .all(),
         });
@@ -91,7 +91,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       const createdAt = now();
       const expiresAt = createdAt + expiresIn * 1000;
       db.prepare(
-        "INSERT INTO invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight,places) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
       ).run(
         inviteId,
         tokenHash(token),
@@ -104,6 +104,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
         Number(modules.boostcamp),
         Number(modules.nutrition),
         Number(modules.weight),
+        Number(modules.places),
       );
       response.code(201).send({
         invite: {
@@ -118,6 +119,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
           boostcamp: modules.boostcamp,
           nutrition: modules.nutrition,
           weight: modules.weight,
+          places: modules.places,
         },
       });
       return;

@@ -1,0 +1,34 @@
+# Places with OwnTracks
+
+Places is an optional account module. An admin can grant it in Admin → Users or in an invite. Open it from the workspace avatar menu or at [app.dacho.me/places](https://app.dacho.me/places).
+
+## Connect an iPhone
+
+1. Install [OwnTracks](https://apps.apple.com/at/app/owntracks/id692424691). In dacho.me, open Places → Settings, enter a device name and a two-character tracker ID and choose **Connect device**. The device password appears in this setup only.
+2. In OwnTracks Settings, enable external configuration loading and accept the confirmation. Download `owntracks.otrc` in dacho.me, then share it from Files to OwnTracks. Review the import and apply it. Turn external configuration loading off again when finished. If Files does not list OwnTracks, enter the manual values from the setup panel. Select HTTP mode and enable authentication. The endpoint is `https://app.dacho.me/api/integrations/owntracks`. Keep certificate verification enabled.
+3. In iOS Settings → Privacy & Security → Location Services → OwnTracks, choose **Always** and enable **Precise Location**. iOS controls these permissions.
+4. Verify OwnTracks is in **Significant** monitoring mode. On its map screen, tap the publish location button. Back in Places, use **Check connection** and look for **Reporting** and the timestamp of the last fix. If a password is lost, rotate it and update OwnTracks. Keep the downloaded file private and delete it from Files and Recently Deleted after import.
+
+The configuration uses the OwnTracks JSON `configuration` format with HTTP mode 3, Significant monitoring 1, HTTPS, and individual Basic authentication credentials. Move mode is an opt-in alternative which uses more battery. Files import is supported by OwnTracks. The availability of the share target varies with the iOS app version and how Files opens the download. [OwnTracks configuration reference](https://owntracks.org/booklet/features/remoteconfig/) · [OwnTracks security settings](https://owntracks.org/booklet/features/security/) · [OwnTracks iOS guidance](https://owntracks.org/booklet/features/ios/)
+
+## Zones and device geofences
+
+Server zones work with any device. Select up to 20 zones for device monitoring and explicitly enable sync per device. The device limit includes existing OwnTracks regions. The optional setup bundle or `.otrw` download imports the selected definitions. A queued sync uses the current selection on the next location or transition report. In OwnTracks allow commands for this connection if necessary and leave remote configuration and remote location requests off. The server sends only `setWaypoints`. Sending a command does not establish that the phone applied it. Verify the Regions list or publish a complete waypoint report back to Places.
+
+The device-facing name and waypoint creation timestamp stay stable when a server zone changes. Use **Sync with removals** for previously sent Places regions only on OwnTracks 27.1.2 or newer. The device may still have other regions or an incomplete import. On older versions, remove outdated regions manually. A manual removal also resolves a full region list or local device edits. [Apple region limit](https://developer.apple.com/documentation/corelocation/monitoring-the-user-s-proximity-to-geographic-regions?changes=_6&language=objc) · [OwnTracks waypoint command](https://owntracks.org/booklet/tech/json/#_typecmd) · [iOS removal fix](https://github.com/owntracks/ios/issues/920)
+
+## Coverage and privacy
+
+Places uses the existing SQLite database. Device credentials are high-entropy secrets stored as keyed hashes, independent of account passwords. Ownership comes from the authenticated device. The workspace and exports require the account session and module grant. The map uses only your fix and zone geometry. It has no tile provider or external network requests. OwnTracks has separate map and geocoding settings on the device. Places MCP requires explicit `places:summary` consent and returns aggregate counts, durations, and zone names. Consider zone names sensitive before enabling it for an AI client.
+
+GPS visits require repeat fixes, a minimum dwell, and a sufficiently accurate position. Matched enter and leave events take precedence. An unpaired transition or a stale phone does not establish continuous presence. Dashed connectors show estimates between nearby reliable measurements. Unknown intervals remain unknown. Commutes require a Home zone and an explicitly marked destination. Distances reflect a sample of observed movement. Keep location, workout, and trip comparisons descriptive.
+
+Use Settings to export JSON or CSV, delete a date range or all measurement history, or limit retention. Zone settings and device registration stay in place when deleting history. A deletion marker prevents late uploads from recreating erased measurements. Revoking a device blocks server access and leaves monitoring settings on the phone alone.
+
+The existing database and WAL hold location history in readable form. Production disk and backups must be protected by the host operator. Places does not add field encryption or establish a backup retention schedule. Logical deletion removes live records and applies to replays. Older backups and SQLite free pages can retain data. Use encrypted volumes and encrypted backups with a documented expiration window before treating the service as suitable for highly sensitive tracking. A restored older database should have later deletion requests reapplied before reopening ingestion.
+
+## Release and rollback
+
+Use the existing Checks and release workflow. The app release adds Places tables and default-off grant columns. Older app versions can use the database without removing them. The updated Nginx vhost makes the direct `/places` entry module-gated and installs a small, unlogged OwnTracks-specific TLS proxy route. After the app release, use `sudo bash infra/apply-site-config.sh --app-only` on the VPS from the same revision. The script tests and backs up the virtual host and restores it on failure. Before reloading the vhost, existing signed-in users can reach Places from the in-app avatar menu and OwnTracks can use the existing HTTPS API proxy.
+
+The list, analytics, zone, device and data controls live under `/api/places/`. OwnTracks sends only to `POST /api/integrations/owntracks`. Browser writes use the existing account authorization and origin checks. Ingestion uses HTTPS through the existing Nginx termination, request size limits, and rate limits. History is resolved from immutable normalized events at read time. Add a new zone or adjust its boundary to reclassify historical fixes. History requests are limited to 93 days at a time, and raw exports stream the complete dataset. Logs, web storage, service worker caches, and public profiles do not contain raw Places data.

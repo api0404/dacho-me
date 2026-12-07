@@ -17,11 +17,12 @@ export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
 const additionalScopes = ["body:read", "body:write", "body:media-write", "training:media-write", "training:read", "training:sync", "activity:read",
-  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write"] as const;
+  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary"] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
+  "places:summary": "Read private Places time and mobility summaries and zone names. Allows your AI client to receive these aggregates.",
   "files:read": "Search your files and read their names, metadata, and existing links",
   "collections:read": "Browse your collections and their file metadata",
   "links:write": "Create public short links to URLs you provide",
@@ -110,6 +111,7 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
 }
 export function scopeEnabled(userId: string, scope: Scope) {
   const grants = modulesFor(userId);
+  if (scope === "places:summary") return grants.places;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;
@@ -199,7 +201,8 @@ export async function registerOAuth(app: FastifyInstance) {
         authRequest.scope = available.find(scope => scope.endsWith(":read")) ?? "";
       authRequest.optional = available.filter(scope => !authRequest.scope.split(" ").includes(scope));
     }
-    if (!activeUser(userId, authRequest.scope) || !authRequest.scope.split(" ").every(scope => scopeEnabled(userId, scope as Scope)))
+    if (!activeUser(userId, authRequest.scope || authRequest.optional?.join(" ") || "") ||
+        !authRequest.scope.split(" ").filter(Boolean).every(scope => scopeEnabled(userId, scope as Scope)))
       return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
     cleanup();
     const consent = secret();
@@ -209,7 +212,7 @@ export async function registerOAuth(app: FastifyInstance) {
     const retry = originalQuery.length <= 4096 ? escape(originalQuery) : "";
     const options = (authRequest.optional ?? []).map(scope =>
       `<p><label><input type="checkbox" name="${scope}" value="yes"> ${scopeLabels[scope]}</label></p>`).join("");
-    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${options}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
+    return html(reply, "Connect", `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope.split(" ").filter(Boolean).map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`).join("")}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${options}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`);
   });
   app.post("/oauth/authorize", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");
@@ -225,7 +228,7 @@ export async function registerOAuth(app: FastifyInstance) {
       const retry = body.retry ? `<p><a href="/oauth/authorize?${escape(body.retry)}">Review connection again</a></p>` : "";
       return html(reply.code(400), "Connection expired", `<h1>Connection expired</h1><p>Start the connection again to approve access.</p>${retry}`);
     }
-    const granted = authRequest.scope.split(" ");
+    const granted = authRequest.scope.split(" ").filter(Boolean);
     for (const scope of authRequest.optional ?? (authRequest.optionalNutrition ? nutritionScopes : []))
       if (body[scope] === "yes" && !granted.includes(scope)) granted.push(scope);
     const scope = granted.join(" ");

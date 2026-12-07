@@ -1,3 +1,5 @@
+import { registerPlacesRoutes, registerOwnTracks } from "../domains/places/routes.js";
+import { intakePath } from "../domains/places/model.js";
 import { registerFitnessMediaRoutes } from "../domains/fitness-media/routes.js";
 import { recordsChanged } from "../shared/record-events.js";
 import type { FastifyInstance } from "fastify";
@@ -36,7 +38,7 @@ export async function registerMainHost(app: FastifyInstance) {
       return reply.code(410).send({ error: "Atlas has been retired." });
     }
     if (request.url.startsWith("/auth/")) return;
-    if (request.method === "POST" && request.routeOptions.url === activitySyncPath) return;
+    if (request.method === "POST" && [activitySyncPath, intakePath].includes(request.routeOptions.url ?? "")) return;
     if (
       !["GET", "HEAD"].includes(request.method) &&
       !request.headers["x-api-key"] &&
@@ -80,6 +82,8 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerBoostcampRoutes);
   await app.register(registerLibraryRoutes);
   await app.register(registerFitnessMediaRoutes);
+  await app.register(registerOwnTracks);
+  await app.register(registerPlacesRoutes);
   await app.register(registerNutritionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);

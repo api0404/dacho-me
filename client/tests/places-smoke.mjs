@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch();
+const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+const unexpected = [];
+page.on("pageerror", error => unexpected.push(error.message));
+page.on("request", request => { if (!request.url().startsWith(base) && !request.url().startsWith("blob:")) unexpected.push(request.url()); });
+const user = { id: "mock", name: "Synthetic user", role: "user" };
+const day = "2026-03-29", start = Date.parse("2026-03-28T23:00:00Z");
+const h = 3_600_000;
+const zone = { id: "zone", name: "Training Studio", category: "Training", lat: 48.11111, lon: 14.22222,
+  radius: 150, color: "#769bc9", notes: "", icon: "training", enabled: true, sync: false };
+const device = { id: "phone", name: "Example iPhone", tracker: "IP", createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
+  status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: false };
+const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180 }, today: day, zones: [zone],
+  devices: [device], categories: ["Home", "Training", "Other"], trainingAvailable: false };
+const visit = { start: start + 10*h, end: start + 12*h, zoneId: zone.id, deviceId: device.id, method: "confirmed", open: false };
+const movement = { observedMeters: 2320, legCount: 6, tripCount: 1, travelDuration: h/2, commuteDuration: 0, pairs: [] };
+const totals = { known: 2*h, movement: h/2, unknown: 10.5*h };
+const analysis = { timezone: "Europe/Vienna", from: day, to: day, today: day, start, end: start + 13*h, calendarEnd: start + 23*h,
+  current: null, lastPlace: visit, sampleCount: 6, totals, mobility: movement, byCategory: [{ name: "Training", duration: 2*h }],
+  spans: [{ start, end: start+10*h, type: "unknown" }, { start: visit.start, end: visit.end, type: "known", zoneId: zone.id, method: "confirmed" },
+    { start: start+12*h, end: start+12.5*h, type: "movement" }, { start: start+12.5*h, end: start+13*h, type: "unknown" }],
+  byZone: [{ id: zone.id, name: zone.name, duration: 2*h, count: 1, average: 2*h }],
+  periods: { count: 1, days: [], weeks: [], months: [], daily: [], weekdayAverage: null, weekendAverage: 2*h },
+};
+const points = [{ ...device.lastLocation, id: 2 }, { id: 1, lat: zone.lat, lon: zone.lon, stamp: visit.start }].reverse();
+const geometry = { points, segments: [points] };
+const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
+  username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
+let saved;
+await page.route("**/auth/get-session", route => route.fulfill({ json: { user } }));
+await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { places: true, files: true, nutrition: true, weight: true, boostcamp: true } } }));
+await page.route("**/api/places/**", route => {
+  const request = route.request(), { pathname } = new URL(request.url());
+  switch (pathname.replace("/api/places/", "")) {
+    case "config": return route.fulfill({ json: config });
+    case "overview": return route.fulfill({ json: { today: analysis, weekly: analysis, recentVisits: [visit], map: geometry } });
+    case "history": return route.fulfill({ json: analysis });
+    case "map": return route.fulfill({ json: geometry });
+    case "timeline": return route.fulfill({ json: { items: [{ ...visit, type: "visit" }], next: null } });
+    case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
+    case "devices": return route.fulfill({ json: request.method() === "POST" ? { device, configuration } : { devices: [device] } });
+    default: return route.fulfill({ status: 404, json: {} });
+  }
+});
+try {
+  await page.goto(base + "/more");
+  await page.getByRole("link", { name: "Places", exact: true }).click();
+  await page.getByRole("heading", { name: "Training Studio" }).waitFor();
+  await page.getByRole("heading", { name: "Today" }).waitFor();
+  assert.equal(await page.locator("nav").getByRole("link", { name: "Places", exact: true }).count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-mobile.png", fullPage: true });
+  await page.getByRole("link", { name: "History", exact: true }).first().click();
+  await page.getByRole("button", { name: "Use location" }).click();
+  await page.getByRole("heading", { name: "New zone" }).waitFor();
+  assert.equal(await page.getByLabel("Latitude").inputValue(), String(zone.lat));
+  await page.getByLabel("Name", { exact: true }).fill("Sample zone");
+  await page.getByRole("button", { name: "Save zone" }).click();
+  await page.getByText("Zone saved.", { exact: false }).waitFor();
+  assert.equal(saved.name, "Sample zone");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Device name").fill("Second iPhone");
+  await page.getByLabel("Tracker ID").fill("IP");
+  await page.getByRole("button", { name: "Connect device", exact: true }).click();
+  await page.getByRole("heading", { name: "Set up Example iPhone" }).waitFor();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download owntracks.otrc" }).click();
+  const file = await download;
+  assert.equal(file.suggestedFilename(), "owntracks.otrc");
+  assert.deepEqual(JSON.parse(await readFile(await file.path(), "utf8")), configuration);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("heading", { name: "Training Studio" }).waitFor();
+  if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-desktop.png", fullPage: true });
+  assert.deepEqual(unexpected, []);
+} finally {
+  await browser.close();
+}

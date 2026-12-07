@@ -1,0 +1,19 @@
+<script setup lang="ts">
+import { duration, type Mobility } from "./model";
+defineProps<{ data: Mobility }>();
+</script>
+<template>
+  <dl class="places-metrics">
+    <div><dt>Observed distance</dt><dd>{{ data.observedMeters === null ? '—' : (data.observedMeters / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' km' }}</dd></div>
+    <div><dt>Estimated trips</dt><dd>{{ data.tripCount }}</dd></div>
+    <div><dt>Estimated travel time</dt><dd>{{ duration(data.travelDuration) }}</dd></div>
+    <div v-if="data.commuteDuration"><dt>Estimated commute</dt><dd>{{ duration(data.commuteDuration) }}</dd></div>
+  </dl>
+  <p class="muted places-note">Distance uses nearby reliable fixes from one device. Sparse reports leave gaps.</p>
+  <ul v-if="data.pairs.length" class="places-list">
+    <li v-for="pair in data.pairs" :key="pair.from + ':' + pair.to" class="places-entry">
+      <div><strong>{{ pair.from }} → {{ pair.to }}</strong><small>Estimated average {{ duration(pair.average) }}<template v-if="pair.departure"> · Typically {{ pair.departure }}</template></small></div>
+      <small>{{ pair.count }} trips</small>
+    </li>
+  </ul>
+</template>

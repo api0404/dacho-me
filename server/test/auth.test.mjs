@@ -483,7 +483,7 @@ test("invite modules, profile editing, admin grants, and session revocation", as
   assert.equal((await post(editor, pageData("temporary-page"), charlieCookie)).response.status, 201);
   const changed = await json(`/admin/users/${bobId}/modules`, { method: "PATCH", headers: { cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ files: false, atlas: true, nutrition: true, boostcamp: false }) });
   assert.equal(changed.response.status, 200);
-  assert.deepEqual(changed.body.modules, { files: false, atlas: true, nutrition: true, boostcamp: false, weight: false });
+  assert.deepEqual(changed.body.modules, { files: false, atlas: true, nutrition: true, boostcamp: false, weight: false, places: false });
   assert.deepEqual((await json("/account/access", { headers: { cookie: bobCookie } })).body.modules, changed.body.modules);
   assert.equal((await request("/nutrition/settings", { headers: { cookie: bobCookie } })).status, 200);
   assert.equal((await request("/boostcamp/status", { headers: { cookie: bobCookie } })).status, 403);

@@ -1,3 +1,4 @@
+import { pruneHistory } from "./src/domains/places/store.js";
 import { startGoalScheduler } from "./src/domains/goals/scheduler.js";
 import { startOccupancyScheduler } from "./src/domains/occupancy/routes.js";
 import { startBoostcampScheduler } from "./src/domains/boostcamp/routes.js";
@@ -11,9 +12,11 @@ const stopBoostcamp = startBoostcampScheduler();
 const stopOccupancy = startOccupancyScheduler();
 const stopGoals = startGoalScheduler();
 await cleanup();
+pruneHistory();
 void cleanupAccountFiles().catch(console.error);
 const timer = setInterval(() => {
   void cleanup().catch(console.error);
+  try { pruneHistory(); } catch { console.error("Could not prune Places history"); }
   void cleanupAccountFiles().catch(console.error);
 }, 60 * 60 * 1000);
 timer.unref();
