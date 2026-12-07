@@ -25,7 +25,7 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | TD-003 | P1 | Verify | Street map default and privacy-safe preference handling | S–M |
 | TD-004 | P1 | Verify | Stale zone address after marker movement | S |
 | TD-005 | P1 | Verify | CI dependency installation and caching | S–M |
-| TD-006 | P1 | Open | Parallelize independent browser tests | M |
+| TD-006 | P1 | Verify | Parallelize independent browser tests | M |
 | TD-007 | P1 | Open | Bound Notion queries and food catalog reads | M |
 | TD-008 | P1 | Verify | Fetch Home data only for required cards | M |
 | TD-009 | P1 | Open | Compact Home read contracts | M |
@@ -111,13 +111,13 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 ### TD-006 — Parallelize independent browser tests
 
-**Finding:** Browser scripts run serially; WebKit standalone and regular-browser PWA runs are also separate. Previous timings identify Grid as a particularly expensive script.
+**Finding:** Browser scripts previously ran serially. Run #230 spent about 146 seconds in Chromium scripts alone; WebKit standalone and regular-browser runs were not reached after a Places timeout. The new bounded queue includes all Chromium scripts plus both WebKit PWA variants; individual runtimes and overall wall time are logged. CI uses an automatic two-to-four-worker limit (three on four CPUs), configurable via `DACHO_BROWSER_WORKERS`; local runs remain serial by default.
 
 **References:** [browser runner](../client/tests/run-browser-tests.mjs), [check.sh](../infra/release/check.sh).
 
 - [ ] Measure per-script runtime; verify shared mock servers, ports, storage, temp files and artifacts are isolated before parallelizing.
-- [ ] Use bounded concurrency appropriate for runner CPU/memory, preserving both Chromium and WebKit PWA coverage.
-- [ ] Retain per-test logs, failures, exit codes and deterministic cleanup; test repeated runs for flakes.
+- [x] Use bounded concurrency appropriate for runner CPU/memory, preserving both Chromium and WebKit PWA coverage. Scheduler unit tests cover capacity, both engine variants and failure propagation; repeated CI verification remains pending.
+- [x] Retain per-test logs, failures, exit codes and preview-server cleanup; report each script's duration. Repeated-run flake verification remains open.
 - [ ] Compare wall time and resource usage against a baseline. No hard two-minute target without measurement.
 
 ### TD-007 — Bound Notion queries and food catalog reads
@@ -378,7 +378,7 @@ The earlier route registry, shared API cache/invalidation, read-only Goals overv
 Implemented in the consolidated TD commit; verification remains open:
 - TD-003: durable default cutoff preserves old accounts and explicit choices; new accounts default to street tiles.
 - TD-004: clear stale address on coordinate edits; no reverse geocoding.
-- TD-005: pinned Playwright and pip caches, combined browser OS dependency install for full validation. Follow-up caches downloaded APT archives, saves dependency caches even after failed tests, and replaces the intermittently slow Azure Ubuntu mirror with a configurable archive mirror on CI only. Package authenticity and install checks remain enabled. Cold/warm measurements pending.
+- TD-005: pinned Playwright and pip caches, combined browser OS dependency install for full validation. Full checks overlap native dependency installation with application builds, prefer npm's local cache and bundle Poppler once after native installation. Follow-up caches downloaded APT archives, saves dependency caches even after failed tests, and replaces the intermittently slow Azure Ubuntu mirror with a configurable archive mirror on CI only. Package authenticity and install checks remain enabled. Cold/warm measurements pending.
 - TD-008: visible-card dependency map, including Quick actions and weekly shared dependencies. Compact server read contracts remain TD-009.
 - TD-019: selectable day segments with keyboard access and evidence detail. Map/visit row cross-selection remains open.
 - TD-026: zone search/category filter, History filter sheet, expanded Leaflet maps using the same instance.

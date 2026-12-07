@@ -32,7 +32,7 @@ await cp(new URL("../worker/", serverRoot), new URL("worker/", output), {
 
 // Fast release checks package the build before the full suite installs packages.
 // A runner without Poppler takes the full check first and packages it there.
-if (process.env.GITHUB_ACTIONS === "true" &&
+if (process.env.GITHUB_ACTIONS === "true" && process.env.DACHO_SKIP_BUILD_POPPLER !== "true" &&
     ["pdfinfo", "pdftotext"].every(tool => spawnSync(tool, ["-v"], { stdio: "ignore" }).status === 0)) {
   execFileSync("bash", [
     fileURLToPath(new URL("../infra/release/package-poppler.sh", serverRoot)),

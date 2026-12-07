@@ -58,23 +58,12 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
-      - name: Build server and client
-        run: |
-          (npm --prefix server ci && npm --prefix server run build) &
-          server=$!
-          (npm --prefix client ci && npm --prefix client run build) &
-          client=$!
-
-          failed=0
-          wait "$server" || failed=1
-          wait "$client" || failed=1
-          exit "$failed"
       - name: Restore Ubuntu package downloads
         id: apt-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/dacho-apt/*.deb
-          key: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('infra/release/check.sh', 'infra/release/prepare-apt.sh', 'client/package-lock.json') }}
+          key: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('infra/release/install-system.sh', 'infra/release/prepare-apt.sh', 'client/package-lock.json') }}
           restore-keys: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-
       - name: Configure CI package downloads
         env:
@@ -92,6 +81,27 @@ jobs:
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('worker/boostcamp-requirements.txt') }}
+      - name: Build applications and prepare system packages
+        env:
+          FAST_TRAINING: ${{ steps.scope.outputs.fast }}
+        run: |
+          system=""
+          if [[ "$FAST_TRAINING" != true ]]; then
+            bash infra/release/install-system.sh &
+            system=$!
+            # Poppler is bundled once, after native packages are ready.
+            export DACHO_SKIP_BUILD_POPPLER=true
+          fi
+          (npm --prefix server ci --prefer-offline --no-fund && npm --prefix server run build) &
+          server=$!
+          (npm --prefix client ci --prefer-offline --no-fund && npm --prefix client run build) &
+          client=$!
+
+          failed=0
+          wait "$server" || failed=1
+          wait "$client" || failed=1
+          if [[ -n "$system" ]]; then wait "$system" || failed=1; fi
+          exit "$failed"
       - name: Install headless Chromium for the Training check
         if: steps.scope.outputs.fast == 'true'
         working-directory: client
@@ -102,6 +112,9 @@ jobs:
         run: npm run test:browser -- training-smoke.mjs
       - name: Run full validation before packaging
         if: steps.scope.outputs.fast != 'true'
+        env:
+          DACHO_SYSTEM_READY: 'true'
+          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
         run: bash infra/release/check.sh
       - name: Package the tested release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -125,6 +138,7 @@ jobs:
         if: steps.scope.outputs.fast == 'true'
         env:
           PLAYWRIGHT_READY: 'true'
+          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
         run: bash infra/release/check.sh
       # Dependency downloads are independent of test outcomes. Keep useful
       # downloads even when a test fails; subsequent installs still verify them.
