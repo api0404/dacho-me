@@ -36,6 +36,9 @@ const items = [
   item("review", "2026-02-10", "analysis", { name: "review.pdf", parentId: "squat", mime: "application/pdf", posterUrl: null }),
 ];
 let savedPhoto, savedRecording, uploadInput, lastSetFilter, lastExerciseFilter;
+let finishUpload;
+const uploadGate = new Promise(resolve => { finishUpload = resolve; });
+let uploadChunks = 0, attachAttempts = 0, recordingRequestId;
 const user = { id: "test", name: "Test", role: "user" };
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
@@ -45,13 +48,16 @@ await page.route("**/api/weight/body/readings", route => route.fulfill({ status:
 await page.route("**/api/training/analytics", route => route.fulfill({
   json: { sessions, omitted: 0, connected: true, logSource: "training", planSource: null, program: { days: [], omitted: 0 } },
 }));
-await page.route("**/api/uploads**", route => {
+await page.route("**/api/uploads**", async route => {
   if (route.request().method() === "POST") {
     uploadInput = route.request().postDataJSON();
-    return route.fulfill({ status: 201, json: { uploadId: "fitness-upload", offset: 0, chunkSize: 8388608 } });
+    return route.fulfill({ status: 201, json: { uploadId: "fitness-upload", offset: 0, chunkSize: Math.ceil(video.length / 2) } });
   }
-  return route.fulfill({ status: 201, json: { complete: true, file: { id: "new-video", name: "new-video.webm" },
-    offset: route.request().postDataBuffer().length } });
+  uploadChunks++;
+  const offset = Number(route.request().headers()["upload-offset"]) + route.request().postDataBuffer().length;
+  if (offset < video.length) return route.fulfill({ json: { offset, complete: false } });
+  await uploadGate;
+  return route.fulfill({ status: 201, json: { complete: true, file: { id: "new-video", name: "new-video.webm" }, offset } });
 });
 await page.route("**/api/fitness-media/**", route => {
   const url = new URL(route.request().url());
@@ -65,7 +71,15 @@ await page.route("**/api/fitness-media/**", route => {
   if (route.request().method() === "POST") {
     const input = route.request().postDataJSON();
     if (area === "body") savedPhoto = input;
-    else savedRecording = input;
+    else {
+      attachAttempts++;
+      if (attachAttempts === 1) {
+        recordingRequestId = input.requestId;
+        return route.fulfill({ status: 503, json: { error: "Attachment service unavailable." } });
+      }
+      assert.equal(input.requestId, recordingRequestId, "attachment retry keeps its request ID");
+      savedRecording = input;
+    }
     items.push(item(area + "-saved", input.day, input.category, { ...input, ...(area === "training" && { training }) }));
     return route.fulfill({ status: 201, json: { id: area + "-saved" } });
   }
@@ -147,10 +161,33 @@ try {
   await recordingEditor.getByLabel("Technique notes").fill("Steady tempo");
   await recordingEditor.getByRole("button", { name: "Save", exact: true }).click();
   await recordingEditor.waitFor({ state: "hidden" });
+  const uploads = page.getByRole("region", { name: "Fitness uploads" });
+  await uploads.getByRole("progressbar", { name: "Upload progress for new-video.webm" }).waitFor();
+  await page.waitForFunction(() => !history.state?.dachoSheet);
+  const appTabs = page.getByRole("navigation", { name: "Application tabs" });
+  await appTabs.getByRole("link", { name: "Body", exact: true }).click();
+  await page.waitForURL(/\/weight(?:#|$)/);
+  await uploads.getByRole("progressbar").waitFor();
+  await page.waitForFunction(() => Number(document.querySelector(".fitness-transfer progress")?.getAttribute("value")) > 0 ||
+    document.querySelector(".fitness-transfer-status")?.textContent === "Processing media…");
+  assert.equal(attachAttempts, 0, "association waits for the upload");
+  await page.screenshot({ path: "/tmp/dacho-fitness-upload-mobile.png" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await uploads.getByRole("progressbar").waitFor();
+  await fits(uploads);
+  await page.screenshot({ path: "/tmp/dacho-fitness-upload-desktop.png" });
+  await page.setViewportSize({ width: 320, height: 860 });
+  finishUpload();
+  await uploads.getByText("Attachment service unavailable.").waitFor();
+  await uploads.getByRole("button", { name: "Retry" }).click();
+  await uploads.getByText("Attachment saved").waitFor();
+  assert.equal(uploadChunks, 2, "retry saves the uploaded Library file without transferring it again");
   assert.equal(savedRecording.setPageId, "page-a");
   assert.equal(uploadInput.fitnessCategory, "recording");
   assert.equal(uploadInput.visibility, "private");
   assert.equal(uploadInput.keepLocation, false);
+  await appTabs.getByRole("link", { name: "Activity", exact: true }).click();
+  await page.getByRole("button", { name: /View training-saved/ }).waitFor();
   await page.getByRole("button", { name: "Show all recordings" }).click();
   const filters = page.getByRole("group", { name: "Recording filters" });
   await filters.getByLabel("Filter by exercise").waitFor();
@@ -190,4 +227,4 @@ try {
   await fits(videoComparison);
   await page.screenshot({ path: "/tmp/dacho-fitness-training-comparison.png" });
   assert.deepEqual(errors, []);
-} finally { await browser.close(); }
+} finally { finishUpload(); await browser.close(); }

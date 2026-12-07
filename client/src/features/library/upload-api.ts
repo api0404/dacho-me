@@ -1,7 +1,7 @@
 import { recoverBrowserSession } from "../../shared/session";
 import type { FileRecord } from "../../shared/types";
 
-export async function convertHeic(file: File) {
+export async function convertHeic(file: File, signal?: AbortSignal) {
   const endpoint = "/api/media/convert-heic";
   const response = await fetch(endpoint, {
     method: "POST",
@@ -10,6 +10,7 @@ export async function convertHeic(file: File) {
       "X-File-Name": encodeURIComponent(file.name || "photo.heic"),
     },
     body: file,
+    signal,
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));

@@ -12,6 +12,7 @@ function dismiss() {
   ownsHistory = false;
   emit("close");
 }
+defineExpose({ dismiss });
 function onBack() { if (props.open && history.state?.dachoSheet !== key) { ownsHistory = false; emit("close"); } }
 watch(() => props.open, async open => {
   await nextTick();

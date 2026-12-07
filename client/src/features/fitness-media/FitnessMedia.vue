@@ -45,6 +45,7 @@ const comparing = computed(() => selection.value.length === 2 ? selection.value 
 const photoComparison = computed(() => body.value && comparing.value ? comparePhotos(comparing.value) : null);
 const comparisonItems = computed(() => photoComparison.value ? [photoComparison.value.before, photoComparison.value.after] : comparing.value ?? []);
 const viewer = ref<Item>();
+const sheet = ref<InstanceType<typeof AppSheet>>();
 const editor = ref<{ category: Category; item?: Item; parent?: Item }>();
 const comparingOpen = ref(false);
 const analyses = ref<Item[]>([]);
@@ -219,10 +220,10 @@ async function saved(removed = false) {
       <button v-if="nextOffset !== null && items.length" type="button" :disabled="loading" @click="load(true)">Show older media</button>
     </template>
 
-    <AppSheet class="fitness-sheet" :class="{ 'fitness-fullscreen': !editor && (viewer || comparingOpen) }"
+    <AppSheet ref="sheet" class="fitness-sheet" :class="{ 'fitness-fullscreen': !editor && (viewer || comparingOpen) }"
       :open="dialogOpen" :title="dialogTitle" :close-text="editor ? 'Cancel' : 'Done'" @close="close">
       <MediaEditor v-if="editor" :key="editor.item?.id ?? editor.category" :area="area" :category="editor.category" :item="editor.item"
-        :parent="editor.parent" :context="context" :sessions="sessions" @saved="saved()" @removed="saved(true)" />
+        :parent="editor.parent" :context="context" :sessions="sessions" @saved="saved()" @removed="saved(true)" @upload-started="sheet?.dismiss()" />
       <template v-else-if="comparingOpen && comparing">
         <p v-if="photoComparison" class="fitness-comparison-summary">
           {{ photoComparison.duration }} apart<span v-if="photoComparison.difference !== null"> · Weight change {{ photoComparison.difference }}</span>

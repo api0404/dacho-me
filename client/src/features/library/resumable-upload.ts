@@ -35,6 +35,7 @@ export class ResumableUpload {
       try { localStorage.setItem(key,JSON.stringify({uploadId:session.uploadId})); } catch { /* Uploads work without local storage. */ }
     }
     let offset=Number(session.offset||0);
+    progress(offset);
     const size=Number(session.chunkSize||8388608);
     while(offset<file.size) {
       this.checkCancelled();
@@ -52,6 +53,7 @@ export class ResumableUpload {
           }
           if(response.offset<=offset || response.offset>file.size) throw new Error('Invalid upload offset.');
           offset=response.offset;
+          progress(offset);
           break;
         } catch(error) {
           if(this.cancelled || (error instanceof Error && error.name==='AbortError') || attempt===3) throw error;

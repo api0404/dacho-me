@@ -12,11 +12,14 @@ import AppIcon from "./AppIcon.vue";
 import AppSheet from "./AppSheet.vue";
 import AccountButton from "./AccountButton.vue";
 import JsonExportButton from "../JsonExportButton.vue";
+import FitnessUploadProgress from "../../features/fitness-media/FitnessUploadProgress.vue";
+import { fitnessTransfers } from "../../features/fitness-media/transfers";
 
 const sheet = ref(false);
 const keyboard = ref(false);
 const offline = ref(!navigator.onLine);
 const active = computed(() => mobile.value && isWorkspace(locationUrl.value.pathname));
+const showTransfers = computed(() => !!appUser.value && isWorkspace(locationUrl.value.pathname) && fitnessTransfers.value.length > 0);
 const { pull, refreshing } = usePullToRefresh(() => active.value && standalone.value, () => appReady.value &&
   !!appUser.value && !offline.value && !keyboard.value && !sheet.value && !pendingMutations.value &&
   !document.querySelector("dialog[open]") && !document.activeElement?.matches("input,textarea,select,[contenteditable]"));
@@ -132,7 +135,10 @@ async function runToastAction() {
       <JsonExportButton v-if="exportAvailable && exportScope" :scope="exportScope" :label="exportScope === 'account' ? 'Download account JSON' : undefined" in-menu />
     </AppSheet>
   </template>
-  <div v-if="currentToast" class="app-toast" :class="{ 'with-tabs': active && appUser && !keyboard }" :role="currentToast.tone === 'error' ? 'alert' : 'status'">
-    <span>{{ currentToast.message }}</span><button v-if="currentToast.action" type="button" @click="runToastAction">{{ currentToast.action.label }}</button><button type="button" aria-label="Dismiss notification" @click="currentToast = undefined"><AppIcon name="close" :size="18" /></button>
+  <div v-if="currentToast || showTransfers" class="app-feedback" :class="{ 'with-tabs': active && appUser && !keyboard }">
+    <div v-if="currentToast" class="app-toast" :role="currentToast.tone === 'error' ? 'alert' : 'status'">
+      <span>{{ currentToast.message }}</span><button v-if="currentToast.action" type="button" @click="runToastAction">{{ currentToast.action.label }}</button><button type="button" aria-label="Dismiss notification" @click="currentToast = undefined"><AppIcon name="close" :size="18" /></button>
+    </div>
+    <FitnessUploadProgress v-if="showTransfers" />
   </div>
 </template>

@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
-import { appUser } from "../../shared/mobile/access";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LibraryFilePicker from "../library/LibraryFilePicker.vue";
-import { ResumableUpload } from "../library/resumable-upload";
-import { convertHeic } from "../library/upload-api";
-import { canConvertVideo, isHeicFile } from "../library/presentation";
+import { startFitnessTransfer, type AttachmentDetails } from "./transfers";
 import { formatDay, today } from "../nutrition/types";
 import { number } from "../training/model";
 import type { Session } from "../training/model";
@@ -14,7 +11,7 @@ import { emptyLinks, exerciseOptions, exerciseRef, perspectiveName, perspectives
   type Area, type Candidate, type Category, type Context, type Item, type Perspective } from "./model";
 
 const props = defineProps<{ area: Area; category: Category; item?: Item; parent?: Item; context?: Context; sessions: Session[] }>();
-const emit = defineEmits<{ saved: []; removed: [] }>();
+const emit = defineEmits<{ saved: []; removed: []; uploadStarted: [] }>();
 const item = props.item;
 const day = ref(item?.day || props.parent?.day || today());
 const time = ref(item?.time ?? "");
@@ -43,8 +40,6 @@ const error = ref("");
 const status = ref("");
 const busy = ref(false);
 const confirmingRemoval = ref(false);
-const upload = new ResumableUpload();
-upload.owner = appUser.value?.id ?? "";
 const base = "/fitness-media/" + props.area;
 const accept = computed(() => props.category === "photo" ? "image/*" : props.category === "analysis" ?
   "image/*,application/pdf,.pdf" : "image/*,video/*");
@@ -73,38 +68,25 @@ async function loadMeasurements() {
   finally { loadingMeasurements.value = false; }
 }
 onMounted(() => { if (props.category === "photo") void loadMeasurements(); });
-onUnmounted(() => { disposed = true; upload.cancel(); });
+onUnmounted(() => { disposed = true; });
 
 async function save() {
   if (busy.value) return;
   busy.value = true;
   error.value = "";
   try {
-    if (source.value) {
-      let file = source.value;
-      if (isHeicFile(file)) {
-        status.value = "Converting photo…";
-        file = await convertHeic(file);
-      }
-      if (disposed) return;
-      upload.reset();
-      status.value = "Uploading…";
-      const result = await upload.upload(file, {
-        fitnessCategory: props.category, visibility: "private", expiry: "permanent", password: "", keepLocation: false,
-        transcode: canConvertVideo(file), muteAudio: false,
-      }, bytes => {
-        status.value = bytes >= file.size ? "Processing media…" : `Uploading… ${Math.floor(bytes / file.size * 100)}%`;
-      }, () => { status.value = "Connection interrupted. Retrying…"; });
-      candidate.value = { ...result, shared: 0 };
-      source.value = undefined;
-    }
-    const metadata = {
+    const metadata: AttachmentDetails = {
       day: day.value, time: time.value || null, perspective: perspective.value || null, notes: notes.value,
       ...(props.category === "photo" ? { bodyId: bodyId.value || null, allowSharing: sharing.value } : {}),
       ...(props.category === "recording" ? {
         exerciseId: links.value.exerciseId || null, sessionId: links.value.sessionId || null, setPageId: links.value.setPageId || null,
       } : {}),
     };
+    if (source.value && !item) {
+      startFitnessTransfer(props.area, source.value, { ...metadata, category: props.category, parentId: props.parent?.id });
+      emit("uploadStarted");
+      return;
+    }
     status.value = "Saving…";
     if (item) await apiJson(`${base}/items/${item.id}`, { method: "PATCH", body: JSON.stringify(metadata) });
     else {
