@@ -261,8 +261,12 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
-  await page.getByRole("link", { name: "© OpenStreetMap contributors" }).waitFor();
-  await page.waitForFunction(() => !!document.querySelector(".private-street-layer img"));
+  const attribution = page.locator(".leaflet-control-attribution");
+  const copyrightLink = attribution.getByRole("link", { name: "OpenStreetMap contributors", exact: true });
+  await copyrightLink.waitFor();
+  assert.equal(await copyrightLink.getAttribute("href"), "https://www.openstreetmap.org/copyright");
+  assert.match(await attribution.innerText(), /©\s*OpenStreetMap contributors/);
+  await page.waitForFunction(() => [...document.querySelectorAll(".private-street-layer img")].some(img => img.complete && img.naturalWidth > 0));
   assert.ok(tileRequests > 0);
   const tileFilter = () => page.locator(".private-street-layer").evaluate(el => getComputedStyle(el).filter);
   assert.match(await tileFilter(), /^invert\(/);
