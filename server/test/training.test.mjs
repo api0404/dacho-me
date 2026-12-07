@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -108,6 +109,7 @@ test("workout duration is counted once per session and conflicts remain unknown"
   })]).durationSeconds, null);
 });
 test("analytics uses scoped credentials, validates plan settings, paginates and serves partial data", async t => {
+  await mockNotionClock(t);
   const app = await buildApp();
   const prior = global.fetch;
   t.after(async () => { global.fetch = prior; await app.close(); db.close(); await rm(root, { recursive: true, force: true }); });

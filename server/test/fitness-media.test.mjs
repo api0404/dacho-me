@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -167,6 +168,7 @@ test("photo reuse, ownership, explicit sharing, lifecycle and rollback guards", 
 });
 
 test("late set linking survives repeated imports, resolves zero values and avoids unrelated Notion rows", async t => {
+  await mockNotionClock(t);
   const videoPath = path.join(root, "form.mp4");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=48x32:r=10", "-t", "1.5", "-threads", "1", "-pix_fmt", "yuv420p", videoPath]);
   const video = await upload(await readFile(videoPath), "form.mp4", "video/mp4", "recording");

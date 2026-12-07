@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -28,6 +29,7 @@ test("Vienna clock conversion handles time zones, missing times and repeated tim
 });
 
 test("weight CRUD is authenticated, idempotent, tenant scoped, and preserves optional Notion properties", async t => {
+  await mockNotionClock(t);
   const app = await buildApp(), prior = global.fetch;
   t.after(async () => { global.fetch = prior; await app.close(); db.close(); await rm(root, { recursive: true, force: true }); });
   const ownerSource = randomUUID(), otherSource = randomUUID();

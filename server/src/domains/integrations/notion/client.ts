@@ -37,6 +37,13 @@ export const isActivePage = (page: Page) => !page.in_trash && !page.is_archived 
 type Related = { results: { type: string; relation?: { id: string } }[]; has_more: boolean; next_cursor: string | null };
 const limits = new Map<string, number>();
 
+// Injectable timing for deterministic tests; production uses the real clock.
+export const notionTiming = {
+  now: () => Date.now(),
+  sleep: (ms: number) => sleep(ms),
+  random: () => Math.random(),
+};
+
 export class NotionError extends HttpError {
   constructor(readonly upstreamStatus: number, readonly uncertain = false) {
     super(upstreamStatus === 429 ? 503 : upstreamStatus === 401 || upstreamStatus === 403 || upstreamStatus === 404
@@ -57,11 +64,11 @@ export class Notion {
 
   async request<T>(endpoint: string, method = "GET", body?: Json, read = method === "GET"): Promise<T> {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const now = Date.now();
+      const now = notionTiming.now();
       const at = Math.max(now, limits.get(this.rateKey) ?? 0);
       if (at - now > 7_000) throw new NotionError(429);
       limits.set(this.rateKey, at + 355);
-      if (at > now) await sleep(at - now);
+      if (at > now) await notionTiming.sleep(at - now);
       let status = 0;
       let retryDelay = 350 * 2 ** attempt;
       try {
@@ -75,7 +82,7 @@ export class Notion {
         if (status === 429) {
           const delay = Number(response.headers.get("retry-after"));
           if (Number.isFinite(delay) && delay > 0) retryDelay = delay * 1000;
-          limits.set(this.rateKey, Math.max(limits.get(this.rateKey) ?? 0, Date.now() + retryDelay));
+          limits.set(this.rateKey, Math.max(limits.get(this.rateKey) ?? 0, notionTiming.now() + retryDelay));
         }
         await response.body?.cancel().catch(() => {});
       } catch {
@@ -84,7 +91,7 @@ export class Notion {
       const uncertain = !read && (status === 0 || status >= 500 || status === 409);
       const retry = status === 429 || (read && (status === 0 || status >= 500 || status === 409));
       if (!retry || attempt === 3 || retryDelay > 5_000) throw new NotionError(status, uncertain);
-      await sleep(retryDelay + Math.random() * 100);
+      await notionTiming.sleep(retryDelay + notionTiming.random() * 100);
     }
     throw new NotionError(0);
   }

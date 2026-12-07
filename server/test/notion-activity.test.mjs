@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -15,6 +16,7 @@ const { hashPassword } = await import(build + "/src/shared/security.js");
 const { ensureConnection, seal } = await import(build + "/src/domains/integrations/connection-store.js");
 
 test("AI Activity is opt-in, scoped to the tenant, and returns first reported reads", async t => {
+  await mockNotionClock(t);
   const account = "activity-owner", second = "activity-other", password = "fixture password for activity";
   const page = randomUUID(), primary = randomUUID(), parent = randomUUID(), log = randomUUID(), database = randomUUID();
   const priorFetch = global.fetch;

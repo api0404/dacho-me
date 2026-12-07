@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -154,6 +155,7 @@ function fakeNotion(input, init) {
 }
 
 test("authenticated Nutrition reads live Notion shapes and keeps records and targets scoped", async t => {
+  await mockNotionClock(t);
   const prior = global.fetch;
   global.fetch = fakeNotion;
   const app = await buildApp();

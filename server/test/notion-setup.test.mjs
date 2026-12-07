@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -15,6 +16,7 @@ const { hashPassword } = await import(build + "/src/shared/security.js");
 const { notionPageId } = await import(build + "/src/domains/integrations/notion-setup.js");
 
 test("Notion setup provisions enabled modules, resumes safely, and keeps configured sources", async t => {
+  await mockNotionClock(t);
   const originalFetch = global.fetch;
   const page = randomUUID();
   const compact = page.replaceAll("-", "");

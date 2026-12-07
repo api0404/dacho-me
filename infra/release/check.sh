@@ -13,9 +13,15 @@ sudo apt-get \
 
 bash infra/release/package-poppler.sh server/dist/poppler
 
-npm --prefix server run test:built > "$RUNNER_TEMP/backend.log" 2>&1 &
+(
+  started=$SECONDS
+  trap 'result=$?; echo "Backend finished in $((SECONDS-started))s (exit $result)"' EXIT
+  npm --prefix server run test:built
+) > >(tee "$RUNNER_TEMP/backend.log" | sed -u 's/^/[backend] /') 2>&1 &
 backend=$!
 (
+  started=$SECONDS
+  trap 'result=$?; echo "Browser finished in $((SECONDS-started))s (exit $result)"' EXIT
   cd client
   npm test
   if [[ "${PLAYWRIGHT_READY:-false}" != true ]]; then
@@ -25,23 +31,24 @@ backend=$!
   npx playwright install --with-deps webkit
   PWA_ENGINE=webkit npm run test:browser -- pwa-smoke.mjs
   PWA_ENGINE=webkit PWA_STANDALONE=false npm run test:browser -- pwa-smoke.mjs
-) > "$RUNNER_TEMP/browser.log" 2>&1 &
+) > >(tee "$RUNNER_TEMP/browser.log" | sed -u 's/^/[browser] /') 2>&1 &
 browser=$!
 (
+  started=$SECONDS
+  trap 'result=$?; echo "Python finished in $((SECONDS-started))s (exit $result)"' EXIT
   python3 -m venv "$RUNNER_TEMP/boostcamp"
   "$RUNNER_TEMP/boostcamp/bin/python" -m pip install -r worker/boostcamp-requirements.txt
   (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p 'test_*.py')
   python3 -B -m unittest discover -s infra/release -p 'test_*.py'
   python3 -B -m unittest discover -s infra/shortcuts -p 'test_*.py'
-) > "$RUNNER_TEMP/python.log" 2>&1 &
+) > >(tee "$RUNNER_TEMP/python.log" | sed -u 's/^/[python] /') 2>&1 &
 python=$!
 
 failed=0
 for check in "backend:$backend" "browser:$browser" "python:$python"; do
-  wait "${check#*:}" || failed=1
-  name="${check%%:*}"
-  echo "::group::$name"
-  cat "$RUNNER_TEMP/$name.log"
-  echo "::endgroup::"
+  if ! wait "${check#*:}"; then
+    echo "${check%%:*} validation failed."
+    failed=1
+  fi
 done
 exit "$failed"

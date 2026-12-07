@@ -1,3 +1,4 @@
+import { mockNotionClock } from "./notion-clock.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -17,6 +18,7 @@ const { sentEmails } = await import(build + "/src/domains/identity/email.js");
 const { ensureConnection, seal } = await import(build + "/src/domains/integrations/connection-store.js");
 
 test("private defaults, verified account changes, support and tenant-scoped JSON exports", async t => {
+  await mockNotionClock(t);
   const app = await buildApp();
   const previousFetch = global.fetch;
   t.after(async () => {
