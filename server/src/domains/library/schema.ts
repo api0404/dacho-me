@@ -37,6 +37,13 @@ export const initializeLibrarySchema = (db: Database) => {
       expires_at INTEGER, visibility TEXT NOT NULL DEFAULT 'public',
       password_hash TEXT, user_id TEXT NOT NULL REFERENCES user(id)
     );
+    CREATE TABLE IF NOT EXISTS completed_uploads (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+      fitness_category TEXT, size INTEGER NOT NULL, created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS completed_uploads_created_at ON completed_uploads(created_at);
+    CREATE INDEX IF NOT EXISTS completed_uploads_file_id ON completed_uploads(file_id);
     CREATE TABLE IF NOT EXISTS bundle_files (
       bundle_id TEXT NOT NULL REFERENCES bundles(id) ON DELETE CASCADE,
       file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,

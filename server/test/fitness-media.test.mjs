@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
@@ -62,6 +62,32 @@ before(async () => {
   }
 });
 after(async () => { await app.close(); db.close(); await rm(root, { recursive: true, force: true }); });
+
+test("a fully received upload can be finalized after interruption and recovered by its owner", async () => {
+  const data = Buffer.from("staged upload");
+  const { uploadId } = await ok(request("POST", "/uploads", "bob", {
+    name: "staged.txt", size: data.length, type: "text/plain", expiry: "permanent",
+  }), 201);
+  const endpoint = "/uploads/" + uploadId;
+  assert.equal((await request("POST", endpoint + "/complete", "bob")).statusCode, 409);
+
+  // Model an interruption after persisting the final offset, before finalization.
+  const { temp_name } = db.prepare("SELECT temp_name FROM pending_uploads WHERE id=?").get(uploadId);
+  await writeFile(path.join(root, "pending", temp_name), data);
+  db.prepare("UPDATE pending_uploads SET received_size=expected_size WHERE id=?").run(uploadId);
+  const status = await ok(request("GET", endpoint, "bob"));
+  assert.equal(status.offset, data.length);
+  assert.equal(status.processing, false);
+  assert.equal((await request("POST", endpoint + "/complete")).statusCode, 404);
+  const [first, replay] = await Promise.all([
+    ok(request("POST", endpoint + "/complete", "bob")),
+    ok(request("POST", endpoint + "/complete", "bob")),
+  ]);
+  assert.equal(first.file.id, replay.file.id);
+  assert.deepEqual(await ok(request("GET", endpoint, "bob")), first);
+  await ok(request("DELETE", "/files/" + first.file.id, "bob"));
+  assert.equal((await request("GET", endpoint, "bob")).statusCode, 404);
+});
 
 let photo;
 test("fitness upload enforces private, permanent storage and strips GPS while using normal Library delivery", async () => {

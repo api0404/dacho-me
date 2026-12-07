@@ -476,6 +476,7 @@ export const finalize = (options: Models.FinalizeOptions) => {
 };
 
 export const cleanup = async () => {
+  db.prepare("DELETE FROM completed_uploads WHERE created_at<=?").run(now() - 86400000);
   db.prepare(
     "DELETE FROM bundles WHERE expires_at IS NOT NULL AND expires_at<=?",
   ).run(now());

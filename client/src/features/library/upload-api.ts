@@ -1,3 +1,4 @@
+import { ApiError } from "../../shared/api";
 import { recoverBrowserSession } from "../../shared/session";
 import type { FileRecord } from "../../shared/types";
 
@@ -44,19 +45,19 @@ export function sendUploadChunk(
       } catch {}
       if (request.status >= 200 && request.status < 300) {
         if (data && Number.isFinite(Number(data.offset))) resolve(data as ChunkResult);
-        else reject(new Error("Upload response did not include an offset."));
+        else reject(new ApiError("Upload response did not include an offset.", 0));
         return;
       }
       try {
         const recovered = await recoverBrowserSession(
           "/api/uploads", request.status, data?.code, data?.message || data?.error,
         );
-        reject(new Error(recovered ? "Sign in again to continue." : data?.error || `Upload failed (${request.status})`));
+        reject(new ApiError(recovered ? "Sign in again to continue." : data?.error || `Upload failed (${request.status})`, request.status));
       } catch (error) {
         reject(error);
       }
     };
-    request.onerror = () => reject(new Error("Connection interrupted."));
+    request.onerror = () => reject(new ApiError("Connection interrupted.", 0));
     request.onabort = () => reject(new DOMException("Cancelled", "AbortError"));
     request.send(chunk);
   });

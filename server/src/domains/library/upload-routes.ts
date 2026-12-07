@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { chunkSize, resolveMime, tempDir } from "../../shared/config.js";
 import { areaFor, category, validated } from "../fitness-media/contracts.js";
@@ -21,6 +21,60 @@ function fitnessUpload(user: string, value: string | null | undefined) {
   const kind = validated(category, value);
   authorizeMedia(user, areaFor(kind));
   return kind;
+}
+
+const pendingFor = db.prepare<[string, string], Models.PendingUpload>(
+  "SELECT * FROM pending_uploads WHERE id=? AND user_id=?",
+);
+const receiptFor = db.prepare<[string, string, number, number], Models.FileRecord & { upload_size: number; fitness_category: string | null }>(`
+  SELECT f.*, c.size AS upload_size, c.fitness_category FROM completed_uploads c
+  JOIN files f ON f.id=c.file_id AND f.user_id=c.user_id
+  WHERE c.id=? AND c.user_id=? AND c.created_at>? AND (f.expires_at IS NULL OR f.expires_at>?)
+`);
+const completeResponse = (uploadId: string, offset: number, record: Models.FileRecord) =>
+  ({ uploadId, offset, complete: true, file: publicRecord(record) });
+
+function completedUpload(uploadId: string, user: string) {
+  const stamp = now();
+  const record = receiptFor.get(uploadId, user, stamp - 86400000, stamp);
+  if (!record) return;
+  fitnessUpload(user, record.fitness_category);
+  return completeResponse(uploadId, record.upload_size, record);
+}
+
+const processing = new Map<string, Promise<ReturnType<typeof completeResponse>>>();
+const recordCompletion = db.transaction((pending: Models.PendingUpload, fileId: string) => {
+  db.prepare("INSERT INTO completed_uploads (id,user_id,file_id,fitness_category,size,created_at) VALUES (?,?,?,?,?,?)")
+    .run(pending.id, pending.user_id, fileId, pending.fitness_category, pending.expected_size, now());
+  db.prepare("DELETE FROM pending_uploads WHERE id=?").run(pending.id);
+});
+
+function finishUpload(pending: Models.PendingUpload) {
+  const existing = processing.get(pending.id);
+  if (existing) return existing;
+  const finish = (async () => {
+    const temporary = path.join(tempDir, pending.temp_name);
+    try {
+      if ((await stat(temporary)).size !== pending.expected_size)
+        throw new HttpError(409, "The staged upload size does not match.");
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+        db.prepare("DELETE FROM pending_uploads WHERE id=?").run(pending.id);
+        throw new HttpError(410, "The staged upload expired. Select the file again or retry.");
+      }
+      throw error;
+    }
+    const record = await finalize({
+      temporary, originalName: pending.original_name, mime: pending.mime, size: pending.expected_size,
+      visibility: pending.visibility, expiresAt: pending.expires_at, passwordHash: pending.password_hash,
+      userId: pending.user_id, transcode: Boolean(pending.transcode), keepLocation: Boolean(pending.keep_location),
+      muteAudio: Boolean(pending.mute_audio),
+    });
+    recordCompletion.immediate(pending, record.id);
+    return completeResponse(pending.id, pending.expected_size, record);
+  })().finally(() => processing.delete(pending.id));
+  processing.set(pending.id, finish);
+  return finish;
 }
 
 export async function registerUploadRoutes(app: FastifyInstance) {
@@ -122,84 +176,58 @@ export async function registerUploadRoutes(app: FastifyInstance) {
   app.get<ApiRoute>(
     "/uploads/:id",
     { bodyLimit: 16 * 1024 },
-    async (request, response) => {
+    async (request) => {
       const principal = request.principal!;
-      const pending = db
-        .prepare<unknown[], Models.PendingUpload>(
-          "SELECT * FROM pending_uploads WHERE id=? AND user_id=?",
-        )
-        .get(request.params.id, principal.id);
+      const pending = pendingFor.get(request.params.id, principal.id);
       if (!pending) {
-        response.code(404).send({ error: "Upload not found." });
-        return;
+        const completed = completedUpload(request.params.id, principal.id);
+        if (!completed) throw new HttpError(404, "Upload not found.");
+        return completed;
       }
       fitnessUpload(principal.id, pending.fitness_category);
-      response.code(200).send({
-        uploadId: pending.id,
-        offset: pending.received_size,
-        size: pending.expected_size,
-        chunkSize,
-      });
-      return;
+      return {
+        uploadId: pending.id, offset: pending.received_size, size: pending.expected_size, chunkSize,
+        processing: processing.has(pending.id),
+      };
     },
   );
+
+  app.post<ApiRoute>("/uploads/:id/complete", async request => {
+    const user = request.principal!.id;
+    const pending = pendingFor.get(request.params.id, user);
+    if (!pending) {
+      const completed = completedUpload(request.params.id, user);
+      if (!completed) throw new HttpError(404, "Upload not found.");
+      return completed;
+    }
+    fitnessUpload(user, pending.fitness_category);
+    if (pending.received_size !== pending.expected_size)
+      throw new HttpError(409, "The upload still needs more data.");
+    return finishUpload(pending);
+  });
+
   app.put<ApiRoute>(
     "/uploads/:id",
     { bodyLimit: 16 * 1024 },
     async (request, response) => {
       const principal = request.principal!;
-      const pending = db
-        .prepare<unknown[], Models.PendingUpload>(
-          "SELECT * FROM pending_uploads WHERE id=? AND user_id=?",
-        )
-        .get(request.params.id, principal.id);
+      const pending = pendingFor.get(request.params.id, principal.id);
       if (!pending) {
-        response.code(404).send({ error: "Upload not found." });
-        return;
+        const completed = completedUpload(request.params.id, principal.id);
+        if (!completed) throw new HttpError(404, "Upload not found.");
+        return completed;
       }
       fitnessUpload(principal.id, pending.fitness_category);
       const offset = Number(request.headers["upload-offset"]);
-      if (offset !== pending.received_size) {
-        response.code(409).send({
-          error: "Upload offset mismatch.",
-          offset: pending.received_size,
-        });
-        return;
+      if (offset !== pending.received_size || pending.received_size === pending.expected_size) {
+        return response.code(409).send({ error: "Upload offset mismatch.", offset: pending.received_size });
       }
       const received = await appendUploadChunk(request, pending, offset);
-      db.prepare("UPDATE pending_uploads SET received_size=? WHERE id=?").run(
-        received,
-        pending.id,
-      );
-      if (received < pending.expected_size) {
-        response.code(200).send({
-          uploadId: pending.id,
-          offset: received,
-          complete: false,
-        });
-        return;
-      }
-      const record = await finalize({
-        temporary: path.join(tempDir, pending.temp_name),
-        originalName: pending.original_name,
-        mime: pending.mime,
-        size: pending.expected_size,
-        visibility: pending.visibility,
-        expiresAt: pending.expires_at,
-        passwordHash: pending.password_hash,
-        userId: principal.id,
-        transcode: Boolean(pending.transcode),
-        keepLocation: Boolean(pending.keep_location),
-        muteAudio: Boolean(pending.mute_audio),
-      });
-      db.prepare("DELETE FROM pending_uploads WHERE id=?").run(pending.id);
-      response.code(201).send({
-        uploadId: pending.id,
-        offset: received,
-        complete: true,
-        file: publicRecord(record),
-      });
-      return;
+      db.prepare("UPDATE pending_uploads SET received_size=?,created_at=? WHERE id=?").run(received, now(), pending.id);
+      if (received < pending.expected_size)
+        return { uploadId: pending.id, offset: received, complete: false };
+      const completed = await finishUpload(pending);
+      return response.code(201).send(completed);
     },
   );
 }

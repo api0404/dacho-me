@@ -39,6 +39,7 @@ let savedPhoto, savedRecording, uploadInput, lastSetFilter, lastExerciseFilter;
 let finishUpload;
 const uploadGate = new Promise(resolve => { finishUpload = resolve; });
 let uploadChunks = 0, attachAttempts = 0, recordingRequestId;
+let completionReads = 0;
 const user = { id: "test", name: "Test", role: "user" };
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
@@ -49,6 +50,13 @@ await page.route("**/api/training/analytics", route => route.fulfill({
   json: { sessions, omitted: 0, connected: true, logSource: "training", planSource: null, program: { days: [], omitted: 0 } },
 }));
 await page.route("**/api/uploads**", async route => {
+  if (route.request().method() === "GET") {
+    completionReads++;
+    if (completionReads === 1) return route.fulfill({ status: 503, json: { error: "Status temporarily unavailable." } });
+    return route.fulfill({ json: completionReads === 2
+      ? { offset: video.length, processing: true }
+      : { offset: video.length, complete: true, file: { id: "new-video", name: "new-video.webm" } } });
+  }
   if (route.request().method() === "POST") {
     uploadInput = route.request().postDataJSON();
     return route.fulfill({ status: 201, json: { uploadId: "fitness-upload", offset: 0, chunkSize: Math.ceil(video.length / 2) } });
@@ -57,7 +65,7 @@ await page.route("**/api/uploads**", async route => {
   const offset = Number(route.request().headers()["upload-offset"]) + route.request().postDataBuffer().length;
   if (offset < video.length) return route.fulfill({ json: { offset, complete: false } });
   await uploadGate;
-  return route.fulfill({ status: 201, json: { complete: true, file: { id: "new-video", name: "new-video.webm" }, offset } });
+  return route.fulfill({ status: 524, body: "A timeout occurred" });
 });
 await page.route("**/api/fitness-media/**", route => {
   const url = new URL(route.request().url());
@@ -182,6 +190,7 @@ try {
   await uploads.getByRole("button", { name: "Retry" }).click();
   await uploads.getByText("Attachment saved").waitFor();
   assert.equal(uploadChunks, 2, "retry saves the uploaded Library file without transferring it again");
+  assert.equal(completionReads, 3, "recover the final receipt after a processing timeout");
   assert.equal(savedRecording.setPageId, "page-a");
   assert.equal(uploadInput.fitnessCategory, "recording");
   assert.equal(uploadInput.visibility, "private");

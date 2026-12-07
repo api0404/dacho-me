@@ -657,6 +657,16 @@ test("Fastify streams uploads, byte ranges, protected shares and collection ZIPs
   });
   assert.equal(uploaded.response.status, 201, uploaded.response.text);
   const file = uploaded.body.file;
+  const recovered = await json(`/uploads/${uploadId}`, { headers: { cookie } });
+  assert.equal(recovered.response.status, 200);
+  assert.equal(recovered.body.complete, true);
+  assert.equal(recovered.body.offset, bytes.length);
+  assert.equal(recovered.body.file.id, file.id);
+  assert.equal((await request(`/uploads/${uploadId}`, { headers: { cookie: aliceCookie } })).status, 404);
+  const replay = await json(`/uploads/${uploadId}`, {
+    method: "PUT", headers: { cookie, "upload-offset": "0", "content-type": "application/octet-stream" }, body: bytes,
+  });
+  assert.equal(replay.body.file.id, file.id);
   const deliveryPath = new URL(file.mediaUrl).pathname.replace(
     /^\/raw\//,
     "/media/",

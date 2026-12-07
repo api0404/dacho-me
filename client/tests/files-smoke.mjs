@@ -55,11 +55,12 @@ await page.route("**/*", async (route) => {
       assert.equal(request.postDataJSON().visibility, "private");
       return route.fulfill({ status: 201, json: { uploadId: "fixture", offset: 0, chunkSize: 2 } });
     case "/api/uploads/fixture": {
+      if (request.method() === "GET") return route.fulfill({ json: { offset: 2, processing: false } });
       assert.equal(request.method(), "PUT");
       const offset = Number(request.headers()["upload-offset"]);
       chunks.push([offset, request.postDataBuffer().toString()]);
-      return route.fulfill({ json: offset === 0 ? { offset: 2, complete: false }
-        : { offset: 4, complete: true, file: file("fixture", "test.txt", 4, "text/plain") } });
+      if (offset === 0) return route.fulfill({ status: 409, json: { offset: 2, error: "Upload offset mismatch." } });
+      return route.fulfill({ json: { offset: 4, complete: true, file: file("fixture", "test.txt", 4, "text/plain") } });
     }
     case "/api/links": return route.fulfill({ json: { links: [] } });
     case "/api/api-keys": {
