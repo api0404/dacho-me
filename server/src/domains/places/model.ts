@@ -24,7 +24,7 @@ export const deviceInput = z.strictObject({
   timezone: z.string().max(80).optional(), sync: z.boolean().default(false),
 });
 export const categoryInput = z.strictObject({ name: categoryName });
-export const settingsInput = z.strictObject({ timezone: z.string().max(80), retentionDays: z.number().int().min(7).max(3650).nullable() });
+export const settingsInput = z.strictObject({ timezone: z.string().max(80), retentionDays: z.number().int().min(7).max(3650).nullable(), streetMap: z.boolean().optional() });
 const timestamp = z.number().int().min(0).max(253402300799);
 const text = z.string().max(160);
 const fields = {

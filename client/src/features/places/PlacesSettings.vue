@@ -14,6 +14,7 @@ const tracker = ref("");
 const detailed = ref(false), bundleZones = ref(false);
 const busy = ref(false), error = ref(""), notice = ref("");
 const timezone = ref(props.config.settings.timezone);
+const streetMap = ref(props.config.settings.streetMap);
 const retentionDays = ref<number | "">(props.config.settings.retentionDays ?? "");
 const from = ref(props.config.today), to = ref(props.config.today);
 const deletion = ref<"range" | "all">();
@@ -88,7 +89,7 @@ async function save() {
       !confirm("Apply retention now and delete measurements older than this limit?")) return;
   await run(async () => {
     const saved = await apiJson<Settings>("/places/settings", json("PUT", {
-      timezone: timezone.value, retentionDays: retentionDays.value === "" ? null : Number(retentionDays.value),
+      timezone: timezone.value, retentionDays: retentionDays.value === "" ? null : Number(retentionDays.value), streetMap: streetMap.value,
     }));
     timezone.value = saved.timezone;
     notice.value = "Settings saved.";
@@ -183,6 +184,8 @@ async function erase() {
           <label>Time zone<input v-model.trim="timezone" required maxlength="80" placeholder="Europe/Vienna"></label>
           <label>Keep history (days)<input v-model="retentionDays" type="number" min="7" max="3650" placeholder="Keep all"></label>
         </div>
+        <label class="places-check"><input v-model="streetMap" type="checkbox"> Show OpenStreetMap streets</label>
+        <small class="muted">OpenStreetMap receives the map squares you view, which can reveal the area around a recorded location. dacho.me sends the tile requests and draws your points and zones separately.</small>
         <button type="submit" :disabled="busy">Save settings</button>
       </form>
       <div class="places-actions">

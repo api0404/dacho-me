@@ -1,21 +1,66 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { clamp, latitudeAt, northing, tilesInView, wrap } from "./mercator";
 import type { Bounds, Coordinate, Geometry, Point, Zone } from "./model";
 
-const props = defineProps<{ geometry: Geometry; zones: Zone[]; editing?: (Coordinate & { radius: number }) | null; activePoint?: number | null }>();
+const props = defineProps<{ geometry: Geometry; zones: Zone[]; editing?: (Coordinate & { radius: number }) | null; activePoint?: number | null; streetMap?: boolean }>();
 const emit = defineEmits<{ select: [point: Point]; move: [point: Coordinate]; viewport: [bounds: Bounds]; reset: [] }>();
 const canvas = ref<SVGSVGElement>();
 const width = ref(640), height = ref(260);
 const center = ref<Coordinate>({ lat: 0, lon: 0 });
 const scale = ref(1);
 let resize: ResizeObserver | undefined;
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const wrap = (lon: number) => (lon + 540) % 360 - 180;
-const lonFactor = computed(() => Math.max(.03, Math.cos(center.value.lat * Math.PI / 180)));
+const centerNorth = computed(() => northing(center.value.lat));
 const pin = (point: Coordinate) => ({
-  x: width.value / 2 + wrap(point.lon - center.value.lon) * lonFactor.value * scale.value,
-  y: height.value / 2 - (point.lat - center.value.lat) * scale.value,
+  x: width.value / 2 + wrap(point.lon - center.value.lon) * scale.value,
+  y: height.value / 2 - (northing(point.lat) - centerNorth.value) * scale.value,
 });
+const showTiles = computed(() => !!props.streetMap && !!(props.editing || props.geometry.points.length || props.zones.length));
+const tileLayout = computed(() => showTiles.value ? tilesInView(center.value.lon, centerNorth.value, scale.value, width.value, height.value) : []);
+const loaded = shallowRef(new Map<string, string>());
+const failed = ref(false);
+let tileRequest: AbortController | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let visibleMap = false;
+function releaseTiles() {
+  tileRequest?.abort();
+  clearTimeout(timer);
+  for (const url of loaded.value.values()) URL.revokeObjectURL(url);
+  loaded.value = new Map();
+  failed.value = false;
+}
+function requestTiles() {
+  clearTimeout(timer);
+  if (!visibleMap || !showTiles.value) return;
+  timer = setTimeout(async () => {
+    tileRequest?.abort();
+    const controller = tileRequest = new AbortController();
+    const wanted = new Map(tileLayout.value.map(tile => [tile.id, tile]));
+    const retained = new Map(loaded.value);
+    for (const [id, url] of retained) if (!wanted.has(id)) { URL.revokeObjectURL(url); retained.delete(id); }
+    loaded.value = retained;
+    failed.value = false;
+    await Promise.all([...wanted.values()].filter(tile => !retained.has(tile.id)).map(async ({ id, z, x, y }) => {
+      try {
+        const response = await fetch("/api/places/map-tiles", {
+          method: "POST", cache: "no-store", credentials: "same-origin", signal: controller.signal,
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ z, x, y }),
+        });
+        if (!response.ok) throw new Error("Tile unavailable.");
+        const image = await response.blob();
+        if (controller.signal.aborted) return;
+        const next = new Map(loaded.value);
+        next.set(id, URL.createObjectURL(image));
+        loaded.value = next;
+      } catch {
+        if (!controller.signal.aborted) failed.value = true;
+      }
+    }));
+  }, 130);
+}
+watch(showTiles, value => { if (value) requestTiles(); else releaseTiles(); });
+onActivated(() => { visibleMap = true; requestTiles(); });
+onDeactivated(() => { visibleMap = false; releaseTiles(); });
 function fit() {
   const zones = props.editing ? [props.editing] : props.zones;
   const points = [...(props.editing ? [] : props.geometry.points), ...zones.flatMap(zone => {
@@ -26,30 +71,34 @@ function fit() {
   })];
   if (!points.length) return;
   const initial = points[0].lon;
-  const ys = points.map(item => item.lat), xs = points.map(item => wrap(item.lon - initial));
+  const ys = points.map(item => northing(item.lat)), xs = points.map(item => wrap(item.lon - initial));
   const low = Math.min(...ys), high = Math.max(...ys), left = Math.min(...xs), right = Math.max(...xs);
-  center.value = { lat: (low + high) / 2, lon: wrap(initial + (left + right) / 2) };
+  center.value = { lat: latitudeAt((low + high) / 2), lon: wrap(initial + (left + right) / 2) };
   const border = props.editing ? Math.max(.001, props.editing.radius / 111_195 * 2.8) : .0015;
-  scale.value = Math.min(width.value / (Math.max(right - left, border) * lonFactor.value + border / 2),
+  scale.value = Math.min(width.value / (Math.max(right - left, border) + border / 2),
     height.value / (Math.max(high - low, border) + border / 2)) * .8;
+  requestTiles();
 }
 watch(() => props.geometry, (next, previous) => { if (!previous?.points.length && next.points.length) fit(); });
 watch(() => props.zones.length, () => { if (!props.geometry.points.length) fit(); });
 onMounted(() => {
+  visibleMap = true;
   let initial = true;
   resize = new ResizeObserver(([entry]) => {
     width.value = entry.contentRect.width || 640;
     height.value = entry.contentRect.height || 260;
     if (initial) { fit(); initial = false; }
+    requestTiles();
   });
   if (canvas.value) resize.observe(canvas.value);
   fit();
 });
-onUnmounted(() => resize?.disconnect());
+onUnmounted(() => { visibleMap = false; resize?.disconnect(); releaseTiles(); });
 function changed() {
-  const horizontal = width.value / 2 / scale.value / lonFactor.value, vertical = height.value / 2 / scale.value;
+  requestTiles();
+  const horizontal = width.value / 2 / scale.value, vertical = height.value / 2 / scale.value;
   emit("viewport", {
-    south: clamp(center.value.lat - vertical, -90, 90), north: clamp(center.value.lat + vertical, -90, 90),
+    south: latitudeAt(centerNorth.value - vertical), north: latitudeAt(centerNorth.value + vertical),
     west: horizontal >= 180 ? -180 : wrap(center.value.lon - horizontal),
     east: horizontal >= 180 ? 180 : wrap(center.value.lon + horizontal),
   });
@@ -59,8 +108,8 @@ function zoom(factor: number) {
   changed();
 }
 function pan(dx: number, dy: number) {
-  center.value = { lat: clamp(center.value.lat + dy / scale.value, -90, 90),
-    lon: wrap(center.value.lon - dx / scale.value / lonFactor.value) };
+  center.value = { lat: latitudeAt(centerNorth.value + dy / scale.value),
+    lon: wrap(center.value.lon - dx / scale.value) };
 }
 let drag: { id: number; x: number; y: number; moved: boolean; center: boolean } | undefined;
 function down(event: PointerEvent) {
@@ -77,8 +126,8 @@ function move(event: PointerEvent) {
   if (drag.center) {
     const rect = canvas.value.getBoundingClientRect();
     emit("move", {
-      lat: clamp(center.value.lat - (event.clientY - rect.top - height.value / 2) / scale.value, -90, 90),
-      lon: wrap(center.value.lon + (event.clientX - rect.left - width.value / 2) / scale.value / lonFactor.value),
+      lat: latitudeAt(centerNorth.value - (event.clientY - rect.top - height.value / 2) / scale.value),
+      lon: wrap(center.value.lon + (event.clientX - rect.left - width.value / 2) / scale.value),
     });
   } else pan(event.clientX - drag.x, event.clientY - drag.y);
   drag.x = event.clientX;
@@ -99,7 +148,7 @@ function key(event: KeyboardEvent) {
   changed();
 }
 const line = (points: Point[]) => points.map(point => { const { x, y } = pin(point); return `${x},${y}`; }).join(" ");
-const meters = computed(() => 111_195 / scale.value);
+const meters = computed(() => 111_195 * Math.cos(center.value.lat * Math.PI / 180) / scale.value);
 const step = computed(() => { const target = 72 * meters.value; const base = 10 ** Math.floor(Math.log10(target)); return base * (target / base >= 5 ? 5 : target / base >= 2 ? 2 : 1); });
 const visible = (point: Coordinate) => {
   const { x, y } = pin(point);
@@ -111,6 +160,11 @@ const visible = (point: Coordinate) => {
   <div class="places-map">
     <svg ref="canvas" :viewBox="`0 0 ${width} ${height}`" tabindex="0" role="group" aria-label="Private location map. Use the arrow keys to pan."
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @keydown="key">
+      <g v-if="showTiles" class="places-street-tiles" aria-hidden="true">
+        <template v-for="tile in tileLayout" :key="tile.key">
+          <image v-if="loaded.has(tile.id)" :href="loaded.get(tile.id)" :x="tile.left" :y="tile.top" :width="tile.size" :height="tile.size" />
+        </template>
+      </g>
       <g v-for="segment in geometry.segments" :key="`${segment[0].id}-${segment[1].id}`" aria-hidden="true">
         <polyline :points="line(segment)" class="places-map-track" />
       </g>
@@ -135,6 +189,8 @@ const visible = (point: Coordinate) => {
       <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
       <button type="button" @click="fit(); emit('reset')">Fit</button>
     </div>
+    <a v-if="showTiles" class="places-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+    <div v-if="failed" class="places-map-unavailable" role="status">Some street tiles are unavailable. <button type="button" @click="requestTiles">Retry</button></div>
     <span v-if="editing || zones.length || geometry.points.length" class="places-map-scale" :style="{ width: step / meters + 'px' }">{{ step >= 1000 ? step / 1000 + ' km' : step + ' m' }}</span>
   </div>
 </template>
@@ -154,4 +210,10 @@ const visible = (point: Coordinate) => {
 .places-map-tools button { background: var(--panel); line-height: 1; min-height: 36px; min-width: 36px; padding: 5px 8px; }
 .places-map-scale { position: absolute; left: 10px; bottom: 9px; border-bottom: 1px solid currentColor; color: var(--muted); font-size: .73rem; white-space: nowrap; text-align: center; }
 .places-map-empty { position: absolute; inset: 45% 0 auto; text-align: center; pointer-events: none; }
+.places-street-tiles { pointer-events: none; }
+:global(:root:not([data-theme="light"])) .places-street-tiles { filter: invert(.9) hue-rotate(180deg) saturate(.7); }
+.places-map-credit, .places-map-unavailable { position: absolute; background: var(--panel); color: var(--text); font-size: .73rem; padding: 3px 6px; border-radius: 4px; }
+.places-map-credit { bottom: 6px; right: 6px; }
+.places-map-unavailable { top: 50px; right: 8px; }
+.places-map-unavailable button { font: inherit; padding: 2px 6px; min-height: 28px; }
 </style>

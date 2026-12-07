@@ -16,7 +16,7 @@ const zone = { id: "zone", name: "Training Studio", category: "Training", lat: 4
   radius: 150, color: "#769bc9", notes: "", icon: "training", enabled: true, sync: false };
 const device = { id: "phone", name: "Example iPhone", tracker: "IP", createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
   status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: false };
-const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180 }, today: day, zones: [zone],
+const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false }, today: day, zones: [zone],
   devices: [device], categories: ["Home", "Training", "Other"], trainingAvailable: false };
 const visit = { start: start + 10*h, end: start + 12*h, zoneId: zone.id, deviceId: device.id, method: "confirmed", open: false };
 const movement = { observedMeters: 2320, legCount: 6, tripCount: 1, travelDuration: h/2, commuteDuration: 0, pairs: [] };
@@ -32,7 +32,8 @@ const points = [{ ...device.lastLocation, id: 2 }, { id: 1, lat: zone.lat, lon: 
 const geometry = { points, segments: [points] };
 const configuration = { _type: "configuration", mode: 3, url: "https://app.dacho.me/api/integrations/owntracks",
   username: "test-device", deviceId: "test-device", tid: "IP", password: "synthetic-password", monitoring: 1 };
-let saved;
+let saved, tileRequests = 0;
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user } }));
 await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { places: true, files: true, nutrition: true, weight: true, boostcamp: true } } }));
 await page.route("**/api/places/**", route => {
@@ -41,6 +42,13 @@ await page.route("**/api/places/**", route => {
     case "config": return route.fulfill({ json: config });
     case "overview": return route.fulfill({ json: { today: analysis, weekly: analysis, recentVisits: [visit], map: geometry } });
     case "history": return route.fulfill({ json: analysis });
+    case "settings": config.settings = request.postDataJSON(); return route.fulfill({ json: config.settings });
+    case "map-tiles": {
+      const coordinates = request.postDataJSON();
+      assert.deepEqual(Object.keys(coordinates).sort(), ["x", "y", "z"]);
+      tileRequests++;
+      return route.fulfill({ contentType: "image/png", body: png });
+    }
     case "map": return route.fulfill({ json: geometry });
     case "timeline": return route.fulfill({ json: { items: [{ ...visit, type: "visit" }], next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
@@ -53,6 +61,7 @@ try {
   await page.getByRole("link", { name: "Places", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
   await page.getByRole("heading", { name: "Today" }).waitFor();
+  assert.equal(tileRequests, 0);
   assert.equal(await page.locator("nav").getByRole("link", { name: "Places", exact: true }).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-mobile.png", fullPage: true });
@@ -75,9 +84,15 @@ try {
   assert.equal(file.suggestedFilename(), "owntracks.otrc");
   assert.deepEqual(JSON.parse(await readFile(await file.path(), "utf8")), configuration);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByLabel("Show OpenStreetMap streets").check();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await page.getByText("Settings saved.", { exact: true }).waitFor();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
+  await page.getByRole("link", { name: "© OpenStreetMap contributors" }).waitFor();
+  await page.waitForFunction(() => !!document.querySelector(".places-street-tiles image"));
+  assert.ok(tileRequests > 0);
   if (process.env.PLACES_SCREENSHOTS) await page.screenshot({ path: "/tmp/dacho-places-desktop.png", fullPage: true });
   assert.deepEqual(unexpected, []);
 } finally {

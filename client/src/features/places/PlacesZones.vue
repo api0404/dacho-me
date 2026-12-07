@@ -82,7 +82,7 @@ async function category() {
     <section class="places-section">
       <div class="places-entry"><h2>Zones</h2><button class="primary" type="button" @click="add()">Add zone</button></div>
       <p class="muted">{{ selection }} of 20 selected for device monitoring. All enabled zones can classify history on the server.</p>
-      <PlacesMap v-if="config.zones.length && !draft" :zones="config.zones" :geometry="emptyGeometry" />
+      <PlacesMap v-if="config.zones.length && !draft" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
       <ul v-if="config.zones.length" class="places-list">
         <li v-for="zone in config.zones" :key="zone.id">
           <div class="places-entry">
@@ -97,7 +97,7 @@ async function category() {
     </section>
     <section v-if="draft" ref="editor" class="places-section">
       <h2>{{ editing ? 'Edit zone' : 'New zone' }}</h2>
-      <PlacesMap :key="editing ?? 'new'" :geometry="emptyGeometry" :zones="[]" :editing="draft" @move="move" />
+      <PlacesMap :key="editing ?? 'new'" :street-map="config.settings.streetMap" :geometry="emptyGeometry" :zones="[]" :editing="draft" @move="move" />
       <form class="places-form" @submit.prevent="save">
         <div class="places-grid two">
           <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>

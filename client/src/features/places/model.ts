@@ -10,7 +10,7 @@ export type ZoneDraft = Coordinate & {
   enabled: boolean; sync: boolean; commute: boolean;
 };
 export type Zone = ZoneDraft & { id: string; waypoint_name: string };
-export type Settings = { timezone: string; retentionDays: number | null };
+export type Settings = { timezone: string; retentionDays: number | null; streetMap: boolean };
 export type Config = { settings: Settings; today: string; zones: Zone[]; categories: string[]; devices: Device[]; trainingAvailable: boolean };
 export type Bounds = { south: number; north: number; west: number; east: number };
 export type Point = Coordinate & { id: number; stamp: number };

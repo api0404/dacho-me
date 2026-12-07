@@ -188,7 +188,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; voi
               </div></div>
               <a :class="['places-status', { reporting }]" href="/places#settings">{{ reporting ? (reporting === 1 ? 'Reporting' : reporting + ' reporting') : config.devices.length ? 'No recent reports' : 'Connect device' }}</a>
             </div>
-            <PlacesMap :geometry="overview.map" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
+            <PlacesMap :street-map="config.settings.streetMap" :geometry="overview.map" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
             <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
             <p v-if="!last" class="muted">Connect OwnTracks and publish a location to start your history.</p>
           </section>
@@ -236,7 +236,7 @@ watch(tab, () => { selectedPoint.value = undefined; historyError.value = ""; voi
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
           <template v-if="analysis">
             <section class="places-section">
-              <PlacesMap :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
+              <PlacesMap :street-map="config.settings.streetMap" :geometry="geometry" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
               <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button type="button" @click="newZone(selectedPoint)">Create zone here</button></p>
               <p class="muted places-note">Dashed lines estimate short connections between measured fixes.</p>
               <PlacesTimeline :analysis="analysis" :zones="config.zones" />

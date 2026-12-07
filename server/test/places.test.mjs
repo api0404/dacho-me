@@ -48,6 +48,32 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.equal(scopeEnabled("alice","places:summary"),true);
   assert.equal(scopeEnabled("nogrant","places:summary"),false);
   assert.equal((await call("GET","/places/config","alice",undefined,{host:"dacho.me"})).statusCode,404);
+  const tile = { z: 2, x: 1, y: 1 };
+  const referer = { referer: "https://app.dacho.me/places" };
+  assert.equal((await call("POST","/places/map-tiles","alice",tile,referer)).statusCode,403);
+  const preference = await call("PUT","/places/settings","alice",{ timezone:"Europe/Vienna",retentionDays:null,streetMap:true });
+  assert.equal(preference.json().streetMap,true);
+  assert.equal((await call("POST","/places/map-tiles","bob",tile,referer)).statusCode,403);
+  assert.equal((await call("POST","/places/map-tiles","alice",{ ...tile, x: 4 },referer)).statusCode,400);
+  const originalFetch = globalThis.fetch;
+  let tileFetches = 0;
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).startsWith("https://tile.openstreetmap.org/")) return originalFetch(url, options);
+      tileFetches++;
+      assert.equal(url,"https://tile.openstreetmap.org/2/1/1.png");
+      assert.deepEqual([...options.headers.keys()],["accept","referer","user-agent"]);
+      assert.equal(options.headers.get("referer"),referer.referer);
+      assert.match(options.headers.get("user-agent"),/^dacho.me Places/);
+      return new Response(Buffer.from([137,80,78,71,13,10,26,10]),{ headers:{ "Content-Type":"image/png","Cache-Control":"max-age=300" } });
+    };
+    for (let i=0;i<2;i++) {
+      const response = await call("POST","/places/map-tiles","alice",tile,referer);
+      assert.equal(response.statusCode,200,response.body);
+      assert.match(response.headers["cache-control"],/no-store/);
+    }
+    assert.equal(tileFetches,1);
+  } finally { globalThis.fetch = originalFetch; }
   const created = await call("POST","/places/devices","alice",{ name: "Synthetic iPhone", tracker: "ip", timezone: "Europe/Vienna" });
   assert.equal(created.statusCode,201,created.body);
   assert.match(created.headers["cache-control"],/no-store/);

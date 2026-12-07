@@ -12,6 +12,8 @@ import { categoryInput, dateRange, day, deviceInput, intakePath, latitude, longi
 import { addCategory, authenticateDevice, categoriesFor, changeSync, createDevice, deleteHistory, deleteZone,
   devicesFor, deleteThrough, exportHistory, ingest, revokeDevice, rotateDevice, saveSettings, saveZone, settingsFor, waypointsFor, zonesFor } from "./store.js";
 
+import { readTile, tileInput } from "./tiles.js";
+
 const filters = z.object({ from: day.optional(), to: day.optional(), device: z.uuid().optional(), zone: z.uuid().optional(), category: z.string().max(40).optional() });
 const rawQuery = filters.extend({ cursor: z.string().regex(/^\d{1,15}:\d{1,15}$/).optional() });
 const params = z.object({ id: z.uuid() });
@@ -69,6 +71,17 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     if (request.hostname !== "app.dacho.me") return reply.code(404).send();
     await requireAnyModule("places")(request);
     reply.header("Referrer-Policy", "no-referrer");
+  });
+  await app.register(rateLimit, { global: false, keyGenerator: request => request.principal?.id ?? request.ip });
+  app.post("/places/map-tiles", {
+    bodyLimit: 1024, config: { rateLimit: { max: 160, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    const user = userFor(request);
+    if (!settingsFor(user).streetMap) throw new HttpError(403, "Enable the OpenStreetMap layer in Places settings.");
+    const referrer = request.headers.referer;
+    if (!referrer || !/^https:\/\/app\.dacho\.me\/places\/?$/.test(referrer))
+      throw new HttpError(403, "Open the map from Places.");
+    return reply.type("image/png").send(await readTile(user, parse(tileInput, request.body), referrer));
   });
   app.get("/places/config", request => {
     const user = userFor(request);
