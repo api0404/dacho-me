@@ -145,7 +145,7 @@ async function remove() {
       </div>
       <div class="fitness-field-row">
         <label>Date<input v-model="day" type="date" required /></label>
-        <label><span>Time <small>(optional)</small></span><input v-model="time" type="time" /></label>
+        <label><span>Time <span class="muted">(optional)</span></span><input v-model="time" type="time" /></label>
       </div>
       <label v-if="category !== 'analysis'">Perspective
         <select v-model="perspective">

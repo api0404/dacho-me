@@ -94,7 +94,8 @@ async function checkEditorLayout(dialog) {
   await fits(dialog);
   assert.ok(await dialog.locator(".fitness-field-row").evaluate(row => {
     const [day, time] = [...row.querySelectorAll("input")].map(input => input.getBoundingClientRect());
-    return day.top === time.top && day.height === time.height && Math.abs(day.width - time.width) <= 1;
+    const [dayLabel, timeLabel] = [...row.querySelectorAll("label")].map(label => label.getBoundingClientRect());
+    return dayLabel.top === timeLabel.top && day.top === time.top && day.height === time.height && Math.abs(day.width - time.width) <= 1;
   }), "date and time controls align in equal columns");
   assert.ok(await dialog.locator(".fitness-sources").evaluate(row => {
     const sources = [...row.children].map(element => element.getBoundingClientRect());

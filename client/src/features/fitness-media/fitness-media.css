@@ -39,7 +39,6 @@ button.fitness-view-button { display: block; width: 100%; padding: 0; border: 0;
 .fitness-editor label:not(.fitness-file-button):not(.fitness-checkbox) { display: grid; gap: 4px; min-width: 0; }
 .fitness-field-row { align-items: end; }
 .fitness-field-row label > span { white-space: nowrap; }
-.fitness-field-row label small { font-size: inherit; }
 .fitness-editor :is(input:not([type="checkbox"]), select, textarea) { width: 100%; min-width: 0; }
 .fitness-editor select, .fitness-filename, .fitness-notes, .fitness-analyses li { overflow-wrap: anywhere; }
 .fitness-notes { white-space: pre-wrap; }
@@ -80,4 +79,7 @@ dialog.site-dialog.fitness-fullscreen { position: fixed; inset: 0; width: 100%; 
   .fitness-comparison { gap: 6px; }
   .fitness-comparison figcaption { padding: 4px; }
   .has-mobile-shell dialog.site-dialog.fitness-sheet { width: 100%; }
+}
+@media (max-width: 360px) {
+  .fitness-toolbar:has(button + button) .page-toolbar-title { flex-basis: 100%; }
 }
