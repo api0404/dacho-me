@@ -93,12 +93,25 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
       assert.match(options.headers.get("user-agent"),/^dacho.me Places/);
       return new Response(Buffer.from([137,80,78,71,13,10,26,10]),{ headers:{ "Content-Type":"image/png","Cache-Control":"max-age=300" } });
     };
-    for (let i=0;i<2;i++) {
+    for (let i=0;i<170;i++) {
       const response = await call("POST","/places/map-tiles","alice",tile,referer);
       assert.equal(response.statusCode,200,response.body);
       assert.match(response.headers["cache-control"],/no-store/);
+      assert.ok(Number(response.headers["x-places-tile-ttl"]) > 0);
     }
-    assert.equal(tileFetches,1);
+    assert.equal(tileFetches,1, "Cached tiles are not restricted by the previous 160-request limit");
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).startsWith("https://tile.openstreetmap.org/")) return originalFetch(url, options);
+      tileFetches++;
+      return new Response(null,{status:429,headers:{"Retry-After":"30"}});
+    };
+    const limited = await call("POST","/places/map-tiles","alice",{...tile,x:2},referer);
+    assert.equal(limited.statusCode,429);
+    assert.ok(Number(limited.headers["retry-after"]) >= 29);
+    const duringCooldown = await call("POST","/places/map-tiles","alice",{...tile,x:3},referer);
+    assert.equal(duringCooldown.statusCode,429);
+    assert.equal(tileFetches,2,"Upstream cooldown prevents more downloads");
+    assert.equal((await call("POST","/places/map-tiles","alice",tile,referer)).statusCode,200,"Cache remains available during upstream cooldown");
   } finally { globalThis.fetch = originalFetch; }
   const created = await call("POST","/places/devices","alice",{ name: "Synthetic iPhone", tracker: "ip", timezone: "Europe/Vienna" });
   assert.equal(created.statusCode,201,created.body);

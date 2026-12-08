@@ -13,7 +13,7 @@ import { addCategory, authenticateDevice, categoriesFor, changeSync, createDevic
   devicesFor, deleteThrough, exportHistory, ingest, revokeDevice, rotateDevice, saveSettings, saveZone, settingsFor, updateDeviceSource, waypointsFor, zonesFor } from "./store.js";
 
 import { placeSearchInput, searchPlaces } from "./geocoding.js";
-import { readTile, tileInput } from "./tiles.js";
+import { readTile, TileBusy, tileInput } from "./tiles.js";
 
 const filters = z.object({ from: day.optional(), to: day.optional(), device: z.uuid().optional(), zone: z.uuid().optional(), category: z.string().max(40).optional() });
 const rawQuery = filters.extend({ cursor: z.string().regex(/^\d{1,15}:\d{1,15}$/).optional() });
@@ -75,14 +75,23 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
   });
   await app.register(rateLimit, { global: false, keyGenerator: request => request.principal?.id ?? request.ip });
   app.post("/places/map-tiles", {
-    bodyLimit: 1024, config: { rateLimit: { max: 160, timeWindow: "1 minute" } },
+    bodyLimit: 1024, config: { rateLimit: { max: 1200, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     const user = userFor(request);
     if (!settingsFor(user).streetMap) throw new HttpError(403, "Enable the OpenStreetMap layer in Places settings.");
     const referrer = request.headers.referer;
     if (!referrer || !/^https:\/\/app\.dacho\.me\/places\/?$/.test(referrer))
       throw new HttpError(403, "Open the map from Places.");
-    return reply.type("image/png").send(await readTile(user, parse(tileInput, request.body), referrer));
+    try {
+      const tile = await readTile(user, parse(tileInput, request.body), referrer);
+      // The authenticated response stays no-store; the account-scoped in-memory
+      // client cache honors only this explicit remaining provider freshness.
+      return reply.header("X-Places-Tile-TTL", String(Math.max(0, Math.floor((tile.expires - Date.now()) / 1000))))
+        .type("image/png").send(tile.image);
+    } catch (error) {
+      if (error instanceof TileBusy) reply.header("Retry-After", String(error.retryAfter));
+      throw error;
+    }
   });
   app.post("/places/geocode", {
     bodyLimit: 1024, config: { rateLimit: { max: 22, timeWindow: "1 minute" } },

@@ -29,7 +29,7 @@ export function viewportBounds(map: L.Map): Bounds {
 }
 
 // Both maps use the same authenticated, same-origin tile proxy. Limit concurrent
-// requests, abort unloaded tiles, and never persist private viewport data.
+// requests, abort unloaded tiles, and keep only a bounded client memory cache.
 export function privateStreetLayer(map: L.Map, onError: () => void) {
   type Tile = { image: HTMLImageElement; coords: L.Coords; done: L.DoneCallback; controller: AbortController; url?: string };
   const tiles = new Map<HTMLElement, Tile>();
@@ -74,7 +74,7 @@ export function privateStreetLayer(map: L.Map, onError: () => void) {
     }
   }
   const layer = new StreetLayer({
-    maxNativeZoom: 19, keepBuffer: 0, updateWhenIdle: true, updateWhenZooming: false,
+    maxNativeZoom: 19, keepBuffer: 2, updateWhenIdle: true, updateWhenZooming: false,
     attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
     className: "private-street-layer",
   }).on("tileunload", (event: L.TileEvent) => discard(event.tile)).addTo(map);
