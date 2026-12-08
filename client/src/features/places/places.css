@@ -157,7 +157,23 @@
 .places-page .places-time-bar > button[aria-pressed="true"], .places-page .places-time-bar > button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; opacity: 1; }
 .places-page .places-time-selection { display: grid; gap: 2px; padding: 6px 9px; border-left: 2px solid var(--line); }
 
-.places-page .places-time-bar > .places-time-reconstructed { background: repeating-linear-gradient(135deg, var(--places-zone, #769bc9) 0 4px, transparent 4px 7px); opacity: .8; }
+.places-page .places-time-bar > .places-time-reconstructed {
+  background: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--places-zone, #769bc9) 85%, var(--panel)) 0 5px,
+    color-mix(in srgb, var(--places-zone, #769bc9) 66%, var(--panel)) 5px 7px);
+  opacity: 1;
+}
+.places-page .places-time-bar > .places-time-pending {
+  background: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--places-zone, #769bc9) 45%, var(--panel)) 0 2px,
+    var(--panel) 2px 6px);
+  opacity: 1;
+}
+.places-page .places-today-stats { gap: 6px; }
+.places-page .places-today-stats dd { white-space: nowrap; line-height: 1.25; font-size: clamp(1rem, 4.5vw, 1.4rem); }
+@media (max-width: 359px) {
+  .places-page .places-today-stats dd { font-size: .95rem; }
+}
 
 /* Places uses the same workspace frame, panels and spacing as Nutrition and Activity. */
 .places-page .places-columns { margin-top: 0; min-width: 0; }

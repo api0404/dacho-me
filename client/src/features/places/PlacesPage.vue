@@ -46,6 +46,15 @@ const zoneFor = (id?: string) => config.value?.zones.find(item => item.id === id
 const zoneName = (id: string) => zoneFor(id)?.name ?? "Unknown zone";
 const stamp = (value: number) => stampLabel(value, config.value?.settings.timezone ?? "UTC");
 const time = (value: number) => new Intl.DateTimeFormat(undefined, { timeZone: config.value?.settings.timezone, timeStyle: "short" }).format(value);
+function recentVisitStart(value: number) {
+  const localDay = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: config.value?.settings.timezone ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(value);
+  return localDay === config.value?.today ? time(value) : stamp(value);
+}
+function compactDuration(value: number) {
+  return duration(value).replace(/(\d+) h/g, "$1h").replace(/(\d+) min/g, "$1m");
+}
 const query = computed(() => new URLSearchParams(Object.entries({
   from: from.value, to: to.value, device: device.value, zone: zone.value, category: category.value,
 }).filter(([, value]) => !!value)));
@@ -275,8 +284,8 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
           <div class="dashboard-stack places-column">
           <section class="places-section places-panel dashboard-panel dashboard-inset">
             <div class="places-entry"><h2>Today</h2><small>{{ displayDay(config.today, { day: 'numeric', month: 'long' }) }}</small></div>
-            <dl class="places-history-stats">
-              <div><dt>At places</dt><dd>{{ duration(overview.today.totals.known) }}</dd></div>
+            <dl class="places-history-stats places-today-stats">
+              <div><dt>At places</dt><dd :aria-label="duration(overview.today.totals.known)" :title="duration(overview.today.totals.known)">{{ compactDuration(overview.today.totals.known) }}</dd></div>
               <div><dt>Visits</dt><dd>{{ overview.today.periods.count }}</dd></div>
               <div><dt>Distance</dt><dd>{{ overview.today.mobility.observedMeters === null ? '—' : (overview.today.mobility.observedMeters / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' km' }}</dd></div>
             </dl>
@@ -287,7 +296,7 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             <div class="places-entry"><h2>Recent visits</h2><a href="/places#history">History</a></div>
             <ul v-if="overview.recentVisits.length" class="places-list">
               <li v-for="visit in overview.recentVisits" :key="`${visit.zoneId}-${visit.start}`" class="places-entry">
-                <div class="places-spotted"><AppIcon :name="zoneFor(visit.zoneId)?.icon ?? 'pin'" :style="{ color: zoneFor(visit.zoneId)?.color }" :size="19" /><div><strong>{{ zoneName(visit.zoneId) }}</strong><small>{{ stamp(visit.start) }}<template v-if="visit.open"> · Last seen {{ time(visit.end) }}</template></small></div></div>
+                <div class="places-spotted"><AppIcon :name="zoneFor(visit.zoneId)?.icon ?? 'pin'" :style="{ color: zoneFor(visit.zoneId)?.color }" :size="19" /><div><strong>{{ zoneName(visit.zoneId) }}</strong><small><time class="places-recent-visit-start" :datetime="new Date(visit.start).toISOString()" :title="stamp(visit.start)">{{ recentVisitStart(visit.start) }}</time><template v-if="visit.open"> · Last seen {{ time(visit.end) }}</template></small></div></div>
                 <small>{{ overviewVisitDuration(visit) }}</small>
               </li>
             </ul>

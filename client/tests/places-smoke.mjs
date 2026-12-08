@@ -97,6 +97,13 @@ try {
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
   await page.getByRole("heading", { name: "Today" }).waitFor();
   assert.equal(await page.locator(".places-overview-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 1);
+  const todayStats = page.locator(".places-today-stats dd").first();
+  assert.equal(await todayStats.innerText(), "2h 0m");
+  assert.equal(await todayStats.getAttribute("aria-label"), "2 h 0 min");
+  assert.equal(await todayStats.evaluate(el => getComputedStyle(el).whiteSpace), "nowrap");
+  const recentStart = page.locator(".places-recent-visit-start").first();
+  assert.equal(await recentStart.innerText(), await page.evaluate(value => new Intl.DateTimeFormat(undefined, { timeZone: "Europe/Vienna", timeStyle: "short" }).format(value), visit.start));
+  assert.equal(await recentStart.getAttribute("datetime"), new Date(visit.start).toISOString());
   assert.equal(await page.getByText("Coverage", { exact: true }).count(), 0);
   assert.equal(await page.getByText(/Striped gaps:|Striped segment:/).count(), 0);
   assert.equal(tileRequests, 0);
