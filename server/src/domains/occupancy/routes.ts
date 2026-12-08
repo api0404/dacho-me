@@ -6,7 +6,7 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, needsProviderForecast, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
+import { claimStudio, connection, needsProviderForecast, occupancyHistory, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
   type Studio } from "./storage.js";
 
 const connectionScope = "global:occupancy:mysports";
@@ -195,12 +195,31 @@ function adminOverview() {
 }
 
 const bedtimeInput = z.object({ bedtime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable() });
+const historyInput = z.object({
+  studioId: z.coerce.number().int().positive(),
+  date: z.string().date(),
+  lead: z.enum(["55", "175"]).default("55").transform(Number),
+});
 
 export async function registerOccupancyRoutes(app: FastifyInstance) {
   const training = { onRequest: requireAnyModule("boostcamp") };
   const admin = { onRequest: requireAdmin };
-  app.get("/training/occupancy", training, async request =>
-    overview(request.principal!.id, request.current?.user.role === "admin"));
+  app.get("/training/occupancy", training, async request => {
+    const parsed = z.object({ studioId: historyInput.shape.studioId.optional() }).safeParse(request.query);
+    if (!parsed.success) throw new HttpError(400, "Choose a gym.");
+    const { studioId } = parsed.data;
+    const result = overview(request.principal!.id, request.current?.user.role === "admin", Date.now(), studioId);
+    if (studioId !== undefined && !result.studio) throw new HttpError(404, "Gym is unavailable.");
+    return result;
+  });
+  app.get("/training/occupancy/history", training, async (request, reply) => {
+    const parsed = historyInput.safeParse(request.query);
+    if (!parsed.success) throw new HttpError(400, "Choose a gym, date and forecast lead time.");
+    const { studioId, date, lead } = parsed.data;
+    const result = occupancyHistory(studioId, request.current?.user.role === "admin", date, lead);
+    if (!result) throw new HttpError(404, "Gym is unavailable.");
+    return reply.header("Cache-Control", "private, no-store").send(result);
+  });
   app.put<{ Body: { studioId?: unknown } }>("/training/occupancy/preference", training, async request => {
     const id = request.body?.studioId;
     const owner = request.principal!.id;

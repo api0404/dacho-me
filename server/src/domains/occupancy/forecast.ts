@@ -21,7 +21,7 @@ export function freshReading(reading: LiveReading | null, issuedAt: number) {
     issuedAt - reading.sampledAt < freshness ? reading : null;
 }
 
-function complete(row: HourlyObservation, issuedAt: number) {
+export function complete(row: HourlyObservation, issuedAt: number) {
   return row.samples >= minimumSamples && row.end <= issuedAt && row.lastSampledAt <= issuedAt;
 }
 
@@ -103,24 +103,28 @@ export function forecastAt(profile: Profile, target: number, issuedAt: number, l
   return Math.max(0, Math.min(100, expected + correction));
 }
 
-function metrics(errors: number[]) {
+export function metrics(errors: number[]) {
   if (!errors.length) return null;
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / errors.length;
   return { hours: errors.length, mae: mean(errors.map(Math.abs)),
     rmse: Math.sqrt(mean(errors.map(error => error ** 2))), bias: mean(errors) };
 }
 
+export const forecastLeads = [55, 175] as const;
+export function forecastCutoff(target: number, leadMinutes: number) {
+  // The shorter lead starts just after the first five-minute poll of the prior hour.
+  return target - leadMinutes * minute;
+}
+
 export function evaluateForecasts(history: HourlyObservation[], profile: Profile, now: number,
   liveAt: (issuedAt: number) => LiveReading | null, providerAt: (target: number, issuedAt: number) => number | null) {
   const actuals = history.filter(row => row.start >= now - accuracyHistory && complete(row, now));
-  // Legacy polls generally arrive a few seconds after the hour. Reconstruct the
-  // forecast just after the first five-minute poll rather than before it.
-  return [55, 175].map(leadMinutes => {
+  return forecastLeads.map(leadMinutes => {
     const errors: number[] = [];
     const pairedOwn: number[] = [];
     const pairedProvider: number[] = [];
     for (const actual of actuals) {
-      const issuedAt = actual.start - leadMinutes * minute;
+      const issuedAt = forecastCutoff(actual.start, leadMinutes);
       const expected = forecastAt(profile, actual.start, issuedAt, liveAt(issuedAt));
       if (expected === null) continue;
       const error = expected - actual.percentage;

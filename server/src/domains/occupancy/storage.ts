@@ -1,7 +1,8 @@
 import { db } from "../../shared/database.js";
 import { localHour, nextLocalHour, type Forecast, type Hour, type StudioIdentity } from "./mysports.js";
 import { recommendationHorizon, recommendTraining } from "./recommendations.js";
-import { accuracyHistory, evaluateForecasts, forecastAt, freshReading, hasWeekOfCoverage, historicalProfile, hour, profileHistory,
+import { accuracyHistory, complete, evaluateForecasts, forecastAt, forecastCutoff, freshReading, hasWeekOfCoverage,
+  historicalProfile, hour, metrics, profileHistory,
   type HourlyObservation, type LiveReading } from "./forecast.js";
 
 export const pollInterval = 5 * 60_000;
@@ -154,13 +155,46 @@ export function saveBedtime(userId: string, bedtime: string | null) {
     "ON CONFLICT(user_id) DO UPDATE SET bedtime=excluded.bedtime").run(userId, bedtime);
 }
 
-export function overview(userId: string, admin: boolean, now = Date.now()) {
+export function occupancyHistory(studioId: number, admin: boolean, date: string, leadMinutes: number, now = Date.now()) {
+  const studio = studios().find(row => row.id === studioId && row.enabled && (admin || row.shared));
+  if (!studio) return null;
+  const zone = studio.time_zone;
+  const midnight = Date.parse(date);
+  const earliest = db.prepare<[number], { start: number | null }>(
+    "SELECT MIN(hour_start) AS start FROM occupancy_observations WHERE studio_id=?",
+  ).get(studio.id)?.start;
+  const windowStart = midnight - 16 * hour;
+  const history = observations(studio.id, windowStart - profileHistory - 3 * hour, Math.min(now, midnight + 41 * hour));
+  const profile = historicalProfile(history, zone);
+  const actuals = new Map(history.filter(row => localHour(row.start, zone).date === date)
+    .map(row => [row.start, row]));
+  const reading = db.prepare<[number, number, number], LiveReading>(latestReadingSql);
+  const provider = db.prepare<[number, number, number], { percentage: number }>(latestForecastSql);
+  const slots = [];
+  const errors: number[] = [];
+  for (let start = nextLocalHour(windowStart, zone); start < midnight + 41 * hour; start = nextLocalHour(start, zone)) {
+    if (localHour(start, zone).date !== date) continue;
+    const actual = actuals.get(start);
+    const issuedAt = forecastCutoff(start, leadMinutes);
+    // History shows reconstructed predictions only for elapsed hours.
+    const live = reading.get(studioId, Math.floor(issuedAt / pollInterval) * pollInterval, issuedAt) ?? null;
+    const model = start <= now ? forecastAt(profile, start, issuedAt, live) : null;
+    const archived = start <= now ? provider.get(studioId, start, issuedAt)?.percentage ?? null : null;
+    const error = actual && model !== null && complete(actual, now) ? model - actual.percentage : null;
+    if (error !== null) errors.push(error);
+    slots.push({ start, recorded: actual?.percentage ?? null, samples: actual?.samples ?? 0, model, provider: archived, error });
+  }
+  return { date, firstDate: earliest == null ? null : localHour(earliest, zone).date,
+    today: localHour(now, zone).date, slots, score: metrics(errors) };
+}
+
+export function overview(userId: string, admin: boolean, now = Date.now(), requestedStudio?: number) {
   const allowed = studios().filter(studio => studio.enabled && (admin || studio.shared));
   const choices = allowed.map(studio => ({ id: studio.id, name: studio.name, timeZone: studio.time_zone }));
   const preferred = db.prepare<[string], { studio_id: number }>(
     "SELECT studio_id FROM occupancy_preferences WHERE user_id=?",
   ).get(userId);
-  const studio = allowed.find(item => item.id === preferred?.studio_id);
+  const studio = allowed.find(item => item.id === (requestedStudio ?? preferred?.studio_id));
   const bedtime = db.prepare<[string], { bedtime: string }>(
     "SELECT bedtime FROM occupancy_bedtimes WHERE user_id=?").get(userId)?.bedtime ?? null;
   if (!studio) return { studios: choices, studio: null, bedtime };

@@ -31,27 +31,42 @@ import "./training.css";
 
 const { url, follow } = useLocationUrl();
 const props = defineProps<{ settingsOnly?: boolean }>();
-const tabs = ["Overview", "Movement", "Exercises", "Program", "Sessions", "Media"] as const;
+const GymOccupancyPage = defineAsyncComponent(() => import("./GymOccupancyPage.vue"));
+const tabs = ["Overview", "Movement", "Exercises", "Workouts", "Gym occupancy", "Media"] as const;
+const slug = (tab: typeof tabs[number]) => tab === "Gym occupancy" ? "occupancy" : tab.toLowerCase();
 type Tab = typeof tabs[number] | "Settings";
 const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
+const workoutView = computed(() => {
+  const current = url.value;
+  const legacyView = current.searchParams.get("view") ?? current.hash.slice(1);
+  if (legacyView === "sessions") return "Sessions";
+  if (legacyView === "program") return "Program";
+  return current.searchParams.has("session") ? "Sessions" : "Program";
+});
 const active = computed(() => {
   if (props.settingsOnly) return "Settings";
   const current = url.value;
   if (current.hash === "#activity" || current.searchParams.get("view") === "activity") return "Movement";
-  return tabs.find(tab => current.searchParams.get("view") === tab.toLowerCase())
-    ?? tabs.find(tab => current.hash === "#" + tab.toLowerCase())
+  const tabFor = (value: string | null) => value === "program" || value === "sessions"
+    ? "Workouts" : tabs.find(tab => slug(tab) === value);
+  return tabFor(current.searchParams.get("view"))
+    ?? tabFor(current.hash.slice(1))
     ?? (current.pathname.replace(/\/$/, "") === "/training/settings" ? "Settings" : undefined)
     ?? (settingsAnchors.has(current.hash) ? "Settings" : undefined)
-    ?? (current.searchParams.has("session") ? "Sessions" : current.searchParams.has("exercise") ? "Exercises" : "Overview");
+    ?? ((current.searchParams.has("session") || current.searchParams.has("day")) ? "Workouts" : current.searchParams.has("exercise") ? "Exercises" : "Overview");
 });
 const settings = computed(() => active.value === "Settings");
-const href = (tab: Tab, query = "") => tab === "Settings" ? "/more?settings=activity" : "/training" + (query || (tab === "Sessions" && openSession.value ? "?session=" + encodeURIComponent(openSession.value) : tab === "Exercises" && seriesId.value ? "?exercise=" + encodeURIComponent(seriesId.value) : "")) + "#" + tab.toLowerCase();
-const sessionHref = (id: string) => href("Sessions", "?session=" + encodeURIComponent(id));
+const href = (tab: Tab, query = "") => {
+  if (tab === "Settings") return "/more?settings=activity";
+  const exercise = tab === "Exercises" && seriesId.value ? "?exercise=" + encodeURIComponent(seriesId.value) : "";
+  return "/training" + (query || exercise) + "#" + slug(tab);
+};
+const sessionHref = (id: string) => "/training?session=" + encodeURIComponent(id) + "#sessions";
 const exerciseHref = (id: string) => href("Exercises", "?exercise=" + encodeURIComponent(id));
-const programHref = (day: string) => href("Program", "?day=" + encodeURIComponent(day));
+const programHref = (day: string) => "/training?day=" + encodeURIComponent(day) + "#program";
 const data = ref<Analytics>();
 const programDay = computed(() => {
-  if (active.value !== "Program") return;
+  if (active.value !== "Workouts" || workoutView.value !== "Program") return;
   return url.value.searchParams.get("day") ?? data.value?.program.days.find(
     day => url.value.hash === "#" + encodeURIComponent(day.name),
   )?.name;
@@ -107,7 +122,7 @@ const attachments = ref<Map<string, number>>(new Map());
 const attachmentKey = (id: string, pageId?: string, identity?: string) => JSON.stringify([pageId, id, identity]);
 function setCount(set: SetEntry) { return attachments.value.get(attachmentKey(set.id, set.pageId, set.mediaIdentity)) ?? 0; }
 const countsActive = () => location.pathname.replace(/\/$/, "") === "/training" &&
-  (active.value === "Exercises" || active.value === "Sessions");
+  (active.value === "Exercises" || (active.value === "Workouts" && workoutView.value === "Sessions"));
 async function loadMediaCounts() {
   if (!canUseMedia.value || !countsActive()) return;
   const revision = mediaRefresh.freshness.capture();
@@ -119,7 +134,7 @@ async function loadMediaCounts() {
   } catch { attachments.value = new Map(); }
 }
 const mediaRefresh = useRecordRefresh({ domains: ["fitness-media"], isActive: countsActive, load: loadMediaCounts });
-watch([canUseMedia, active], () => {
+watch([canUseMedia, active, workoutView], () => {
   if (!canUseMedia.value) attachments.value = new Map();
   else if (countsActive()) void mediaRefresh.refresh();
 });
@@ -248,6 +263,7 @@ function choose(event: Event) {
 let readVersion = 0;
 const refresh=useRecordRefresh({domains:["training"],isActive:()=>location.pathname.startsWith("/training"),canRefresh:()=>!busy.value&&!settings.value,load:()=>load(true)});
 async function load(force = false) {
+  if (active.value === "Gym occupancy") return;
   if (!force && !settings.value && data.value && !refresh.freshness.stale(90_000)) return;
   const version = ++readVersion, freshnessVersion=refresh.freshness.capture();
   error.value = "";
@@ -300,12 +316,13 @@ async function savePlan() {
 }
 watch([
   active,
+  workoutView,
   () => url.value.searchParams.get("exercise"),
   () => url.value.searchParams.get("session"),
   () => url.value.searchParams.get("day"),
-], ([, exercise, session]) => {
+], ([, , exercise, session]) => {
   if (exercise) seriesId.value = exercise;
-  if (active.value === "Sessions") openSession.value = session ?? "";
+  if (active.value === "Workouts" && workoutView.value === "Sessions") openSession.value = session ?? "";
   limit.value = 15;
   referenceChoice.value = undefined;
   compareDays.value = false;
@@ -333,7 +350,7 @@ onMounted(() => {
     <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Activity settings' : 'Activity'">
       <template #actions>
         <JsonExportButton v-if="!settingsOnly && active === 'Movement' && activityAvailable" key="activity" scope="activity" />
-        <JsonExportButton v-else-if="!settingsOnly && active !== 'Movement' && exportSource?.connected && (exportSource.logSource || exportSource.planSource)"
+        <JsonExportButton v-else-if="!settingsOnly && active !== 'Movement' && active !== 'Gym occupancy' && exportSource?.connected && (exportSource.logSource || exportSource.planSource)"
           key="training" scope="training" />
       <a v-if="!settingsOnly" class="module-link" href="/more?settings=activity">Settings</a></template>
     </PageHeader>
@@ -341,6 +358,11 @@ onMounted(() => {
       <a v-for="tab in tabs" :key="tab" :href="href(tab)" :aria-current="active === tab ? 'location' : undefined" @click="follow">{{ tab }}</a>
     </PageTabs>
     <div class="page-body dashboard-stack">
+      <nav v-if="active === 'Workouts'" class="workout-views" aria-label="Workouts">
+        <a v-for="view in (['Program', 'Sessions'] as const)" :key="view"
+          :href="'/training#' + view.toLowerCase()" :aria-current="workoutView === view ? 'location' : undefined"
+          @click="follow">{{ view }}</a>
+      </nav>
       <PageToolbar v-if="active === 'Exercises' && focused" class="exercise-toolbar">
         <label>Exercise
           <select aria-label="Exercise" :value="focused.id" @change="choose">
@@ -377,12 +399,13 @@ onMounted(() => {
           <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
         </section>
       </template>
+      <GymOccupancyPage v-else-if="active === 'Gym occupancy'" />
       <FitnessMedia v-else-if="active === 'Media'" area="training" :sessions="sessions" :context="mediaContext"
         @clear-context="navigate(href('Media'), { replace: true })" />
       <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)" @available="activityAvailable = $event" />
       <CombinedActivityOverview v-else-if="active === 'Overview'" :data="data" :error="error" @retry="load(true)" />
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
-      <LoadingSkeleton v-else-if="!data" :layout="active === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
+      <LoadingSkeleton v-else-if="!data" :layout="active === 'Workouts' && workoutView === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
         label="Loading training data…" />
       <template v-else>
         <section v-if="!data.connected || !data.logSource || !data.planSource || data.logError || data.planError" class="dashboard-stat training-source-note">
@@ -444,7 +467,7 @@ onMounted(() => {
           <p v-else class="muted">Exercise analysis will appear when logged sets are available.</p>
         </section>
 
-        <section v-if="active === 'Program'" class="training-program">
+        <section v-if="active === 'Workouts' && workoutView === 'Program'" class="training-program">
           <PageToolbar title="Current program">
             <span v-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
           </PageToolbar>
@@ -465,7 +488,7 @@ onMounted(() => {
           <p v-else class="muted">No active program slots are available.</p>
         </section>
 
-        <section v-if="active === 'Sessions'">
+        <section v-if="active === 'Workouts' && workoutView === 'Sessions'">
           <PageToolbar title="Workout history"><input v-model="search" type="search" aria-label="Filter sessions" placeholder="Filter sessions" @input="limit = 15"></PageToolbar>
           <p v-if="visibleSessions.outsideFilter" class="muted">The opened session is shown alongside your filtered results.</p>
           <p v-if="!visibleSessions.items.length" class="muted">{{ search ? 'No sessions match this filter.' : 'No workout sessions are available.' }}</p>

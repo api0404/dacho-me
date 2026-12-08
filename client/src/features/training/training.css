@@ -179,3 +179,12 @@
   }
   .exercise-toolbar select { padding-inline: 8px; }
 }
+
+.workout-views { display: flex; flex-wrap: wrap; gap: 5px 16px; }
+.workout-views a { padding-block: 6px; color: var(--muted); text-decoration: none; }
+.workout-views a:hover,
+.workout-views a[aria-current] { color: var(--text); text-decoration: underline; text-underline-offset: .3em; }
+
+@media (max-width: 350px) {
+  .training-page > .training-tabs { grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr); }
+}

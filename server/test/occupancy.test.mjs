@@ -100,9 +100,10 @@ process.env.BETTER_AUTH_SECRET = "test-only-gym-occupancy-fixture-with-more-than
 process.env.EMAIL_TRANSPORT = "test";
 const { db } = await import("../dist/src/shared/database.js");
 const { buildApp } = await import("../dist/src/app.js");
-const { overview, saveForecast, saveObservation, studios } = await import("../dist/src/domains/occupancy/storage.js");
+const { occupancyHistory, overview, saveForecast, saveObservation, studios } = await import("../dist/src/domains/occupancy/storage.js");
 const { startOccupancyScheduler } = await import("../dist/src/domains/occupancy/routes.js");
 const { seal } = await import("../dist/src/domains/integrations/connection-store.js");
+const { setModules } = await import("../dist/src/domains/identity/modules.js");
 const { hashPassword } = await import("../dist/src/shared/security.js");
 const app = await buildApp();
 after(async () => { await app.close(); db.close(); await rm(directory, { force: true, recursive: true }); });
@@ -238,6 +239,42 @@ test("cold-start forecasts yield to studio observations and stop after a suffici
   assert.equal(forecast(target), 30);
   assert.equal(forecast(gap), null);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM occupancy_provider_forecasts WHERE studio_id=?").get(id).count, 2);
+});
+
+test("history protects unshared gyms and compares completed readings with as-of forecasts", async () => {
+  const id = Number(db.prepare(`INSERT INTO occupancy_studios
+    (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+    VALUES ('mysports','gympod','1210044501','History fixture','Europe/Vienna',1,0)`).run().lastInsertRowid);
+  const target = Date.parse("2026-10-25T00:00:00Z");
+  const studio = studios().find(row => row.id === id);
+  const hour = 3_600_000;
+  const seed = (start, percentage, count) => {
+    for (let index = 0; index < count; index++)
+      saveObservation(studio, start + index * 300_000, { start, end: start + hour, percentage });
+  };
+  seed(target - 7 * 24 * hour, 10, 8);
+  seed(target, 0, 8);
+  seed(target + hour, 60, 2);
+  saveForecast(studio, target - hour, [{ start: target, percentage: 30 }]);
+  saveForecast(studio, target - 20 * 60_000, [{ start: target, percentage: 70 }]);
+
+  const url = `/training/occupancy/history?studioId=${id}&date=2026-10-25`;
+  assert.equal((await app.inject({ url, headers: writeHeaders })).statusCode, 401);
+  const viewer = await signIn("history-viewer", "user");
+  assert.equal((await app.inject({ url, headers: viewer })).statusCode, 403);
+  setModules("history-viewer", { boostcamp: true });
+  assert.equal((await app.inject({ url, headers: viewer })).statusCode, 404);
+  const admin = await signIn("history-admin", "admin");
+  assert.equal((await app.inject({ url: url + "&lead=5", headers: admin })).statusCode, 400);
+  const response = await app.inject({ url, headers: admin });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["cache-control"], "private, no-store");
+  const result = occupancyHistory(id, true, "2026-10-25", 55, target + 3 * hour);
+  assert.equal(result.slots.length, 25);
+  assert.deepEqual(result.slots.find(row => row.start === target),
+    { start: target, recorded: 0, samples: 8, model: 10, provider: 30, error: 10 });
+  assert.equal(result.slots.find(row => row.start === target + hour).error, null);
+  assert.deepEqual(result.score, { hours: 1, mae: 10, rmse: 10, bias: 10 });
 });
 
 test("the collection job signs in, stores encrypted session state and archives the weekly forecast", async () => {

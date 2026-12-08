@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { usePageRefresh } from "../../shared/pageRefresh";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
-import { apiJson } from "../../shared/api";
+import { ApiError, apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
+import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import "./gym-occupancy.css";
+import type { ForecastAccuracy } from "./occupancy-model";
+
+defineOptions({ inheritAttrs: false });
+const props = defineProps<{ standalone?: boolean }>();
 
 type Gym = { id: number; name: string; timeZone: string };
 type Point = { start: number; percentage: number };
@@ -19,6 +25,7 @@ type Occupancy = {
   latest?: { percentage: number; sampledAt: number; hourStart?: number; hourEnd: number } | null;
   observed?: Point[];
   forecasts?: Forecast[];
+  accuracy?: ForecastAccuracy[];
 };
 
 const hour = 3_600_000;
@@ -129,13 +136,27 @@ function barLabel(bar: Bar) {
 async function load() {
   clock.value = Date.now();
   if (saving.value) return;
-  try { data.value = await apiJson<Occupancy>("/training/occupancy"); error.value = ""; }
-  catch {
-    if (data.value?.studio) {
+  try {
+    const studioId = props.standalone ? data.value?.studio?.id : undefined;
+    let result = studioId ? await loadStudio(studioId) : await apiJson<Occupancy>("/training/occupancy");
+    if (props.standalone && !result.studio && result.studios.length) {
+      result = await loadStudio(result.studios[0].id);
+    }
+    if (!saving.value && (!studioId || data.value?.studio?.id === studioId)) data.value = result;
+    error.value = "";
+  }
+  catch (cause) {
+    if (props.standalone && cause instanceof ApiError && [401, 403, 404].includes(cause.status))
+      data.value = undefined;
+    if (data.value?.studio || props.standalone) {
       error.value = "Could not refresh gym occupancy.";
-      if (data.value.state === "valid") data.value.state = "stale";
+      if (data.value?.state === "valid") data.value.state = "stale";
     }
   }
+}
+
+function loadStudio(studioId: number) {
+  return apiJson<Occupancy>(`/training/occupancy?studioId=${studioId}`, { cache: "no-store" });
 }
 
 async function changeGym(event: Event) {
@@ -143,12 +164,12 @@ async function changeGym(event: Event) {
   try {
     const value = (event.target as HTMLSelectElement).value;
     const studioId = value === "" ? null : Number(value);
-    data.value = await apiJson<Occupancy>("/training/occupancy/preference", {
+    data.value = props.standalone && studioId !== null ? await loadStudio(studioId) : await apiJson<Occupancy>("/training/occupancy/preference", {
       method: "PUT", body: JSON.stringify({ studioId }),
     });
     clock.value = Date.now();
     error.value = "";
-  } catch { error.value = "Could not save your preferred gym."; }
+  } catch { error.value = props.standalone ? "Could not load the selected gym." : "Could not save your preferred gym."; }
   finally { saving.value = false; }
 }
 
@@ -170,14 +191,16 @@ onUnmounted(stopPolling);
 </script>
 
 <template>
-  <section v-if="data?.studios.length" class="home-card gym-occupancy"
+  <section v-if="data?.studios.length" v-bind="$attrs" class="home-card gym-occupancy"
+    :class="{ 'dashboard-panel dashboard-inset gym-occupancy-standalone': standalone }"
     aria-labelledby="gym-occupancy-heading" :data-level="level">
     <header class="home-card-heading">
-      <h3 id="gym-occupancy-heading"><AppIcon name="analysis" />Gym Occupancy</h3>
+      <h2 v-if="standalone" id="gym-occupancy-heading">Live occupancy</h2>
+      <h3 v-else id="gym-occupancy-heading"><AppIcon name="analysis" />Gym Occupancy</h3>
       <label class="gym-occupancy-picker">
-        <span class="visually-hidden">Preferred gym</span>
+        <span class="visually-hidden">{{ standalone ? 'Gym' : 'Preferred gym' }}</span>
         <select :value="data.studio?.id ?? ''" :disabled="saving" @change="changeGym">
-          <option value="">{{ data.studio ? "Hide occupancy" : "Choose a gym" }}</option>
+          <option v-if="!standalone" value="">{{ data.studio ? "Hide occupancy" : "Choose a gym" }}</option>
           <option v-for="gym in data.studios" :key="gym.id" :value="gym.id">{{ gym.name }}</option>
         </select>
       </label>
@@ -224,4 +247,10 @@ onUnmounted(stopPolling);
     </div>
     <p v-if="error" role="status" class="home-note gym-occupancy-status">{{ error }}</p>
   </section>
+  <slot v-if="standalone && data?.studio" :studio="data.studio" :accuracy="data.accuracy ?? []" />
+  <template v-else-if="standalone && !data?.studios.length">
+    <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
+    <p v-else-if="data" class="muted">No gyms with occupancy tracking are available to your account.</p>
+    <LoadingSkeleton v-else layout="cards" :count="1" label="Loading gym occupancy…" />
+  </template>
 </template>

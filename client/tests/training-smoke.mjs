@@ -43,6 +43,26 @@ function occupancyView() {
   };
 }
 await page.route("**/api/training/occupancy", route => route.fulfill({ json: occupancyView() }));
+const score = { hours: 2, mae: 10, bias: -5, rmse: 11.2 };
+await page.route("**/api/training/occupancy?studioId=1", route => route.fulfill({
+  json: { ...occupied, accuracy: [{ leadMinutes: 55, model: score, pairedModel: null, provider: null }] },
+}));
+await page.route("**/api/training/occupancy/history?*", route => {
+  const params = new URL(route.request().url()).searchParams;
+  const date = params.get("date");
+  const lead = Number(params.get("lead"));
+  const samples = [18, 30, 43, 36, 24, 35, 42, null, 65, 81, 72, 49, 33, 18];
+  const slots = Array.from({ length: 24 }, (_, hour) => {
+    const recorded = samples[hour - 7] ?? null;
+    const error = recorded === null ? null : hour === 11 ? lead === 55 ? 10 : 5 : (hour % 4 - 1) * 4;
+    return {
+      start: Date.parse(date + "T00:00:00+01:00") + hour * 3_600_000,
+      samples: recorded === null ? 0 : 9, recorded,
+      model: error === null ? null : recorded + error, provider: null, error,
+    };
+  });
+  return route.fulfill({ json: { date, today: "2026-11-24", firstDate: "2026-11-15", slots, score } });
+});
 await page.route("**/api/training/occupancy/preference", route => {
   savedStudio = route.request().postDataJSON().studioId;
   return route.fulfill({ json: occupancyView() });
@@ -256,13 +276,36 @@ try {
   await page.getByLabel("Date range").selectOption("0");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await nav.getByRole("link", { name: "Program" }).click();
+  await nav.getByRole("link", { name: "Gym occupancy" }).click();
+  await page.getByRole("heading", { name: "Occupancy history" }).waitFor();
+  await page.getByRole("button", { name: "Previous day" }).click();
+  assert.equal(await page.getByLabel("History date").inputValue(), "2026-11-23");
+  await page.getByText("Hourly readings and errors").click();
+  await page.getByRole("cell", { name: "+10 pp" }).waitFor();
+  await page.getByLabel("Forecast lead").selectOption("175");
+  await page.getByRole("cell", { name: "+5 pp" }).waitFor();
+  assert.equal(savedStudio, null, "Activity gym selection keeps the Home preference");
+  await page.getByText("Hourly readings and errors").click();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.evaluate(() => scrollTo(0, 0));
+    assert.ok(await page.evaluate(() => {
+      const tabs = document.querySelectorAll(".training-tabs a");
+      const label = document.createRange();
+      label.selectNodeContents(tabs[4]);
+      return document.documentElement.scrollWidth <= innerWidth &&
+        label.getBoundingClientRect().right + 4 <= tabs[5].getBoundingClientRect().left;
+    }), "occupancy tab has room beside Media");
+    await page.screenshot({ path: `/tmp/dacho-activity-occupancy-${width}.png`, fullPage: true });
+  }
+  await nav.getByRole("link", { name: "Workouts" }).click();
+  const workouts = page.getByRole("navigation", { name: "Workouts" });
   await page.getByRole("heading", { name: "Current program" }).waitFor();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
-  await nav.getByRole("link", { name: "Sessions" }).click();
+  await workouts.getByRole("link", { name: "Sessions" }).click();
   await page.getByRole("button", { name: /Limbs B.*Duration 1h 33m 53s/ }).waitFor();
   await page.getByRole("button", { name: /Limbs A.*Duration —/ }).waitFor();
   const sessionCards = page.locator(".training-session");

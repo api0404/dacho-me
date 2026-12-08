@@ -408,7 +408,7 @@ try {
   await page.goto(base + "/training");
   const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
   await activityNav.waitFor();
-  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Exercises", "Program", "Sessions", "Media"]);
+  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Movement", "Exercises", "Workouts", "Gym occupancy", "Media"]);
   await page.locator(".activity-combined-summary").waitFor();
   assert.equal(await page.locator(".activity-calendar").count(), 0, "Overview no longer duplicates the daily table");
   const weekChart=page.getByRole('figure',{name:'Weekly steps and workouts'});
