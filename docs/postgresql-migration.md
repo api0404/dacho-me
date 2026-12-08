@@ -276,6 +276,6 @@ The migration should preserve the inputs needed for these analyses (stable IDs, 
 
 ## 8. Instructions for Codex
 
-Treat this as a proposed architecture and staged implementation brief, not permission to deploy or a frozen schema. Begin by auditing the current repository and producing the concrete inventory, target schema, dependency choices, migration plan, test matrix and unresolved decisions. Explain deviations from this brief with evidence. Implement in small verified increments, favoring preservation of current behavior and data integrity over broad refactoring. Keep the legacy sources intact until the approved cutover and make any removal explicit.
+Treat this as a proposed architecture and staged implementation brief, not permission to deploy or a frozen schema. The repository-side audit, target schema draft, source mapping, decisions, test matrix and cutover plan are already prepared in [migration/](migration/progress.md). Begin with the handoff, reconcile changes against current HEAD and complete the explicitly unresolved live and adapter checks. Do not repeat the broad audit. Explain deviations from this brief with evidence. Implement in small verified increments, favoring preservation of current behavior and data integrity over broad refactoring. Keep the legacy sources intact until the approved cutover and make any removal explicit.
 
 **Success is not a new dashboard. Success is that dacho.me owns its data in PostgreSQL, can run independently of Notion, and retains its full verified history and existing interfaces.**

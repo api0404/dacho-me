@@ -64,7 +64,7 @@ These are flexible execution batches, not mandatory session boundaries. Combine 
 
 | Session | Suggested scope |
 | ---: | --- |
-| 1 | Inventory and target schema (1.1–1.2) |
+| 1 | Reconcile prepared inventory and schema; start focused compatibility spike if ready (1.1–1.2, 2.1) |
 | 2 | PostgreSQL foundation (2.1–2.2) |
 | 3 | Auth, identity, settings and OAuth (3.1, 3.3) |
 | 4 | Library, files and sharing (3.2) |
@@ -106,7 +106,7 @@ flowchart TD
 
 ## 4. Persistent migration context
 
-Initialize the following documents during Phase 1, on the migration branch. They are intentionally not empty placeholders committed by this roadmap.
+The following documents already contain the repository-side Phase 1 audit, schema draft, source mapping, decisions, verification plan and handoff. Start with [migration/progress.md](migration/progress.md). Reconcile the existing evidence against the current branch and authorized live metadata; do not repeat broad discovery.
 
 ```text
 docs/
@@ -194,11 +194,12 @@ First session:
 Read AGENTS.md, docs/postgresql-migration.md and
 docs/postgresql-migration-roadmap.md.
 
-Start package 1.1 only. Audit the current repository and produce the migration
-inventory and progress handoff. Identify all persistent data sources, schema
-initializers, writers, integration dependencies, legacy state and unknowns.
-Separate verified repository facts from production checks still required.
-Do not implement PostgreSQL repositories or modify production.
+Read docs/migration/progress.md and the prepared inventory, schema, source
+mapping and decisions. Reconcile the repository audit with current HEAD.
+Start the focused PostgreSQL foundation and Better Auth compatibility spike
+(2.1/2.2) in an isolated test environment; finish pending Phase 1 checks before
+finalizing dependent DDL. Update progress and verification evidence.
+Do not repeat unrelated audits, deploy or modify production.
 ```
 
 Subsequent sessions:
