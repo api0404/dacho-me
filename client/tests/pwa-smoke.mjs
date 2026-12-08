@@ -172,6 +172,7 @@ try {
   assert.ok(restored<=1,'tab bar returns to the bottom after viewport recovery');
   await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.waitForURL("**/more?settings=all");
   await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Appearance/ }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
@@ -189,6 +190,21 @@ try {
       assert.ok(await page.locator("body").evaluate(node => parseFloat(getComputedStyle(node).paddingBottom)) >= 90);
     } else assert.equal(await page.locator(".mobile-app-header").isVisible(), false);
   }
+  // Wide screens open Profile directly; the overview remains a mobile route.
+  await page.goto(base + "/more?settings=all");
+  await page.waitForURL("**/more?settings=profile");
+  await page.locator('.settings-navigation a[aria-current="page"][href="/more?settings=profile"]').waitFor();
+  await page.locator('.settings-navigation a[href="/more?settings=appearance"]').click();
+  await page.waitForURL("**/more?settings=appearance");
+  await page.goBack();
+  await page.waitForURL("**/more?settings=profile");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/more?settings=all");
+  await page.getByRole("navigation", { name: "Settings", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "all");
+  assert.equal(await page.locator(".settings-detail").count(), 0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForURL("**/more?settings=profile");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => { if (location.search.includes("launch=app")) localStorage.setItem("dacho-last-route:mobile-user", "/training?session=workout%3A0#sessions"); });
   await page.goto(base + "/home?launch=app");
