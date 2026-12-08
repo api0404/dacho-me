@@ -1,11 +1,18 @@
 # Production releases
 
 The GitHub **Checks and release** workflow runs on pull requests and pushes to
-`main`. A push to `main` publishes a release package after its required checks
+`main` that include non-documentation changes. Documentation-only changes under
+`docs/**`, root README.md / AGENTS.md, or Markdown under `infra/` do not start
+automatic checks or builds. Mixed code and documentation changes still run checks.
+A qualifying push to `main` publishes a release package after its required checks
 pass. Start production promotion manually on `main`. The workflow downloads the
 package from the push run for that exact commit and waits if its checks are
 still in progress. If a successful push package has expired, the manual run
-rebuilds and runs full validation. A failed push run must be resolved first.
+rebuilds and runs full validation. A docs-only main commit has no automatic
+package; an explicit manual workflow can build and fully validate that exact
+commit if requested. A failed push run must be resolved first. If branch rules
+later require this workflow as a status check, review the path filters because
+skipped workflows may leave required checks pending.
 
 Training overview template and CSS changes can publish their package after the
 client and server builds and Training browser smoke test pass. The workflow
