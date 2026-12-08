@@ -14,10 +14,11 @@ const day = "2026-03-29", start = Date.parse("2026-03-28T23:00:00Z");
 const h = 3_600_000;
 const zone = { id: "zone", name: "Training Studio", category: "Training", lat: 48.11111, lon: 14.22222,
   radius: 150, color: "#769bc9", notes: "", icon: "training", enabled: true, sync: true };
-const device = { id: "phone", name: "Example iPhone", tracker: "IP", createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
+const device = { id: "phone", name: "Example iPhone", tracker: "IP", sourceKind: "owntracks", linkedDeviceId: null, revokedAt: null, createdAt: start, lastLocation: { lat: 48.112, lon: 14.224, stamp: start + 13*h, accuracy: 10 },
   status: "Reporting", lastReceived: start + 13*h, battery: { battery: 62, charging: 1 }, syncEnabled: true, syncRequested: null, syncSent: start + 12*h, syncVerified: null, syncRemovals: 0 };
+const shortcut = { ...device, id: "shortcut", name: "Example iPhone Shortcut", tracker: "SC", sourceKind: "shortcut", linkedDeviceId: device.id, syncEnabled: false, syncSent: null };
 const config = { settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false, reconstruction: { bridgeMinutes: 1440, ongoingMinutes: 360, geofenceHours: 24 } }, today: day, zones: [zone],
-  devices: [device], categories: ["Home", "Education", "Work", "Training", "Social", "Shopping", "Leisure", "Travel", "Other", "Custom"], trainingAvailable: false };
+  devices: [device, shortcut], categories: ["Home", "Education", "Work", "Training", "Social", "Shopping", "Leisure", "Travel", "Other", "Custom"], trainingAvailable: false };
 const visit = { start: start + 10*h, end: start + 12*h, zoneId: zone.id, deviceId: device.id, method: "confirmed", open: false };
 const movement = { observedMeters: 2320, legCount: 6, tripCount: 1, travelDuration: h/2, commuteDuration: 0, pairs: [] };
 const totals = { known: 2*h, movement: h/2, unknown: 10.5*h };
@@ -85,7 +86,7 @@ await page.route("**/api/places/**", route => {
       device.syncRequested = start + 13*h;
       return route.fulfill({ json: device });
     }
-    case "devices": return route.fulfill({ json: request.method() === "POST" ? { device, configuration } : { devices: [device] } });
+    case "devices": return route.fulfill({ json: request.method() === "POST" ? { device, configuration } : { devices: config.devices } });
     default: return route.fulfill({ status: 404, json: {} });
   }
 });
@@ -94,6 +95,8 @@ try {
   await page.getByRole("link", { name: "Places", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
   await page.getByRole("heading", { name: "Today" }).waitFor();
+  assert.equal(await page.getByText("Coverage", { exact: true }).count(), 0);
+  assert.equal(await page.getByText(/Striped gaps:|Striped segment:/).count(), 0);
   assert.equal(tileRequests, 0);
   assert.equal(await page.locator("nav").getByRole("link", { name: "Places", exact: true }).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -117,7 +120,8 @@ try {
   assert.equal(await page.getByRole("link", { name: "Places settings" }).count(), 0);
   openVisit = true;
   await page.getByRole("button", { name: "Day", exact: true }).click();
-  await page.getByText("Likely ongoing", { exact: false }).waitFor();
+  await page.locator(".places-history-timeline .places-ongoing").filter({ hasText: /Last seen/ }).waitFor();
+  assert.equal(await page.getByText(/Striped segment:/).count(), 0);
   assert.equal(await page.locator(".places-history-timeline li").count(), 2);
   assert.equal(await page.locator(".places-time-pending").count(), 1);
   await page.getByRole("group", { name: "Day timeline" }).getByRole("button", { name: /Training Studio/ }).click();
@@ -156,7 +160,7 @@ try {
   openVisit = false;
   await page.getByRole("button", { name: "Day", exact: true }).click();
   await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
-  assert.equal(await page.getByText("Likely ongoing", { exact: false }).count(), 0);
+  assert.equal(await page.locator(".places-history-timeline .places-ongoing").count(), 0);
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
   assert.equal(await timeline.getByRole("button", { name: "Use location" }).count(), 0);
   assert.equal(await timeline.getByRole("button", { name: "Create zone" }).count(), 0);
@@ -231,6 +235,14 @@ try {
   assert.equal(await page.getByLabel("Device name").isVisible(), false);
   const devicePanel = page.getByRole("group", { name: "Example iPhone", exact: true });
   await devicePanel.getByText("Sent · awaiting verification", { exact: true }).waitFor();
+  const shortcutPanel = page.getByRole("group", { name: shortcut.name, exact: true });
+  await shortcutPanel.getByText("Linked to " + device.name, { exact: true }).waitFor();
+  assert.equal(await shortcutPanel.locator(".device-geofences").count(), 0);
+  await shortcutPanel.getByText("Advanced settings", { exact: true }).click();
+  assert.equal(await shortcutPanel.getByLabel("Location source").inputValue(), "shortcut");
+  assert.equal(await shortcutPanel.getByLabel("Same physical device").inputValue(), device.id);
+  assert.equal(await shortcutPanel.getByText("OwnTracks help", { exact: true }).count(), 0);
+  await shortcutPanel.getByText("Advanced settings", { exact: true }).click();
   assert.equal(await devicePanel.getByRole("button", { name: "Rotate password" }).isVisible(), false);
   await devicePanel.getByRole("button", { name: "Sync geofences" }).click();
   await devicePanel.getByText("Pending · next report", { exact: true }).waitFor();
