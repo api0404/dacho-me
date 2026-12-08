@@ -4,6 +4,7 @@ export const inferenceGap = 30 * minute;
 export const explicitGap = 24 * 60 * minute;
 export const dwell = 4 * minute;
 const tripGap = 120 * minute;
+const duplicateTransitionGap = 10_000;
 export type Interval = { start: number; end: number };
 export type Visit = Interval & { zoneId: string; deviceId: string; method: "confirmed" | "inferred"; open: boolean; reconstructed: Interval[] };
 export function clipReconstruction(intervals: Interval[], start: number, end: number) {
@@ -51,6 +52,7 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
   const bridge = config.bridgeMinutes * minute, ongoing = config.ongoingMinutes * minute, geofence = config.geofenceHours * 60 * minute;
   let priorStamp: number | undefined;
   const aliases = new Map<string, string>();
+  const lastTransition = new Map<string, { at: number; direction: Event["transition"] }>();
   let inferred: { zone: Zone; start: number; last: number; gaps: Interval[]; weak?: boolean } | undefined;
   function flush(open = false) {
     if (inferred && inferred.last - inferred.start >= dwell)
@@ -67,6 +69,7 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
       flush();
       for (const [zoneId, state] of active) closeActive(zoneId, state, event.device_id);
       active.clear();
+      lastTransition.clear();
     }
     priorStamp = event.stamp;
     if (event.kind === "waypoint") {
@@ -77,11 +80,25 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
     const at = event.stamp;
     if (event.kind === "transition") {
       const zone = matchTransition(event, zones, aliases);
-      if (!zone) continue;
+      if (!zone || (event.transition !== "enter" && event.transition !== "leave")) continue;
+      const last = lastTransition.get(zone.id);
+      // OwnTracks can send the same transition twice with slightly different timestamps.
+      // Keep the first boundary, unless an opposite transition has intervened.
+      if (last?.direction === event.transition && at - last.at <= duplicateTransitionGap) continue;
+      lastTransition.set(zone.id, { at, direction: event.transition });
       const previous = active.get(zone.id);
-      // A matched exit or a new arrival is a boundary even without GPS.
-      if (inferred && (event.transition === "leave" && inferred.zone.id === zone.id ||
-          event.transition === "enter" && (inferred.zone.id !== zone.id || !previous || previous.outside !== null))) flush();
+      // Even without a matching enter, a real exit can close an existing GPS stay.
+      // Do not infer a long unobserved stay from a lone exit: use the shorter of the
+      // configured bridge and the normal 30-minute inference window.
+      if (event.transition === "leave" && inferred?.zone.id === zone.id) {
+        if (at - inferred.last <= Math.min(bridge, inferenceGap) &&
+            !crossesDeletion(deleted, inferred.last, at)) {
+          extendEvidence(inferred.gaps, inferred.last, at, true);
+          inferred.last = at;
+        }
+        flush();
+      } else if (event.transition === "enter" && inferred &&
+          (inferred.zone.id !== zone.id || !previous || previous.outside !== null)) flush();
       if (event.transition === "enter") {
         for (const target of zones) {
           const state = active.get(target.id);
@@ -121,7 +138,11 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
       }
       continue;
     }
-    const zone = geographicZone(event, zones, inferred?.zone.id);
+    const candidate = geographicZone(event, zones, inferred?.zone.id);
+    const boundary = candidate && lastTransition.get(candidate.id);
+    // A companion GPS report at an exit can still contain the old in-zone
+    // coordinates. It must not immediately reopen the just-closed stay.
+    const zone = boundary?.direction === "leave" && at - boundary.at <= duplicateTransitionGap ? undefined : candidate;
     if (inferred && (at - inferred.last > bridge || zone?.id !== inferred.zone.id)) flush();
     if (zone) {
       if (!inferred) inferred = { zone, start: at, last: at, gaps: [] };
@@ -195,23 +216,57 @@ export function tripsFrom(visits: Visit[], byDevice: Map<string, Event[]>, zones
   const commuting = new Set(zones.filter(zone => zone.commute).map(zone => zone.id));
   const home = new Set(zones.filter(zone => zone.category === "Home").map(zone => zone.id));
   const cursor = new Map<string, number>();
+  const zoneById = new Map(zones.map(zone => [zone.id, zone]));
+  const aliasesByDevice = new Map<string, Map<string, string>>();
+  for (const [device, events] of byDevice) {
+    const aliases = new Map<string, string>();
+    for (const event of events) {
+      if (event.kind !== "waypoint" || !event.region_id) continue;
+      const zone = zones.find(zone => zone.waypoint_stamp === event.waypoint_stamp && zone.waypoint_name === event.region);
+      if (zone) aliases.set(event.region_id, zone.id);
+    }
+    aliasesByDevice.set(device, aliases);
+  }
   for (let index = 1; index < visits.length; index++) {
     const from = visits[index - 1], to = visits[index];
     const elapsed = to.start - from.end;
-    if (elapsed < minute || elapsed > tripGap || from.zoneId === to.zoneId || from.deviceId !== to.deviceId) continue;
+    if (elapsed <= 0 || elapsed > tripGap || from.zoneId === to.zoneId || from.deviceId !== to.deviceId) continue;
     const events = byDevice.get(from.deviceId) ?? [];
+    const aliases = aliasesByDevice.get(from.deviceId) ?? new Map<string, string>();
     let ix = cursor.get(from.deviceId) ?? 0;
     while (ix < events.length && events[ix].stamp < from.end) ix++;
     cursor.set(from.deviceId, ix);
     let prior: Event | undefined;
-    let moving = false;
+    let exit = false, enter = false;
+    const movement: Interval[] = [];
     for (; ix < events.length && events[ix].stamp <= to.start; ix++) {
       const point = events[ix];
-      if (point.kind !== "location" || !reliable(point)) continue;
-      if ((prior && (observedLeg(prior, point) ?? 0) >= 60) || (point.velocity ?? 0) >= 8) moving = true;
+      if (point.kind === "transition") {
+        const zone = matchTransition(point, zones, aliases);
+        if (point.transition === "leave" && point.stamp === from.end && zone?.id === from.zoneId) exit = true;
+        if (point.transition === "enter" && point.stamp === to.start && zone?.id === to.zoneId) enter = true;
+      }
+      if ((point.kind !== "location" && point.kind !== "transition") || !reliable(point)) continue;
+      if (prior) {
+        const leg = observedLeg(prior, point);
+        if (leg !== null && (leg >= 60 || leg > 0 && Math.max(prior.velocity ?? 0, point.velocity ?? 0) >= 8)) {
+          const last = movement.at(-1);
+          if (last?.end === prior.stamp) last.end = point.stamp;
+          else movement.push({ start: prior.stamp, end: point.stamp });
+        }
+      }
       prior = point;
     }
-    if (moving) trips.push({ start: from.end, end: to.start, from: from.zoneId, to: to.zoneId,
+    const a = zoneById.get(from.zoneId), b = zoneById.get(to.zoneId);
+    // Matched boundaries between disjoint zones establish a trip interval
+    // even if Significant mode has no intermediate GPS measurements.
+    const bounded = exit && enter && a && b && distance(a, b) > a.radius + b.radius;
+    // Without both boundaries, count only the strongest continuous observed
+    // movement interval. Sparse, unobserved time remains unknown.
+    const interval = bounded ? { start: from.end, end: to.start } :
+      movement.sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start)[0];
+    if (interval && (bounded || interval.end - interval.start >= minute)) trips.push({
+      ...interval, from: from.zoneId, to: to.zoneId,
       commute: (home.has(from.zoneId) && commuting.has(to.zoneId)) || (home.has(to.zoneId) && commuting.has(from.zoneId)) });
   }
   return trips;

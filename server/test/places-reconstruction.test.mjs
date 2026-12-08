@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
-const { deriveDevice, resolveOverlaps } = await import(build + "/src/domains/places/visits.js");
+const { deriveDevice, resolveOverlaps, tripsFrom } = await import(build + "/src/domains/places/visits.js");
 const minute=60_000;
 const zone={id:"home",name:"Home",category:"Home",lat:48,lon:14,radius:150,enabled:true,waypoint_stamp:42,waypoint_name:"Home [D-test]"};
 const fix=(m,lat=48,extra={})=>({id:m+1,device_id:"phone",kind:"location",stamp:m*minute,lat,lon:14,accuracy:10,...extra});
@@ -45,4 +45,58 @@ test("direct evidence from another device takes priority over a reconstructed in
   const resolved=resolveOverlaps([inferred,direct],[zone,other]);
   assert.equal(resolved.find(visit=>visit.zoneId===other.id).end-resolved.find(visit=>visit.zoneId===other.id).start,20*minute);
   assert.equal(resolved.flatMap(visit=>visit.reconstructed).reduce((sum,gap)=>sum+gap.end-gap.start,0),59*minute);
+});
+
+test("a recent unmatched exit closes a reconstructed stay at the geofence boundary", () => {
+  const home = { ...zone, radius: 50 };
+  const destination = { ...home, id: "destination", name: "Destination", category: "Social", lon: 14.004,
+    waypoint_stamp: 43, waypoint_name: "Destination [D-test]" };
+  const departure = 89 * minute + 18_000;
+  const arrival = 91 * minute + 25_000;
+  const at = (stamp, lon, extra = {}) => ({ ...fix(stamp / minute), stamp, lon, ...extra });
+  const leave = at(departure, 14.0016, { kind: "transition", transition: "leave",
+    region: home.waypoint_name, waypoint_stamp: home.waypoint_stamp });
+  const enter = at(arrival, 14.004, { kind: "transition", transition: "enter",
+    region: destination.waypoint_name, waypoint_stamp: destination.waypoint_stamp });
+  const events = [at(0, 14), at(5*minute, 14),
+    at(60*minute+1_000, 14, { accuracy: null, sourceKind: "shortcut" }),
+    leave, at(departure, 14.0016), { ...leave, stamp: departure+2_000 },
+    at(departure+2_000, 14.0016), enter, at(arrival, 14.004),
+    at(arrival+53_000, 14.004, { accuracy: null, sourceKind: "shortcut" }),
+    at(arrival+156_000, 14.004)];
+  const zones = [home, destination];
+  const visits = resolveOverlaps(deriveDevice(events, zones, arrival+157_000, config), zones);
+  assert.equal(visits.length, 2);
+  assert.equal(visits[0].end, departure, "Use first leave, not last in-zone fix or duplicate");
+  assert.equal(visits[0].method, "inferred");
+  assert.ok(visits[0].reconstructed.some(gap => gap.end === departure));
+  assert.equal(visits[1].start, arrival);
+  const trips = tripsFrom(visits, new Map([["phone", events]]), zones);
+  assert.deepEqual(trips, [{ start: departure, end: arrival, from: home.id, to: destination.id, commute: false }]);
+  assert.equal(trips[0].end - trips[0].start, 127_000);
+  // Transitions alone are sufficient when coordinates are absent.
+  const boundaries = [leave, enter].map(event => ({ ...event, lat: null, lon: null, accuracy: null }));
+  assert.deepEqual(tripsFrom(visits, new Map([["phone", boundaries]]), zones), trips);
+});
+
+test("sparse GPS movement does not convert an entire gap between visits into travel", () => {
+  const destination = { ...zone, id: "destination", lat: 48.01 };
+  const zones = [zone, destination];
+  const events = [fix(0), fix(5), fix(60,48.003), fix(64,48.006), fix(90,48.01), fix(95,48.01)];
+  const visits = resolveOverlaps(deriveDevice(events, zones, 96*minute, config), zones);
+  assert.equal(visits.length, 2);
+  const trips = tripsFrom(visits, new Map([["phone", events]]), zones);
+  assert.equal(trips.length, 1);
+  assert.equal(trips[0].start, 60*minute);
+  assert.equal(trips[0].end, 64*minute);
+});
+
+test("duplicate exit and its stale companion fix cannot reopen a closed stay", () => {
+  const first = transition(15, "leave");
+  const events = [fix(0), fix(10), first, fix(15), { ...first, stamp: first.stamp+2000 },
+    { ...fix(15), stamp: first.stamp+2000 }];
+  const visits = deriveDevice(events, [zone], 16*minute, config);
+  assert.equal(visits.length, 1);
+  assert.equal(visits[0].end, 15*minute);
+  assert.equal(visits[0].open, false);
 });
