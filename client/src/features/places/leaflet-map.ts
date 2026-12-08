@@ -13,8 +13,8 @@ export const toPoint = ({ lat, lng }: L.LatLng): Coordinate => ({ lat, lon: wrap
 export function privateMap(node: HTMLElement, initial: Coordinate, zoom: number) {
   node.dataset.appNavigation = "ignore";
   const map = L.map(node, {
-    minZoom: 3, maxZoom: 19, scrollWheelZoom: false,
-    zoomAnimation: false, worldCopyJump: true,
+    minZoom: 3, maxZoom: 19, scrollWheelZoom: true,
+    zoomAnimation: true, worldCopyJump: true,
   }).setView(latLng(initial), zoom, { animate: false });
   map.attributionControl.setPrefix(false);
   L.control.scale({ imperial: false, maxWidth: 90 }).addTo(map);
