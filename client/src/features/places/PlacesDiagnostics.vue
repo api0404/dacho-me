@@ -30,7 +30,7 @@ async function load(more = false) {
 onUnmounted(() => controller?.abort());
 </script>
 <template>
-  <section class="places-section" aria-label="Tracking diagnostics">
+  <section class="places-section places-panel dashboard-panel dashboard-inset" aria-label="Tracking diagnostics">
     <h2>Diagnostics</h2>
     <PlacesDisclosure label="Location measurements" icon="analysis">
       <form class="places-form" @submit.prevent="load()">

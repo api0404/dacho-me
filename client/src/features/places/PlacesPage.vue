@@ -246,12 +246,13 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
     <PageTabs label="Places">
       <a v-for="item in tabs" :key="item" :href="'/places#' + item.toLowerCase()" :aria-current="tab === item ? 'page' : undefined">{{ item }}</a>
     </PageTabs>
-    <div class="page-body places-stack places-content" :class="{ 'places-history-content': tab === 'History' }">
+    <div class="page-body dashboard-stack places-content" :class="{ 'places-history-content': tab === 'History' }">
       <InlineNotice v-if="error" tone="error" role="alert">{{ error }} <button type="button" @click="refresh">Retry</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !error" layout="list" label="Loading Places…" />
       <template v-if="config">
         <template v-if="tab === 'Overview' && overview">
-          <section class="places-section">
+          <div class="dashboard-panels places-columns places-overview-layout">
+          <section class="places-section places-panel dashboard-panel dashboard-inset places-overview-map">
             <div class="places-entry places-current">
               <div class="places-spotted">
                 <AppIcon class="places-place-icon" :name="place ? zoneFor(place.zoneId)?.icon ?? 'pin' : 'pin'" :style="{ color: place ? zoneFor(place.zoneId)?.color : undefined }" :size="24" />
@@ -271,7 +272,8 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             <InlineNotice v-if="mapError" tone="error" role="alert">{{ mapError }} <button type="button" @click="viewport()">Retry map</button></InlineNotice>
             <p v-if="!last" class="muted">Connect a device to start your location history.</p>
           </section>
-          <section class="places-section">
+          <div class="dashboard-stack places-column">
+          <section class="places-section places-panel dashboard-panel dashboard-inset">
             <div class="places-entry"><h2>Today</h2><small>{{ displayDay(config.today, { day: 'numeric', month: 'long' }) }}</small></div>
             <dl class="places-history-stats">
               <div><dt>At places</dt><dd>{{ duration(overview.today.totals.known) }}</dd></div>
@@ -281,7 +283,7 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             <PlacesTimeline :analysis="overview.today" :zones="config.zones" :pending="overviewPending" :show-legend="false" :show-diagnostics="false" />
             <PlacesDistribution :analysis="overview.today" :zones="config.zones" />
           </section>
-          <section class="places-section">
+          <section class="places-section places-panel dashboard-panel dashboard-inset">
             <div class="places-entry"><h2>Recent visits</h2><a href="/places#history">History</a></div>
             <ul v-if="overview.recentVisits.length" class="places-list">
               <li v-for="visit in overview.recentVisits" :key="`${visit.zoneId}-${visit.start}`" class="places-entry">
@@ -291,7 +293,7 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             </ul>
             <p v-else class="muted">No visits yet.</p>
           </section>
-          <section class="places-section">
+          <section class="places-section places-panel dashboard-panel dashboard-inset">
             <div class="places-entry">
               <h2>Mobility</h2>
               <div class="places-segment" role="group" aria-label="Mobility period">
@@ -300,10 +302,12 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             </div>
             <PlacesMobility :data="mobilityPeriod === 'Today' ? overview.today.mobility : overview.weekly.mobility" compact />
           </section>
+          </div>
+          </div>
         </template>
 
         <template v-if="tab === 'History'">
-          <section class="places-section places-history-controls">
+          <section class="places-section places-panel dashboard-panel dashboard-inset places-history-controls">
             <div class="places-date-nav">
               <button type="button" aria-label="Previous period" :disabled="preset === 'custom'" @click="moveRange(-1)"><AppIcon name="back" :size="19" /></button>
               <strong aria-live="polite">{{ rangeLabel }}</strong>
@@ -336,9 +340,8 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
 
           </section>
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
-          <template v-if="analysis">
-            <PlacesHistoryAnalysis v-if="from !== to" :analysis="analysis" :zones="config.zones" :training-available="config.trainingAvailable" :query="query.toString()" />
-            <section class="places-section places-history-list" aria-label="Timeline">
+          <div v-if="analysis" class="dashboard-panels places-columns places-history-layout" :class="{ 'places-period-layout': from !== to }">
+            <section class="places-section places-panel dashboard-panel dashboard-inset places-history-list" aria-label="Timeline">
               <div class="places-entry places-history-heading">
                 <h2>Timeline</h2>
                 <button type="button" class="places-row places-history-map-toggle" :aria-expanded="historyMap" aria-controls="places-history-map" @click="toggleHistoryMap"><AppIcon name="pin" :size="18" />{{ historyMap ? 'Hide map' : 'Map' }}</button>
@@ -381,13 +384,16 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
               </ol>
               <button v-if="nextTimeline !== null" type="button" :disabled="timelineBusy" @click="moreTimeline">Load more timeline entries</button>
             </section>
-            <PlacesHistoryAnalysis v-if="from === to" :analysis="analysis" :zones="config.zones" :training-available="config.trainingAvailable" :query="query.toString()" />
-          </template>
+            <div class="dashboard-stack places-column places-history-analysis">
+              <PlacesHistoryAnalysis :analysis="analysis" :zones="config.zones" :training-available="config.trainingAvailable" :query="query.toString()" />
+            </div>
+          </div>
         </template>
         <PlacesZones v-if="tab === 'Zones'" :config="config" :seed="seed" @clear-seed="seed = null" @refresh="refresh" />
         <template v-if="tab === 'Settings'">
-          <PlacesSettings :config="config" @refresh="refresh" />
-          <PlacesDiagnostics :config="config" :initial-from="from" :initial-to="to" :initial-device="device" :initial-zone="zone" :initial-category="category" @create-zone="newZone" />
+          <PlacesSettings :config="config" @refresh="refresh">
+            <PlacesDiagnostics :config="config" :initial-from="from" :initial-to="to" :initial-device="device" :initial-zone="zone" :initial-category="category" @create-zone="newZone" />
+          </PlacesSettings>
         </template>
       </template>
     </div>

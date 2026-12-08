@@ -144,8 +144,9 @@ async function erase() {
 </script>
 
 <template>
-  <div class="places-stack">
-    <section class="places-section">
+  <div class="dashboard-panels places-columns places-settings-layout">
+    <div class="dashboard-stack places-column">
+    <section class="places-section places-panel dashboard-panel dashboard-inset">
       <h2>Devices</h2>
       <div class="places-disclosures">
         <div v-for="device in devices" :key="device.id" class="places-device" role="group" :aria-label="device.name">
@@ -215,7 +216,7 @@ async function erase() {
       </div>
     </section>
 
-    <section v-if="setup" class="places-section" aria-label="Location source setup">
+    <section v-if="setup" class="places-section places-panel dashboard-panel dashboard-inset" aria-label="Location source setup">
       <div class="places-entry"><h2>Set up {{ setup.device.name }}</h2><button type="button" @click="setup = undefined">Done</button></div>
       <ol v-if="setup.device.sourceKind === 'owntracks'" class="places-steps">
         <li>Install <a href="https://apps.apple.com/at/app/owntracks/id692424691" target="_blank" rel="noreferrer">OwnTracks for iPhone</a>.</li>
@@ -243,7 +244,9 @@ async function erase() {
       </details>
     </section>
 
-    <section class="places-section">
+    </div>
+    <div class="dashboard-stack places-column">
+    <section class="places-section places-panel dashboard-panel dashboard-inset">
       <h2>Preferences</h2>
       <div class="places-disclosures">
         <PlacesDisclosure label="Monitoring" icon="activity" :value="detailed ? 'Move' : 'Significant'">
@@ -276,7 +279,7 @@ async function erase() {
         </PlacesDisclosure>
       </div>
     </section>
-    <section class="places-section">
+    <section class="places-section places-panel dashboard-panel dashboard-inset">
       <h2>Data &amp; privacy</h2>
       <div class="places-disclosures">
         <PlacesDisclosure label="History retention" icon="history" :value="persisted.retentionDays ? persisted.retentionDays + ' days' : 'Keep all'">
@@ -313,8 +316,10 @@ async function erase() {
         </PlacesDisclosure>
       </div>
     </section>
-    <InlineNotice v-if="error" tone="error" role="alert">{{ error }}</InlineNotice>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <slot />
+    </div>
+    <InlineNotice v-if="error" class="places-full-width" tone="error" role="alert">{{ error }}</InlineNotice>
+    <p v-if="notice" class="places-full-width" role="status">{{ notice }}</p>
   </div>
 </template>
 

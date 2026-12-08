@@ -1,10 +1,10 @@
 .places-page { min-width: 0; }
-.places-page .places-stack { display: grid; gap: clamp(20px, 3.5vw, 32px); min-width: 0; }
+.places-page .places-stack { display: grid; gap: var(--dashboard-gap); min-width: 0; align-content: start; }
 .places-page .places-section { display: grid; gap: 12px; min-width: 0; padding-block-end: 16px; border-bottom: 1px solid var(--line); }
 .places-page .places-section:last-child { border-bottom: 0; }
 .places-page .places-section > :is(button, a) { justify-self: start; }
 .places-page :is(h2, p, dl, dd, dt) { margin: 0; }
-.places-page h2 { font-size: clamp(1.05rem, 3vw, 1.35rem); }
+.places-page h2 { font-size: 1rem; font-weight: 550; letter-spacing: -.015em; }
 .places-page .places-entry, .places-page .places-actions, .places-page .places-spotted { display: flex; align-items: center; gap: 8px 12px; min-width: 0; }
 .places-page .places-entry { justify-content: space-between; flex-wrap: wrap; }
 .places-page :is(strong, small, summary, p, a) { overflow-wrap: anywhere; }
@@ -62,7 +62,7 @@
 }
 
 /* Compact Places navigation and rows shared across the four views. */
-.places-page .places-content { width: min(100%, 790px); justify-self: center; }
+.places-page .places-content { width: 100%; min-width: 0; justify-self: stretch; }
 .places-page .places-icon-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--text); border-radius: 9px; }
 .places-page .places-icon-button:hover { background: var(--panel); }
 .places-page .places-reporting { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; color: #438d69; }
@@ -158,3 +158,30 @@
 .places-page .places-time-selection { display: grid; gap: 2px; padding: 6px 9px; border-left: 2px solid var(--line); }
 
 .places-page .places-time-bar > .places-time-reconstructed { background: repeating-linear-gradient(135deg, var(--places-zone, #769bc9) 0 4px, transparent 4px 7px); opacity: .8; }
+
+/* Places uses the same workspace frame, panels and spacing as Nutrition and Activity. */
+.places-page .places-columns { margin-top: 0; min-width: 0; }
+.places-page .places-column { min-width: 0; align-content: start; }
+.places-page .places-panel.dashboard-panel { padding: var(--dashboard-panel-padding); gap: var(--dashboard-gap); }
+.places-page .places-panel.dashboard-panel:last-child { border-bottom: 1px solid var(--line); }
+.places-page .places-full-width { grid-column: 1 / -1; }
+.places-page .places-zone-location, .places-page .places-zone-fields { display: grid; gap: 12px; align-content: start; width: 100%; min-width: 0; }
+.places-page .places-zone-location > *, .places-page .places-zone-fields > * { min-width: 0; }
+.places-page .places-zone-editor { width: 100%; }
+.places-page .places-disclosure-body > label:not(.places-check) { display: grid; gap: 5px; width: 100%; min-width: 0; }
+.places-page .places-disclosure-body > label > select { width: 100%; min-width: 0; }
+@media (max-width: 999px) {
+  .places-page .places-columns { grid-template-columns: minmax(0, 1fr); }
+  .places-page .places-period-layout .places-history-analysis { order: -1; }
+}
+@media (min-width: 1000px) {
+  .places-page .places-overview-layout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .places-page .places-zones-layout { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .places-page .places-history-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .places-page .places-history-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .places-page .places-history-controls > :not(.places-date-nav, .places-period) { grid-column: 1 / -1; }
+  .places-page .places-history-controls .places-history-stats { gap: var(--dashboard-gap); }
+  .places-page .places-zone-editor { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: var(--dashboard-gap); }
+  .places-page :is(.places-overview-map, .places-zones-map, .places-zone-location) .places-map-frame-host:not(:has(dialog[open])) .private-map-surface { height: clamp(340px, 42vw, 570px); }
+  .places-page .places-history-list .private-map-surface { height: clamp(300px, 32vw, 460px); }
+}

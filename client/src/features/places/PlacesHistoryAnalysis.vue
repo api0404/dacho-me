@@ -40,10 +40,10 @@ function dayLabel(day: string) {
 }
 </script>
 <template>
-  <section class="places-section">
+  <section class="places-section places-panel dashboard-panel dashboard-inset">
     <PlacesDistribution :analysis="analysis" :zones="zones" />
   </section>
-  <section v-if="analysis.from !== analysis.to && periodRows.length" class="places-section" aria-label="Time over period">
+  <section v-if="analysis.from !== analysis.to && periodRows.length" class="places-section places-panel dashboard-panel dashboard-inset" aria-label="Time over period">
     <h2>{{ days.length <= 31 ? 'Time by day' : days.length <= 98 ? 'Time by week' : 'Time by month' }}</h2>
     <div class="places-period-chart">
       <div v-for="row in periodRows" :key="row.label" class="places-period-chart-row">
@@ -64,11 +64,11 @@ function dayLabel(day: string) {
     </dl>
     <small>Time in zones, including inferred visits. Partial or untracked days remain in the selected-period averages.</small>
   </section>
-  <section class="places-section" aria-label="Mobility analytics">
+  <section class="places-section places-panel dashboard-panel dashboard-inset" aria-label="Mobility analytics">
     <h2>Mobility</h2>
     <PlacesMobility :data="analysis.mobility" />
   </section>
-  <section v-if="hasTraining" class="places-section" aria-label="Training visits">
+  <section v-if="hasTraining" class="places-section places-panel dashboard-panel dashboard-inset" aria-label="Training visits">
     <h2>Training visits</h2>
     <small>Timed workouts fully contained in a Training-zone visit.</small>
     <small v-if="busy" role="status">Matching workouts…</small>

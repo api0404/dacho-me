@@ -95,6 +95,7 @@ try {
   await page.getByRole("link", { name: "Places", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
   await page.getByRole("heading", { name: "Today" }).waitFor();
+  assert.equal(await page.locator(".places-overview-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 1);
   assert.equal(await page.getByText("Coverage", { exact: true }).count(), 0);
   assert.equal(await page.getByText(/Striped gaps:|Striped segment:/).count(), 0);
   assert.equal(tileRequests, 0);
@@ -280,6 +281,11 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("heading", { name: "Training Studio" }).waitFor();
+  const desktopOverview = page.locator(".places-overview-layout");
+  assert.ok((await desktopOverview.boundingBox()).width > 900, "Places uses the full desktop workspace");
+  const columns = await desktopOverview.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  assert.equal(columns, 2, "Desktop Overview has two columns");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const attribution = page.locator(".leaflet-control-attribution");
   const copyrightLink = attribution.getByRole("link", { name: "OpenStreetMap contributors", exact: true });
   await copyrightLink.waitFor();
@@ -297,7 +303,15 @@ try {
   });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   assert.equal(await tileFilter(), "none");
+  await page.getByRole("link", { name: "History", exact: true }).first().click();
+  await page.locator(".places-history-layout").waitFor();
+  assert.equal(await page.locator(".places-history-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator(".places-settings-layout").waitFor();
+  assert.equal(await page.locator(".places-settings-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
   await page.getByRole("link", { name: "Zones", exact: true }).click();
+  await page.locator(".places-zones-layout").waitFor();
+  assert.equal(await page.locator(".places-zones-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
   await page.getByRole("button", { name: "Add zone" }).click();
   await search.fill("Synthetic School");
   await page.getByRole("option", { name: /Synthetic School/ }).click();

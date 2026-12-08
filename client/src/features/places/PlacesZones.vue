@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -41,6 +41,11 @@ type Suggestion = Coordinate & { days: number };
 const suggested = ref<Suggestion[]>();
 const icons = ["pin", "home", "education", "work", "training", "social", "shopping", "leisure", "travel"];
 const showMap = ref(false);
+const desktopQuery = window.matchMedia("(min-width: 1000px)");
+const desktop = ref(desktopQuery.matches);
+function updateDesktop(event: MediaQueryListEvent) { desktop.value = event.matches; }
+onMounted(() => desktopQuery.addEventListener("change", updateDesktop));
+onUnmounted(() => desktopQuery.removeEventListener("change", updateDesktop));
 const search = ref(""), categoryFilter = ref("");
 const filteredZones = computed(() => {
   const term = search.value.trim().toLocaleLowerCase();
@@ -137,8 +142,9 @@ async function category() {
 </script>
 
 <template>
-  <div class="places-stack">
-    <section v-if="!draft" class="places-section">
+  <div class="dashboard-stack">
+    <div v-if="!draft" class="dashboard-panels places-columns places-zones-layout">
+    <section class="places-section places-panel dashboard-panel dashboard-inset">
       <div class="places-entry"><h2>Zones</h2><button class="places-icon-button" type="button" aria-label="Add zone" @click="add()"><AppIcon name="add" :size="22" /></button></div>
       <div v-if="config.zones.length" class="places-grid two places-zone-filters">
         <input v-model="search" type="search" aria-label="Search zones" placeholder="Search zones">
@@ -158,8 +164,16 @@ async function category() {
       </ul>
       <p v-else-if="config.zones.length" class="muted">No matching zones. <button type="button" @click="search = ''; categoryFilter = ''">Clear filters</button></p>
       <p v-else class="muted">Add a zone here, from the map, or from measurements in Settings.</p>
+      <small>{{ selection }} of 20 device geofences selected</small>
+    </section>
+    <div class="dashboard-stack places-column">
+      <section v-if="desktop" class="places-section places-panel dashboard-panel dashboard-inset places-zones-map">
+        <h2>Map</h2>
+        <PlacesMap :zones="filteredZones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
+      </section>
+      <section class="places-section places-panel dashboard-panel dashboard-inset">
       <div class="places-disclosures">
-        <PlacesDisclosure label="View all on map" icon="pin" @toggle="showMap = $event">
+        <PlacesDisclosure v-if="!desktop" label="View all on map" icon="pin" @toggle="showMap = $event">
           <PlacesMap v-if="showMap" :zones="config.zones" :street-map="config.settings.streetMap" :geometry="emptyGeometry" />
         </PlacesDisclosure>
         <PlacesDisclosure label="Discover recurring places" icon="analysis">
@@ -174,11 +188,13 @@ async function category() {
           <form class="places-form" @submit.prevent="category"><label>New category<input v-model.trim="newCategory" required maxlength="40"></label><button type="submit" :disabled="busy">Add category</button></form>
         </PlacesDisclosure>
       </div>
-      <small>{{ selection }} of 20 device geofences selected</small>
-    </section>
-    <section v-if="draft" ref="editor" class="places-section">
+      </section>
+    </div>
+    </div>
+    <section v-if="draft" ref="editor" class="places-section places-panel dashboard-panel dashboard-inset">
       <h2>{{ editing ? 'Edit zone' : 'New zone' }}</h2>
-      <form class="places-form" @submit.prevent="save">
+      <form class="places-form places-zone-editor" @submit.prevent="save">
+        <div class="places-zone-location">
         <ZoneAddressSearch :key="editing ?? 'new'" @select="choose" />
         <p v-if="draft.address" class="places-spotted"><AppIcon name="pin" :size="18" />{{ draft.address }}</p>
         <div class="places-actions">
@@ -188,6 +204,8 @@ async function category() {
         <small v-if="picking" class="muted">Tap the map or pan it and use the map center.<template v-if="!config.settings.streetMap"> Street names are available when you enable the street map in Places settings.</template></small>
         <ZoneEditorMap v-if="position || picking" :point="position" :focus="focus" :nearby="defaultCoordinate ?? null" :zones="config.zones"
           :radius="draft.radius" :color="draft.color" :picking="picking" :street-map="config.settings.streetMap" @place="place" @move="move" />
+        </div>
+        <div class="places-zone-fields">
         <label>Name<input v-model.trim="draft.name" maxlength="60" required></label>
         <label>Category<span class="zone-category-select"><AppIcon :name="draft.icon" :size="21" :style="{ color: draft.color }" /><select v-model="draft.category" aria-label="Category" @change="categoryChanged"><option v-for="category in config.categories" :key="category">{{ category }}</option></select></span></label>
         <label class="zone-radius"><span class="places-entry"><span>Radius</span><output>{{ draft.radius }} m</output></span>
@@ -209,6 +227,7 @@ async function category() {
           <label class="places-check"><input v-model="draft.commute" type="checkbox"> Count trips between Home and this zone as commuting</label>
         </details>
         <div class="places-actions"><button type="submit" class="primary" :disabled="busy || !position">Save zone</button><button type="button" @click="draft = undefined">Cancel</button><button v-if="selectedZone" type="button" :disabled="busy" @click="remove(selectedZone)">Delete zone</button></div>
+        </div>
       </form>
     </section>
     <InlineNotice v-if="error" tone="error" role="alert">{{ error }}</InlineNotice>
