@@ -47,10 +47,26 @@ function updateDesktop(event: MediaQueryListEvent) { desktop.value = event.match
 onMounted(() => desktopQuery.addEventListener("change", updateDesktop));
 onUnmounted(() => desktopQuery.removeEventListener("change", updateDesktop));
 const search = ref(""), categoryFilter = ref("");
+const lifetimeDurations = ref<Record<string, number>>({});
+const alphabetical = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+watch(() => props.config, async (_, __, onCleanup) => {
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  try {
+    const result = await apiJson<{ durations: Record<string, number> }>("/places/zones/durations",
+      { cache: "no-store", signal: controller.signal });
+    if (!controller.signal.aborted) lifetimeDurations.value = result.durations;
+  } catch {
+    // Zone editing and filtering remain available if historical analytics fail.
+    if (!controller.signal.aborted) lifetimeDurations.value = {};
+  }
+}, { immediate: true });
 const filteredZones = computed(() => {
   const term = search.value.trim().toLocaleLowerCase();
   return props.config.zones.filter(zone => (!categoryFilter.value || zone.category === categoryFilter.value) &&
-    (!term || [zone.name, zone.address, zone.category].some(value => value?.toLocaleLowerCase().includes(term))));
+    (!term || [zone.name, zone.address, zone.category].some(value => value?.toLocaleLowerCase().includes(term))))
+    .sort((a, b) => (lifetimeDurations.value[b.id] ?? 0) - (lifetimeDurations.value[a.id] ?? 0) ||
+      alphabetical.compare(a.name, b.name) || a.id.localeCompare(b.id));
 });
 const selectedZone = computed(() => props.config.zones.find(zone => zone.id === editing.value));
 const selection = computed(() => props.config.zones.filter(zone => zone.sync && zone.enabled).length);

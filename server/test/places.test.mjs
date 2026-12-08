@@ -170,6 +170,16 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.equal(inferred.sampleCount,3);
   assert.equal(inferred.visits[0].method,"inferred");
   assert.equal(inferred.totals.known,11*minute);
+  const ranking = async (owner = "alice") => {
+    const result = await call("GET","/places/zones/durations",owner);
+    assert.equal(result.statusCode,200,result.body);
+    assert.match(result.headers["cache-control"],/no-store/);
+    return result.json().durations;
+  };
+  assert.deepEqual(await ranking(),{[zone.id]:11*minute});
+  assert.deepEqual(await ranking(),{[zone.id]:11*minute});
+  assert.deepEqual(await ranking("bob"),{});
+  assert.equal((await call("GET","/places/zones/durations","nogrant")).statusCode,403);
   assert.equal(inferred.calendarEnd-inferred.start,23*60*minute);
   assert.equal(dateRange("Europe/Vienna","2026-10-25").end-dateRange("Europe/Vienna","2026-10-25").start,25*60*minute);
   const event = (event, minutes) => ({ _type:"transition", tst:(stamp+minutes*minute)/1000, wtst:zone.waypoint_stamp, desc:zone.waypoint_name, event, t:"c" });
@@ -186,7 +196,9 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.ok(!(await call("GET","/places/export?format=csv","alice")).body.includes(configuration.password));
   assert.equal((await call("DELETE",`/places/zones/${zone.id}`,"alice")).statusCode,204);
   assert.equal((await call("GET","/places/history"+range,"alice")).json().totals.known,0);
+  assert.deepEqual(await ranking(),{}, "Deleting a zone invalidates the cached ranking");
   assert.equal((await call("DELETE","/places/history","alice",{ all:false,from:"2026-03-29",to:"2026-03-29" })).json().deleted,5);
+  assert.deepEqual(await ranking(),{});
   await report(configuration,older);
   assert.equal((await call("GET","/places/export","alice")).json().events.length,0);
   const freshZone = await call("POST","/places/zones","alice",{...siteZone,name:"Auto sync test"});
@@ -242,6 +254,7 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   const raw = (await call("GET","/places/export","bob")).json().events;
   assert.equal(raw.find(row=>row.device_id===secondary.device.id).accuracy,null);
   assert.equal(merged.visits[0].zoneId,target.id);
+  assert.deepEqual(await ranking("bob"),{[target.id]:65*minute}, "Ranking combines linked location sources");
   // A reliable departure prevents a later weak fix from creating a new stay.
   assert.equal((await report(primary.configuration,location(70,49,15))).statusCode,200);
   const late = location(80); delete late.acc;
@@ -249,4 +262,6 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   const departed = readPlaces("bob",date,stamp+81*minute);
   assert.equal(departed.current,null);
   assert.equal(departed.totals.known,65*minute);
+  assert.equal((await call("DELETE","/places/history","bob",{all:false,from:"2026-03-29",to:"2026-03-29"})).statusCode,200);
+  assert.deepEqual(await ranking("bob"),{}, "History deletion invalidates cached durations immediately");
 });

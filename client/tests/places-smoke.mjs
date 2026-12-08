@@ -56,6 +56,7 @@ await page.route("**/api/places/**", route => {
   const request = route.request(), { pathname } = new URL(request.url());
   switch (pathname.replace("/api/places/", "")) {
     case "config": return route.fulfill({ json: config });
+    case "zones/durations": return route.fulfill({ json: { durations: { [zone.id]: 2*h, frequent: 5*h } } });
     case "overview": return route.fulfill({ json: { today: analysis, weekly: analysis, recentVisits: [visit], map: geometry } });
     case "history": {
       const url = new URL(request.url());
@@ -351,8 +352,17 @@ try {
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.locator(".places-settings-layout").waitFor();
   assert.equal(await page.locator(".places-settings-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
+  config.zones = [
+    { ...zone, id: "unused-z", name: "Zulu", sync: false },
+    { ...zone, id: "unused-a", name: "Alpha", sync: false },
+    zone,
+    { ...zone, id: "frequent", name: "Most visited", sync: false },
+  ];
   await page.getByRole("link", { name: "Zones", exact: true }).click();
   await page.locator(".places-zones-layout").waitFor();
+  await page.waitForFunction(() => document.querySelector(".places-zones-layout .places-row-list li button")?.getAttribute("aria-label") === "Edit Most visited");
+  assert.deepEqual(await page.locator(".places-zones-layout .places-row-list li button").evaluateAll(rows => rows.map(row => row.getAttribute("aria-label"))),
+    ["Edit Most visited", "Edit Training Studio", "Edit Alpha", "Edit Zulu"]);
   assert.equal(await page.locator(".places-zones-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
   await page.getByRole("button", { name: "Add zone" }).click();
   await search.fill("Synthetic School");

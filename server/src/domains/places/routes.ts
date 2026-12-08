@@ -7,7 +7,7 @@ import { shiftDay } from "../activity/model.js";
 import { requireAnyModule } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
 import { trainingAnalytics } from "../training/service.js";
-import { geometry, measurements, readPlaces, suggestions } from "./analytics.js";
+import { geometry, measurements, readPlaces, suggestions, zoneLifetimeDurations } from "./analytics.js";
 import { categoryInput, dateRange, day, deviceInput, intakePath, latitude, longitude, parse, payload, settingsInput, sourceInput, zoneInput } from "./model.js";
 import { addCategory, authenticateDevice, categoriesFor, changeSync, createDevice, deleteHistory, deleteZone,
   devicesFor, deleteThrough, exportHistory, ingest, revokeDevice, rotateDevice, saveSettings, saveZone, settingsFor, updateDeviceSource, waypointsFor, zonesFor } from "./store.js";
@@ -162,6 +162,8 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     });
     return { available: true, matches: matches.slice(0, 60) };
   });
+  app.get("/places/zones/durations", (request, reply) =>
+    reply.header("Cache-Control", "private, no-store").send({ durations: zoneLifetimeDurations(userFor(request)) }));
   app.get("/places/zones/suggestions", request => ({ items: suggestions(userFor(request)) }));
   app.post("/places/zones", (request, reply) => reply.code(201).send(saveZone(userFor(request), parse(zoneInput, request.body))));
   app.put("/places/zones/:id", request => saveZone(userFor(request), parse(zoneInput, request.body), extractId(request)));

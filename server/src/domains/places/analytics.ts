@@ -173,12 +173,10 @@ export function geometry(user: string, input: Filters, bounds?: Bounds) {
   return { points: subset(entries.filter(inViewport), mapLimit).map(fix), segments: subset(segments, 180) };
 }
 
-export function readPlaces(user: string, input: Filters, now = Date.now()) {
-  const { range, selected, zones, timezone, reconstruction, filtered } = filtersFor(user, input, now);
-  const end = Math.min(range.end, now);
+function visitStreams(user: string, input: Filters, now: number, range: ReturnType<typeof dateRange>,
+  zones: Zone[], reconstruction: ReturnType<typeof settingsFor>["reconstruction"]) {
   const events = loadEvents(user, range.start - explicitGap, Math.min(now, range.end + explicitGap), input.device);
   const byDevice = new Map<string, Event[]>();
-  const last = events.filter(row => row.kind === "location" && row.stamp >= range.start && row.stamp < end).at(-1) ?? null;
   const sources = new Map(devicesFor(user).map(device => [device.id, device]));
   for (const event of events) {
     const source = sources.get(event.device_id);
@@ -188,11 +186,19 @@ export function readPlaces(user: string, input: Filters, now = Date.now()) {
     byDevice.get(group)!.push({ ...event, device_id: group, sourceKind: source?.sourceKind });
   }
   const enabled = zones.filter(zone => zone.enabled);
-  const map = new Map(zones.map(zone => [zone.id, zone]));
   const deleted = db.prepare<[string, number, number], Interval>("SELECT start,end FROM places_deleted_ranges WHERE user_id=? AND start<? AND end>? ORDER BY start")
     .all(user, Math.min(now, range.end + explicitGap), range.start - explicitGap);
   const candidates = [...byDevice.values()].flatMap(stream => deriveDevice(stream, enabled, now, reconstruction, deleted));
   const best = resolveOverlaps(candidates, enabled);
+  return { events, byDevice, enabled, deleted, candidates, best };
+}
+
+export function readPlaces(user: string, input: Filters, now = Date.now()) {
+  const { range, selected, zones, timezone, reconstruction, filtered } = filtersFor(user, input, now);
+  const end = Math.min(range.end, now);
+  const { events, byDevice, enabled, deleted, candidates, best } = visitStreams(user, input, now, range, zones, reconstruction);
+  const last = events.filter(row => row.kind === "location" && row.stamp >= range.start && row.stamp < end).at(-1) ?? null;
+  const map = new Map(zones.map(zone => [zone.id, zone]));
   const matching = new Set(selected.map(zone => zone.id));
   const included = (zoneId: string) => !filtered || matching.has(zoneId);
   const clipped = best.filter(visit => overlap(visit, range.start, end) && included(visit.zoneId))
@@ -217,6 +223,97 @@ export function readPlaces(user: string, input: Filters, now = Date.now()) {
     mobility: mobility(trips, byDevice, map, range.start, end, timezone),
     sampleCount: events.filter(event => event.kind === "location" && event.stamp >= range.start && event.stamp < end && (!filtered || eligibleEvent(event, selected))).length,
   };
+}
+
+// Ranking is requested only by the Zones tab. Cache derived durations rather than
+// retaining raw location events or repeatedly reconstructing years of history.
+type DurationMap = Record<string, number>;
+type DurationWindow = { revision: string; durations: DurationMap };
+type DurationCache = {
+  signature: string; deletions: string; checkedAt: number; totals: DurationMap;
+  windows: Map<string, DurationWindow>;
+};
+const zoneDurationCache = new Map<string, DurationCache>();
+const rankingTtl = 5 * minute;
+const rankingAccounts = 64;
+const rankingMonths = 240;
+const rankingRevision = db.prepare<[string, number, number], { count: number; lastId: number | null }>(
+  "SELECT COUNT(*) AS count, MAX(id) AS lastId FROM places_events WHERE user_id=? AND stamp>=? AND stamp<=?");
+const rankingFirst = db.prepare<[string, number], { stamp: number }>(
+  "SELECT stamp FROM places_events WHERE user_id=? AND stamp<=? ORDER BY stamp,id LIMIT 1");
+const rankingDeletes = db.prepare<[string], Interval>(
+  "SELECT start,end FROM places_deleted_ranges WHERE user_id=? ORDER BY start");
+
+function mergeDurations(target: DurationMap, source: DurationMap) {
+  for (const [id, duration] of Object.entries(source)) target[id] = (target[id] ?? 0) + duration;
+}
+
+export function zoneLifetimeDurations(user: string, now = Date.now()): DurationMap {
+  const settings = settingsFor(user), zones = zonesFor(user);
+  const sources = devicesFor(user).map(device => [device.id, device.sourceKind, device.linkedDeviceId]);
+  const signature = JSON.stringify([settings.timezone, settings.reconstruction, zones, sources]);
+  const deletions = rankingDeletes.all(user);
+  const deletionSignature = JSON.stringify(deletions);
+  const previous = zoneDurationCache.get(user);
+  if (previous?.signature === signature && previous.deletions === deletionSignature &&
+      now >= previous.checkedAt && now - previous.checkedAt < rankingTtl) {
+    zoneDurationCache.delete(user); zoneDurationCache.set(user, previous);
+    return previous.totals;
+  }
+  const windows = previous?.signature === signature && now >= previous.checkedAt
+    ? previous.windows : new Map<string, DurationWindow>();
+  const totals: DurationMap = {};
+  const next = new Map<string, DurationWindow>();
+  const first = rankingFirst.get(user, now)?.stamp;
+  if (first !== undefined && zones.some(zone => zone.enabled)) {
+    const calendar = dateRange(settings.timezone, undefined, undefined, undefined, now);
+    const firstDay = calendar.calendar.dayAt(first);
+    // Keep windows aligned to local calendar months; clip only the accumulated
+    // duration, so adjacent windows never double-count a stay at midnight.
+    for (let from = firstDay.slice(0, 7) + "-01"; from <= calendar.today;) {
+      const month = new Date(Date.parse(from + "T00:00:00Z"));
+      month.setUTCMonth(month.getUTCMonth() + 1);
+      const nextMonth = month.toISOString().slice(0, 10);
+      const to = shiftDay(nextMonth, -1);
+      const range = dateRange(settings.timezone, from, to, undefined, now);
+      const windowStart = range.start - explicitGap, windowEnd = Math.min(now, range.end + explicitGap);
+      const state = rankingRevision.get(user, windowStart, windowEnd)!;
+      const revision = JSON.stringify([state, deletions.filter(item => item.start < windowEnd && item.end > windowStart)
+        .map(item => [Math.max(item.start, windowStart), Math.min(item.end, windowEnd)])]);
+      let entry = windows.get(from);
+      if (!entry || entry.revision !== revision) {
+        const durations: DurationMap = {};
+        // Dense histories can exceed the normal per-query safety limit.
+        // Divide the window in that case, preserving the normal reconstruction context.
+        function collect(firstDay: string, lastDay: string) {
+          const interval = dateRange(settings.timezone, firstDay, lastDay, undefined, now);
+          try {
+            const { best } = visitStreams(user, {}, now, interval, zones, settings.reconstruction);
+            for (const visit of best) {
+              const length = overlap(visit, interval.start, Math.min(now, interval.end));
+              if (length > 0) durations[visit.zoneId] = (durations[visit.zoneId] ?? 0) + length;
+            }
+          } catch (error) {
+            if (!(error instanceof HttpError) || error.status !== 422 || firstDay === lastDay) throw error;
+            const days = Math.round((calendarDate(lastDay) - calendarDate(firstDay)) / dayMs);
+            const middle = shiftDay(firstDay, Math.floor(days / 2));
+            collect(firstDay, middle);
+            collect(shiftDay(middle, 1), lastDay);
+          }
+        }
+        collect(from, to);
+        entry = { revision, durations };
+      }
+      mergeDurations(totals, entry.durations);
+      next.set(from, entry);
+      while (next.size > rankingMonths) next.delete(next.keys().next().value!);
+      from = nextMonth;
+    }
+  }
+  zoneDurationCache.delete(user);
+  zoneDurationCache.set(user, { signature, deletions: deletionSignature, checkedAt: now, totals, windows: next });
+  while (zoneDurationCache.size > rankingAccounts) zoneDurationCache.delete(zoneDurationCache.keys().next().value!);
+  return totals;
 }
 
 export function measurements(user: string, input: Filters, before?: { stamp: number; id: number }) {
