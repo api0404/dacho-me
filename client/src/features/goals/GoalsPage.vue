@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
 import { computed,onMounted,ref,watch } from 'vue';
 import { useRecordRefresh } from '../../shared/useRecordRefresh';
 import { apiJson } from '../../shared/api';
@@ -102,12 +103,12 @@ onMounted(()=>{void load();});
     <label v-if="draft.type!=='body_weight'">Exercise<select v-model="draft.exercise" aria-label="Exercise" required><option disabled value="">Choose a recorded exercise</option><option v-if="draft.exercise&&!compatible.some(e=>e.series===draft.exercise)" :value="draft.exercise">Unavailable exercise · choose another</option><option v-for="exercise in compatible" :key="exercise.series" :value="exercise.series">{{ exerciseLabel(exercise.series) }}</option></select></label>
     <label>Name<input v-model.trim="draft.name" maxlength="100" required></label>
     <div class="goal-form-columns"><label>{{ draft.type==='body_weight'?'Target weight (kg)':draft.type==='sets_reps'?'Minimum load (kg; 0 = any load)':'Weight (kg)' }}<input v-model="draft.target" inputmode="decimal" :required="draft.type!=='sets_reps'"></label><label v-if="draft.type==='body_weight'">Range maximum (optional)<input v-model="draft.targetMax" inputmode="decimal"></label><label v-if="draft.type==='sets_reps'">Sets<input v-model="draft.sets" inputmode="numeric" required></label><label v-if="draft.type!=='body_weight'">Repetitions<input v-model="draft.reps" inputmode="numeric" required></label></div>
-    <label>Milestone<select v-model="draft.milestone" aria-label="Milestone"><option value="">Individual goal</option><option v-for="milestone in data?.milestones" :key="milestone.id" :value="milestone.id">{{ milestone.name }} · {{ dateLabel(milestone.deadline) }}</option></select></label><label v-if="!draft.milestone">Target date<input v-model="draft.deadline" type="date" required></label>
+    <label>Milestone<select v-model="draft.milestone" aria-label="Milestone"><option value="">Individual goal</option><option v-for="milestone in data?.milestones" :key="milestone.id" :value="milestone.id">{{ milestone.name }} · {{ dateLabel(milestone.deadline) }}</option></select></label><label v-if="!draft.milestone">Target date<DatePicker v-model="draft.deadline" required /></label>
     <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice><button class="dashboard-primary" type="submit">{{ busy?'Saving…':'Save goal' }}</button></fieldset>
    </form>
   </AppSheet>
   <AppSheet :open="editor==='milestone'" :title="milestoneDraft.id?'Edit milestone':'New milestone'" @close="editor=''">
-   <form class="goal-form" @submit.prevent="saveMilestone"><fieldset :disabled="busy"><label>Name<input v-model.trim="milestoneDraft.name" maxlength="100" required></label><label>Target date<input v-model="milestoneDraft.deadline" type="date" required></label><InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice><button class="dashboard-primary" type="submit">{{ busy?'Saving…':'Save milestone' }}</button></fieldset></form>
+   <form class="goal-form" @submit.prevent="saveMilestone"><fieldset :disabled="busy"><label>Name<input v-model.trim="milestoneDraft.name" maxlength="100" required></label><label>Target date<DatePicker v-model="milestoneDraft.deadline" required /></label><InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice><button class="dashboard-primary" type="submit">{{ busy?'Saving…':'Save milestone' }}</button></fieldset></form>
   </AppSheet>
  </main>
 </template>

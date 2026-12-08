@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
+import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
-import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -373,8 +374,8 @@ onActivated(() => { void focusQuickAction(); });
       <a v-for="option in tabs" :key="option" :href="option === 'Today' ? '/nutrition#today' : '/nutrition#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
-      <PageToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DateFilter :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" /></PageToolbar>
-      <PageToolbar v-if="configured && tab === 'History'" title="History"><DateFilter v-model="historyDays" label="Date range" :options="historyRanges.map(value => ({ value, label: 'Last ' + value + ' days' }))" /></PageToolbar>
+      <PageToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DatePicker :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" toolbar /></PageToolbar>
+      <PageToolbar v-if="configured && tab === 'History'" title="History"><PeriodSelector v-model="historyDays" label="Date range" :options="historyRanges.map(value => ({ value, label: 'Last ' + value + ' days' }))" toolbar /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && !settings"

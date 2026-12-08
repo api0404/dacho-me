@@ -1,0 +1,71 @@
+/* Single visual contract for native calendar/time fields and preset periods. */
+.date-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  inline-size: 100%;
+  min-block-size: var(--toolbar-control-height, 44px);
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel);
+  color: var(--text);
+}
+.page-toolbar .date-filter-toolbar { inline-size: var(--toolbar-control-width, 10.25rem); }
+.date-filter > .app-icon {
+  position: absolute;
+  inset-inline-start: 7px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.date-filter > .date-control-input,
+:is(.dashboard-page, .account-page) .date-filter > .date-control-input {
+  box-sizing: border-box;
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: calc(var(--toolbar-control-height, 44px) - 2px);
+  margin: 0;
+  padding: 6px 6px 6px 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  text-align: start;
+}
+.date-control-input:is([type="date"], [type="time"]) {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.date-control-input::-webkit-date-and-time-value {
+  min-inline-size: 0;
+  margin: 0;
+  text-align: start;
+}
+/* Keep the actual native picker trigger aligned with the shared decorative icon. */
+.date-control-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: 22px;
+  block-size: 22px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.date-filter:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+:is(.dashboard-page, .account-page) .date-filter > .date-control-input:focus-visible { outline: none; }
+.date-filter:has(.date-control-input:disabled) { opacity: .5; }

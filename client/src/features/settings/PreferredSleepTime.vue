@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TimePicker from "../../shared/TimePicker.vue";
 import { nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -58,7 +59,7 @@ onMounted(async () => {
     <LoadingSkeleton v-if="!loaded && !error" label="Loading bedtime…" />
     <form v-if="loaded" @submit.prevent="save(bedtime)">
       <p class="muted">Gym suggestions leave room for an hour of training and 30 minutes before bed. Times are local to the gym.</p>
-      <label>Bedtime<input v-model="bedtime" type="time" :disabled="busy"></label>
+      <label>Bedtime<TimePicker v-model="bedtime" :disabled="busy" /></label>
       <div class="bedtime-actions">
         <button type="submit" class="dashboard-primary" :disabled="busy || bedtime === saved">Save bedtime</button>
         <button v-if="saved" type="button" :disabled="busy" @click="save('')">Clear</button>

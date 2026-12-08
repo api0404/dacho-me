@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import PlacesDisclosure from "./PlacesDisclosure.vue";
@@ -35,8 +36,7 @@ onUnmounted(() => controller?.abort());
     <PlacesDisclosure label="Location measurements" icon="analysis">
       <form class="places-form" @submit.prevent="load()">
         <div class="places-grid two">
-          <label>From<input type="date" v-model="from" required :max="config.today"></label>
-          <label>Through<input type="date" v-model="to" required :min="from" :max="config.today"></label>
+          <DateRangePicker v-model:from="from" v-model:to="to" required :max="config.today" />
           <label>Device<select v-model="device" aria-label="Diagnostic device"><option value="">All devices</option><option v-for="item in config.devices" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
           <label>Zone<select v-model="zone" aria-label="Diagnostic zone"><option value="">All zones</option><option v-for="item in config.zones" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
           <label>Category<select v-model="category" aria-label="Diagnostic category"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select></label>

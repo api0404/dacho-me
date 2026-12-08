@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -76,8 +77,7 @@ watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
         <button type="button" aria-label="Previous day" :disabled="!!firstDate && date <= firstDate" @click="moveDay(-1)">
           <AppIcon name="back" :size="18" />
         </button>
-        <input aria-label="History date" type="date" :value="date" :min="firstDate" :max="today"
-          @change="chooseDate">
+        <DatePicker aria-label="History date" :model-value="date" :min="firstDate" :max="today" @change="chooseDate" />
         <button type="button" aria-label="Next day" :disabled="date >= today" @click="moveDay(1)">
           <AppIcon name="right" :size="18" />
         </button>

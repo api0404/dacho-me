@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
@@ -184,8 +185,7 @@ async function saved(removed = false) {
             <option v-for="option in exerciseChoices" :key="option.id" :value="option.id">{{ option.label }}</option>
           </select>
         </label>
-        <label>From<input v-model="from" type="date" aria-label="Capture date from" /></label>
-        <label>To<input v-model="to" type="date" aria-label="Capture date to" /></label>
+        <DateRangePicker v-model:from="from" v-model:to="to" to-label="To" from-aria-label="Capture date from" to-aria-label="Capture date to" :ordered="false" />
         <button v-if="hasContext" class="fitness-filter-reset" type="button" @click="emit('clearContext')">Show all recordings</button>
       </div>
       <p v-if="hasContext" class="muted">{{ context?.label || (context?.setPageId ? 'Recordings for this set' : context?.sessionId ? 'Recordings for this workout' : 'Recordings for this exercise') }}</p>

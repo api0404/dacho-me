@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { appUser, loadAccess } from "../../shared/mobile/access";
@@ -329,8 +330,7 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             <AppSheet ref="filterSheet" :open="historyFilters" title="History filters" close-text="Cancel" @close="historyFilters = false">
             <form id="places-history-filters" class="places-form" @submit.prevent="applyHistoryFilters">
               <div class="places-grid two">
-                <label>From<input type="date" v-model="pendingFilters.from" required></label>
-                <label>Through<input type="date" v-model="pendingFilters.to" :min="pendingFilters.from" required></label>
+                <DateRangePicker v-model:from="pendingFilters.from" v-model:to="pendingFilters.to" required />
                 <label>Device<select v-model="pendingFilters.device" aria-label="Device"><option value="">All devices</option><option v-for="item in config.devices" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
                 <label>Zone<select v-model="pendingFilters.zone" aria-label="Zone"><option value="">All zones</option><option v-for="item in config.zones" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
                 <label>Category<select v-model="pendingFilters.category" aria-label="Category"><option value="">All categories</option><option v-for="item in config.categories" :key="item">{{ item }}</option></select></label>

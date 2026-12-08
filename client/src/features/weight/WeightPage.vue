@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
+import PeriodSelector from "../../shared/PeriodSelector.vue";
+import TimePicker from "../../shared/TimePicker.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
-import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import { appUser } from "../../shared/mobile/access";
 import { confirmBooking, pendingBooking } from "../../shared/pendingBooking";
@@ -251,7 +253,7 @@ onActivated(() => { void focusQuickAction(); });
     <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
     <FitnessMedia v-else-if="view === 'photos'" area="body" class="page-body" />
     <div v-else class="page-body">
-      <PageToolbar v-if="configured" title="Weight"><DateFilter v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" /></PageToolbar>
+      <PageToolbar v-if="configured" title="Weight"><PeriodSelector v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" toolbar /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="weight-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="weight-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
       <LoadingSkeleton v-if="loading && (!settings || (configured && !measurementsLoaded))"
@@ -297,8 +299,8 @@ onActivated(() => { void focusQuickAction(); });
             </div>
             <form class="weight-log-form weight-add-form" :class="{ 'with-time': includeTime }" @submit.prevent="add">
               <label>Weight (kg)<DecimalField v-model="kg" min="1" max="1000" step="any" placeholder="kg" required /></label>
-              <label>Date<input v-model="day" type="date" :max="currentDay" required></label>
-              <label v-show="includeTime" id="weight-manual-time">Time (optional)<input v-model="time" type="time" :disabled="!includeTime"></label>
+              <label>Date<DatePicker v-model="day" :max="currentDay" required /></label>
+              <label v-show="includeTime" id="weight-manual-time">Time (optional)<TimePicker v-model="time" :disabled="!includeTime" /></label>
               <button type="submit" class="weight-primary" :disabled="busy || loading">{{ busy ? "Saving…" : "Add" }}</button>
             </form>
           </div>
@@ -361,8 +363,8 @@ onActivated(() => { void focusQuickAction(); });
                 </div>
                 <form v-if="editing?.id === entry.id" class="weight-log-form with-time weight-edit" @submit.prevent="edit">
                   <label>Weight (kg)<DecimalField v-model="editing.kg" min="1" max="1000" step="any" required /></label>
-                  <label>Date<input v-model="editing.day" type="date" :max="currentDay" required></label>
-                  <label>Time (optional)<input v-model="editing.time" type="time"></label>
+                  <label>Date<DatePicker v-model="editing.day" :max="currentDay" required /></label>
+                  <label>Time (optional)<TimePicker v-model="editing.time" /></label>
                   <div class="actions"><button type="submit" class="weight-primary" :disabled="busy">Save</button><button type="button" @click="editing = undefined">Cancel</button></div>
                 </form>
               </li>

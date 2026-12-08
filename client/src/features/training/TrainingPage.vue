@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
-import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
@@ -380,7 +380,7 @@ onMounted(() => {
             <option v-for="value in references" :key="value" :value="value">{{ number(value) }}{{ referenceField === 'load' ? ' kg' : '' }}</option>
           </select>
         </label>
-        <DateFilter v-model="dateRange" label="Date range" :options="chartRanges" @update:model-value="limit = 15; referenceChoice = undefined" />
+        <PeriodSelector v-model="dateRange" label="Date range" :options="chartRanges" @update:model-value="limit = 15; referenceChoice = undefined" toolbar />
       </PageToolbar>
       <template v-if="settings">
         <section id="training-notion" class="dashboard-panel dashboard-inset">

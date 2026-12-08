@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
+import TimePicker from "../../shared/TimePicker.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -132,8 +134,8 @@ async function remove() {
         <LibraryFilePicker v-if="picking" :endpoint="`${base}/library?category=${category}&sharing=${sharing}`" @select="selectCandidate" />
       </div>
       <div class="fitness-field-row">
-        <label>Date<input v-model="day" type="date" required /></label>
-        <label><span>Time <span class="muted">(optional)</span></span><input v-model="time" type="time" /></label>
+        <label>Date<DatePicker v-model="day" required /></label>
+        <label><span>Time <span class="muted">(optional)</span></span><TimePicker v-model="time" /></label>
       </div>
       <label v-if="category !== 'analysis'">Perspective
         <select v-model="perspective">

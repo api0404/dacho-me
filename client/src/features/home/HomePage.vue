@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
 import { toast } from "../../shared/mobile/toast";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
-import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import { computed, nextTick, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { activityShortcutUrl } from "../activity/shortcut";
@@ -228,7 +228,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
         <template v-else>
           <button v-if="appUser" ref="customizeButton" type="button" class="toolbar-icon-button home-customize"
             aria-label="Customize Home" title="Customize Home" @click="setEditing(true)"><AppIcon name="edit" :size="18" /></button>
-          <DateFilter :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" />
+          <DatePicker :model-value="day" label="Overview date" :max="today()" @update:model-value="chooseDay" toolbar />
         </template>
       </PageToolbar>
       <div ref="cardGrid" class="home-cards" @pointermove="trackGesture" @pointerup="finishGesture" @pointercancel="cancelGesture" @lostpointercapture="cancelGesture">

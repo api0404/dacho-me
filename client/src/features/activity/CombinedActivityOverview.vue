@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
 import WeeklyActivityChart from "./WeeklyActivityChart.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { apiJson } from "../../shared/api";
 import PageToolbar from "../../shared/PageToolbar.vue";
-import DateFilter from "../../shared/DateFilter.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { today, formatDay } from "../nutrition/types";
 import { dateAt, trainingOverview } from "../home/model";
@@ -54,7 +54,7 @@ onMounted(load);
 </script>
 <template>
   <div class="dashboard-stack activity-combined" :aria-busy="!data && !error">
-    <PageToolbar :title="monday <= today() && dateAt(monday, 6) >= today() ? 'This week' : 'Week of ' + formatDay(monday)"><DateFilter v-model="day" label="Activity overview date" :max="today()" /></PageToolbar>
+    <PageToolbar :title="monday <= today() && dateAt(monday, 6) >= today() ? 'This week' : 'Week of ' + formatDay(monday)"><DatePicker v-model="day" label="Activity overview date" :max="today()" toolbar /></PageToolbar>
     <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="emit('retry')">Retry</button></InlineNotice>
     <InlineNotice v-if="movementError" tone="error">{{ movementError }} <button type="button" :disabled="reading" @click="load">Refresh movement</button></InlineNotice>
     <dl class="activity-summary activity-combined-summary">

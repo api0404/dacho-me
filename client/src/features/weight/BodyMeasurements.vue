@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import DatePicker from "../../shared/DatePicker.vue";
+import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { usePageRefresh } from "../../shared/pageRefresh";
 import { useViewPreference } from "../../shared/mobile/preferences";
-import DateFilter from "../../shared/DateFilter.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -149,7 +150,7 @@ onMounted(() => { void run(load); });
 
 <template>
   <div class="page-body dashboard-stack body-measurements">
-    <PageToolbar v-if="fields.length" title="Measurements"><DateFilter v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" /></PageToolbar>
+    <PageToolbar v-if="fields.length" title="Measurements"><PeriodSelector v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" toolbar /></PageToolbar>
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
     <section v-if="connected === false" class="dashboard-panel dashboard-inset">
@@ -169,7 +170,7 @@ onMounted(() => { void run(load); });
           <details v-for="group in groups" :key="group.label" :open="!!editing || group.label === 'General' || group.label === 'Torso'">
             <summary>{{ group.label }}</summary>
             <div class="body-fields">
-              <label v-if="group.label === 'General'">Date<input v-model="day" type="date" :max="today()" required></label>
+              <label v-if="group.label === 'General'">Date<DatePicker v-model="day" :max="today()" required /></label>
               <label v-for="name in group.fields" :key="name">
                 <span>{{ name }}</span>
                 <input v-model.number="draft[name]" type="number" min="0" max="1000000" step="any" inputmode="decimal"
@@ -177,7 +178,7 @@ onMounted(() => { void run(load); });
               </label>
             </div>
           </details>
-          <label v-if="!groups.some(group => group.label === 'General')">Date<input v-model="day" type="date" :max="today()" required></label>
+          <label v-if="!groups.some(group => group.label === 'General')">Date<DatePicker v-model="day" :max="today()" required /></label>
           <label v-if="hasNotes">Notes<textarea v-model="notes" maxlength="1800" rows="2"></textarea></label>
           <div class="actions">
             <button class="weight-primary" :disabled="busy">{{ editing ? "Save changes" : "Save session" }}</button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import PlacesDisclosure from "./PlacesDisclosure.vue";
@@ -341,8 +342,7 @@ async function erase() {
         <PlacesDisclosure label="Delete history" icon="trash">
           <form v-if="!deletion" class="places-form" @submit.prevent="deletion = 'range'">
             <div class="places-grid two">
-              <label>Delete from<input v-model="from" type="date" required></label>
-              <label>Through<input v-model="to" type="date" :min="from" required></label>
+              <DateRangePicker v-model:from="from" v-model:to="to" required from-label="Delete from" />
             </div>
             <div class="places-actions">
               <button type="submit" :disabled="busy">Delete date range</button>
