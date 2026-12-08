@@ -67,14 +67,15 @@ function draw() {
     L.circle(position, { radius: zone.radius, color: zone.color, weight: 1.5, fillOpacity: .12, interactive: false }).addTo(places);
     const name = Object.hasOwn(icons, zone.icon) ? zone.icon as IconName : "pin";
     const content = document.createElement("span");
-    content.innerHTML = iconMarkup(name, 15);
+    content.className = "places-zone-glyph";
+    content.innerHTML = iconMarkup(name, 16);
     const marker = L.marker(position, {
-      icon: L.divIcon({ className: "places-zone-pin", html: content, iconSize: [25, 25], iconAnchor: [12, 12] }),
+      icon: L.divIcon({ className: "places-zone-pin", html: content, iconSize: [26, 26], iconAnchor: [13, 13] }),
       title: zone.name, keyboard: true, zIndexOffset: 100,
     }).addTo(places);
     const el = marker.getElement();
     if (el) { el.style.backgroundColor = zone.color; el.setAttribute("aria-label", zone.name); }
-    marker.bindTooltip(tooltip(zone.name), { direction: "top", offset: [0, -12] });
+    marker.bindTooltip(tooltip(zone.name), { direction: "top", offset: [0, -13] });
     marker.on("click", () => marker.openTooltip());
     marker.on("keypress", (event: L.LeafletKeyboardEvent) => { if (event.originalEvent.key === "Enter") marker.openTooltip(); });
   }
