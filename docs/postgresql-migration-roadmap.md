@@ -20,7 +20,7 @@ This roadmap divides the migration into independently reviewable work packages s
 | 7 | Import rehearsal, verification and cutover | 12% |
 | 8 | Legacy cleanup | 3% |
 
-Planning estimate: 25 work packages, approximately 25–50 Codex sessions and 80–180 changed files. These are rough estimates, not measured usage, token budgets, commitments or a substitute for the Phase 1 audit. Actual effort depends especially on Better Auth compatibility, the Boostcamp worker, live legacy data quality and whether inbound Notion commands remain necessary. Re-estimate after Phase 1 and after each major phase. Never reduce verification merely to meet an estimate.
+Planning estimate: keep all 25 work packages as acceptance checkpoints, not as mandatory separate sessions. A more practical initial estimate is 10–15 Codex sessions and 5–9 five-hour usage windows, with 80–180 changed files as a rough scope indicator. Optimistic: 6–8 sessions / 3–4 windows. Complications: 20–30 sessions / 10–18 windows. Around one to two full Plus weekly allowances may be plausible if most implementation uses an efficient coding model and the available allowance is dedicated to this project, but this is not a guaranteed quota or measured project cost. Actual consumption varies with model, reasoning effort, context, tool calls, shared usage and changing provider limits. Re-estimate after Phase 1 and each major phase, using observed usage and verified progress. Never reduce verification to meet an estimate.
 
 ## 2. Work packages
 
@@ -57,6 +57,27 @@ Effort labels are relative: M = medium, H = high, VH = very high. VH packages sh
 | 8.1 | Legacy cleanup | M | 7.4, agreed observation window, explicit approval for destructive changes | Retire obsolete authoritative paths and jobs, archive snapshots per retention, update all documentation and run regression tests. |
 
 Package boundaries can be refined during the audit. For example, identity may require a separate Better Auth adapter spike, Nutrition may split into catalog and entry mutations, and Training may split program modeling from workout import. Do not combine unrelated domains just to finish a session.
+
+### Suggested session grouping
+
+These are flexible execution batches, not mandatory session boundaries. Combine consecutive packages when dependencies are satisfied and context remains useful; split complex work when necessary. Maintain separate package acceptance checkpoints even when several are completed in one session.
+
+| Session | Suggested scope |
+| ---: | --- |
+| 1 | Inventory and target schema (1.1–1.2) |
+| 2 | PostgreSQL foundation (2.1–2.2) |
+| 3 | Auth, identity, settings and OAuth (3.1, 3.3) |
+| 4 | Library, files and sharing (3.2) |
+| 5 | Places and occupancy (3.4–3.5) |
+| 6 | Nutrition (4.1) |
+| 7 | Weight and Body (4.2); prepare Goals, complete 4.5 only after Training is ready |
+| 8 | Training and Boostcamp (4.3, 5.1); finish Goals (4.5) if ready |
+| 9 | Activity, remaining Goals work, integrations and MCP (4.4, remaining 4.5, 5.2–5.3) |
+| 10 | Optional Notion adapter (6.1–6.3 as needed) |
+| 11 | Integrated historical import and parity (7.1, initial 7.2) |
+| 12 | Remaining verification, release preparation and separately approved cutover (7.2–7.4); cleanup (8.1) only after the observation window and separate approval |
+
+For routine repository conversions, prefer a capable, usage-efficient coding model at moderate reasoning effort. Reserve the strongest available model or higher reasoning effort for architecture, difficult auth/data integrity problems, and final security or migration reviews. Select actual models according to availability and observed quality rather than hard-coding model names or future provider limits.
 
 ## 3. Dependency and branch strategy
 
@@ -119,7 +140,7 @@ Keep these documents compact and current rather than duplicating the full archit
 
 1. Read AGENTS.md, the architecture brief, this roadmap, progress.md, and only the inventory/schema/mapping/decision sections relevant to the selected package.
 2. Check branch, HEAD, working tree, and dependencies. Read the actual relevant source and tests; do not trust stale summaries as proof of current behavior.
-3. Choose exactly one bounded package or subpackage. State its acceptance criteria, intended files/interfaces and blockers before making broad changes.
+3. Choose one bounded package or a coherent batch of ready, related packages. State their acceptance criteria, intended files/interfaces and blockers before making broad changes. Review and record each package checkpoint independently.
 4. Reuse recorded decisions instead of repeating global research. If code contradicts the records, resolve and document that conflict. Do not skip required source inspection to save tokens.
 
 ### Implement and verify
@@ -185,7 +206,8 @@ Subsequent sessions:
 ```text
 Continue the PostgreSQL migration on the migration branch.
 Read the architecture brief, roadmap, progress.md and relevant migration docs.
-Select the next unblocked package (or continue the incomplete one).
+Select the next unblocked package or coherent batch of ready packages
+(or continue incomplete work).
 Implement only that scope, add migration mappings and tests, run relevant
 verification, commit a coherent checkpoint and update the handoff documents.
 Do not repeat unrelated audits, deploy, or start the analytical layer.
