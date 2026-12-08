@@ -2,8 +2,18 @@ name: Checks and release
 
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'infra/**/*.md'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'infra/**/*.md'
   workflow_dispatch:
     inputs:
       deploy:
