@@ -78,6 +78,10 @@ const pendingVisit = computed(() => {
 const visibleTimeline = computed(() => timeline.value.filter(item => !(pendingVisit.value &&
   analysis.value && isTrailingUnknown(item, pendingVisit.value, analysis.value.end))));
 const overviewPending = computed(() => ongoingVisit(overview.value?.today));
+function overviewVisitDuration(visit: Visit) {
+  const estimated = reconstructedTime(visit) > 0 || visit.method === "inferred";
+  return (estimated ? "≈ " : "") + duration(visit.end - visit.start);
+}
 const visitKey = (visit: Visit) => [visit.deviceId, visit.zoneId, visit.start, visit.end].join(":");
 const isPending = (visit: Visit) => !!pendingVisit.value && visit.open &&
   visit.deviceId === pendingVisit.value.deviceId && visit.zoneId === pendingVisit.value.zoneId && visit.end === pendingVisit.value.end;
@@ -253,9 +257,9 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
                 <AppIcon class="places-place-icon" :name="place ? zoneFor(place.zoneId)?.icon ?? 'pin' : 'pin'" :style="{ color: place ? zoneFor(place.zoneId)?.color : undefined }" :size="24" />
                 <div>
                   <h2>{{ heading }}</h2>
-                  <small v-if="overview.today.current">Likely ongoing · Last seen {{ time(overview.today.current.end) }}</small>
+                  <small v-if="overview.today.current">Last seen {{ time(overview.today.current.end) }}</small>
                   <small v-else-if="place">Last visit {{ stamp(place.start) }}</small>
-                  <small v-else-if="last">Last fix {{ stamp(last.stamp) }}</small>
+                  <small v-else-if="last">Last seen {{ stamp(last.stamp) }}</small>
                   <small v-else>Waiting for a location</small>
                 </div>
               </div>
@@ -265,28 +269,27 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
             <PlacesMap :street-map="config.settings.streetMap" :geometry="overview.map" :zones="mapZones" :active-point="selectedPoint?.id" @select="selectedPoint = $event" @viewport="viewport" @reset="viewport()" />
             <p v-if="selectedPoint" class="places-entry"><span>{{ stamp(selectedPoint.stamp) }} · {{ coordinate(selectedPoint) }}</span><button v-if="canCreateZone(selectedPoint)" type="button" @click="newZone(selectedPoint)">Create zone</button></p>
             <InlineNotice v-if="mapError" tone="error" role="alert">{{ mapError }} <button type="button" @click="viewport()">Retry map</button></InlineNotice>
-            <p v-if="!last" class="muted">Connect OwnTracks and publish a location to start your history.</p>
+            <p v-if="!last" class="muted">Connect a device to start your location history.</p>
           </section>
           <section class="places-section">
             <div class="places-entry"><h2>Today</h2><small>{{ displayDay(config.today, { day: 'numeric', month: 'long' }) }}</small></div>
             <dl class="places-history-stats">
               <div><dt>At places</dt><dd>{{ duration(overview.today.totals.known) }}</dd></div>
               <div><dt>Visits</dt><dd>{{ overview.today.periods.count }}</dd></div>
-              <div><dt>Coverage</dt><dd>{{ coveragePercent(overview.today.totals, overview.today.reconstructedDuration) }}%</dd></div>
+              <div><dt>Distance</dt><dd>{{ overview.today.mobility.observedMeters === null ? '—' : (overview.today.mobility.observedMeters / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' km' }}</dd></div>
             </dl>
-            <PlacesTimeline :analysis="overview.today" :zones="config.zones" :pending="overviewPending" :show-legend="false" />
-            <small>{{ overview.today.sampleCount }} fixes · {{ duration(overview.today.totals.unknown) }} unknown<template v-if="overview.today.reconstructedDuration"> · {{ duration(overview.today.reconstructedDuration) }} reconstructed</template></small>
+            <PlacesTimeline :analysis="overview.today" :zones="config.zones" :pending="overviewPending" :show-legend="false" :show-diagnostics="false" />
             <PlacesDistribution :analysis="overview.today" :zones="config.zones" />
           </section>
           <section class="places-section">
             <div class="places-entry"><h2>Recent visits</h2><a href="/places#history">History</a></div>
             <ul v-if="overview.recentVisits.length" class="places-list">
               <li v-for="visit in overview.recentVisits" :key="`${visit.zoneId}-${visit.start}`" class="places-entry">
-                <div class="places-spotted"><AppIcon :name="zoneFor(visit.zoneId)?.icon ?? 'pin'" :style="{ color: zoneFor(visit.zoneId)?.color }" :size="19" /><div><strong>{{ zoneName(visit.zoneId) }}</strong><small>{{ visitDetail(visit) }}</small></div></div>
-                <small>{{ stamp(visit.start) }}</small>
+                <div class="places-spotted"><AppIcon :name="zoneFor(visit.zoneId)?.icon ?? 'pin'" :style="{ color: zoneFor(visit.zoneId)?.color }" :size="19" /><div><strong>{{ zoneName(visit.zoneId) }}</strong><small>{{ stamp(visit.start) }}<template v-if="visit.open"> · Last seen {{ time(visit.end) }}</template></small></div></div>
+                <small>{{ overviewVisitDuration(visit) }}</small>
               </li>
             </ul>
-            <p v-else class="muted">Visits appear when a device reports a geofence transition or enough reliable fixes in a zone.</p>
+            <p v-else class="muted">No visits yet.</p>
           </section>
           <section class="places-section">
             <div class="places-entry">

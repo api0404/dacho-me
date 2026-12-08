@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { duration, type Analysis, type Span, type Visit, type Zone } from "./model";
-const props = defineProps<{ analysis: Analysis; zones: Zone[]; compact?: boolean; pending?: Visit; showLegend?: boolean }>();
+const props = defineProps<{ analysis: Analysis; zones: Zone[]; compact?: boolean; pending?: Visit; showLegend?: boolean; showDiagnostics?: boolean }>();
 const zone = (id?: string) => props.zones.find(zone => zone.id === id);
 const span = computed(() => props.analysis.from === props.analysis.to ? props.analysis.calendarEnd - props.analysis.start : props.analysis.end - props.analysis.start);
 const day = computed(() => props.analysis.from === props.analysis.to);
@@ -37,8 +37,8 @@ const positions = computed(() => {
     </div>
     <div v-if="day && !compact" class="places-entry muted" aria-hidden="true"><small v-for="position in positions" :key="position">{{ position }}</small></div>
     <div v-if="selected" class="places-time-selection" role="status"><strong>{{ label(selected) }}</strong><small>{{ describe(selected).slice(label(selected).length + 3) }}</small></div>
-    <small v-if="analysis.reconstructedDuration" class="muted">Striped gaps: {{ duration(analysis.reconstructedDuration) }} reconstructed (excluded from coverage)</small>
-    <small v-if="pending" class="places-ongoing">Striped segment: unconfirmed continuation ({{ duration(analysis.end - pending.end) }})</small>
+    <small v-if="showDiagnostics !== false && analysis.reconstructedDuration" class="muted">Striped gaps: {{ duration(analysis.reconstructedDuration) }} reconstructed (excluded from coverage)</small>
+    <small v-if="showDiagnostics !== false && pending" class="places-ongoing">Striped segment: unconfirmed continuation ({{ duration(analysis.end - pending.end) }})</small>
     <div v-if="!compact && showLegend !== false" class="places-coverage" aria-label="Tracking coverage">
       <small><i class="places-time-known" /> {{ duration(analysis.totals.known) }} in zones</small>
       <small><i class="places-time-movement" /> {{ duration(analysis.totals.movement) }} estimated movement</small>
