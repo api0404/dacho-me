@@ -283,8 +283,8 @@ async function erase() {
         <button type="button" :disabled="busy" @click="run(async () => { devices = (await apiJson<{ devices: Device[] }>('/places/devices', { cache: 'no-store' })).devices; })">Check connection</button>
         <small role="status">{{ devices.find(device => device.id === setup?.device.id)?.status ?? 'Waiting for location' }}</small>
       </template>
-      <InlineNotice v-if="error" tone="error" role="alert">{{ error }}</InlineNotice>
-      <p v-if="notice" role="status">{{ notice }}</p>
+      <InlineNotice v-if="sheet && error" tone="error" role="alert">{{ error }}</InlineNotice>
+      <p v-if="sheet && notice" role="status">{{ notice }}</p>
     </AppSheet>
 
     </div>
