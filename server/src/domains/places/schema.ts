@@ -57,6 +57,11 @@ export function initializePlacesSchema(db: Database) {
   `);
   db.exec("CREATE TABLE IF NOT EXISTS places_defaults (id INTEGER PRIMARY KEY CHECK(id=1), street_map_since INTEGER NOT NULL)");
   db.prepare("INSERT OR IGNORE INTO places_defaults (id,street_map_since) VALUES (1,?)").run(Date.now());
+  const devices = db.prepare("PRAGMA table_info(places_devices)").all() as { name: string }[];
+  if (!devices.some(column => column.name === "source_kind"))
+    db.exec("ALTER TABLE places_devices ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'owntracks' CHECK(source_kind IN ('owntracks','shortcut'))");
+  if (!devices.some(column => column.name === "linked_device_id"))
+    db.exec("ALTER TABLE places_devices ADD COLUMN linked_device_id TEXT REFERENCES places_devices(id) ON DELETE SET NULL");
   const zones = db.prepare("PRAGMA table_info(places_zones)").all() as { name: string }[];
   if (!zones.some(column => column.name === "address"))
     db.exec("ALTER TABLE places_zones ADD COLUMN address TEXT");

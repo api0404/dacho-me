@@ -4,11 +4,12 @@ import { authSecret } from "../../shared/config.js";
 import { HttpError } from "../../shared/errors.js";
 import { defaultActivityZone, activityZone } from "../activity/model.js";
 import { modulesFor } from "../identity/modules.js";
-import { categories, dayMs, endpoint, regionLimit, defaultReconstruction, type Reconstruction, type Event, type Payload, type Zone, type ZoneInput } from "./model.js";
+import { categories, dayMs, endpoint, regionLimit, defaultReconstruction, type Reconstruction, type SourceInput, type Event, type Payload, type Zone, type ZoneInput } from "./model.js";
 
 type Device = {
   id: string; user_id: string; name: string; credential_hash: string; tracker: string;
   created_at: number; revoked_at: number | null; last_received: number | null;
+  source_kind: SourceInput["sourceKind"]; linked_device_id: string | null;
   sync_enabled: number; sync_requested: number | null; sync_sent: number | null; sync_remove: number; sync_verified: number | null;
 };
 type Settings = { timezone: string; retentionDays: number | null; streetMap: boolean; reconstruction: Reconstruction };
@@ -50,7 +51,7 @@ export function requireDevice(user: string, id: string) {
 function deviceStatus(device: Device) {
   const { id, user_id, name, tracker, created_at, revoked_at, last_received, sync_enabled, sync_requested, sync_sent, sync_verified } = device;
   const lastLocation = locationFor.get(user_id, id) ?? null;
-  return { id, name, tracker, createdAt: created_at, revokedAt: revoked_at, lastReceived: last_received,
+  return { id, name, tracker, sourceKind: device.source_kind, linkedDeviceId: device.linked_device_id, createdAt: created_at, revokedAt: revoked_at, lastReceived: last_received,
     lastLocation, battery: lastBattery.get(user_id, id) ?? null, syncEnabled: !!sync_enabled,
     syncRequested: sync_requested, syncSent: sync_sent, syncVerified: sync_verified,
     syncRemovals: sync_enabled ? pendingRemovals(device).length : 0,
@@ -68,18 +69,45 @@ function credentials(device: Device, password: string, detailed: boolean) {
   };
   return { device: deviceStatus(device), configuration: config };
 }
-export function createDevice(user: string, input: { name: string; tracker: string; timezone?: string; sync: boolean }, detailed: boolean) {
+function validateSource(user: string, input: SourceInput, id?: string) {
+  if (input.sourceKind === "owntracks" && input.linkedDeviceId !== null)
+    throw new HttpError(400, "Only a shortcut can link to an OwnTracks device.");
+  if (input.linkedDeviceId) {
+    if (input.linkedDeviceId === id) throw new HttpError(400, "A device cannot link to itself.");
+    const parent = requireDevice(user, input.linkedDeviceId);
+    if (parent.source_kind !== "owntracks" || parent.revoked_at !== null)
+      throw new HttpError(400, "Select an active OwnTracks device.");
+  }
+  if (id && input.sourceKind === "shortcut" && accountDevices.all(user).some(device => device.linked_device_id === id))
+    throw new HttpError(409, "Unlink dependent shortcuts before changing this device type.");
+}
+export function updateDeviceSource(user: string, id: string, input: SourceInput) {
+  return db.transaction(() => {
+    requireDevice(user, id);
+    validateSource(user, input, id);
+    db.prepare(`UPDATE places_devices SET source_kind=?,linked_device_id=?,
+      sync_enabled=CASE WHEN ? THEN 0 ELSE sync_enabled END,
+      sync_requested=CASE WHEN ? THEN NULL ELSE sync_requested END,
+      sync_remove=CASE WHEN ? THEN 0 ELSE sync_remove END
+      WHERE user_id=? AND id=?`).run(input.sourceKind, input.linkedDeviceId,
+        +(input.sourceKind === "shortcut"), +(input.sourceKind === "shortcut"), +(input.sourceKind === "shortcut"), user, id);
+    return deviceStatus(requireDevice(user, id));
+  }).immediate();
+}
+export function createDevice(user: string, input: { name: string; tracker: string; timezone?: string; sync: boolean } & SourceInput, detailed: boolean) {
   return db.transaction(() => {
     if (accountDevices.all(user).filter(device => !device.revoked_at).length >= 12)
       throw new HttpError(409, "Revoke a device before connecting another.");
     if (input.timezone && !db.prepare("SELECT 1 FROM places_settings WHERE user_id=?").get(user))
       saveSettings(user, { timezone: input.timezone, retentionDays: null });
+    validateSource(user, input);
     const id = randomUUID();
     const password = randomBytes(32).toString("base64url");
-    db.prepare(`INSERT INTO places_devices (id,user_id,name,credential_hash,tracker,created_at,sync_enabled)
-      VALUES (?,?,?,?,?,?,?)`).run(id, user, input.name, credentialHash(password), input.tracker, Date.now(), +input.sync);
+    const sync = input.sourceKind === "owntracks" && input.sync;
+    db.prepare(`INSERT INTO places_devices (id,user_id,name,credential_hash,tracker,created_at,sync_enabled,source_kind,linked_device_id)
+      VALUES (?,?,?,?,?,?,?,?,?)`).run(id, user, input.name, credentialHash(password), input.tracker, Date.now(), +sync, input.sourceKind, input.linkedDeviceId);
     const device = requireDevice(user, id);
-    if (input.sync) saveWaypointIntent(device, waypointsFor(user).waypoints);
+    if (sync) saveWaypointIntent(device, waypointsFor(user).waypoints);
     return credentials(device, password, detailed);
   }).immediate();
 }
@@ -100,6 +128,7 @@ export function revokeDevice(user: string, id: string) {
 export function changeSync(user: string, id: string, enabled: boolean, queue: boolean, remove: boolean) {
   const device = requireDevice(user, id);
   if (device.revoked_at) throw new HttpError(409, "This device is revoked.");
+  if (device.source_kind === "shortcut") throw new HttpError(400, "Shortcuts do not support geofence sync.");
   db.prepare(`UPDATE places_devices SET sync_enabled=?,sync_requested=?,sync_remove=?,
     sync_verified=CASE WHEN ? THEN NULL ELSE sync_verified END
     WHERE user_id=? AND id=?`).run(Number(enabled), enabled && queue ? Date.now() : null, Number(enabled && queue && remove), Number(enabled && queue), user, id);

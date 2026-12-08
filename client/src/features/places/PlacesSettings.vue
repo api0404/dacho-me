@@ -13,6 +13,8 @@ type Credentials = { device: Device; configuration: { username: string; password
 const setup = ref<Credentials>();
 const name = ref("");
 const tracker = ref("");
+const sourceKind = ref<Device["sourceKind"]>("owntracks");
+const linkedDeviceId = ref("");
 const detailed = ref(false), bundleZones = ref(false);
 const busy = ref(false), error = ref(""), notice = ref("");
 const persisted = ref(props.config.settings);
@@ -24,6 +26,7 @@ const reconstruction = ref({ ...defaultReconstruction, ...props.config.settings.
 const from = ref(props.config.today), to = ref(props.config.today);
 const deletion = ref<"range" | "all">();
 const devices = ref(props.config.devices);
+const linkTargets = (id?: string) => devices.value.filter(device => device.id !== id && device.sourceKind === "owntracks" && !device.revokedAt);
 const regionCount = () => props.config.zones.filter(zone => zone.sync && zone.enabled).length;
 function lastReport(device: Device) {
   if (!device.lastReceived) return "No reports yet";
@@ -61,9 +64,19 @@ const json = (method: string, value?: unknown) => ({ method, ...(value === undef
 async function connect() {
   await run(async () => {
     setup.value = await apiJson<Credentials>("/places/devices?detailed=" + detailed.value, json("POST", {
-      name: name.value, tracker: tracker.value, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, sync: bundleZones.value,
+      name: name.value, tracker: tracker.value, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      sourceKind: sourceKind.value, linkedDeviceId: sourceKind.value === "shortcut" ? linkedDeviceId.value || null : null,
+      sync: sourceKind.value === "owntracks" && bundleZones.value,
     }));
-    name.value = ""; tracker.value = "";
+    name.value = ""; tracker.value = ""; sourceKind.value = "owntracks"; linkedDeviceId.value = "";
+    emit("refresh");
+  });
+}
+async function saveSource(device: Device, kind: Device["sourceKind"], linked: string | null) {
+  await run(async () => {
+    const next = await apiJson<Device>(`/places/devices/${device.id}/source`, json("PUT", { sourceKind: kind, linkedDeviceId: kind === "shortcut" ? linked : null }));
+    devices.value = devices.value.map(item => item.id === next.id ? next : item);
+    notice.value = "Location source saved.";
     emit("refresh");
   });
 }
@@ -75,7 +88,7 @@ async function rotate(id: string) {
   });
 }
 async function revoke(id: string) {
-  if (!confirm("Revoke this device? OwnTracks will stop sending successfully. Change its settings on the phone to stop monitoring.")) return;
+  if (!confirm("Revoke this device? Its location reports will no longer be accepted.")) return;
   await run(async () => {
     await apiJson(`/places/devices/${id}`, json("DELETE"));
     if (setup.value?.device.id === id) setup.value = undefined;
@@ -142,10 +155,11 @@ async function erase() {
               <strong>{{ device.name }}</strong>
               <small :class="{ 'device-reporting': device.status === 'Reporting' }">{{ device.revokedAt ? 'Disconnected' : device.status }}</small>
               <small>{{ lastReport(device) }}</small>
+              <small v-if="device.linkedDeviceId">Linked to {{ devices.find(item => item.id === device.linkedDeviceId)?.name ?? 'device' }}</small>
             </span>
             <span v-if="device.battery && !device.revokedAt" class="places-row-value">{{ device.battery.battery }}%<small v-if="device.battery.charging === 2"> · Charging</small></span>
           </div>
-          <div v-if="!device.revokedAt" class="device-geofences">
+          <div v-if="!device.revokedAt && device.sourceKind === 'owntracks'" class="device-geofences">
             <div class="places-entry">
               <a class="device-zone-link" href="/places#zones"><AppIcon name="pin" :size="19" /> <strong>Geofences</strong></a>
               <small>{{ regionCount() }} / 20 selected</small>
@@ -159,6 +173,10 @@ async function erase() {
           </div>
           <PlacesDisclosure label="Advanced settings" icon="settings">
             <template v-if="!device.revokedAt">
+              <label>Location source<select :value="device.sourceKind" :disabled="busy" @change="saveSource(device, ($event.target as HTMLSelectElement).value as Device['sourceKind'], null)"><option value="owntracks">OwnTracks</option><option value="shortcut">Shortcut</option></select></label>
+              <label v-if="device.sourceKind === 'shortcut'">Same physical device<select :value="device.linkedDeviceId ?? ''" :disabled="busy" @change="saveSource(device, 'shortcut', ($event.target as HTMLSelectElement).value || null)"><option value="">Not linked</option><option v-if="device.linkedDeviceId && !linkTargets(device.id).some(item => item.id === device.linkedDeviceId)" :value="device.linkedDeviceId">Previously linked device</option><option v-for="target in linkTargets(device.id)" :key="target.id" :value="target.id">{{ target.name }}</option></select></label>
+            </template>
+            <template v-if="!device.revokedAt && device.sourceKind === 'owntracks'">
               <label class="places-check"><input type="checkbox" :checked="device.syncEnabled" :disabled="busy" @change="sync(device, ($event.target as HTMLInputElement).checked, ($event.target as HTMLInputElement).checked && !!regionCount())"> Geofence sync</label>
               <small v-if="device.syncSent">Last sent {{ stampLabel(device.syncSent, config.settings.timezone) }}</small>
               <small v-if="device.syncVerified">Last verified {{ stampLabel(device.syncVerified, config.settings.timezone) }}</small>
@@ -187,18 +205,19 @@ async function erase() {
               <label>Device name<input v-model.trim="name" required maxlength="60" placeholder="iPhone"></label>
               <label>Tracker ID<input v-model.trim="tracker" required minlength="2" maxlength="2" pattern="[A-Za-z0-9]{2}" placeholder="IP" autocapitalize="characters"></label>
             </div>
-            <label class="places-check"><input v-model="detailed" type="checkbox"> Use Move mode for the next configuration</label>
-            <small class="muted">Move mode records more detail and uses more battery. Significant mode is the default.</small>
-            <label v-if="regionCount()" class="places-check"><input v-model="bundleZones" type="checkbox"> Include selected geofences and enable sync for this device</label>
+            <label>Location source<select v-model="sourceKind"><option value="owntracks">OwnTracks</option><option value="shortcut">Shortcut</option></select></label>
+            <label v-if="sourceKind === 'shortcut'">Same physical device<select v-model="linkedDeviceId"><option value="">Not linked</option><option v-for="target in linkTargets()" :key="target.id" :value="target.id">{{ target.name }}</option></select></label>
+            <label v-if="sourceKind === 'owntracks'" class="places-check"><input v-model="detailed" type="checkbox"> Use Move mode for the next configuration</label>
+            <label v-if="sourceKind === 'owntracks' && regionCount()" class="places-check"><input v-model="bundleZones" type="checkbox"> Include selected geofences and enable sync for this device</label>
             <button type="submit" class="primary" :disabled="busy">Connect device</button>
           </form>
         </PlacesDisclosure>
       </div>
     </section>
 
-    <section v-if="setup" class="places-section" aria-label="OwnTracks setup">
+    <section v-if="setup" class="places-section" aria-label="Location source setup">
       <div class="places-entry"><h2>Set up {{ setup.device.name }}</h2><button type="button" @click="setup = undefined">Done</button></div>
-      <ol class="places-steps">
+      <ol v-if="setup.device.sourceKind === 'owntracks'" class="places-steps">
         <li>Install <a href="https://apps.apple.com/at/app/owntracks/id692424691" target="_blank" rel="noreferrer">OwnTracks for iPhone</a>.</li>
         <li>In OwnTracks Settings, enable external configuration loading and confirm the warning. You can turn it off again after import.</li>
         <li>Download the configuration below. Open it from Files using Share → OwnTracks, review the changes, and import. Use the manual fields if Files does not offer OwnTracks.</li>
@@ -207,19 +226,20 @@ async function erase() {
         <li>Wait until this device shows Reporting. Delete the downloaded file from Files, including Recently Deleted.</li>
       </ol>
       <div class="places-actions">
-        <button type="button" class="primary" @click="download">Download owntracks.otrc</button>
+        <button v-if="setup.device.sourceKind === 'owntracks'" type="button" class="primary" @click="download">Download owntracks.otrc</button>
         <button type="button" :disabled="busy" @click="run(async () => { devices = (await apiJson<{ devices: Device[] }>('/places/devices', { cache: 'no-store' })).devices; })">Check connection</button>
       </div>
       <p role="status">{{ devices.find(device => device.id === setup?.device.id)?.status ?? 'Waiting for location' }}</p>
-      <small class="muted">This file contains a device password shown only in this setup. Keep it private.</small>
-      <details class="places-details">
-        <summary>Manual connection fields</summary>
-        <p>Choose HTTP mode and enable authentication. Leave certificate validation enabled.</p>
+      <small class="muted">The device password is shown only in this setup. Keep it private.</small>
+      <details class="places-details" :open="setup.device.sourceKind === 'shortcut'">
+        <summary>Connection details</summary>
+        <p v-if="setup.device.sourceKind === 'owntracks'">Choose HTTP mode and enable authentication. Leave certificate validation enabled.</p>
+        <p v-else>Send OwnTracks JSON over HTTPS using Basic authentication.</p>
         <div v-for="[label, value] in [['URL', setup.configuration.url], ['Username', setup.configuration.username], ['Password', setup.configuration.password], ['Device ID', setup.configuration.deviceId], ['Tracker ID', setup.configuration.tid]]" :key="label" class="places-copy">
           <label>{{ label }}<input :value="value" :type="label === 'Password' ? 'password' : 'text'" readonly autocomplete="off"></label>
           <button type="button" :aria-label="'Copy ' + label" @click="copy(value)">Copy</button>
         </div>
-        <p class="muted">If OwnTracks offers remote command controls, keep remote configuration and remote location requests off.</p>
+        <p v-if="setup.device.sourceKind === 'owntracks'" class="muted">If OwnTracks offers remote command controls, keep remote configuration and remote location requests off.</p>
       </details>
     </section>
 

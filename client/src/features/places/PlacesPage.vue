@@ -20,7 +20,7 @@ import PlacesZones from "./PlacesZones.vue";
 import PlacesSettings from "./PlacesSettings.vue";
 import { coordinate, daysAfter, duration, emptyGeometry, stampLabel, type Analysis, type Bounds, type Config,
   type Coordinate, type Geometry, type Overview, type Point, type TimelineItem, type Visit } from "./model";
-import { coveragePercent, ongoingVisit, isTrailingUnknown, canCreateZoneAt, reconstructedTime } from "./model";
+import { ongoingVisit, isTrailingUnknown, canCreateZoneAt, reconstructedTime } from "./model";
 import "./places.css";
 
 const tabs = ["Overview", "History", "Zones", "Settings"] as const;
@@ -332,8 +332,8 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
               <div><dt>Est. travel</dt><dd>{{ duration(analysis.mobility.travelDuration) }}</dd></div>
               <div><dt>Visits</dt><dd>{{ analysis.periods.count }}</dd></div>
             </dl>
-            <PlacesTimeline v-if="analysis && from === to" :analysis="analysis" :zones="config.zones" :pending="pendingVisit" :show-legend="false" />
-            <small v-if="analysis">{{ coveragePercent(analysis.totals, analysis.reconstructedDuration) }}% coverage · {{ analysis.sampleCount }} fixes · {{ duration(analysis.totals.unknown) }} unknown<template v-if="analysis.reconstructedDuration"> · {{ duration(analysis.reconstructedDuration) }} reconstructed</template></small>
+            <PlacesTimeline v-if="analysis && from === to" :analysis="analysis" :zones="config.zones" :pending="pendingVisit" :show-legend="false" :show-diagnostics="false" />
+
           </section>
           <LoadingSkeleton v-if="!analysis && !historyError" layout="list" label="Loading history…" />
           <template v-if="analysis">
@@ -362,8 +362,8 @@ watch(tab, () => { mapRequest?.abort(); mapBusy.value = false; mapError.value = 
                       <button type="button" class="places-history-visit" :aria-expanded="expandedVisit === visitKey(item)" @click="toggleVisit(item)">
                         <span class="places-row-label">
                           <strong>{{ zoneName(item.zoneId) }}</strong>
-                          <small>{{ zoneFor(item.zoneId)?.category ?? 'Other' }} · {{ duration(item.end - item.start) }}{{ reconstructedTime(item) ? ' · ' + duration(reconstructedTime(item)) + ' reconstructed' : item.open ? ' observed' : '' }}</small>
-                          <small v-if="isPending(item)" class="places-ongoing">Likely ongoing · Last seen {{ time(item.end) }}</small>
+                          <small>{{ zoneFor(item.zoneId)?.category ?? 'Other' }} · {{ overviewVisitDuration(item) }}</small>
+                          <small v-if="isPending(item)" class="places-ongoing">Last seen {{ time(item.end) }}</small>
                           <small v-else-if="item.open">Last seen {{ time(item.end) }}</small>
                         </span>
                         <AppIcon name="right" :size="16" class="places-chevron" />

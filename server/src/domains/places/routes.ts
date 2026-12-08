@@ -8,9 +8,9 @@ import { requireAnyModule } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
 import { trainingAnalytics } from "../training/service.js";
 import { geometry, measurements, readPlaces, suggestions } from "./analytics.js";
-import { categoryInput, dateRange, day, deviceInput, intakePath, latitude, longitude, parse, payload, settingsInput, zoneInput } from "./model.js";
+import { categoryInput, dateRange, day, deviceInput, intakePath, latitude, longitude, parse, payload, settingsInput, sourceInput, zoneInput } from "./model.js";
 import { addCategory, authenticateDevice, categoriesFor, changeSync, createDevice, deleteHistory, deleteZone,
-  devicesFor, deleteThrough, exportHistory, ingest, revokeDevice, rotateDevice, saveSettings, saveZone, settingsFor, waypointsFor, zonesFor } from "./store.js";
+  devicesFor, deleteThrough, exportHistory, ingest, revokeDevice, rotateDevice, saveSettings, saveZone, settingsFor, updateDeviceSource, waypointsFor, zonesFor } from "./store.js";
 
 import { placeSearchInput, searchPlaces } from "./geocoding.js";
 import { readTile, tileInput } from "./tiles.js";
@@ -162,6 +162,7 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
   app.post("/places/devices", (request, reply) => reply.code(201).send(createDevice(userFor(request), parse(deviceInput, request.body), parse(mode, request.query).detailed === "true")));
   app.post("/places/devices/:id/rotate", request => rotateDevice(userFor(request), extractId(request), parse(mode, request.query).detailed === "true"));
   app.delete("/places/devices/:id", (request, reply) => { revokeDevice(userFor(request), extractId(request)); return reply.code(204).send(); });
+  app.put("/places/devices/:id/source", request => updateDeviceSource(userFor(request), extractId(request), parse(sourceInput, request.body)));
   app.put("/places/devices/:id/sync", request => {
     const input = parse(sync, request.body);
     return changeSync(userFor(request), extractId(request), input.enabled, input.queue, input.remove);

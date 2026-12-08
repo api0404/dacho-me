@@ -12,8 +12,8 @@ export function clipReconstruction(intervals: Interval[], start: number, end: nu
 export function crossesDeletion(ranges: Interval[], start: number, end: number) {
   return ranges.some(range => range.start < end && range.end > start);
 }
-function extendEvidence(gaps: Interval[], last: number, at: number) {
-  if (at - last > inferenceGap) gaps.push({ start: last, end: at });
+function extendEvidence(gaps: Interval[], last: number, at: number, weak = false) {
+  if (at > last && (weak || at - last > inferenceGap)) gaps.push({ start: last, end: at });
 }
 export type Trip = { start: number; end: number; from: string; to: string; commute: boolean };
 type Position = { lat: number; lon: number };
@@ -47,11 +47,11 @@ function matchTransition(event: Event, zones: Zone[], aliases: Map<string, strin
 export function deriveDevice(events: Event[], zones: Zone[], now: number, config: Reconstruction = defaultReconstruction, deleted: Interval[] = []): Visit[] {
   const ordered = events.filter(event => event.stamp <= now).sort((a, b) => a.stamp - b.stamp || a.id - b.id);
   const visits: Visit[] = [];
-  const active = new Map<string, { start: number; evidence: number; outside: number | null; gaps: Interval[] }>();
+  const active = new Map<string, { start: number; evidence: number; outside: number | null; gaps: Interval[]; weak?: boolean }>();
   const bridge = config.bridgeMinutes * minute, ongoing = config.ongoingMinutes * minute, geofence = config.geofenceHours * 60 * minute;
   let priorStamp: number | undefined;
   const aliases = new Map<string, string>();
-  let inferred: { zone: Zone; start: number; last: number; gaps: Interval[] } | undefined;
+  let inferred: { zone: Zone; start: number; last: number; gaps: Interval[]; weak?: boolean } | undefined;
   function flush(open = false) {
     if (inferred && inferred.last - inferred.start >= dwell)
       visits.push({ start: inferred.start, end: inferred.last, zoneId: inferred.zone.id, deviceId: ordered[0].device_id,
@@ -101,18 +101,37 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
       continue;
     }
     const fix = reliable(event);
-    if (!fix) continue;
+    if (!fix) {
+      // A shortcut without accuracy is only supporting evidence for an existing stay.
+      // Require a uniquely matching inner half of a zone; never fabricate accuracy or a new arrival.
+      if (event.kind !== "location" || event.sourceKind !== "shortcut" || event.accuracy !== null ||
+          event.lat === null || event.lon === null) continue;
+      const position = { lat: event.lat, lon: event.lon };
+      const matches = zones.filter(zone => distance(zone, position) <= zone.radius / 2);
+      if (matches.length !== 1) continue;
+      const target = matches[0];
+      if (inferred && inferred.zone.id === target.id && at - inferred.last <= bridge) {
+        extendEvidence(inferred.gaps, inferred.last, at, true);
+        inferred.last = at; inferred.weak = true;
+      }
+      const state = active.get(target.id);
+      if (state && state.outside === null && at - state.start <= geofence && at - state.evidence <= bridge) {
+        extendEvidence(state.gaps, state.evidence, at, true);
+        state.evidence = at; state.weak = true;
+      }
+      continue;
+    }
     const zone = geographicZone(event, zones, inferred?.zone.id);
     if (inferred && (at - inferred.last > bridge || zone?.id !== inferred.zone.id)) flush();
     if (zone) {
       if (!inferred) inferred = { zone, start: at, last: at, gaps: [] };
-      else { extendEvidence(inferred.gaps, inferred.last, at); inferred.last = at; }
+      else { extendEvidence(inferred.gaps, inferred.last, at, inferred.weak); inferred.last = at; inferred.weak = false; }
     }
     for (const target of zones) {
       const state = active.get(target.id);
       if (!state || state.outside !== null || at - state.start > geofence) continue;
       const meters = distance(target, fix);
-      if (meters + fix.accuracy! <= target.radius) { extendEvidence(state.gaps, state.evidence, at); state.evidence = at; }
+      if (meters + fix.accuracy! <= target.radius) { extendEvidence(state.gaps, state.evidence, at, state.weak); state.evidence = at; state.weak = false; }
       if (meters - fix.accuracy! > target.radius * 1.18) state.outside = at;
     }
   }

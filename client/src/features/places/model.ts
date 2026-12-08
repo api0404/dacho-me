@@ -1,6 +1,6 @@
 export type Coordinate = { lat: number; lon: number };
 export type Device = {
-  id: string; name: string; tracker: string; createdAt: number; revokedAt: number | null; lastReceived: number | null;
+  id: string; name: string; tracker: string; sourceKind: "owntracks" | "shortcut"; linkedDeviceId: string | null; createdAt: number; revokedAt: number | null; lastReceived: number | null;
   lastLocation: (Coordinate & { stamp: number; accuracy: number | null }) | null;
   battery: { battery: number; charging: number | null } | null;
   syncEnabled: boolean; syncRequested: number | null; syncSent: number | null; syncVerified: number | null; syncRemovals?: number; status: string;

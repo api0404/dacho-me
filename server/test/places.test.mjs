@@ -202,4 +202,38 @@ test("OwnTracks setup, isolation, offline backfill, visit recalculation and dele
   assert.ok(removals[0].waypoints.waypoints.some(item=>item.tst===fresh.waypoint_stamp && item.lat===-1_000_000));
   assert.equal((await call("DELETE",`/places/devices/${device.id}`,"alice")).statusCode,204);
   assert.equal((await report(configuration,location(10))).statusCode,401);
+
+  // Independent authenticated sources can be linked retroactively without changing raw events.
+  const primary = (await call("POST","/places/devices","bob",{name:"Phone",tracker:"PH"})).json();
+  const secondary = (await call("POST","/places/devices","bob",{name:"Shortcut",tracker:"SC"})).json();
+  const target = (await call("POST","/places/zones","bob",{...siteZone,sync:false})).json();
+  const sourceUrl = `/places/devices/${secondary.device.id}/source`;
+  assert.equal((await call("PUT",sourceUrl,"alice",{sourceKind:"shortcut",linkedDeviceId:primary.device.id})).statusCode,404);
+  assert.equal((await report(primary.configuration,location(0))).statusCode,200);
+  assert.equal((await report(primary.configuration,location(5))).statusCode,200);
+  const weak = location(65); delete weak.acc;
+  assert.equal((await report(secondary.configuration,weak)).statusCode,200);
+  const date = {from:"2026-03-29",to:"2026-03-29"};
+  assert.equal(readPlaces("bob",date,stamp+66*minute).current.end,stamp+5*minute);
+  const linked = await call("PUT",sourceUrl,"bob",{sourceKind:"shortcut",linkedDeviceId:primary.device.id});
+  assert.equal(linked.statusCode,200,linked.body);
+  assert.equal(linked.json().linkedDeviceId,primary.device.id);
+  assert.equal((await call("PUT",`/places/devices/${secondary.device.id}/sync`,"bob",{enabled:true,queue:true})).statusCode,400);
+  const merged = readPlaces("bob",date,stamp+66*minute);
+  assert.equal(merged.current.end,stamp+65*minute);
+  assert.equal(merged.visits.length,1);
+  assert.equal(merged.totals.known,65*minute);
+  assert.equal(merged.reconstructedDuration,60*minute);
+  assert.equal(merged.mobility.observedMeters,0);
+  assert.equal(readPlaces("bob",{...date,device:secondary.device.id},stamp+66*minute).totals.known,0);
+  const raw = (await call("GET","/places/export","bob")).json().events;
+  assert.equal(raw.find(row=>row.device_id===secondary.device.id).accuracy,null);
+  assert.equal(merged.visits[0].zoneId,target.id);
+  // A reliable departure prevents a later weak fix from creating a new stay.
+  assert.equal((await report(primary.configuration,location(70,49,15))).statusCode,200);
+  const late = location(80); delete late.acc;
+  assert.equal((await report(secondary.configuration,late)).statusCode,200);
+  const departed = readPlaces("bob",date,stamp+81*minute);
+  assert.equal(departed.current,null);
+  assert.equal(departed.totals.known,65*minute);
 });

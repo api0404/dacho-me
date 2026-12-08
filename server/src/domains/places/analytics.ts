@@ -2,7 +2,7 @@ import { db } from "../../shared/database.js";
 import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
 import { dateRange, distance, minute, dayMs, type Event, type Zone } from "./model.js";
-import { eventFields, settingsFor, zonesFor } from "./store.js";
+import { devicesFor, eventFields, settingsFor, zonesFor } from "./store.js";
 import { deriveDevice, explicitGap, clipReconstruction, crossesDeletion, geographicZone, observedLeg, reliable, resolveOverlaps, tripsFrom, type Interval, type Trip, type Visit } from "./visits.js";
 
 export type Filters = { from?: string; to?: string; device?: string; zone?: string; category?: string };
@@ -120,7 +120,7 @@ function periodStats(visits: Visit[], timeline: Coverage[], range: ReturnType<ty
 function mobility(trips: Trip[], byDevice: Map<string, Event[]>, names: Map<string, Zone>, start: number, end: number, timezone: string) {
   let meters = 0, legCount = 0;
   // Do not add two phones following the same person to one distance total.
-  const streams = [...byDevice.values()].map(events => events.filter(event => event.kind === "location" && event.stamp >= start && event.stamp < end));
+  const streams = [...byDevice.values()].map(events => events.filter(event => event.kind === "location" && event.stamp >= start && event.stamp < end && reliable(event)));
   const points = streams.sort((a, b) => b.length - a.length || (a[0]?.device_id ?? "").localeCompare(b[0]?.device_id ?? ""))[0] ?? [];
   for (let i = 1; i < points.length; i++) {
     const leg = observedLeg(points[i - 1], points[i]);
@@ -179,9 +179,13 @@ export function readPlaces(user: string, input: Filters, now = Date.now()) {
   const events = loadEvents(user, range.start - explicitGap, Math.min(now, range.end + explicitGap), input.device);
   const byDevice = new Map<string, Event[]>();
   const last = events.filter(row => row.kind === "location" && row.stamp >= range.start && row.stamp < end).at(-1) ?? null;
+  const sources = new Map(devicesFor(user).map(device => [device.id, device]));
   for (const event of events) {
-    if (!byDevice.has(event.device_id)) byDevice.set(event.device_id, []);
-    byDevice.get(event.device_id)!.push(event);
+    const source = sources.get(event.device_id);
+    // Keep source-specific filters and raw events unchanged. Aggregate linked sources only for all-device analytics.
+    const group = input.device ? event.device_id : source?.linkedDeviceId ?? event.device_id;
+    if (!byDevice.has(group)) byDevice.set(group, []);
+    byDevice.get(group)!.push({ ...event, device_id: group, sourceKind: source?.sourceKind });
   }
   const enabled = zones.filter(zone => zone.enabled);
   const map = new Map(zones.map(zone => [zone.id, zone]));

@@ -20,9 +20,14 @@ export const zoneInput = z.strictObject({
   icon: z.enum(["pin", "home", "education", "work", "training", "social", "shopping", "leisure", "travel"]),
   notes: z.string().trim().max(800), enabled: z.boolean(), sync: z.boolean(), commute: z.boolean(),
 });
+export const sourceInput = z.strictObject({
+  sourceKind: z.enum(["owntracks", "shortcut"]), linkedDeviceId: z.uuid().nullable(),
+});
+export type SourceInput = z.output<typeof sourceInput>;
 export const deviceInput = z.strictObject({
   name: z.string().trim().min(1).max(60), tracker: z.string().regex(/^[A-Za-z0-9]{2}$/).transform(value => value.toUpperCase()),
   timezone: z.string().max(80).optional(), sync: z.boolean().default(false),
+  sourceKind: z.enum(["owntracks", "shortcut"]).default("owntracks"), linkedDeviceId: z.uuid().nullable().default(null),
 });
 export const categoryInput = z.strictObject({ name: categoryName });
 export const reconstructionInput = z.strictObject({
@@ -62,7 +67,7 @@ export type Payload = z.output<typeof payload>;
 export type ZoneInput = z.output<typeof zoneInput>;
 export type Zone = ZoneInput & { address: string | null; id: string; waypoint_stamp: number; waypoint_name: string };
 export type Event = {
-  id: number; device_id: string; kind: "location" | "transition" | "waypoint";
+  id: number; device_id: string; sourceKind?: SourceInput["sourceKind"]; kind: "location" | "transition" | "waypoint";
   stamp: number; received: number; lat: number | null; lon: number | null; accuracy: number | null;
   vertical_accuracy: number | null; altitude: number | null; velocity: number | null; battery: number | null;
   charging: number | null; motion: string | null; trigger: string | null; region: string | null;
