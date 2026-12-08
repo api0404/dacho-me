@@ -1,4 +1,4 @@
-import { shallowRef, shallowReactive, nextTick } from "vue";
+import { shallowRef, shallowReactive, nextTick, watch } from "vue";
 import { canonicalSettings } from "./settings";
 import { mobile } from "./mobile/runtime";
 import { isWorkspace, sectionFor } from "./page";
@@ -16,6 +16,15 @@ let persistScroll: ReturnType<typeof setTimeout> | undefined;
 let restoredOwner: string | undefined;
 let stopRestore: (() => void) | undefined;
 const relative = (url: URL) => url.pathname + url.search + url.hash;
+// Match the existing two-column settings layout; keep the overview on mobile.
+const desktopSettingsQuery = window.matchMedia("(min-width: 1000px)");
+function canonicalNavigation(url: URL) {
+  const target = canonicalSettings(url);
+  if (desktopSettingsQuery.matches && !mobile.value && target.pathname.replace(/\/$/, "") === "/more" && target.searchParams.get("settings") === "all") {
+    target.searchParams.set("settings", "profile");
+  }
+  return target;
+}
 function storedRoute(url: URL) {
   const safe = canonicalSettings(new URL(url.href));
   // A saved workspace route is not an intentional link to a historical food log.
@@ -106,7 +115,7 @@ export function tabHref(root: string) {
   return relative(target);
 }
 export function navigate(href: string, options: { replace?: boolean; restore?: boolean; direction?: string } = {}) {
-  const target = canonicalSettings(new URL(href, location.href));
+  const target = canonicalNavigation(new URL(href, location.href));
   if (target.origin !== location.origin) { location.assign(target.href); return; }
   remember();
   if (target.href === location.href) {
@@ -141,12 +150,21 @@ export function clearNavigationState() {
   } catch {}
 }
 function normalizeLocation() {
-  const canonical = canonicalSettings(new URL(location.href));
+  const canonical = canonicalNavigation(new URL(location.href));
   if (canonical.href !== location.href) history.replaceState(history.state, "", canonical.href);
 }
+function normalizeSettingsViewport() {
+  const canonical = canonicalNavigation(new URL(location.href));
+  if (canonical.href === location.href) return;
+  remember();
+  history.replaceState(history.state, "", canonical.href);
+  publish(0);
+}
 export function installNavigation() {
-  const canonical = canonicalSettings(new URL(location.href));
+  const canonical = canonicalNavigation(new URL(location.href));
   if (canonical.href !== location.href) { history.replaceState(history.state, "", canonical.href); current = canonical.href; locationUrl.value = canonical; }
+  desktopSettingsQuery.addEventListener("change", normalizeSettingsViewport);
+  watch(mobile, normalizeSettingsViewport);
   history.scrollRestoration = "manual";
   window.addEventListener("scroll", () => {
     if (lastScroll) return;
