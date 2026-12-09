@@ -68,7 +68,7 @@ const exportedHours = [{ start: "2026-11-23T10:00:00.000Z", actualPercentage: 24
 await page.route("**/api/training/occupancy/export?*", route => {
   const params = new URL(route.request().url()).searchParams;
   return route.fulfill({ json: { from: params.get("from"), to: params.get("to"),
-    leadMinutes: Number(params.get("lead")), hours: exportedHours } });
+    leadMinutes: Number(params.get("lead") ?? 55), hours: exportedHours } });
 });
 await page.route("**/api/training/occupancy/preference", route => {
   savedStudio = route.request().postDataJSON().studioId;
@@ -287,12 +287,19 @@ try {
   await page.getByRole("heading", { name: "Occupancy history" }).waitFor();
   await page.getByRole("button", { name: "Previous day" }).click();
   assert.equal(await page.getByLabel("History date").inputValue(), "2026-11-23");
-  await page.getByText("Hourly readings and errors").click();
+  await page.getByRole("heading", { name: "Forecast performance" }).waitFor();
+  await page.getByText("Detailed readings", { exact: true }).click();
+  await page.getByRole("columnheader", { name: "Readings" }).waitFor();
+  await page.getByText("Detailed readings", { exact: true }).click();
+  await page.getByText("Advanced model statistics", { exact: true }).click();
   await page.getByRole("cell", { name: "+10 pp" }).waitFor();
-  await page.getByLabel("Forecast lead").selectOption("175");
+  await page.getByRole("button", { name: "2 h 55 min", exact: true }).click();
   await page.getByRole("cell", { name: "+5 pp" }).waitFor();
+  await page.getByRole("button", { name: "Archived", exact: true }).click();
+  await page.getByText("No original dacho.me forecasts saved for this day and lead yet.").waitFor();
+  await page.getByRole("button", { name: "Reconstructed", exact: true }).click();
   assert.equal(savedStudio, null, "Activity gym selection keeps the Home preference");
-  await page.getByText("Hourly readings and errors").click();
+  await page.getByText("Advanced model statistics", { exact: true }).click();
   await page.getByText("Export JSON", { exact: true }).click();
   await page.getByLabel("Through", { exact: true }).fill("2026-11-24");
   const downloadPromise = page.waitForEvent("download");
@@ -300,7 +307,7 @@ try {
   const download = await downloadPromise;
   assert.equal(download.suggestedFilename(), "dacho-occupancy-2026-11-23-to-2026-11-24.json");
   assert.deepEqual(JSON.parse(await readFile(await download.path(), "utf8")),
-    { from: "2026-11-23", to: "2026-11-24", leadMinutes: 175, hours: exportedHours });
+    { from: "2026-11-23", to: "2026-11-24", leadMinutes: 55, hours: exportedHours });
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await page.evaluate(() => scrollTo(0, 0));

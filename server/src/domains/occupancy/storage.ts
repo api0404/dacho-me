@@ -167,6 +167,20 @@ export function modelForecastSnapshots(studioId: number, firstTarget: number, la
   `).all(studioId, firstTarget, lastTarget, now);
 }
 
+export function occupancyRawExport(studioId: number, firstTarget: number, lastTarget: number, now: number) {
+  const observations = db.prepare(`
+    SELECT sampled_at AS sampledAt,hour_start AS targetStart,percentage
+    FROM occupancy_observations WHERE studio_id=? AND hour_start BETWEEN ? AND ? AND sampled_at<=?
+    ORDER BY sampled_at
+  `).all(studioId, firstTarget, lastTarget, now);
+  const providerForecasts = db.prepare(`
+    SELECT issued_at AS issuedAt,target_start AS targetStart,percentage
+    FROM occupancy_provider_forecasts WHERE studio_id=? AND target_start BETWEEN ? AND ? AND issued_at<=?
+    ORDER BY target_start,issued_at
+  `).all(studioId, firstTarget, lastTarget, now);
+  return { observations, providerForecasts };
+}
+
 const latestForecastSql = `
   SELECT percentage FROM occupancy_provider_forecasts
   WHERE studio_id=? AND target_start=? AND issued_at<=? ORDER BY issued_at DESC LIMIT 1

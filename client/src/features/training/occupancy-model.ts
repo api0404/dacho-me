@@ -10,6 +10,8 @@ export type OccupancyHistory = {
   firstDate: string | null;
   today: string;
   score: ForecastScore | null;
+  archivedForecasts?: { issuedAt: number; targetStart: number; modelVersion: string; percentage: number; error: number | null }[];
+  archivedScores?: { modelVersion: string; score: ForecastScore | null }[];
   slots: {
     start: number;
     recorded: number | null;

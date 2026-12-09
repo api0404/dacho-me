@@ -6,7 +6,7 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, modelForecastSnapshots, needsProviderForecast, occupancyHistory, occupancyRange, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
+import { claimStudio, connection, modelForecastSnapshots, needsProviderForecast, occupancyHistory, occupancyRange, occupancyRawExport, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
   type Studio } from "./storage.js";
 
 const connectionScope = "global:occupancy:mysports";
@@ -240,6 +240,10 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const snapshots = includeSnapshots && result.slots.length
       ? modelForecastSnapshots(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now)
       : [];
+    const raw = includeSnapshots && result.slots.length
+      ? occupancyRawExport(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now) : null;
+    const alternateLead = lead === 55 ? 175 : 55;
+    const alternate = occupancyRange(studioId, request.current?.user.role === "admin", from, to, alternateLead, now)!;
     const serializeSnapshot = <T extends { issuedAt: number; targetStart: number }>(row: T) => ({
       ...row, issuedAt: new Date(row.issuedAt).toISOString(), targetStart: new Date(row.targetStart).toISOString(),
     });
@@ -253,6 +257,15 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
         archivedScores: result.archivedScores,
         snapshotsIncluded: includeSnapshots,
         forecastSnapshots: includeSnapshots ? snapshots.map(serializeSnapshot) : null,
+        raw,
+        comparisons: [result, alternate].map((comparison, index) => ({
+          leadMinutes: index === 0 ? lead : alternateLead,
+          archivedForecasts: comparison.archivedForecasts.map(serializeSnapshot),
+          archivedScores: comparison.archivedScores,
+          hours: comparison.slots.map(({ start, model, provider, error }) => ({
+            start: new Date(start).toISOString(), modelPercentage: model, providerPercentage: provider, error,
+          })),
+        })),
         hours: result.slots.map(({ start, recorded, samples, model }) => ({
           start: new Date(start).toISOString(), actualPercentage: recorded, modelPercentage: model, samples,
         })),
