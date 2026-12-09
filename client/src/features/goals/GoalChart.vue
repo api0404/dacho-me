@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChartInspection from "../../shared/ChartInspection.vue";
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { EvaluatedGoal } from './model';
 import { dateLabel, number } from './model';
@@ -16,18 +17,24 @@ const bounds=computed(()=>{
 const x=(day:string)=>40+(Date.parse(day)-bounds.value.start)/Math.max(86400000,bounds.value.end-bounds.value.start)*(width.value-80);
 const y=(value:number)=>190-(value-bounds.value.low)/(bounds.value.high-bounds.value.low)*160;
 const line=(items:{day:string;value:number}[])=>items.map(p=>`${x(p.day)},${y(p.value)}`).join(' ');
+const inspection = computed(() => [
+ ...props.goal.history.map(point => ({ day: point.day, x: x(point.day) / width.value, y: y(point.value) / 225, label: dateLabel(point.day), values: [point.label, number(point.value) + " " + props.goal.unit] })),
+ ...props.goal.requiredLine.map(point => ({ day: point.day, x: x(point.day) / width.value, y: y(point.value) / 225, label: dateLabel(point.day), values: ["Schedule reference · " + number(point.value) + " " + props.goal.unit] })),
+].sort((a,b) => a.day.localeCompare(b.day)));
 </script>
 <template>
  <figure ref="container" class="goal-chart">
   <template v-if="points.length">
-   <svg :viewBox="`0 0 ${width} 225`" role="img" :aria-label="goal.name + ' history and required progression'">
+   <ChartInspection :points="inspection" :label="goal.name + ' history and required progression'">
+   <svg :viewBox="`0 0 ${width} 225`" aria-hidden="true">
     <line x1="40" :x2="width-40" :y1="y(goal.targetValue)" :y2="y(goal.targetValue)" class="goal-chart-target" />
     <polyline v-if="goal.requiredLine.length" :points="line(goal.requiredLine)" class="goal-chart-required" />
     <polyline v-if="goal.history.length > 1" :points="line(goal.history)" class="goal-chart-recorded" />
-    <circle v-for="(point,index) in goal.history" :key="point.id+index" :cx="x(point.day)" :cy="y(point.value)" r="3" class="goal-chart-dot"><title>{{ dateLabel(point.day) }} · {{ point.label }}</title></circle>
+    <circle v-for="(point,index) in goal.history" :key="point.id+index" :cx="x(point.day)" :cy="y(point.value)" r="3" class="goal-chart-dot"> </circle>
     <text x="40" y="218">{{ dateLabel(new Date(bounds.start).toISOString().slice(0,10)) }}</text><text :x="width-40" y="218" text-anchor="end">{{ dateLabel(new Date(bounds.end).toISOString().slice(0,10)) }}</text>
     <text x="40" y="17">{{ number(bounds.high) }} {{ goal.unit }}</text><text :x="width-40" :y="Math.max(30,y(goal.targetValue)-7)" text-anchor="end">Target {{ number(goal.targetValue) }}</text>
    </svg>
+   </ChartInspection>
    <figcaption><span>● {{ goal.type === 'weight_reps' ? 'Estimated strength from recorded sets' : goal.type === 'body_weight' ? 'Recorded 7-day average' : 'Recorded reps across required sets' }}</span><span>┄ Schedule reference</span></figcaption>
   </template>
   <p v-else class="muted">No compatible records yet.</p>

@@ -44,7 +44,7 @@ function move(event: KeyboardEvent) {
         :class="{ 'has-workout': workouts[index].length, 'hour-partial': hour.steps !== null && !hour.complete }"
         type="button" :tabindex="index === selected ? 0 : -1" :aria-pressed="index === selected"
         :aria-label="[labels[index], stepState(hour), ...workouts[index]].join(', ')"
-        @click="selected = index" @focus="selected = index">
+        @click="selected = index" @focus="selected = index" @pointerenter="event => { if (event.pointerType === 'mouse') selected = index; }">
         <span class="activity-hour-track" aria-hidden="true">
           <span v-for="marker in markers[index]" :key="marker.session.id" class="activity-workout-period" :class="{ 'activity-workout-point': marker.point }" :style="{ left: marker.from * 100 + '%', width: marker.point ? '3px' : (marker.to - marker.from) * 100 + '%' }"></span>
           <span v-if="hour.steps !== null" class="activity-hour-bar"

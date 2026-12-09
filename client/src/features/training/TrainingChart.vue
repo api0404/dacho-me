@@ -60,6 +60,15 @@ function draw() {
     ctx.fillText(tickDate.format(stamp), x(stamp), bottom + 16);
   }
   const accent = color("--training-accent");
+  if (selected.value !== null && xCoordinates[selected.value] !== undefined) {
+    ctx.strokeStyle = color("--muted");
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(xCoordinates[selected.value], top);
+    ctx.lineTo(xCoordinates[selected.value], bottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.strokeStyle = accent;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -99,7 +108,7 @@ onUnmounted(() => observer?.disconnect());
 <template>
   <figure class="training-chart">
     <canvas ref="canvas" tabindex="0" :aria-label="label + ' over time. Use arrow keys to inspect data points.'"
-      @pointerdown="pick" @pointermove="pick" @keydown.left.prevent="stepPoint(-1)" @keydown.right.prevent="stepPoint(1)"></canvas>
+      @pointerdown="pick" @pointermove="pick" @pointerleave="event => { if (event.pointerType !== 'touch') selected = null; }" @pointercancel="selected = null" @blur="selected = null" @keydown.esc="selected = null" @keydown.home.prevent="selected = 0" @keydown.end.prevent="selected = points.length - 1" @keydown.left.prevent="stepPoint(-1)" @keydown.right.prevent="stepPoint(1)"></canvas>
     <figcaption v-if="active">
       <strong>{{ chartNumber(active.value) }} {{ unit }}</strong><span>{{ dateLabel(active.date) }}<template v-if="active.detail"> · {{ active.detail }}</template></span>
     </figcaption>

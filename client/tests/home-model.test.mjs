@@ -135,3 +135,11 @@ test("Home reads only visible-card dependencies and preserves shared sources", (
   assert.equal(weeks.activityHistory, true);
   assert.ok(Object.values(homeReadNeeds(only("weeks", "actions"), { nutrition: false, weight: false, training: false })).every(value => !value));
 });
+
+ test("Home exposes the plotted daily medians, including a single observation", () => {
+  const rows = [75, 79, 81].map((kg, i) => ({ day: i === 2 ? "2026-12-03" : "2026-12-01", kg, time: "", recordedAt: "" }));
+  const view = weightOverview(rows, "2026-12-03");
+  assert.deepEqual(view.sparklinePoints.map(({ day, kg }) => ({ day, kg })), [{ day: "2026-12-01", kg: 77 }, { day: "2026-12-03", kg: 81 }]);
+  assert.equal(view.sparkline, view.sparklinePoints.map(point => point.x + "," + point.y).join(" "));
+  assert.equal(weightOverview(rows.slice(0,1), "2026-12-03").sparklinePoints[0].x, 110);
+});

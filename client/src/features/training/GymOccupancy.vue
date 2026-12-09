@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChartInspection from "../../shared/ChartInspection.vue";
 import { usePageRefresh } from "../../shared/pageRefresh";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
@@ -133,6 +134,13 @@ function barLabel(bar: Bar) {
   return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${Math.round(bar.percentage)}%`}`;
 }
 
+const chartPoints = computed(() => bars.value.map((bar, index) => ({
+  x: (index + .5) / bars.value.length,
+  y: bar.percentage === null ? undefined : 1 - bar.percentage / 100,
+  label: localTime(bar.start),
+  values: [bar.percentage === null ? "No data" : bar.label + " · " + bar.percentage.toLocaleString(undefined, { maximumFractionDigits: 2 }) + "%"],
+})));
+
 async function load() {
   clock.value = Date.now();
   if (saving.value) return;
@@ -228,13 +236,15 @@ onUnmounted(stopPolling);
       </div>
 
       <figure v-if="bars.length" class="gym-occupancy-chart">
+        <ChartInspection :points="chartPoints" label="Today's occupancy by hour" plot-selector=".gym-occupancy-bars" style="flex:1 0 auto;display:flex;flex-direction:column">
         <ul class="gym-occupancy-bars" aria-label="Today's occupancy by hour">
           <li v-for="(bar, index) in bars" :key="bar.start" :class="bar.kind"
-            :title="barLabel(bar)" :aria-label="barLabel(bar)">
+            :data-chart-position="index" :aria-label="barLabel(bar)">
             <span v-if="bar.percentage !== null" class="gym-occupancy-meter" :style="{ height: `${bar.percentage}%` }"></span>
             <span v-if="showTick(index)" class="gym-occupancy-tick" aria-hidden="true">{{ localTime(bar.start) }}</span>
           </li>
         </ul>
+        </ChartInspection>
         <figcaption class="gym-occupancy-legend">
           <span class="observed-key">Observed</span><span class="forecast-key">Forecast</span>
         </figcaption>
