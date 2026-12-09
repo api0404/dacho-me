@@ -12,26 +12,26 @@ import { verifyDatabaseMigrations } from "./src/shared/database-readiness.js";
 await verifyDatabaseMigrations();
 await Promise.all([mkdir(uploadDir, { recursive: true }), mkdir(tempDir, { recursive: true })]);
 const app = await buildApp();
-const stopBoostcamp = startBoostcampScheduler();
-const stopOccupancy = startOccupancyScheduler();
-const stopGoals = startGoalScheduler();
-await cleanup();
-await pruneHistory();
-void cleanupAccountFiles().catch(console.error);
-const timer = setInterval(() => {
-  void cleanup().catch(console.error);
-  void pruneHistory().catch(() => console.error("Could not prune Places history"));
-  void cleanupAccountFiles().catch(console.error);
-}, 60 * 60 * 1000);
-timer.unref();
-app.addHook("onClose", async () => {
-  clearInterval(timer);
-  await stopBoostcamp();
-  await stopOccupancy();
-  await stopGoals();
-  await cleanupAccountFiles().catch(console.error);
-  await closePostgres();
-});
+if (process.env.DACHO_PAUSE_JOBS !== "true") {
+  await cleanup();
+  await pruneHistory();
+  const stopBoostcamp = startBoostcampScheduler();
+  const stopOccupancy = startOccupancyScheduler();
+  const stopGoals = startGoalScheduler();
+  const timer = setInterval(() => {
+    void cleanup().catch(console.error);
+    void pruneHistory().catch(() => console.error("Could not prune Places history"));
+  }, 60 * 60 * 1000);
+  timer.unref();
+  app.addHook("onClose", async () => {
+    clearInterval(timer);
+    await stopBoostcamp();
+    await stopOccupancy();
+    await stopGoals();
+    await cleanupAccountFiles().catch(console.error);
+  });
+}
+app.addHook("onClose", closePostgres);
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     void app.close().catch(console.error);

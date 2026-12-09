@@ -37,4 +37,3 @@ export function amount(value: unknown, max: number, min = 0) {
     throw new HttpError(400, "Enter a number between " + min + " and " + max + ".");
   return value;
 }
-

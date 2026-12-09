@@ -12,7 +12,10 @@ const data = {
   "/api/weight/body/settings": { connected: false, source: null },
   "/api/training/settings": { connected: true, logSource: "log", planSource: "plan" },
   "/api/weight/settings": { connected: false, source: null, target: 85 },
-  "/api/nutrition/settings": { connected: false, sources: null },
+  "/api/nutrition/history": { days: [] },
+  "/api/nutrition/foods": { foods: [] },
+  "/api/nutrition/day": { day: "2026-12-09", count: 0, totals: { kcal: null, protein: null, carbs: null, fat: null }, entries: [] },
+  "/api/nutrition/goals": { kcal: 3250, protein: 180, carbs: 408, fat: 100 },
   "/auth/get-session": { user: { id: "tester", name: "Tester", role: "admin" } },
   "/api/account/profile": { name: "Tester", email: "test@example.test", modules: { files: true, boostcamp: true, nutrition: true, weight: true } },
   "/api/admin/users": { users: [] },
@@ -376,7 +379,6 @@ try {
   await page.unroute(profileEndpoint);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  data["/api/nutrition/settings"] = { connected: true, sources: { entries: "entries", catalog: "catalog", daily: "daily" } };
   data["/api/nutrition/history"] = { days: [] };
   data["/api/nutrition/goals"] = { kcal: 2500, protein: 160, fat: 80, carbs: 280 };
   for (const [url, endpoint, label, layout] of [
