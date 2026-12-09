@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import BetterSqlite3 from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import pg from "pg";
 import { migrationLock } from "./postgres-migrations.mjs";
 
@@ -265,7 +265,7 @@ function postgresValue(row, column, table) {
     if (value !== 0 && value !== 1) throw new Error(`Invalid SQLite boolean in ${table.name}.${column}.`);
     return value === 1;
   }
-  return value;
+  return value instanceof Uint8Array ? Buffer.from(value) : value;
 }
 
 async function copyTable(source, target, table) {
@@ -303,9 +303,12 @@ async function copyTable(source, target, table) {
       `SELECT COALESCE(max(${quote(table.sequence)}), 0) + 1 AS next FROM ${targetName}`,
     );
     const sequence = quote(table.schema ?? "identity") + "." + quote((table.target ?? table.name) + "_" + table.sequence + "_seq");
-    const previous = table.autoincrement
-      ? BigInt(source.prepare("SELECT seq FROM sqlite_sequence WHERE name=?").safeIntegers().get(table.name)?.seq ?? 0)
-      : 0n;
+    let previous = 0n;
+    if (table.autoincrement) {
+      const cursor = source.prepare("SELECT seq FROM sqlite_sequence WHERE name=?");
+      cursor.setReadBigInts(true);
+      previous = cursor.get(table.name)?.seq ?? 0n;
+    }
     const restart = BigInt(next) > previous ? BigInt(next) : previous + 1n;
     await target.query(`ALTER SEQUENCE ${sequence} RESTART WITH ${restart}`);
   }
@@ -314,18 +317,20 @@ async function copyTable(source, target, table) {
 
 export async function importSqliteSnapshot(source, pool) {
   const target = await pool.connect();
-  let releaseError;
+  let releaseError, sourceReadOpen = false;
   try {
     source.exec("BEGIN");
+    sourceReadOpen = true;
     await target.query("BEGIN");
     await target.query("SELECT pg_advisory_xact_lock(hashtext($1))", [migrationLock]);
     const result = {};
     for (const table of tables) result[table.name] = await copyTable(source, target, table);
     source.exec("COMMIT");
+    sourceReadOpen = false;
     await target.query("COMMIT");
     return result;
   } catch (error) {
-    if (source.inTransaction) source.exec("ROLLBACK");
+    if (sourceReadOpen) source.exec("ROLLBACK");
     try {
       await target.query("ROLLBACK");
     } catch (rollbackError) {
@@ -343,7 +348,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!sourcePath || !connectionString) {
     throw new Error("Set DACHO_SQLITE_BACKUP to a SQLite snapshot and DATABASE_URL to a migrated PostgreSQL target.");
   }
-  const source = new BetterSqlite3(sourcePath, { readonly: true, fileMustExist: true });
+  const source = new DatabaseSync(sourcePath, { readOnly: true });
   const pool = new pg.Pool({ connectionString });
   try {
     const result = await importSqliteSnapshot(source, pool);

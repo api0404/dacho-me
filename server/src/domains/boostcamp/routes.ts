@@ -107,9 +107,11 @@ async function launch(config:Connection, runId:string) {
         "SELECT 1 FROM training.sync_connections WHERE user_id=$1 AND running_id=$2 AND lease_until>CURRENT_TIMESTAMP FOR UPDATE",[user,runId]);
       if (!lock.rowCount) return;
       const stats=await saveWorkouts(client,user,response.workouts!);
-      const reviewCount=response.reviewCount??0;
+      const reviewCount=(response.reviewCount??0)+stats.ambiguousSets;
+      const review = [...(response.review??[])];
+      if (stats.ambiguousSets > 0) review.unshift({code:"set_identity_unresolved"});
       await finish(user,runId,{...stats,create:stats.createdSets,update:stats.updatedSets,unchanged:stats.unchangedSets,
-        attention:reviewCount>0,reviewCount,review:response.review??[]},null);
+        attention:reviewCount>0,reviewCount,review:review.slice(0,30)},null);
     });
     recordsChanged(user);
   } catch {

@@ -1,11 +1,11 @@
 import { createDecipheriv, createHmac } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import BetterSqlite3 from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 
 const [sqlitePath, priorPath, outputPath] = process.argv.slice(2);
 if (!sqlitePath || !priorPath || !outputPath || !process.env.BETTER_AUTH_SECRET)
   throw new Error("Provide the frozen SQLite snapshot, prior Notion export, output path, and deployment auth secret.");
-const source = new BetterSqlite3(sqlitePath, { readonly: true, fileMustExist: true });
+const source = new DatabaseSync(sqlitePath, { readOnly: true });
 const old = JSON.parse(await readFile(priorPath, "utf8"));
 const startedAt = new Date().toISOString();
 const key = createHmac("sha256", process.env.BETTER_AUTH_SECRET).update("dacho:boostcamp:credentials:v1").digest();
@@ -30,7 +30,7 @@ const fieldBindings = [
   ["goal_sources","milestones","milestones"],["notion_ai_activity","source_id","assistant_activity"],
 ];
 for (const [table,column,purpose] of fieldBindings) {
-  if (source.pragma("table_info("+table+")").some(row => row.name === column))
+  if (source.prepare("PRAGMA table_info("+table+")").all().some(row => row.name === column))
     for (const row of source.prepare('SELECT DISTINCT user_id, "'+column+'" AS source FROM "'+table+'"').all())
       accept(row.user_id,row.source,purpose);
 }

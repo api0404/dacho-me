@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import BetterSqlite3 from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import pg from "pg";
 import { migrationLock } from "./postgres-migrations.mjs";
 
@@ -103,7 +103,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!process.env.DATABASE_URL || !process.env.DACHO_SQLITE_BACKUP)
     throw new Error("Set DATABASE_URL and DACHO_SQLITE_BACKUP for an isolated migration target.");
   const pool = new pg.Pool({ connectionString:process.env.DATABASE_URL });
-  const source = new BetterSqlite3(process.env.DACHO_SQLITE_BACKUP,{readonly:true,fileMustExist:true});
+  const source = new DatabaseSync(process.env.DACHO_SQLITE_BACKUP,{readOnly:true});
   try {
     const result = await importActivitySnapshot(pool,source,process.env.DACHO_NOTION_SNAPSHOT_ID);
     console.log(`Activity import ${result.replay?"replay":"completed"}; records requiring review: ${result.invalid}.`);

@@ -11,7 +11,7 @@ const modePatterns: [RegExp, Mode][] = [
 
 export async function saveWorkouts(client: PoolClient, user: string, workouts: Workout[]) {
   const createdSessionIds: string[] = [], changedSessionIds: string[] = [];
-  let createdSets=0, updatedSets=0, unchangedSets=0, latestVerifiedSessionId: string|null=null, latest="";
+  let createdSets=0, updatedSets=0, unchangedSets=0, ambiguousSets=0, latestVerifiedSessionId: string|null=null, latest="";
   for (const workout of workouts) {
     const proposed="workout:"+(workout.source_id||workout.key);
     const { rows:[prior] } = await client.query<{ id:string }>(`
@@ -28,20 +28,38 @@ export async function saveWorkouts(client: PoolClient, user: string, workouts: W
     `,[user,id,workout.key,day.format(completed),completed,workout.duration_seconds,workout.day??"",workout.title,workout.program]);
     if (!prior) createdSessionIds.push(id);
     let modified=false;
+    const providerCounts = new Map<string, number>();
+    for (const set of workout.sets) {
+      const key = JSON.stringify([set.exercise_id,set.set_id]);
+      providerCounts.set(key,(providerCounts.get(key) ?? 0) + 1);
+    }
     for (const set of workout.sets) {
       const mode=modePatterns.find(([pattern])=>pattern.test(set.exercise+"\n"+set.note))?.[1]??"logged";
       const perSide=/wiederholungen je seite|per (?:side|leg)/i.test(set.note);
       const names=[normalize(set.exercise),normalize(set.source_name)];
       const calculatedSeries=JSON.stringify([names[0],set.exercise_id,mode,perSide]);
-      const { rows:matches }=await client.query<{ id:string; source_page_id:string; series:string }>(`
-        SELECT s.id,s.source_page_id,s.series FROM training.sets s JOIN training.exercise_variants x USING (user_id,series)
+      const unambiguousProviderId = !!set.set_id && providerCounts.get(JSON.stringify([set.exercise_id,set.set_id])) === 1;
+      const { rows:matches }=await client.query<{ id:string; source_page_id:string; series:string; rank:number }>(`
+        SELECT s.id,s.source_page_id,s.series,
+          CASE
+            WHEN s.set_position=$7 AND s.provider_set_id=$6 THEN 1
+            WHEN s.set_position=$7 THEN 2
+            ELSE 3
+          END AS rank
+        FROM training.sets s JOIN training.exercise_variants x USING (user_id,series)
         WHERE s.user_id=$1 AND s.session_id=$2 AND x.provider_id=$3 AND x.mode=$4 AND x.per_side=$5
-          AND ($6<>'' AND s.provider_set_id=$6 OR s.set_position=$7 AND (s.provider_set_id='' OR $6=''))
-        ORDER BY s.set_position,s.id LIMIT 2
-      `,[user,id,set.exercise_id,mode,perSide,set.set_id,set.number]);
-      const match=matches.length===1 ? matches[0] : null;
+          AND (s.set_position=$7 AND (s.provider_set_id=$6 OR s.provider_set_id='' OR $6='')
+            OR ($8::boolean AND s.provider_set_id=$6))
+        ORDER BY rank,s.id LIMIT 2
+      `,[user,id,set.exercise_id,mode,perSide,set.set_id,set.number,unambiguousProviderId]);
+      const [best, alternative] = matches;
+      if (best && alternative?.rank === best.rank) {
+        ambiguousSets++;
+        continue;
+      }
+      const match = best;
       const series=match?.series??calculatedSeries;
-      const newId=createHash("sha256").update(JSON.stringify([id,series,set.set_id||set.number])).digest("base64url");
+      const newId=createHash("sha256").update(JSON.stringify([id,series,set.set_id,set.number])).digest("base64url");
       const setId=match?.id??newId;
       await client.query(`
         INSERT INTO training.exercise_variants (user_id,series,provider_id,name,aliases,mode,per_side)
@@ -51,12 +69,12 @@ export async function saveWorkouts(client: PoolClient, user: string, workouts: W
         INSERT INTO training.sets AS prior (user_id,id,source_page_id,session_id,series,provider_set_id,signature,
           exercise_position,set_position,load,reps,rir,set_type,note)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'working',$13)
-        ON CONFLICT (user_id,id) DO UPDATE SET provider_set_id=excluded.provider_set_id,signature=excluded.signature,
+        ON CONFLICT (user_id,id) DO UPDATE SET provider_set_id=excluded.provider_set_id,signature=coalesce(prior.signature,excluded.signature),
           exercise_position=excluded.exercise_position,set_position=excluded.set_position,load=excluded.load,reps=excluded.reps,
-          rir=excluded.rir,note=excluded.note
+          rir=excluded.rir,note=coalesce(nullif(prior.note,''),excluded.note)
         WHERE (prior.provider_set_id,prior.signature,prior.exercise_position,prior.set_position,prior.load,prior.reps,prior.rir,prior.note)
-          IS DISTINCT FROM (excluded.provider_set_id,excluded.signature,excluded.exercise_position,excluded.set_position,
-            excluded.load,excluded.reps,excluded.rir,excluded.note)
+          IS DISTINCT FROM (excluded.provider_set_id,coalesce(prior.signature,excluded.signature),excluded.exercise_position,excluded.set_position,
+            excluded.load,excluded.reps,excluded.rir,coalesce(nullif(prior.note,''),excluded.note))
         RETURNING (xmax=0) AS created
       `,[user,setId,match?.source_page_id??setId,id,series,set.set_id,
         JSON.stringify([set.weight,set.reps,set.rir,set.seconds]),set.exercise_order,set.number,set.weight,set.reps,set.rir,set.note]);
@@ -68,6 +86,6 @@ export async function saveWorkouts(client: PoolClient, user: string, workouts: W
     const stamp=completed.toISOString();
     if (workout.fully_mapped&&stamp>latest) { latest=stamp; latestVerifiedSessionId=id; }
   }
-  return { workouts:workouts.length,createdSets,updatedSets,unchangedSets,createdSessionIds,changedSessionIds,latestVerifiedSessionId,
+  return { workouts:workouts.length,createdSets,updatedSets,unchangedSets,ambiguousSets,createdSessionIds,changedSessionIds,latestVerifiedSessionId,
     latestWorkoutFinishedAt:latest||null };
 }

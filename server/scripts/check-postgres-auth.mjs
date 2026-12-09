@@ -4,9 +4,10 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { betterAuth } from "better-auth";
+import { defaultKeyHasher } from "@better-auth/api-key";
 import { getMigrations } from "better-auth/db/migration";
 import pg from "pg";
-import BetterSqlite3 from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import { migratePostgres } from "./postgres-migrations.mjs";
 import { stageNotionSnapshot } from "./stage-postgres-notion.mjs";
 import { importBodySnapshot } from "./import-postgres-body.mjs";
@@ -22,7 +23,7 @@ process.env.UPLOAD_DIR = path.join(fixtureDir, "uploads");
 const { buildApp } = await import("../dist/src/app.js");
 
 const { authOptions } = await import("../dist/src/domains/identity/auth-options.js");
-const legacy = new BetterSqlite3(":memory:");
+const legacy = new DatabaseSync(":memory:");
 await mkdir(process.env.UPLOAD_DIR, { recursive: true });
 await mkdir(path.join(fixtureDir, "pending"), { recursive: true });
 legacy.exec(await readFile(new URL("./fixtures/legacy-schema.sql", import.meta.url), "utf8"));
@@ -157,8 +158,9 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
   legacy.prepare("INSERT INTO occupancy_observations VALUES (?,?,?,?,?,?)")
     .run(3, now, now, now, now + 3_600_000, 32.5);
 
-  const oldAuth = betterAuth({ ...authOptions, database: legacy });
-  const oldKey = await oldAuth.api.createApiKey({ body: { userId, name: "Migration fixture" } });
+  const legacyKey = randomBytes(32).toString("base64url");
+  legacy.prepare(`INSERT INTO apikey (id,name,referenceId,key,createdAt,updatedAt)
+    VALUES (?,?,?,?,?,?)`).run("legacy-api-key", "Migration fixture", userId, await defaultKeyHasher(legacyKey), now, now);
 
   await setup.query(`CREATE DATABASE "${database}"`);
   const concurrent = await Promise.all([migratePostgres(pool), migratePostgres(pool)]);
@@ -219,7 +221,7 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
   assert.equal(session?.user.id, userId);
   assert.equal(session.user.role, "admin");
 
-  const key = await auth.api.verifyApiKey({ body: { key: oldKey.key } });
+  const key = await auth.api.verifyApiKey({ body: { key: legacyKey } });
   assert.equal(key.valid, true);
   assert.equal(key.key.referenceId, userId);
   const importedAt = new Date(now).toISOString();
@@ -339,13 +341,15 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
       key: "fixture-anchor", source_id: "fixture-workout", completed: new Date(now).toISOString(),
       day: "Upper", title: "Fixture workout", program: "Fixture split", fully_mapped: true, duration_seconds: 600,
       sets: [{ exercise: "Fixture Dumbbell Press", exercise_id: "fixture-press", source_name: "Dumbbell Press",
-        set_id: "fixture-set", number: 1, weight: 20.25, reps: 6, rir: 2, note: "", seconds: null, exercise_order: 1 }],
+        set_id: "fixture-set", number: 1, weight: 20.25, reps: 6, rir: 2, note: "", seconds: null, exercise_order: 1 },
+        { exercise: "Fixture Dumbbell Press", exercise_id: "fixture-press", source_name: "Dumbbell Press",
+          set_id: "fixture-set", number: 2, weight: 21, reps: 6, rir: 2, note: "", seconds: null, exercise_order: 1 }],
     };
     const workerConnection = await pool.connect();
     try {
       await workerConnection.query("BEGIN");
-      assert.equal((await saveWorkouts(workerConnection, userId, [workout])).createdSets, 1);
-      assert.equal((await saveWorkouts(workerConnection, userId, [workout])).unchangedSets, 1);
+      assert.equal((await saveWorkouts(workerConnection, userId, [workout])).createdSets, 2);
+      assert.equal((await saveWorkouts(workerConnection, userId, [workout])).unchangedSets, 2);
       await workerConnection.query("COMMIT");
     } catch (error) {
       await workerConnection.query("ROLLBACK");
