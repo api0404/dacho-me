@@ -10,12 +10,18 @@ export function weightOverview(measurements: Measurement[], day: string, target?
   const latest = [...recorded].sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time) || a.recordedAt.localeCompare(b.recordedAt)).at(-1);
   const recent = points.slice(-14);
   const low = Math.min(...recent.map(point => point.kg)), high = Math.max(...recent.map(point => point.kg));
-  const sparkline = recent.length > 1 ? recent.map(point => `${4 + (point.x - recent[0].x) / Math.max(1,recent.at(-1)!.x - recent[0].x) * 212},${52 - (point.kg - low) / Math.max(high - low, .2) * 42}`).join(" ") : "";
+  const sparklinePoints = recent.map(point => ({
+    day: new Date(point.x * DAY).toISOString().slice(0, 10),
+    kg: point.kg,
+    x: recent.length === 1 ? 110 : 4 + (point.x - recent[0].x) / Math.max(1, recent.at(-1)!.x - recent[0].x) * 212,
+    y: recent.length === 1 ? 30 : 52 - (point.kg - low) / Math.max(high - low, .2) * 42,
+  }));
+  const sparkline = sparklinePoints.length > 1 ? sparklinePoints.map(point => `${point.x},${point.y}`).join(" ") : "";
   const trend = fitWeightTrend(points, dayNumber(day));
   const projected = trend && target != null ? projectTarget(trend, dayNumber(day), target) : null;
   const average=summary(points,dayNumber(day)).average;
   const averageDays=points.filter(point=>point.x>=dayNumber(day)-6&&point.x<=dayNumber(day)).length;
-  return { latest, sparkline, average, averageDays, gap:average!=null&&target!=null?target-average:null, projectedDay: typeof projected === "number" ? new Date(projected * DAY).toISOString().slice(0, 10) : null };
+  return { latest, sparkline, sparklinePoints, average, averageDays, gap:average!=null&&target!=null?target-average:null, projectedDay: typeof projected === "number" ? new Date(projected * DAY).toISOString().slice(0, 10) : null };
 }
 const weekdays = ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag"];
 const english = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];

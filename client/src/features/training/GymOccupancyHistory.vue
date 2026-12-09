@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChartInspection from "../../shared/ChartInspection.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, ref, watch } from "vue";
@@ -57,6 +58,14 @@ const comparisonSlots = computed(() => {
     provider: slot.recorded === null ? null : slot.provider,
   }));
 });
+const recordedChartPoints = computed(() => (history.value?.slots ?? []).map((slot, index, slots) => ({
+  x: (index + .5) / slots.length, y: slot.recorded === null ? undefined : 1 - slot.recorded / 100,
+  label: time(slot.start), values: [slot.recorded === null ? "No data" : "Recorded · " + percent(slot.recorded), slot.samples + " readings"],
+})));
+const comparisonChartPoints = computed(() => comparisonSlots.value.map((slot, index, slots) => ({
+  x: (index + .5) / slots.length, y: slot.recorded === null ? undefined : 1 - slot.recorded / 100,
+  label: time(slot.start), values: ["Actual · " + percent(slot.recorded), "dacho.me · " + percent(slot.model), "MySports · " + percent(slot.provider)],
+})));
 const showProvider = computed(() => comparisonRows.value.some(slot => slot.provider !== null));
 function scoreErrors(errors: number[]): ForecastScore | null {
   if (!errors.length) return null;
@@ -177,15 +186,15 @@ watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
           <dd>{{ percent(quiet?.recorded ?? null) }}</dd></div>
       </dl>
       <figure class="occupancy-history-figure">
-        <div class="occupancy-history-graph" aria-hidden="true">
-          <div class="occupancy-history-scale"><span v-for="tick in [100,75,50,25,0]" :key="tick">{{ tick }}%</span></div>
-          <div class="occupancy-history-plot">
-            <div v-for="(slot, index) in history.slots" :key="slot.start" class="occupancy-history-hour">
+        <div class="occupancy-history-graph">
+          <div class="occupancy-history-scale" aria-hidden="true"><span v-for="tick in [100,75,50,25,0]" :key="tick">{{ tick }}%</span></div>
+          <ChartInspection class="occupancy-history-plot" :points="recordedChartPoints" label="Recorded occupancy by hour">
+            <div v-for="(slot, index) in history.slots" :key="slot.start" class="occupancy-history-hour" :data-chart-position="index">
               <span v-if="slot.recorded !== null" class="occupancy-recorded" :style="{ height: slot.recorded + '%' }"
-                :title="time(slot.start) + ' · ' + percent(slot.recorded)"></span>
+                ></span>
               <span v-if="index % 6 === 0 || index === history.slots.length - 1" class="occupancy-history-tick">{{ clock.format(slot.start) }}</span>
             </div>
-          </div>
+          </ChartInspection>
         </div>
         <figcaption class="muted occupancy-history-caption">
           <span>Recorded occupancy · Hourly averages</span><span>{{ sampleCount }} readings</span>
@@ -250,12 +259,12 @@ watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
       <LoadingSkeleton v-if="!history && !failed" layout="chart" label="Loading forecast comparison…" />
       <p v-else-if="!comparisonSlots.length" class="muted">No comparison readings available.</p>
       <figure v-else class="occupancy-history-figure occupancy-comparison-figure">
-        <div class="occupancy-history-graph" aria-hidden="true">
-          <div class="occupancy-history-scale"><span v-for="tick in [100,75,50,25,0]" :key="tick">{{ tick }}%</span></div>
-          <div class="occupancy-history-plot occupancy-comparison-plot">
-            <div v-for="(slot, index) in comparisonSlots" :key="slot.start" class="occupancy-history-hour">
+        <div class="occupancy-history-graph">
+          <div class="occupancy-history-scale" aria-hidden="true"><span v-for="tick in [100,75,50,25,0]" :key="tick">{{ tick }}%</span></div>
+          <ChartInspection class="occupancy-history-plot occupancy-comparison-plot" :points="comparisonChartPoints" label="Forecast comparison by hour">
+            <div v-for="(slot, index) in comparisonSlots" :key="slot.start" class="occupancy-history-hour" :data-chart-position="index">
               <span v-if="slot.recorded !== null" class="occupancy-recorded" :style="{ height: slot.recorded + '%' }"
-                :title="time(slot.start) + ' · ' + percent(slot.recorded)"></span>
+                ></span>
               <span v-if="index === 0 || (index % (comparisonSlots.length > 12 ? 6 : 2) === 0 && index < comparisonSlots.length - 1) || index === comparisonSlots.length - 1"
                 class="occupancy-history-tick">{{ clock.format(slot.start) }}</span>
             </div>
@@ -268,7 +277,7 @@ watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
                 </template>
               </g>
             </svg>
-          </div>
+          </ChartInspection>
         </div>
         <figcaption class="muted occupancy-history-key">
           <span class="occupancy-key-actual">Actual</span><span class="occupancy-key-own">dacho.me</span>

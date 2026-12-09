@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import ChartInspection from "../../shared/ChartInspection.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import type { Summary } from "../nutrition/types";
@@ -58,12 +59,14 @@ const trends = computed(() => columns.map(column => {
     y: high === low ? 15 : 27 - (item - low) * 24 / (high - low),
     startsSegment: index === 0 || values[index - 1] === null,
     selected: index === selectedIndex.value,
-    label: `${weekLabel(chartWeeks.value[index])} · ${value(item, column.key)}${column.changeUnit}`,
+    label: weekLabel(chartWeeks.value[index]) + " · " + dates(chartWeeks.value[index].start, chartWeeks.value[index].end),
+    values: [value(item, column.key) + column.changeUnit],
   }]);
   const current = selectedWeek.value[column.key];
   const previous = previousWeek.value[column.key];
   const change = difference(current, previous, column.key);
   return { ...column, current, change: change && change + column.changeUnit, points: path,
+    inspection: path.map(point => ({ ...point, x: point.x / 100, y: point.y / 30 })),
     line: path.map(point => `${point.startsSegment ? "M" : "L"} ${point.x} ${point.y}`).join(" ") };
 }));
 const dates = (start: string, end: string) => {
@@ -90,13 +93,15 @@ const dates = (start: string, end: string) => {
         </dd>
         <dd class="weekly-trend-chart">
           <div class="weekly-trend-plot">
+            <ChartInspection :points="trend.inspection" :label="trend.label + ' by week'">
             <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
               <line :x1="selectedX" :x2="selectedX" y1="0" y2="30" class="weekly-selected-line" />
               <path :d="trend.line" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
               <circle v-for="point in trend.points" :key="point.x" :cx="point.x" :cy="point.y" :r="point.selected ? 1.6 : 1" fill="currentColor">
-                <title>{{ point.label }}</title>
+                 
               </circle>
             </svg>
+            </ChartInspection>
             <div class="weekly-trend-axis">
               <span v-for="tick in ticks" :key="tick.position" :class="{ 'weekly-selected-tick': tick.selected }"
                 :style="{ left: tick.position + '%' }">{{ tick.label }}</span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChartInspection from "../../shared/ChartInspection.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import { toast } from "../../shared/mobile/toast";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
@@ -117,6 +118,10 @@ const count = (value: number | null | undefined) => value == null ? "—" : numb
 const shortDate = (value: string) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(value + "T12:00:00Z"));
 
 const weight = computed(() => measurements.value ? weightOverview(measurements.value, day.value, weightSettings.value?.target) : null);
+const weightChartPoints = computed(() => (weight.value?.sparklinePoints ?? []).map(point => ({
+  x: point.x / 220, y: point.y / 60, label: point.day,
+  values: [kgText(point.kg) + " kg", "Daily median"],
+})));
 const movement = computed(() => movementForDay(activity.value?.days??[],day.value));
 const activityDay = computed(() => movement.value.day);
 const weightGap = computed(() => weightSettings.value ? weightTargetGap(weight.value?.average,weightSettings.value.target,weightSettings.value.activeGoal?.targetMax) : null);
@@ -237,7 +242,12 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
                 <p class="home-note home-weight-label"><span>7-day avg.</span><button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.', 'error', { label: 'Retry', run: load })"><AppIcon name="warning" :size="16" /></button></p>
                 <p v-if="weightGap != null" class="home-note home-goal">{{ weightGap === 0 ? 'At target' : kgText(Math.abs(weightGap)) + ' kg to target' }}</p>
               </div>
-              <svg v-if="weight.sparkline" class="home-sparkline" viewBox="0 0 220 60" preserveAspectRatio="none" role="img" aria-label="Recent weight measurements"><polyline :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <ChartInspection v-if="weight.sparklinePoints.length" class="home-sparkline" :points="weightChartPoints" label="Daily median weight">
+                <svg viewBox="0 0 220 60" preserveAspectRatio="none" aria-hidden="true" style="display:block;width:100%;height:100%">
+                  <polyline v-if="weight.sparkline" :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle v-else cx="110" cy="30" r="2" fill="currentColor" />
+                </svg>
+              </ChartInspection>
             </div>
             <p v-else class="home-note">{{ errors.weight || 'No weight recorded yet.' }}</p>
             <a class="home-widget-action" href="/weight?action=log#weight"><AppIcon name="add" :size="16" />Log weight</a>
