@@ -250,7 +250,9 @@ const tables = [
 const quote = name => '"' + name.replaceAll('"', '""') + '"';
 
 function postgresValue(row, column, table) {
-  const value = row[column];
+  const raw = row[column];
+  const value = typeof raw === "bigint" && raw >= BigInt(Number.MIN_SAFE_INTEGER) && raw <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(raw) : raw;
   if (value === null) return null;
   if (table.dates?.includes(column)) {
     const isIsoTimestamp = typeof value === "string" &&
@@ -265,7 +267,8 @@ function postgresValue(row, column, table) {
     if (value !== 0 && value !== 1) throw new Error(`Invalid SQLite boolean in ${table.name}.${column}.`);
     return value === 1;
   }
-  return value instanceof Uint8Array ? Buffer.from(value) : value;
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  return typeof value === "bigint" ? value.toString() : value;
 }
 
 async function copyTable(source, target, table) {
@@ -278,7 +281,9 @@ async function copyTable(source, target, table) {
   const selection = table.columns.map((column, index) =>
     (table.select?.[column] ?? "source." + columns[index]) + " AS " + columns[index]).join(", ");
   const absent = table.optional && !source.prepare("SELECT 1 FROM sqlite_schema WHERE name=? AND type='table'").get(table.name);
-  const rows = absent ? [] : source.prepare(`SELECT ${selection} FROM ${name} AS source`).iterate();
+  const query = absent ? null : source.prepare(`SELECT ${selection} FROM ${name} AS source`);
+  query?.setReadBigInts(true);
+  const rows = query?.iterate() ?? [];
   for (const row of rows) {
     const values = table.columns.map(column => postgresValue(row, column, table));
     const { rowCount } = await target.query(
