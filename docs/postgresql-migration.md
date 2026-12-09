@@ -1,6 +1,6 @@
 # PostgreSQL consolidation and future analytics
 
-**Status:** Proposed architecture / implementation brief for Codex  
+**Status:** Historical architecture / implementation brief; production cutover completed 2026-12-09. See [verified migration status](migration/progress.md) for outcomes. The optional [Notion adapter](notion-adapter-design.md) is a separate future feature.  
 **Decision date:** 2026-12-08 (Europe/Vienna)  
 **Scope:** Migrate all authoritative application data from SQLite and Notion to PostgreSQL, retire both legacy stores from the running system, and establish a foundation for later analytics.
 

@@ -20,7 +20,7 @@ Setup: install Scriptable, import a script, run it once in the app, enter a widg
 | --- | --- | --- | --- |
 | Nutrition | Calories, progress, remaining | Protein/carbs/fat progress, daily summary, optional recent food | Nutrition service; /nutrition#today |
 | Body | Latest weight, 7-day trend | Sparkline, average, weight goal and gap, projected date if available | Weight + evaluated Goals; /weight |
-| Gym Occupancy | Observed occupancy, age | Observed value, upcoming forecast, preferred visit window | Occupancy service; /training#gym-occupancy (verify actual anchor) |
+| Gym Occupancy | Observed occupancy, age | Observed value, upcoming forecast, preferred visit window | Occupancy service; /training#occupancy |
 | Training | Weekly completed sessions | Session history, program context, latest PR if already available | Training service; /training#sessions |
 | Movement | Today's steps | Hourly trend, weekly average | Activity service; /training#movement |
 | Goals | Selected goal progress | Milestone deadline, progress, remaining gap | Goals read service; /goals |

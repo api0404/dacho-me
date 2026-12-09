@@ -16,7 +16,7 @@ Status: implementation defaults proposed from the repository audit. Decisions la
 | D10 | Accepted direction | Legacy Atlas archives remain exportable/deletable, if present. Don't restore retired module or discard existing archives. |
 | D11 | Accepted direction | Boostcamp Python worker becomes provider retrieval/normalization, preferably existing private subprocess transport with backend-owned ingestion batches. PostgreSQL owns checkpoints/receipts. No broad DB credentials in worker. |
 | D12 | Proposed | Use PG transactions, durable idempotency, row locks/leases for concurrent claims; process-local serialize is only an optimization. No long-running transaction spanning external HTTP. |
-| D13 | Superseded | Skip the Notion adapter. Use the Notion API for the migration extraction and final reconciliation only. |
+| D13 | Completed migration scope | Skip the Notion adapter during consolidation. Use the legacy Notion API only for extraction and reconciliation. A future optional projection adapter is a separate feature; see [design](../notion-adapter-design.md). |
 | D14 | Accepted direction | Verify workflows through native MCP and retire Notion-specific assistant flows. |
 | D15 | Accepted direction | Short coordinated write freeze and final reconciliation, not indefinite dual writes. After first PG production write, old legacy writer cannot be automatic rollback. |
 | D16 | Accepted direction | Replace the Places SQLite tile cache before declaring migration complete. Preserve bounded retention, provider cache rules and account isolation. |

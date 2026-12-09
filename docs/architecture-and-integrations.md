@@ -2,7 +2,7 @@
 
 [Back to project overview](../README.md)
 
-dacho.me is a personal site and a set of private tools. The frontend is a Vue and TypeScript single-page app built with Vite. The Fastify backend uses SQLite and Better Auth, with a Python subprocess for Boostcamp sync.
+dacho.me is a personal site and a set of private tools. The frontend is a Vue and TypeScript single-page app built with Vite. The Fastify backend uses PostgreSQL and Better Auth, with a Python subprocess for Boostcamp sync. PostgreSQL has been the sole authoritative application database since the [December 2026 cutover](migration/progress.md). File bytes remain on the filesystem.
 
 | Area | Where to find it |
 | --- | --- |
@@ -11,8 +11,8 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
 | Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
 | Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |
-| Goals | `/goals` manages Notion-backed milestones and body/training goals. |
-| Nutrition and Weight | `/nutrition` and `/weight` use account-scoped Notion data sources. |
+| Goals | `/goals` manages PostgreSQL-backed milestones and body/training goals. |
+| Nutrition and Weight | `/nutrition` and `/weight` use account-scoped PostgreSQL records. |
 | Settings and administration | The header avatar opens account actions. `/more` hosts centralized Settings and integrations; `/account` links remain compatible. `/admin` manages invitations, module grants and sessions. |
 
 `dacho.me` serves the public profile and published pages. `app.dacho.me` serves the authenticated workspace and PWA. Existing private paths on the public host redirect to the application. `f.dacho.me` delivers files under their existing access rules, and `s.dacho.me` resolves short links. Sign-in uses secure session cookies. Private tools enforce per-account access, and share links can have their own password and expiry rules.
@@ -22,8 +22,9 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | Path | Responsibility |
 | --- | --- |
 | [client/src/features](../client/src/features) | Vue screens for the public site, account, Home, library, Activity, Places, Goals, Nutrition and Body. |
-| [server/src/domains](../server/src/domains) | Fastify routes and services grouped by feature. The shared Notion client and connection access are under [integrations/notion](../server/src/domains/integrations/notion). |
+| [server/src/domains](../server/src/domains) | Fastify routes and services grouped by feature. Domain services share PostgreSQL connection and transaction helpers in [shared/postgres.ts](../server/src/shared/postgres.ts). |
 | [server/src/hosts](../server/src/hosts) | Routing for the main site, file delivery, short links, and MCP. |
+| [server/migrations](../server/migrations) | Ordered, checksummed PostgreSQL schema migrations. |
 | [worker](../worker) | The Boostcamp importer in `syncworkouts/`. |
 | [infra](../infra) | Nginx configuration, systemd, and VPS release scripts. |
 
@@ -49,15 +50,15 @@ gh workflow run release.yml --ref main -f deploy=true
 gh run watch
 ```
 
-The workflow promotes the verified package for the selected commit. The VPS prepares a versioned release, restarts dacho.me, and checks the API and HTTPS site. If a health check fails, it restores the previous application release. Keep database migrations compatible with the previous release to support that rollback.
+The workflow promotes the verified package for the selected commit. The VPS prepares a versioned release, restarts dacho.me, and checks the API and HTTPS site. A failed health check may restore a database-compatible previous application release, not a database snapshot. SQLite-era releases are rejected after the PostgreSQL authority switch. Apply migrations with the migration role before promotion; the server verifies its packaged migration history at startup.
 
-Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp sync state live under `/var/lib/dacho-me`. See the [release runbook](../infra/release/README.md) for the one-time sudo bootstrap and recovery paths.
+Secrets live in `/etc/dacho-me.env`. The production PostgreSQL cluster uses a Unix socket without a TCP listener. Uploads and filesystem state live under `/var/lib/dacho-me`; Boostcamp state is in PostgreSQL. The runtime role is separate from the migration role. Legacy snapshots are kept in protected backups, not read by the application. See the [release runbook](../infra/release/README.md) for the one-time sudo bootstrap and recovery paths.
 
 ## Integrations
 
-**Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](../infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
+**Boostcamp.** Connect the provider in Activity settings and configure its sync interval. `Sync now` starts a manual run. The Python subprocess retrieves and normalizes provider records; backend-owned PostgreSQL transactions persist workouts and sync state. Review provider and matching issues in the sync diagnostics. See the [Boostcamp runbook](../infra/boostcamp-runbook.md). Notion is not required. A separate [optional Notion adapter](notion-adapter-design.md) is a future design, not an installed integration.
 
-**GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in SQLite. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Activity's studio selector does not change the Home preference. Set a preferred bedtime under **Settings → Activity**; visit recommendations consider the next three hours and reserve 90 minutes before bedtime.
+**GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in PostgreSQL. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Activity's studio selector does not change the Home preference. Set a preferred bedtime under **Settings → Activity**; visit recommendations consider the next three hours and reserve 90 minutes before bedtime.
 
 Open **Activity → Gym occupancy** (`/training#occupancy`) in the app for three separate views:
 
@@ -72,7 +73,7 @@ Collection and evaluation are independent of page visits:
 - **Observations:** the scheduler polls once per studio every five minutes and saves only the current provider reading, deduplicated by poll slot.
 - **Provider forecasts:** MySports weekly profiles are archived separately, with hourly snapshots near the target and daily deduplication beyond 36 hours. They act as a fallback until sufficient local coverage is available (six sufficiently covered days within a week).
 - **Own model:** uses up to 12 weeks of completed hourly observations, prefers the same weekday and local hour, and falls back to weekday/weekend profiles with at least two prior days. Older readings receive less weight (0.8 per week). A fresh live reading adjusts the baseline, with the correction decaying with a one-hour half-life.
-- **Original predictions:** each newly recorded valid poll saves available own-model predictions for the next six hourly targets in `occupancy_model_forecasts`. Each snapshot stores its issue time, target hour, percentage and model version. Duplicate polls do not overwrite snapshots. The schema is created automatically at startup; bump `occupancyModelVersion` when changing the model or its parameters.
+- **Original predictions:** each newly recorded valid poll saves available own-model predictions for the next six hourly targets in `occupancy.model_forecasts`. Each snapshot stores its issue time, target hour, percentage and model version. Duplicate polls do not overwrite snapshots. The schema is managed by versioned SQL migrations; bump `occupancyModelVersion` when changing the model or its parameters.
 - **Evaluation:** reconstructed forecasts replay the current algorithm with data available at the historical cutoff. Archived forecasts are immutable original predictions; they are not backfilled. A completed hour needs at least eight readings to count toward error metrics. The reconstructed overview uses up to eight weeks of history; archived comparisons currently report the selected day. Provider comparisons use matching hours only. All errors are in percentage points.
 
 The history export accepts a date range of up to 366 days and includes hourly observations and both supported lead times, independent of the UI selection. Exports of up to 31 days additionally include raw five-minute observations, provider forecast records and original model snapshots. The legacy top-level model fields remain reconstructed; use `comparisons`, `archivedForecasts`, `archivedScores` and `forecastSnapshots` to distinguish the datasets. For larger exports, raw records and full snapshots are omitted; split the range into smaller exports if needed.
@@ -88,7 +89,7 @@ Set `GYMPOD_PUBLIC_FACILITY_GROUP` in the service environment if the public rout
 
 File access rules still apply after following a short link. OAuth discovery is available at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. The default callback is `https://chatgpt.com/connector_platform_oauth_redirect`. For the predefined client, set `MCP_CHATGPT_REDIRECT_URIS` to a comma-separated list of exact HTTPS URLs to override the callback.
 
-**Nutrition MCP.** Reconnect the same endpoint and grant Nutrition read access for searches and analysis, and Nutrition write access to change food or entries. For clients without a scope field, choose the added Nutrition permissions on the consent screen. The account needs Nutrition access and its existing Notion configuration. No client-side Notion credentials are needed.
+**Nutrition MCP.** Reconnect the same endpoint and grant Nutrition read access for searches and analysis, and Nutrition write access to change food or entries. For clients without a scope field, choose the added Nutrition permissions on the consent screen. The account needs Nutrition access. Neither the server nor the client requires Notion credentials.
 
 Search for a product, then call `log_nutrition` with its food ID and a quantity such as `{ "value": 1, "unit": "l" }`. For an unknown meal, supply `newFood`, choose `source: "estimate"`, and describe assumptions in notes. Quantity estimates have a separate `estimated` flag. Pieces use a stored amount per piece or an explicitly supplied base amount per item. Retrieve a day with `get_nutrition` before using its entries' IDs and revisions to make corrections.
 
@@ -100,8 +101,8 @@ Use a distinct client-generated UUID per booking and reuse it with identical inp
 
 - Client route metadata lives in `client/src/shared/page.ts`. Navigation, workspace access and expired-session recovery use this registry. Server authorization remains independent.
 - `shared/records.ts` defines record dependencies; `api.ts` handles deduplication/cache invalidation; `useRecordRefresh.ts` handles active-view refresh and retained-view freshness. Screens retain their form guards and date selection logic.
-- Goals HTTP routes delegate mutations to `goals/commands.ts` and read-only calculations to `goals/service.ts`. Reading the overview never writes to Notion or changes Body targets.
-- The Goals scheduler persists calculated baselines and achievement dates, and leaves weight-target ownership in Goals. Body derives its target and milestone context from the same evaluated Goals records; the stored Body target is only a fallback when no weight goal exists. Successful tracking mutations and completed Boostcamp syncs mark it due; it checks every 10 seconds, rechecks unchanged sources every five minutes and retries failures after one minute. Existing Notion fields remain the durable source; startup checks all configured accounts, so retries survive restarts. Synchronization errors appear in the overview without preventing reads.
+- Goals HTTP routes delegate mutations to `goals/commands.ts` and read-only calculations to `goals/service.ts`. Reading the overview does not persist goal changes or change Body targets.
+- The Goals scheduler persists calculated baselines and achievement dates, and leaves weight-target ownership in Goals. Body derives its target and milestone context from the same evaluated Goals records; the stored Body target is only a fallback when no weight goal exists. Successful tracking mutations and completed Boostcamp syncs mark it due; it checks every 10 seconds, rechecks unchanged sources every five minutes and retries failures after one minute. PostgreSQL stores the durable goal records; startup schedules eligible accounts for reconciliation. Synchronization errors appear in the overview without preventing reads.
 - Files uses a typed controller with separate collection/short-link adapters, presentation helpers, checked DOM contracts and resumable upload transport. Disposal aborts active uploads/listeners and releases preview URLs.
 
 The refactor plan and verification notes are in [docs/technical-debt-rework.md](technical-debt-rework.md).

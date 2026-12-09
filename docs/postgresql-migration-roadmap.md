@@ -3,7 +3,7 @@
 **Status:** Proposed execution plan; implementation not started by this document.  
 **Date:** 2026-12-08 (Europe/Vienna)  
 **Architecture and acceptance criteria:** [postgresql-migration.md](postgresql-migration.md)  
-**Scope:** PostgreSQL consolidation, optional Notion compatibility adapter, and safe production cutover. The future analytical layer is deliberately excluded.
+**Scope:** Historical PostgreSQL consolidation and production cutover. See the [completed migration record](migration/progress.md). The optional [Notion adapter](notion-adapter-design.md) is deferred to a separate post-cutover feature; the analytical layer is also excluded.
 
 This roadmap divides the migration into independently reviewable work packages so implementation can span many Codex sessions without repeatedly auditing the whole repository. It supplements the architecture brief; it does not replace its data-preservation, security, and cutover requirements.
 
@@ -98,7 +98,7 @@ flowchart TD
 - Independent work can run in parallel only after shared schema/identity/transaction contracts are agreed. Avoid parallel edits to common access layers, migrations, auth, and integration interfaces without coordination.
 - Port each domain with its import mapping and tests in the same package. Use PostgreSQL-native repositories. Keep legacy extraction and import code outside the final deployed release.
 - Limit new persistence features on main during the migration. Regularly reconcile main changes, update the inventory and migration mapping, and rerun affected tests. Do not overwrite or lose unrelated production fixes.
-- Skip Phase 6. Native MCP provides the assistant interface. Retire the runtime Notion and SQLite connections, including the tile cache.
+- Skip Phase 6 for the migration. Native MCP provides the assistant interface. Retire the legacy runtime Notion and SQLite connections, including the tile cache. Any future Notion projection integration must follow the separate design and must not restore Notion as a data store.
 - The production authority switch is one coordinated event. Once PostgreSQL accepts production writes, never restart an old SQLite/Notion writer as an automatic rollback.
 
 ## 4. Persistent migration context
