@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DatePicker from "../../shared/DatePicker.vue";
+import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { downloadJson } from "../../shared/downloadJson";
@@ -151,14 +152,9 @@ watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
     <details class="occupancy-export">
       <summary>Export JSON</summary>
       <form class="occupancy-export-form" @submit.prevent="exportRange">
-        <label>From
-          <input type="date" required :min="firstDate" :max="exportTo ?? date" :value="exportFrom ?? date"
-            @input="exportFrom = ($event.target as HTMLInputElement).value">
-        </label>
-        <label>Through
-          <input type="date" required :min="exportFrom ?? date" :max="today" :value="exportTo ?? date"
-            @input="exportTo = ($event.target as HTMLInputElement).value">
-        </label>
+        <DateRangePicker :from="exportFrom ?? date" :to="exportTo ?? date" :min="firstDate" :max="today"
+          from-aria-label="From" to-aria-label="Through" required
+          @update:from="exportFrom = $event" @update:to="exportTo = $event" />
         <button type="submit" :disabled="exporting">{{ exporting ? 'Preparing JSON…' : 'Download JSON' }}</button>
       </form>
       <p class="muted occupancy-method">Uses the selected forecast lead. Choose up to 366 days.</p>
