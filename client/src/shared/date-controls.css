@@ -9,9 +9,7 @@
   inline-size: 100%;
   min-block-size: var(--toolbar-control-height, 44px);
   overflow: clip;
-  border: 1px solid var(--line);
   border-radius: var(--control-radius);
-  background: var(--panel);
   color: var(--text);
 }
 .page-toolbar .date-filter-toolbar { inline-size: var(--toolbar-control-width, 10.25rem); }
@@ -21,6 +19,7 @@
   inset-block-start: 50%;
   transform: translateY(-50%);
   color: var(--muted);
+  z-index: 1;
   pointer-events: none;
 }
 .date-filter > .date-control-input,
@@ -30,12 +29,12 @@
   inline-size: 100%;
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: calc(var(--toolbar-control-height, 44px) - 2px);
+  min-block-size: var(--toolbar-control-height, 44px);
   margin: 0;
   padding: 6px 6px 6px 28px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel);
   color: var(--text);
   font: inherit;
   font-size: 16px;
