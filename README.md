@@ -97,6 +97,7 @@ docs/     Architecture and development documentation
 | [Boostcamp integration](infra/boostcamp-runbook.md) | Import setup and synchronization behavior. |
 | [Deployment](infra/release/README.md) | VPS release workflow, health checks and recovery. |
 | [PostgreSQL migration record](docs/migration/progress.md) | Completed storage cutover and verification evidence. |
+| [PostgreSQL regression audit](docs/postgresql-regression-audit.md) | Retained test contracts, coverage gaps and prioritized follow-up. |
 
 ### Future designs (not implemented)
 
