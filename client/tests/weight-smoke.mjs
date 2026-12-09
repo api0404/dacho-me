@@ -194,8 +194,7 @@ try {
   const nav = mobile.getByRole("navigation", { name: "Body" });
   await mobile.getByRole("button", { name: "Body actions" }).click();
   await mobile.getByRole("link", { name: "Body settings" }).click();
-  await mobile.getByRole("link", { name: "Advanced database configuration" }).click();
-  await mobile.getByLabel("Weight data source ID").waitFor();
+  await mobile.getByRole("heading", { name: "Weight target" }).waitFor();
   assert.equal(new URL(mobile.url()).searchParams.get("settings"), "body");
   await mobile.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Body", exact: true }).click();
   await mobile.getByRole("heading", { name: "Overview" }).waitFor();
@@ -263,22 +262,13 @@ try {
   await targetCard.getByText("The recent trend is moving away from your goal.").waitFor();
   await targetPage.close();
 
-  settings = { connected: true, source: null, target: 85 };
-  const unconfigured = await open(390);
-  await unconfigured.getByRole("heading", { name: "Connect Weight" }).waitFor();
-  assert.equal(await unconfigured.getByLabel("Weight data source ID").count(), 0);
-  await unconfigured.goto(base + "/more?settings=body&advanced=databases");
-  await unconfigured.getByLabel("Weight data source ID").waitFor();
-  await assertPanelSpacing(unconfigured);
-  await unconfigured.getByLabel("Body measurements data source ID").fill("b53a93f1-485a-4cb2-a334-c03245ba44b7");
-  await unconfigured.getByRole("button", { name: "Connect table" }).click();
-  await unconfigured.getByText("Body measurements table connected.").waitFor();
+  settings = { target: 85 };
   bodyRows = [
     { id: "recent", day: daysAgo(4), values: [{ field: "Shoulder circumference (cm)", value: 116 }, { field: "Waist circumference (cm)", value: 80 }], notes: "", revision: "fixture" },
     { id: "older", day: daysAgo(48), values: [{ field: "Shoulder circumference (cm)", value: 114 }, { field: "Waist circumference (cm)", value: 80 }], notes: "", revision: "fixture" },
     { id: "unpaired", day: daysAgo(1), values: [{ field: "Shoulder circumference (cm)", value: 130 }], notes: "", revision: "fixture" },
   ];
-  await unconfigured.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Body", exact: true }).click();
+  const unconfigured = await open(390);
   await unconfigured.getByRole("link", { name: "Measurements", exact: true }).click();
   assert.equal(new URL(unconfigured.url()).hash, "#body");
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);

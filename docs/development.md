@@ -15,20 +15,22 @@ npm --prefix client ci
 | A backend route or data change | Start from an existing test in `server/test/`. Tests can inject requests into Fastify with a host header and a temporary database. |
 | Client hot reload or a standalone API process | Run the development servers below. For end-to-end authentication, use a local HTTPS proxy for the configured hosts. |
 
-From the repository root, point the API at a local data directory before starting it.
+Create an empty local PostgreSQL database and set `DATABASE_URL` to a role that can create its schemas. From the repository root, configure the local upload directory and apply migrations before starting the API.
 
 ```bash
 export BETTER_AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
 export UPLOAD_DIR="$PWD/local-data/uploads"
 export EMAIL_TRANSPORT=test
+export DATABASE_URL="postgresql://localhost/dacho_dev"
+npm --prefix server run migrate:postgres
 npm --prefix server run dev
 ```
 
-The API listens on `127.0.0.1:8787`. Test it from a second terminal with `curl --fail -H 'Host: dacho.me' http://127.0.0.1:8787/health`. The app stores `media.sqlite` and pending uploads alongside the uploads directory. Keep the same local `BETTER_AUTH_SECRET` when reusing local data with saved integration credentials. The test email transport keeps messages in process memory.
+The API listens on `127.0.0.1:8787`. Test it from a second terminal with `curl --fail -H 'Host: dacho.me' http://127.0.0.1:8787/health`. The app stores records in PostgreSQL and stages pending uploads alongside the uploads directory. Keep the same local `BETTER_AUTH_SECRET` when reusing local data with saved integration credentials. The test email transport keeps messages in process memory.
 
 Run `npm --prefix client run dev` for Vite. Its proxy forwards API, auth, and integration paths to port 8787. Host-constrained routes, trusted origins, and secure auth cookies still apply. Use the mocked browser tests for workspace UI work without configured HTTPS hostnames.
 
-To run the Boostcamp worker separately, create a Python environment with `python3 -m venv local-data/boostcamp-venv` and install `worker/boostcamp-requirements.txt`. A server started from the local build uses the worker environment at `server/dist/worker/.boostcamp-venv`. Create that environment after building because the build replaces `server/dist`. See the [Boostcamp runbook](../infra/boostcamp-runbook.md) for the required Notion data and [the CI check script](../infra/release/check.sh) for Linux media and Python dependencies.
+To run the Boostcamp worker separately, create a Python environment with `python3 -m venv local-data/boostcamp-venv` and install `worker/boostcamp-requirements.txt`. A server started from the local build uses the worker environment at `server/dist/worker/.boostcamp-venv`. Create that environment after building because the build replaces `server/dist`. See the [Boostcamp runbook](../infra/boostcamp-runbook.md) for provider configuration and [the CI check script](../infra/release/check.sh) for Linux media and Python dependencies.
 
 ## Routes and data ownership
 
@@ -37,8 +39,8 @@ To run the Boostcamp worker separately, create a Python environment with `python
 | Public pages and SEO | `server/src/domains/identity/public-html.ts` and `public-profile-routes.ts` produce the initial response for `dacho.me`. Client pages live in `client/src/features/site/`. Check the [SEO runbook](../infra/PUBLIC-SEO.md) for redirects, canonical URLs, and indexing. |
 | Workspace routes and PWA | `client/src/shared/page.ts` holds route metadata. `shared/navigation.ts` and `shared/mobile/` handle navigation and mobile state. PWA assets are in `client/public/`. Keep the five primary tabs and check [the PWA runbook](../infra/pwa-runbook.md) when changing launch, offline, or viewport behavior. |
 | Host and permission checks | Nginx configs in `infra/nginx/` define public entry points. Fastify constraints in `server/src/hosts/` route requests to main, integrations, file delivery, and short links. Auth and shared permission helpers are in `server/src/domains/identity/`. |
-| Tracking and goals | Notion stores tracker records and goals. Goals commands perform mutations, services evaluate progress, and the scheduler persists calculated baselines and achievement dates. Body derives its target from Goals when a relevant weight goal exists. |
-| Fitness media | Body and Activity store associations in SQLite and reuse Library file IDs and bytes. New files are private and permanent. A photo owner can enable Library sharing explicitly. Recording owners can publish a revocable lift link with a snapshot of the details they approve. Its public player uses the existing file host and leaves the Library file private. SQLite foreign keys clean up associations when files or accounts are deleted, and sharing triggers continue to protect attached files if an application release rolls back. |
+| Tracking and goals | PostgreSQL stores tracker records and goals. Goals commands perform mutations, services evaluate progress, and the scheduler persists calculated baselines and achievement dates. Body derives its target from Goals when a relevant weight goal exists. |
+| Fitness media | Body and Activity store associations in PostgreSQL and reuse Library file IDs and bytes. New files are private and permanent. A photo owner can enable Library sharing explicitly. Recording owners can publish a revocable lift link with a snapshot of the details they approve. Its public player uses the existing file host and leaves the Library file private. PostgreSQL foreign keys clean up associations when files or accounts are deleted, and sharing triggers continue to protect attached files if an application release rolls back. |
 | Cross-page refresh | `client/src/shared/records.ts` defines record dependencies. `api.ts` deduplicates reads and invalidates caches. `useRecordRefresh.ts` refreshes active and retained views. |
 | MCP | `server/src/hosts/integrations.ts` registers the endpoints. Tool contracts, OAuth, and the adapters to tracker services are in `server/src/domains/integrations/`. See the [connector reference](mcp-connector.md) for exposed tools and scopes. |
 | Release workflow | `.github/workflows/release.yml` validates and packages releases. The [production runbook](../infra/release/README.md) covers promotion and rollback. |

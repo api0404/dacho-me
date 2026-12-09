@@ -9,7 +9,7 @@ Bring your personal data together, understand patterns and make better decisions
 
 [Website](https://dacho.me) · [Open app](https://app.dacho.me) · [Documentation](#documentation)
 
-Vue 3 · TypeScript · Fastify · SQLite · PWA · MCP
+Vue 3 · TypeScript · Fastify · PostgreSQL · PWA · MCP
 
 </div>
 
@@ -35,7 +35,7 @@ dacho.me brings together tools that would otherwise live in separate fitness app
 
 ## From tracking to insight
 
-**Training without duplicate logging.** Import workouts from Boostcamp, connect Notion data sources, follow exercise progression over time and attach photos or videos to training records.
+**Training without duplicate logging.** Import workouts from Boostcamp, follow exercise progression over time and attach photos or videos to training records.
 
 **Know when to train.** Collect gym occupancy every five minutes and use historical patterns and live readings to forecast the next few hours. Compare forecasts with actual observations and MySports predictions, including saved, versioned forecasts and exportable raw data.
 
@@ -49,8 +49,7 @@ dacho.me brings together tools that would otherwise live in separate fitness app
 flowchart LR
     Client["Vue PWA"] --> API["Fastify API"]
     AI["MCP clients"] --> API
-    API --> DB[("SQLite")]
-    API --> Notion["Notion"]
+    API --> DB[("PostgreSQL")]
     API --> Worker["Boostcamp importer"]
     API --> Gym["MySports / GYMPOD"]
     API --> Files["File storage"]
@@ -60,8 +59,8 @@ flowchart LR
 | :--- | :--- |
 | Frontend | Vue 3, TypeScript, Vite |
 | Backend | Fastify, TypeScript, Better Auth |
-| Persistence | SQLite, account-scoped Notion connections, file storage |
-| Integrations | Boostcamp, Notion, MySports and OAuth-secured MCP |
+| Persistence | PostgreSQL and file storage |
+| Integrations | Boostcamp, Apple Health, MySports and OAuth-secured MCP |
 | Infrastructure | GitHub Actions, Nginx, systemd, VPS |
 
 The public website and private workspace use separate hosts. Private modules enforce account-level authorization, and share links have their own access rules. The application is designed around self-managed infrastructure and explicit access boundaries.

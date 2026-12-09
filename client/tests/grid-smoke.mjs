@@ -9,7 +9,7 @@ const web = fileURLToPath(new URL("../dist", import.meta.url));
 const data = {
   "/api/account/public-pages": { pages: [], collections: [], canCreateMultiple: false },
   "/auth/list-sessions": [],
-  "/api/weight/body/settings": { connected: false, source: null },
+  "/api/weight/body/readings": { fields: ["Waist circumference (cm)"], notes: true, rows: [] },
   "/api/training/settings": { connected: true, logSource: "log", planSource: "plan" },
   "/api/weight/settings": { connected: false, source: null, target: 85 },
   "/api/nutrition/history": { days: [] },
@@ -384,8 +384,8 @@ try {
   for (const [url, endpoint, label, layout] of [
     ["/tester", "**/api/profile?slug=tester", "Loading profile…", "profile"],
     ["/nutrition#history", "**/api/nutrition/history?*", "Loading history…", "list"],
-    ["/weight#body", "**/api/weight/body/settings", "Loading body measurements…", "form"],
-    ["/more?settings=body&advanced=databases", "**/api/weight/settings", "Loading weight settings…", "form"],
+    ["/weight#body", "**/api/weight/body/readings", "Loading body measurements…", "form"],
+    ["/more?settings=body", "**/api/weight/settings", "Loading preferences…", "list"],
     ["/pages", "**/api/account/public-pages", "Loading your pages…", "list"],
     ["/files#collections", "**/api/bundles", "Loading collections…", "list"],
     ["/files#links", "**/api/links", "Loading short links…", "list"],
