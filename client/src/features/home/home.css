@@ -140,3 +140,16 @@
   font-size: .85rem;
   box-shadow: 0 4px 16px rgb(0 0 0 / .2);
 }
+
+.home-page { --home-trend-ink: color-mix(in srgb, var(--text) 58%, var(--training-accent)); }
+.home-progress-section { grid-column: 1 / -1; }
+.home-progress-section[data-home-card="goals"] .home-card { border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-bottom: 0; }
+.home-progress-section:is([data-home-card="weeks"], [data-home-card="actions"]) { margin-block-start: calc(-1 * var(--dashboard-gap)); }
+.home-progress-section[data-home-card="weeks"] .home-card { border-block: 0; border-radius: 0; }
+.home-progress-section[data-home-card="actions"] .home-card { border-top: 0; border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
+.home-progress-section:is([data-home-card="weeks"], [data-home-card="actions"]) .home-card::before {
+  content: "";
+  display: block;
+  border-top: 1px solid var(--line);
+  margin-block-end: 10px;
+}

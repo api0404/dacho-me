@@ -277,16 +277,22 @@ try {
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await page.getByRole("heading", { name: "Last 4 weeks", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Weekly trends", exact: true }).waitFor();
+  const trendRange = page.getByLabel("Weekly trend range", { exact: true });
+  assert.equal(await trendRange.inputValue(), "4");
+  const weekLabels = page.locator(".weekly-trend-axis").first().locator("span");
+  assert.equal(await weekLabels.count(), 4);
+  assert.ok((await weekLabels.allTextContents()).every(label => /^KW\d+$/.test(label)));
+  await page.getByRole("button", { name: "View weekly breakdown" }).click();
   const weeklyTable = page.getByRole("table", { name: "Weekly averages and total training time" });
   for (const label of ["Week", "Calories kcal/day", "Steps per day", "Weight avg. kg", "Training total time"]) {
     await weeklyTable.getByRole("columnheader", { name: label, exact: true }).waitFor();
   }
   assert.equal(await page.locator(".home-weekly tbody tr").count(), 4, "recent recorded weeks are shown");
-  await page.getByRole("button", { name: "Show 12 weeks & coverage" }).click();
-  await page.getByRole("heading", { name: "Weekly history", exact: true }).waitFor();
+  await trendRange.selectOption("12");
   assert.equal(await page.locator(".home-weekly tbody tr").count(), 4, "empty calendar weeks are omitted from extended history");
-  await page.getByRole("button", { name: "Show 4 weeks" }).click();
+  await trendRange.selectOption("4");
+  await page.getByRole("button", { name: "Hide weekly breakdown" }).click();
 
   const syncButton = page.getByRole("button", { name: "Sync all", exact: true });
   const copyWorkout = page.getByRole("link", { name: "Analyze workout", exact: true });

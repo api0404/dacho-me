@@ -11,7 +11,7 @@ import type { BoostcampStatus } from "../boostcamp/status";
 import type { Analytics } from "../training/model";
 import { sessionLabel } from "../training/model";
 import { latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, type ProgressSources } from "./model";
-const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; sources: ProgressSources; activityShortcut: boolean }>();
+const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; sources: ProgressSources; activityShortcut: boolean; compact?: boolean }>();
 const emit = defineEmits<{ synced: []; activitySync: [] }>();
 const status = ref<BoostcampStatus>();
 const starting = ref(false), checking = ref(false), active = ref(true), fallback = ref(false);
@@ -87,8 +87,8 @@ onDeactivated(() => { active.value = false; clearTimeout(timer); });
 onUnmounted(() => { active.value = false; clearTimeout(timer); });
 </script>
 <template>
-  <section class="home-actions home-card" aria-labelledby="home-actions-heading">
-    <h2 id="home-actions-heading">Quick actions</h2>
+  <section class="home-actions home-card" :class="{ 'home-actions-compact': compact }" aria-labelledby="home-actions-heading">
+    <h2 id="home-actions-heading" :class="{ 'visually-hidden': compact }">Quick actions</h2>
     <div class="home-action-buttons">
       <button type="button" class="home-action-tile" :disabled="syncing || refreshing || checking" @click="sync" aria-label="Sync all">
         <span class="action-icons"><AppIcon :name="syncing ? 'loading' : 'sync'" :class="{ 'action-spinning': syncing }" :size="19" /><AppIcon name="right" :size="15" /></span>
@@ -147,5 +147,18 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
   .home-action-buttons > .home-action-tile { grid-template-columns: minmax(0, 1fr); }
   .action-icons { display: none; }
   .action-copy { grid-column: 1; }
+}
+.home-actions-compact .home-action-buttons { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 10px; }
+.home-actions-compact .home-action-buttons > .home-action-tile {
+  display:flex; align-items:center; gap:5px; width:auto; min-height:44px; padding:4px 0; border:0;
+}
+.home-actions-compact .action-icons { display:flex; }
+.home-actions-compact .action-icons > :first-child { width:15px; height:15px; }
+.home-actions-compact .action-icons > :last-child { display:none; }
+.home-actions-compact .action-copy small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.home-actions-compact .action-copy strong { font-weight:500; font-size:.83rem; }
+@container (max-width: 350px) {
+  .home-actions-compact .home-action-buttons { gap:0 7px; }
+  .home-actions-compact .action-copy strong { font-size:.74rem; }
 }
 </style>

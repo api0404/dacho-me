@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
+import PeriodSelector from "../../shared/PeriodSelector.vue";
 import type { Summary } from "../nutrition/types";
 import type { ActivityDay } from "../activity/model";
 import type { Measurement } from "../weight/model";
@@ -8,7 +10,9 @@ import { weeklyOverview } from "./model";
 const props = defineProps<{ day: string; nutrition: Summary[]; activity: ActivityDay[]; measurements: Measurement[]; sessions?: Session[]; loading: boolean; error: boolean }>();
 const expanded = ref(false);
 const weeks = computed(() => weeklyOverview(props.day, props.nutrition, props.activity, props.measurements, props.sessions));
-const rows = computed(() => weeks.value.slice(0, expanded.value ? 12 : 4).map((row, index) => ({ ...row, previous: weeks.value[index + 1] })).filter(row => row.foodDays || row.stepDays || row.weightDays || row.workouts));
+const range = ref(4);
+const ranges = [4, 8, 12].map(value => ({ value, label: `Last ${value} weeks` }));
+const rows = computed(() => weeks.value.slice(0, range.value).map((row, index) => ({ ...row, previous: weeks.value[index + 1] })).filter(row => row.foodDays || row.stepDays || row.weightDays || row.workouts));
 const columns = [
   { key: "kcal", label: "Calories", unit: "kcal/day" },
   { key: "steps", label: "Steps", unit: "per day" },
@@ -26,6 +30,29 @@ function difference(current: number | null, previous: number | null, key: string
   if (!rounded) return "±0";
   return (rounded > 0 ? "+" : "−") + (key === "seconds" ? duration(Math.abs(rounded) * 60) : key === "kg" ? decimal.format(Math.abs(rounded)) : integer.format(Math.abs(rounded)));
 }
+const chartWeeks = computed(() => weeks.value.slice(0, range.value).reverse());
+const ticks = computed(() => chartWeeks.value.flatMap((week, index) =>
+  range.value === 4 || index === range.value - 1 || index % (range.value / 4) === 0
+    ? [{ label: "KW" + week.week, position: 100 * index / (range.value - 1) }] : []));
+const trends = computed(() => columns.map(column => {
+  const values = chartWeeks.value.map(week => week[column.key]);
+  const observed = values.filter(item => item !== null);
+  const low = Math.min(...observed), high = Math.max(...observed);
+  const path = values.flatMap((item, index) => item === null ? [] : [{
+    x: index * 100 / (values.length - 1),
+    y: high === low ? 15 : 27 - (item - low) * 24 / (high - low),
+    startsSegment: index === 0 || values[index - 1] === null,
+    label: `KW${chartWeeks.value[index].week} · ${value(item, column.key)}`,
+  }]);
+  const latest = weeks.value.slice(0, range.value).findIndex(week => week[column.key] !== null);
+  const current = weeks.value[latest]?.[column.key] ?? null;
+  const previous = weeks.value[latest + 1]?.[column.key] ?? null;
+  const change = difference(current, previous, column.key);
+  const unit = { kcal: " kcal", steps: " steps", kg: " kg", seconds: "" }[column.key];
+  return { ...column, current, latestWeek: latest > 0 ? "KW" + weeks.value[latest].week : "",
+    change: change && change + unit, points: path,
+    line: path.map(point => `${point.startsSegment ? "M" : "L"} ${point.x} ${point.y}`).join(" ") };
+}));
 const dates = (start: string, end: string) => {
   const format = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
   return format.format(new Date(start + "T12:00:00Z")) + "–" + format.format(new Date(end + "T12:00:00Z"));
@@ -33,8 +60,39 @@ const dates = (start: string, end: string) => {
 </script>
 <template>
   <article class="home-card home-weekly" aria-labelledby="weekly-title" :aria-busy="loading">
-    <div class="home-weekly-heading"><h2 id="weekly-title">{{ expanded ? 'Weekly history' : 'Last 4 weeks' }}</h2><span>Mon–Sun</span></div>
-    <table v-if="rows.length" role="table" aria-label="Weekly averages and total training time">
+    <div class="home-weekly-heading">
+      <h2 id="weekly-title">Weekly trends</h2>
+      <PeriodSelector v-model="range" :options="ranges" label="Weekly trend range" />
+    </div>
+    <dl v-if="rows.length" class="weekly-trends">
+      <div v-for="trend in trends" :key="trend.key" class="weekly-trend">
+        <dt :title="trend.unit">{{ trend.label }}</dt>
+        <dd class="weekly-trend-current">
+          {{ value(trend.current, trend.key) }} <small v-if="trend.latestWeek">{{ trend.latestWeek }}</small>
+        </dd>
+        <dd class="weekly-trend-chart">
+          <div class="weekly-trend-plot">
+            <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+              <path :d="trend.line" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+              <circle v-for="point in trend.points" :key="point.x" :cx="point.x" :cy="point.y" r="1" fill="currentColor">
+                <title>{{ point.label }}</title>
+              </circle>
+            </svg>
+            <div class="weekly-trend-axis">
+              <span v-for="tick in ticks" :key="tick.position" :style="{ left: tick.position + '%' }">{{ tick.label }}</span>
+            </div>
+          </div>
+          <small v-if="!loading && trend.change" class="weekly-trend-change"
+            :aria-label="'Change from previous week: ' + trend.change">{{ trend.change }}</small>
+        </dd>
+      </div>
+    </dl>
+    <p v-else class="home-note">{{ loading ? "Loading weekly records…" : "No weekly records yet." }}</p>
+    <p v-if="error" class="home-note" role="status">Some records could not refresh. Showing available data.</p>
+    <button class="home-weekly-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+      {{ expanded ? 'Hide weekly breakdown' : 'View weekly breakdown' }}<AppIcon :name="expanded ? 'minus' : 'right'" :size="14" />
+    </button>
+    <table v-if="expanded && rows.length" role="table" aria-label="Weekly averages and total training time">
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">Week</th>
@@ -45,26 +103,39 @@ const dates = (start: string, end: string) => {
         </tr>
       </thead>
       <tbody role="rowgroup"><tr v-for="row in rows" :key="row.start" role="row">
-        <th scope="row" role="rowheader" :title="row.year + ' · ' + dates(row.start, row.end)">KW{{ row.week }}<small v-if="expanded">{{ dates(row.start, row.end) }}</small></th>
+        <th scope="row" role="rowheader" :title="row.year + ' · ' + dates(row.start, row.end)">KW{{ row.week }}<small>{{ dates(row.start, row.end) }}</small></th>
         <td v-for="column in columns" :key="column.key" role="cell">
           <span class="weekly-compact-label" aria-hidden="true">{{ column.label }}</span>
           <span class="weekly-value">{{ value(row[column.key], column.key) }}</span>
           <small v-if="!loading && difference(row[column.key], row.previous[column.key], column.key)" :aria-label="'Change from previous week: ' + difference(row[column.key], row.previous[column.key], column.key)">{{ difference(row[column.key], row.previous[column.key], column.key) }}</small>
-          <small v-if="expanded" class="home-weekly-coverage">{{ column.key === 'kcal' ? row.foodDays + '/7 days' : column.key === 'steps' ? row.stepDays + '/7 days' : column.key === 'kg' ? row.weightDays + '/7 days' : row.workouts == null ? 'No data' : row.workouts + ' sessions' }}</small>
+          <small class="home-weekly-coverage">{{ column.key === 'kcal' ? row.foodDays + '/7 days' : column.key === 'steps' ? row.stepDays + '/7 days' : column.key === 'kg' ? row.weightDays + '/7 days' : row.workouts == null ? 'No data' : row.workouts + ' sessions' }}</small>
         </td>
       </tr></tbody>
     </table>
-    <p v-if="!rows.length" class="home-note">{{ loading ? "Loading weekly records…" : "No weekly records yet." }}</p>
-    <p v-if="error" class="home-note" role="status">Some records could not refresh. Showing available data.</p>
-    <button class="home-weekly-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Show 4 weeks' : 'Show 12 weeks & coverage' }}</button>
   </article>
 </template>
 <style scoped>
 .home-weekly { min-width: 0; }
 .home-weekly-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .home-weekly-heading h2 { margin: 0; font-size: 1rem; font-weight: 550; }
-.home-weekly-heading > span { color: var(--muted); font-size: .75rem; white-space: nowrap; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.home-weekly-heading { flex-wrap:wrap; }
+.home-weekly-heading :deep(.date-filter) { inline-size:auto; max-inline-size:100%; }
+.home-weekly-heading :deep(select) { font-size:.8rem; }
+.weekly-trends { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:4px 0 8px; }
+.weekly-trend { min-width:0; font-size:.85rem; }
+.weekly-trend dd { margin-inline-start:0; }
+.weekly-trend-current { font-size:1.13rem; font-weight:600; font-variant-numeric:tabular-nums; min-height:1.7em; }
+.weekly-trend-current small { display:inline; }
+.weekly-trend-plot { margin:6px 12px 0; }
+.weekly-trend svg { display:block; width:100%; height:32px; overflow:visible; color:var(--home-trend-ink); }
+.weekly-trend-axis { position:relative; font-size:.66rem; color:var(--muted); height:1.4em; font-variant-numeric:tabular-nums; }
+.weekly-trend-axis span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.weekly-trend .weekly-trend-change { color:var(--text); font-size:.77rem; }
+@container (max-width: 640px) { .weekly-trends { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container (max-width: 240px) { .weekly-trends { grid-template-columns:minmax(0,1fr); } }
+@container (max-width: 330px) { .weekly-trend-axis span:nth-child(2):nth-last-child(4), .weekly-trend-axis span:nth-child(4):nth-last-child(2) { visibility:hidden; } }
+
+table { margin-block-start:12px; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 3px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
 tr > :first-child { text-align: left; width: 16%; padding-left: 0; }
 tr > :last-child { padding-right: 0; width: 26%; }
@@ -78,7 +149,7 @@ tbody th { font-weight: 500; }
 small { display: block; color: var(--muted); font-size: .68rem; line-height: 1.4; font-weight: 400; margin-top: 2px; }
 .home-weekly-coverage { margin-top: 4px; }
 .home-weekly .home-note { font-size: .72rem; line-height: 1.45; }
-.home-weekly .home-weekly-toggle { margin-top: 10px; min-height: 44px; padding: 6px 10px; font-size: .8rem; border-color: var(--line); }
+.home-weekly .home-weekly-toggle { margin-top: 10px; min-height: 44px; display:flex; align-items:center; justify-content:center; gap:4px; padding: 6px 10px; font-size: .8rem; border-color: var(--line); }
 @media (max-width:350px) { table { font-size: .75rem; } th, td { padding-inline: 2px; } thead th { font-size: .69rem; } thead .weekly-column-unit, small { font-size: .63rem; } }
 @container (max-width: 249px) {
   .home-weekly-heading { flex-wrap: wrap; gap: 2px 8px; }

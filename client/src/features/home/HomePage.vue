@@ -60,6 +60,14 @@ const eligibleCards = computed(() => {
   };
   return layout.value.filter(card => allowed[card.id]);
 });
+const groupedProgress = computed(() => {
+  if (editingLayout.value) return false;
+  const visible = eligibleCards.value.filter(card => card.visible);
+  const index = visible.findIndex(card => card.id === "goals" && card.width === "full");
+  if (index < 0) return false;
+  const [, weeks, actions] = visible.slice(index, index + 3);
+  return weeks?.id === "weeks" && actions?.id === "actions" && weeks.width === actions.width;
+});
 const readNeeds = computed(() => homeReadNeeds(eligibleCards.value, available.value));
 let readSignature = "";
 watch(() => JSON.stringify(readNeeds.value), signature => {
@@ -234,7 +242,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
       <div ref="cardGrid" class="home-cards" @pointermove="trackGesture" @pointerup="finishGesture" @pointercancel="cancelGesture" @lostpointercapture="cancelGesture">
         <div v-for="card in eligibleCards" v-show="card.visible" :key="card.id" class="home-card-slot"
           :data-home-card="card.id" :data-width="gesture?.mode === 'resize' && gesture.id === card.id ? gesture.width : card.width"
-          :class="{ 'home-drag-source': gesture?.active && gesture.mode === 'move' && gesture.id === card.id, 'home-drop-target': gesture?.target === card.id && gesture.id !== card.id }">
+          :class="{ 'home-progress-section': groupedProgress && ['goals', 'weeks', 'actions'].includes(card.id), 'home-drag-source': gesture?.active && gesture.mode === 'move' && gesture.id === card.id, 'home-drop-target': gesture?.target === card.id && gesture.id !== card.id }">
           <div class="home-card-content" :inert="editingLayout">
           <article v-if="card.id === 'nutrition' && card.visible" class="home-card home-nutrition" :data-width="card.width" :aria-busy="loading.nutrition">
             <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
@@ -290,7 +298,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <GymOccupancy v-else-if="card.id === 'gym' && card.visible" :data-width="card.width" />
           <GoalsSummary v-else-if="card.id === 'goals' && card.visible" :data-width="card.width" />
           <WeeklySummary v-else-if="card.id === 'weeks' && card.visible" :data-width="card.width" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
-          <HomeActions v-else-if="card.id === 'actions' && card.visible" :data-width="card.width"
+          <HomeActions v-else-if="card.id === 'actions' && card.visible" :data-width="card.width" :compact="groupedProgress"
             :training="available.training ? training : undefined"
             :enabled="available.training"
             :refreshing="!!(loading.training || loading.nutrition || loading.weight || loading.activity || loading.weeks)"

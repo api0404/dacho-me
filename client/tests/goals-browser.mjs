@@ -145,6 +145,7 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.home-goal-link').length===4);
  assert.match(await summary.locator('.home-goal-link').first().textContent(),/Neutral-Grip Pull-Ups/);
  assert.match(await summary.locator('.home-goal-link').last().textContent(),/Body weight/);
+ assert.match(await summary.locator('.home-goal-performance').last().textContent(),/kg/);
  assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
  assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
@@ -160,13 +161,14 @@ try{
      gaps:cards.slice(1).map((card,index)=>Math.round((card.top-cards[index].bottom)*100)/100)};
    });
    assert.equal(spacing.inner,'12px','primary cards use the shared Home gap');
-   assert.deepEqual(spacing.gaps,[12,12,12],'Training, Goals, weekly summary and actions have equal gaps');
+   assert.deepEqual(spacing.gaps,[12,0,0],'Goals, trends and actions form one continuous panel');
    if(width===390&&theme==='dark'){
     await page.evaluate(()=>scrollTo(0,0));
     await page.waitForTimeout(100);
     await page.screenshot({path:screenshots+'/home-refined.png',fullPage:true});
     await page.screenshot({path:screenshots+'/home-viewport.png'});
    }
+   if(width===1280&&theme==='dark')await page.screenshot({path:screenshots+'/home-desktop.png',fullPage:true});
    await summary.screenshot({path:`${screenshots}/home-goals-${width}-${theme}.png`});
   }
  }
@@ -250,7 +252,7 @@ try{
  for(const button of await page.getByRole('button',{name:/Make half width$/}).all().then(items=>items.reverse()))await button.click();
  await done.click();
  assert.deepEqual(await cards.evaluateAll(items=>items.filter(card=>card.scrollWidth>card.clientWidth+1).map(card=>card.className)),[]);
- assert.equal(await page.locator('.weekly-compact-label').first().isVisible(),true,'weekly metrics keep their labels on narrow cards');
+ assert.equal(await page.locator('.weekly-trend dt').first().isVisible(),true,'weekly metrics keep their labels on narrow cards');
  await page.screenshot({path:screenshots+'/home-all-half.png',fullPage:true});
  await customize.click();
  await page.getByRole('button',{name:'Add card',exact:true}).click();
