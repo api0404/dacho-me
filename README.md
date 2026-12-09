@@ -1,105 +1,113 @@
+<div align="center">
+
 # dacho.me
 
-dacho.me is a personal site and a set of private tools. The frontend is a Vue and TypeScript single-page app built with Vite. The Fastify backend uses SQLite and Better Auth, with a Python subprocess for Boostcamp sync.
+**A personal operating system for everyday life.**
 
-| Area | Where to find it |
-| --- | --- |
-| Public profiles and pages | `/` and `/{name}`. Manage your profile and public pages in `/account` and `/pages`. |
-| Home | `/home` combines daily tracking, weekly comparisons, goals, and quick actions. |
-| Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
-| Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
-| Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |
-| Goals | `/goals` manages Notion-backed milestones and body/training goals. |
-| Nutrition and Weight | `/nutrition` and `/weight` use account-scoped Notion data sources. |
-| Settings and administration | The header avatar opens account actions. `/more` hosts centralized Settings and integrations; `/account` links remain compatible. `/admin` manages invitations, module grants and sessions. |
+Track training, nutrition, body metrics, goals and the places you spend time.<br>
+Bring your personal data together, understand patterns and make better decisions.
 
-`dacho.me` serves the public profile and published pages. `app.dacho.me` serves the authenticated workspace and PWA. Existing private paths on the public host redirect to the application. `f.dacho.me` delivers files under their existing access rules, and `s.dacho.me` resolves short links. Sign-in uses secure session cookies. Private tools enforce per-account access, and share links can have their own password and expiry rules.
+[Website](https://dacho.me) · [Open app](https://app.dacho.me) · [Documentation](#documentation)
 
-## Repository layout
+Vue 3 · TypeScript · Fastify · SQLite · PWA · MCP
 
-| Path | Responsibility |
-| --- | --- |
-| [client/src/features](client/src/features) | Vue screens for the public site, account, Home, library, Activity, Places, Goals, Nutrition and Body. |
-| [server/src/domains](server/src/domains) | Fastify routes and services grouped by feature. The shared Notion client and connection access are under [integrations/notion](server/src/domains/integrations/notion). |
-| [server/src/hosts](server/src/hosts) | Routing for the main site, file delivery, short links, and MCP. |
-| [worker](worker) | The Boostcamp importer in `syncworkouts/`. |
-| [infra](infra) | Nginx configuration, systemd, and VPS release scripts. |
+</div>
 
-## Start developing
+---
 
-Use Node.js 22.14 or newer and install the two packages from the repository root.
+## One workspace for personal data
+
+dacho.me brings together tools that would otherwise live in separate fitness apps, spreadsheets, location histories, file managers and notes. Built as a personal project, it combines day-to-day tracking with longer-term analysis in a mobile-first web application.
+
+### What you can do
+
+| Module | Capabilities |
+| :--- | :--- |
+| **Home** | A customizable dashboard for daily tracking, trends, goal progress and quick actions. |
+| **Activity** | Workout programs, session history, exercise progression, estimated one-rep maxes, movement and fitness media. |
+| **Nutrition** | Food and meal logging, calorie and macronutrient tracking, daily totals and nutritional analysis. |
+| **Body** | Weight history, trends and progress toward body-weight targets. |
+| **Goals** | Personal milestones and strength or body-weight targets, linked to recorded progress. |
+| **Places** | Private location history, maps, saved zones, visit timelines and mobility analysis. |
+| **Gym occupancy** | Live studio utilization, historical patterns, predictive training-time recommendations and model evaluation. |
+| **Library** | File uploads, collections, controlled sharing, short links and upload API keys. |
+| **Public pages** | Personal profiles and published pages, separate from the authenticated workspace. |
+
+## From tracking to insight
+
+**Training without duplicate logging.** Import workouts from Boostcamp, connect Notion data sources, follow exercise progression over time and attach photos or videos to training records.
+
+**Know when to train.** Collect gym occupancy every five minutes and use historical patterns and live readings to forecast the next few hours. Compare forecasts with actual observations and MySports predictions, including saved, versioned forecasts and exportable raw data.
+
+**Understand where time goes.** Organize location history into meaningful places and visits, explore mobility patterns and distinguish observed data from reconstructed intervals.
+
+**Work with personal data through AI.** The authenticated MCP endpoint enables compatible assistants such as ChatGPT and Claude to work with supported personal records. Access is controlled by OAuth scopes and account permissions.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client["Vue PWA"] --> API["Fastify API"]
+    AI["MCP clients"] --> API
+    API --> DB[("SQLite")]
+    API --> Notion["Notion"]
+    API --> Worker["Boostcamp importer"]
+    API --> Gym["MySports / GYMPOD"]
+    API --> Files["File storage"]
+```
+
+| Layer | Stack |
+| :--- | :--- |
+| Frontend | Vue 3, TypeScript, Vite |
+| Backend | Fastify, TypeScript, Better Auth |
+| Persistence | SQLite, account-scoped Notion connections, file storage |
+| Integrations | Boostcamp, Notion, MySports and OAuth-secured MCP |
+| Infrastructure | GitHub Actions, Nginx, systemd, VPS |
+
+The public website and private workspace use separate hosts. Private modules enforce account-level authorization, and share links have their own access rules. The application is designed around self-managed infrastructure and explicit access boundaries.
+
+## Development
+
+Requires **Node.js 22.14+**. From the repository root:
 
 ```bash
 npm --prefix server ci
 npm --prefix client ci
 npm run check
 npm run build
+npm test
 ```
 
-See the [developer guide](docs/development.md) for local servers, safe test data, and a test map by feature. Repository-specific instructions for coding agents are in [AGENTS.md](AGENTS.md).
+For local servers, environment configuration and targeted browser tests, see the [developer guide](docs/development.md).
 
-## Release to production
-
-Changes can be made through Codex and committed to GitHub. Pushes to `main` run checks and prepare a release candidate; documentation-only changes are excluded from automatic checks. To publish a tested commit, ask Codex to **deploy live**, or run:
-
-```bash
-gh workflow run release.yml --ref main -f deploy=true
-gh run watch
+```text
+client/   Vue application and PWA
+server/   API, feature domains, authentication and integrations
+worker/   Boostcamp importer
+infra/    Hosting, deployment and operational tooling
+docs/     Architecture and development documentation
 ```
 
-The workflow promotes the verified package for the selected commit. The VPS prepares a versioned release, restarts dacho.me, and checks the API and HTTPS site. If a health check fails, it restores the previous application release. Keep database migrations compatible with the previous release to support that rollback.
+## Documentation
 
-Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp sync state live under `/var/lib/dacho-me`. See the [release runbook](infra/release/README.md) for the one-time sudo bootstrap and recovery paths.
+| Guide | Description |
+| :--- | :--- |
+| [Architecture & integrations](docs/architecture-and-integrations.md) | Detailed module behavior, forecast evaluation, data storage and configuration. |
+| [Development](docs/development.md) | Local setup, testing and development workflows. |
+| [MCP connector](docs/mcp-connector.md) | Supported tools, OAuth scopes and data limits. |
+| [Boostcamp integration](infra/boostcamp-runbook.md) | Import setup and synchronization behavior. |
+| [Deployment](infra/release/README.md) | VPS release workflow, health checks and recovery. |
 
-## Integrations
+## Project status
 
-**Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
+dacho.me is an actively evolving personal project. The hosted workspace requires an account and access to its enabled modules. This repository documents the application as it exists today; future concepts and migration plans are maintained separately from implemented features.
 
-**GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in SQLite. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Activity's studio selector does not change the Home preference. Set a preferred bedtime under **Settings → Activity**; visit recommendations consider the next three hours and reserve 90 minutes before bedtime.
+---
 
-Open **Activity → Gym occupancy** (`/training#occupancy`) in the app for three separate views:
+<div align="center">
 
-| View | Purpose |
-| --- | --- |
-| Live occupancy | Current percentage, reading freshness, today's observed and predicted occupancy, and a suggested training time. |
-| Occupancy history | Select a date to see hourly recorded averages, sample-weighted daily average, peak and quietest hours, sample counts and detailed readings. Tied quietest hours are reported together by count. |
-| Forecast performance | Compare recorded occupancy with dacho.me and MySports forecasts at 55 or 175 minutes' lead. Switch between reconstructed and archived model forecasts. Advanced statistics include hourly errors, MAE, RMSE, signed bias and archived model versions. |
+**Personal data. One place.**
 
-Collection and evaluation are independent of page visits:
+[ dacho.me ](https://dacho.me)
 
-- **Observations:** the scheduler polls once per studio every five minutes and saves only the current provider reading, deduplicated by poll slot.
-- **Provider forecasts:** MySports weekly profiles are archived separately, with hourly snapshots near the target and daily deduplication beyond 36 hours. They act as a fallback until sufficient local coverage is available (six sufficiently covered days within a week).
-- **Own model:** uses up to 12 weeks of completed hourly observations, prefers the same weekday and local hour, and falls back to weekday/weekend profiles with at least two prior days. Older readings receive less weight (0.8 per week). A fresh live reading adjusts the baseline, with the correction decaying with a one-hour half-life.
-- **Original predictions:** each newly recorded valid poll saves available own-model predictions for the next six hourly targets in `occupancy_model_forecasts`. Each snapshot stores its issue time, target hour, percentage and model version. Duplicate polls do not overwrite snapshots. The schema is created automatically at startup; bump `occupancyModelVersion` when changing the model or its parameters.
-- **Evaluation:** reconstructed forecasts replay the current algorithm with data available at the historical cutoff. Archived forecasts are immutable original predictions; they are not backfilled. A completed hour needs at least eight readings to count toward error metrics. The reconstructed overview uses up to eight weeks of history; archived comparisons currently report the selected day. Provider comparisons use matching hours only. All errors are in percentage points.
-
-The history export accepts a date range of up to 366 days and includes hourly observations and both supported lead times, independent of the UI selection. Exports of up to 31 days additionally include raw five-minute observations, provider forecast records and original model snapshots. The legacy top-level model fields remain reconstructed; use `comparisons`, `archivedForecasts`, `archivedScores` and `forecastSnapshots` to distinguish the datasets. For larger exports, raw records and full snapshots are omitted; split the range into smaller exports if needed.
-
-Implementation: [occupancy storage](server/src/domains/occupancy/storage.ts), [forecast algorithm](server/src/domains/occupancy/forecast.ts), [API routes](server/src/domains/occupancy/routes.ts), and [history and performance UI](client/src/features/training/GymOccupancyHistory.vue).
-
-Set `GYMPOD_PUBLIC_FACILITY_GROUP` in the service environment if the public routing identifier changes. The optional CLI probe reads `GYMPOD_USERNAME` and `GYMPOD_PASSWORD` from its own environment and prints only occupancy and status.
-
-**dacho.me MCP.** The Streamable HTTP endpoint is `https://app.dacho.me/mcp`. It uses OAuth authorization code with S256 PKCE and checks the enabled account modules. Use **Account → Connected apps** to revoke a connection. See the [tool catalog, scopes and data limits](docs/mcp-connector.md).
-
-- **Claude:** Add a custom Web connector with the endpoint above and choose **Use Claude’s published identity**.
-- **ChatGPT:** Use ChatGPT’s published OAuth identity with client authentication method `none`. Existing connections that use the predefined `dacho-chatgpt` client are also supported.
-
-File access rules still apply after following a short link. OAuth discovery is available at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. The default callback is `https://chatgpt.com/connector_platform_oauth_redirect`. For the predefined client, set `MCP_CHATGPT_REDIRECT_URIS` to a comma-separated list of exact HTTPS URLs to override the callback.
-
-**Nutrition MCP.** Reconnect the same endpoint and grant Nutrition read access for searches and analysis, and Nutrition write access to change food or entries. For clients without a scope field, choose the added Nutrition permissions on the consent screen. The account needs Nutrition access and its existing Notion configuration. No client-side Notion credentials are needed.
-
-Search for a product, then call `log_nutrition` with its food ID and a quantity such as `{ "value": 1, "unit": "l" }`. For an unknown meal, supply `newFood`, choose `source: "estimate"`, and describe assumptions in notes. Quantity estimates have a separate `estimated` flag. Pieces use a stored amount per piece or an explicitly supplied base amount per item. Retrieve a day with `get_nutrition` before using its entries' IDs and revisions to make corrections.
-
-Use a distinct client-generated UUID per booking and reuse it with identical inputs when retrying, preferably with an explicit date. A batch can partially succeed. Retry unconfirmed items with the original ID so a lost response does not trigger a duplicate write. Dates use Europe/Vienna and missing macro values stay null.
-
-## Internal responsibilities
-
-- Places keeps location tracking and analysis separate from other personal modules. The workspace provides Overview, History, Zones and Settings; date, device, zone and category filters control historical analysis. Inferred and reconstructed visit times are distinguished from confirmed observations.
-
-- Client route metadata lives in `client/src/shared/page.ts`. Navigation, workspace access and expired-session recovery use this registry. Server authorization remains independent.
-- `shared/records.ts` defines record dependencies; `api.ts` handles deduplication/cache invalidation; `useRecordRefresh.ts` handles active-view refresh and retained-view freshness. Screens retain their form guards and date selection logic.
-- Goals HTTP routes delegate mutations to `goals/commands.ts` and read-only calculations to `goals/service.ts`. Reading the overview never writes to Notion or changes Body targets.
-- The Goals scheduler persists calculated baselines and achievement dates, and leaves weight-target ownership in Goals. Body derives its target and milestone context from the same evaluated Goals records; the stored Body target is only a fallback when no weight goal exists. Successful tracking mutations and completed Boostcamp syncs mark it due; it checks every 10 seconds, rechecks unchanged sources every five minutes and retries failures after one minute. Existing Notion fields remain the durable source; startup checks all configured accounts, so retries survive restarts. Synchronization errors appear in the overview without preventing reads.
-- Files uses a typed controller with separate collection/short-link adapters, presentation helpers, checked DOM contracts and resumable upload transport. Disposal aborts active uploads/listeners and releases preview URLs.
-
-The refactor plan and verification notes are in [docs/technical-debt-rework.md](docs/technical-debt-rework.md).
+</div>
