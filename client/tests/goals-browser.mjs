@@ -161,7 +161,7 @@ try{
      gaps:cards.slice(1).map((card,index)=>Math.round((card.top-cards[index].bottom)*100)/100)};
    });
    assert.equal(spacing.inner,'12px','primary cards use the shared Home gap');
-   assert.deepEqual(spacing.gaps,[12,0,0],'Goals, trends and actions form one continuous panel');
+   assert.deepEqual(spacing.gaps,[12,12,12],'Goals, trends and actions keep their own card spacing');
    if(width===390&&theme==='dark'){
     await page.evaluate(()=>scrollTo(0,0));
     await page.waitForTimeout(100);

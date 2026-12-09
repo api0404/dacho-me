@@ -11,7 +11,7 @@ import type { BoostcampStatus } from "../boostcamp/status";
 import type { Analytics } from "../training/model";
 import { sessionLabel } from "../training/model";
 import { latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, type ProgressSources } from "./model";
-const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; sources: ProgressSources; activityShortcut: boolean; compact?: boolean }>();
+const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; sources: ProgressSources; activityShortcut: boolean }>();
 const emit = defineEmits<{ synced: []; activitySync: [] }>();
 const status = ref<BoostcampStatus>();
 const starting = ref(false), checking = ref(false), active = ref(true), fallback = ref(false);
@@ -87,19 +87,19 @@ onDeactivated(() => { active.value = false; clearTimeout(timer); });
 onUnmounted(() => { active.value = false; clearTimeout(timer); });
 </script>
 <template>
-  <section class="home-actions home-card" :class="{ 'home-actions-compact': compact }" aria-labelledby="home-actions-heading">
-    <h2 id="home-actions-heading" :class="{ 'visually-hidden': compact }">Quick actions</h2>
+  <section class="home-actions home-card" aria-labelledby="home-actions-heading">
+    <h2 id="home-actions-heading">Quick actions</h2>
     <div class="home-action-buttons">
       <button type="button" class="home-action-tile" :disabled="syncing || refreshing || checking" @click="sync" aria-label="Sync all">
-        <span class="action-icons"><AppIcon :name="syncing ? 'loading' : 'sync'" :class="{ 'action-spinning': syncing }" :size="19" /><AppIcon name="right" :size="15" /></span>
+        <span class="action-icons"><AppIcon :name="syncing ? 'loading' : 'sync'" :class="{ 'action-spinning': syncing }" :size="15" /></span>
         <span class="action-copy"><strong>Sync all</strong><small aria-live="polite">{{ syncLabel }}</small><small v-if="activityShortcut">Includes Health Shortcut</small></span>
       </button>
       <a class="home-action-tile" :href="progress && promptReady ? chatGPTPromptUrl(progress) : undefined" role="link" :aria-disabled="!progress || !promptReady" aria-label="Analyze progress" target="_blank" rel="noopener noreferrer external" @click="handoff($event, progress, 'Progress analysis prompt')">
-        <span class="action-icons"><AppIcon name="analysis" :size="19" /><AppIcon name="external" :size="15" /></span>
+        <span class="action-icons"><AppIcon name="analysis" :size="15" /></span>
         <span class="action-copy"><strong>Analyze progress</strong><small>{{ progress ? 'Last 28 days · Notion' : 'Connect a data source' }}</small></span>
       </a>
       <a class="home-action-tile" :href="analysis && promptReady ? chatGPTPromptUrl(analysis.prompt) : undefined" role="link" :aria-disabled="!analysis || !promptReady" aria-label="Analyze workout" target="_blank" rel="noopener noreferrer external" @click="handoff($event, analysis?.prompt, 'Workout analysis prompt')">
-        <span class="action-icons"><AppIcon name="training" :size="19" /><AppIcon name="external" :size="15" /></span>
+        <span class="action-icons"><AppIcon name="training" :size="15" /></span>
         <span class="action-copy"><strong>Analyze workout</strong><small>{{ analysis ? sessionLabel(analysis.session) + (analysis.session.day ? ' · ' + formatDay(analysis.session.day) : '') : 'No saved workout available' }}</small></span>
       </a>
     </div>
@@ -112,53 +112,24 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
   </section>
 </template>
 <style scoped>
-.home-actions h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 550; }
-.home-action-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.home-actions h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 550; }
+.home-action-buttons { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
 .home-action-buttons > .home-action-tile {
-  display: grid; grid-template-rows: auto 1fr; gap: 12px; width: 100%; min-width: 0;
-  min-height: 100px; padding: 12px; border: 1px solid var(--line); border-radius: var(--control-radius);
-  background: transparent; color: var(--text); text-align: left; text-decoration: none; font: inherit; box-sizing: border-box;
+  display: flex; align-items: center; gap: 5px; width: auto; min-width: 0; min-height: 44px;
+  padding: 4px 0; border: 0; background: transparent; color: var(--text);
+  text-align: left; text-decoration: none; font: inherit;
 }
 .home-action-buttons > .home-action-tile:not(:disabled):not([aria-disabled="true"]):hover { background: var(--panel-hover); }
 .home-action-buttons > .home-action-tile:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
-.action-icons { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--muted); }
-.action-copy { display: grid; align-content: end; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.action-copy strong { font-size: .88rem; font-weight: 550; line-height: 1.3; }
-.action-copy small { color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.action-icons { display: flex; color: var(--muted); }
+.action-copy strong { font-weight: 500; font-size: .83rem; }
+.action-copy small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .home-actions textarea { width: 100%; box-sizing: border-box; }
 .action-spinning { animation: action-spin 1s linear infinite; }
 @keyframes action-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .action-spinning { animation: none; } }
-@media (max-width: 350px) { .home-action-buttons > .home-action-tile { padding: 10px; gap: 9px; } }
-@container (max-width: 370px) {
-  .home-action-buttons { grid-template-columns: minmax(0, 1fr); }
-  .home-action-buttons > .home-action-tile {
-    grid-template: auto / auto minmax(0, 1fr) auto;
-    align-items: center;
-    min-height: 48px;
-    padding: 8px;
-    gap: 6px;
-  }
-  .action-icons { display: contents; }
-  .action-icons > :last-child { grid-column: 3; grid-row: 1; }
-  .action-copy { grid-column: 2; grid-row: 1; }
-}
-@container (max-width: 155px) {
-  .home-action-buttons > .home-action-tile { grid-template-columns: minmax(0, 1fr); }
-  .action-icons { display: none; }
-  .action-copy { grid-column: 1; }
-}
-.home-actions-compact .home-action-buttons { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 10px; }
-.home-actions-compact .home-action-buttons > .home-action-tile {
-  display:flex; align-items:center; gap:5px; width:auto; min-height:44px; padding:4px 0; border:0;
-}
-.home-actions-compact .action-icons { display:flex; }
-.home-actions-compact .action-icons > :first-child { width:15px; height:15px; }
-.home-actions-compact .action-icons > :last-child { display:none; }
-.home-actions-compact .action-copy small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.home-actions-compact .action-copy strong { font-weight:500; font-size:.83rem; }
 @container (max-width: 350px) {
-  .home-actions-compact .home-action-buttons { gap:0 7px; }
-  .home-actions-compact .action-copy strong { font-size:.74rem; }
+  .home-action-buttons { gap: 0 7px; }
+  .action-copy strong { font-size: .74rem; }
 }
 </style>
