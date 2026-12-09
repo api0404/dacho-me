@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 320, height: 860 }, serviceWorkers: "block" });
@@ -62,6 +63,12 @@ await page.route("**/api/training/occupancy/history?*", route => {
     };
   });
   return route.fulfill({ json: { date, today: "2026-11-24", firstDate: "2026-11-15", slots, score } });
+});
+const exportedHours = [{ start: "2026-11-23T10:00:00.000Z", actualPercentage: 24, modelPercentage: 29, samples: 9 }];
+await page.route("**/api/training/occupancy/export?*", route => {
+  const params = new URL(route.request().url()).searchParams;
+  return route.fulfill({ json: { from: params.get("from"), to: params.get("to"),
+    leadMinutes: Number(params.get("lead")), hours: exportedHours } });
 });
 await page.route("**/api/training/occupancy/preference", route => {
   savedStudio = route.request().postDataJSON().studioId;
@@ -286,6 +293,14 @@ try {
   await page.getByRole("cell", { name: "+5 pp" }).waitFor();
   assert.equal(savedStudio, null, "Activity gym selection keeps the Home preference");
   await page.getByText("Hourly readings and errors").click();
+  await page.getByText("Export JSON", { exact: true }).click();
+  await page.getByLabel("Through", { exact: true }).fill("2026-11-24");
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download JSON" }).click();
+  const download = await downloadPromise;
+  assert.equal(download.suggestedFilename(), "dacho-occupancy-2026-11-23-to-2026-11-24.json");
+  assert.deepEqual(JSON.parse(await readFile(await download.path(), "utf8")),
+    { from: "2026-11-23", to: "2026-11-24", leadMinutes: 175, hours: exportedHours });
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await page.evaluate(() => scrollTo(0, 0));

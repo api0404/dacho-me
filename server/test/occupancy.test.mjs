@@ -275,6 +275,21 @@ test("history protects unshared gyms and compares completed readings with as-of 
     { start: target, recorded: 0, samples: 8, model: 10, provider: 30, error: 10 });
   assert.equal(result.slots.find(row => row.start === target + hour).error, null);
   assert.deepEqual(result.score, { hours: 1, mae: 10, rmse: 10, bias: 10 });
+
+  const exportUrl = `/training/occupancy/export?studioId=${id}&from=2026-10-25&to=2026-10-26`;
+  assert.equal((await app.inject({ url: exportUrl, headers: viewer })).statusCode, 404);
+  assert.equal((await app.inject({ url: exportUrl.replace("2026-10-26", "2026-10-24"), headers: admin })).statusCode, 400);
+  const exported = await app.inject({ url: exportUrl, headers: admin });
+  assert.equal(exported.statusCode, 200);
+  assert.equal(exported.headers["cache-control"], "private, no-store");
+  assert.match(exported.headers["content-disposition"], /attachment;.*\.json/);
+  const data = exported.json();
+  assert.equal(data.hours.length, 49);
+  assert.equal(data.modelSource, "reconstructed");
+  assert.equal(data.leadMinutes, 55);
+  assert.deepEqual(data.hours.find(row => row.start === new Date(target).toISOString()),
+    { start: new Date(target).toISOString(), actualPercentage: 0, modelPercentage: 10, samples: 8 });
+  assert.equal(data.hours.at(-1).actualPercentage, null);
 });
 
 test("the collection job signs in, stores encrypted session state and archives the weekly forecast", async () => {

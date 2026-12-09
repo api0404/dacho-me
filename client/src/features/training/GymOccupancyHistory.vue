@@ -2,6 +2,7 @@
 import DatePicker from "../../shared/DatePicker.vue";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
+import { downloadJson } from "../../shared/downloadJson";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -23,6 +24,10 @@ const lead = ref(55);
 const history = ref<OccupancyHistory>();
 const failed = ref(false);
 const revision = ref(0);
+const exportFrom = ref<string>();
+const exportTo = ref<string>();
+const exporting = ref(false);
+const exportError = ref("");
 const overall = computed(() => props.accuracy.find(score => score.leadMinutes === lead.value));
 const rows = computed(() => history.value?.slots.filter(slot => slot.recorded !== null) ?? []);
 const showProvider = computed(() => rows.value.some(slot => slot.provider !== null));
@@ -48,6 +53,22 @@ function chooseDate(event: Event) {
 function moveDay(step: number) {
   const target = new Date(Date.parse(date.value) + step * 86_400_000).toISOString().slice(0, 10);
   if (target <= today.value && (!firstDate.value || target >= firstDate.value)) date.value = target;
+}
+
+async function exportRange() {
+  const from = exportFrom.value ?? date.value;
+  const to = exportTo.value ?? date.value;
+  const query = new URLSearchParams({ studioId: String(props.studio.id), from, to, lead: String(lead.value) });
+  exporting.value = true;
+  exportError.value = "";
+  try {
+    const data = await apiJson<unknown>("/training/occupancy/export?" + query, { cache: "no-store" });
+    downloadJson(data, `dacho-occupancy-${from}-to-${to}.json`);
+  } catch (cause) {
+    exportError.value = cause instanceof Error ? cause.message : "Could not export occupancy history.";
+  } finally {
+    exporting.value = false;
+  }
 }
 
 watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
@@ -126,6 +147,22 @@ watch([date, lead, revision], async ([day, minutes], _, onCleanup) => {
           </tr></tbody>
         </table>
       </div>
+    </details>
+    <details class="occupancy-export">
+      <summary>Export JSON</summary>
+      <form class="occupancy-export-form" @submit.prevent="exportRange">
+        <label>From
+          <input type="date" required :min="firstDate" :max="exportTo ?? date" :value="exportFrom ?? date"
+            @input="exportFrom = ($event.target as HTMLInputElement).value">
+        </label>
+        <label>Through
+          <input type="date" required :min="exportFrom ?? date" :max="today" :value="exportTo ?? date"
+            @input="exportTo = ($event.target as HTMLInputElement).value">
+        </label>
+        <button type="submit" :disabled="exporting">{{ exporting ? 'Preparing JSON…' : 'Download JSON' }}</button>
+      </form>
+      <p class="muted occupancy-method">Uses the selected forecast lead. Choose up to 366 days.</p>
+      <InlineNotice v-if="exportError" tone="error">{{ exportError }}</InlineNotice>
     </details>
   </section>
 

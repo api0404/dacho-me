@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, onActivated, onDeactivated, ref, watch } from "vue";
 import { exportActions } from "./mobile/pageActions";
 import { apiJson } from "./api";
+import { downloadJson } from "./downloadJson";
 
 const props = defineProps<{
   scope: "account" | "nutrition" | "weight" | "body" | "training" | "activity";
@@ -23,12 +24,7 @@ async function download() {
   error.value = "";
   try {
     const data = await apiJson<{ exportedAt: string }>("/account/export/" + scope);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "dacho-" + scope + "-" + data.exportedAt.slice(0, 10) + ".json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson(data, "dacho-" + scope + "-" + data.exportedAt.slice(0, 10) + ".json");
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Could not export your data.";
   } finally {

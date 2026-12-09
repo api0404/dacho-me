@@ -199,3 +199,15 @@
 @media (max-width: 480px) {
   .occupancy-history .page-toolbar-controls { justify-content: flex-start; }
 }
+
+.occupancy-export { margin-block-start: 10px; }
+.occupancy-export-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  align-items: end;
+  gap: 8px;
+  max-inline-size: 520px;
+  margin-block-start: 8px;
+}
+.occupancy-export-form label { display: grid; gap: 4px; min-inline-size: 0; }
+.occupancy-export-form input { width: 100%; min-inline-size: 0; }

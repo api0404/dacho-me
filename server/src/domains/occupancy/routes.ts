@@ -6,7 +6,7 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, needsProviderForecast, occupancyHistory, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
+import { claimStudio, connection, needsProviderForecast, occupancyHistory, occupancyRange, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
   type Studio } from "./storage.js";
 
 const connectionScope = "global:occupancy:mysports";
@@ -201,6 +201,11 @@ const historyInput = z.object({
   lead: z.enum(["55", "175"]).default("55").transform(Number),
 });
 
+const historyExportInput = historyInput.omit({ date: true }).extend({
+  from: historyInput.shape.date,
+  to: historyInput.shape.date,
+});
+
 export async function registerOccupancyRoutes(app: FastifyInstance) {
   const training = { onRequest: requireAnyModule("boostcamp") };
   const admin = { onRequest: requireAdmin };
@@ -219,6 +224,27 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const result = occupancyHistory(studioId, request.current?.user.role === "admin", date, lead);
     if (!result) throw new HttpError(404, "Gym is unavailable.");
     return reply.header("Cache-Control", "private, no-store").send(result);
+  });
+  app.get("/training/occupancy/export", training, async (request, reply) => {
+    const parsed = historyExportInput.safeParse(request.query);
+    if (!parsed.success) throw new HttpError(400, "Choose a gym, date range and forecast lead time.");
+    const { studioId, from, to, lead } = parsed.data;
+    const daysBetween = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+    if (daysBetween < 0 || daysBetween >= 366)
+      throw new HttpError(400, "Choose a date range of up to 366 days.");
+    const now = Date.now();
+    const result = occupancyRange(studioId, request.current?.user.role === "admin", from, to, lead, now);
+    if (!result) throw new HttpError(404, "Gym is unavailable.");
+    return reply.header("Cache-Control", "private, no-store")
+      .header("Content-Disposition", `attachment; filename="dacho-occupancy-${from}-to-${to}.json"`)
+      .send({
+        studio: result.studio, from, to, leadMinutes: lead,
+        exportedAt: new Date(now).toISOString(),
+        modelSource: "reconstructed",
+        hours: result.slots.map(({ start, recorded, samples, model }) => ({
+          start: new Date(start).toISOString(), actualPercentage: recorded, modelPercentage: model, samples,
+        })),
+      });
   });
   app.put<{ Body: { studioId?: unknown } }>("/training/occupancy/preference", training, async request => {
     const id = request.body?.studioId;

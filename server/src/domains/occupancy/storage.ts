@@ -155,37 +155,44 @@ export function saveBedtime(userId: string, bedtime: string | null) {
     "ON CONFLICT(user_id) DO UPDATE SET bedtime=excluded.bedtime").run(userId, bedtime);
 }
 
-export function occupancyHistory(studioId: number, admin: boolean, date: string, leadMinutes: number, now = Date.now()) {
+// A UTC window padded on both sides covers all local dates, including repeated DST hours.
+export function occupancyRange(studioId: number, admin: boolean, from: string, to: string, leadMinutes: number, now: number) {
   const studio = studios().find(row => row.id === studioId && row.enabled && (admin || row.shared));
   if (!studio) return null;
   const zone = studio.time_zone;
-  const midnight = Date.parse(date);
-  const earliest = db.prepare<[number], { start: number | null }>(
-    "SELECT MIN(hour_start) AS start FROM occupancy_observations WHERE studio_id=?",
-  ).get(studio.id)?.start;
-  const windowStart = midnight - 16 * hour;
-  const history = observations(studio.id, windowStart - profileHistory - 3 * hour, Math.min(now, midnight + 41 * hour));
+  const windowStart = Date.parse(from) - 24 * hour;
+  const windowEnd = Date.parse(to) + 48 * hour;
+  const history = observations(studio.id, windowStart - profileHistory, Math.min(now, windowEnd));
   const profile = historicalProfile(history, zone);
-  const actuals = new Map(history.filter(row => localHour(row.start, zone).date === date)
-    .map(row => [row.start, row]));
+  const actuals = new Map(history.map(row => [row.start, row]));
   const reading = db.prepare<[number, number, number], LiveReading>(latestReadingSql);
   const provider = db.prepare<[number, number, number], { percentage: number }>(latestForecastSql);
   const slots = [];
-  const errors: number[] = [];
-  for (let start = nextLocalHour(windowStart, zone); start < midnight + 41 * hour; start = nextLocalHour(start, zone)) {
-    if (localHour(start, zone).date !== date) continue;
+  for (let start = nextLocalHour(windowStart, zone); start < windowEnd; start = nextLocalHour(start, zone)) {
+    const date = localHour(start, zone).date;
+    if (date < from || date > to) continue;
     const actual = actuals.get(start);
     const issuedAt = forecastCutoff(start, leadMinutes);
     // History shows reconstructed predictions only for elapsed hours.
-    const live = reading.get(studioId, Math.floor(issuedAt / pollInterval) * pollInterval, issuedAt) ?? null;
+    const live = start <= now ? reading.get(studioId, Math.floor(issuedAt / pollInterval) * pollInterval, issuedAt) ?? null : null;
     const model = start <= now ? forecastAt(profile, start, issuedAt, live) : null;
     const archived = start <= now ? provider.get(studioId, start, issuedAt)?.percentage ?? null : null;
     const error = actual && model !== null && complete(actual, now) ? model - actual.percentage : null;
-    if (error !== null) errors.push(error);
     slots.push({ start, recorded: actual?.percentage ?? null, samples: actual?.samples ?? 0, model, provider: archived, error });
   }
+  return { studio: { id: studio.id, name: studio.name, timeZone: zone }, slots };
+}
+
+export function occupancyHistory(studioId: number, admin: boolean, date: string, leadMinutes: number, now = Date.now()) {
+  const result = occupancyRange(studioId, admin, date, date, leadMinutes, now);
+  if (!result) return null;
+  const zone = result.studio.timeZone;
+  const earliest = db.prepare<[number], { start: number | null }>(
+    "SELECT MIN(hour_start) AS start FROM occupancy_observations WHERE studio_id=?",
+  ).get(studioId)?.start;
+  const errors = result.slots.flatMap(slot => slot.error === null ? [] : [slot.error]);
   return { date, firstDate: earliest == null ? null : localHour(earliest, zone).date,
-    today: localHour(now, zone).date, slots, score: metrics(errors) };
+    today: localHour(now, zone).date, slots: result.slots, score: metrics(errors) };
 }
 
 export function overview(userId: string, admin: boolean, now = Date.now(), requestedStudio?: number) {
