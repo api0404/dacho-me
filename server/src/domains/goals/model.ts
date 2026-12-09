@@ -73,7 +73,7 @@ export function relevantWeightGoal<T extends {type:string;target:number;deadline
 export function evaluateGoal(goal: Goal, milestone: Milestone | undefined, weights: Weight[], sessions: Session[], today: string) {
   const valid = (goal.targetMax==null || (Number.isFinite(goal.targetMax)&&goal.targetMax>=goal.target)) && Number.isFinite(goal.target) && goal.target >= (goal.type==='body_weight'?1:goal.type==='sets_reps'?0:0.1) && Number.isFinite(Date.parse(milestone?.deadline || goal.deadline)) && (goal.type==='body_weight' || (Number.isInteger(goal.reps) && goal.reps>0 && Number.isInteger(goal.sets) && goal.sets>0));
   const history = valid ? historyFor(goal, weights, sessions, today) : [];
-  const current = history.at(-1) ?? null;
+  const latest = history.at(-1) ?? null;
   const baseline = goal.baseline;
   const targetValue = goal.type === 'body_weight' ? goal.target : goal.type === 'weight_reps' ? epley(goal.target, goal.reps) : goal.sets * goal.reps;
   const direction = goal.type === 'body_weight' && baseline && baseline.value > goal.target ? -1 : 1;
@@ -81,6 +81,14 @@ export function evaluateGoal(goal: Goal, milestone: Milestone | undefined, weigh
   const remainingDays = Number.isFinite(dayNumber(deadline)) ? Math.ceil(dayNumber(deadline) - dayNumber(today)) : 0;
   const creation = createdDay(goal.createdAt);
   const previous = history.filter(point=>point.day<creation).at(-1);
+  // Strength milestones measure the highest demonstrated performance, not the last training load.
+  // Ties prefer the latest session. Keep the unaggregated history for inspection.
+  const best = (points:Point[]) => points.reduce<Point|null>((top,point) => !top || point.value >= top.value ? point : top,null);
+  const isExercise = goal.type !== 'body_weight';
+  const bestSinceStart = isExercise ? best(history.filter(point => point.day >= creation)) : null;
+  const recentBest = isExercise ? best(history.filter(point => dayNumber(today)-dayNumber(point.day)<30)) : null;
+  const current = bestSinceStart ?? latest;
+  const scheduleCurrent = isExercise ? recentBest : current;
   const afterCreation = [...(previous ? [previous] : []),...history.filter(point => point.day >= creation)];
   const reached = afterCreation.find(point => goal.type === 'body_weight'
     ? (goal.targetMax != null ? point.value >= goal.target && point.value <= goal.targetMax : direction * (point.value-goal.target) >= 0)
@@ -88,12 +96,12 @@ export function evaluateGoal(goal: Goal, milestone: Milestone | undefined, weigh
   const proximity = current && targetValue > 0 ? clamp(goal.type === 'body_weight' && direction < 0 ? targetValue / current.value * 100 : current.value / targetValue * 100) : null;
   const required = baseline ? direction * (targetValue-baseline.value) : null;
   const progress = current && baseline && required != null ? (required > 0 ? (direction*(current.value-baseline.value))/required*100 : (direction*(current.value-targetValue)>=0 ? 100 : 0)) : null;
-  const stale = current ? dayNumber(today)-dayNumber(current.day) > (goal.type === 'body_weight' ? 7 : 21) : false;
+  const stale = latest ? dayNumber(today)-dayNumber(latest.day) > (goal.type === 'body_weight' ? 7 : 21) : false;
   const achievedAt = goal.achievedAt || reached?.day || null;
-  const schedule=scheduleComparison(baseline,current,targetValue,creation,deadline,today,stale,!!achievedAt);
-  return { ...goal, schedule, deadline, history, records: goal.type === 'body_weight' ? weights.filter(w=>w.day<=today).sort((a,b)=>a.day.localeCompare(b.day)).map(w=>({day:w.day,label:`${w.kg} kg`,id:w.id,achieved:false})) : history, current, targetValue, proximity, progress, stale, achievedAt, remainingDays,
+  const schedule=scheduleComparison(baseline,scheduleCurrent,targetValue,creation,deadline,today,stale,!!achievedAt);
+  return { ...goal, schedule, deadline, history, records: goal.type === 'body_weight' ? weights.filter(w=>w.day<=today).sort((a,b)=>a.day.localeCompare(b.day)).map(w=>({day:w.day,label:`${w.kg} kg`,id:w.id,achieved:false})) : history, current, latest, bestSinceStart, recentBest, targetValue, proximity, progress, stale, achievedAt, remainingDays,
     actualChange: current && baseline ? current.value-baseline.value : null,
-    requiredWeekly: achievedAt ? 0 : current && !stale && remainingDays > 0 ? (goal.type==='body_weight' ? targetValue-current.value : Math.max(0,targetValue-current.value))*7/remainingDays : null,
+    requiredWeekly: achievedAt ? 0 : scheduleCurrent && !stale && remainingDays > 0 ? (goal.type==='body_weight' ? targetValue-scheduleCurrent.value : Math.max(0,targetValue-scheduleCurrent.value))*7/remainingDays : null,
     status: !valid ? 'invalid' : achievedAt ? 'achieved' : !current ? 'missing' : stale ? 'outdated' : remainingDays < 0 ? 'overdue' : 'active',
     requiredLine: valid && baseline && dayNumber(deadline)>dayNumber([baseline.day,creation].sort().at(-1)!) ? [{ day: [baseline.day,creation].sort().at(-1)!, value: baseline.value }, { day: deadline, value: targetValue }] : [],
     unit: goal.type === 'body_weight' ? 'kg' : goal.type === 'weight_reps' ? (perHand(goal.exercise)?'kg/hand e1RM':'kg e1RM') : 'reps',

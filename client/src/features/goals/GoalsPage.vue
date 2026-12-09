@@ -16,7 +16,7 @@ import InlineNotice from '../../shared/InlineNotice.vue';
 import GoalProgress from './GoalProgress.vue';
 import GoalRow from './GoalRow.vue';
 import GoalChart from './GoalChart.vue';
-import { number,percent,goalsByProximity,performanceLabel,goalUnit,targetLabel,dateLabel,daysLabel,type Overview,type EvaluatedGoal } from './model';
+import { number,percent,goalsByProximity,currentLabel, performanceLabel,goalUnit,targetLabel,dateLabel,daysLabel,type Overview,type EvaluatedGoal } from './model';
 const data=ref<Overview>(),error=ref(''),loading=ref(false),busy=ref(false),editor=ref<'goal'|'milestone'|''>('');
 const selected=computed(()=>data.value?.goals.find(g=>g.id===locationUrl.value.searchParams.get('goal')));
 const selectedId=computed(()=>locationUrl.value.searchParams.get('goal'));
@@ -67,10 +67,11 @@ onMounted(()=>{void load();});
       <h2 class="goal-detail-name">{{ selected.name }}</h2>
       <div class="goal-detail-target"><strong>{{ targetLabel(selected) }}</strong><span>{{ selected.achievedAt?'Achieved '+dateLabel(selected.achievedAt):selected.status==='invalid'?'Needs configuration':selected.status==='missing'?'No compatible records':selected.status==='outdated'?'Outdated records':daysLabel(selected.remainingDays) }}</span></div>
       <GoalProgress :goal="selected" />
-      <dl class="goal-metrics"><div><dt>Baseline · {{ selected.baseline ? dateLabel(selected.baseline.day) : 'not recorded' }}</dt><dd>{{ selected.baseline?performanceLabel(selected,selected.baseline):'—' }}</dd></div><div><dt>Current · {{ selected.current ? dateLabel(selected.current.day) : 'no records' }}</dt><dd>{{ selected.current?performanceLabel(selected,selected.current):'—' }}</dd></div><div><dt>Change since baseline</dt><dd>{{ number(selected.actualChange) }} {{ goalUnit(selected) }} · {{ percent(selected.progress) }}</dd></div><div><dt>Required each week until {{ dateLabel(selected.deadline) }}</dt><dd>{{ number(selected.requiredWeekly) }} {{ goalUnit(selected) }}/week</dd></div></dl>
+      <dl class="goal-metrics"><div><dt>Baseline · {{ selected.baseline ? dateLabel(selected.baseline.day) : 'not recorded' }}</dt><dd>{{ selected.baseline?performanceLabel(selected,selected.baseline):'—' }}</dd></div><div><dt>{{ currentLabel(selected) }} · {{ selected.current ? dateLabel(selected.current.day) : 'no records' }}</dt><dd>{{ selected.current?performanceLabel(selected,selected.current):'—' }}</dd></div><template v-if="selected.type!=='body_weight'"><div><dt>Best in last 30 days</dt><dd>{{ selected.recentBest?performanceLabel(selected,selected.recentBest):'—' }}</dd><small v-if="selected.recentBest" class="muted">{{ dateLabel(selected.recentBest.day) }} · {{ number(selected.recentBest.value) }} {{ goalUnit(selected) }}</small></div><div><dt>Latest performance</dt><dd>{{ selected.latest?performanceLabel(selected,selected.latest):'—' }}</dd><small v-if="selected.latest" class="muted">{{ dateLabel(selected.latest.day) }}</small></div></template><div><dt>Change since baseline</dt><dd>{{ number(selected.actualChange) }} {{ goalUnit(selected) }} · {{ percent(selected.progress) }}</dd></div><div><dt>Required each week until {{ dateLabel(selected.deadline) }}</dt><dd>{{ number(selected.requiredWeekly) }} {{ goalUnit(selected) }}/week</dd></div></dl>
       <GoalChart :goal="selected" />
       <details class="goal-method muted"><summary>Calculation details</summary>
       <p>Schedule compares progress with a straight-line reference (±5 percentage points), not a forecast.</p>
+      <p v-if="selected.type !== 'body_weight'">Target proximity and progress use the best session since goal creation (or the latest earlier session if none exists). Schedule and required weekly improvement use the best session in the last 30 calendar days. Records become outdated after 21 days without a compatible session. The chart and underlying sessions retain all recorded results.</p>
       <p v-if="selected.type === 'weight_reps'" class="muted goal-method">Epley estimates show strength proximity. Achievement requires {{ targetLabel(selected) }} in a recorded set.</p>
       <p v-if="selected.type === 'sets_reps'" class="muted goal-method">Required sets must be completed in the same recorded session.</p>
       </details>

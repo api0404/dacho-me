@@ -25,3 +25,5 @@ export function performanceLabel(goal:EvaluatedGoal,point:EvaluatedGoal['current
  if(goal.type==='body_weight')return formatWeight(point.value)+' kg · 7-day average';
  return point.label.replace(/\d+(?:\.\d+)?/g,value=>number(Number(value),2));
 }
+
+export const currentLabel = (goal:EvaluatedGoal) => goal.type==='body_weight'||!goal.current?'Current':goal.bestSinceStart?'Best since start':'Latest before start';

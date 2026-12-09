@@ -8,7 +8,7 @@ withDefaults(defineProps<{ goal:EvaluatedGoal; compact?:boolean }>(),{compact:fa
   <div class="goal-progress-heading"><span>Target · {{ targetLabel(goal) }}</span><strong>{{ percent(goal.proximity) }}</strong></div>
   <progress :value="goal.proximity ?? 0" max="100" :aria-label="goal.name + ' target proximity'" :aria-valuetext="goal.proximity==null?'No data':percent(goal.proximity)"></progress>
   <template v-if="!compact">
-   <small>Target proximity<template v-if="goal.type==='weight_reps'"> · estimated strength</template></small>
+   <small>Target proximity<template v-if="goal.type==='weight_reps'"> · estimated strength</template><template v-if="goal.type!=='body_weight'"> · {{ goal.bestSinceStart?'best since start':'latest available' }}</template></small>
    <div class="goal-progress-heading goal-baseline-heading"><span>Since start</span><strong>{{ percent(goal.progress) }}</strong></div>
    <progress class="goal-baseline-bar" :value="Math.max(0,Math.min(100,goal.progress??0))" max="100" :aria-label="goal.name+' progress since baseline'" :aria-valuetext="goal.progress==null?'No baseline comparison available':percent(goal.progress)"></progress>
    <div class="goal-schedule"><span>{{ scheduleLabels[goal.schedule?.status??'insufficient'] }}</span><small v-if="goal.schedule?.expectedProgress!=null">{{ percent(goal.schedule.expectedProgress) }} expected today</small></div>

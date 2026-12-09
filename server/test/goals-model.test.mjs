@@ -89,3 +89,47 @@ test('weight-loss schedule works in the decreasing direction and target selectio
  assert.equal(relevantWeightGoal(options.map(g=>g.id==='next'?{...g,achievedAt:'2026-11-30'}:g),'2026-12-01').id,'later');
  assert.equal(relevantWeightGoal([],'2026-12-01'),undefined);
 });
+
+
+test('a lighter recovery session does not erase the best squat performance',()=>{
+ const g=goal({target:120,reps:8,baseline:{value:epley(95,9),day:'2026-11-24',label:'95 kg × 9'}});
+ const sessions=[session('2026-11-05',[[140,5]]),session('2026-12-06',[[110,5]]),session('2026-12-08',[[90,10]])];
+ const result=evaluateGoal(g,undefined,[],sessions,'2026-12-09');
+ assert.equal(result.current.value,epley(110,5));
+ assert.equal(result.bestSinceStart.day,'2026-12-06');
+ assert.equal(result.recentBest.day,'2026-12-06');
+ assert.equal(result.latest.value,epley(90,10));
+ assert.ok(Math.abs(result.proximity-100*epley(110,5)/epley(120,8))<1e-8);
+ assert.equal(result.history.length,3);
+ assert.equal(result.records.length,3);
+ assert.equal(result.achievedAt,null);
+ assert.equal(result.schedule.actualProgress,result.progress);
+});
+test('historical progress is retained while recent strength and freshness reflect later training',()=>{
+ const g=goal({deadline:'2027-02-13'});
+ const sessions=[session('2026-12-01',[[55,8]]),session('2027-01-05',[[45,8]])];
+ const result=evaluateGoal(g,undefined,[],sessions,'2027-01-06');
+ assert.equal(result.current.value,epley(55,8));
+ assert.equal(result.recentBest.value,epley(45,8));
+ assert.equal(result.stale,false);
+ assert.ok(result.schedule.actualProgress<result.progress);
+ assert.ok(Math.abs(result.requiredWeekly-(result.targetValue-result.recentBest.value)*7/result.remainingDays)<1e-8);
+ const stale=evaluateGoal(g,undefined,[],sessions,'2027-02-06');
+ assert.equal(stale.current.value,epley(55,8));
+ assert.equal(stale.recentBest,null);
+ assert.equal(stale.status,'outdated');
+ assert.equal(stale.requiredWeekly,null);
+});
+test('sets and reps goals retain their best complete session without merging separate sessions',()=>{
+ const g=goal({type:'sets_reps',target:0,sets:3,reps:12});
+ const result=evaluateGoal(g,undefined,[],[session('2026-12-01',[[0,11],[0,10],[0,9]],'bench-series','bodyweight'),session('2026-12-05',[[0,8],[0,7]],'bench-series','bodyweight')],'2026-12-06');
+ assert.equal(result.current.value,30);
+ assert.equal(result.latest.value,15);
+ assert.equal(result.achievedAt,null);
+});
+test('before goal creation only the latest compatible session is used as fallback',()=>{
+ const result=evaluateGoal(goal(),undefined,[],[session('2026-11-21',[[70,8]]),session('2026-11-24',[[45,9]])],'2026-11-25');
+ assert.equal(result.bestSinceStart,null);
+ assert.equal(result.current.value,epley(45,9));
+ assert.equal(result.achievedAt,null);
+});
