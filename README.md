@@ -7,7 +7,8 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | Public profiles and pages | `/` and `/{name}`. Manage your profile and public pages in `/account` and `/pages`. |
 | Home | `/home` combines daily tracking, weekly comparisons, goals, and quick actions. |
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
-| Activity | `/training` retains its existing URLs for the combined activity overview, movement, program, sessions and exercises. |
+| Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
+| Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |
 | Goals | `/goals` manages Notion-backed milestones and body/training goals. |
 | Nutrition and Weight | `/nutrition` and `/weight` use account-scoped Notion data sources. |
 | Settings and administration | The header avatar opens account actions. `/more` hosts centralized Settings and integrations; `/account` links remain compatible. `/admin` manages invitations, module grants and sessions. |
@@ -18,7 +19,7 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 
 | Path | Responsibility |
 | --- | --- |
-| [client/src/features](client/src/features) | Vue screens for the site, account, library, training, nutrition, and weight. |
+| [client/src/features](client/src/features) | Vue screens for the public site, account, Home, library, Activity, Places, Goals, Nutrition and Body. |
 | [server/src/domains](server/src/domains) | Fastify routes and services grouped by feature. The shared Notion client and connection access are under [integrations/notion](server/src/domains/integrations/notion). |
 | [server/src/hosts](server/src/hosts) | Routing for the main site, file delivery, short links, and MCP. |
 | [worker](worker) | The Boostcamp importer in `syncworkouts/`. |
@@ -39,7 +40,7 @@ See the [developer guide](docs/development.md) for local servers, safe test data
 
 ## Release to production
 
-Changes can be made through Codex and committed to GitHub. Pushes to `main` run checks. To publish a tested commit, ask Codex to **deploy live**, or run:
+Changes can be made through Codex and committed to GitHub. Pushes to `main` run checks and prepare a release candidate; documentation-only changes are excluded from automatic checks. To publish a tested commit, ask Codex to **deploy live**, or run:
 
 ```bash
 gh workflow run release.yml --ref main -f deploy=true
@@ -54,9 +55,27 @@ Secrets live in `/etc/dacho-me.env`. SQLite, uploads, and per-account Boostcamp 
 
 **Boostcamp and Notion.** Configure Notion under Settings → Notion, the training sources under Settings → Activity, and the Boostcamp connection and interval under Settings → Boostcamp. `Sync now` runs a manual check. When a run flags an issue, expand **Review sync issues** for the reason and the Notion row when available. See the [Boostcamp runbook](infra/boostcamp-runbook.md) for required Notion properties and sync behavior.
 
-**GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in the existing SQLite database. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Use **Settings → Activity → Preferred training times** to save weekly blocks in the preferred studio’s time zone. The suggested visit fits those blocks and uses available forecasts over the next week. Observations and forecasts are collected once per studio.
+**GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in SQLite. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Activity's studio selector does not change the Home preference. Set a preferred bedtime under **Settings → Activity**; visit recommendations consider the next three hours and reserve 90 minutes before bedtime.
 
-The scheduler polls every five minutes and records only the provider value marked current as an observation. Historical weekday profiles are archived separately as forecasts for future slots. The Home card uses a studio-specific average after two earlier observations for the same weekday and hour. The API reports chronological MAE, RMSE and signed bias where both forecasts and observations exist.
+Open **Activity → Gym occupancy** (`/training#occupancy`) in the app for three separate views:
+
+| View | Purpose |
+| --- | --- |
+| Live occupancy | Current percentage, reading freshness, today's observed and predicted occupancy, and a suggested training time. |
+| Occupancy history | Select a date to see hourly recorded averages, sample-weighted daily average, peak and quietest hours, sample counts and detailed readings. Tied quietest hours are reported together by count. |
+| Forecast performance | Compare recorded occupancy with dacho.me and MySports forecasts at 55 or 175 minutes' lead. Switch between reconstructed and archived model forecasts. Advanced statistics include hourly errors, MAE, RMSE, signed bias and archived model versions. |
+
+Collection and evaluation are independent of page visits:
+
+- **Observations:** the scheduler polls once per studio every five minutes and saves only the current provider reading, deduplicated by poll slot.
+- **Provider forecasts:** MySports weekly profiles are archived separately, with hourly snapshots near the target and daily deduplication beyond 36 hours. They act as a fallback until sufficient local coverage is available (six sufficiently covered days within a week).
+- **Own model:** uses up to 12 weeks of completed hourly observations, prefers the same weekday and local hour, and falls back to weekday/weekend profiles with at least two prior days. Older readings receive less weight (0.8 per week). A fresh live reading adjusts the baseline, with the correction decaying with a one-hour half-life.
+- **Original predictions:** each newly recorded valid poll saves available own-model predictions for the next six hourly targets in `occupancy_model_forecasts`. Each snapshot stores its issue time, target hour, percentage and model version. Duplicate polls do not overwrite snapshots. The schema is created automatically at startup; bump `occupancyModelVersion` when changing the model or its parameters.
+- **Evaluation:** reconstructed forecasts replay the current algorithm with data available at the historical cutoff. Archived forecasts are immutable original predictions; they are not backfilled. A completed hour needs at least eight readings to count toward error metrics. The reconstructed overview uses up to eight weeks of history; archived comparisons currently report the selected day. Provider comparisons use matching hours only. All errors are in percentage points.
+
+The history export accepts a date range of up to 366 days and includes hourly observations and both supported lead times, independent of the UI selection. Exports of up to 31 days additionally include raw five-minute observations, provider forecast records and original model snapshots. The legacy top-level model fields remain reconstructed; use `comparisons`, `archivedForecasts`, `archivedScores` and `forecastSnapshots` to distinguish the datasets. For larger exports, raw records and full snapshots are omitted; split the range into smaller exports if needed.
+
+Implementation: [occupancy storage](server/src/domains/occupancy/storage.ts), [forecast algorithm](server/src/domains/occupancy/forecast.ts), [API routes](server/src/domains/occupancy/routes.ts), and [history and performance UI](client/src/features/training/GymOccupancyHistory.vue).
 
 Set `GYMPOD_PUBLIC_FACILITY_GROUP` in the service environment if the public routing identifier changes. The optional CLI probe reads `GYMPOD_USERNAME` and `GYMPOD_PASSWORD` from its own environment and prints only occupancy and status.
 
@@ -74,6 +93,8 @@ Search for a product, then call `log_nutrition` with its food ID and a quantity 
 Use a distinct client-generated UUID per booking and reuse it with identical inputs when retrying, preferably with an explicit date. A batch can partially succeed. Retry unconfirmed items with the original ID so a lost response does not trigger a duplicate write. Dates use Europe/Vienna and missing macro values stay null.
 
 ## Internal responsibilities
+
+- Places keeps location tracking and analysis separate from other personal modules. The workspace provides Overview, History, Zones and Settings; date, device, zone and category filters control historical analysis. Inferred and reconstructed visit times are distinguished from confirmed observations.
 
 - Client route metadata lives in `client/src/shared/page.ts`. Navigation, workspace access and expired-session recovery use this registry. Server authorization remains independent.
 - `shared/records.ts` defines record dependencies; `api.ts` handles deduplication/cache invalidation; `useRecordRefresh.ts` handles active-view refresh and retained-view freshness. Screens retain their form guards and date selection logic.
