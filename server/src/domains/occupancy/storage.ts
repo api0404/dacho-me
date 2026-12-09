@@ -6,6 +6,10 @@ import { accuracyHistory, complete, evaluateForecasts, forecastAt, forecastCutof
   type HourlyObservation, type LiveReading } from "./forecast.js";
 
 export const pollInterval = 5 * 60_000;
+// Bump whenever the own forecasting algorithm or its parameters change.
+export const occupancyModelVersion = "1";
+const snapshotHorizonHours = 6;
+const snapshotMaxAge = 2 * pollInterval;
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS occupancy_connections (
@@ -37,6 +41,15 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS occupancy_provider_forecasts_target
     ON occupancy_provider_forecasts(studio_id, target_start, issued_at);
+  CREATE TABLE IF NOT EXISTS occupancy_model_forecasts (
+    studio_id INTEGER NOT NULL REFERENCES occupancy_studios(id) ON DELETE CASCADE,
+    poll_slot INTEGER NOT NULL, issued_at INTEGER NOT NULL, target_start INTEGER NOT NULL,
+    model_version TEXT NOT NULL,
+    percentage REAL NOT NULL CHECK(percentage BETWEEN 0 AND 100),
+    PRIMARY KEY(studio_id, poll_slot, target_start)
+  );
+  CREATE INDEX IF NOT EXISTS occupancy_model_forecasts_target
+    ON occupancy_model_forecasts(studio_id, target_start, issued_at);
   CREATE TABLE IF NOT EXISTS occupancy_preferences (
     user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
     studio_id INTEGER NOT NULL REFERENCES occupancy_studios(id) ON DELETE CASCADE
@@ -85,10 +98,13 @@ export function claimStudio(now: number) {
 
 export function saveObservation(studio: Studio, now: number, current: Hour | null) {
   db.transaction(() => {
-    if (current) db.prepare(`
-      INSERT OR IGNORE INTO occupancy_observations VALUES (?,?,?,?,?,?)
-    `).run(studio.id, Math.floor(now / pollInterval) * pollInterval, now,
-      current.start, current.end, current.percentage);
+    if (current) {
+      const pollSlot = Math.floor(now / pollInterval) * pollInterval;
+      const inserted = db.prepare(`
+        INSERT OR IGNORE INTO occupancy_observations VALUES (?,?,?,?,?,?)
+      `).run(studio.id, pollSlot, now, current.start, current.end, current.percentage);
+      if (inserted.changes) saveModelForecasts(studio, now, pollSlot, current);
+    }
     db.prepare(`
       UPDATE occupancy_studios SET last_success=?,last_result=?,failures=0,next_run=?
       WHERE id=? AND enabled=1
@@ -116,6 +132,39 @@ function observations(id: number, since: number, now: number) {
       AVG(percentage) AS percentage,COUNT(*) AS samples FROM occupancy_observations
     WHERE studio_id=? AND hour_start>=? AND sampled_at<=? GROUP BY hour_start ORDER BY hour_start
   `).all(id, since, now);
+}
+
+type ArchivedModelForecast = { issuedAt: number; targetStart: number; modelVersion: string; percentage: number };
+
+function saveModelForecasts(studio: Studio, issuedAt: number, pollSlot: number, current: Hour) {
+  const profile = historicalProfile(observations(studio.id, issuedAt - profileHistory - hour, issuedAt), studio.time_zone);
+  const live: LiveReading = { percentage: current.percentage, sampledAt: issuedAt,
+    hourStart: current.start, hourEnd: current.end };
+  const insert = db.prepare(`
+    INSERT OR IGNORE INTO occupancy_model_forecasts
+      (studio_id,poll_slot,issued_at,target_start,model_version,percentage) VALUES (?,?,?,?,?,?)
+  `);
+  let target = nextLocalHour(issuedAt, studio.time_zone);
+  for (let i = 0; i < snapshotHorizonHours; i++, target = nextLocalHour(target, studio.time_zone)) {
+    const percentage = forecastAt(profile, target, issuedAt, live);
+    if (percentage !== null) insert.run(studio.id, pollSlot, issuedAt, target, occupancyModelVersion, percentage);
+  }
+}
+
+const latestModelForecastSql = `
+  SELECT issued_at AS issuedAt,target_start AS targetStart,model_version AS modelVersion,percentage
+  FROM occupancy_model_forecasts
+  WHERE studio_id=? AND target_start=? AND issued_at<=? AND issued_at>=?
+  ORDER BY issued_at DESC LIMIT 1
+`;
+
+export function modelForecastSnapshots(studioId: number, firstTarget: number, lastTarget: number, now: number) {
+  return db.prepare<[number, number, number, number], ArchivedModelForecast>(`
+    SELECT issued_at AS issuedAt,target_start AS targetStart,model_version AS modelVersion,percentage
+    FROM occupancy_model_forecasts
+    WHERE studio_id=? AND target_start BETWEEN ? AND ? AND issued_at<=?
+    ORDER BY target_start,issued_at
+  `).all(studioId, firstTarget, lastTarget, now);
 }
 
 const latestForecastSql = `
@@ -168,6 +217,9 @@ export function occupancyRange(studioId: number, admin: boolean, from: string, t
   const reading = db.prepare<[number, number, number], LiveReading>(latestReadingSql);
   const provider = db.prepare<[number, number, number], { percentage: number }>(latestForecastSql);
   const slots = [];
+  const archivedForecasts = [];
+  const archivedErrors = new Map<string, number[]>();
+  const archivedModel = db.prepare<[number, number, number, number], ArchivedModelForecast>(latestModelForecastSql);
   for (let start = nextLocalHour(windowStart, zone); start < windowEnd; start = nextLocalHour(start, zone)) {
     const date = localHour(start, zone).date;
     if (date < from || date > to) continue;
@@ -179,8 +231,20 @@ export function occupancyRange(studioId: number, admin: boolean, from: string, t
     const archived = start <= now ? provider.get(studioId, start, issuedAt)?.percentage ?? null : null;
     const error = actual && model !== null && complete(actual, now) ? model - actual.percentage : null;
     slots.push({ start, recorded: actual?.percentage ?? null, samples: actual?.samples ?? 0, model, provider: archived, error });
+    const snapshot = start <= now
+      ? archivedModel.get(studioId, start, issuedAt, issuedAt - snapshotMaxAge) : undefined;
+    if (snapshot) {
+      const error = actual && complete(actual, now) ? snapshot.percentage - actual.percentage : null;
+      archivedForecasts.push({ ...snapshot, error });
+      if (error !== null) {
+        const errors = archivedErrors.get(snapshot.modelVersion) ?? [];
+        errors.push(error);
+        archivedErrors.set(snapshot.modelVersion, errors);
+      }
+    }
   }
-  return { studio: { id: studio.id, name: studio.name, timeZone: zone }, slots };
+  const archivedScores = [...archivedErrors].map(([modelVersion, errors]) => ({ modelVersion, score: metrics(errors) }));
+  return { studio: { id: studio.id, name: studio.name, timeZone: zone }, slots, archivedForecasts, archivedScores };
 }
 
 export function occupancyHistory(studioId: number, admin: boolean, date: string, leadMinutes: number, now = Date.now()) {
@@ -192,7 +256,8 @@ export function occupancyHistory(studioId: number, admin: boolean, date: string,
   ).get(studioId)?.start;
   const errors = result.slots.flatMap(slot => slot.error === null ? [] : [slot.error]);
   return { date, firstDate: earliest == null ? null : localHour(earliest, zone).date,
-    today: localHour(now, zone).date, slots: result.slots, score: metrics(errors) };
+    today: localHour(now, zone).date, slots: result.slots, score: metrics(errors),
+    archivedForecasts: result.archivedForecasts, archivedScores: result.archivedScores };
 }
 
 export function overview(userId: string, admin: boolean, now = Date.now(), requestedStudio?: number) {

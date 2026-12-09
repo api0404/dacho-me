@@ -6,7 +6,7 @@ import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { seal, unseal } from "../integrations/connection-store.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
-import { claimStudio, connection, needsProviderForecast, occupancyHistory, occupancyRange, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
+import { claimStudio, connection, modelForecastSnapshots, needsProviderForecast, occupancyHistory, occupancyRange, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
   type Studio } from "./storage.js";
 
 const connectionScope = "global:occupancy:mysports";
@@ -235,12 +235,24 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const now = Date.now();
     const result = occupancyRange(studioId, request.current?.user.role === "admin", from, to, lead, now);
     if (!result) throw new HttpError(404, "Gym is unavailable.");
+    // Keep large exports bounded; hourly archived comparisons are always included.
+    const includeSnapshots = daysBetween < 31;
+    const snapshots = includeSnapshots && result.slots.length
+      ? modelForecastSnapshots(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now)
+      : [];
+    const serializeSnapshot = <T extends { issuedAt: number; targetStart: number }>(row: T) => ({
+      ...row, issuedAt: new Date(row.issuedAt).toISOString(), targetStart: new Date(row.targetStart).toISOString(),
+    });
     return reply.header("Cache-Control", "private, no-store")
       .header("Content-Disposition", `attachment; filename="dacho-occupancy-${from}-to-${to}.json"`)
       .send({
         studio: result.studio, from, to, leadMinutes: lead,
         exportedAt: new Date(now).toISOString(),
         modelSource: "reconstructed",
+        archivedForecasts: result.archivedForecasts.map(serializeSnapshot),
+        archivedScores: result.archivedScores,
+        snapshotsIncluded: includeSnapshots,
+        forecastSnapshots: includeSnapshots ? snapshots.map(serializeSnapshot) : null,
         hours: result.slots.map(({ start, recorded, samples, model }) => ({
           start: new Date(start).toISOString(), actualPercentage: recorded, modelPercentage: model, samples,
         })),

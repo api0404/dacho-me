@@ -292,6 +292,55 @@ test("history protects unshared gyms and compares completed readings with as-of 
   assert.equal(data.hours.at(-1).actualPercentage, null);
 });
 
+test("own forecasts are immutable per poll and exported separately from reconstructed values", async () => {
+  const id = Number(db.prepare(`INSERT INTO occupancy_studios
+    (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+    VALUES ('mysports','gympod','1210044502','Snapshot fixture','Europe/Vienna',1,1)`).run().lastInsertRowid);
+  const studio = studios().find(row => row.id === id);
+  const hour = 3_600_000, poll = 300_000;
+  const target = Date.parse("2026-10-19T12:00:00Z");
+  const previous = target - 7 * 24 * hour;
+  const sample = (start, issued, percentage) => saveObservation(studio, issued,
+    { start, end: start + hour, percentage });
+  for (let i = 0; i < 8; i++) {
+    sample(previous - hour, previous - hour + i * poll, 20);
+    sample(previous, previous + i * poll, 40);
+  }
+  const issued = target - 55 * 60_000;
+  sample(target - hour, issued, 60);
+  sample(target - hour, issued + 1, 100);
+  sample(target - hour, issued + poll, 30);
+  const snapshots = db.prepare(`SELECT issued_at,percentage,model_version FROM occupancy_model_forecasts
+    WHERE studio_id=? AND target_start=? ORDER BY issued_at`).all(id, target);
+  assert.equal(snapshots.length, 2);
+  assert.equal(snapshots[0].issued_at, issued);
+  assert.equal(snapshots[0].model_version, "1");
+  assert.ok(snapshots[0].percentage > snapshots[1].percentage);
+  for (let i = 0; i < 8; i++) sample(target, target + i * poll, 50);
+  // A later poll must not modify the earlier snapshot.
+  assert.deepEqual(db.prepare(`SELECT issued_at,percentage,model_version FROM occupancy_model_forecasts
+    WHERE studio_id=? AND target_start=? ORDER BY issued_at`).all(id, target), snapshots);
+  const history = occupancyHistory(id, true, "2026-10-19", 55, target + 2 * hour);
+  const archived = history.archivedForecasts.find(row => row.targetStart === target);
+  assert.equal(archived.issuedAt, issued);
+  assert.equal(archived.percentage, snapshots[0].percentage);
+  assert.equal(archived.error, snapshots[0].percentage - 50);
+  assert.equal(history.archivedScores[0].modelVersion, "1");
+  const headers = await signIn("snapshot-admin", "admin");
+  const exported = await app.inject({ url: `/training/occupancy/export?studioId=${id}&from=2026-10-19&to=2026-10-19`, headers });
+  assert.equal(exported.statusCode, 200);
+  const data = exported.json();
+  assert.equal(data.modelSource, "reconstructed");
+  assert.equal(data.snapshotsIncluded, true);
+  assert.equal(data.forecastSnapshots.filter(row => row.targetStart === new Date(target).toISOString()).length, 2);
+  assert.equal(data.archivedForecasts.find(row => row.targetStart === new Date(target).toISOString()).issuedAt,
+    new Date(issued).toISOString());
+  const large = await app.inject({ url: `/training/occupancy/export?studioId=${id}&from=2026-10-01&to=2026-11-01`, headers });
+  assert.equal(large.statusCode, 200);
+  assert.equal(large.json().forecastSnapshots, null);
+  assert.equal(large.json().snapshotsIncluded, false);
+});
+
 test("the collection job signs in, stores encrypted session state and archives the weekly forecast", async () => {
   db.prepare("DELETE FROM occupancy_studios").run();
   const id = Number(db.prepare(`INSERT INTO occupancy_studios
