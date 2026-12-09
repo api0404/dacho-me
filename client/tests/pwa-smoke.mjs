@@ -283,6 +283,16 @@ try {
   const weekLabels = page.locator(".weekly-trend-axis").first().locator("span");
   assert.equal(await weekLabels.count(), 4);
   assert.ok((await weekLabels.allTextContents()).every(label => /^KW\d+$/.test(label)));
+  const readingWeek = page.getByLabel("Week shown", { exact: true });
+  const latestWeek = await readingWeek.inputValue();
+  const trainingTotal = page.locator(".weekly-trend-current").last();
+  const latestTrainingTotal = (await trainingTotal.textContent()).trim();
+  await readingWeek.selectOption({ index: 1 });
+  const previousLabel = await weekLabels.nth(2).textContent();
+  assert.deepEqual(await page.locator(".weekly-selected-tick").allTextContents(), Array(4).fill(previousLabel));
+  assert.equal(await page.locator(".weekly-trend-current").count(), 4);
+  assert.notEqual((await trainingTotal.textContent()).trim(), latestTrainingTotal);
+  await readingWeek.selectOption(latestWeek);
   await page.getByRole("button", { name: "View weekly breakdown" }).click();
   const weeklyTable = page.getByRole("table", { name: "Weekly averages and total training time" });
   for (const label of ["Week", "Calories kcal/day", "Steps per day", "Weight avg. kg", "Training total time"]) {
@@ -416,11 +426,14 @@ try {
       const title = toolbar.querySelector(".page-toolbar-title h2");
       const control = input.closest(".date-filter").getBoundingClientRect();
       const bounds = toolbar.getBoundingClientRect();
+      const top = toolbar.closest(".page-body").getBoundingClientRect().top;
+      const titleBounds = title.getBoundingClientRect();
+      const center = (top + bounds.bottom) / 2;
       return {
         label: title.textContent.trim() === expectedTitle,
         size: [Math.round(bounds.height), Math.round(control.width), Math.round(control.height)],
         rightGap: Math.round(bounds.right - control.right),
-        centered: Math.abs(control.top + control.height / 2 - (bounds.top + bounds.height / 2)) <= 1,
+        centered: [titleBounds, control].every(rect => Math.abs(rect.top + rect.height / 2 - center) <= 1),
       };
     }, title);
   };

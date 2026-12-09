@@ -118,6 +118,9 @@ body {
   padding-block-start: var(--page-section-inset);
   border-block-start: 1px solid var(--line);
 }
+.page-grid > .page-body:has(> .page-toolbar:first-child, > :first-child > .page-toolbar:first-child) {
+  padding-block-start: 0;
+}
 .page-grid > [hidden] { display: none; }
 
 .page-tabs {

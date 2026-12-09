@@ -61,6 +61,16 @@ try {
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
+  const leadingToolbar = ":scope > .page-toolbar:first-child, :scope > :first-child > .page-toolbar:first-child";
+  function toolbarCentered(body, selector) {
+    const toolbar = body.querySelector(selector);
+    if (!toolbar) return null;
+    const bounds = toolbar.getBoundingClientRect();
+    const content = [...toolbar.children].map(element => element.getBoundingClientRect()).filter(rect => rect.height);
+    const top = Math.min(...content.map(rect => rect.top));
+    const bottom = Math.max(...content.map(rect => rect.bottom));
+    return Math.abs((top + bottom) / 2 - (body.getBoundingClientRect().top + bounds.bottom) / 2) <= 1;
+  }
   for (const width of [320, 390, 768, 999, 1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 844 });
     const measures = {};
@@ -81,6 +91,7 @@ try {
           body: box(".page-grid > .page-body"),
           subhead: document.querySelector(".page-grid > .page-subhead")
             ? box(".page-grid > .page-subhead") : null,
+          leadingToolbar: !!document.querySelector(".page-body > .page-toolbar:first-child, .page-body > :first-child > .page-toolbar:first-child"),
           firstContent: (() => { const el = [...document.querySelector(".page-body").children].find(el => !el.hidden && getComputedStyle(el).display !== "none"); const rect = el.getBoundingClientRect(); return [rect.x, rect.y, rect.width]; })(),
           accountColumns: getComputedStyle(document.querySelector(".account-settings-stack") || document.body).gridTemplateColumns.split(" ").length,
           trainingColumns: getComputedStyle(document.querySelector(".activity-combined") || document.body).display,
@@ -93,10 +104,12 @@ try {
           noOverflow: document.documentElement.scrollWidth <= innerWidth,
         };
       });
+      const centered = await body.evaluate(toolbarCentered, leadingToolbar);
+      if (centered !== null) assert.ok(centered, `${route} toolbar is vertically centered at ${width}px`);
     }
     // Home uses the same content width as every workspace tab, even though its toolbar differs.
     await page.goto(base + "/home");
-    await page.locator(".home-cards").waitFor();
+    await page.getByRole("button", { name: "Customize Home", exact: true }).waitFor();
     const home = await page.locator(".home-page > .page-body").evaluate(el => {
       const bounds = el.getBoundingClientRect();
       return { x: bounds.x, width: bounds.width, noOverflow: document.documentElement.scrollWidth <= innerWidth };
@@ -104,6 +117,8 @@ try {
     assert.equal(home.x, measures.files.body[0], `Home content inset at ${width}px`);
     assert.equal(home.width, measures.files.body[2], `Home content width at ${width}px`);
     assert.equal(home.noOverflow, true, `Home does not overflow at ${width}px`);
+    assert.equal(await page.locator(".home-page > .page-body").evaluate(toolbarCentered, leadingToolbar), true,
+      `Home toolbar contents are centered between its edges at ${width}px`);
 
     if (width < 740) {
       for (const [route, layout] of Object.entries(measures)) {
@@ -131,7 +146,9 @@ try {
       assert.deepEqual(layout.header, reference.header, `${route} header at ${width}`);
       assert.deepEqual(layout.title, reference.title, `${route} title at ${width}`);
       assert.deepEqual(layout.body, reference.body, `${route} content container at ${width}`);
-      assert.deepEqual(layout.firstContent.slice(0, 2), reference.firstContent.slice(0, 2), `${route} content start at ${width}`);
+      assert.equal(layout.firstContent[0], reference.firstContent[0], `${route} content inset at ${width}`);
+      assert.equal(layout.firstContent[1], layout.leadingToolbar ? layout.body[1] + 1 : reference.firstContent[1],
+        `${route} content start at ${width}`);
       assert.equal(layout.header[0], layout.title[0]);
       assert.equal(layout.header[2], layout.title[2]);
       assert.equal(layout.noOverflow, true);

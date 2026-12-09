@@ -11,13 +11,14 @@ const props = defineProps<{ day: string; nutrition: Summary[]; activity: Activit
 const expanded = ref(false);
 const weeks = computed(() => weeklyOverview(props.day, props.nutrition, props.activity, props.measurements, props.sessions));
 const range = ref(4);
+const selectedStart = ref("");
 const ranges = [4, 8, 12].map(value => ({ value, label: `Last ${value} weeks` }));
 const rows = computed(() => weeks.value.slice(0, range.value).map((row, index) => ({ ...row, previous: weeks.value[index + 1] })).filter(row => row.foodDays || row.stepDays || row.weightDays || row.workouts));
 const columns = [
-  { key: "kcal", label: "Calories", unit: "kcal/day" },
-  { key: "steps", label: "Steps", unit: "per day" },
-  { key: "kg", label: "Weight", unit: "avg. kg" },
-  { key: "seconds", label: "Training", unit: "total time" },
+  { key: "kcal", label: "Calories", unit: "kcal/day", changeUnit: " kcal/day" },
+  { key: "steps", label: "Steps", unit: "per day", changeUnit: " steps/day" },
+  { key: "kg", label: "Weight", unit: "avg. kg", changeUnit: " kg" },
+  { key: "seconds", label: "Training", unit: "total time", changeUnit: "" },
 ] as const;
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -31,26 +32,38 @@ function difference(current: number | null, previous: number | null, key: string
   return (rounded > 0 ? "+" : "−") + (key === "seconds" ? duration(Math.abs(rounded) * 60) : key === "kg" ? decimal.format(Math.abs(rounded)) : integer.format(Math.abs(rounded)));
 }
 const chartWeeks = computed(() => weeks.value.slice(0, range.value).reverse());
-const ticks = computed(() => chartWeeks.value.flatMap((week, index) =>
-  range.value === 4 || index === range.value - 1 || index % (range.value / 4) === 0
-    ? [{ label: "KW" + week.week, position: 100 * index / (range.value - 1) }] : []));
+const selectedIndex = computed(() => {
+  const index = chartWeeks.value.findIndex(week => week.start === selectedStart.value);
+  return index < 0 ? chartWeeks.value.length - 1 : index;
+});
+const selectedWeek = computed(() => chartWeeks.value[selectedIndex.value]);
+const previousWeek = computed(() => weeks.value[range.value - selectedIndex.value]);
+const position = (index: number) => index * 100 / (range.value - 1);
+const selectedX = computed(() => position(selectedIndex.value));
+const weekLabel = (week: { week: number }) => "KW" + week.week;
+const weekOptions = computed(() => weeks.value.slice(0, range.value).map(week => ({
+  value: week.start,
+  label: weekLabel(week) + " · " + dates(week.start, week.end),
+})));
+const ticks = computed(() => chartWeeks.value.map((week, index) => ({
+  label: weekLabel(week), position: position(index), selected: index === selectedIndex.value,
+  visible: range.value === 4 || index === range.value - 1 || index % (range.value / 2) === 0,
+})).filter(tick => tick.visible));
 const trends = computed(() => columns.map(column => {
   const values = chartWeeks.value.map(week => week[column.key]);
   const observed = values.filter(item => item !== null);
   const low = Math.min(...observed), high = Math.max(...observed);
   const path = values.flatMap((item, index) => item === null ? [] : [{
-    x: index * 100 / (values.length - 1),
+    x: position(index),
     y: high === low ? 15 : 27 - (item - low) * 24 / (high - low),
     startsSegment: index === 0 || values[index - 1] === null,
-    label: `KW${chartWeeks.value[index].week} · ${value(item, column.key)}`,
+    selected: index === selectedIndex.value,
+    label: `${weekLabel(chartWeeks.value[index])} · ${value(item, column.key)}${column.changeUnit}`,
   }]);
-  const latest = weeks.value.slice(0, range.value).findIndex(week => week[column.key] !== null);
-  const current = weeks.value[latest]?.[column.key] ?? null;
-  const previous = weeks.value[latest + 1]?.[column.key] ?? null;
+  const current = selectedWeek.value[column.key];
+  const previous = previousWeek.value[column.key];
   const change = difference(current, previous, column.key);
-  const unit = { kcal: " kcal", steps: " steps", kg: " kg", seconds: "" }[column.key];
-  return { ...column, current, latestWeek: latest > 0 ? "KW" + weeks.value[latest].week : "",
-    change: change && change + unit, points: path,
+  return { ...column, current, change: change && change + column.changeUnit, points: path,
     line: path.map(point => `${point.startsSegment ? "M" : "L"} ${point.x} ${point.y}`).join(" ") };
 }));
 const dates = (start: string, end: string) => {
@@ -64,26 +77,34 @@ const dates = (start: string, end: string) => {
       <h2 id="weekly-title">Weekly trends</h2>
       <PeriodSelector v-model="range" :options="ranges" label="Weekly trend range" />
     </div>
+    <label v-if="rows.length" class="weekly-reading-week">
+      Week shown
+      <PeriodSelector :model-value="selectedWeek.start" :options="weekOptions" label="Week shown"
+        @update:model-value="selectedStart = $event" />
+    </label>
     <dl v-if="rows.length" class="weekly-trends">
       <div v-for="trend in trends" :key="trend.key" class="weekly-trend">
-        <dt :title="trend.unit">{{ trend.label }}</dt>
-        <dd class="weekly-trend-current">
-          {{ value(trend.current, trend.key) }} <small v-if="trend.latestWeek">{{ trend.latestWeek }}</small>
+        <dt>{{ trend.label }} <small>{{ trend.unit }}</small></dt>
+        <dd class="weekly-trend-current" :class="{ 'weekly-trend-missing': trend.current === null }">
+          {{ trend.current === null ? 'No data' : value(trend.current, trend.key) }}
         </dd>
         <dd class="weekly-trend-chart">
           <div class="weekly-trend-plot">
             <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+              <line :x1="selectedX" :x2="selectedX" y1="0" y2="30" class="weekly-selected-line" />
               <path :d="trend.line" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-              <circle v-for="point in trend.points" :key="point.x" :cx="point.x" :cy="point.y" r="1" fill="currentColor">
+              <circle v-for="point in trend.points" :key="point.x" :cx="point.x" :cy="point.y" :r="point.selected ? 1.6 : 1" fill="currentColor">
                 <title>{{ point.label }}</title>
               </circle>
             </svg>
             <div class="weekly-trend-axis">
-              <span v-for="tick in ticks" :key="tick.position" :style="{ left: tick.position + '%' }">{{ tick.label }}</span>
+              <span v-for="tick in ticks" :key="tick.position" :class="{ 'weekly-selected-tick': tick.selected }"
+                :style="{ left: tick.position + '%' }">{{ tick.label }}</span>
             </div>
           </div>
-          <small v-if="!loading && trend.change" class="weekly-trend-change"
-            :aria-label="'Change from previous week: ' + trend.change">{{ trend.change }}</small>
+          <small v-if="!loading && trend.change" class="weekly-trend-change">
+            {{ trend.change }} <span>vs {{ weekLabel(previousWeek) }}</span>
+          </small>
         </dd>
       </div>
     </dl>
@@ -116,24 +137,30 @@ const dates = (start: string, end: string) => {
 </template>
 <style scoped>
 .home-weekly { min-width: 0; }
-.home-weekly-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.home-weekly-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .home-weekly-heading h2 { margin: 0; font-size: 1rem; font-weight: 550; }
-.home-weekly-heading { flex-wrap:wrap; }
-.home-weekly-heading :deep(.date-filter) { inline-size:auto; max-inline-size:100%; }
-.home-weekly-heading :deep(select) { font-size:.8rem; }
-.weekly-trends { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:4px 0 8px; }
+.home-weekly :is(.home-weekly-heading, .weekly-reading-week) :deep(.date-filter) { inline-size:auto; max-inline-size:100%; }
+.home-weekly :is(.home-weekly-heading, .weekly-reading-week) :deep(select) { font-size:.8rem; }
+.weekly-reading-week {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-block-end:12px;
+  color:var(--muted); font-size:.8rem;
+}
+.weekly-trends { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px clamp(14px,2.4cqi,30px); margin:4px 0 8px; }
 .weekly-trend { min-width:0; font-size:.85rem; }
 .weekly-trend dd { margin-inline-start:0; }
+.weekly-trend dt small { margin-block:0; }
 .weekly-trend-current { font-size:1.13rem; font-weight:600; font-variant-numeric:tabular-nums; min-height:1.7em; }
-.weekly-trend-current small { display:inline; }
+.weekly-trend-missing { color:var(--muted); font-size:.85rem; min-height:2.26em; font-weight:400; }
 .weekly-trend-plot { margin:6px 12px 0; }
-.weekly-trend svg { display:block; width:100%; height:32px; overflow:visible; color:var(--home-trend-ink); }
+.weekly-trend svg { display:block; width:100%; height:38px; overflow:visible; color:var(--home-trend-ink); }
+.weekly-selected-line { stroke:var(--muted); stroke-dasharray:2 3; vector-effect:non-scaling-stroke; }
 .weekly-trend-axis { position:relative; font-size:.66rem; color:var(--muted); height:1.4em; font-variant-numeric:tabular-nums; }
 .weekly-trend-axis span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.weekly-selected-tick { color:var(--text); font-weight:600; }
 .weekly-trend .weekly-trend-change { color:var(--text); font-size:.77rem; }
+.weekly-trend-change span { color:var(--muted); white-space:nowrap; }
 @container (max-width: 640px) { .weekly-trends { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container (max-width: 240px) { .weekly-trends { grid-template-columns:minmax(0,1fr); } }
-@container (max-width: 330px) { .weekly-trend-axis span:nth-child(2):nth-last-child(4), .weekly-trend-axis span:nth-child(4):nth-last-child(2) { visibility:hidden; } }
 
 table { margin-block-start:12px; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .82rem; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 3px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }

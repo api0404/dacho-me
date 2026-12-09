@@ -60,7 +60,6 @@
   .has-mobile-shell .page-grid { grid-template-rows: auto auto auto; padding-block: 8px 24px; }
   .has-mobile-shell main > .page-subhead { grid-row: 1; position: sticky; top: calc(var(--app-bar-height) + var(--app-safe-top)); z-index: 20; background: var(--bg); padding: 6px 0 9px; min-height: 44px; margin: 0; overflow-x: auto; scrollbar-width: none; }
   .has-mobile-shell .page-grid > .page-body { grid-row: 2; margin-top: 0; padding-top: 12px; border-block-start: 0; }
-  .has-mobile-shell .page-grid > .page-body:has(> .page-toolbar:first-child, > :first-child > .page-toolbar:first-child) { padding-top: 0; }
   html.has-mobile-shell {scroll-padding-bottom:calc(var(--app-tabs-height) + var(--app-safe-bottom) + 24px);}
   .has-mobile-shell .page-tabs { flex-wrap:nowrap;white-space:nowrap;scroll-padding-inline:8px;gap: 16px; scroll-snap-type: x proximity; }
   .has-mobile-shell .page-tabs a { flex: none; min-height: 36px; display: inline-flex; align-items: center; scroll-snap-align: start; }
