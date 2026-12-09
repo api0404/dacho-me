@@ -9,4 +9,4 @@ sudo apt-get \
   -o Acquire::http::Timeout=30 \
   -o Acquire::https::Timeout=30 \
   install -y --no-install-recommends \
-  ffmpeg libimage-exiftool-perl poppler-utils python3-venv
+  ffmpeg libimage-exiftool-perl poppler-utils python3-venv postgresql

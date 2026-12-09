@@ -1,9 +1,6 @@
 import { createHmac } from "node:crypto";
-import { mkdirSync, chmodSync } from "node:fs";
-import path from "node:path";
-import BetterSqlite3 from "better-sqlite3";
 import { z } from "zod";
-import { authSecret, dataDir } from "../../shared/config.js";
+import { authSecret } from "../../shared/config.js";
 import { HttpError } from "../../shared/errors.js";
 
 export const tileInput = z.strictObject({
@@ -16,9 +13,7 @@ const images = new Map<string, Entry>();
 const pending = new Map<string, Promise<TileResult>>();
 const tileLimit = 512 * 1024;
 const memoryLimit = 128 * 1024 * 1024;
-const diskLimit = 512 * 1024 * 1024;
 const day = 86400_000;
-const maxIdle = 30 * day;
 let bytes = 0;
 const unavailable = () => new HttpError(502, "Street tiles are temporarily unavailable.");
 export class TileBusy extends HttpError {
@@ -55,89 +50,26 @@ function freshness(headers: Headers, prior?: Entry) {
     stale ? Number(stale[1]) * 1000 : control === null && prior ? Math.max(0, prior.staleUntil - prior.expires) : 0;
   return { ttl, expires, staleUntil: expires + allowance };
 }
-function forgetMemory(key: string) {
+function forget(key: string) {
   bytes -= images.get(key)?.image.length ?? 0;
   images.delete(key);
 }
-function rememberMemory(key: string, entry: Entry) {
-  forgetMemory(key);
+function remember(key: string, entry: Entry) {
+  forget(key);
   bytes += entry.image.length;
   images.set(key, entry);
-  while (bytes > memoryLimit || images.size > 8000) forgetMemory(images.keys().next().value!);
+  while (bytes > memoryLimit || images.size > 8000) forget(images.keys().next().value!);
 }
 
-// Separate, disposable cache; no raw tile indices or account IDs in its keys.
-// Use private permissions and do not include this database in history exports/backups.
-let disk: BetterSqlite3.Database | undefined, diskFailed = false;
-let lastPrune = 0;
-function cacheDisk() {
-  if (diskFailed) return undefined;
-  if (!disk) {
-    try {
-      const directory = path.join(dataDir, "cache");
-      mkdirSync(directory, { recursive: true, mode: 0o700 });
-      const file = path.join(directory, "places-tiles.sqlite");
-      disk = new BetterSqlite3(file);
-      chmodSync(file, 0o600);
-      disk.exec(`PRAGMA auto_vacuum=FULL;
-        CREATE TABLE IF NOT EXISTS tiles (
-          key TEXT PRIMARY KEY, image BLOB NOT NULL, expires INTEGER NOT NULL, ttl INTEGER NOT NULL,
-          staleUntil INTEGER NOT NULL, etag TEXT, modified TEXT, touched INTEGER NOT NULL, size INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS tiles_touched ON tiles(touched);`);
-    } catch { disk?.close(); disk = undefined; diskFailed = true; }
+function cached(key: string) {
+  const entry = images.get(key);
+  if (entry) {
+    images.delete(key);
+    images.set(key, entry);
   }
-  return disk;
+  return entry;
 }
-function prune(db: BetterSqlite3.Database, now: number) {
-  if (now - lastPrune > 60 * 60_000) {
-    db.prepare("DELETE FROM tiles WHERE touched < ?").run(now - maxIdle);
-    lastPrune = now;
-  }
-  let { size, count } = db.prepare<[], { size: number; count: number }>(
-    "SELECT COALESCE(SUM(size),0) AS size, COUNT(*) AS count FROM tiles").get()!;
-  while (size > diskLimit || count > 20000) {
-    const rows = db.prepare<[], { key: string; size: number }>("SELECT key,size FROM tiles ORDER BY touched LIMIT 64").all();
-    if (!rows.length) break;
-    const remove = db.prepare("DELETE FROM tiles WHERE key=?");
-    for (const row of rows) {
-      remove.run(row.key); size -= row.size; count--;
-      if (size <= diskLimit && count <= 20000) break;
-    }
-  }
-}
-function remember(key: string, entry: Entry) {
-  rememberMemory(key, entry);
-  try {
-    const db = cacheDisk();
-    if (!db) return;
-    db.transaction(() => {
-      db.prepare(`INSERT OR REPLACE INTO tiles(key,image,expires,ttl,staleUntil,etag,modified,touched,size)
-        VALUES (?,?,?,?,?,?,?,?,?)`).run(key, entry.image, entry.expires, entry.ttl, entry.staleUntil, entry.etag, entry.modified, Date.now(), entry.image.length);
-      prune(db, Date.now());
-    })();
-  } catch { /* A disk-cache failure must not prevent live maps. */ }
-}
-function forget(key: string) {
-  forgetMemory(key);
-  try { cacheDisk()?.prepare("DELETE FROM tiles WHERE key=?").run(key); } catch { /* Best effort. */ }
-}
-function cached(key: string): Entry | undefined {
-  const memory = images.get(key);
-  if (memory) { images.delete(key); images.set(key, memory); return memory; }
-  try {
-    const db = cacheDisk();
-    if (!db) return undefined;
-    const now = Date.now();
-    const entry = db.prepare<[string, number], Entry>(
-      "SELECT image,expires,ttl,staleUntil,etag,modified FROM tiles WHERE key=? AND touched>=?").get(key, now - maxIdle);
-    if (entry) {
-      db.prepare("UPDATE tiles SET touched=? WHERE key=?").run(now, key);
-      rememberMemory(key, entry);
-    }
-    return entry;
-  } catch { return undefined; }
-}
+
 async function download(key: string, tilePath: string, referer: string, existing?: Entry): Promise<TileResult> {
   try {
     const headers = new Headers({ Accept: "image/png", Referer: referer, "User-Agent": "dacho.me Places/1.0 (+https://dacho.me/support)" });

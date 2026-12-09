@@ -38,7 +38,9 @@ await page.route("**/api/boostcamp/notion", route => {
   return route.fulfill({ json: status });
 });
 try {
+  const schedule = page.locator("#training-sync");
   await page.goto(base + "/more?settings=boostcamp");
+  status = { ...status, boostcampConnected: true };
   await page.getByText("Advanced sync diagnostics", { exact: true }).click();
   await page.getByText("Healthy", { exact: true }).waitFor();
   assert.equal(await page.getByText("Recent synced workouts").count(), 0);
@@ -65,32 +67,11 @@ try {
   await page.getByText("Setup needed", { exact: true }).waitFor();
   assert.equal(await page.locator(".sync-history").count(), 1);
   assert.equal(await page.getByRole("link", { name: "Connect Boostcamp" }).getAttribute("href"), "/more?settings=boostcamp");
-  status = { ...status, boostcampConnected: true, dataSource: null };
-  await page.route("**/api/training/settings", route => route.fulfill({
-    json: { connected: true, planSource: null, logSource: null },
-  }));
-  await page.reload();
-  await page.getByText("Advanced sync diagnostics", { exact: true }).click();
-  assert.equal(await page.getByRole("link", { name: "Set up Notion" }).getAttribute("href"), "/more?settings=activity&advanced=databases");
-  await page.getByRole("link", { name: "Set up Notion" }).click();
-  assert.equal(new URL(page.url()).searchParams.get("advanced"), "databases");
-  const notion = page.locator("#training-notion");
-  const boostcamp = page.locator("#boostcamp");
-  const schedule = page.locator("#training-sync");
-  const source = "41ec198e-f614-81ac-b748-000b55d149bb";
-  await notion.getByLabel("Training log data source ID").fill(source);
-  await notion.getByRole("button", { name: "Save training log" }).click();
-  await notion.getByText("Training log saved.").waitFor();
-  assert.equal(savedSource, source);
+  status = { ...status, boostcampConnected: true };
   await page.goto(base + "/more?settings=boostcamp");
   await page.getByRole("button", { name: "Manage connection", exact: true }).click();
   await page.getByLabel("Boostcamp email").waitFor();
-  assert.equal(await boostcamp.getByLabel("Training log data source ID").count(), 0);
   assert.equal(await schedule.getByLabel("Automatic sync interval (minutes)").getAttribute("min"), "20");
-  await page.goto(base + "/more?settings=notion");
-  await page.getByText("Manage connection · advanced", { exact: true }).click();
-  await page.getByLabel("New integration token").waitFor();
-  assert.equal(await page.getByLabel("Training log data source ID").count(), 0);
   console.log("Training settings and central Account credentials smoke passed");
 } finally {
   await browser.close();

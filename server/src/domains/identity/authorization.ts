@@ -21,7 +21,7 @@ export async function requireAdmin(request: FastifyRequest) {
 export function requireModule(module: ModuleName) {
   return async (request: FastifyRequest) => {
     await requirePrincipal(request);
-    if (!modulesFor(request.principal!.id)[module])
+    if (!(await modulesFor(request.principal!.id))[module])
       throw new HttpError(403, `Access to ${module === "files" ? "Files" : "Atlas"} is not enabled for this account.`);
   };
 }
@@ -29,7 +29,7 @@ export function requireModule(module: ModuleName) {
 export function requireAnyModule(...modules: ModuleName[]) {
   return async (request: FastifyRequest) => {
     await requireBrowser(request);
-    const grants = modulesFor(request.principal!.id);
+    const grants = await modulesFor(request.principal!.id);
     if (!modules.some((module) => grants[module]))
       throw new HttpError(403, "This account has no access to the requested module.");
   };

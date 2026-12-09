@@ -3,7 +3,6 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { readHints, security, type RunTool } from "../integrations/tool-contract.js";
-import { writeReceipt } from "../integrations/write-receipt.js";
 import { boostcampRun, startBoostcampRun } from "./routes.js";
 
 const syncState = z.enum(["running", "interrupted", "failed", "succeeded"]);
@@ -29,7 +28,7 @@ const syncStatus = z.looseObject({
 
 const poll = (runId: string) => ({ type: "poll" as const, runId, afterSeconds: 5 });
 
-function workflow(run: ReturnType<typeof boostcampRun>, canReadTraining: boolean) {
+function workflow(run: Awaited<ReturnType<typeof boostcampRun>>, canReadTraining: boolean) {
   if ("run" in run || !run.runId) return run;
   const result = runDetails.nullable().safeParse(run.result);
   const details = result.success ? result.data : null;
@@ -57,14 +56,12 @@ export function registerBoostcampTools(server: McpServer, user: string, run: Run
     outputSchema: { runId: z.uuid(), state: z.literal("running"), reused: z.boolean(), nextAction },
     annotations: { destructiveHint: false, openWorldHint: true }, _meta: security("training:sync"),
   }, ({ requestId }) => run("training:sync", async () => {
-    const started = await withAccountWrite(user, () => requestId
-      ? writeReceipt(user, "boostcamp-sync", requestId, {}, () => startBoostcampRun(user, true))
-      : startBoostcampRun(user, true));
+    const started = await withAccountWrite(user, () => startBoostcampRun(user,true,requestId));
     return { ...started, nextAction: poll(started.runId) };
   }));
   server.registerTool("get_boostcamp_sync", {
     description: "Check an import by run ID, or report the most recent run. Follow nextAction. latest_verified identifies a session verified by this run even if unchanged. latest_recorded is a fallback and does not prove that the workout was newly imported.",
     inputSchema: { runId: z.uuid().optional() }, annotations: readHints, _meta: security("training:read", "training:sync"),
     outputSchema: syncStatus,
-  }, ({ runId }) => run(["training:read", "training:sync"], () => workflow(boostcampRun(user, runId), has("training:read"))));
+  }, ({ runId }) => run(["training:read", "training:sync"], async () => workflow(await boostcampRun(user,runId),has("training:read"))));
 }

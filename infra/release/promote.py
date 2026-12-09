@@ -14,6 +14,7 @@ RELEASES = Path("/srv/dacho-releases")
 SERVER = Path("/opt/dacho-me")
 WEB = Path("/var/www/dacho.me")
 SERVICE = "dacho-me.service"
+POSTGRES_AUTHORITY = Path("/etc/dacho-me-postgres-authoritative")
 
 
 def point(link, target):
@@ -71,6 +72,8 @@ def restart():
 
 
 def promote(release):
+    if POSTGRES_AUTHORITY.is_file() and not (release / "server/dist/migrations").is_dir():
+        raise RuntimeError("The live database is PostgreSQL. Choose a PostgreSQL-backed release.")
     changed = []
     try:
         changed.append((SERVER, switch(SERVER, release / "server")))

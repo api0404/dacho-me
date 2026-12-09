@@ -348,23 +348,6 @@ try {
   assert.equal(await page.getByRole("table").count(), 2);
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.evaluate(() => { document.querySelector("main").insertAdjacentHTML("beforeend", '<a id="test-settings" href="/more?settings=activity&advanced=databases">Configure sources</a>'); });
-  await page.locator("#test-settings").click();
-  await page.getByRole("heading", { name: "Notion data sources" }).waitFor();
-  assert.equal(await page.getByText("Recent synced workouts").count(), 0);
-  const input = page.getByLabel("Plan data source ID");
-  await input.waitFor();
-  assert.equal(await input.inputValue(), source);
-  await page.getByRole("button", { name: "Save plan source" }).click();
-  await page.getByText("Training plan saved.").waitFor();
-  assert.equal(saved, source);
-  assert.equal(new URL(page.url()).searchParams.get("settings"), "activity");
-  await page.goBack();
-  await page.getByRole("heading", { name: "Logged sets" }).waitFor();
-  assert.equal(new URL(page.url()).hash, "#exercises");
-  await page.goForward();
-  await page.getByRole("heading", { name: "Notion data sources" }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("settings"), "activity");
   assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
   console.log("Training tabs, progression, historical drilldown and plan settings passed");
 } finally {

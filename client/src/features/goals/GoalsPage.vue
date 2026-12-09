@@ -83,8 +83,7 @@ onMounted(()=>{void load();});
     <p v-else-if="selectedId">This goal is unavailable. <a href="/goals">All goals</a></p>
     <template v-else>
      <p v-if="!data.types.length" class="muted">Goals require Body or Activity access.</p>
-     <p v-if="data.types.length && (!data.sources || !data.connected)" class="muted"><a href="/more?settings=goals">Set up Goals in Settings</a></p>
-     <template v-if="data.sources && data.connected && data.types.length">
+     <template v-if="data.types.length">
       <PageToolbar><template #title><span class="muted">{{ data.goals.filter(g=>g.achievedAt).length }}/{{ data.goals.length }} achieved</span></template><button type="button" @click="editMilestone()">New milestone</button><button type="button" class="dashboard-primary" @click="editGoal()">New goal</button></PageToolbar>
       <InlineNotice v-for="issue in data.errors" :key="issue" tone="error">{{ issue }}</InlineNotice>
       <section v-for="group in groups" :key="group.id" class="goal-group dashboard-panel dashboard-inset" :aria-label="group.name">

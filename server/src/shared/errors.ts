@@ -12,10 +12,10 @@ export class HttpError extends Error {
 export const badRequest = (message: string) => new HttpError(400, message);
 export const conflict = (message: string) => new HttpError(409, message);
 
-// SQLite also enforces these rules for older releases and concurrent Library writes.
+// Report conflicts from database-enforced sharing rules.
 export function fitnessSharingConflict(error: unknown) {
-  if (error instanceof Error && "code" in error && error.code === "SQLITE_CONSTRAINT_TRIGGER" &&
-      /^(Fitness media |A collection with fitness media )/.test(error.message))
+  if (error instanceof Error && "code" in error && error.code === "23514" &&
+      "constraint" in error && typeof error.constraint === "string" && error.constraint.startsWith("fitness_media_guard_"))
     return conflict(error.message);
   return error;
 }

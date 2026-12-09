@@ -1,320 +1,280 @@
-import { amount, createOnce, dayOf, object, scopedPage, shift, str, today, validDay } from "../../shared/notion-data.js";
-export { amount, createOnce, dayOf, object, scopedPage, shift, str, today, validDay } from "../../shared/notion-data.js";
-import { db } from "../../shared/database.js";
+import { randomUUID } from "node:crypto";
+import { amount, dayOf, object, str, today, validDay } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
-import { serialize } from "../../shared/serialize.js";
-export { serialize } from "../../shared/serialize.js";
-import { Notion, dateFilter, number, plain, relation, select, text, uuid, type Page, type Json } from "../integrations/notion/client.js";
-import { goalFields, requestProperty, saveSources, type Sources } from "./settings.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 
-const property = (page: Page, name: string) => page.properties[name];
-const label = (page: Page, name: string) => property(page, name)?.select?.name ?? "";
-const numeric = (page: Page, name: string) => property(page, name)?.number ?? null;
-const title = (page: Page, name: string) => plain(property(page, name)?.title);
-const rich = (page: Page, name: string) => plain(property(page, name)?.rich_text);
-const dayFor = (page: Page) => dayOf(property(page, "Datum")?.date?.start);
-const related = (page: Page, name: string) => {
-  const items = property(page, name)?.relation;
-  return Array.isArray(items) ? items[0]?.id ?? null : null;
-};
-const macroNames = {
-  kcal: "Kalorien (kcal)", protein: "Protein (g)", carbs: "Kohlenhydrate (g)", fat: "Fett (g)",
-} as const;
-const catalogNames = {
-  kcal: "kcal/100", protein: "Protein/100 (g)", carbs: "Kohlenhydrate/100 (g)", fat: "Fett/100 (g)",
-} as const;
+export { dayOf, object, shift, today, validDay } from "../../shared/calendar.js";
 export const macroKeys = ["kcal", "protein", "carbs", "fat"] as const;
-export const pieceProperty = "Menge pro Stück";
-export const loggedQuantityProperty = "dacho.me Erfasste Menge";
+export type Macros = Record<typeof macroKeys[number], number | null>;
 export const quantityUnits = ["g", "kg", "ml", "l", "piece", "serving"] as const;
 export type LoggedQuantity = {
   value: number; unit: typeof quantityUnits[number]; baseAmountPerUnit: number; estimated: boolean;
 };
 
-function loggedQuantity(page: Page): LoggedQuantity | null {
-  try {
-    const value = JSON.parse(rich(page, loggedQuantityProperty)) as LoggedQuantity | null;
-    if (value && Number.isFinite(value.value) && value.value > 0 && quantityUnits.includes(value.unit) &&
-        Number.isFinite(value.baseAmountPerUnit) && value.baseAmountPerUnit > 0 && typeof value.estimated === "boolean")
-      return { value: value.value, unit: value.unit, baseAmountPerUnit: value.baseAmountPerUnit, estimated: value.estimated };
-  } catch { /* Older entries have no recorded input quantity. */ }
-  return null;
-}
-export type Macros = Record<typeof macroKeys[number], number | null>;
-const readMacros = (page: Page, names: Record<typeof macroKeys[number], string>): Macros =>
-  Object.fromEntries(macroKeys.map(key => [key, numeric(page, names[key])])) as Macros;
-export const scaled = (macros: Macros, factor: number): Macros => Object.fromEntries(
-  macroKeys.map(key => [key, macros[key] === null ? null : Math.round(macros[key] * factor * 100) / 100]),
-) as Macros;
-const macroProps = (macros: Macros) => Object.fromEntries(macroKeys.map(key => [macroNames[key], { number: macros[key] }]));
+type Food = {
+  id: string; name: string; brand: string; category: string; unit: "g" | "ml" | null; macros: Macros;
+  source: string; notes: string; favorite: boolean; typical: number | null; mentions: number;
+  amountPerPiece: number | null; revision: string;
+};
+type Entry = {
+  id: string; name: string; foodId: string | null; day: string; quantity: number | null; unit: string;
+  macros: Macros; quantityStatus: string; source: string; notes: string; revision: string;
+  createdAt: string; loggedQuantity: LoggedQuantity | null; consumedAt: string | null; bookingId: string | null;
+};
+type Day = { day: string; completeness: string; confidence: string };
+type Json = Record<string, unknown>;
+export type { Entry, Food };
 
-const asText = (value: string) => ({ rich_text: value ? text(value) : [] });
+const macroColumns = "jsonb_build_object('kcal',kcal,'protein',protein,'carbs',carbs,'fat',fat) AS macros";
+const foodColumns = `id,name,brand,category,unit,${macroColumns},source,notes,favorite,typical,mentions,
+  amount_per_piece AS "amountPerPiece",revision`;
+const entryColumns = `id,name,food_id AS "foodId",day::text AS day,quantity,unit,${macroColumns},
+  quantity_status AS "quantityStatus",source,notes,revision,created_at AS "createdAt",consumed_at AS "consumedAt",
+  booking_id AS "bookingId",CASE WHEN logged_value IS NOT NULL THEN jsonb_build_object('value',logged_value,
+    'unit',logged_unit,'baseAmountPerUnit',logged_multiplier,'estimated',logged_estimated) END AS "loggedQuantity"`;
 
-export function foodItem(page: Page) {
-  const basis = label(page, "Basis");
-  return {
-    id: page.id, name: title(page, "Lebensmittel"), brand: rich(page, "Marke"), category: label(page, "Kategorie"),
-    unit: basis === "100 g" ? "g" : basis === "100 ml" ? "ml" : null,
-    macros: readMacros(page, catalogNames), source: label(page, "Quelle"), notes: rich(page, "Hinweise"),
-    favorite: property(page, "Favorit")?.checkbox === true, typical: numeric(page, "Typische Menge"),
-    mentions: numeric(page, "Historische Nennungen") ?? 0, amountPerPiece: numeric(page, pieceProperty),
-    revision: page.last_edited_time,
-  };
+type EntryRow = Omit<Entry, "createdAt" | "consumedAt"> & { createdAt: Date; consumedAt: Date | null };
+const presentEntry = (row: EntryRow): Entry => ({
+  ...row, createdAt: row.createdAt.toISOString(), consumedAt: row.consumedAt?.toISOString() ?? null,
+});
+
+export function changeNutrition<T>(user: string, operation: () => Promise<T>) {
+  return inTransaction(postgresPool(), async db => {
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["nutrition:"+user]);
+    return operation();
+  });
 }
-export function entryItem(page: Page) {
-  const stamp = property(page, "Datum")?.date?.start;
-  return {
-    id: page.id, name: title(page, "Eintrag"), foodId: related(page, "Lebensmittel"),
-    day: dayFor(page), quantity: numeric(page, "Menge"), unit: label(page, "Einheit"),
-    macros: readMacros(page, macroNames), quantityStatus: label(page, "Mengenstatus"),
-    source: label(page, "Quelle"), notes: rich(page, "Notiz"), revision: page.last_edited_time,
-    createdAt: page.created_time, loggedQuantity: loggedQuantity(page), consumedAt: stamp?.includes("T") ? stamp : null, bookingId: rich(page, requestProperty),
-  };
+
+function recordId(value: unknown) {
+  if (typeof value !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
+    throw new HttpError(400, "Invalid record ID.");
+  return value.toLowerCase();
 }
-export function foodProperties(input: Json) {
-  const unit = input.unit;
-  if (unit !== "g" && unit !== "ml") throw new HttpError(400, "Choose grams or milliliters.");
+
+export async function findFood(user: string, rawId: unknown) {
+  const { rows: [food] } = await postgresConnection().query<Food>(
+    `SELECT ${foodColumns} FROM nutrition.foods WHERE user_id=$1 AND id=$2`, [user, recordId(rawId)]);
+  if (!food) throw new HttpError(404, "Food not found.");
+  return food;
+}
+
+export async function catalog(user: string) {
+  return (await postgresConnection().query<Food>(`SELECT ${foodColumns} FROM nutrition.foods WHERE user_id=$1`, [user])).rows;
+}
+
+export async function saveFood(user: string, input: Json, foodId?: string, revision?: string) {
+  if (input.unit !== "g" && input.unit !== "ml") throw new HttpError(400, "Choose grams or milliliters.");
   const source = str(input.source, 40, true);
   if (!["Etikett", "Standardwert", "Schätzung"].includes(source)) throw new HttpError(400, "Choose the source of the estimates.");
   const macros = object(input.macros);
-  return {
-    "Lebensmittel": { title: text(str(input.name, 150, true)) }, "Marke": asText(str(input.brand, 100)),
-    "Kategorie": select(str(input.category, 80)), "Basis": select("100 " + unit),
-    "Quelle": select(source), "Hinweise": asText(str(input.notes, 800)), "Favorit": { checkbox: input.favorite === true },
-    "Typische Menge": { number: input.typical === null ? null : amount(input.typical, 100_000, 0.01) },
-    ...Object.fromEntries(macroKeys.map(key => [catalogNames[key], number(amount(macros[key], key === "kcal" ? 1000 : 100))])),
-  };
+  const values = macroKeys.map(key => amount(macros[key], key === "kcal" ? 1000 : 100));
+  const name = str(input.name, 150, true), brand = str(input.brand, 100), category = str(input.category, 80), notes = str(input.notes, 800);
+  return changeNutrition(user, async () => {
+    const current = foodId === undefined ? undefined : await findFood(user, foodId);
+    if (revision !== undefined && current?.revision !== revision)
+      throw new HttpError(409, "The profile changed. Search again to get the latest revision.");
+    const sameUnit = current?.unit === input.unit;
+    const typical = input.typical === undefined ? (sameUnit ? current?.typical ?? null : null)
+      : input.typical === null ? null : amount(input.typical, 100_000, 0.01);
+    const perPiece = input.amountPerPiece === undefined ? (sameUnit ? current?.amountPerPiece ?? null : null)
+      : input.amountPerPiece === null ? null : amount(input.amountPerPiece, 100_000, 0.01);
+    const { rows: [food] } = await postgresConnection().query<Food>(`
+      INSERT INTO nutrition.foods (user_id,id,name,brand,category,unit,kcal,protein,carbs,fat,source,notes,
+        favorite,typical,mentions,amount_per_piece,revision)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      ON CONFLICT (user_id,id) DO UPDATE SET name=excluded.name,brand=excluded.brand,category=excluded.category,
+        unit=excluded.unit,kcal=excluded.kcal,protein=excluded.protein,carbs=excluded.carbs,fat=excluded.fat,
+        source=excluded.source,notes=excluded.notes,favorite=excluded.favorite,typical=excluded.typical,
+        amount_per_piece=excluded.amount_per_piece,revision=excluded.revision
+      RETURNING ${foodColumns}
+    `, [user, current?.id ?? randomUUID(), name, brand, category, input.unit, ...values, source, notes,
+      input.favorite === undefined ? current?.favorite ?? false : input.favorite === true, typical,
+      current?.mentions ?? 0, perPiece, randomUUID()]);
+    return food!;
+  });
 }
 
-export async function range(notion: Notion, source: string, start: string, end: string) {
-  const pages = await notion.query(source, { and: [
-    dateFilter("on_or_after", shift(start, -1)), dateFilter("on_or_before", shift(end, 1)),
-  ] });
-  return pages.filter(page => dayFor(page) >= start && dayFor(page) <= end);
-}
-const uniqueDay = (pages: Page[]) => {
-  if (pages.length > 1) throw new HttpError(409, "Notion has more than one daily-log record for this date. Keep one before adding food.");
-  return pages[0];
-};
-
-export function dailyPage(notion: Notion, source: string, day: string) {
-  const key = "daily:" + source + ":" + day;
-  return serialize(key, () => createOnce(key,
-    async () => uniqueDay(await range(notion, source, day, day)),
-    () => notion.create(source, { Tag: { title: text(day) }, Datum: { date: { start: day } },
-      Quelle: select("Manuell"), "Vollständigkeit": select("Vollständig") }),
-  ));
+export async function range(user: string, start: string, end: string) {
+  const { rows } = await postgresConnection().query<EntryRow>(`
+    SELECT ${entryColumns} FROM nutrition.entries WHERE user_id=$1 AND day BETWEEN $2 AND $3 ORDER BY day,created_at,id
+  `, [user, start, end]);
+  return rows.map(presentEntry);
 }
 
-export async function setDayComplete(notion: Notion, sources: Sources, day: string, complete: boolean) {
-  if (!(await range(notion, sources.entries, day, day)).length)
-    throw new HttpError(422, "Log food before changing the completion status.");
-  const log = await dailyPage(notion, sources.daily, day);
-  const status = complete ? "Vollständig" : "Unvollständig";
-  if (label(log, "Vollständigkeit") !== status)
-    await notion.patch(log.id, { properties: { "Vollständigkeit": select(status) } });
+export async function dayStates(user: string, start: string, end: string) {
+  return (await postgresConnection().query<Day>(`
+    SELECT day::text AS day,completeness,confidence FROM nutrition.days WHERE user_id=$1 AND day BETWEEN $2 AND $3
+  `, [user, start, end])).rows;
 }
 
-export async function ensureNutritionProperty(notion: Notion, source: string, name: string, type: "rich_text" | "number") {
-  return serialize("nutrition-property:" + source + ":" + name, async () => {
-    const property = (await notion.source(source)).properties[name];
-    if (!property) await notion.request("/data_sources/" + source, "PATCH", { properties: { [name]: { [type]: {} } } });
-    else if (property.type !== type) throw new HttpError(422, "Check the configured nutrition field “" + name + "”.");
+export async function setDayComplete(user: string, day: string, complete: boolean) {
+  return changeNutrition(user, async () => {
+    const result = await postgresConnection().query(`
+      UPDATE nutrition.days SET completeness=$1 WHERE user_id=$2 AND day=$3
+        AND EXISTS (SELECT 1 FROM nutrition.entries WHERE user_id=$2 AND day=$3)
+    `, [complete ? "Vollständig" : "Unvollständig", user, day]);
+    if (!result.rowCount) throw new HttpError(422, "Log food before changing the completion status.");
   });
 }
 
 export function entryTime(day: string, value: unknown) {
-  if (value === undefined || value === null) return day;
+  if (value === undefined || value === null) return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
       !Number.isFinite(Date.parse(value)) || dayOf(value) !== day)
     throw new HttpError(400, "consumedAt must include a timezone and fall on the specified day in Europe/Vienna.");
   return new Date(value).toISOString();
 }
 
-type PersistEntry = (create: () => Promise<Page>) => Promise<Page>;
-interface EntryContext {
-  food?: ReturnType<typeof foodItem>;
-  daily?: Page | Promise<Page>;
-  persist?: PersistEntry;
-  loggedQuantity?: LoggedQuantity;
+const scaled = (macros: Macros, factor: number) => macroKeys.map(key =>
+  macros[key] === null ? null : Math.round(macros[key] * factor * 100) / 100);
+const sourceFrom = (food: Food) => food.source === "Schätzung" ? "Schätzung" : "Manuell";
+
+async function ensureDay(user: string, day: string) {
+  await postgresConnection().query("INSERT INTO nutrition.days (user_id,day) VALUES ($1,$2) ON CONFLICT DO NOTHING", [user, day]);
 }
-export async function createEntry(notion: Notion, sources: Sources, input: Json, context: EntryContext = {}) {
-  const booking = uuid(input.bookingId), foodId = uuid(input.foodId), day = validDay(input.day);
+
+export async function findEntry(user: string, rawId: unknown) {
+  const { rows: [row] } = await postgresConnection().query<EntryRow>(
+    `SELECT ${entryColumns} FROM nutrition.entries WHERE user_id=$1 AND id=$2`, [user, recordId(rawId)]);
+  if (!row) throw new HttpError(404, "Entry not found.");
+  return presentEntry(row);
+}
+
+export function createEntry(user: string, input: Json, logged?: LoggedQuantity) {
+  const booking = recordId(input.bookingId), foodId = recordId(input.foodId), day = validDay(input.day);
   const quantity = amount(input.quantity, 100_000, 0.01);
   const stamp = entryTime(day, input.consumedAt);
   const notes = input.notes === undefined ? "" : str(input.notes, 800);
-  const estimated = input.estimated === true;
-  return serialize("entry:" + sources.entries + ":" + booking, async () => {
-    const create = async () => {
-      const food = context.food ?? foodItem(await scopedPage(notion, sources.catalog, foodId));
-      if (!food.unit || macroKeys.some(key => food.macros[key] === null))
-        throw new HttpError(422, "This food needs a measurement basis and all four nutrition values before it can be logged.");
-      const daily = await (context.daily ?? dailyPage(notion, sources.daily, day));
-      return notion.create(sources.entries, {
-        "Eintrag": { title: text(food.name) }, "Datum": { date: { start: stamp } },
-        "Lebensmittel": relation(foodId), "Tageslog": relation(daily.id),
-        "Menge": number(quantity), "Einheit": select(food.unit), "Mengenstatus": select(estimated ? "Geschätzt" : "Genau"),
-        "Quelle": select(food.source === "Schätzung" ? "Schätzung" : "Manuell"), "Notiz": asText(notes),
-        [requestProperty]: asText(booking),
-        ...(context.loggedQuantity && { [loggedQuantityProperty]: asText(JSON.stringify(context.loggedQuantity)) }),
-        ...macroProps(scaled(food.macros, quantity / 100)),
-      });
-    };
-    const persist = context.persist ?? (async (write: () => Promise<Page>) => {
-      await ensureNutritionProperty(notion, sources.entries, requestProperty, "rich_text");
-      return createOnce("booking:" + sources.entries + ":" + booking,
-        async () => (await notion.query(sources.entries, { property: requestProperty, rich_text: { equals: booking } }))[0], write);
-    });
-    const entry = entryItem(await persist(create));
-    if (entry.foodId !== foodId || entry.day !== day || entry.quantity !== quantity)
-      throw new HttpError(409, "This booking was already saved with different details. Refresh the day.");
-    return entry;
+  return changeNutrition(user, async () => {
+    const db = postgresConnection();
+    const { rows: [prior] } = await db.query<EntryRow>(`
+      SELECT ${entryColumns} FROM nutrition.entries WHERE user_id=$1 AND booking_id=$2 ORDER BY created_at,id LIMIT 1
+    `, [user, booking]);
+    if (prior) {
+      const current = presentEntry(prior);
+      if (current.foodId !== foodId || current.day !== day || current.quantity !== quantity ||
+          current.notes !== notes || current.consumedAt !== stamp || current.quantityStatus !== (input.estimated === true ? "Geschätzt" : "Genau"))
+        throw new HttpError(409, "This booking was already saved with different details.");
+      return current;
+    }
+    const food = await findFood(user, foodId);
+    if (!food.unit || macroKeys.some(key => food.macros[key] === null))
+      throw new HttpError(422, "This food needs a measurement basis and all four nutrition values before it can be logged.");
+    await ensureDay(user, day);
+    const { rows: [entry] } = await db.query<EntryRow>(`
+      INSERT INTO nutrition.entries (user_id,id,food_id,day,consumed_at,name,quantity,unit,kcal,protein,carbs,fat,
+        quantity_status,source,notes,logged_value,logged_unit,logged_multiplier,logged_estimated,booking_id,revision)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+      RETURNING ${entryColumns}
+    `, [user, randomUUID(), foodId, day, stamp, food.name, quantity, food.unit, ...scaled(food.macros, quantity/100),
+      input.estimated === true ? "Geschätzt" : "Genau", sourceFrom(food), notes,
+      logged?.value, logged?.unit, logged?.baseAmountPerUnit, logged?.estimated, booking, randomUUID()]);
+    return presentEntry(entry!);
   });
 }
 
-export async function editEntry(notion: Notion, sources: Sources, id: string, input: Json, recorded?: LoggedQuantity) {
-  const entry = entryItem(await scopedPage(notion, sources.entries, id));
-  const foodId = input.foodId === undefined ? entry.foodId : uuid(input.foodId);
-  const replacement = foodId !== entry.foodId;
-  const day = input.day === undefined ? entry.day : validDay(input.day);
-  const move = day !== entry.day;
-  const basisChanged = input.unit !== undefined && input.unit !== entry.unit;
-  const stamp = input.consumedAt === undefined
-    ? (move ? day : entry.consumedAt ?? entry.day) : entryTime(day, input.consumedAt);
-  const notes = input.notes === undefined ? entry.notes : str(input.notes, 800);
-  const quantity = input.quantity === undefined ? entry.quantity :
-    input.quantity === null ? null : amount(input.quantity, 100_000, 0.01);
-  const status = input.estimated === undefined
-    ? (quantity !== entry.quantity ? "Genau" : entry.quantityStatus)
-    : input.estimated === true ? "Geschätzt" : "Genau";
-  const timestampChanged = stamp !== (entry.consumedAt ?? entry.day) &&
-    (!stamp.includes("T") || !entry.consumedAt || Date.parse(stamp) !== Date.parse(entry.consumedAt));
-  const quantityChanged = replacement || basisChanged || quantity !== entry.quantity;
-  const measured = recorded ?? (quantityChanged ? null : entry.loggedQuantity);
-  const recordedChanged = JSON.stringify(measured) !== JSON.stringify(entry.loggedQuantity);
-  const changed = recordedChanged || notes !== entry.notes || quantity !== entry.quantity || replacement || basisChanged || move || timestampChanged ||
-    status !== entry.quantityStatus;
-  if (entry.revision !== input.revision) {
-    if (input.replay === true && !changed) return entry;
-    throw new HttpError(409, "This entry changed in Notion. Refresh and try again.");
-  }
-  if (!changed) return entry;
-  const properties: Json = { Notiz: asText(notes), Mengenstatus: select(status) };
-  if (move || timestampChanged) properties.Datum = { date: { start: stamp } };
-  if (move) properties.Tageslog = relation((await dailyPage(notion, sources.daily, day)).id);
-  if (recordedChanged) properties[loggedQuantityProperty] = asText(measured ? JSON.stringify(measured) : "");
-  if (quantityChanged) {
-    if (quantity === null) throw new HttpError(422, "Enter a quantity.");
-    let values: Macros;
-    if (!replacement && !basisChanged && entry.quantity && entry.quantity > 0 && macroKeys.every(key => entry.macros[key] !== null))
-      values = scaled(entry.macros, quantity / entry.quantity);
-    else {
-      const food = foodId ? foodItem(await scopedPage(notion, sources.catalog, foodId)) : null;
-      if (!food || !food.unit || (input.unit !== undefined ? input.unit !== food.unit : !replacement && entry.unit !== food.unit) || macroKeys.some(key => food.macros[key] === null))
-        throw new HttpError(422, "This food lacks a supported measurement basis or nutrition values.");
-      values = scaled(food.macros, quantity / 100);
-      if (basisChanged) properties.Einheit = select(food.unit);
-      if (replacement) Object.assign(properties, {
-        Lebensmittel: relation(food.id), Eintrag: { title: text(food.name) }, Einheit: select(food.unit),
-        Quelle: select(food.source === "Schätzung" ? "Schätzung" : "Manuell"),
-      });
+export function editEntry(user: string, id: string, input: Json, recorded?: LoggedQuantity) {
+  return changeNutrition(user, async () => {
+    const entry = await findEntry(user, id);
+    if (entry.revision !== input.revision) throw new HttpError(409, "This entry changed. Refresh and try again.");
+    const foodId = input.foodId === undefined ? entry.foodId : recordId(input.foodId);
+    const replacement = foodId !== entry.foodId;
+    const day = input.day === undefined ? entry.day : validDay(input.day);
+    const stamp = input.consumedAt === undefined ? (day === entry.day ? entry.consumedAt : null) : entryTime(day, input.consumedAt);
+    const notes = input.notes === undefined ? entry.notes : str(input.notes, 800);
+    const quantity = input.quantity === undefined ? entry.quantity : amount(input.quantity, 100_000, 0.01);
+    const status = input.estimated === undefined ? (quantity !== entry.quantity ? "Genau" : entry.quantityStatus)
+      : input.estimated === true ? "Geschätzt" : "Genau";
+    const basisChanged = input.unit !== undefined && input.unit !== entry.unit;
+    const recalculate = replacement || basisChanged || quantity !== entry.quantity;
+    const measured = recorded ?? (recalculate ? null : entry.loggedQuantity);
+    let macros = macroKeys.map(key => entry.macros[key]);
+    let { name, unit, source } = entry;
+    if (recalculate) {
+      if (quantity === null) throw new HttpError(422, "Enter a quantity.");
+      if (!replacement && !basisChanged && entry.quantity && macroKeys.every(key => entry.macros[key] !== null))
+        macros = scaled(entry.macros, quantity / entry.quantity);
+      else {
+        const food = foodId ? await findFood(user, foodId) : null;
+        if (!food?.unit || macroKeys.some(key => food.macros[key] === null) ||
+            (input.unit !== undefined ? input.unit !== food.unit : !replacement && entry.unit !== food.unit))
+          throw new HttpError(422, "This food lacks a supported measurement basis or nutrition values.");
+        macros = scaled(food.macros, quantity / 100);
+        unit = food.unit;
+        if (replacement) { name = food.name; source = sourceFrom(food); }
+      }
     }
-    Object.assign(properties, { Menge: number(quantity), ...macroProps(values) });
-  }
-  return entryItem(await notion.patch(id, { properties }));
+    if (!recalculate && day === entry.day && stamp === entry.consumedAt && notes === entry.notes &&
+        status === entry.quantityStatus && JSON.stringify(measured) === JSON.stringify(entry.loggedQuantity)) return entry;
+    await ensureDay(user, day);
+    const { rows: [updated] } = await postgresConnection().query<EntryRow>(`
+      UPDATE nutrition.entries SET food_id=$1,day=$2,consumed_at=$3,name=$4,quantity=$5,unit=$6,kcal=$7,protein=$8,carbs=$9,
+        fat=$10,quantity_status=$11,source=$12,notes=$13,logged_value=$14,logged_unit=$15,logged_multiplier=$16,
+        logged_estimated=$17,revision=$18 WHERE user_id=$19 AND id=$20 RETURNING ${entryColumns}
+    `, [foodId, day, stamp, name, quantity, unit, ...macros, status, source, notes, measured?.value,
+      measured?.unit, measured?.baseAmountPerUnit, measured?.estimated, randomUUID(), user, entry.id]);
+    return presentEntry(updated!);
+  });
+}
+
+export function deleteEntry(user: string, id: string, revision: unknown) {
+  return changeNutrition(user, async () => {
+    const entry = await findEntry(user, id);
+    if (entry.revision !== revision) throw new HttpError(409, "This entry changed. Refresh and try again.");
+    await postgresConnection().query("DELETE FROM nutrition.entries WHERE user_id=$1 AND id=$2", [user, entry.id]);
+    return entry.day;
+  });
 }
 
 export const nutritionDayComplete = (status: string) => status === "Vollständig" || status === "Wahrscheinlich vollständig";
 
-export function summarize(day: string, entries: ReturnType<typeof entryItem>[], log?: Page) {
+export function summarize(day: string, entries: Entry[], log?: Day) {
   const totals = Object.fromEntries(macroKeys.map(key => {
     const values = entries.flatMap(entry => entry.macros[key] === null ? [] : [entry.macros[key]]);
     return [key, values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) * 100) / 100 : null];
   })) as Macros;
-  const storedCompleteness = log ? label(log, "Vollständigkeit") : "";
-  // Legacy "Teilweise" was also the automatic default, so it cannot identify an explicit exclusion.
-  const completeness = entries.length && (!storedCompleteness || storedCompleteness === "Teilweise")
-    ? "Vollständig" : storedCompleteness;
-  const confidence = log ? label(log, "Sicherheit") : "";
-  const partial = entries.length > 0 && (
-    !nutritionDayComplete(completeness) ||
-    entries.some(entry => entry.quantityStatus !== "Genau" || entry.source === "Schätzung" || macroKeys.some(key => entry.macros[key] === null))
-  );
-  return { day, count: entries.length, totals, completeness, confidence, partial };
+  const stored = log?.completeness ?? "";
+  const completeness = entries.length && (!stored || stored === "Teilweise") ? "Vollständig" : stored;
+  const partial = entries.length > 0 && (!nutritionDayComplete(completeness) || entries.some(entry =>
+    entry.quantityStatus !== "Genau" || entry.source === "Schätzung" || macroKeys.some(key => entry.macros[key] === null)));
+  return { day, count: entries.length, totals, completeness, confidence: log?.confidence ?? "", partial };
 }
 
-export const defaultGoals = { kcal: 3250, protein: 180, fat: 100 };
-export function goalsWithCarbs(goals: typeof defaultGoals) {
-  return { ...goals, carbs: Math.round((goals.kcal - 4 * goals.protein - 9 * goals.fat) / 4) };
+const defaultGoals = { kcal: 3250, protein: 180, fat: 100 };
+const goalsWithCarbs = (goals: typeof defaultGoals) => ({
+  ...goals, carbs: Math.round((goals.kcal - 4 * goals.protein - 9 * goals.fat) / 4),
+});
+export async function readGoals(user: string) {
+  const { rows: [goals] } = await postgresConnection().query<typeof defaultGoals>(
+    "SELECT kcal,protein,fat FROM nutrition.targets WHERE user_id=$1", [user]);
+  return goalsWithCarbs(goals ?? defaultGoals);
 }
-db.exec(`CREATE TABLE IF NOT EXISTS nutrition_target_history (
-  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-  source TEXT NOT NULL,
-  effective_day TEXT NOT NULL,
-  changed_at TEXT NOT NULL,
-  targets TEXT NOT NULL,
-  PRIMARY KEY (user_id,source,changed_at)
-)`);
 
-export function targetHistory(user: string, source: string | null) {
-  if (!source) return [];
-  return db.prepare<[string, string], { effective_day: string; changed_at: string; targets: string }>(
-    "SELECT effective_day,changed_at,targets FROM nutrition_target_history WHERE user_id=? AND source=? ORDER BY changed_at",
-  ).all(user, source).map(row => ({ effectiveDay: row.effective_day, changedAt: row.changed_at,
-    targets: JSON.parse(row.targets) as ReturnType<typeof goalsWithCarbs> }));
+export async function targetHistory(user: string) {
+  return (await postgresConnection().query<{ effectiveDay: string; targets: ReturnType<typeof goalsWithCarbs> }>(`
+    SELECT effective_day::text AS "effectiveDay",jsonb_build_object('kcal',kcal,'protein',protein,'carbs',carbs,'fat',fat) AS targets
+    FROM nutrition.target_history WHERE user_id=$1 ORDER BY effective_day,changed_at
+  `, [user])).rows;
 }
-const goalsTitle = "Ernährungsziele";
-const goalsRow = "Tagesziele";
-async function getGoalPage(notion: Notion, source: string) {
-  const rows = await notion.query(source, { property: "Ziel", title: { equals: goalsRow } });
-  if (rows.length > 1) throw new HttpError(409, "Your Notion goals source has multiple Tagesziele rows.");
-  return rows[0];
-}
-export async function readGoals(notion: Notion, source?: string | null) {
-  const page = source ? await getGoalPage(notion, source) : undefined;
-  if (!page) return goalsWithCarbs(defaultGoals);
-  const kcal = numeric(page, "Kalorien"), protein = numeric(page, "Protein"), fat = numeric(page, "Fett");
-  if (kcal === null || protein === null || fat === null || kcal <= 0 || protein < 0 || fat < 0 || 4 * protein + 9 * fat > kcal)
-    throw new HttpError(422, "Check the calorie, protein and fat targets in Notion.");
-  return goalsWithCarbs({ kcal, protein, fat });
-}
-export async function setGoals(notion: Notion, userId: string, settings: Sources, input: Json, onlyIfMissing = false) {
-  const goal = { kcal: amount(input.kcal, 20_000, 1), protein: amount(input.protein, 1000), fat: amount(input.fat, 1000) };
-  if (goal.protein * 4 + goal.fat * 9 > goal.kcal)
-    throw new HttpError(422, "Calories must cover the protein and fat targets before carbs can be calculated.");
-  const parent = settings.goals ? null : (await notion.source(settings.daily)).parent.database_id;
-  if (!settings.goals && !parent) throw new HttpError(422, "The daily-log data source needs a parent Notion database.");
-  const source = settings.goals ?? await serialize("goals-source:" + parent, async () => {
-    const key = "goals-source:" + parent;
-    const result = await createOnce(key, async () => {
-      const database = await notion.request<{ data_sources: Array<{ id: string; name: string }> }>("/databases/" + parent);
-      return database.data_sources.find(item => item.name === goalsTitle);
-    }, () => notion.request<{ id: string; name: string }>("/data_sources", "POST", {
-      parent: { type: "database_id", database_id: parent }, title: text(goalsTitle),
-      properties: Object.fromEntries(Object.entries(goalFields).map(([name, type]) => [name, { [type]: type === "number" ? { format: "number" } : {} }])),
-    }));
-    saveSources(userId, { ...settings, goals: result.id });
-    return result.id;
-  });
 
-  const result = await serialize("goals-row:" + source, async () => {
-    const properties = { Ziel: { title: text(goalsRow) }, Kalorien: number(goal.kcal), Protein: number(goal.protein), Fett: number(goal.fat) };
-    const existing = await getGoalPage(notion, source);
-    if (existing && onlyIfMissing) return readGoals(notion, source);
-    if (existing) await notion.patch(existing.id, { properties });
-    else {
-      const row = await createOnce("goals-row:" + source, () => getGoalPage(notion, source), () => notion.create(source, properties));
-      if (onlyIfMissing) return readGoals(notion, source);
-      if (numeric(row, "Kalorien") !== goal.kcal || numeric(row, "Protein") !== goal.protein || numeric(row, "Fett") !== goal.fat)
-        await notion.patch(row.id, { properties });
+export function setGoals(user: string, input: Json, partial = false) {
+  return changeNutrition(user, async () => {
+    const previous = await readGoals(user);
+    const values = partial ? { ...previous, ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) } : input;
+    const goals = { kcal: amount(values.kcal, 20_000, 1), protein: amount(values.protein, 1000), fat: amount(values.fat, 1000) };
+    if (goals.protein * 4 + goals.fat * 9 > goals.kcal)
+      throw new HttpError(422, "Calories must cover the protein and fat targets before carbs can be calculated.");
+    const result = goalsWithCarbs(goals);
+    const db = postgresConnection(), effectiveDate = today();
+    if (macroKeys.some(key => previous[key] !== result[key])) {
+      await db.query(`
+        INSERT INTO nutrition.targets (user_id,kcal,protein,fat) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (user_id) DO UPDATE SET kcal=excluded.kcal,protein=excluded.protein,fat=excluded.fat
+      `, [user, goals.kcal, goals.protein, goals.fat]);
+      await db.query(`
+        INSERT INTO nutrition.target_history (user_id,effective_day,kcal,protein,carbs,fat) VALUES ($1,$2,$3,$4,$5,$6)
+      `, [user, effectiveDate, goals.kcal, goals.protein, result.carbs, goals.fat]);
     }
-    return goalsWithCarbs(goal);
+    return { previous, goals: result, effectiveDate };
   });
-  if (!onlyIfMissing) {
-    const history = targetHistory(userId, source).at(-1);
-    if (!history || JSON.stringify(history.targets) !== JSON.stringify(result))
-      db.prepare("INSERT INTO nutrition_target_history VALUES (?,?,?,?,?)")
-        .run(userId, source, today(), new Date().toISOString(), JSON.stringify(result));
-  }
-  return { goals: result, source };
 }

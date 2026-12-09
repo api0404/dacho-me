@@ -1,150 +1,88 @@
-import { apiKey } from "@better-auth/api-key";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyRequest } from "fastify";
-import { adminEmail, authSecret } from "../../shared/config.js";
-import { authDb, db } from "../../shared/database.js";
-import {
-  hashPassword,
-  now,
-  tokenHash,
-  verifyPassword,
-} from "../../shared/security.js";
-import { sendChangeEmailConfirmation, sendPasswordReset, sendVerification } from "./email.js";
-import { setModules, type ModuleGrants } from "./modules.js";
+import type { Pool } from "pg";
+import { adminEmail } from "../../shared/config.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
+import { tokenHash } from "../../shared/security.js";
+import { authOptions } from "./auth-options.js";
+import type { ModuleGrants } from "./modules.js";
 
-const inviteReservations = new Map<string, { hash: string; at: number; modules: ModuleGrants }>();
+type Reservation = { hash: string; email: string; at: Date; modules: ModuleGrants };
+const state = new AsyncLocalStorage<{ invite?: Reservation }>();
 
-export const auth = betterAuth({
-  appName: "dacho.me",
-  baseURL: "https://app.dacho.me/auth",
-  basePath: "/auth",
-  secret: authSecret,
-  database: authDb,
-  user: {
-    changeEmail: { enabled: true, sendChangeEmailConfirmation, updateEmailWithoutVerification: false },
-    additionalFields: {
-      role: {
-        type: "string",
-        required: false,
-        defaultValue: "user",
-        input: false,
-      },
+function createAuth(pool: Pool) {
+  return betterAuth({
+    ...authOptions,
+    database: pool,
+    hooks: {
+      before: createAuthMiddleware(async ctx => {
+        if (ctx.path === "/change-email") {
+          const session = await getSessionFromCtx(ctx);
+          if (session && adminEmail && session.user.email.toLowerCase() === adminEmail)
+            throw new APIError("FORBIDDEN", { message: "The site owner’s email is managed in the server configuration." });
+        }
+        if (ctx.path !== "/sign-up/email") return;
+        const request = state.getStore();
+        const raw = ctx.headers?.get("x-invite-token") ?? "";
+        const email = String(ctx.body?.email ?? "").trim().toLowerCase();
+        if (!request || !raw || !email.includes("@") || String(ctx.body?.password ?? "").length < 12)
+          throw new APIError("BAD_REQUEST", { message: "A valid invite, email, and password are required." });
+        const hash = tokenHash(raw);
+        if ((await postgresConnection(pool).query('SELECT 1 FROM identity."user" WHERE email=$1', [email])).rowCount)
+          throw new APIError("BAD_REQUEST", { message: "Unable to create account." });
+        const { rows: [modules] } = await postgresConnection(pool).query<ModuleGrants>(`
+          UPDATE identity.invites SET use_count=use_count+1
+          WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP AND use_count<max_uses
+          RETURNING files,atlas,boostcamp,nutrition,weight,places
+        `, [hash]);
+        if (!modules) throw new APIError("FORBIDDEN", { message: "This invite is invalid, expired, revoked, or fully used." });
+        request.invite = { hash,email,at:new Date(),modules };
+      }),
+      after: createAuthMiddleware(async ctx => {
+        if (ctx.path !== "/sign-up/email") return;
+        await settleInvite(pool);
+      }),
     },
-  },
-  trustedOrigins: ["https://app.dacho.me", "https://dacho.me", "https://f.dacho.me"],
-  emailAndPassword: {
-    enabled: true,
-    requireEmailVerification: true,
-    minPasswordLength: 12,
-    maxPasswordLength: 128,
-    password: {
-      hash: hashPassword,
-      verify: ({ hash, password }) => verifyPassword(password, hash),
-    },
-    sendResetPassword: sendPasswordReset,
-    resetPasswordTokenExpiresIn: 3600,
-    revokeSessionsOnPasswordReset: true,
-  },
-  emailVerification: {
-    sendVerificationEmail: sendVerification,
-    sendOnSignUp: true,
-    sendOnSignIn: true,
-    expiresIn: 3600,
-  },
-  session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
-  advanced: {
-    useSecureCookies: true,
-    cookiePrefix: "dacho",
-    defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax" },
-    crossSubDomainCookies: { enabled: true, domain: "dacho.me" },
-    ipAddress: { ipAddressHeaders: ["x-real-ip"] },
-  },
-  plugins: [
-    apiKey({
-      apiKeyHeaders: "x-api-key",
-      enableSessionForAPIKeys: true,
-      rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 120 },
-    }),
-  ],
-  hooks: {
-    before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === "/change-email") {
-        const session = await getSessionFromCtx(ctx);
-        if (session && adminEmail && session.user.email.toLowerCase() === adminEmail)
-          throw new APIError("FORBIDDEN", { message: "The site owner’s email is managed in the server configuration." });
-      }
-      if (ctx.path !== "/sign-up/email") return;
-      const raw = ctx.headers?.get("x-invite-token") || "";
-      const email = String(ctx.body?.email || "")
-        .trim()
-        .toLowerCase();
-      const password = String(ctx.body?.password || "");
-      if (!raw || !email.includes("@") || password.length < 12)
-        throw new APIError("BAD_REQUEST", {
-          message: "A valid invite, email, and password are required.",
-        });
-      if (
-        db
-          .prepare<unknown[], { id: string; name: string; email: string }>(
-            "SELECT 1 FROM user WHERE email=?",
-          )
-          .get(email)
-      )
-        throw new APIError("BAD_REQUEST", {
-          message: "Unable to create account.",
-        });
-      const hash = tokenHash(raw);
-      const invite = db.prepare<unknown[], { files: number; atlas: number; boostcamp: number; nutrition: number; weight: number; places: number }>(
-        "SELECT files,atlas,boostcamp,nutrition,weight,places FROM invites WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND use_count<max_uses",
-      ).get(hash, now());
-      if (!invite)
-        throw new APIError("FORBIDDEN", {
-          message: "This invite is invalid, expired, revoked, or fully used.",
-        });
-      const result = db
-        .prepare(
-          "UPDATE invites SET use_count=use_count+1 WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND use_count<max_uses",
-        )
-        .run(hash, now());
-      if (!result.changes)
-        throw new APIError("FORBIDDEN", {
-          message: "This invite is invalid, expired, revoked, or fully used.",
-        });
-      inviteReservations.set(`${email}:${hash}`, {
-        hash,
-        at: now(),
-        modules: {
-          files: invite.files === 1, atlas: invite.atlas === 1,
-          boostcamp: invite.boostcamp === 1, nutrition: invite.nutrition === 1, weight: invite.weight === 1, places: invite.places === 1,
-        },
-      });
-    }),
-    after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/sign-up/email") return;
-      const email = String(ctx.body?.email || "")
-        .trim()
-        .toLowerCase();
-      const raw = ctx.headers?.get("x-invite-token") || "";
-      if (!raw) return;
-      const key = `${email}:${tokenHash(raw)}`;
-      const reservation = inviteReservations.get(key);
-      if (!reservation) return;
-      inviteReservations.delete(key);
-      const created = db.prepare<unknown[], { id: string }>(
-        "SELECT id FROM user WHERE email=? AND createdAt>=?",
-      ).get(email, reservation.at - 1000);
-      if (created) setModules(created.id, reservation.modules);
-      else
-        db.prepare(
-          "UPDATE invites SET use_count=MAX(0,use_count-1) WHERE token_hash=?",
-        ).run(reservation.hash);
-    }),
-  },
-});
+  });
+}
 
-export const requestHeaders = (request: FastifyRequest) =>
-  fromNodeHeaders(request.headers);
+async function settleInvite(pool: Pool) {
+  const request = state.getStore();
+  const reservation = request?.invite;
+  if (!reservation || !request) return;
+  await inTransaction(pool, async client => {
+    const { rows: [created] } = await client.query<{ id: string }>(
+      'SELECT id FROM identity."user" WHERE email=$1 AND "createdAt">=$2', [reservation.email,reservation.at]);
+    if (created) {
+      const grants = reservation.modules;
+      await client.query(`
+        INSERT INTO identity.user_modules (user_id,files,atlas,boostcamp,nutrition,weight,places)
+        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (user_id) DO NOTHING
+      `, [created.id,grants.files,grants.atlas,grants.boostcamp,grants.nutrition,grants.weight,grants.places]);
+    } else {
+      await client.query("UPDATE identity.invites SET use_count=greatest(0,use_count-1) WHERE token_hash=$1",[reservation.hash]);
+    }
+  });
+  request.invite = undefined;
+}
+
+let instance: { pool: Pool; auth: ReturnType<typeof createAuth> } | undefined;
+export function authForApp() {
+  const pool = postgresPool();
+  if (instance?.pool !== pool) instance = { pool,auth:createAuth(pool) };
+  return instance.auth;
+}
+
+export function handleAuthRequest(request: Request) {
+  return state.run({}, async () => {
+    try { return await authForApp().handler(request); }
+    finally { await settleInvite(postgresPool()); }
+  });
+}
+
+export const requestHeaders = (request: FastifyRequest) => fromNodeHeaders(request.headers);
 export const sessionFor = (request: FastifyRequest) =>
-  auth.api.getSession({ headers: requestHeaders(request) });
+  authForApp().api.getSession({ headers: requestHeaders(request) });

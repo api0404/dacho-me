@@ -26,8 +26,8 @@ async function load() {
   finally { reading.value = false; }
 }
 const monday = computed(() => dateAt(day.value, -(new Date(day.value + "T12:00:00Z").getUTCDay() + 6) % 7));
-const usable = computed(() => props.data?.connected && props.data.logSource && !props.data.logError && !props.data.omitted);
-const schedule = computed(() => !!props.data?.planSource && !props.data.planError && trainingOverview(props.data, today()).scheduled);
+const usable = computed(() => props.data && !props.data.omitted);
+const schedule = computed(() => !!props.data && trainingOverview(props.data, today()).scheduled);
 const calendar = computed(() => Array.from({ length: 7 }, (_, index) => {
   const date = dateAt(monday.value, index), future = date > today();
   const overview = props.data ? trainingOverview(props.data, date) : undefined;

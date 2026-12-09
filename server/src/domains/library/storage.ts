@@ -15,7 +15,9 @@ import {
   tempDir,
   uploadDir,
 } from "../../shared/config.js";
-import { db } from "../../shared/database.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
+import { fileColumns } from "./records.js";
+import { cleanupAccountFiles } from "../identity/account-deletion.js";
 import { badRequest, HttpError } from "../../shared/errors.js";
 import { id, now } from "../../shared/security.js";
 import type * as Models from "../../shared/types.js";
@@ -85,29 +87,14 @@ const inspectFile = async (filename: string, mime: string) => {
 };
 
 export const storage = async () => {
-  const used =
-    Number(
-      db
-        .prepare<unknown[], { total: number }>(
-          "SELECT COALESCE(SUM(size),0) total FROM files",
-        )
-        .get()!.total,
-    ) +
-    Number(
-      db
-        .prepare<unknown[], { total: number }>(
-          "SELECT COALESCE(SUM(received_size),0) total FROM pending_uploads",
-        )
-        .get()!.total,
-    ) +
-    archivedImageBytes();
-  const reserved = Number(
-    db
-      .prepare<unknown[], { total: number }>(
-        "SELECT COALESCE(SUM(expected_size-received_size),0) total FROM pending_uploads",
-      )
-      .get()!.total,
-  );
+  const [{ rows: [totals] }, archiveBytes] = await Promise.all([
+    postgresConnection().query<{ used: string; reserved: string }>(`
+      SELECT (SELECT coalesce(sum(size),0) FROM library.files) + coalesce(sum(received_size),0) AS used,
+        coalesce(sum(expected_size-received_size),0) AS reserved FROM library.pending_uploads
+    `),
+    archivedImageBytes(),
+  ]);
+  const used = Number(totals!.used) + archiveBytes, reserved = Number(totals!.reserved);
   const filesystem = await statfs(dataDir);
   return {
     used,
@@ -131,15 +118,13 @@ export const assertCapacity = async (size: number, limit = maxBytes) => {
     throw new HttpError(507, "The server is low on disk space.");
 };
 
-let reservationQueue: Promise<unknown> = Promise.resolve();
-export const reserveCapacity = (size: number, reserve: () => unknown, limit = maxBytes) => {
-  const operation = reservationQueue.then(async () => {
+export function reserveCapacity<T>(size: number, reserve: () => Promise<T>, limit = maxBytes) {
+  return inTransaction(postgresPool(), async db => {
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended('library-storage-capacity', 0))");
     await assertCapacity(size, limit);
     return reserve();
   });
-  reservationQueue = operation.catch(() => undefined);
-  return operation;
-};
+}
 
 const expiryDurations: Record<string, number> = {
   "1h": 3600000,
@@ -158,7 +143,7 @@ const processMediaNow = async (
 ) => {
   if (!record.mime.startsWith("video/")) return record;
   try {
-    await assertCapacity(record.size, uploadPolicy(record.user_id).maxBytes);
+    await assertCapacity(record.size, (await uploadPolicy(record.user_id)).maxBytes);
   } catch (error) {
     if (muteAudio)
       throw new HttpError(
@@ -205,12 +190,12 @@ const processMediaNow = async (
       filename = path.join(uploadDir, convertedName);
       await rename(converted, filename);
       const convertedInfo = await stat(filename);
-      db.prepare("UPDATE files SET stored_name=?,mime=?,size=? WHERE id=?").run(
+      await postgresConnection().query("UPDATE library.files SET stored_name=$1,mime=$2,size=$3 WHERE id=$4", [
         convertedName,
         "video/mp4",
         convertedInfo.size,
         record.id,
-      );
+      ]);
       record.stored_name = convertedName;
       record.mime = "video/mp4";
       record.size = convertedInfo.size;
@@ -247,10 +232,10 @@ const processMediaNow = async (
       );
       await rename(muted, filename);
       const mutedInfo = await stat(filename);
-      db.prepare("UPDATE files SET size=? WHERE id=?").run(
+      await postgresConnection().query("UPDATE library.files SET size=$1 WHERE id=$2", [
         mutedInfo.size,
         record.id,
-      );
+      ]);
       record.size = mutedInfo.size;
     } catch {
       await rm(muted, { force: true });
@@ -281,10 +266,10 @@ const processMediaNow = async (
       );
       await rename(optimized, filename);
       const optimizedInfo = await stat(filename);
-      db.prepare("UPDATE files SET size=? WHERE id=?").run(
+      await postgresConnection().query("UPDATE library.files SET size=$1 WHERE id=$2", [
         optimizedInfo.size,
         record.id,
-      );
+      ]);
       record.size = optimizedInfo.size;
     } catch {
       await rm(optimized, { force: true });
@@ -310,10 +295,10 @@ const processMediaNow = async (
       ],
       { timeout: 2 * 60 * 1000 },
     );
-    db.prepare("UPDATE files SET poster_name=? WHERE id=?").run(
+    await postgresConnection().query("UPDATE library.files SET poster_name=$1 WHERE id=$2", [
       posterName,
       record.id,
-    );
+    ]);
     record.poster_name = posterName;
   } catch {
     /* Poster creation is optional. */
@@ -356,20 +341,11 @@ const finalizeNow = async ({
     .basename(originalName || "upload")
     .slice(0, 240);
   if (visibility !== "protected" && expiresAt === null) {
-    const duplicate = db
-      .prepare<unknown[], Models.FileRecord>(
-        "SELECT * FROM files WHERE user_id=? AND source_hash=? AND source_mime=? AND original_name=? AND visibility=? AND expires_at IS NULL AND transcode=? AND keep_location=? AND mute_audio=? AND status='ready' LIMIT 1",
-      )
-      .get(
-        userId,
-        sourceHash,
-        mime,
-        safeOriginalName,
-        visibility,
-        transcode ? 1 : 0,
-        keepLocation ? 1 : 0,
-        muteAudio ? 1 : 0,
-      );
+    const { rows: [duplicate] } = await postgresConnection().query<Models.FileRecord>(`
+      SELECT ${fileColumns} FROM library.files f WHERE f.user_id=$1 AND f.source_hash=$2 AND f.source_mime=$3
+        AND f.original_name=$4 AND f.visibility=$5 AND f.expires_at IS NULL AND f.transcode=$6
+        AND f.keep_location=$7 AND f.mute_audio=$8 AND f.status='ready' LIMIT 1
+    `, [userId, sourceHash, mime, safeOriginalName, visibility, transcode, keepLocation, muteAudio]);
     if (duplicate) {
       await rm(temporary, { force: true });
       return { ...duplicate, duplicate: true };
@@ -412,30 +388,17 @@ const finalizeNow = async ({
     keep_location: keepLocation ? 1 : 0,
     mute_audio: muteAudio ? 1 : 0,
   };
-  db.prepare(
-    "INSERT INTO files (id,stored_name,original_name,mime,size,created_at,expires_at,visibility,password_hash,user_id,status,source_hash,source_mime,transcode,keep_location,mute_audio) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-  ).run(
-    record.id,
-    record.stored_name,
-    record.original_name,
-    record.mime,
-    record.size,
-    record.created_at,
-    record.expires_at,
-    record.visibility,
-    record.password_hash,
-    record.user_id,
-    record.status,
-    record.source_hash,
-    record.source_mime,
-    record.transcode,
-    record.keep_location,
-    record.mute_audio,
-  );
+  const db = postgresConnection();
+  await db.query(`
+    INSERT INTO library.files (id,stored_name,original_name,mime,size,created_at,expires_at,visibility,password_hash,
+      user_id,status,source_hash,source_mime,transcode,keep_location,mute_audio)
+    VALUES ($1,$2,$3,$4,$5,$15,$6,$7,$8,$9,'processing',$10,$11,$12,$13,$14)
+  `, [fileId, storedName, safeOriginalName, mime, size, expiresAt === null ? null : new Date(expiresAt), visibility,
+    passwordHash, userId, sourceHash, mime, transcode, keepLocation, muteAudio, new Date(record.created_at)]);
   try {
     await rename(temporary, path.join(uploadDir, storedName));
   } catch (error) {
-    db.prepare("DELETE FROM files WHERE id=?").run(record.id);
+    await db.query("DELETE FROM library.files WHERE id=$1", [record.id]);
     throw error;
   }
   try {
@@ -443,15 +406,15 @@ const finalizeNow = async ({
     record.final_hash = await hashFile(
       path.join(uploadDir, record.stored_name),
     );
-    db.prepare("UPDATE files SET final_hash=? WHERE id=?").run(
+    await db.query("UPDATE library.files SET final_hash=$1,status='ready' WHERE id=$2", [
       record.final_hash,
       record.id,
-    );
+    ]);
   } catch (error) {
     await rm(path.join(uploadDir, record.stored_name), { force: true });
     if (record.poster_name)
       await rm(path.join(uploadDir, record.poster_name), { force: true });
-    db.prepare("DELETE FROM files WHERE id=?").run(record.id);
+    await db.query("DELETE FROM library.files WHERE id=$1", [record.id]);
     throw error;
   }
   return record;
@@ -460,10 +423,10 @@ const finalizeNow = async ({
 export const ensureFinalHash = async (record: Models.FileRecord) => {
   if (record.final_hash) return record.final_hash;
   const finalHash = await hashFile(path.join(uploadDir, record.stored_name));
-  db.prepare("UPDATE files SET final_hash=? WHERE id=?").run(
+  await postgresConnection().query("UPDATE library.files SET final_hash=$1 WHERE id=$2", [
     finalHash,
     record.id,
-  );
+  ]);
   record.final_hash = finalHash;
   return finalHash;
 };
@@ -476,42 +439,33 @@ export const finalize = (options: Models.FinalizeOptions) => {
 };
 
 export const cleanup = async () => {
-  db.prepare("DELETE FROM completed_uploads WHERE created_at<=?").run(now() - 86400000);
-  db.prepare(
-    "DELETE FROM bundles WHERE expires_at IS NOT NULL AND expires_at<=?",
-  ).run(now());
-  const expired = db
-    .prepare<unknown[], Models.FileRecord>(
-      "SELECT * FROM files WHERE expires_at IS NOT NULL AND expires_at<=?",
-    )
-    .all(now());
-  for (const file of expired) {
-    await rm(path.join(uploadDir, file.stored_name), { force: true });
-    if (file.poster_name)
-      await rm(path.join(uploadDir, file.poster_name), { force: true });
-    db.prepare("DELETE FROM files WHERE id=?").run(file.id);
-  }
-  const abandoned = db
-    .prepare<unknown[], Models.PendingUpload>(
-      "SELECT * FROM pending_uploads WHERE created_at<=?",
-    )
-    .all(now() - 86400000);
-  for (const item of abandoned) {
-    await rm(path.join(tempDir, item.temp_name), { force: true });
-    db.prepare("DELETE FROM pending_uploads WHERE id=?").run(item.id);
-  }
-  const referenced = new Set(
-    db
-      .prepare<unknown[], Models.PendingUpload>(
-        "SELECT temp_name FROM pending_uploads",
+  const db = postgresConnection();
+  await inTransaction(postgresPool(), async client => {
+    await client.query("DELETE FROM library.completed_uploads WHERE created_at<=CURRENT_TIMESTAMP-interval '24 hours'");
+    await client.query("DELETE FROM library.collections WHERE expires_at<=CURRENT_TIMESTAMP");
+    await client.query(`
+      WITH expired AS (
+        DELETE FROM library.files WHERE expires_at<=CURRENT_TIMESTAMP
+          OR (status='processing' AND created_at<=CURRENT_TIMESTAMP-interval '24 hours')
+        RETURNING stored_name,poster_name
+      ), abandoned AS (
+        DELETE FROM library.pending_uploads WHERE created_at<=CURRENT_TIMESTAMP-interval '24 hours' RETURNING temp_name
       )
-      .all()
-      .map((item) => item.temp_name),
-  );
+      INSERT INTO core.account_disk_cleanup (directory,name)
+      SELECT 'upload',stored_name FROM expired UNION ALL SELECT 'upload',poster_name FROM expired WHERE poster_name IS NOT NULL
+      UNION ALL SELECT 'pending',temp_name FROM abandoned ON CONFLICT DO NOTHING
+    `);
+  });
+  await cleanupAccountFiles();
+  const { rows } = await db.query<{ temp_name: string }>("SELECT temp_name FROM library.pending_uploads");
+  const referenced = new Set(rows.map(item => item.temp_name));
   for (const entry of await readdir(tempDir, { withFileTypes: true })) {
     if (!entry.isFile() || referenced.has(entry.name)) continue;
     const filename = path.join(tempDir, entry.name);
-    if ((await stat(filename)).mtimeMs <= now() - 86400000)
-      await rm(filename, { force: true });
+    try {
+      if ((await stat(filename)).mtimeMs <= now() - 86400000) await rm(filename, { force: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
 };

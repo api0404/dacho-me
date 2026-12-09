@@ -1,18 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/notion-data.js";
+import { shift, today } from "../../shared/calendar.js";
 import { activityCalendar, defaultActivityZone } from "../activity/model.js";
-import { readActivityDays } from "../activity/notion.js";
-import { activityDiagnostics, activitySettings, pendingActivityWrites } from "../activity/store.js";
+import { activityDiagnostics, activitySettings, readActivityDays } from "../activity/store.js";
 import { boostcampStatus } from "../boostcamp/routes.js";
 import { goalOverview } from "../goals/service.js";
-import { nutritionContext } from "../nutrition/context.js";
 import { nutritionDayComplete } from "../nutrition/data.js";
 import { nutritionDays, readNutrition } from "../nutrition/queries.js";
 import { trainingHistory } from "../training/mcp-tools.js";
 import { bodyReport } from "../weight/mcp-tools.js";
-import { readWeights } from "../weight/routes.js";
+import { readWeights } from "../weight/body.js";
 import { dailyValues, DAY_MS } from "../weight/trend.js";
 import type { Scope } from "./oauth.js";
 import { dates, dateRange, day, localDays, readHints, security, type RunTool } from "./tool-contract.js";
@@ -36,7 +34,7 @@ const trackerScopes = ["nutrition:read", "body:read", "activity:read", "training
 const seriesRead = { annotations: readHints, _meta: security(...trackerScopes.slice(0, 4)) };
 const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 const known = (value: number | null): value is number => value !== null;
-const activityZone = (user: string) => activitySettings(user).timezone ?? defaultActivityZone;
+const activityZone = async (user: string) => (await activitySettings(user)).timezone ?? defaultActivityZone;
 const errorText = (error: unknown) => error instanceof HttpError ? error.message : "The source could not be loaded.";
 const sessionMetrics = ["training_sessions", "training_sets", "training_minutes"] as const;
 const timezonesSchema = z.record(z.string(), z.string());
@@ -53,8 +51,7 @@ async function observations(user: string, selected: Metric[], start: string, end
   const failures: Record<string, string> = {};
   const tasks: Partial<Record<Scope, () => Promise<void>>> = {
     "nutrition:read": async () => {
-      const { notion, sources } = nutritionContext(user);
-      const days = await nutritionDays(notion, sources, start, end);
+      const days = await nutritionDays(user, start, end);
       for (const [metric, key] of [["calories", "kcal"], ["protein", "protein"], ["carbs", "carbs"], ["fat", "fat"]] as const) {
         values[metric] = new Map(days.flatMap(day => {
           const value = day.totals[key];
@@ -131,11 +128,11 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     if (disallowed.length) throw new HttpError(403, "Grant the required read scopes for: " + disallowed.join(", "));
     return [...new Set(selection)];
   };
-  const timezones = () => ({
+  const timezones = async () => ({
     ...(permitted("nutrition:read") && { nutrition: "Europe/Vienna" }),
     ...(permitted("body:read") && { body: "Europe/Vienna" }),
     ...(permitted("training:read") && { training: "Europe/Vienna" }),
-    ...(permitted("activity:read") && { activity: activityZone(user) }),
+    ...(permitted("activity:read") && { activity: await activityZone(user) }),
   });
   const errors = async (tasks: Record<string, () => Promise<unknown>>) => Object.fromEntries(await Promise.all(
     Object.entries(tasks).map(async ([name, task]) => {
@@ -155,7 +152,7 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     const selected = checkMetrics(input.metrics), { start, end } = dates(input);
     const { values, failures } = await observations(user, selected, start, end);
     const periods = buckets(start, end, input.granularity);
-    return { start, end, granularity: input.granularity, timezones: timezones(), failures,
+    return { start, end, granularity: input.granularity, timezones: await timezones(), failures,
       series: selected.map(metric => {
         const points = periods.map(({ period, days }) => ({ period, start: days[0], end: days.at(-1), ...coverage(metric, days, values) }));
         return { metric, unit: metrics[metric].unit, points: points.map((point, index) => {
@@ -178,7 +175,7 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     const selected = checkMetrics(input.metrics), baseline = dates(input.baseline), comparison = dates(input.comparison);
     const first = localDays(baseline.start, baseline.end), second = localDays(comparison.start, comparison.end);
     const loaded = await Promise.all([observations(user, selected, baseline.start, baseline.end), observations(user, selected, comparison.start, comparison.end)]);
-    return { baseline, comparison, timezones: timezones(), failures: { baseline: loaded[0].failures, comparison: loaded[1].failures },
+    return { baseline, comparison, timezones: await timezones(), failures: { baseline: loaded[0].failures, comparison: loaded[1].failures },
       metrics: selected.map(metric => {
         const a = coverage(metric, first, loaded[0].values), b = coverage(metric, second, loaded[1].values);
         const comparable = first.slice(0, second.length).flatMap((date, index) => {
@@ -195,7 +192,7 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     inputSchema: { ...dateRange, includeHours: z.boolean().default(false), includeTraining: z.boolean().default(true) },
     annotations: readHints, _meta: security("activity:read"),
   }, input => run("activity:read", async () => {
-    const timezone = activityZone(user);
+    const timezone = await activityZone(user);
     const { start, end } = dates(input, 14, activityCalendar(timezone).dayAt(Date.now()));
     if (input.includeHours && end > shift(start, 30)) throw new HttpError(400, "Hour buckets are available for up to 31 days per call.");
     const records = new Map((await readActivityDays(user, start, end)).map(day => [day.day, day]));
@@ -223,15 +220,14 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     const day = input.day ?? today();
     const tasks: Record<string, () => Promise<unknown>> = {};
     if (permitted("nutrition:read")) tasks.nutrition = async () => {
-      const { notion, sources } = nutritionContext(user);
-      return readNutrition(notion, sources, day, day, { includeEntries: false, includeFrequent: false, entryLimit: 1, entryOffset: 0, userId: user });
+      return readNutrition(user, day, day, { includeEntries: false, includeFrequent: false, entryLimit: 1, entryOffset: 0 });
     };
     if (permitted("body:read")) tasks.body = async () => {
       const report = await bodyReport(user, { end: day, includeRaw: false, limit: 1, offset: 0 });
       return { targetKg: report.weightTargetKg, latestWeight: report.dailyWeight.at(-1) ?? null, trend: report.trendAtEnd };
     };
     if (permitted("activity:read")) tasks.activity = async () => {
-      const activityDay = input.day ?? activityCalendar(activityZone(user)).dayAt(Date.now());
+      const activityDay = input.day ?? activityCalendar(await activityZone(user)).dayAt(Date.now());
       const row = (await readActivityDays(user, activityDay, activityDay))[0];
       return { day: activityDay, steps: row?.steps ?? null, complete: row ? row.buckets.every(bucket => bucket.complete) : null };
     };
@@ -243,7 +239,7 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
       const result = await goalOverview(user);
       return { active: result.goals.filter(goal => !goal.achievedAt).map(({ id, name, deadline, status, progress }) => ({ id, name, deadline, status, progress })), errors: result.errors };
     };
-    return { day, timezones: timezones(), ...await errors(tasks) };
+    return { day, timezones: await timezones(), ...await errors(tasks) };
   }));
   server.registerTool("get_tracker_status", {
     description: "Report available source configuration, latest observations, sync diagnostics and running imports for trackers authorized by this connection.",
@@ -252,22 +248,20 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
     const tasks: Record<string, () => Promise<unknown>> = {};
     if (permitted("training:read")) tasks.training = async () => boostcampStatus(user);
     if (permitted("activity:read")) tasks.activity = async () => {
-      const { source } = activitySettings(user);
-      const diagnostic = activityDiagnostics(user);
-      const timezone = activityZone(user);
+      const diagnostic = await activityDiagnostics(user);
+      const timezone = await activityZone(user);
       const localToday = activityCalendar(timezone).dayAt(Date.now());
       const day = input.day ?? shift(localToday, -1);
-      const [recent, requested] = source ? await Promise.allSettled([
+      const [recent, requested] = await Promise.allSettled([
         readActivityDays(user, shift(localToday, -29), localToday),
         readActivityDays(user, day, day),
-      ]) : [null, null];
+      ]);
       const latest = recent?.status === "fulfilled" ? recent.value.at(-1) : null;
       const record = requested?.status === "fulfilled" ? requested.value[0] : null;
-      return { configured: !!source, timezone, ...diagnostic,
+      return { configured: true, timezone, ...diagnostic,
         latestInLast30: latest ? { day: latest.day, capturedAt: latest.capturedAt } : null,
         requestedDay: { day, steps: record?.steps ?? null, complete: record ? record.buckets.every(bucket => bucket.complete) : null,
-          ...(requested?.status === "rejected" && { error: errorText(requested.reason) }) },
-        pendingDays: source ? pendingActivityWrites(user, source).map(row => row.day) : [] };
+          ...(requested?.status === "rejected" && { error: errorText(requested.reason) }) } };
     };
     if (permitted("body:read")) tasks.body = async () => {
       const { measurements } = await readWeights(user);
@@ -275,14 +269,13 @@ export function registerTrackerTools(server: McpServer, user: string, run: RunTo
       return { configured: true, latest: latest ? { id: latest.id, measuredAt: latest.stamp, recordedAt: latest.recordedAt } : null };
     };
     if (permitted("nutrition:read")) tasks.nutrition = async () => {
-      const { notion, sources } = nutritionContext(user);
-      const days = await nutritionDays(notion, sources, shift(today(), -29), today());
+      const days = await nutritionDays(user, shift(today(), -29), today());
       return { configured: true, latestDayInLast30: days.find(day => day.count)?.day ?? null };
     };
     if (permitted("goals:read")) tasks.goals = async () => {
       const result = await goalOverview(user);
-      return { configured: !!result.sources, errors: result.errors };
+      return { configured: result.types.length > 0, errors: result.errors };
     };
-    return { timezones: timezones(), ...await errors(tasks) };
+    return { timezones: await timezones(), ...await errors(tasks) };
   }));
 }

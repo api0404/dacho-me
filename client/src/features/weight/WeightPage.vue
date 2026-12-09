@@ -20,13 +20,11 @@ import { apiJson } from "../../shared/api";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
-import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { formatDay, today } from "../nutrition/types";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
-import BodySettings from "./BodySettings.vue";
 import BodyMeasurements from "./BodyMeasurements.vue";
 import WeightChart from "./WeightChart.vue";
-import WeightSettingsPanel from "./WeightSettings.vue";
+import TrackingSettings from "../settings/TrackingSettings.vue";
 import { byDate, dailyValues, dayNumber, fitWeightTrend, kgText, projectTarget, projectWeight, projectionHorizons, ranges, rollingTrend, startOfRange, summary, DAY_MS,
   weightTargetGap, type Measurement, type ProjectionHorizon, type Range, type WeightSettings } from "./model";
 import "../account/account.css";
@@ -42,10 +40,8 @@ const view = computed(() => {
 });
 const showBody = computed(() => view.value === "body");
 const showSettings = computed(() => view.value === "settings");
-const bodyConfigured = ref(false);
 const settings = ref<WeightSettings>();
 const measurements = ref<Measurement[]>([]);
-const omitted = ref(0);
 const currentDay = ref(today());
 const range = useViewPreference<Range>("weight:chart-range", "30D", ranges);
 const horizon = useViewPreference<ProjectionHorizon | 0>("weight:projection", 0, [0, ...projectionHorizons]);
@@ -65,7 +61,7 @@ const feedback = ref("");
 let requestId = 0;
 let booking: { key: string; id: string; storageKey?: string } | undefined;
 
-const configured = computed(() => !!(settings.value?.source && settings.value.connected));
+const configured = computed(() => !!settings.value);
 const ordered = computed(() => byDate(measurements.value.filter(entry => entry.day <= currentDay.value)));
 const days = computed(() => dailyValues(ordered.value));
 const now = computed(() => dayNumber(currentDay.value));
@@ -109,12 +105,11 @@ async function load(quiet = false, refreshSettings = false) {
       target.value = config.target;
     }
     if (!configured.value) return;
-    const result = await apiJson<{ measurements: Measurement[]; omitted: number }>("/weight/measurements");
+    const result = await apiJson<{ measurements: Measurement[] }>("/weight/measurements");
     if (request !== requestId) return;
     measurements.value = result.measurements;
     measurementsLoaded.value = true;
     refresh.freshness.markFresh(freshnessVersion);
-    omitted.value = result.omitted;
     error.value = "";
   } catch (cause) {
     if (request === requestId) error.value = failure(cause);
@@ -207,7 +202,6 @@ async function saveTarget() {
 const refresh=useRecordRefresh({domains:["weight"],isActive:()=>location.pathname.replace(/\/$/, "") === "/weight"&&view.value === "weight",canRefresh:()=>!busy.value&&!loading.value&&!editing.value&&configured.value,load:()=>load(true,true)});
 watch(feedback, value => { if (mobile.value && value) toast(value); });
 watch(view, next => {
-  bodyConfigured.value = false;
   if (next === "weight") void load(false, true);
 });
 onMounted(() => {
@@ -237,7 +231,7 @@ onActivated(() => { void focusQuickAction(); });
   <component :is="settingsOnly ? 'div' : 'main'" :class="{ 'settings-embedded': settingsOnly }" class="account-page dashboard-page weight-page page-grid site-frame">
     <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Body settings' : 'Body'">
       <template #actions>
-        <JsonExportButton v-if="showBody && bodyConfigured" key="body" scope="body" />
+        <JsonExportButton v-if="showBody" key="body" scope="body" />
         <JsonExportButton v-else-if="view === 'weight' && configured" key="weight" scope="weight" />
       <a v-if="!settingsOnly" class="module-link" href="/more?settings=body">Settings</a></template>
     </PageHeader>
@@ -247,10 +241,9 @@ onActivated(() => { void focusQuickAction(); });
       <a href="/weight#photos" :aria-current="view === 'photos' ? 'location' : undefined" @click="follow">Photos</a>
     </PageTabs>
     <div v-if="showSettings" class="page-body dashboard-stack">
-      <WeightSettingsPanel />
-      <BodySettings />
+      <TrackingSettings area="body" />
     </div>
-    <BodyMeasurements v-else-if="showBody" @connection-change="bodyConfigured = $event" @navigate="follow" />
+    <BodyMeasurements v-else-if="showBody" />
     <FitnessMedia v-else-if="view === 'photos'" area="body" class="page-body" />
     <div v-else class="page-body">
       <PageToolbar v-if="configured" title="Weight"><PeriodSelector v-model="range" label="Chart range" :options="ranges.map(value => ({ value, label: ({ '7D': 'Last 7 days', '30D': 'Last 30 days', '90D': 'Last 90 days', '1Y': 'Last year', All: 'All time' })[value] }))" toolbar /></PageToolbar>
@@ -259,10 +252,6 @@ onActivated(() => { void focusQuickAction(); });
       <LoadingSkeleton v-if="loading && (!settings || (configured && !measurementsLoaded))"
         layout="chart" label="Loading weight tracking…" />
       <section v-else-if="!settings"><InlineNotice>Weight tracking is unavailable.</InlineNotice></section>
-
-      <section v-else-if="!configured" class="dashboard-panel dashboard-inset">
-        <h2>Connect Weight</h2><p><a href="/weight#settings" @click="follow">Connect your weight table in Settings</a> to begin logging.</p>
-      </section>
 
       <template v-else>
         <section class="dashboard-panel weight-overview" aria-labelledby="weight-overview-heading">
@@ -343,7 +332,6 @@ onActivated(() => { void focusQuickAction(); });
           </div>
           <WeightChart v-if="shown.length" :measurements="shown" :trend="trend" :start="start" :end="now + 1" :target="settings.target" :projection="projection ?? undefined" />
           <p v-else class="weight-empty-info">{{ measurements.length ? "No measurements in this range." : "Your trend will appear after you log your first measurement." }}</p>
-          <p v-if="omitted" class="weight-empty-info">{{ omitted }} {{ omitted === 1 ? "measurement is" : "measurements are" }} missing a valid date or weight in Notion.</p>
         </section>
 
         <section class="dashboard-panel weight-history" aria-labelledby="weight-history-heading">
@@ -373,7 +361,5 @@ onActivated(() => { void focusQuickAction(); });
         </section>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="view === 'weight' && configured"
-      mode="weight" />
   </component>
 </template>

@@ -3,7 +3,7 @@ import test from "node:test";
 import { build } from "esbuild";
 import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
   const layout = restoreHomeLayout([
     { id: "activity", width: "full", visible: false },
@@ -24,7 +24,6 @@ test("Home only labels rest days when a real weekly schedule is available", () =
   assert.equal(view.rest, true);
   assert.deepEqual(view.next, { name: "Limbs A", day: "2026-12-02" });
   assert.equal(trainingOverview({ ...data, program: { days: [] } }, "2026-11-30").rest, false);
-  assert.equal(trainingOverview({ ...data, logError: "Unavailable" }, "2026-11-30").rest, false);
   assert.equal(recordedDuration([{ durationSeconds: 5633 }, { durationSeconds: null }]), null);
   assert.equal(recordedDuration([{ durationSeconds: 5633 }]), 5633);
 });
@@ -33,29 +32,6 @@ test("Home weight summaries exclude future measurements and do not invent projec
   const view = weightOverview([measurement("2026-11-29", 76.8), measurement("2026-12-01", 80)], "2026-11-30", 82);
   assert.equal(view.latest.kg, 76.8);
   assert.equal(view.projectedDay, null);
-});
-
-test("workout prompt selects the latest saved session and uses Notion page IDs, not Boostcamp set IDs", () => {
-  const pageId = "12345678-1234-1234-1234-123456789abc";
-  const session = (day, title) => ({ id: "workout:" + title, day, title, exercises: [{ sets: [{ id: "boostcamp-set", pageId }] }] });
-  const data = { connected: true, logSource: "log-source", planSource: "plan-source", sessions: [session("2026-11-28", "Old"), session("2026-11-30", "Latest")] };
-  const result = latestWorkoutPrompt(data);
-  assert.equal(result.session.title, "Latest");
-  assert.match(result.prompt, /https:\/\/www.notion.so\/12345678123412341234123456789abc/);
-  assert.match(result.prompt, /log-source/);
-  assert.doesNotMatch(result.prompt, /notion.so\/boostcamp-set|workout:Latest|Aufgezeichnete Dauer/);
-  assert.equal(latestWorkoutPrompt({ ...data, logError: "Unavailable" }), null);
-});
-
-test("progress prompts include only source references and analysis instructions", () => {
-  const prompt = progressPrompt("2026-12-01", { nutritionDaily: "daily-id", weight: "weight-id", activity: "steps-id", trainingLog: "training-id" });
-  assert.match(prompt, /2026-11-03 bis 2026-11-30/);
-  for (const id of ["daily-id", "weight-id", "steps-id", "training-id"]) assert.ok(prompt.includes(id));
-  assert.equal(progressPrompt("2026-12-01", {}), null);
-  const url = new URL(chatGPTPromptUrl(prompt));
-  assert.equal(url.origin, "https://chatgpt.com");
-  assert.equal(url.searchParams.get("q"), prompt);
-  assert.equal(chatGPTPromptUrl("x".repeat(8000)), "https://chatgpt.com/");
 });
 
 test("weekly summary uses closed ISO weeks, completed days and daily weight medians", () => {
@@ -88,7 +64,7 @@ test("workout markers use recorded timestamps and preserve point events", async 
 test("legacy settings destinations resolve before mounting workspace modules", async () => {
   const built = await build({ entryPoints: [new URL("../src/shared/settings.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
   const { canonicalSettings } = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
-  for (const [legacy, target] of [["/files#api-keys", "/more?settings=integrations"], ["/account#integrations", "/more?settings=integrations"], ["/training#activity-settings", "/more?settings=apple-health"], ["/training#training-notion", "/more?settings=activity&advanced=databases#training-notion"]]) {
+  for (const [legacy, target] of [["/files#api-keys", "/more?settings=integrations"], ["/account#integrations", "/more?settings=integrations"], ["/training#activity-settings", "/more?settings=apple-health"], ["/training#training-notion", "/more?settings=activity"]]) {
     const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
     assert.equal(result.pathname + result.search + result.hash, target);
   }

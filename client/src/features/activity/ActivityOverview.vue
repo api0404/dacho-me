@@ -9,7 +9,6 @@ import { useViewState } from "../../shared/mobile/runtime";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { sessionLabel } from "../training/model";
 import type { Session } from "../training/model";
 import ActivityHeatmap from "./ActivityHeatmap.vue";
@@ -57,7 +56,7 @@ async function load() {
       selected.value = response.days.filter(day=>observedHours(day)>0).at(-1)?.day ?? response.to;
     result.value = response;
     refresh.freshness.markFresh(freshnessVersion);
-    emit("available", !!(response.connected && response.source));
+    emit("available", true);
   } catch (cause) {
     if (version !== readVersion) return;
     error.value = cause instanceof Error ? cause.message : "Could not load step history.";
@@ -74,11 +73,6 @@ watch(range, load, { immediate: true });
     <PageToolbar title="Daily steps"><PeriodSelector v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: 'Last ' + value + ' days' }))" toolbar /><button type="button" class="toolbar-icon-button" aria-label="Refresh" title="Refresh" :disabled="loading" @click="load"><AppIcon name="sync" :size="18" /></button></PageToolbar>
     <LoadingSkeleton v-if="loading && !result" layout="cards" label="Loading daily activity…" />
     <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
-    <section v-else-if="result && (!result.connected || !result.source)" class="dashboard-panel dashboard-inset">
-      <h3>Connect Apple Health</h3>
-      <p class="muted">Set up a Daily Activity table in Notion and create a key for your iPhone Shortcut.</p>
-      <a href="/training#activity-settings">Open Activity settings</a>
-    </section>
     <template v-else-if="result">
       <p v-if="!result.days.length" class="muted">No steps received in this period. <a href="/training#activity-settings">Check sync settings</a>.</p>
       <dl class="activity-summary activity-movement-summary dashboard-stat-grid">
@@ -141,7 +135,6 @@ watch(range, load, { immediate: true });
           </dl>
         </template>
       </section>
-      <NotionAnalysisPrompt mode="activity" />
     </template>
   </div>
 </template>

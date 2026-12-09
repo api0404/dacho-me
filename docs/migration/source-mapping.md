@@ -13,7 +13,7 @@ SQLite mapping convention: unless a field rename/conversion is explicitly listed
 | Source | Target | Field mapping / special handling |
 | --- | --- | --- |
 | user | identity.user | id,name,email,emailVerified,image,createdAt,updatedAt,role,banned,banReason,banExpires; Better Auth adapter types and casing verified; keep custom hash and stable ID |
-| session | identity.session | id,expiresAt,token,createdAt,updatedAt,ipAddress,userAgent,userId,impersonatedBy; preserve session/token compatibility; explicit reauth only if required |
+| session | identity.session | id,expiresAt,token,createdAt,updatedAt,ipAddress,userAgent,userId,impersonatedBy; optional historical import; if skipped, start with an empty session table and sign in again |
 | account | identity.account | id,accountId,providerId,userId,accessToken,refreshToken,idToken,accessTokenExpiresAt,refreshTokenExpiresAt,scope,password,createdAt,updatedAt |
 | verification | identity.verification | id,identifier,value,expiresAt,createdAt,updatedAt; preserve expiration and one-use semantics |
 | apikey | identity.apikey | id,configId,name,start,referenceId,prefix,key,refillInterval,refillAmount,lastRefillAt,enabled,rateLimitEnabled,rateLimitTimeWindow,rateLimitMax,requestCount,remaining,lastRequest,expiresAt,createdAt,updatedAt,permissions,metadata |
@@ -35,10 +35,13 @@ SQLite mapping convention: unless a field rename/conversion is explicitly listed
 | landmark_projects / landmark_project_images | library.archived_projects / archived_project_images | conditional live schema; preserve IDs, user ownership, project JSON, names/slugs/timestamps, image names/sizes/relations and any extra columns; export/delete parity |
 | mcp_oauth_grants | core.mcp_oauth_grants | id,user_id,scope,created_at,expires_at,revoked_at,client_id |
 | mcp_oauth_codes | core.mcp_oauth_codes | hash,grant_id,redirect_uri,challenge,expires_at |
+| mcp_oauth_consents | core.mcp_oauth_consents | hash,user_id,request_json,expires_at. Preserve expiry. |
+| mcp_oauth_pending | Backup only | Superseded session-bound consent requests. Verify expiry and that nothing remains pending at final snapshot. |
 | mcp_oauth_tokens | core.mcp_oauth_tokens | hash,grant_id,kind,expires_at,used_at |
 | mcp_write_receipts | sync.request_receipts | user_id,operation,request_id,fingerprint,result; preserve namespace and old response IDs |
-| boostcamp_connections | core.integration_connections + training/import state + sync.legacy_source_bindings | user_id; notion_source -> legacy binding; notion_secret -> optional adapter credential; boostcamp_secret -> provider credential; cutoff,interval_minutes,next_run,last_attempt,last_success,latest_workout_finished_at,last_error,summary,activity -> scheduler/import metadata. Preserve encryption context; activity summary is bounded history, not full workout history |
-| notion_ai_activity | adapter configuration + assistant usage records | user_id,source_id,database_id; import AI Activity rows separately; preserve optional compatibility, not required for tracker readiness |
+| boostcamp_connections | core.integration_connections + training/import state + sync.legacy_source_bindings | user_id; notion_source -> legacy binding; notion_secret -> protected backup only; boostcamp_secret -> provider credential; cutoff,interval_minutes,next_run,last_attempt,last_success,latest_workout_finished_at,last_error,summary,activity -> scheduler/import metadata. Preserve encryption context; activity summary is bounded history, not full workout history |
+| notion_ai_activity | assistant usage records and migration provenance | user_id,source_id,database_id; import AI Activity rows separately; retain historical provenance |
+| nutrition_list | Backup only | Legacy categories and revisions. The current application has no reader or writer. |
 | nutrition_settings | sync.legacy_source_bindings | user_id,catalog,entries,daily,goals -> four source purposes; core readiness no longer derived from Notion configuration |
 | nutrition_mcp_bookings | sync.request_receipts / migration reconciliation | user_id,source,booking,fingerprint,page_id -> resolved entry/food as actual semantics indicate; preserve old source-specific keys and ambiguous NULL page IDs |
 | nutrition_mcp_booking_attempts | sync.import conflicts/attempts | user_id,source,booking,attempted_at; reconcile pending writes against source before enabling retries |
@@ -62,6 +65,8 @@ SQLite mapping convention: unless a field rename/conversion is explicitly listed
 | occupancy_studios | occupancy.studios | id,connection_id,tenant,external_id,name,time_zone,enabled,shared,next_run,last_attempt,last_success,last_result,forecast_due,failures; reset numeric identity sequence; retain sharing semantics |
 | occupancy_observations | occupancy.observations | studio_id,poll_slot,sampled_at,hour_start,hour_end,percentage; preserve key/time precision |
 | occupancy_provider_forecasts | occupancy.provider_forecasts | studio_id,issued_hour,issued_at,target_start,percentage; never merge with observations |
+| occupancy_model_forecasts | Optional migration to occupancy.model_forecasts | Archived dacho.me predictions may be omitted. If imported, preserve studio_id,poll_slot,target_start,issued_at,model_version,percentage. |
+| occupancy_training_blocks | Backup only | Superseded training-time preferences. Preserve the current bedtime and studio preferences. |
 | occupancy_preferences | occupancy.preferences | user_id,studio_id |
 | occupancy_bedtimes | occupancy.bedtimes | user_id,bedtime (clock setting, not measured sleep) |
 | places_settings | places.settings | user_id,timezone,retention_days,street_map,bridge_minutes,ongoing_minutes,geofence_hours |

@@ -10,9 +10,7 @@ export interface Entry {
   macros: Macros; quantityStatus: string; source: string; notes: string; revision: string;
 }
 export interface Summary { day: string; count: number; totals: Macros; completeness: string; confidence: string; partial: boolean }
-export interface Day extends Summary { entries: Entry[]; duplicateDay: boolean }
-export interface Sources { catalog: string; entries: string; daily: string; goals: string | null }
-export interface Settings { connected: boolean; sources: Sources | null }
+export interface Day extends Summary { entries: Entry[] }
 export const targets: Goals = { kcal: 3250, protein: 180, carbs: 408, fat: 100 };
 const vienna = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" });
 export const today = () => vienna.format(new Date());

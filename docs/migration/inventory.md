@@ -1,6 +1,6 @@
 # Persistence inventory — repository audit
 
-Status: repository inventory completed to the extent of the available source tree, indexed searches, direct file inspection and accessible Notion schema metadata. Production inventory remains a mandatory read-only preflight. Audited application baseline: `51463a15c35fc86c348ae0f2cc9cc93c8428c153` (2026-12-08). The subsequent CI-only commit does not change application storage.
+Status: repository inventory completed to the extent of the available source tree, indexed searches, direct file inspection and accessible Notion schema metadata. A live read-only preflight has verified the main and worker SQLite snapshots. Final inventory reconciliation belongs to cutover. Audited application baseline: `51463a15c35fc86c348ae0f2cc9cc93c8428c153` (2026-12-08). The subsequent CI-only commit does not change application storage.
 
 Read [architecture](../postgresql-migration.md), [roadmap](../postgresql-migration-roadmap.md), [mapping](source-mapping.md), [schema](schema.md) and [progress](progress.md). This is an implementation handoff, not a live-data certification.
 
@@ -36,15 +36,15 @@ All listed live domain data must be migrated or explicitly reclassified, even wh
 | Cleanup | account_disk_cleanup | identity/account-deletion.ts |
 | Library | files, pending_uploads, completed_uploads, bundles, bundle_files, short_links | library/schema.ts; storage.ts; uploads.ts; upload-routes.ts; collection-service.ts; file-service.ts; link-service.ts; access.ts; records.ts; hosts/file-delivery.ts; hosts/short-links.ts |
 | Fitness media | fitness_media, fitness_lift_shares | fitness-media/schema.ts; service.ts; lift-shares.ts; references.ts; lift-share-delivery.ts |
-| MCP OAuth | mcp_oauth_grants, mcp_oauth_codes, mcp_oauth_tokens | integrations/schema.ts; oauth.ts; hosts/integrations.ts |
+| MCP OAuth | mcp_oauth_grants, mcp_oauth_codes, mcp_oauth_tokens, mcp_oauth_consents, mcp_oauth_pending (superseded) | integrations/schema.ts; oauth.ts; hosts/integrations.ts |
 | Integration state | boostcamp_connections, mcp_write_receipts, notion_ai_activity | integrations/connection-store.ts; write-receipt.ts; notion-activity.ts; notion/connection.ts |
-| Nutrition | nutrition_settings, nutrition_mcp_bookings, nutrition_mcp_booking_attempts, nutrition_target_history | nutrition/settings.ts; bookings.ts; data.ts |
+| Nutrition | nutrition_settings, nutrition_mcp_bookings, nutrition_mcp_booking_attempts, nutrition_target_history, nutrition_list (retired) | nutrition/settings.ts; bookings.ts; data.ts |
 | Body/Weight | weight_settings, body_measurement_sources, body_measurement_bookings | weight/settings.ts; body.ts |
 | Training | training_settings | training/service.ts |
 | Activity | activity_settings, activity_keys, activity_source_owners, activity_checkpoints, activity_pending, activity_locks, activity_diagnostics | activity/store.ts |
 | Goals | goal_sources, goal_definition_history | goals/store.ts; scheduler.ts |
 | Boostcamp | boostcamp_runs, boostcamp_local_scopes | boostcamp/routes.ts; storage.ts; adopt.ts |
-| Occupancy | occupancy_connections, occupancy_studios, occupancy_observations, occupancy_provider_forecasts, occupancy_preferences, occupancy_bedtimes | occupancy/storage.ts; routes.ts |
+| Occupancy | occupancy_connections, occupancy_studios, occupancy_observations, occupancy_provider_forecasts, occupancy_preferences, occupancy_bedtimes, occupancy_training_blocks (retired) | occupancy/storage.ts; routes.ts |
 | Places | places_settings, places_devices, places_zones, places_categories, places_events, places_deleted_ranges, places_device_waypoints, places_waypoint_keys, places_defaults | places/schema.ts; store.ts; analytics.ts; visits.ts |
 | Legacy Atlas | landmark_projects, landmark_project_images (conditional, may be absent) | identity/archived-projects.ts; account-export.ts; account-deletion.ts |
 
@@ -53,11 +53,12 @@ Separate databases: worker state.sqlite tables pending and confirmed; lock.sqlit
 ### Findings that affect migration design
 
 - Main SQLite initialization occurs via module imports, not one migration ledger. Several modules add columns conditionally. Move initialization to explicit versioned migrations and verify target version before startup.
-- Better Auth is given authDb directly. Its user/session/account/verification/apikey columns have camelCase and integer dates. Custom password hash/verify, invitation reservation and module granting run in auth hooks. Preserve role, email verification, cookie prefix/domain, sessions and keys. Auth schema and driver compatibility is a mandatory real-PG spike.
+- Better Auth is given authDb directly. Its user/session/account/verification/apikey columns have camelCase and integer dates. Custom password hash/verify, invitation reservation and module granting run in auth hooks. Preserve role, email verification, cookie prefix/domain and keys. Existing browser sessions may be replaced by a fresh sign-in at cutover. Auth schema and driver compatibility is a mandatory real-PG spike.
 - Ownership migration can assign legacy ownerless rows and bootstrap public profiles. Do not repeat this behavior blindly; preserve actual existing assignments. Older archived Atlas is still accessible via account export/deletion and owns disk images.
 - Public pages use SQLite rowid for presentation ordering, store image bytes in DB, and use empty slug for the root site. Preserve order explicitly and case-insensitive slug uniqueness. Preserve public-page migration marker so bootstrap does not overwrite edited content.
 - Fitness media has three SQLite triggers protecting permanent/private files and private collections/membership. Port the rules, not just the data; concurrency must not bypass them. Lift shares contain approved snapshots and distinct tokens; never replace the approved snapshot with current private data.
 - Nutrition target history and Goals definition history are already local, separate from Notion. Import both histories, including historical source changes. Nutrition bookings, body bookings, Activity pending writes, MCP receipts and worker pending/confirmed sets may represent a successful external write with a lost response. Reconcile before resuming.
+- After the audit baseline, the application added `occupancy_model_forecasts` for archived dacho.me predictions. This archive is optional for import. See [field mapping](source-mapping.md).
 - Occupancy observed and provider-forecast series have different grains and keys; shared studio data is not ordinary per-user data. Current sharing is a studio flag plus admin access, not an already implemented grant table. Preserve existing semantics; do not silently grant access.
 - Places retains raw reports (including OwnTracks/Shortcut provider evidence), deletion ranges and device waypoint state. Visits are reconstructed; do not replace raw observations with inferred visits. Current zone edits reclassify history; historical versions must not be invented.
 - Account export currently queries Notion for tracker scopes; it does not represent a complete backup of all SQLite and Notion records. It omits Goals from the tracker scope list. Preserve existing exports and design complete migration-specific extraction separately.

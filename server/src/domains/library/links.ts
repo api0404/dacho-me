@@ -44,10 +44,10 @@ export const publicLink = (record: Models.LinkRecord) => ({
   slug: record.slug,
   name: record.name,
   target: record.target,
-  createdAt: record.created_at,
-  expiresAt: record.expires_at,
-  accessCount: record.access_count,
-  lastAccessedAt: record.last_accessed_at,
+  createdAt: record.created_at.getTime(),
+  expiresAt: record.expires_at?.getTime() ?? null,
+  accessCount: Number(record.access_count),
+  lastAccessedAt: record.last_accessed_at?.getTime() ?? null,
   url: `https://s.dacho.me/${record.slug}`,
 });
 

@@ -1,14 +1,14 @@
 import type { FastifyRequest } from "fastify";
 import { createHmac } from "node:crypto";
 import { adminMaxBytes, authSecret, maxBytes } from "../../shared/config.js";
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
+import { collectionColumns } from "./records.js";
 import { now, parseCookies, secureEqual } from "../../shared/security.js";
 import type * as Models from "../../shared/types.js";
 
-export const uploadPolicy = (userId: string) => {
-  const user = db.prepare<unknown[], { role: string | null }>(
-    "SELECT role FROM user WHERE id=?",
-  ).get(userId);
+export const uploadPolicy = async (userId: string) => {
+  const { rows: [user] } = await postgresConnection().query<{ role: string | null }>(
+    'SELECT role FROM identity."user" WHERE id=$1', [userId]);
   return user?.role === "admin"
     ? { maxBytes: adminMaxBytes, defaultExpiry: "2d" }
     : { maxBytes, defaultExpiry: "permanent" };
@@ -70,7 +70,7 @@ export const mayReadBundle = (
   (bundle.visibility === "protected" &&
     hasGrant(request, "dacho_bundle", bundle.id));
 
-export const mayReadFile = (
+export const mayReadFile = async (
   request: FastifyRequest,
   record: Models.FileRecord,
   userId: string | undefined,
@@ -81,10 +81,10 @@ export const mayReadFile = (
     hasGrant(request, "dacho_media", record.id)
   )
     return true;
-  const bundles = db
-    .prepare<unknown[], Models.BundleRecord>(
-      "SELECT b.* FROM bundles b JOIN bundle_files bf ON bf.bundle_id=b.id WHERE bf.file_id=? AND (b.expires_at IS NULL OR b.expires_at>?)",
-    )
-    .all(record.id, now());
+  const { rows: bundles } = await postgresConnection().query<Models.BundleRecord>(`
+    SELECT ${collectionColumns} FROM library.collections b JOIN library.collection_files cf
+      ON (cf.user_id,cf.collection_id)=(b.user_id,b.id)
+    WHERE cf.user_id=$1 AND cf.file_id=$2 AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP)
+  `, [record.user_id, record.id]);
   return bundles.some((bundle) => mayReadBundle(request, bundle, userId));
 };

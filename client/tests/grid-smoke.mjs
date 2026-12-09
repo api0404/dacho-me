@@ -9,8 +9,6 @@ const web = fileURLToPath(new URL("../dist", import.meta.url));
 const data = {
   "/api/account/public-pages": { pages: [], collections: [], canCreateMultiple: false },
   "/auth/list-sessions": [],
-  "/api/account/notion": { connected: false },
-  "/api/account/notion/setup": { connected: false, areas: [] },
   "/api/weight/body/settings": { connected: false, source: null },
   "/api/training/settings": { connected: true, logSource: "log", planSource: "plan" },
   "/api/weight/settings": { connected: false, source: null, target: 85 },
@@ -247,20 +245,17 @@ try {
     ["/nutrition", "Nutrition", ".page-body section", "Today"],
     ["/nutrition#history", "Nutrition", ".page-body section", "History"],
     ["/nutrition#foods", "Nutrition", ".page-body section", "Foods"],
-    ["/nutrition#settings", "Nutrition", ".settings-detail details"],
+    ["/nutrition#settings", "Nutrition", ".settings-detail form"],
     ["/weight", "Body", ".page-body section", "Weight"],
     ["/weight#body", "Body", ".page-body section", "Measurements"],
     ["/weight?view=body", "Body", ".page-body section", "Measurements"],
-    ["/more?settings=body&advanced=databases", "Body", "#weight-settings"],
     ["/training", "Activity", ".activity-combined", "Overview"],
     ["/training#sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Workouts"],
     ["/training?view=program", "Activity", ".training-program", "Workouts"],
     ["/training?view=sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Workouts"],
     ["/training?view=exercises", "Activity", ".training-progression", "Exercises"],
-    ["/more?settings=activity&advanced=databases", "Activity", "#training-notion"],
     ["/account", "Profile", ".account-profile"],
     ["/account#security", "Security", ".account-sessions"],
-    ["/more?settings=notion", "Notion", "#notion-connection"],
     ["/account#data", "Data & privacy", ".page-body section"],
     ["/admin", "Admin", ".page-body section"],
     ["/pages", "Pages", "#pages-list-title"],
@@ -286,10 +281,10 @@ try {
       for (const [url, title, ready, active] of views) {
         await page.goto(base + url);
         await page.getByRole("heading", { level: 1, name: title, exact: true }).waitFor();
-        await page.locator(ready).filter({ visible: true }).first().waitFor();
+        await page.locator(ready).filter({ visible: true }).first().waitFor().catch(error => { throw new Error(url + " did not render " + ready, { cause: error }); });
         assert.equal(await page.locator("main h1").count(), 1, url);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${url} at ${width}px`);
-        if (["/account", "/account#security", "/more?settings=notion"].includes(url)) {
+        if (["/account", "/account#security"].includes(url)) {
           const sidebar = page.locator(".settings-navigation .settings-group").first();
           const detail = page.locator(".settings-detail .dashboard-panel").first();
           await detail.waitFor();
@@ -389,8 +384,6 @@ try {
     ["/nutrition#history", "**/api/nutrition/history?*", "Loading history…", "list"],
     ["/weight#body", "**/api/weight/body/settings", "Loading body measurements…", "form"],
     ["/more?settings=body&advanced=databases", "**/api/weight/settings", "Loading weight settings…", "form"],
-    ["/more?settings=activity&advanced=databases", "**/api/training/settings", "Loading Training settings…", "form"],
-    ["/more?settings=notion", "**/api/account/notion/setup", "Loading Notion setup…", "list"],
     ["/pages", "**/api/account/public-pages", "Loading your pages…", "list"],
     ["/files#collections", "**/api/bundles", "Loading collections…", "list"],
     ["/files#links", "**/api/links", "Loading short links…", "list"],

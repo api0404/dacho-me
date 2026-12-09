@@ -1,7 +1,6 @@
 import { HttpError } from "../../shared/errors.js";
-import type { Notion } from "../integrations/notion/client.js";
-import { dayOf, entryItem, foodItem, macroKeys, nutritionDayComplete, range, readGoals, shift, summarize, targetHistory, today, validDay } from "./data.js";
-import type { Sources } from "./settings.js";
+import { catalog, dayStates, macroKeys, nutritionDayComplete, range, readGoals, shift, summarize, targetHistory, today, validDay,
+  type Entry, type Food } from "./data.js";
 
 function groupBy<T>(items: T[], keyFor: (item: T) => string) {
   const groups = new Map<string, T[]>();
@@ -14,12 +13,11 @@ function groupBy<T>(items: T[], keyFor: (item: T) => string) {
   return groups;
 }
 
-export function foodUsage(pages: Awaited<ReturnType<typeof range>>, includeEstimates = false) {
+export function foodUsage(entries: Entry[], includeEstimates = false) {
   const usage = new Map<string, {
     count: number; latest: string; exactAt: string; quantity: number | null; unit: string;
   }>();
-  for (const page of pages) {
-    const entry = entryItem(page);
+  for (const entry of entries) {
     const exact = entry.quantityStatus === "Genau" && entry.source !== "Schätzung";
     if (!entry.foodId || (!exact && !includeEstimates)) continue;
     const eventTime = Date.parse(entry.consumedAt ?? entry.createdAt);
@@ -37,8 +35,8 @@ export function foodUsage(pages: Awaited<ReturnType<typeof range>>, includeEstim
   return usage;
 }
 
-export function rankFoods(pages: Awaited<ReturnType<Notion["query"]>>, usage: ReturnType<typeof foodUsage>) {
-  return pages.map(foodItem).sort((a, b) => {
+export function rankFoods(foods: Food[], usage: ReturnType<typeof foodUsage>) {
+  return [...foods].sort((a, b) => {
     const entryA = usage.get(a.id), entryB = usage.get(b.id);
     return Number(!!entryB) - Number(!!entryA) ||
       (entryB?.latest.slice(0, 10) ?? "").localeCompare(entryA?.latest.slice(0, 10) ?? "") ||
@@ -50,24 +48,22 @@ export function rankFoods(pages: Awaited<ReturnType<Notion["query"]>>, usage: Re
   });
 }
 
-export async function nutritionDays(notion: Notion, sources: Sources, start: string, end: string,
-  entriesInRange = range(notion, sources.entries, start, end)) {
-  const [records, logs] = await Promise.all([entriesInRange, range(notion, sources.daily, start, end)]);
-  const entries = groupBy(records.map(entryItem), entry => entry.day);
-  const dailyLogs = groupBy(logs, page => dayOf(page.properties.Datum?.date?.start));
+export async function nutritionDays(user: string, start: string, end: string, entriesInRange = range(user, start, end)) {
+  const [records, logs] = await Promise.all([entriesInRange, dayStates(user, start, end)]);
+  const entries = groupBy(records.filter(entry => entry.day >= start && entry.day <= end), entry => entry.day);
+  const dailyLogs = new Map(logs.map(record => [record.day, record]));
   const days = [];
   for (let day = end; day >= start; day = shift(day, -1)) {
     const items = entries.get(day) ?? [];
-    const matchingLogs = dailyLogs.get(day) ?? [];
-    days.push({ ...summarize(day, items, matchingLogs[0]), duplicateDay: matchingLogs.length > 1, entries: items });
+    days.push({ ...summarize(day, items, dailyLogs.get(day)), entries: items });
   }
   return days;
 }
 
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{Letter}\p{Number}]+/gu, " ");
-export async function findNutritionFoods(notion: Notion, sources: Sources, queries: string[], ids: string[], limit: number) {
+export async function findNutritionFoods(user: string, queries: string[], ids: string[], limit: number) {
   const end = today();
-  const [pages, recent] = await Promise.all([notion.query(sources.catalog), range(notion, sources.entries, shift(end, -29), end)]);
+  const [pages, recent] = await Promise.all([catalog(user), range(user, shift(end, -29), end)]);
   const usage = foodUsage(recent, true);
   const foods = rankFoods(pages, usage).map(food => ({
     ...food, recentCount: usage.get(food.id)?.count ?? 0, lastConsumedDay: usage.get(food.id)?.latest.slice(0, 10) ?? null,
@@ -89,9 +85,9 @@ export async function findNutritionFoods(notion: Notion, sources: Sources, queri
 const round = (value: number) => Math.round(value * 100) / 100;
 const med = (ordered: number[]) => ordered.length % 2 ? ordered[Math.floor(ordered.length / 2)]
   : (ordered[ordered.length / 2 - 1] + ordered[ordered.length / 2]) / 2;
-const consumptionKey = (entry: ReturnType<typeof entryItem>) => JSON.stringify([entry.foodId ?? entry.name, entry.unit]);
+const consumptionKey = (entry: Entry) => JSON.stringify([entry.foodId ?? entry.name, entry.unit]);
 
-function consumedFoods(entries: ReturnType<typeof entryItem>[]) {
+function consumedFoods(entries: Entry[]) {
   return [...groupBy(entries, consumptionKey).values()].map(group => {
     const first = group[0];
     const quantities = group.flatMap(entry => entry.quantity === null ? [] : [entry.quantity]).sort((a, b) => a - b);
@@ -102,7 +98,7 @@ function consumedFoods(entries: ReturnType<typeof entryItem>[]) {
   }).sort((a, b) => b.entries - a.entries || a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
 }
 
-function coConsumption(days: Iterable<ReturnType<typeof entryItem>[]>) {
+function coConsumption(days: Iterable<Entry[]>) {
   const pairs = new Map<string, { foods: Array<{ foodId: string | null; name: string }>; days: number }>();
   for (const day of days) {
     const distinct = [...new Map(day.map(entry => [JSON.stringify(entry.foodId ?? entry.name), { foodId: entry.foodId, name: entry.name }])).entries()]
@@ -117,29 +113,29 @@ function coConsumption(days: Iterable<ReturnType<typeof entryItem>[]>) {
   return [...pairs.values()].filter(pair => pair.days >= 2).sort((a, b) => b.days - a.days).slice(0, 12);
 }
 
-export async function readNutrition(notion: Notion, sources: Sources, start: string, end: string,
+export async function readNutrition(user: string, start: string, end: string,
   options: { includeEntries: boolean; includeFrequent: boolean; entryLimit: number; entryOffset: number;
-    userId?: string; consumedAfter?: string; consumedBefore?: string; foodIds?: string[]; foodQuery?: string;
+    consumedAfter?: string; consumedBefore?: string; foodIds?: string[]; foodQuery?: string;
     timeWindows?: { after: string; before: string }[]; includeFoodTotals?: boolean;
     foodLimit?: number; foodOffset?: number }) {
   validDay(start);
   validDay(end);
   if (start > end || end > shift(start, 365)) throw new HttpError(400, "Choose an inclusive date range of up to 366 days.");
   const recentEnd = today(), recentStart = shift(recentEnd, -29);
-  const recentEntries = options.includeFrequent ? range(notion, sources.entries, recentStart, recentEnd) : undefined;
-  const [days, targets, catalog, recent] = await Promise.all([
-    nutritionDays(notion, sources, start, end, start >= recentStart && end <= recentEnd ? recentEntries : undefined),
-    readGoals(notion, sources.goals),
-    options.includeFrequent ? notion.query(sources.catalog) : [],
+  const recentEntries = options.includeFrequent ? range(user, recentStart, recentEnd) : undefined;
+  const [days, targets, foods, recent, history] = await Promise.all([
+    nutritionDays(user, start, end, start >= recentStart && end <= recentEnd ? recentEntries : undefined),
+    readGoals(user),
+    options.includeFrequent ? catalog(user) : [],
     recentEntries ?? [],
+    targetHistory(user),
   ]);
-  const history = options.userId ? targetHistory(options.userId, sources.goals) : [];
   const daily = days.map(({ entries, ...day }) => {
     const version = history.findLast(item => item.effectiveDay <= day.day);
     const dayTargets = day.day === today() ? targets : version?.targets ?? targets;
     return {
-      ...day, url: `https://app.dacho.me/nutrition?date=${day.day}`, ...(options.userId && { targetValues: dayTargets,
-        targetSource: day.day === today() ? "current" : version ? "recorded" : "current_reference" }),
+      ...day, url: `https://app.dacho.me/nutrition?date=${day.day}`, targetValues: dayTargets,
+      targetSource: day.day === today() ? "current" : version ? "recorded" : "current_reference",
       status: !day.count ? "untracked" : day.completeness === "Vollständig" ? "complete"
         : day.completeness === "Wahrscheinlich vollständig" ? "probably_complete" : "incomplete",
       remaining: Object.fromEntries(macroKeys.map(key => [
@@ -171,7 +167,7 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
   }) : selected;
   const foodTotals = options.includeFoodTotals ? consumedFoods(matched) : undefined;
   const foodOffset = options.foodOffset ?? 0, foodLimit = options.foodLimit ?? 30;
-  const recentPortions = options.includeFrequent ? consumedFoods(recent.map(entryItem)) : [];
+  const recentPortions = options.includeFrequent ? consumedFoods(recent) : [];
   const contributors = [...groupBy(entries, entry => entry.foodId ?? entry.name).values()].map(items => ({
     name: items[0].name, foodId: items[0].foodId, entries: items.length,
     protein: round(items.reduce((sum, entry) => sum + (entry.macros.protein ?? 0), 0)),
@@ -180,7 +176,7 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
 
   const usage = foodUsage(recent, true);
   const frequent = options.includeFrequent
-    ? rankFoods(catalog, usage).filter(food => usage.has(food.id))
+    ? rankFoods(foods, usage).filter(food => usage.has(food.id))
       .sort((a, b) => usage.get(b.id)!.count - usage.get(a.id)!.count).slice(0, 12)
       .map(food => ({ ...food, recentCount: usage.get(food.id)!.count, lastConsumedDay: usage.get(food.id)!.latest.slice(0, 10),
         typicalLoggedQuantity: recentPortions.find(item => item.foodId === food.id && item.unit === food.unit)?.medianQuantity ?? null }))
@@ -196,7 +192,7 @@ export async function readNutrition(notion: Notion, sources: Sources, start: str
       nextEntryOffset: next < matched.length ? next : null }),
     ...(foodTotals && { foodTotals: foodTotals.slice(foodOffset, foodOffset + foodLimit), foodTotalCount: foodTotals.length,
       nextFoodOffset: foodOffset + foodLimit < foodTotals.length ? foodOffset + foodLimit : null }),
-    ...(frequent && { frequentFoods: frequent, frequentlySameDay: coConsumption(groupBy(recent.map(entryItem), entry => entry.day).values()) }),
+    ...(frequent && { frequentFoods: frequent, frequentlySameDay: coConsumption(groupBy(recent, entry => entry.day).values()) }),
     ...(filterTime && { unknownTimeEntries: selected.filter(entry => !entry.consumedAt).length }),
   };
 }

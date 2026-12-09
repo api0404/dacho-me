@@ -9,16 +9,16 @@ This roadmap divides the migration into independently reviewable work packages s
 
 ## 1. Phase overview
 
-| Phase | Scope | Approximate effort share |
-| --- | --- | ---: |
-| 1 | Inventory and architecture | 8% |
-| 2 | PostgreSQL foundation | 8% |
-| 3 | SQLite-backed application domains | 22% |
-| 4 | Notion-backed tracker domains | 25% |
-| 5 | External integrations and background jobs | 12% |
-| 6 | Optional Notion adapter | 10% |
-| 7 | Import rehearsal, verification and cutover | 12% |
-| 8 | Legacy cleanup | 3% |
+| Phase | Scope |
+| --- | --- |
+| 1 | Inventory and architecture |
+| 2 | PostgreSQL foundation |
+| 3 | SQLite-backed application domains |
+| 4 | Notion-backed tracker domains |
+| 5 | External integrations and background jobs |
+| 6 | Notion adapter packages skipped |
+| 7 | Import rehearsal, verification and cutover |
+| 8 | Legacy cleanup |
 
 Planning estimate: keep all 25 work packages as acceptance checkpoints, not as mandatory separate sessions. A more practical initial estimate is 10–15 Codex sessions and 5–9 five-hour usage windows, with 80–180 changed files as a rough scope indicator. Optimistic: 6–8 sessions / 3–4 windows. Complications: 20–30 sessions / 10–18 windows. Around one to two full Plus weekly allowances may be plausible if most implementation uses an efficient coding model and the available allowance is dedicated to this project, but this is not a guaranteed quota or measured project cost. Actual consumption varies with model, reasoning effort, context, tool calls, shared usage and changing provider limits. Re-estimate after Phase 1 and each major phase, using observed usage and verified progress. Never reduce verification to meet an estimate.
 
@@ -34,11 +34,11 @@ Effort labels are relative: M = medium, H = high, VH = very high. VH packages sh
 | 1.2 | Target schema and source-to-target mapping | H | 1.1 | Reviewed schema design, legacy identity mappings, migration and compatibility decisions, test matrix. |
 | 2.1 | PostgreSQL driver, connection pool and configuration | M | 1.2 | Async typed access and explicit transaction boundaries; secure configuration and failure handling. |
 | 2.2 | Migration runner, local database and CI | M | 2.1 | Versioned migrations, isolated real PostgreSQL tests, reproducible dev/CI setup and schema-version checks. |
-| 3.1 | Better Auth, identity and sessions | H | 2.2 | Auth schema and import; login, existing IDs, sessions, grants, invites, profiles and account lifecycle parity. |
+| 3.1 | Better Auth, identity and sessions | H | 2.2 | Auth schema and import; fresh login with the existing account, existing IDs, grants, invites, profiles and account lifecycle parity. Existing browser session import is optional. |
 | 3.2 | Library, Files and Sharing | H | 3.1 | Metadata, upload state, file IDs, sharing, collections, public links and cleanup parity; disk manifest checks. |
 | 3.3 | Settings, OAuth and integration state | H | 3.1 | Account settings, encrypted connections, OAuth grants/tokens, API credentials, receipts, and auxiliary state migrated. |
 | 3.4 | Places | H | 3.1, 3.3 | Raw reports, source links, zones, retention/deletions and geofence state migrated; reconstruction and privacy regression tests. |
-| 3.5 | Gym Occupancy | M | 3.1, 3.3 | Studio access, observations, forecast vintages, encrypted state and deduplication parity. |
+| 3.5 | Gym Occupancy | M | 3.1, 3.3 | Studio access, observations, provider forecast vintages, encrypted state and deduplication parity. |
 | 4.1 | Nutrition and food catalog | VH | 3.1, 3.3 | Foods, units, snapshots, entries, targets and completion state; historical calculations, booking and correction parity. |
 | 4.2 | Weight and Body Measurements | M | 3.1, 3.2, 3.3 | Individual readings, measurement values and media relationships; median/period behavior and ID preservation. |
 | 4.3 | Training and program data | VH | 3.1, 3.2, 3.3 | Stable exercise identities, plans, available versions, sessions, sets and media links; load convention and progression parity. |
@@ -47,13 +47,13 @@ Effort labels are relative: M = medium, H = high, VH = very high. VH packages sh
 | 5.1 | Boostcamp worker | VH | 4.3, 3.3 | Backend-owned validated ingestion, durable PostgreSQL checkpoints and receipts, idempotency, job locking and late-set reconciliation. |
 | 5.2 | External imports and schedulers | H | 3.4, 3.5, 4.4, 4.5, 5.1 | Verify Shortcut/OwnTracks/occupancy/Goals and all other writers against PostgreSQL; restart, retry and single-writer behavior. |
 | 5.3 | MCP compatibility | H | 3.2, 3.3, 4.1–4.5, 5.1 | Existing endpoint, OAuth scopes, tool contracts, IDs, pagination, revision and retry semantics; no Notion requirement. |
-| 6.1 | Transactional outbox | M | 2.2, relevant domain write paths | Atomic mutation/event persistence, resumable worker, retry, revision ordering and reconciliation. |
-| 6.2 | Notion read projections | H | 6.1, projected domains | Optional account-scoped export, stable mappings, freshness, privacy, deletion, idempotent rebuild and failure recovery. |
-| 6.3 | Notion write commands (conditional) | H | 6.2, 5.3 | If needed: authorized command inbox, revision checks, idempotent receipts, explicit conflict handling, no multi-master sync. |
+| 6.1 (skipped) | Transactional outbox | M | 2.2, relevant domain write paths | Atomic mutation/event persistence, resumable worker, retry, revision ordering and reconciliation. |
+| 6.2 (skipped) | Notion read projections | H | 6.1, projected domains | Optional account-scoped export, stable mappings, freshness, privacy, deletion, idempotent rebuild and failure recovery. |
+| 6.3 (skipped) | Notion write commands (conditional) | H | 6.2, 5.3 | If needed: authorized command inbox, revision checks, idempotent receipts, explicit conflict handling, no multi-master sync. |
 | 7.1 | Integrated historical import | VH | 3.1–5.3 | Resumable dry-run/import CLI, staged transforms, final reconciliation, private manifests and discrepancy reports. |
-| 7.2 | Data parity and regression verification | VH | 7.1, applicable 6.x | Full account/domain parity, real PostgreSQL tests, compatibility/security tests, restore and failure rehearsals. |
+| 7.2 | Data parity and regression verification | VH | 7.1 | Full account/domain parity, real PostgreSQL tests, compatibility/security tests, restore and failure rehearsals. |
 | 7.3 | Deployment and rollback infrastructure | H | 2.2, 7.1 | Tested release compatibility gates, worker freeze/resume, backup/restore and storage-aware rollback runbook. May begin earlier. |
-| 7.4 | Production cutover | H | 7.2, 7.3, applicable 6.x, explicit approval | Verified final snapshot/import, switch, smoke checks, resume ingestion, monitor and record the authority boundary. |
+| 7.4 | Production cutover | H | 7.2, 7.3, explicit approval | Verified final snapshot/import, switch, smoke checks, resume ingestion, monitor and record the authority boundary. |
 | 8.1 | Legacy cleanup | M | 7.4, agreed observation window, explicit approval for destructive changes | Retire obsolete authoritative paths and jobs, archive snapshots per retention, update all documentation and run regression tests. |
 
 Package boundaries can be refined during the audit. For example, identity may require a separate Better Auth adapter spike, Nutrition may split into catalog and entry mutations, and Training may split program modeling from workout import. Do not combine unrelated domains just to finish a session.
@@ -73,7 +73,7 @@ These are flexible execution batches, not mandatory session boundaries. Combine 
 | 7 | Weight and Body (4.2); prepare Goals, complete 4.5 only after Training is ready |
 | 8 | Training and Boostcamp (4.3, 5.1); finish Goals (4.5) if ready |
 | 9 | Activity, remaining Goals work, integrations and MCP (4.4, remaining 4.5, 5.2–5.3) |
-| 10 | Optional Notion adapter (6.1–6.3 as needed) |
+| 10 | Legacy extraction reconciliation and native MCP workflow verification |
 | 11 | Integrated historical import and parity (7.1, initial 7.2) |
 | 12 | Remaining verification, release preparation and separately approved cutover (7.2–7.4); cleanup (8.1) only after the observation window and separate approval |
 
@@ -89,19 +89,16 @@ flowchart TD
     C --> D
     C --> E[5 Integrations]
     D --> E
-    C --> F[6 Optional Notion adapter]
-    D --> F
     E --> G[7 Import rehearsal and cutover]
-    F -. if needed .-> G
     G --> H[8 Legacy cleanup]
 ```
 
 - Use a long-lived integration branch such as `migration/postgresql`, based on a recorded main commit. This document does not create that branch. Keep main deployable and production on its current storage until the approved cutover.
 - Use small package branches/commits as appropriate, integrating into the migration branch after review. Do not deploy partially migrated application code against production data.
 - Independent work can run in parallel only after shared schema/identity/transaction contracts are agreed. Avoid parallel edits to common access layers, migrations, auth, and integration interfaces without coordination.
-- Port each domain with its import mapping and tests in the same package. Keep temporary adapters explicit and remove them after cutover; do not maintain two indefinite canonical implementations.
+- Port each domain with its import mapping and tests in the same package. Use PostgreSQL-native repositories. Keep legacy extraction and import code outside the final deployed release.
 - Limit new persistence features on main during the migration. Regularly reconcile main changes, update the inventory and migration mapping, and rerun affected tests. Do not overwrite or lose unrelated production fixes.
-- Decide whether 6.3 is required based on verified LLM connector capabilities at the time, not assumed future pricing or product changes. If direct MCP fully replaces Notion, Phase 6 can be reduced or explicitly deferred. Preserve a documented continuity plan if the existing LLM workflow still needs Notion at cutover.
+- Skip Phase 6. Native MCP provides the assistant interface. Retire the runtime Notion and SQLite connections, including the tile cache.
 - The production authority switch is one coordinated event. Once PostgreSQL accepts production writes, never restart an old SQLite/Notion writer as an automatic rollback.
 
 ## 4. Persistent migration context
@@ -179,7 +176,7 @@ Mark a package complete only when its exit deliverable and applicable acceptance
 | After 3 | SQLite domain repositories and imports validated, including authentication, file ownership, Places and occupancy. |
 | After 4 | Tracker data and calculations verified; historical transforms available; no domain-level dependency on Notion in the target implementation. |
 | After 5 | All integrations, MCP and jobs verified on PostgreSQL, including restarts and idempotent retries. |
-| After applicable 6 | Optional Notion adapter verified or explicitly deferred; existing LLM workflow continuity established. |
+| After 5 | Verify LLM workflows through native MCP and confirm that the PostgreSQL release has no legacy database dependency. |
 | Before 7.4 | Complete parity and security evidence; successful import and restore rehearsal; storage-aware rollback runbook; explicit cutover approval. |
 | After 7.4 | PostgreSQL is the only canonical writer; production smoke checks and ingestion monitoring recorded. Legacy snapshots remain protected. |
 | After 8 | Obsolete authoritative paths retired with approval; docs and tests reflect actual architecture; remaining exceptions documented. |

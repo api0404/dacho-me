@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 const root=process.env.DACHO_TEST_BUILD_DIR||'../dist';
 const {evaluateGoal,historyFor,epley}=await import(`${root}/src/domains/goals/model.js`);
-const {readLegacy,matchLegacy}=await import(`${root}/src/domains/goals/legacy.js`);
 const goal=(overrides={})=>({id:'goal',name:'Bench',type:'weight_reps',exercise:'bench-series',target:60,targetMax:null,reps:8,sets:1,milestone:null,deadline:'2026-12-31',createdAt:'2026-11-25T10:00:00Z',baseline:{value:epley(45,9),day:'2026-11-24',label:'45 kg × 9'},achievedAt:null,origin:'',...overrides});
 const session=(day,sets,series='bench-series',mode='barbell')=>({id:'session-'+day,day,exercises:[{series,mode,name:'Bench',sets:sets.map(([load,reps],i)=>({id:String(i),load,reps,order:i+1}))}]});
 const weight=(day,kg)=>({id:day,day,kg});
@@ -49,16 +48,6 @@ test('milestones provide shared deadlines and required progression stays distinc
  const result=evaluateGoal(goal(),{id:'m',name:'Winter',deadline:'2027-02-13'},[],[session('2026-12-01',[[50,8]])],'2026-12-01');
  assert.equal(result.deadline,'2027-02-13');assert.equal(result.requiredLine[0].day,'2026-11-25');assert.equal(result.requiredLine.at(-1).value,epley(60,8));assert.equal(result.history.length,1);
 });
-test('legacy checklist import keeps stable origins and decimal/range prescriptions',async()=>{
- const rt=s=>[{plain_text:s}];
- const notion={page:async()=>({created_time:'2026-11-29T12:00:00Z',properties:{title:{title:rt('Goals — 13.02.2027')}}}),request:async()=>({has_more:false,results:[{id:'intro',type:'paragraph',paragraph:{rich_text:rt('Stichtag: 2027-02-13 · Ausgangsstand: 2026-11-29')}},...['81–82 kg Körpergewicht','Incline Bench Press: 52,5 kg × 10','Neutral Grip Pull-ups: 3 × 12'].map((name,i)=>({id:'block-'+i,type:'to_do',to_do:{rich_text:rt(name)}}))]})};
- const result=await readLegacy(notion,'legacy');assert.equal(result.deadline,'2027-02-13');assert.equal(result.goals.length,3);assert.equal(result.goals[0].targetMax,82);assert.equal(result.goals[1].target,52.5);assert.equal(result.goals[2].sets,3);assert.equal(result.goals[1].origin,'block-1');
- assert.equal(matchLegacy('High-Bar Squat',[{name:'High-Bar Squat (Barbell)',series:'squat',mode:'barbell'}]),'squat');
- assert.equal(matchLegacy('Dumbbell Overhead Press',[{name:'Overhead Press (Dumbbell)',series:'db',mode:'dumbbell'},{name:'Overhead Press (Barbell)',series:'bb',mode:'barbell'}]),'db');
- assert.equal(matchLegacy('Neutral Grip Pull-ups',[{name:'Pull-Up (Neutral Grip)',series:'pullups',mode:'bodyweight'}]),'pullups');
- assert.equal(matchLegacy('Bench',[{name:'Bench',series:'a'},{name:'Bench',series:'b'}]),'');
-});
-
 test('duplicated set ordinals never fabricate a sets/repetitions achievement',()=>{
  const g=goal({type:'sets_reps',target:0,sets:3,reps:12});
  const recorded=session('2026-12-01',[[0,12],[0,12],[0,12]],'bench-series','bodyweight');

@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import type { Scope } from "../integrations/oauth.js";
 import { security, type RunTool } from "../integrations/tool-contract.js";
-import { writeReceipt } from "../integrations/write-receipt.js";
+import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { createInput, filters, resourceId, updateInput } from "./contracts.js";
 import { authorizeMedia } from "./file-policy.js";
 import { trainingTargets } from "./references.js";
@@ -17,8 +17,8 @@ export function registerFitnessMediaTools(server: McpServer, user: string, run: 
       limit: z.number().int().min(1).max(20).default(5), offset: z.number().int().min(0).max(1_000_000).default(0) },
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: security("training:read"),
-  }, ({ workoutId, limit, offset }) => run("training:read", () => {
-    authorizeMedia(user, "training");
+  }, ({ workoutId, limit, offset }) => run("training:read", async () => {
+    await authorizeMedia(user, "training");
     return trainingTargets(user, workoutId, limit, offset);
   }));
   for (const area of ["body", "training"] as const) {
@@ -40,10 +40,10 @@ export function registerFitnessMediaTools(server: McpServer, user: string, run: 
         inputSchema: createInput.omit({ allowSharing: true }).shape,
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
         _meta: security(write),
-      }, async ({ requestId, ...input }) => run(write, () => withAccountWrite(user, () => {
-        authorizeMedia(user, area);
+      }, async ({ requestId, ...input }) => run(write, () => withAccountWrite(user, async () => {
+        await authorizeMedia(user, area);
         return requestId
-          ? writeReceipt(user, "fitness-media-create", requestId, { kind: area, input }, () => createMedia(user, area, input))
+          ? postgresWriteReceipt(user, "fitness-media-create", requestId, { kind: area, input }, () => createMedia(user, area, input))
           : createMedia(user, area, input);
       })));
       server.registerTool(`update_${area}_media`, {

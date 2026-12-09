@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/notion-data.js";
+import { shift, today } from "../../shared/calendar.js";
 import type { Scope } from "./oauth.js";
 
 export type RunTool = (scope: Scope | Scope[], action: () => Record<string, unknown> | Promise<Record<string, unknown>>) => Promise<CallToolResult>;

@@ -10,9 +10,9 @@ import {
   resolveMime,
   tempDir,
 } from "../../shared/config.js";
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
 import { badRequest, conflict, HttpError } from "../../shared/errors.js";
-import { hashPassword, id, now } from "../../shared/security.js";
+import { hashPassword, id } from "../../shared/security.js";
 import type * as Models from "../../shared/types.js";
 import { expiryFrom, finalize, reserveCapacity } from "./storage.js";
 
@@ -28,7 +28,7 @@ export const parseMultipart = async (
   request: FastifyRequest,
   principal: Models.Principal,
 ) => {
-  const { maxBytes, defaultExpiry } = uploadPolicy(principal.id);
+  const { maxBytes, defaultExpiry } = await uploadPolicy(principal.id);
   const contentLength = Number(request.headers["content-length"]);
   if (!Number.isSafeInteger(contentLength) || contentLength <= 0)
     throw new HttpError(411, "A valid Content-Length header is required.");
@@ -38,23 +38,10 @@ export const parseMultipart = async (
   const reservationId = id();
   const temporaryName = `${reservationId}.multipart`;
   const temporary = path.join(tempDir, temporaryName);
-  await reserveCapacity(contentLength, () =>
-    db
-      .prepare(
-        "INSERT INTO pending_uploads (id,temp_name,original_name,mime,expected_size,created_at,visibility,user_id) VALUES (?,?,?,?,?,?,?,?)",
-      )
-      .run(
-        reservationId,
-        temporaryName,
-        "multipart upload",
-        "application/octet-stream",
-        contentLength,
-        now(),
-        "private",
-        principal.id,
-      ),
-    maxBytes + 1024 * 1024,
-  );
+  await reserveCapacity(contentLength, () => postgresConnection().query(`
+    INSERT INTO library.pending_uploads (id,temp_name,original_name,mime,expected_size,created_at,visibility,user_id)
+    VALUES ($1,$2,'multipart upload','application/octet-stream',$3,CURRENT_TIMESTAMP,'private',$4)
+  `, [reservationId, temporaryName, contentLength, principal.id]), maxBytes + 1024 * 1024);
 
   try {
     const parsed = await new Promise<ParsedUpload>((resolve, reject) => {
@@ -157,8 +144,7 @@ export const parseMultipart = async (
         throw new HttpError(413, "The converted JPEG exceeds the upload size limit.");
       if (jpeg.length > contentLength) {
         await reserveCapacity(jpeg.length - contentLength, () =>
-          db.prepare("UPDATE pending_uploads SET expected_size=? WHERE id=?")
-            .run(jpeg.length, reservationId),
+          postgresConnection().query("UPDATE library.pending_uploads SET expected_size=$1 WHERE id=$2", [jpeg.length, reservationId]),
           maxBytes,
         );
       }
@@ -182,7 +168,7 @@ export const parseMultipart = async (
       muteAudio: parsed.muteAudio,
     });
   } finally {
-    db.prepare("DELETE FROM pending_uploads WHERE id=?").run(reservationId);
+    await postgresConnection().query("DELETE FROM library.pending_uploads WHERE id=$1", [reservationId]);
     await rm(temporary, { force: true });
   }
 };

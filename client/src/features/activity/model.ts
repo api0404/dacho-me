@@ -4,8 +4,6 @@ import type { Session } from "../training/model";
 export interface ActivityBucket { start: string; end: string; steps: number | null; complete: boolean }
 export interface ActivityDay { day: string; steps: number; capturedAt: string; buckets: ActivityBucket[] }
 export interface ActivityHistory {
-  source: string | null;
-  connected: boolean;
   timezone: string;
   from: string;
   to: string;

@@ -19,7 +19,7 @@ const privateHeaders = {
   "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
 };
 
-function liftPage({ token, file, details }: ReturnType<typeof readPublicLiftShare>) {
+function liftPage({ token, file, details }: Awaited<ReturnType<typeof readPublicLiftShare>>) {
   const title = escapeHtml(liftCardTitle(details.title));
   const label = escapeHtml(details.pr ?? "Training lift");
   const description = escapeHtml([details.lift, details.pr].filter(Boolean).join(" · ") || "Shared training video");
@@ -64,15 +64,15 @@ function liftPage({ token, file, details }: ReturnType<typeof readPublicLiftShar
 }
 
 export async function registerLiftShareDelivery(app: FastifyInstance) {
-  app.get<{ Params: { token: string } }>("/view/pr/:token", (request, reply) => {
+  app.get<{ Params: { token: string } }>("/view/pr/:token", async (request, reply) => {
     reply.headers(privateHeaders);
-    const share = readPublicLiftShare(request.params.token);
+    const share = await readPublicLiftShare(request.params.token);
     return reply.type("text/html; charset=utf-8").send(liftPage(share));
   });
   for (const variant of ["media", "thumb"] as const) {
     app.get<{ Params: { token: string } }>(`/${variant}/pr/:token`, async (request, reply) => {
       reply.headers(privateHeaders);
-      const { file } = readPublicLiftShare(request.params.token);
+      const { file } = await readPublicLiftShare(request.params.token);
       const poster = variant === "thumb";
       const stored = poster ? file.poster_name : file.stored_name;
       if (!stored) throw new HttpError(404, "Preview not available.");

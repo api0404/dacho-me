@@ -45,7 +45,7 @@ onMounted(() => dialog.value?.showModal());
   <dialog ref="dialog" class="site-dialog account-delete-dialog" aria-labelledby="delete-account-title" @cancel="cancel" @close="emit('close')">
     <h2 id="delete-account-title">{{ targetId ? "Delete account" : "Delete your account" }}</h2>
     <p><strong>{{ email }}</strong></p>
-    <p>This permanently deletes the dacho.me account, profile, uploaded files, shared links, and app settings. Sessions and access keys are revoked. Data in Notion stays in Notion.</p>
+    <p>This permanently deletes the dacho.me account, profile, uploaded files, shared links, and app settings. Sessions and access keys are revoked.</p>
     <form @submit.prevent="submit">
       <label v-if="targetId">Type the account’s email address
         <input v-model.trim="confirmation" type="email" autocomplete="off" maxlength="320" :disabled="busy" required>

@@ -1,4 +1,4 @@
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
 
 // Keep the retired Atlas flag in stored grants and existing API payloads.
 export const moduleNames = ["files", "atlas", "boostcamp", "nutrition", "weight", "places"] as const;
@@ -10,26 +10,24 @@ export function isModule(value: unknown): value is ModuleName {
   return moduleNames.some(module => module === value);
 }
 
-export function modulesFor(userId: string): ModuleGrants {
-  const row = db.prepare<[string], Record<ModuleName, number | null> & { role: string | null }>(
-    "SELECT u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places FROM user u LEFT JOIN user_modules m ON m.user_id=u.id WHERE u.id=?",
-  ).get(userId);
-  return {
-    files: row?.role === "admin" || row?.files === 1,
-    atlas: row?.role === "admin" || row?.atlas === 1,
-    boostcamp: row?.role === "admin" || row?.boostcamp === 1,
-    nutrition: row?.role === "admin" || row?.nutrition === 1,
-    places: row?.role === "admin" || row?.places === 1,
-    weight: row?.role === "admin" || row?.weight === 1,
-  };
+export async function modulesFor(userId: string): Promise<ModuleGrants> {
+  const { rows: [row] } = await postgresConnection().query<Record<ModuleName, boolean | null> & { role:string | null }>(`
+    SELECT u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places
+    FROM identity."user" u LEFT JOIN identity.user_modules m ON m.user_id=u.id WHERE u.id=$1
+  `,[userId]);
+  const grants = { ...noModules };
+  for (const module of moduleNames) grants[module] = row?.role === "admin" || row?.[module] === true;
+  return grants;
 }
 
-export function setModules(userId: string, grants: Partial<ModuleGrants>) {
-  const next = { ...modulesFor(userId), ...grants };
-  db.prepare(`INSERT INTO user_modules (user_id,files,atlas,boostcamp,nutrition,weight,places) VALUES (?,?,?,?,?,?,?)
-    ON CONFLICT(user_id) DO UPDATE SET files=excluded.files,atlas=excluded.atlas,
-    boostcamp=excluded.boostcamp,nutrition=excluded.nutrition,weight=excluded.weight,places=excluded.places`)
-    .run(userId, Number(next.files), Number(next.atlas), Number(next.boostcamp), Number(next.nutrition), Number(next.weight), Number(next.places));
+export async function setModules(userId: string, grants: Partial<ModuleGrants>) {
+  await postgresConnection().query(`
+    INSERT INTO identity.user_modules AS current (user_id,files,atlas,boostcamp,nutrition,weight,places)
+    VALUES ($1,coalesce($2,false),coalesce($3,false),coalesce($4,false),coalesce($5,false),coalesce($6,false),coalesce($7,false))
+    ON CONFLICT (user_id) DO UPDATE SET files=coalesce($2,current.files),atlas=coalesce($3,current.atlas),
+      boostcamp=coalesce($4,current.boostcamp),nutrition=coalesce($5,current.nutrition),
+      weight=coalesce($6,current.weight),places=coalesce($7,current.places)
+  `,[userId,...moduleNames.map(module=>grants[module]??null)]);
 }
 
 export function parseModules(value: unknown, defaults: ModuleGrants): ModuleGrants | null {

@@ -1,19 +1,19 @@
-import { db } from "../../shared/database.js";
+import { postgresPool } from "../../shared/postgres.js";
 import { onRecordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { reconcileGoals } from "./service.js";
 
-/** Deadlines are process-local; Notion's missing fields are the durable work list. */
+/** Persisted goal definitions provide the durable work list. */
 export class GoalSyncSchedule {
   private readonly due = new Map<string, number>();
   constructor(
-    private readonly users: () => string[],
+    private readonly users: () => string[] | Promise<string[]>,
     private readonly sync: (user: string) => Promise<void>,
     private readonly now = Date.now,
   ) {}
   changed(user: string) { this.due.set(user, 0); }
   async tick() {
-    const users = this.users();
+    const users = await this.users();
     const configured = new Set(users);
     for (const user of this.due.keys()) if (!configured.has(user)) this.due.delete(user);
     for (const user of users) {
@@ -28,7 +28,7 @@ export class GoalSyncSchedule {
 
 export function startGoalScheduler() {
   const schedule = new GoalSyncSchedule(
-    () => db.prepare<[], {user_id:string}>("SELECT user_id FROM goal_sources").all().map(row => row.user_id),
+    async () => (await postgresPool().query<{user_id:string}>("SELECT DISTINCT user_id FROM goals.goals WHERE baseline_value IS NULL OR achieved_day IS NULL")).rows.map(row => row.user_id),
     user => withAccountWrite(user, () => reconcileGoals(user)),
   );
   let running: Promise<void> | undefined;

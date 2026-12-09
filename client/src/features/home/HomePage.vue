@@ -19,11 +19,11 @@ import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
 import { useAccountPreference } from "../../shared/mobile/preferences";
 import { signInUrl } from "../../shared/session";
-import { today, formatDay, type Day, type Goals, type Settings, type Summary } from "../nutrition/types";
+import { today, formatDay, type Day, type Goals, type Summary } from "../nutrition/types";
 import { kgText, weightTargetGap, type Measurement, type WeightSettings } from "../weight/model";
 import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
-import { dateAt, recordedDuration, trainingOverview, weightOverview, movementForDay, type ProgressSources } from "./model";
+import { dateAt, recordedDuration, trainingOverview, weightOverview, movementForDay } from "./model";
 import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, type HomeCard } from "./layout";
 import "./home.css";
 
@@ -33,7 +33,6 @@ function chooseDay(value: string) { if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Num
 const nutrition = ref<Day>();
 const nutritionHistory = ref<Summary[]>([]);
 const goals = ref<Goals>();
-const nutritionSettings = ref<Settings>();
 const measurements = ref<Measurement[]>();
 const weightSettings = ref<WeightSettings>();
 const activity = ref<ActivityHistory>();
@@ -144,22 +143,16 @@ async function load() {
     finally { if (version === revision) loading[key] = false; }
   }
   await Promise.all([
-    needs.nutritionSettings ? card("nutrition", async () => {
-      const config = await apiJson<Settings>("/nutrition/settings");
-      if (!config.connected || !config.sources) return () => { nutritionSettings.value = config; nutrition.value = undefined; goals.value = undefined; };
-      if (!needs.nutritionDay) return () => { nutritionSettings.value = config; nutrition.value = undefined; goals.value = undefined; };
+    needs.nutritionDay ? card("nutrition", async () => {
       const [log, targets] = await Promise.all([apiJson<Day>("/nutrition/day?date=" + selectedDay), apiJson<Goals>("/nutrition/goals")]);
-      return () => { nutritionSettings.value = config; nutrition.value = log; goals.value = targets; };
+      return () => { nutrition.value = log; goals.value = targets; };
     }) : Promise.resolve(),
     needs.nutritionHistory ? card("weeks", async () => {
-      const config = await apiJson<Settings>("/nutrition/settings");
-      if (!config.connected || !config.sources) return () => { nutritionHistory.value = []; };
       const data = await apiJson<{ days: Summary[] }>("/nutrition/history?days=98");
       return () => { nutritionHistory.value = data.days ?? []; };
     }) : Promise.resolve(),
     needs.weightSettings ? card("weight", async () => {
       const config = await apiJson<WeightSettings>("/weight/settings");
-      if (!config.connected || !config.source) return () => { weightSettings.value = config; measurements.value = undefined; };
       if (!needs.weightHistory) return () => { weightSettings.value = config; measurements.value = undefined; };
       const log = await apiJson<{ measurements: Measurement[] }>("/weight/measurements");
       return () => { weightSettings.value = config; measurements.value = log.measurements; };
@@ -176,15 +169,6 @@ async function load() {
   ]);
   if (version === revision) { refresh.freshness.markFresh(freshnessVersion); reading = false; }
 }
-const progressSources = computed<ProgressSources>(() => ({
-  nutritionDaily: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.daily : undefined,
-  nutritionEntries: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.entries : undefined,
-  nutritionGoals: available.value.nutrition && nutritionSettings.value?.connected ? nutritionSettings.value.sources?.goals : undefined,
-  weight: available.value.weight && weightSettings.value?.connected ? weightSettings.value.source : undefined,
-  activity: available.value.training && activity.value?.connected ? activity.value.source : undefined,
-  trainingLog: available.value.training && training.value?.connected ? training.value.logSource : undefined,
-  trainingPlan: available.value.training && training.value?.connected ? training.value.planSource : undefined,
-}));
 const canSyncActivity = computed(() => available.value.training && !!activityShortcutUrl.value &&
   (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || navigator.platform === "MacIntel"));
 function launchActivityShortcut() {
@@ -240,7 +224,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
             <a class="home-card-heading" :href="'/nutrition?date=' + day"><h3><AppIcon name="nutrition" />Nutrition</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.nutrition && !nutrition" :count="2" label="Loading daily intake…" />
             <DailyIntake v-else-if="nutrition" :summary="nutrition" :goals="goals" />
-            <p v-else class="home-note">{{ errors.nutrition || (nutritionSettings ? 'Connect Nutrition in Settings.' : 'Summary unavailable.') }}</p>
+            <p v-else class="home-note">{{ errors.nutrition || 'Summary unavailable.' }}</p>
             <p v-if="nutrition && errors.nutrition" class="home-note" role="status">Could not refresh · showing loaded data.</p>
             <a class="home-widget-action" :href="'/nutrition?date=' + today() + '&action=quick-add#today'"><AppIcon name="add" :size="16" />Add food</a>
           </article>
@@ -255,19 +239,19 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
               </div>
               <svg v-if="weight.sparkline" class="home-sparkline" viewBox="0 0 220 60" preserveAspectRatio="none" role="img" aria-label="Recent weight measurements"><polyline :points="weight.sparkline" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </div>
-            <p v-else class="home-note">{{ errors.weight || (weightSettings?.source ? 'No weight recorded yet.' : 'Connect Weight in Settings.') }}</p>
+            <p v-else class="home-note">{{ errors.weight || 'No weight recorded yet.' }}</p>
             <a class="home-widget-action" href="/weight?action=log#weight"><AppIcon name="add" :size="16" />Log weight</a>
           </article>
           <article v-else-if="card.id === 'activity' && card.visible" class="home-card home-activity" :data-width="card.width" :aria-busy="loading.activity">
             <a class="home-card-heading" href="/training#movement"><h3><AppIcon name="activity" />Movement</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.activity && !activity" :count="2" label="Loading activity…" />
-            <div v-else-if="activity?.connected && activity.source" class="home-movement-details">
+            <div v-else-if="activity" class="home-movement-details">
               <div class="home-card-summary">
                 <p v-if="movement.historical" class="home-note">Latest · {{ formatDay(activityDay!.day) }}</p><p class="home-number">{{ count(activityDay?.steps) }}</p><p class="home-note">Steps</p>
               </div>
               <p class="home-note home-average"><span>7-day avg.</span><strong>{{ count(activityAverage) }}</strong></p>
             </div>
-            <p v-else class="home-note">{{ errors.activity || 'Connect Daily Activity in Settings.' }}</p>
+            <p v-else class="home-note">{{ errors.activity || 'No activity recorded yet.' }}</p>
             <p v-if="activity && errors.activity" class="home-note" role="status">Could not refresh · showing loaded data.</p>
             <a v-if="activityShortcutUrl" class="home-widget-action" :href="activityShortcutUrl" rel="external" @click="awaitingActivityShortcut = true">Sync activity <AppIcon name="external" :size="16" /></a>
             <a v-else class="home-widget-action" href="/training#activity-settings">Set up shortcut</a>
@@ -275,7 +259,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <article v-else-if="card.id === 'training' && card.visible" class="home-card home-training" :data-width="card.width" :aria-busy="loading.training">
             <a class="home-card-heading" :href="workout?.logged.length === 1 ? '/training?session=' + encodeURIComponent(workout.logged[0].id) + '#sessions' : '/training#sessions'"><h3><AppIcon name="training" />Training</h3><AppIcon name="right" :size="18" /></a>
             <LoadingSkeleton v-if="loading.training && !training" :count="2" label="Loading training…" />
-            <div v-else-if="training?.connected && training.logSource && workout && !training.logError" class="home-training-details">
+            <div v-else-if="training && workout" class="home-training-details">
               <div class="home-card-summary">
                 <p class="home-training-title">{{ trainingTitle }}</p>
                 <p v-if="workoutDuration" class="home-note">{{ durationLabel(workoutDuration) }} recorded</p>
@@ -284,17 +268,16 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
               </div>
               <ol class="home-week" aria-label="Workouts this week"><li v-for="(item, index) in workout.week" :key="item.day"><span>{{ ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index] }}</span><span class="home-day" :class="{ recorded: item.logged, future: item.future }" :aria-label="item.day + (item.logged ? ': workout logged' : ': no workout logged')"><AppIcon :name="item.logged ? 'check' : 'minus'" :size="14" /></span></li></ol>
             </div>
-            <p v-else class="home-note">{{ errors.training || training?.logError || 'Connect your training log in Settings.' }}</p>
+            <p v-else class="home-note">{{ errors.training || 'No training history recorded.' }}</p>
             <p v-if="training && errors.training" class="home-note" role="status">Could not refresh · showing loaded data.</p>
           </article>
           <GymOccupancy v-else-if="card.id === 'gym' && card.visible" :data-width="card.width" />
           <GoalsSummary v-else-if="card.id === 'goals' && card.visible" :data-width="card.width" />
-          <WeeklySummary v-else-if="card.id === 'weeks' && card.visible" :data-width="card.width" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training?.connected && training.logSource && !training.logError && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
+          <WeeklySummary v-else-if="card.id === 'weeks' && card.visible" :data-width="card.width" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
           <HomeActions v-else-if="card.id === 'actions' && card.visible" :data-width="card.width"
             :training="available.training ? training : undefined"
             :enabled="available.training"
             :refreshing="!!(loading.training || loading.nutrition || loading.weight || loading.activity || loading.weeks)"
-            :sources="progressSources"
             :activity-shortcut="canSyncActivity"
             @synced="afterSync"
             @activity-sync="launchActivityShortcut"

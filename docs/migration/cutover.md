@@ -8,7 +8,7 @@ This is the migration-specific operational checklist, not permission to deploy o
 - Production inventory and source-to-target mapping reconciled, including actual schema and all accounts, legacy archives, worker files and pending receipts.
 - PostgreSQL provisioned privately; separate least-privilege app/migration/backup roles, secure configuration, backup/restore verified.
 - Database-aware release promotion and rollback gate implemented. Existing infra/release/promote.py restores application symlinks, not DB state.
-- Optional Notion adapter decision recorded and existing LLM workflows tested. Native MCP is independent from Notion.
+- Native MCP workflows tested with the legacy database endpoints disconnected.
 - Write-freeze method tested for HTTP/MCP, direct Notion edits, background jobs and device ingestion. Explicit maintenance response or durable buffering with known retry characteristics; measure any unavoidable missing intervals.
 - Explicit user approval of production cutover. Cleanup is separately approved after observation window.
 
@@ -22,13 +22,15 @@ This is the migration-specific operational checklist, not permission to deploy o
 
 ## 3. Coordinated authority switch
 
+Schedule a maintenance window. If existing browser sessions are omitted, verify fresh sign-in with the migrated account and confirm that it retains its module grants during T3.
+
 | Stage | Action | Go/no-go |
 | --- | --- | --- |
 | T0 | Record commit, source states, backup IDs, job states, target schema version and operator approval | All prerequisites met |
 | T1 | Enter maintenance/write freeze; pause Boostcamp, occupancy, Goals scheduler, Library/disk cleanup, Places prune; stop direct Notion/LLM edits and external intake or use approved buffering | No legacy writer or in-flight mutation remains |
 | T2 | Final consistent legacy snapshot and Notion delta/reconciliation; capture worker and file manifests; import final changes | Source stability verified, no unexplained data discrepancies |
 | T3 | Configure exact tested PG release; keep background writers disabled; verify health/schema, login, owner isolation, tracker reads, files/shares/short links, OAuth and controlled test writes | No unauthorized canonical writes; smoke checks pass |
-| T4 | Record PostgreSQL authority boundary, enable production writes; resume ingestion/jobs once; enable optional projection/command adapter if required | New writes committed only to PG; legacy writers stay disabled |
+| T4 | Record PostgreSQL authority boundary, enable production writes; resume PostgreSQL-backed ingestion and jobs once | New writes committed only to PG; legacy writers stay disabled |
 | T5 | Monitor errors, backlog, source coverage, duplicate bookings, worker scheduling and share/auth status; reconcile deferred device reports | All critical behavior and data integrity confirmed |
 | T6 | Keep legacy snapshots read-only through agreed observation/retention; approve cleanup separately | No unresolved rollback need or unexplained data loss |
 
@@ -44,4 +46,4 @@ If a deployment check fails after the authority switch, stop incompatible writer
 
 ## 5. Final report and cleanup
 
-Record exact commit, backup/restore identifiers (private), cutover timestamps, authority boundary, smoke checks, parity report, observation gaps, worker and adapter status, remaining issues. Only after explicit approval and observation window, remove authoritative legacy SQLite/Notion code, obsolete credentials/jobs, staging data and migration-only adapters per retention. Verify account export/deletion and documentation. No production cutover or destructive cleanup has been performed by this audit.
+Record exact commit, backup/restore identifiers (private), cutover timestamps, authority boundary, smoke checks, parity report, observation gaps, worker status, remaining issues. Only after explicit approval and observation window, remove authoritative legacy SQLite/Notion code, obsolete credentials/jobs, staging data and migration-only adapters per retention. Verify account export/deletion and documentation. No production cutover or destructive cleanup has been performed by this audit.

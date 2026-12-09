@@ -13,22 +13,17 @@ import SettingsRow from "./SettingsRow.vue";
 import "./settings.css";
 const Account = defineAsyncComponent(() => import("../account/AccountPage.vue"));
 const Nutrition = defineAsyncComponent(() => import("../nutrition/NutritionTracker.vue"));
-const Body = defineAsyncComponent(() => import("../weight/WeightPage.vue"));
-const Activity = defineAsyncComponent(() => import("../training/TrainingPage.vue"));
-const Notion = defineAsyncComponent(() => import("../account/NotionSettings.vue"));
 const Boostcamp = defineAsyncComponent(() => import("../boostcamp/BoostcampSettings.vue"));
 const Health = defineAsyncComponent(() => import("../activity/ActivitySettings.vue"));
 const Integrations = defineAsyncComponent(() => import("../account/AccountIntegrations.vue"));
-const Goals = defineAsyncComponent(() => import("../goals/GoalsSettings.vue"));
 const Tracking = defineAsyncComponent(() => import("./TrackingSettings.vue"));
 const area = computed(() => locationUrl.value.searchParams.get("settings") || "all");
-const advanced = computed(() => locationUrl.value.searchParams.get("advanced") === "databases");
 const allowed = (key: string) => appUser.value?.role === "admin" || appGrants.value?.[key as "nutrition"] === true;
-const notionStatus = ref("Checking…"), boostcampStatus = ref("Checking…"), healthStatus = ref("Checking…");
+const boostcampStatus = ref("Checking…"), healthStatus = ref("Checking…");
 const groups = computed(() => [
  { label: "Account", rows: [row("profile","Profile","Name, photo, email","account"),row("appearance","Appearance",appearance.value[0].toUpperCase()+appearance.value.slice(1),"appearance"),row("security","Security","Password and sessions","security")] },
- { label: "Tracking", rows: [allowed("weight")||allowed("boostcamp")?row("goals","Goals","Notion connection and import","goals"):null,allowed("nutrition")?row("nutrition","Nutrition","Daily calorie and macro targets","nutrition"):null,allowed("weight")?row("body","Body","Weight target and measurements","weight"):null,allowed("boostcamp")?row("activity","Activity","Training plan and preferences","activity"):null].filter(Boolean) },
- { label: "Connected services", rows: [allowed("nutrition")||allowed("weight")||allowed("boostcamp")?row("notion","Notion",notionStatus.value,"notion"):null,allowed("boostcamp")?row("boostcamp","Boostcamp",boostcampStatus.value,"training"):null,allowed("boostcamp")?row("apple-health","Apple Health",healthStatus.value,"health"):null,row("integrations","Other integrations",allowed("files")?"ChatGPT, upload keys, ShareX":"ChatGPT authorization","integrations")].filter(Boolean) },
+ { label: "Tracking", rows: [allowed("nutrition")?row("nutrition","Nutrition","Daily calorie and macro targets","nutrition"):null,allowed("weight")?row("body","Body","Weight target and measurements","weight"):null,allowed("boostcamp")?row("activity","Activity","Training plan and preferences","activity"):null].filter(Boolean) },
+ { label: "Connected services", rows: [allowed("boostcamp")?row("boostcamp","Boostcamp",boostcampStatus.value,"training"):null,allowed("boostcamp")?row("apple-health","Apple Health",healthStatus.value,"health"):null,row("integrations","Other integrations",allowed("files")?"ChatGPT, upload keys, ShareX":"ChatGPT authorization","integrations")].filter(Boolean) },
  { label: "Data", rows: [row("data","Data & privacy","Exports and account management","data")] },
 ].filter(group => group.rows.length));
 function row(key: string, title: string, description: string, icon: IconName) { return {key,title,description,icon}; }
@@ -37,14 +32,13 @@ const access = computed(() => !!selection.value || area.value === "all");
 async function load() {
  await loadAccess();
  const tasks: Promise<unknown>[]=[];
- if(allowed("nutrition")||allowed("weight")||allowed("boostcamp")) tasks.push(Promise.all([apiJson<{connected:boolean}>("/account/notion"),apiJson<{areas:{ready:boolean}[]}>("/account/notion/setup")]).then(([connection,setup])=>{notionStatus.value=!connection.connected?"Disconnected":setup.areas?.some(item=>!item.ready)?"Partially configured":"Connected";}).catch(()=>{notionStatus.value="Status unavailable";}));
  if(allowed("boostcamp")) {
- tasks.push(apiJson<BoostcampStatus>("/boostcamp/status").then(status=>{boostcampStatus.value=!status.boostcampConnected?"Disconnected":status.error?"Sync failed":!status.notionConnected||!status.dataSource?"Partially configured":status.running?"Syncing…":"Connected";}).catch(()=>{boostcampStatus.value="Status unavailable";}));
- tasks.push(apiJson<{connected:boolean;source:string|null;keys:{revokedAt:string|null}[];diagnostics:{successfulAt:string|null;result:{error?:string}}|null}>("/activity/settings").then(status=>{healthStatus.value=!status.connected?"Disconnected":!status.source||!status.keys?.some(key=>!key.revokedAt)?"Setup needed":status.diagnostics?.result.error?"Sync failed":status.diagnostics?.successfulAt?"Connected":"Awaiting first sync";}).catch(()=>{healthStatus.value="Status unavailable";}));
+ tasks.push(apiJson<BoostcampStatus>("/boostcamp/status").then(status=>{boostcampStatus.value=!status.boostcampConnected?"Disconnected":status.error?"Sync failed":status.running?"Syncing…":"Connected";}).catch(()=>{boostcampStatus.value="Status unavailable";}));
+ tasks.push(apiJson<{keys:{revokedAt:string|null}[];diagnostics:{successfulAt:string|null;result:{error?:string}}|null}>("/activity/settings").then(status=>{healthStatus.value=!status.keys?.some(key=>!key.revokedAt)?"Setup needed":status.diagnostics?.result.error?"Sync failed":status.diagnostics?.successfulAt?"Connected":"Awaiting first sync";}).catch(()=>{healthStatus.value="Status unavailable";}));
  }
  await Promise.all(tasks);
 }
-async function refresh() { try { await load(); } catch { notionStatus.value=boostcampStatus.value=healthStatus.value="Status unavailable"; } }
+async function refresh() { try { await load(); } catch { boostcampStatus.value=healthStatus.value="Status unavailable"; } }
 onMounted(() => { void refresh(); });
 watch(area, () => { if(area.value === "all") void refresh(); });
 </script>
@@ -56,15 +50,11 @@ watch(area, () => { if(area.value === "all") void refresh(); });
     <div v-if="area === 'all'" class="settings-account"><AppIcon name="account" /><div><strong>{{ appUser?.name || 'Personal account' }}</strong><small>{{ appUser?.email }}</small></div></div>
     <section v-for="group in groups" :key="group.label" class="settings-section"><h2>{{ group.label }}</h2><div class="settings-group"><template v-for="item in group.rows" :key="item!.key"><SettingsRow v-if="item" :href="'/more?settings=' + item.key" :title="item.title" :description="item.description" :icon="item.icon" :selected="area === item.key" :compact="area !== 'all'" /></template></div></section>
    </nav>
-   <div v-if="area !== 'all'" class="settings-detail" :key="area + (advanced ? '-databases' : '')">
+   <div v-if="area !== 'all'" class="settings-detail" :key="area">
     <p v-if="!access">Access unavailable.</p>
     <Account v-else-if="area === 'profile' || area === 'security' || area === 'data'" :settings-panel="area" />
-    <Goals v-else-if="area === 'goals'" />
     <Nutrition v-else-if="area === 'nutrition'" settings-only />
-    <Body v-else-if="area === 'body' && advanced" settings-only />
-    <Activity v-else-if="area === 'activity' && advanced" settings-only />
     <Tracking v-else-if="area === 'body' || area === 'activity'" :area="area" />
-    <Notion v-else-if="area === 'notion'" @changed="refresh" />
     <Boostcamp v-else-if="area === 'boostcamp'" />
     <Health v-else-if="area === 'apple-health'" />
     <Integrations v-else-if="area === 'integrations'" :can-upload="allowed('files')" />

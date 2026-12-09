@@ -6,7 +6,7 @@ import { serveFile } from "../../shared/delivery.js";
 import { HttpError } from "../../shared/errors.js";
 import type { FileRecord } from "../../shared/types.js";
 import { requireBrowser } from "../identity/authorization.js";
-import { writeReceipt } from "../integrations/write-receipt.js";
+import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { createLiftShare, inspectLiftShare, liftShareInput, revokeLiftShare } from "./lift-shares.js";
 import { authorizeMedia } from "./file-policy.js";
 import { area, category, createInput, filters, resourceId, updateInput, validated } from "./contracts.js";
@@ -46,9 +46,9 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
     return libraryCandidates(request.principal!.id, validated(area, request.params.area),
       input.category, validated(z.string().trim().max(100), search), input.offset, input.sharing === "true");
   });
-  app.get<Route>("/fitness-media/:area/library/:id/preview", { exposeHeadRoute: true }, (request, reply) => {
+  app.get<Route>("/fitness-media/:area/library/:id/preview", { exposeHeadRoute: true }, async (request, reply) => {
     const input = validated(preview, request.query);
-    const file = libraryPreview(request.principal!.id, validated(area, request.params.area),
+    const file = await libraryPreview(request.principal!.id, validated(area, request.params.area),
       input.category, validated(resourceId, request.params.id), input.sharing === "true");
     return servePrivateMedia(request, reply, file);
   });
@@ -61,13 +61,13 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
   app.delete<Route>("/fitness-media/training/items/:id/share", request =>
     revokeLiftShare(request.principal!.id, validated(resourceId, request.params.id)));
 
-  app.post<Route>("/fitness-media/:area", (request, reply) => {
+  app.post<Route>("/fitness-media/:area", async (request, reply) => {
     const user = request.principal!.id, kind = validated(area, request.params.area);
-    authorizeMedia(user, kind);
+    await authorizeMedia(user, kind);
     const { requestId, ...input } = validated(createInput, request.body);
     reply.code(201);
     return requestId
-      ? writeReceipt(user, "fitness-media-create", requestId, { kind, input }, () => createMedia(user, kind, input))
+      ? postgresWriteReceipt(user, "fitness-media-create", requestId, { kind, input }, () => createMedia(user, kind, input))
       : createMedia(user, kind, input);
   });
   app.patch<Route>("/fitness-media/:area/items/:id", request =>
@@ -77,7 +77,7 @@ export async function registerFitnessMediaRoutes(app: FastifyInstance) {
     removeMedia(request.principal!.id, validated(area, request.params.area), validated(resourceId, request.params.id)));
   app.get<Route>("/fitness-media/:area/items/:id/:variant", { exposeHeadRoute: true }, async (request, reply) => {
     const variant = validated(z.enum(["media", "poster", "download"]), request.params.variant);
-    const file = mediaFile(request.principal!.id, validated(area, request.params.area), validated(resourceId, request.params.id));
+    const file = await mediaFile(request.principal!.id, validated(area, request.params.area), validated(resourceId, request.params.id));
     if (variant === "poster" && !file.poster_name) throw new HttpError(404, "Preview not available.");
     const record = variant === "poster"
       ? { ...file, mime: "image/jpeg", stored_name: file.poster_name! }

@@ -12,7 +12,7 @@ export interface Measurement {
   recordedAt: string;
 }
 export interface WeightGoal {id:string;name:string;target:number;targetMax:number|null;deadline:string;milestone:string|null;achievedAt:string|null}
-export interface WeightSettings { activeGoal?:WeightGoal|null; goalsManaged?: boolean; source: string | null; target: number; connected: boolean }
+export interface WeightSettings { activeGoal?:WeightGoal|null; goalsManaged?: boolean; target: number }
 
 
 const order = (a: Measurement, b: Measurement) => a.day.localeCompare(b.day) ||

@@ -95,8 +95,7 @@ export function requestJson<T>(path: string, options: RequestInit = {}): Promise
     return result;
   }).catch(error => {
     // Archiving or repairing links may have succeeded before a later step failed.
-    if ((options.method?.toUpperCase() === "DELETE" && path.startsWith("/api/nutrition/entries/")) ||
-        (!read && path === "/api/nutrition/repair")) notifyChanged(path);
+    if ((options.method?.toUpperCase() === "DELETE" && path.startsWith("/api/nutrition/entries/"))) notifyChanged(path);
     throw error;
   }).finally(() => {
     if (!read) pendingMutations.value--;

@@ -1,30 +1,19 @@
 <script setup lang="ts">
 import { usePageRefresh } from "../../shared/pageRefresh";
-import ChatGPTLink from "../../shared/ChatGPTLink.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { today, formatDay } from "../nutrition/types";
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { toast } from "../../shared/mobile/toast";
-import AppSheet from "../../shared/mobile/AppSheet.vue";
 import type { BoostcampStatus } from "../boostcamp/status";
-import type { Analytics } from "../training/model";
-import { sessionLabel } from "../training/model";
-import { latestWorkoutPrompt, progressPrompt, chatGPTPromptUrl, type ProgressSources } from "./model";
-const props = defineProps<{ training?: Analytics; enabled: boolean; refreshing: boolean; sources: ProgressSources; activityShortcut: boolean }>();
+const props = defineProps<{ enabled: boolean; refreshing: boolean; activityShortcut: boolean }>();
 const emit = defineEmits<{ synced: []; activitySync: [] }>();
 const status = ref<BoostcampStatus>();
-const starting = ref(false), checking = ref(false), active = ref(true), fallback = ref(false);
+const starting = ref(false), checking = ref(false), active = ref(true);
 const error = ref(""), message = ref("");
 let generation = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const syncing = computed(() => props.enabled && (starting.value || status.value?.running === true));
-const connected = computed(() => status.value?.notionConnected && status.value.boostcampConnected && status.value.dataSource);
-const analysis = computed(() => latestWorkoutPrompt(props.training));
-const progress = computed(() => progressPrompt(today(), props.sources));
-const prompt = ref("");
-const promptTitle = ref("Analysis prompt");
-const promptReady = computed(() => !syncing.value && !props.refreshing);
+const connected = computed(() => status.value?.boostcampConnected);
 const syncLabel = computed(() => syncing.value ? "Syncing Boostcamp…" : message.value || (props.enabled && connected.value ? (lastSync.value ? "Last sync · " + lastSync.value : "Boostcamp ready") : "Refresh connected data"));
 const lastSync = computed(() => status.value?.lastSuccess ? new Date(status.value.lastSuccess).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
 function schedule() {
@@ -67,17 +56,6 @@ async function sync() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : "Could not start sync."; emit("synced"); }
   finally { starting.value = false; }
 }
-function handoff(event: MouseEvent, text: string | null | undefined, title: string) {
-  if (!text || !promptReady.value) { event.preventDefault(); return; }
-  prompt.value = text;
-  promptTitle.value = title;
-  void (async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast("Analysis prompt copied as a fallback.");
-    } catch { fallback.value = true; }
-  })();
-}
 usePageRefresh(readStatus);
 function activate() { active.value = true; void readStatus(); schedule(); }
 watch(() => props.enabled, enabled => { if (enabled) activate(); else clearTimeout(timer); });
@@ -94,21 +72,8 @@ onUnmounted(() => { active.value = false; clearTimeout(timer); });
         <span class="action-icons"><AppIcon :name="syncing ? 'loading' : 'sync'" :class="{ 'action-spinning': syncing }" :size="15" /></span>
         <span class="action-copy"><strong>Sync all</strong><small aria-live="polite">{{ syncLabel }}</small><small v-if="activityShortcut">Includes Health Shortcut</small></span>
       </button>
-      <a class="home-action-tile" :href="progress && promptReady ? chatGPTPromptUrl(progress) : undefined" role="link" :aria-disabled="!progress || !promptReady" aria-label="Analyze progress" target="_blank" rel="noopener noreferrer external" @click="handoff($event, progress, 'Progress analysis prompt')">
-        <span class="action-icons"><AppIcon name="analysis" :size="15" /></span>
-        <span class="action-copy"><strong>Analyze progress</strong><small>{{ progress ? 'Last 28 days · Notion' : 'Connect a data source' }}</small></span>
-      </a>
-      <a class="home-action-tile" :href="analysis && promptReady ? chatGPTPromptUrl(analysis.prompt) : undefined" role="link" :aria-disabled="!analysis || !promptReady" aria-label="Analyze workout" target="_blank" rel="noopener noreferrer external" @click="handoff($event, analysis?.prompt, 'Workout analysis prompt')">
-        <span class="action-icons"><AppIcon name="training" :size="15" /></span>
-        <span class="action-copy"><strong>Analyze workout</strong><small>{{ analysis ? sessionLabel(analysis.session) + (analysis.session.day ? ' · ' + formatDay(analysis.session.day) : '') : 'No saved workout available' }}</small></span>
-      </a>
     </div>
     <p v-if="error" role="alert" class="home-note">{{ error }} <button type="button" @click="readStatus">Check status</button> <a href="/training#settings">Training settings</a></p>
-    <AppSheet :open="fallback" :title="promptTitle" @close="fallback = false">
-      <p>Copy this prompt and paste it into ChatGPT if it was not prefilled.</p>
-      <textarea :value="prompt" rows="10" readonly :aria-label="promptTitle" @focus="($event.target as HTMLTextAreaElement).select()" />
-      <ChatGPTLink />
-    </AppSheet>
   </section>
 </template>
 <style scoped>

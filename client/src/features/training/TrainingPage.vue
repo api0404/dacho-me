@@ -13,7 +13,6 @@ import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
-import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import CombinedActivityOverview from "../activity/CombinedActivityOverview.vue";
 import ActivityOverview from "../activity/ActivityOverview.vue";
@@ -25,7 +24,7 @@ import { appGrants } from "../../shared/mobile/access";
 import {
   bestPoint, dateLabel, durationLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
   periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime, setLabel,
-  targetLabel, type Analytics, type Exercise, type History, type Metric, type Session, type SetEntry, type TrainingSettings,
+  targetLabel, type Analytics, type Exercise, type History, type Metric, type Session, type SetEntry,
 } from "./model";
 import "./training.css";
 
@@ -35,7 +34,7 @@ const GymOccupancyPage = defineAsyncComponent(() => import("./GymOccupancyPage.v
 const tabs = ["Overview", "Movement", "Exercises", "Workouts", "Gym occupancy", "Media"] as const;
 const slug = (tab: typeof tabs[number]) => tab === "Gym occupancy" ? "occupancy" : tab.toLowerCase();
 type Tab = typeof tabs[number] | "Settings";
-const settingsAnchors = new Set(["#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
+const settingsAnchors = new Set(["#settings", "#sync-heading", "#training-notion", "#boostcamp", "#training-sync", "#activity-settings"]);
 const workoutView = computed(() => {
   const current = url.value;
   const legacyView = current.searchParams.get("view") ?? current.hash.slice(1);
@@ -71,15 +70,8 @@ const programDay = computed(() => {
     day => url.value.hash === "#" + encodeURIComponent(day.name),
   )?.name;
 });
-const config = ref<TrainingSettings>();
-const exportSource = computed(() => settings.value ? config.value : data.value);
 const activityAvailable = ref(false);
-const planSource = ref("");
-const logSource = ref("");
-const syncRevision = ref(0);
-const settingsMessage = ref("");
 const error = ref("");
-const busy = ref(false);
 const seriesId = ref("");
 const measureOptions: Record<Metric, string> = {
   load: "Top load",
@@ -261,58 +253,20 @@ function choose(event: Event) {
   limit.value = 15;
 }
 let readVersion = 0;
-const refresh=useRecordRefresh({domains:["training"],isActive:()=>location.pathname.startsWith("/training"),canRefresh:()=>!busy.value&&!settings.value,load:()=>load(true)});
+const refresh=useRecordRefresh({domains:["training"],isActive:()=>location.pathname.startsWith("/training"),canRefresh:()=>!settings.value,load:()=>load(true)});
 async function load(force = false) {
-  if (active.value === "Gym occupancy") return;
-  if (!force && !settings.value && data.value && !refresh.freshness.stale(90_000)) return;
+  if (settings.value || active.value === "Gym occupancy") return;
+  if (!force && data.value && !refresh.freshness.stale(90_000)) return;
   const version = ++readVersion, freshnessVersion=refresh.freshness.capture();
   error.value = "";
   try {
-    if (settings.value) {
-      const result = await apiJson<TrainingSettings>("/training/settings");
-      if (version !== readVersion) return;
-      config.value = result;
-      planSource.value = result.planSource ?? "";
-      logSource.value = result.logSource ?? "";
-    } else {
-      const result = await apiJson<Analytics>("/training/analytics");
-      if (version !== readVersion) return;
-      data.value = result;
-      refresh.freshness.markFresh(freshnessVersion);
-    }
+    const result = await apiJson<Analytics>("/training/analytics");
+    if (version !== readVersion) return;
+    data.value = result;
+    refresh.freshness.markFresh(freshnessVersion);
   } catch (cause) {
     if (version === readVersion) error.value = cause instanceof Error ? cause.message : "Could not load Training.";
   }
-}
-async function saveLog() {
-  busy.value = true;
-  error.value = "";
-  settingsMessage.value = "";
-  try {
-    const result = await apiJson<{ dataSource: string }>("/boostcamp/notion", {
-      method: "PUT", body: JSON.stringify({ dataSource: logSource.value }),
-    });
-    logSource.value = result.dataSource;
-    if (config.value) config.value.logSource = result.dataSource;
-    syncRevision.value++;
-    settingsMessage.value = "Training log saved.";
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not save the training log.";
-  } finally { busy.value = false; }
-}
-async function savePlan() {
-  busy.value = true;
-  error.value = "";
-  settingsMessage.value = "";
-  try {
-    config.value = await apiJson<TrainingSettings>("/training/settings", {
-      method: "PUT", body: JSON.stringify({ source: planSource.value || null }),
-    });
-    planSource.value = config.value.planSource ?? "";
-    settingsMessage.value = config.value.planSource ? "Training plan saved." : "Training plan disconnected.";
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not save the training plan.";
-  } finally { busy.value = false; }
 }
 watch([
   active,
@@ -327,7 +281,6 @@ watch([
   referenceChoice.value = undefined;
   compareDays.value = false;
   improvementIndex.value = 0;
-  settingsMessage.value = "";
   void load();
 }, { immediate: true });
 watch([data, programDay], ([, day]) => {
@@ -350,7 +303,7 @@ onMounted(() => {
     <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Activity settings' : 'Activity'">
       <template #actions>
         <JsonExportButton v-if="!settingsOnly && active === 'Movement' && activityAvailable" key="activity" scope="activity" />
-        <JsonExportButton v-else-if="!settingsOnly && active !== 'Movement' && active !== 'Gym occupancy' && exportSource?.connected && (exportSource.logSource || exportSource.planSource)"
+        <JsonExportButton v-else-if="!settingsOnly && active !== 'Movement' && active !== 'Gym occupancy' && data && !settings"
           key="training" scope="training" />
       <a v-if="!settingsOnly" class="module-link" href="/more?settings=activity">Settings</a></template>
     </PageHeader>
@@ -383,38 +336,17 @@ onMounted(() => {
         <PeriodSelector v-model="dateRange" label="Date range" :options="chartRanges" @update:model-value="limit = 15; referenceChoice = undefined" toolbar />
       </PageToolbar>
       <template v-if="settings">
-        <section id="training-notion" class="dashboard-panel dashboard-inset">
-          <div class="training-section-title"><h2>Notion data sources</h2><a href="/account#notion-connection">Manage Notion connection</a></div>
-          <LoadingSkeleton v-if="!config && !error" layout="form" :count="2" label="Loading Training settings…" />
-          <p v-if="config" class="muted">Share your plan and training log with the connected Notion integration.</p>
-          <form v-if="config" class="training-plan-form" @submit.prevent="saveLog">
-            <label>Training log data source ID<input v-model.trim="logSource" maxlength="36" autocomplete="off" required></label>
-            <div class="actions"><button :disabled="busy || !config.connected">Save training log</button></div>
-          </form>
-          <form v-if="config" class="training-plan-form" @submit.prevent="savePlan">
-            <label>Plan data source ID<input v-model.trim="planSource" placeholder="Notion data source ID" maxlength="36" autocomplete="off"></label>
-            <div class="actions"><button :disabled="busy || (!config.connected && !!planSource)">Save plan source</button></div>
-          </form>
-          <InlineNotice v-if="settingsMessage">{{ settingsMessage }}</InlineNotice>
-          <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
-        </section>
+        <section id="activity-settings" class="dashboard-panel dashboard-inset"><a href="/more?settings=activity">Manage Activity settings</a></section>
       </template>
       <GymOccupancyPage v-else-if="active === 'Gym occupancy'" />
       <FitnessMedia v-else-if="active === 'Media'" area="training" :sessions="sessions" :context="mediaContext"
         @clear-context="navigate(href('Media'), { replace: true })" />
-      <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!(data?.connected && data.logSource && !data.logError)" @available="activityAvailable = $event" />
+      <ActivityOverview v-else-if="active === 'Movement'" :sessions="sessions" :training-available="!!data" @available="activityAvailable = $event" />
       <CombinedActivityOverview v-else-if="active === 'Overview'" :data="data" :error="error" @retry="load(true)" />
       <InlineNotice v-else-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
       <LoadingSkeleton v-else-if="!data" :layout="active === 'Workouts' && workoutView === 'Sessions' ? 'list' : active === 'Exercises' ? 'chart' : 'cards'"
         label="Loading training data…" />
       <template v-else>
-        <section v-if="!data.connected || !data.logSource || !data.planSource || data.logError || data.planError" class="dashboard-stat training-source-note">
-          <p v-if="!data.connected || !data.logSource"><a href="/account#notion-connection">Set up a Notion training log</a> to see training history.</p>
-          <p v-if="!data.planSource"><a :href="href('Settings')" @click="follow">Set up the Notion training plan</a> to see the split and targets.</p>
-          <InlineNotice v-if="data.logError" tone="error">{{ data.logError }}</InlineNotice>
-          <InlineNotice v-if="data.planError" tone="error">{{ data.planError }}</InlineNotice>
-        </section>
-
         <section v-if="active === 'Exercises' && sessions.length" class="dashboard-panel dashboard-inset training-preview" aria-labelledby="top-sets-heading">
           <div class="training-section-title">
             <h2 id="top-sets-heading">Recent top sets</h2>
@@ -532,7 +464,5 @@ onMounted(() => {
         <p v-if="data.omitted || data.program.omitted" class="muted">{{ data.omitted }} duplicate or incomplete log rows and {{ data.program.omitted }} incomplete active plan slots were excluded.</p>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="!settings && active !== 'Movement' && active !== 'Media' && data?.connected && data.logSource && !data.logError"
-      mode="training" />
   </component>
 </template>

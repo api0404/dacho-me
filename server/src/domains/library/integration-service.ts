@@ -1,7 +1,7 @@
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import type { BundleRecord, FileRecord, Principal } from "../../shared/types.js";
-import { publicRecord } from "./records.js";
+import { activeCollection, collectionColumns, collectionUrl, fileColumns, fileForAccount, publicRecord } from "./records.js";
 
 export interface Page { limit: number; offset: number }
 export interface FileSearch extends Page {
@@ -27,52 +27,70 @@ function fileMetadata(record: FileRecord) {
 function pageResult<T>(items: T[], total: number, page: Page) {
   return { items, total, nextOffset: page.offset + items.length < total ? page.offset + items.length : null };
 }
-export function searchLibraryFiles(user: Principal, filters: FileSearch) {
-  const conditions = ["user_id=?", "(expires_at IS NULL OR expires_at>?)"];
-  const values: (string | number)[] = [user.id, Date.now()];
-  if (filters.query) {
-    conditions.push("original_name LIKE ? ESCAPE '\\'");
-    values.push(`%${filters.query.replace(/[\\%_]/g, "\\$&")}%`);
+export async function searchLibraryFiles(user: Principal, filters: FileSearch) {
+  const conditions = ["f.user_id=$1", "f.status='ready'", "(f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP)"];
+  const values: (string | Date)[] = [user.id];
+  function filter(condition: (parameter: string) => string, value: string | Date) {
+    values.push(value);
+    conditions.push(condition("$" + values.length));
   }
-  if (filters.type === "other") conditions.push("mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%'");
-  else if (filters.type) { conditions.push("mime LIKE ?"); values.push(`${filters.type}/%`); }
-  if (filters.mime) { conditions.push("mime=?"); values.push(filters.mime.toLowerCase()); }
-  if (filters.visibility) { conditions.push("visibility=?"); values.push(filters.visibility); }
-  if (filters.created_after) { conditions.push("created_at>=?"); values.push(Date.parse(filters.created_after)); }
-  if (filters.created_before) { conditions.push("created_at<?"); values.push(Date.parse(filters.created_before)); }
+  if (filters.query) filter(parameter => `strpos(lower(f.original_name),lower(${parameter}))>0`, filters.query);
+  if (filters.type === "other") conditions.push("f.mime NOT LIKE 'image/%' AND f.mime NOT LIKE 'video/%'");
+  else if (filters.type) filter(parameter => `f.mime LIKE ${parameter}`, filters.type + "/%");
+  if (filters.mime) filter(parameter => `f.mime=${parameter}`, filters.mime.toLowerCase());
+  if (filters.visibility) filter(parameter => `f.visibility=${parameter}`, filters.visibility);
+  if (filters.created_after) filter(parameter => `f.created_at>=${parameter}`, new Date(filters.created_after));
+  if (filters.created_before) filter(parameter => `f.created_at<${parameter}`, new Date(filters.created_before));
   const where = conditions.join(" AND ");
-  const total = db.prepare<unknown[], { total: number }>(`SELECT COUNT(*) total FROM files WHERE ${where}`).get(...values)!.total;
-  const files = db.prepare<unknown[], FileRecord>(`SELECT * FROM files WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`)
-    .all(...values, filters.limit, filters.offset).map(fileMetadata);
-  return pageResult(files, total, filters);
+  const db = postgresConnection();
+  const [{ rows: [total] }, { rows }] = await Promise.all([
+    db.query<{ total: string }>(`SELECT COUNT(*) AS total FROM library.files f WHERE ${where}`, values),
+    db.query<FileRecord>(`
+      SELECT ${fileColumns} FROM library.files f WHERE ${where} ORDER BY f.created_at DESC,f.id DESC
+      LIMIT $${values.length + 1} OFFSET $${values.length + 2}
+    `, [...values, filters.limit, filters.offset]),
+  ]);
+  return pageResult(rows.map(fileMetadata), Number(total!.total), filters);
 }
-export function getLibraryFile(user: Principal, fileId: string) {
-  const file = db.prepare<unknown[], FileRecord>("SELECT * FROM files WHERE id=? AND user_id=? AND (expires_at IS NULL OR expires_at>?)")
-    .get(fileId, user.id, Date.now());
+
+export async function getLibraryFile(user: Principal, fileId: string) {
+  const file = await fileForAccount(user.id, fileId, true);
   if (!file) throw new HttpError(404, "File not found.");
   return fileMetadata(file);
 }
+
 function collectionMetadata(bundle: BundleRecord, fileCount: number) {
   return { id: bundle.id, name: bundle.name, createdAt: bundle.created_at, expiresAt: bundle.expires_at,
-    visibility: bundle.visibility, url: `https://f.dacho.me/collection/${bundle.id}`, fileCount };
+    visibility: bundle.visibility, url: collectionUrl(bundle.id), fileCount };
 }
-export function browseCollections(user: Principal, page: Page) {
-  const now = Date.now();
-  const total = db.prepare<unknown[], { total: number }>("SELECT COUNT(*) total FROM bundles WHERE user_id=? AND (expires_at IS NULL OR expires_at>?)").get(user.id, now)!.total;
-  const rows = db.prepare<unknown[], BundleRecord & { file_count: number }>(`
-    SELECT b.*, (SELECT COUNT(*) FROM bundle_files bf JOIN files f ON f.id=bf.file_id
-      WHERE bf.bundle_id=b.id AND f.user_id=? AND (f.expires_at IS NULL OR f.expires_at>?)) file_count
-    FROM bundles b WHERE b.user_id=? AND (b.expires_at IS NULL OR b.expires_at>?) ORDER BY b.created_at DESC,b.id DESC LIMIT ? OFFSET ?
-  `).all(user.id, now, user.id, now, page.limit, page.offset);
-  return pageResult(rows.map((row) => collectionMetadata(row, row.file_count)), total, page);
+
+export async function browseCollections(user: Principal, page: Page) {
+  const where = "b.user_id=$1 AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP)";
+  const db = postgresConnection();
+  const [{ rows: [total] }, { rows }] = await Promise.all([
+    db.query<{ total: string }>(`SELECT COUNT(*) AS total FROM library.collections b WHERE ${where}`, [user.id]),
+    db.query<BundleRecord & { file_count: string }>(`
+      SELECT ${collectionColumns}, (SELECT COUNT(*) FROM library.collection_files cf
+        JOIN library.files f ON (cf.user_id,cf.file_id)=(f.user_id,f.id)
+        WHERE cf.collection_id=b.id AND cf.user_id=b.user_id AND f.status='ready'
+          AND (f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP)) AS file_count
+      FROM library.collections b WHERE ${where} ORDER BY b.created_at DESC,b.id DESC LIMIT $2 OFFSET $3
+    `, [user.id, page.limit, page.offset]),
+  ]);
+  return pageResult(rows.map(row => collectionMetadata(row, Number(row.file_count))), Number(total!.total), page);
 }
-export function getLibraryCollection(user: Principal, collectionId: string, page: Page) {
-  const now = Date.now();
-  const bundle = db.prepare<unknown[], BundleRecord>("SELECT * FROM bundles WHERE id=? AND user_id=? AND (expires_at IS NULL OR expires_at>?)").get(collectionId, user.id, now);
+
+export async function getLibraryCollection(user: Principal, collectionId: string, page: Page) {
+  const bundle = await activeCollection(collectionId, user.id);
   if (!bundle) throw new HttpError(404, "Collection not found.");
-  const where = "bf.bundle_id=? AND f.user_id=? AND (f.expires_at IS NULL OR f.expires_at>?)";
-  const total = db.prepare<unknown[], { total: number }>(`SELECT COUNT(*) total FROM files f JOIN bundle_files bf ON bf.file_id=f.id WHERE ${where}`).get(bundle.id, user.id, now)!.total;
-  const files = db.prepare<unknown[], FileRecord>(`SELECT f.* FROM files f JOIN bundle_files bf ON bf.file_id=f.id WHERE ${where} ORDER BY bf.position,f.created_at,f.id LIMIT ? OFFSET ?`)
-    .all(bundle.id, user.id, now, page.limit, page.offset).map(fileMetadata);
-  return { collection: collectionMetadata(bundle, total), files: pageResult(files, total, page) };
+  const source = `FROM library.files f JOIN library.collection_files cf ON (cf.user_id,cf.file_id)=(f.user_id,f.id)
+    WHERE cf.collection_id=$1 AND cf.user_id=$2 AND f.status='ready' AND (f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP)`;
+  const db = postgresConnection(), key = [collectionId, user.id];
+  const [{ rows: [size] }, { rows }] = await Promise.all([
+    db.query<{ total: string }>(`SELECT COUNT(*) AS total ${source}`, key),
+    db.query<FileRecord>(`SELECT ${fileColumns} ${source} ORDER BY cf.position,f.created_at,f.id LIMIT $3 OFFSET $4`,
+      [...key, page.limit, page.offset]),
+  ]);
+  const total = Number(size!.total);
+  return { collection: collectionMetadata(bundle, total), files: pageResult(rows.map(fileMetadata), total, page) };
 }

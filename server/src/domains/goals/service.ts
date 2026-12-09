@@ -1,26 +1,27 @@
+import { HttpError } from "../../shared/errors.js";
+import { inTransaction, postgresPool } from "../../shared/postgres.js";
 import { onRecordsChanged } from "../../shared/record-events.js";
-import { modulesFor } from "../identity/modules.js";
-import { notionFor } from "../integrations/notion/connection.js";
-import { today } from "../../shared/notion-data.js";
-import { serialize } from "../../shared/serialize.js";
+import { modulesFor, type ModuleGrants } from "../identity/modules.js";
 import { trainingAnalytics } from "../training/service.js";
-import { measurement } from "../weight/measurement.js";
-import { settingsFor as weightSettings } from "../weight/settings.js";
+import { readWeights, readWeightTarget } from "../weight/body.js";
 import { createdDay, evaluateGoal, historyFor, relevantWeightGoal, type Goal, type Session, type Weight } from "./model.js";
-import { goalFrom, goalRevision, milestoneFrom, rich, sourcesFor } from "./store.js";
+import { readGoals, readMilestones } from "./store.js";
+
+const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" });
+const today = () => calendar.format(new Date());
 
 const syncErrors = new Map<string,string>();
-export const supported = (user:string,type:unknown) => type==='body_weight'?modulesFor(user).weight:['weight_reps','sets_reps'].includes(String(type))&&modulesFor(user).boostcamp;
+export const supported = (grants:ModuleGrants,type:unknown) => type==='body_weight'?grants.weight:['weight_reps','sets_reps'].includes(String(type))&&grants.boostcamp;
 export async function performance(user:string) {
- const notion=notionFor(user), grants=modulesFor(user),source=weightSettings(user).source;
+ const grants=await modulesFor(user);
  const [training,weight]=await Promise.allSettled([
   grants.boostcamp?trainingAnalytics(user):Promise.resolve(null),
-  notion&&grants.weight&&source?notion.query(source).then(pages=>pages.map(measurement).filter(m=>m!==null)):Promise.resolve([]),
+  grants.weight?readWeights(user).then(result=>result.measurements):Promise.resolve([]),
  ]);
  const analytics=training.status==='fulfilled'?training.value:null;
- return {sessions:analytics?.logError?[]:analytics?.sessions??[] as Session[],weights:weight.status==='fulfilled'?weight.value:[] as Weight[],
-  errors:[...(training.status==='rejected'?['Training data could not be refreshed.']:analytics?.logError?[analytics.logError]:[]),...(weight.status==='rejected'?['Weight data could not be refreshed.']:[])],
-  exercises:analytics?.logError?[]:[...new Map(analytics?.sessions.flatMap(session=>session.exercises.map(e=>({series:e.series,name:e.name,aliases:e.aliases,mode:e.mode,perSide:e.perSide}))).map(e=>[e.series,e])??[]) .values()]};
+ return {sessions:analytics?.sessions??[] as Session[],weights:weight.status==='fulfilled'?weight.value:[] as Weight[],
+  errors:[...(training.status==='rejected'?['Training data could not be refreshed.']:[]),...(weight.status==='rejected'?['Weight data could not be refreshed.']:[])],
+  exercises:[...new Map(analytics?.sessions.flatMap(session=>session.exercises.map(e=>({series:e.series,name:e.name,aliases:e.aliases,mode:e.mode,perSide:e.perSide}))).map(e=>[e.series,e])??[]) .values()]};
 }
 export function baselineFor(goal:Pick<Goal,'type'|'exercise'|'target'|'targetMax'|'reps'|'sets'>,data:Awaited<ReturnType<typeof performance>>,createdAt:string) {
  const history=historyFor(goal,data.weights,data.sessions,today());
@@ -29,61 +30,52 @@ export function baselineFor(goal:Pick<Goal,'type'|'exercise'|'target'|'targetMax
  const point=age<=(goal.type==='body_weight'?7:21)?previous:history.find(p=>p.day>=createdDay(createdAt));
  return point?{value:point.value,day:point.day,label:point.label}:null;
 }
-async function readGoalOverview(user:string) {
- const sources=sourcesFor(user),notion=notionFor(user);
- const types=['body_weight','weight_reps','sets_reps'].filter(type=>supported(user,type));
- if(!sources||!notion||!types.length)return {connected:!!notion,sources,types,goals:[],milestones:[],exercises:[],errors:[]};
- const [pages,miles,data]=await Promise.all([notion.query(sources.goals),notion.query(sources.milestones),performance(user)]);
- const milestones=miles.map(milestoneFrom);
- const goals:(ReturnType<typeof evaluateGoal> & {revision:string})[]=[];
- for(const row of pages) {
-  const goal=goalFrom(row);
-  if(!supported(user,goal.type))continue;
-  if(!goal.baseline) {
-   const baseline=baselineFor(goal,data,goal.createdAt);
-   if(baseline) goal.baseline=baseline;
-  }
-  const result=evaluateGoal(goal,milestones.find(m=>m.id===goal.milestone),data.weights,data.sessions,today());
-  goals.push({ ...result, revision: goalRevision(row) });
- }
- return {connected:true,sources,types,goals,milestones:milestones.map((m,index)=>({...m,revision:goalRevision(miles[index]),remainingDays:Math.ceil((Date.parse(m.deadline)-Date.parse(today()))/86400000),total:goals.filter(g=>g.milestone===m.id).length,achieved:goals.filter(g=>g.milestone===m.id&&g.achievedAt).length})),exercises:data.exercises,errors:[...data.errors,...(syncErrors.has(user)?[syncErrors.get(user)!]:[])]};
+async function readGoalOverview(user: string) {
+ const grants = await modulesFor(user);
+ const types = ["body_weight","weight_reps","sets_reps"].filter(type => supported(grants,type));
+ if (!types.length) return { types,goals:[],milestones:[],exercises:[],errors:[] };
+ const [rows,milestones,data] = await Promise.all([readGoals(user),readMilestones(user),performance(user)]);
+ const now = today();
+ const goals = rows.filter(row=>types.includes(row.type)).map(row=>{
+   const goal = { ...row, baseline: row.baseline ?? baselineFor(row,data,row.createdAt) };
+   return { ...evaluateGoal(goal,milestones.find(milestone=>milestone.id===goal.milestone),data.weights,data.sessions,now), revision: row.revision };
+ });
+ return { types,goals,milestones:milestones.map(milestone=>({ ...milestone,
+   remainingDays:Math.ceil((Date.parse(milestone.deadline)-Date.parse(now))/86400000),
+   total:goals.filter(goal=>goal.milestone===milestone.id).length,
+   achieved:goals.filter(goal=>goal.milestone===milestone.id&&goal.achievedAt).length,
+ })),exercises:data.exercises,errors:[...data.errors,...(syncErrors.has(user)?[syncErrors.get(user)!]:[])] };
 }
 
-/** Explicit write phase. Called by the synchronization worker, never by GET. */
 export async function reconcileGoals(user: string) {
-  return serialize('goals:' + user, async () => {
-    try {
-      const notion = notionFor(user), sources = sourcesFor(user);
-      if (!notion || !sources) { syncErrors.delete(user); return; }
-      const overview = await readGoalOverview(user);
-      // Do not commit partial calculations while an upstream data source is unavailable.
-      const upstreamErrors = overview.errors.filter(error => error !== syncErrors.get(user));
-      if (upstreamErrors.length) throw new Error(upstreamErrors.join(' '));
-      const rows = await notion.query(sources.goals);
-      for (const result of overview.goals) {
-        const row = rows.find(row => row.id === result.id);
-        if (!row) continue;
-        const saved = goalFrom(row);
-        const properties: Record<string, unknown> = {};
-        if (!saved.baseline && result.baseline) properties.Baseline = rich(JSON.stringify(result.baseline));
-        if (!saved.achievedAt && result.achievedAt) properties.Achieved = {date:{start:result.achievedAt}};
-        if (Object.keys(properties).length) await notion.patch(result.id, {properties});
+  try {
+    const overview = await readGoalOverview(user);
+    if (overview.errors.some(error=>error!==syncErrors.get(user))) throw new HttpError(503,"Goal inputs could not be refreshed.");
+    await inTransaction(postgresPool(), async client => {
+      for (const goal of overview.goals) {
+        if (!goal.baseline && !goal.achievedAt) continue;
+        await client.query(`
+          UPDATE goals.goals SET baseline_value=coalesce(baseline_value,$4),baseline_day=coalesce(baseline_day,$5),
+            baseline_label=coalesce(baseline_label,$6),achieved_day=coalesce(achieved_day,$7)
+          WHERE user_id=$1 AND id=$2 AND revision=$3
+            AND ((baseline_value IS NULL AND $4::double precision IS NOT NULL) OR
+                 (achieved_day IS NULL AND $7::date IS NOT NULL))
+        `, [user,goal.id,goal.revision,goal.baseline?.value??null,goal.baseline?.day??null,goal.baseline?.label??null,
+          goal.achievedAt ? createdDay(goal.achievedAt) : null]);
       }
-      syncErrors.delete(user);
-      overviewCache.delete(user);
-    } catch (error) {
-      overviewCache.delete(user);
-      syncErrors.set(user, 'Goal progress could not be saved to Notion. Synchronization will retry.');
-      throw error;
-    }
-  });
+    });
+    syncErrors.delete(user);
+  } catch (error) {
+    syncErrors.set(user, "Goal progress could not be saved. Synchronization will retry.");
+    throw error;
+  } finally { overviewCache.delete(user); }
 }
 
 // Home and Body share the same short-lived read; permission/source changes use a new key.
 const overviewCache=new Map<string,{key:string;expires:number;result:Promise<Awaited<ReturnType<typeof readGoalOverview>>>}>();
 onRecordsChanged(user=>{overviewCache.delete(user);});
-export function goalOverview(user:string) {
- const key=JSON.stringify([sourcesFor(user),modulesFor(user),!!notionFor(user),today()]);
+export async function goalOverview(user:string) {
+ const key=JSON.stringify([await modulesFor(user),today()]);
  const prior=overviewCache.get(user);
  if(prior?.key===key&&prior.expires>Date.now())return prior.result;
  if(overviewCache.size>=64)overviewCache.delete(overviewCache.keys().next().value!);
@@ -93,12 +85,11 @@ export function goalOverview(user:string) {
  return entry.result;
 }
 export async function effectiveWeightSettings(user:string) {
- const stored=weightSettings(user);
- const overview=await goalOverview(user);
+ const [target,overview]=await Promise.all([readWeightTarget(user),goalOverview(user)]);
  const goal=relevantWeightGoal(overview.goals,today());
  const milestone=goal&&overview.milestones.find(m=>m.id===goal.milestone);
- return {...stored,connected:!!notionFor(user),goalsManaged:!!goal,activeGoal:goal?{
+ return {goalsManaged:!!goal,activeGoal:goal?{
   id:goal.id,name:goal.name,target:goal.target,targetMax:goal.targetMax,deadline:goal.deadline,
   milestone:milestone?.name??null,achievedAt:goal.achievedAt,
- }:null,target:goal?.target??stored.target};
+ }:null,target:goal?.target??target};
 }

@@ -7,12 +7,21 @@ if [[ "${DACHO_SYSTEM_READY:-false}" != true ]]; then
   bash infra/release/install-system.sh
 fi
 
+if [[ -z "${DACHO_TEST_POSTGRES_URL:-}" && "${GITHUB_ACTIONS:-}" == true ]]; then
+  read -r pg_version pg_cluster pg_port < <(pg_lsclusters --no-header | awk 'NR==1 {print $1, $2, $3}')
+  sudo pg_ctlcluster "$pg_version" "$pg_cluster" status >/dev/null ||
+    sudo pg_ctlcluster "$pg_version" "$pg_cluster" start
+  sudo -u postgres createuser --createdb "$(id -un)"
+  export DACHO_TEST_POSTGRES_URL="postgresql://$(id -un)@localhost/postgres?host=%2Fvar%2Frun%2Fpostgresql&port=$pg_port"
+fi
+
 bash infra/release/package-poppler.sh server/dist/poppler
 
 (
   started=$SECONDS
   trap 'result=$?; echo "Backend finished in $((SECONDS-started))s (exit $result)"' EXIT
   npm --prefix server run test:built
+  npm --prefix server run check:postgres-auth
 ) > >(tee "$RUNNER_TEMP/backend.log" | sed -u 's/^/[backend] /') 2>&1 &
 backend=$!
 (

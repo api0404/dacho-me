@@ -6,17 +6,13 @@ import { useViewPreference } from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
-import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
 import { formatDay, today } from "../nutrition/types";
 import TrainingChart from "../training/TrainingChart.vue";
 import { periodStart } from "../training/model";
 import { bodyGroups, cm, formatValue, guidance, ratioReading, ratios, reading, type BodyRow } from "./bodyModel";
 
-const emit = defineEmits<{ connectionChange: [connected: boolean]; navigate: [event: MouseEvent] }>();
-const connected = ref<boolean>();
-watch(connected, value => emit("connectionChange", !!value));
 const fields = ref<string[]>([]);
 const hasNotes = ref(false);
 const rows = ref<BodyRow[]>([]);
@@ -41,7 +37,6 @@ const groups = computed(() => [
   ...bodyGroups.map(group => ({ label: group.label, fields: group.names.map(cm).filter(name => fields.value.includes(name)) })),
   { label: "Other", fields: fields.value.filter(name => !known.includes(name)) },
 ].filter(group => group.fields.length));
-const missing = computed(() => [...known.filter(name => !fields.value.includes(name)), ...(hasNotes.value ? [] : ["Notes"])]);
 const labels = computed(() => [...known.filter(name => fields.value.includes(name)), ...fields.value.filter(name => !known.includes(name))]);
 const unit = computed(() => metric.value.match(/\(([^)]+)\)$/)?.[1] ?? "");
 const chronological = computed(() => [...rows.value].sort((a, b) => b.day.localeCompare(a.day)));
@@ -81,9 +76,6 @@ async function run(action: () => Promise<void>) {
   finally { busy.value = false; }
 }
 async function load() {
-  const settings = await apiJson<{ source: string | null; connected: boolean }>("/weight/body/settings");
-  connected.value = !!settings.source && settings.connected;
-  if (!connected.value) return;
   const result = await apiJson<{ fields: string[]; notes: boolean; rows: BodyRow[] }>("/weight/body/readings");
   fields.value = result.fields;
   hasNotes.value = result.notes;
@@ -153,16 +145,10 @@ onMounted(() => { void run(load); });
     <PageToolbar v-if="fields.length" title="Measurements"><PeriodSelector v-model="range" label="Date range" :options="ranges.map(value => ({ value, label: value === 0 ? 'All time' : value === 365 ? 'Last year' : 'Last ' + value + ' days' }))" toolbar /></PageToolbar>
     <InlineNotice v-if="message">{{ message }}</InlineNotice>
     <p v-if="error" role="alert" class="weight-error">{{ error }} <button type="button" :disabled="busy" @click="run(load)">Refresh</button></p>
-    <section v-if="connected === false" class="dashboard-panel dashboard-inset">
-      <h2>Body measurements</h2><p><a href="/weight#settings" @click="emit('navigate', $event)">Connect your table in Settings</a> to log body measurements.</p>
-    </section>
-    <LoadingSkeleton v-else-if="busy && !readingsLoaded" layout="form" label="Loading body measurements…" />
+    <LoadingSkeleton v-if="busy && !readingsLoaded" layout="form" label="Loading body measurements…" />
     <template v-if="fields.length">
       <section class="dashboard-panel dashboard-inset">
         <h2 ref="formHeading" tabindex="-1">{{ editing ? "Edit measurement session" : "Log a measurement session" }}</h2>
-        <details v-if="missing.length"><summary>Missing Notion properties</summary><p>Add these properties to log them here. Use Text for Notes and Number for measurements.</p>
-          <p>{{ missing.join(", ") }}</p>
-        </details>
         <form class="body-session-form" @submit.prevent="save">
           <button v-if="reference.size" class="weight-link" type="button" :aria-pressed="showReferences" @click="showReferences = !showReferences">
             {{ showReferences ? "Hide last readings" : "Show last readings" }}
@@ -235,6 +221,5 @@ onMounted(() => { void run(load); });
         </div>
       </section>
     </template>
-    <NotionAnalysisPrompt v-if="connected" mode="body" />
   </div>
 </template>

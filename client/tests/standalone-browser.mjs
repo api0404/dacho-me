@@ -1,17 +1,31 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium, webkit } from "playwright";
 
+const testUrl = process.env.DACHO_TEST_POSTGRES_URL;
+if (!testUrl) {
+  console.log("Set DACHO_TEST_POSTGRES_URL to enable the PostgreSQL-backed standalone browser fixture.");
+  process.exit(0);
+}
+const build = "../../server/dist/src/";
+const { closePostgres, createPostgresPool, postgresPool } = await import(build + "shared/postgres.js");
+const { migratePostgres } = await import("../../server/scripts/postgres-migrations.mjs");
+const database = "browser_fixture_" + randomBytes(8).toString("hex");
+const setup = createPostgresPool(testUrl);
+await setup.query('CREATE DATABASE "' + database + '"');
+const url = new URL(testUrl);
+url.pathname = "/" + database;
+process.env.DATABASE_URL = url.href;
+const db = postgresPool();
+await migratePostgres(db);
 const directory = await mkdtemp(path.join(os.tmpdir(), "dacho-share-browser-"));
 process.env.UPLOAD_DIR = path.join(directory, "uploads");
 process.env.BETTER_AUTH_SECRET = "standalone-test-secret-with-more-than-thirty-two-characters";
 process.env.EMAIL_TRANSPORT = "test";
-const build = "../../server/dist/src/";
 const { buildApp } = await import(build + "app.js");
-const { db } = await import(build + "shared/database.js");
 const { hashPassword } = await import(build + "shared/security.js");
 const { setModules } = await import(build + "domains/identity/modules.js");
 const { issuer, resource, clientId, claudeClientId } = await import(build + "domains/integrations/oauth.js");
@@ -23,18 +37,19 @@ try {
   const owner = "fixture";
   const email = "fixture@example.test";
   const password = "fixture account password";
-  db.prepare("INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,?,?)")
-    .run(owner, "Fixture", email, now, now);
-  db.prepare("INSERT INTO account (id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES (?,?,'credential',?,?,?,?)")
-    .run(owner, owner, owner, await hashPassword(password), now, now);
-  setModules(owner, { files: true, atlas: false });
-  const addFile = db.prepare(`INSERT INTO files
+  await db.query('INSERT INTO identity."user" (id,name,email,"emailVerified","createdAt","updatedAt") VALUES ($1,$2,$3,true,$4,$4)',
+    [owner, "Fixture", email, new Date(now)]);
+  await db.query(`INSERT INTO identity.account (id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+    VALUES ($1,$1,'credential',$1,$2,$3,$3)`, [owner, await hashPassword(password),new Date(now)]);
+  await setModules(owner, { files: true, atlas: false });
+  await db.query(`INSERT INTO library.files
     (id,stored_name,original_name,mime,size,created_at,visibility,final_hash,password_hash,user_id)
-    VALUES (?,?,?,'text/plain',12,?,?,?,?,?)`);
-  addFile.run("report", "report.txt", "Workshop report.txt", now, "public", "a".repeat(64), null, owner);
-  addFile.run("protected", "locked.txt", "Private notes.txt", now, "protected", null, await hashPassword("fixture share password"), owner);
-  db.prepare("INSERT INTO bundles (id,name,created_at,visibility,user_id) VALUES ('collection','Workshop files',?,'public',?)").run(now, owner);
-  db.prepare("INSERT INTO bundle_files (bundle_id,file_id) VALUES ('collection','report')").run();
+    VALUES ('report','report.txt','Workshop report.txt','text/plain',12,$1,'public',$2,NULL,$3),
+      ('protected','locked.txt','Private notes.txt','text/plain',12,$1,'protected',NULL,$4,$3)`,
+    [new Date(now), "a".repeat(64), owner, await hashPassword("fixture share password")]);
+  await db.query(`INSERT INTO library.collections (id,name,created_at,visibility,user_id)
+    VALUES ('collection','Workshop files',$1,'public',$2)`, [new Date(now), owner]);
+  await db.query("INSERT INTO library.collection_files (collection_id,file_id,user_id) VALUES ('collection','report',$1)", [owner]);
   const auth = await app.inject({
     method: "POST", url: "/auth/sign-in/email", headers: { host: "app.dacho.me", origin: issuer },
     payload: { email, password },
@@ -120,6 +135,8 @@ try {
 } finally {
   await browser.close();
   await app.close();
-  db.close();
+  await closePostgres();
+  await setup.query('DROP DATABASE "' + database + '"');
+  await setup.end();
   await rm(directory, { recursive: true, force: true });
 }

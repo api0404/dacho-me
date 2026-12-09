@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift } from "../../shared/notion-data.js";
+import { shift } from "../../shared/calendar.js";
 import { dateRange, dates, pageInput, pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
 import { normalize, type sessionsFrom } from "./model.js";
 import { epley } from "./strength.js";
@@ -50,10 +50,7 @@ function sessionView(session: Session, includeSets: boolean, includePlan = false
 }
 
 export async function trainingHistory(user: string) {
-  const analytics = await trainingAnalytics(user);
-  if (!analytics.connected || !analytics.logSource) throw new HttpError(409, "Connect a training log in Account settings.");
-  if (analytics.logError) throw new HttpError(502, "The training log could not be loaded.");
-  return analytics;
+  return trainingAnalytics(user);
 }
 
 function filterSessions(sessions: Session[], input: { start?: string; end?: string; split?: string; exerciseIds?: string[] }) {
@@ -103,7 +100,7 @@ export function registerTrainingTools(server: McpServer, user: string, run: RunT
     outputSchema: { sessions: z.array(sessionOutput.extend({ comparisons: z.array(sessionOutput) })),
       missingIds: z.array(sessionId), planError: z.string().nullable().optional() },
   }, input => run("training:read", async () => {
-    const { sessions, planError } = await trainingHistory(user);
+    const { sessions } = await trainingHistory(user);
     const filtered = filterSessions(sessions, input);
     const selected = input.ids.length ? input.ids.flatMap(id => filtered.find(session => session.id === id) ?? []) : filtered.slice(0, 1);
     return { sessions: selected.map(session => ({
@@ -111,7 +108,7 @@ export function registerTrainingTools(server: McpServer, user: string, run: RunT
       comparisons: sessions.slice(sessions.indexOf(session) + 1)
         .filter(previous => session.split ? previous.split === session.split : !previous.split && !!session.title && previous.title === session.title)
         .slice(0, input.comparePrevious).map(previous => sessionView(previous, true, input.includePlan)),
-    })), missingIds: input.ids.filter(id => !selected.some(session => session.id === id)), ...(input.includePlan && { planError }) };
+    })), missingIds: input.ids.filter(id => !selected.some(session => session.id === id)),  };
   }));
   server.registerTool("search_training_exercises", {
     ...read, description: "Find recorded exercise variants by literal name or alias. Use their distinct IDs for goals, sessions and progression.",
@@ -157,9 +154,8 @@ export function registerTrainingTools(server: McpServer, user: string, run: RunT
     ...read, description: "Read the current training plan, day frequency, set and rep targets, and primary muscle allocations. Reports version labels present in the current plan.",
     inputSchema: {},
   }, () => run("training:read", async () => {
-    const { planSource, planError, program } = await trainingAnalytics(user);
-    if (!planSource) throw new HttpError(409, "Connect a training plan in Account settings.");
-    if (planError) throw new HttpError(502, "The training plan could not be loaded.");
+    const { program } = await trainingAnalytics(user);
+
     const setsByPrimaryMuscle: Record<string, number> = Object.create(null);
     let unallocatedSlots = 0;
     for (const slot of program.days.flatMap(day => day.slots)) {
@@ -173,7 +169,7 @@ export function registerTrainingTools(server: McpServer, user: string, run: RunT
     inputSchema: dateRange,
   }, input => run("training:read", async () => {
     const window = dates(input, 7);
-    const { sessions, program, planError } = await trainingHistory(user);
+    const { sessions, program } = await trainingHistory(user);
     const selected = filterSessions(sessions, window);
     const weekdays = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
     const next = Array.from({ length: 7 }, (_, index) => shift(window.end, index + 1)).flatMap(day =>
@@ -183,6 +179,6 @@ export function registerTrainingTools(server: McpServer, user: string, run: RunT
     return { ...window, sessions: selected.length, sets: selected.reduce((sum, session) => sum + session.count, 0),
       durationSeconds: durations.length ? durations.reduce((sum, duration) => sum + duration, 0) : null,
       sessionsWithDuration: durations.length, volume: trainingVolume(selected), plannedDays: program.days.map(({ name, weekday, sets }) => ({ name, weekday, sets })),
-      nextPlanned: next, planError };
+      nextPlanned: next };
   }));
 }

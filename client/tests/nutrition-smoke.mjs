@@ -6,17 +6,13 @@ import { chromium } from "playwright";
 const browser = await chromium.launch();
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const targets = { kcal: 3250, protein: 180, carbs: 408, fat: 100 };
-const ids = { catalog: "00000000-0000-0000-0000-000000000001", entries: "00000000-0000-0000-0000-000000000002",
-  daily: "00000000-0000-0000-0000-000000000003", goals: null };
 let entries = [];
 const incompleteDays = new Set();
 let count = 0;
 let targetsSaved = 0;
-let unlinkFails = false;
 const yogurt = { id: "yogurt", name: "Greek Yogurt 2%", brand: "Kri Kri", category: "Dairy", unit: "g",
   macros: { kcal: 75, protein: 9.5, carbs: 4.5, fat: 2 }, source: "Etikett", notes: "", typical: 800, suggested: 800, favorite: true };
 let foods = [yogurt, { ...yogurt, id: "milk", name: "Whole Milk", brand: "", unit: "ml", typical: 1000, suggested: 1000 }];
-let configured = true;
 let goals = { ...targets };
 const summarize = day => ({
   day, count: entries.length, partial: entries.length > 0 && incompleteDays.has(day), completeness: incompleteDays.has(day) ? "Unvollständig" : "Vollständig", confidence: "", duplicateDay: false, entries: [...entries],
@@ -32,7 +28,6 @@ async function open(width) {
     const url = new URL(route.request().url());
     const [, , , endpoint, id] = url.pathname.split("/");
     const method = route.request().method();
-    if (endpoint === "settings") return route.fulfill({ json: { connected: configured, sources: configured ? ids : null } });
     if (endpoint === "goals") {
       if (method === "PUT") {
         const draft = route.request().postDataJSON();
@@ -52,7 +47,6 @@ async function open(width) {
       else incompleteDays.add(day);
       return route.fulfill({ status: 204 });
     }
-    if (endpoint === "repair") return route.fulfill({ json: { removed: 1, unverified: 0 } });
     if (endpoint === "day") return route.fulfill({ json: summarize(url.searchParams.get("date")) });
     if (endpoint === "history") return route.fulfill({ json: { days: [summarize("2026-11-23"),
       { ...summarize("2026-11-22"), count: 0, totals: { kcal: null, protein: null, carbs: null, fat: null } },
@@ -77,10 +71,6 @@ async function open(width) {
         Object.keys(item.macros).forEach(key => item.macros[key] *= factor);
       } else if (method === "DELETE") {
         entries = entries.filter(entry => entry.id !== id);
-        if (unlinkFails) {
-          unlinkFails = false;
-          return route.fulfill({ status: 503, json: { error: "Entry trashed. Retry the daily-log unlink." } });
-        }
       }
       return route.fulfill({ json: method === "POST" ? entries.at(-1) : method === "PATCH" ? entries.find(entry => entry.id === id) : {} });
     }
@@ -265,10 +255,6 @@ try {
   await tabs.getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Details for Greek Yogurt 2%" }).click();
   const remove = page.getByRole("button", { name: "Remove Greek Yogurt 2%" });
-  unlinkFails = true;
-  page.once("dialog", dialog => dialog.accept());
-  await remove.click();
-  await page.getByText(/Entry trashed\. Retry the daily-log unlink\./).waitFor();
   page.once("dialog", dialog => dialog.accept());
   await remove.click();
   await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
@@ -288,16 +274,8 @@ try {
   await page.getByRole("button", { name: "Save targets" }).waitFor();
   await page.getByRole("spinbutton", { name: "Calories (kcal)", exact: true }).fill("3300");
   await page.getByRole("button", { name: "Save targets" }).click();
-  await page.getByText("Targets saved to Notion.").waitFor();
+  await page.getByText("Targets saved.").waitFor();
   assert.equal(targetsSaved, 1);
-  await page.getByText("Advanced database configuration", { exact: true }).click();
-  await page.getByLabel("Food catalog data source ID").waitFor();
-  assert.equal(await page.getByLabel("Food catalog data source ID").inputValue(), ids.catalog);
-  await page.getByRole("button", { name: "Repair daily-log links" }).click();
-  await page.getByText("Removed 1 stale link.", { exact: true }).waitFor();
-  configured = false;
-  await page.goto(base + "/nutrition");
-  await page.getByRole("link", { name: "Open settings" }).waitFor();
   console.log("Nutrition tracker works at 320, 390, and 1280px, including Quick Add, edit, delete, history, food creation and settings");
 } finally {
   await browser.close();

@@ -7,7 +7,7 @@ import { preview } from "vite";
 import { browserJobs, runJobs, workerCount } from "./browser-jobs.mjs";
 
 const directory = new URL("./", import.meta.url);
-const available = readdirSync(directory).filter(name => /-(?:smoke|browser)\.mjs$|^notion-onboarding\.mjs$/.test(name));
+const available = readdirSync(directory).filter(name => /-(?:smoke|browser)\.mjs$/.test(name));
 const allEngines = process.argv.includes("--all-engines");
 const selected = process.argv.slice(2).filter(arg => arg !== "--all-engines");
 const unknown = selected.filter(name => !available.includes(name));

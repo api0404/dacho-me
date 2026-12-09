@@ -1,6 +1,6 @@
 import { trainingAnalytics } from "../training/service.js";
 import { readBodyRows } from "../weight/body.js";
-import { readWeights } from "../weight/routes.js";
+import { readWeights } from "../weight/body.js";
 import { HttpError } from "../../shared/errors.js";
 
 type Session = Awaited<ReturnType<typeof trainingAnalytics>>["sessions"][number];
@@ -43,7 +43,7 @@ export async function trainingReferences(user: string) {
 }
 
 export async function trainingTargets(user: string, sessionId: string | undefined, limit: number, offset: number) {
-  const { sessions, logError } = await trainingAnalytics(user);
+  const { sessions } = await trainingAnalytics(user);
   const selected = sessionId ? sessions.filter(session => session.id === sessionId || sessionRef(session) === sessionId) : sessions;
   const items = selected.slice(offset, offset + limit).map(session => ({
     sessionId: sessionRef(session), workoutId: session.id, day: session.day, title: session.split || session.title,
@@ -52,7 +52,7 @@ export async function trainingTargets(user: string, sessionId: string | undefine
       sets: exercise.sets.map(set => ({ setPageId: set.pageId, order: set.order, load: set.load, reps: set.reps, rir: set.rir })),
     })),
   }));
-  return { items, logError, nextOffset: offset + items.length < selected.length ? offset + items.length : null };
+  return { items, nextOffset: offset + items.length < selected.length ? offset + items.length : null };
 }
 
 export async function photoReferences(user: string, linked: boolean, start?: string, end?: string) {

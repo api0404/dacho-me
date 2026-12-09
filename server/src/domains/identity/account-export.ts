@@ -2,41 +2,44 @@ import { exportLiftShares } from "../fitness-media/lift-shares.js";
 import { exportFitnessMedia } from "../fitness-media/service.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
-import { db } from "../../shared/database.js";
-import { activitySettings } from "../activity/store.js";
+import { postgresConnection } from "../../shared/postgres.js";
+import { readActivityDays } from "../activity/store.js";
 import { HttpError } from "../../shared/errors.js";
-import { type FileRecord } from "../../shared/types.js";
-import { trainingSettings } from "../training/routes.js";
-import { bodySourceFor, settingsFor } from "../weight/settings.js";
-import { publicRecord } from "../library/records.js";
-import { notionFor } from "../integrations/notion/connection.js";
-import { sourcesFor } from "../nutrition/settings.js";
+import { type FileRecord, type LinkRecord } from "../../shared/types.js";
+import { trainingAnalytics } from "../training/service.js";
+import { readBodyRows, readWeights, readWeightTarget } from "../weight/body.js";
+import { epochMillis, fileColumns, publicRecord } from "../library/records.js";
+import { publicLink } from "../library/links.js";
+import { catalog, range, readGoals, targetHistory } from "../nutrition/data.js";
 import { requireBrowser } from "./authorization.js";
 import { ownedPublicPages } from "./public-pages.js";
 import { archivedProjects } from "./archived-projects.js";
 import { modulesFor } from "./modules.js";
 
-function accountData(user: string) {
-  const profile = db.prepare(`SELECT u.id,u.name,u.email,u.emailVerified,u.image,u.createdAt,
-    p.slug,p.bio,p.instagram,p.github,p.website FROM user u
-    LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?`).get(user);
+async function accountData(user: string) {
+  const db = postgresConnection();
+  const { rows: [profile] } = await db.query(`
+    SELECT id,name,email,"emailVerified",image,${epochMillis('"createdAt"')} AS "createdAt"
+    FROM identity."user" WHERE id=$1
+  `, [user]);
   if (!profile) throw new HttpError(404, "Account not found.");
-  return {
-    profile,
-    fitnessMedia: exportFitnessMedia(user),
-    fitnessLiftShares: exportLiftShares(user),
-    publicPages: ownedPublicPages(user),
-    modules: modulesFor(user),
-    files: db.prepare<[string], FileRecord>("SELECT * FROM files WHERE user_id=? ORDER BY created_at").all(user).map(publicRecord),
-    collections: db.prepare(`SELECT id,name,visibility,created_at AS createdAt,expires_at AS expiresAt
-      FROM bundles WHERE user_id=? ORDER BY created_at`).all(user),
-    collectionMemberships: db.prepare(`SELECT bf.bundle_id AS collectionId,bf.file_id AS fileId,bf.position
-      FROM bundle_files bf JOIN bundles b ON b.id=bf.bundle_id JOIN files f ON f.id=bf.file_id
-      WHERE b.user_id=? AND f.user_id=? ORDER BY bf.bundle_id,bf.position`).all(user, user),
-    shortLinks: db.prepare(`SELECT id,slug,name,target,created_at AS createdAt,expires_at AS expiresAt,
-      access_count AS accessCount FROM short_links WHERE user_id=? ORDER BY created_at`).all(user),
-    atlasProjects: archivedProjects(user),
-  };
+  const [fitnessMedia, fitnessLiftShares, publicPages, modules, { rows: files }, { rows: collections },
+    { rows: collectionMemberships }, { rows: shortLinks }, atlasProjects] = await Promise.all([
+    exportFitnessMedia(user), exportLiftShares(user), ownedPublicPages(user), modulesFor(user),
+    db.query<FileRecord>(`SELECT ${fileColumns} FROM library.files f WHERE f.user_id=$1 ORDER BY f.created_at`, [user]),
+    db.query(`
+      SELECT id,name,visibility,${epochMillis("created_at")} AS "createdAt",${epochMillis("expires_at")} AS "expiresAt"
+      FROM library.collections WHERE user_id=$1 ORDER BY created_at
+    `, [user]),
+    db.query(`
+      SELECT collection_id AS "collectionId",file_id AS "fileId",position
+      FROM library.collection_files WHERE user_id=$1 ORDER BY collection_id,position
+    `, [user]),
+    db.query<LinkRecord>("SELECT * FROM library.short_links WHERE user_id=$1 ORDER BY created_at", [user]),
+    archivedProjects(user),
+  ]);
+  return { profile, fitnessMedia, fitnessLiftShares, publicPages, modules, files: files.map(publicRecord), collections,
+    collectionMemberships, shortLinks: shortLinks.map(publicLink), atlasProjects };
 }
 
 const trackers = [
@@ -48,43 +51,22 @@ const trackers = [
 ] as const;
 type Tracker = typeof trackers[number]["key"];
 
-function trackerSources(user: string, tracker: Tracker): Record<string, string | null | undefined> {
-  switch (tracker) {
-    case "nutrition": {
-      const sources = sourcesFor(user);
-      return {
-        "Food Catalog": sources?.catalog, "Food Entries": sources?.entries,
-        "Daily Log": sources?.daily, "Nutrition Goals": sources?.goals,
-      };
-    }
-    case "weight": return { Weight: settingsFor(user).source };
-    case "body": return { "Body Measurements": bodySourceFor(user) };
-    case "activity": return { "Daily Activity": activitySettings(user).source };
-    case "training": {
-      const { logSource, planSource } = trainingSettings(user);
-      return { "Training Log": logSource, "Training Plan": planSource, "Daily Activity": activitySettings(user).source };
-    }
-  }
-}
-
 async function trackerData(user: string, tracker: Tracker) {
-  const notion = notionFor(user);
-  if (!notion) throw new HttpError(409, "Connect Notion before exporting this tracker.");
-  const tables = Object.entries(trackerSources(user, tracker)).filter(
-    (table): table is [string, string] => !!table[1],
-  );
-  if (!tables.length) throw new HttpError(409, "Connect a Notion table before exporting this tracker.");
-
-  return {
-    ...(tracker === "weight" && { targetKg: settingsFor(user).target }),
-    tables: await Promise.all(tables.map(async ([name, sourceId]) => ({
-      name, sourceId,
-      rows: (await notion.query(sourceId)).map(page => ({
-        id: page.id, createdAt: page.created_time, updatedAt: page.last_edited_time,
-        properties: page.properties,
-      })),
-    }))),
-  };
+  if (tracker === "training") return trainingAnalytics(user);
+  if (tracker === "activity") return { days:await readActivityDays(user,"1900-01-01","9999-12-31") };
+  if (tracker === "body") return readBodyRows(user);
+  if (tracker === "weight") {
+    const [targetKg, weights] = await Promise.all([readWeightTarget(user), readWeights(user)]);
+    return { targetKg, ...weights };
+  }
+  const [foods, entries, targets, history, reports] = await Promise.all([
+    catalog(user), range(user,"1900-01-01","9999-12-31"), readGoals(user), targetHistory(user),
+    postgresConnection().query(`
+      SELECT day::text,name,kcal,protein,carbs,fat,min_kcal,max_kcal,weight_kg,completeness,confidence,notes,source
+      FROM nutrition.reported_days WHERE user_id=$1 ORDER BY day,id
+    `, [user]),
+  ]);
+  return { foods, entries, targets, targetHistory: history, reportedDays: reports.rows };
 }
 
 export async function registerDataExport(app: FastifyInstance) {
@@ -97,11 +79,11 @@ export async function registerDataExport(app: FastifyInstance) {
     const scope = request.params.scope;
     let data;
     if (scope === "account") {
-      data = accountData(user);
+      data = await accountData(user);
     } else {
       const tracker = trackers.find(item => item.key === scope);
       if (!tracker) throw new HttpError(404, "Export type not found.");
-      if (!modulesFor(user)[tracker.grant]) throw new HttpError(403, "This tracker is not enabled for your account.");
+      if (!(await modulesFor(user))[tracker.grant]) throw new HttpError(403, "This tracker is not enabled for your account.");
       data = await trackerData(user, tracker.key);
     }
     const exportedAt = new Date().toISOString();

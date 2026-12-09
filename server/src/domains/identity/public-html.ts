@@ -1,7 +1,7 @@
 import { escapeHtml as e } from "../../shared/html.js";
 import { privacyHtml, supportIntroduction } from "./public-information.js";
 import type { displayPublicPage } from "./public-pages.js";
-type Profile = ReturnType<typeof displayPublicPage>;
+type Profile = Awaited<ReturnType<typeof displayPublicPage>>;
 const origin = "https://dacho.me";
 export const jsonScript = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
 const anchor = (url: string, label: string, extra = "") => `<a href="${e(url)}" rel="noopener noreferrer"${extra}>${e(label)}</a>`;

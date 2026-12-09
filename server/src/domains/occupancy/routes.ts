@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { db } from "../../shared/database.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
-import { seal, unseal } from "../integrations/connection-store.js";
+import { seal, unseal } from "../../shared/credential-seal.js";
 import { currentHour, directoryTenant, MySports, ProviderError, todayHours, weeklyForecast,
   type MemberSession } from "./mysports.js";
 import { claimStudio, connection, modelForecastSnapshots, needsProviderForecast, occupancyHistory, occupancyRange, occupancyRawExport, overview, pollInterval, saveForecast, saveObservation, saveBedtime, studios,
@@ -23,35 +23,35 @@ function credentials(encrypted: string | null) {
   catch { return null; }
 }
 
-function openSession() {
-  const encrypted = connection().session_secret;
+async function openSession() {
+  const encrypted = (await connection()).session_secret;
   if (!encrypted) return {};
   try { return JSON.parse(unseal(connectionScope, secretField, encrypted)) as MemberSession; }
   catch { return {}; }
 }
 
 function storeSession(provider: MySports) {
-  db.prepare("UPDATE occupancy_connections SET session_secret=? WHERE id='mysports'")
-    .run(provider.hasSession ? seal(connectionScope, secretField, JSON.stringify(provider.session)) : null);
+  return postgresConnection().query("UPDATE occupancy.connections SET session_secret=$1 WHERE id='mysports'",
+    [provider.hasSession ? seal(connectionScope, secretField, JSON.stringify(provider.session)) : null]);
 }
 
 async function authenticate(provider: MySports, studio: Studio, auth: { username: string; password: string }) {
   try {
     await provider.login(studio.tenant, auth.username, auth.password);
-    storeSession(provider);
-    db.prepare("UPDATE occupancy_connections SET state='connected',retry_at=0 WHERE id='mysports'").run();
+    await storeSession(provider);
+    await postgresConnection().query("UPDATE occupancy.connections SET state='connected',retry_at=to_timestamp(0) WHERE id='mysports'");
   } catch (error) {
     const status = error instanceof ProviderError ? error.status : 502;
-    db.prepare(`UPDATE occupancy_connections SET state=?,retry_at=? WHERE id='mysports'`).run(
+    await postgresConnection().query(`UPDATE occupancy.connections SET state=$1,retry_at=$2 WHERE id='mysports'`, [
       status === 401 || status === 403 ? "reauthentication-required" : "unavailable",
-      Math.max(Date.now() + pollInterval, error instanceof ProviderError ? error.retryAt ?? 0 : 0),
-    );
+      new Date(Math.max(Date.now() + pollInterval, error instanceof ProviderError ? error.retryAt ?? 0 : 0)),
+    ]);
     throw error;
   }
 }
 
 async function collect(studio: Studio, auth: { username: string; password: string }) {
-  let provider = new MySports(openSession());
+  let provider = new MySports(await openSession());
   try {
     const hadSession = provider.hasSession;
     if (!hadSession) await authenticate(provider, studio, auth);
@@ -67,7 +67,7 @@ async function collect(studio: Studio, auth: { username: string; password: strin
     catch (error) {
       if (!(error instanceof ProviderError) || error.status !== 401) throw error;
       provider = new MySports({});
-      storeSession(provider);
+      await storeSession(provider);
       try {
         if (!hadSession) throw error;
         await authenticate(provider, studio, auth);
@@ -75,35 +75,35 @@ async function collect(studio: Studio, auth: { username: string; password: strin
       }
       catch (afterLogin) {
         if (afterLogin instanceof ProviderError && afterLogin.status === 401)
-          db.prepare(`UPDATE occupancy_connections SET state='reauthentication-required',
-            session_secret=NULL WHERE id='mysports'`).run();
+          await postgresConnection().query(`UPDATE occupancy.connections SET state='reauthentication-required',
+            session_secret=NULL WHERE id='mysports'`);
         throw afterLogin;
       }
     }
     const now = Date.now();
     const hours = todayHours(value);
     const current = currentHour(hours, now);
-    saveObservation(studio, now, current);
-    storeSession(provider);
-    db.prepare(`UPDATE occupancy_connections SET state='connected',last_success=?,retry_at=0 WHERE id='mysports'`).run(now);
+    await saveObservation(studio, now, current);
+    await storeSession(provider);
+    await postgresConnection().query(`UPDATE occupancy.connections SET state='connected',last_success=$1,retry_at=to_timestamp(0) WHERE id='mysports'`, [new Date(now)]);
     if (current && studio.forecast_due <= now) {
-      if (!needsProviderForecast(studio, now)) {
-        db.prepare("UPDATE occupancy_studios SET forecast_due=? WHERE id=?").run(now + 24 * ceiling, studio.id);
+      if (!(await needsProviderForecast(studio, now))) {
+        await postgresConnection().query("UPDATE occupancy.studios SET forecast_due=$1 WHERE id=$2", [new Date(now + 24 * ceiling),studio.id]);
         return;
       }
       try {
         const week = await provider.utilization(studio, "v2/historic/week");
         const issued = Date.now();
-        saveForecast(studio, issued, weeklyForecast(week, issued, current.start, studio.time_zone));
-        storeSession(provider);
+        await saveForecast(studio, issued, weeklyForecast(week, issued, current.start, studio.time_zone));
+        await storeSession(provider);
       } catch (error) {
         if (error instanceof ProviderError) {
           if (error.status === 429)
-            db.prepare("UPDATE occupancy_connections SET retry_at=? WHERE id='mysports'")
-              .run(Math.max(Date.now() + pollInterval, error.retryAt ?? 0));
+            await postgresConnection().query("UPDATE occupancy.connections SET retry_at=$1 WHERE id='mysports'",
+              [new Date(Math.max(Date.now() + pollInterval, error.retryAt ?? 0))]);
           if (error.status === 403 || error.status === 404)
-            db.prepare("UPDATE occupancy_studios SET forecast_due=? WHERE id=?")
-              .run(Date.now() + 24 * ceiling, studio.id);
+            await postgresConnection().query("UPDATE occupancy.studios SET forecast_due=$1 WHERE id=$2",
+              [new Date(Date.now() + 24 * ceiling),studio.id]);
         }
       }
     }
@@ -112,27 +112,26 @@ async function collect(studio: Studio, auth: { username: string; password: strin
     const status = error instanceof ProviderError ? error.status : 502;
     const delay = Math.min(ceiling, pollInterval * 2 ** Math.min(studio.failures, 5));
     const unavailable = status === 403 || status === 404;
-    const next = unavailable ? Number.MAX_SAFE_INTEGER :
-      Math.max(now + delay, error instanceof ProviderError ? error.retryAt ?? 0 : 0);
+    const next = unavailable ? "infinity" :
+      new Date(Math.max(now + delay, error instanceof ProviderError ? error.retryAt ?? 0 : 0));
     const result = status === 429 ? "rate-limited" : unavailable ? "unavailable" :
       status === 401 ? "reauthentication-required" : "failed";
-    db.prepare(`UPDATE occupancy_studios SET last_result=?,failures=failures+1,next_run=? WHERE id=?`)
-      .run(result, next, studio.id);
-    if (status === 429) db.prepare("UPDATE occupancy_connections SET retry_at=? WHERE id='mysports'").run(next);
+    await postgresConnection().query(`UPDATE occupancy.studios SET last_result=$1,failures=failures+1,next_run=$2 WHERE id=$3`,
+      [result,next,studio.id]);
+    if (status === 429) await postgresConnection().query("UPDATE occupancy.connections SET retry_at=$1 WHERE id='mysports'", [next]);
   }
 }
 
 function runDue() {
-  if (running) return running;
-  const stored = connection();
-  if (stored.state === "reauthentication-required" || stored.retry_at > Date.now()) return;
-  const auth = credentials(stored.credential_secret);
-  if (!auth) return;
-  const studio = claimStudio(Date.now());
-  if (!studio) return;
-  const task = collect(studio, auth).finally(() => { running = undefined; });
-  running = task;
-  return task;
+  running ??= (async () => {
+    const stored = await connection();
+    if (stored.state === "reauthentication-required" || stored.retry_at > Date.now()) return;
+    const auth = credentials(stored.credential_secret);
+    if (!auth) return;
+    const studio = await claimStudio(Date.now());
+    if (studio) await collect(studio,auth);
+  })().finally(() => { running = undefined; });
+  return running;
 }
 
 export function startOccupancyScheduler() {
@@ -178,15 +177,15 @@ async function publicDirectory() {
   }
 }
 
-function adminOverview() {
-  const state = connection();
+async function adminOverview() {
+  const [state, available] = await Promise.all([connection(), studios()]);
   const configured = !!credentials(state.credential_secret);
   return {
     connection: {
       configured, status: configured ? state.state : "not-configured",
       lastSuccessfulSync: state.last_success, retryAt: state.retry_at || null,
     },
-    studios: studios().map(studio => ({
+    studios: available.map(studio => ({
       id: studio.id, tenant: studio.tenant, externalId: studio.external_id, name: studio.name,
       timeZone: studio.time_zone, enabled: !!studio.enabled, shared: !!studio.shared,
       lastSuccessfulSync: studio.last_success, lastResult: studio.last_result,
@@ -213,7 +212,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const parsed = z.object({ studioId: historyInput.shape.studioId.optional() }).safeParse(request.query);
     if (!parsed.success) throw new HttpError(400, "Choose a gym.");
     const { studioId } = parsed.data;
-    const result = overview(request.principal!.id, request.current?.user.role === "admin", Date.now(), studioId);
+    const result = await overview(request.principal!.id, request.current?.user.role === "admin", Date.now(), studioId);
     if (studioId !== undefined && !result.studio) throw new HttpError(404, "Gym is unavailable.");
     return result;
   });
@@ -221,7 +220,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const parsed = historyInput.safeParse(request.query);
     if (!parsed.success) throw new HttpError(400, "Choose a gym, date and forecast lead time.");
     const { studioId, date, lead } = parsed.data;
-    const result = occupancyHistory(studioId, request.current?.user.role === "admin", date, lead);
+    const result = await occupancyHistory(studioId, request.current?.user.role === "admin", date, lead);
     if (!result) throw new HttpError(404, "Gym is unavailable.");
     return reply.header("Cache-Control", "private, no-store").send(result);
   });
@@ -233,17 +232,18 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     if (daysBetween < 0 || daysBetween >= 366)
       throw new HttpError(400, "Choose a date range of up to 366 days.");
     const now = Date.now();
-    const result = occupancyRange(studioId, request.current?.user.role === "admin", from, to, lead, now);
+    const result = await occupancyRange(studioId, request.current?.user.role === "admin", from, to, lead, now);
     if (!result) throw new HttpError(404, "Gym is unavailable.");
     // Keep large exports bounded; hourly archived comparisons are always included.
     const includeSnapshots = daysBetween < 31;
     const snapshots = includeSnapshots && result.slots.length
-      ? modelForecastSnapshots(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now)
+      ? await modelForecastSnapshots(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now)
       : [];
     const raw = includeSnapshots && result.slots.length
-      ? occupancyRawExport(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now) : null;
+      ? await occupancyRawExport(studioId, result.slots[0].start, result.slots[result.slots.length - 1].start, now) : null;
     const alternateLead = lead === 55 ? 175 : 55;
-    const alternate = occupancyRange(studioId, request.current?.user.role === "admin", from, to, alternateLead, now)!;
+    const alternate = await occupancyRange(studioId, request.current?.user.role === "admin", from, to, alternateLead, now);
+    if (!alternate) throw new HttpError(404, "Gym is unavailable.");
     const serializeSnapshot = <T extends { issuedAt: number; targetStart: number }>(row: T) => ({
       ...row, issuedAt: new Date(row.issuedAt).toISOString(), targetStart: new Date(row.targetStart).toISOString(),
     });
@@ -276,21 +276,21 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const owner = request.principal!.id;
     const isAdmin = request.current?.user.role === "admin";
     if (id === null) {
-      db.prepare("DELETE FROM occupancy_preferences WHERE user_id=?").run(owner);
+      await postgresConnection().query("DELETE FROM occupancy.preferences WHERE user_id=$1", [owner]);
       return overview(owner, isAdmin);
     }
     if (!Number.isSafeInteger(id) ||
-      !studios().some(studio => studio.id === id && studio.enabled && (studio.shared || isAdmin)))
+      !(await studios()).some(studio => studio.id === id && studio.enabled && (studio.shared || isAdmin)))
       throw new HttpError(404, "Gym is unavailable.");
-    db.prepare(`INSERT INTO occupancy_preferences VALUES (?,?) ON CONFLICT(user_id)
-      DO UPDATE SET studio_id=excluded.studio_id`).run(owner, id);
+    await postgresConnection().query(`INSERT INTO occupancy.preferences VALUES ($1,$2) ON CONFLICT(user_id)
+      DO UPDATE SET studio_id=excluded.studio_id`, [owner,id]);
     return overview(owner, isAdmin);
   });
   app.put("/training/occupancy/bedtime", training, async request => {
     const parsed = bedtimeInput.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, "Enter a bedtime in HH:MM format or clear it.");
     const owner = request.principal!.id;
-    saveBedtime(owner, parsed.data.bedtime);
+    await saveBedtime(owner, parsed.data.bedtime);
     return overview(owner, request.current?.user.role === "admin");
   });
   app.get("/admin/occupancy", admin, async () => adminOverview());
@@ -298,11 +298,11 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
   app.put("/admin/occupancy/credentials", admin, async request => {
     const parsed = credentialInput.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, "Enter your GYMPOD email and password.");
-    saveCredentials(seal(connectionScope, credentialField, JSON.stringify(parsed.data)));
+    await saveCredentials(seal(connectionScope, credentialField, JSON.stringify(parsed.data)));
     return adminOverview();
   });
   app.delete("/admin/occupancy/credentials", admin, async () => {
-    saveCredentials(null);
+    await saveCredentials(null);
     return adminOverview();
   });
   app.put("/admin/occupancy/studio", admin, async request => {
@@ -310,36 +310,42 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     if (!parsed.success) throw new HttpError(400, "Enter a studio name, numeric ID, tenant and IANA time zone.");
     const data = parsed.data;
     if (data.shared && !data.enabled) throw new HttpError(400, "Enable collection before sharing this studio.");
-    db.prepare(`
-      INSERT INTO occupancy_studios (connection_id,tenant,external_id,name,time_zone,enabled,shared)
-      VALUES ('mysports',?,?,?,?,?,?) ON CONFLICT(connection_id,tenant,external_id) DO UPDATE SET
-      name=excluded.name,time_zone=excluded.time_zone,enabled=excluded.enabled,shared=excluded.shared,
-      next_run=CASE WHEN excluded.enabled=1 AND
-                  (occupancy_studios.enabled=0 OR occupancy_studios.last_result='unavailable') THEN 0
-                    ELSE occupancy_studios.next_run END
-    `).run(data.tenant, data.externalId, data.name, data.timeZone, Number(data.enabled), Number(data.shared));
+    await inTransaction(postgresPool(), async client => {
+      await client.query("INSERT INTO occupancy.connections (id) VALUES ('mysports') ON CONFLICT DO NOTHING");
+      await client.query(`
+        INSERT INTO occupancy.studios AS studio (connection_id,tenant,external_id,name,time_zone,enabled,shared)
+        VALUES ('mysports',$1,$2,$3,$4,$5,$6) ON CONFLICT (connection_id,tenant,external_id) DO UPDATE SET
+          name=excluded.name,time_zone=excluded.time_zone,enabled=excluded.enabled,shared=excluded.shared,
+          next_run=CASE WHEN excluded.enabled AND (NOT studio.enabled OR studio.last_result='unavailable')
+            THEN to_timestamp(0) ELSE studio.next_run END
+      `, [data.tenant,data.externalId,data.name,data.timeZone,data.enabled,data.shared]);
+    });
     return adminOverview();
   });
   app.post("/admin/occupancy/reauthenticate", admin, async () => {
-    if (!credentials(connection().credential_secret)) throw new HttpError(409, "Save the GYMPOD credentials first.");
+    const state = await connection();
+    if (!credentials(state.credential_secret)) throw new HttpError(409, "Save the GYMPOD credentials first.");
     if (running) throw new HttpError(409, "A gym synchronization is running. Try again shortly.");
-    if (connection().retry_at > Date.now()) throw new HttpError(429, "Wait until the current retry window ends.");
-    if (!studios().some(studio => studio.enabled)) throw new HttpError(409, "Enable an authorized gym first.");
-    db.transaction(() => {
-      db.prepare(`UPDATE occupancy_connections SET session_secret=NULL,state='disconnected',retry_at=0
-        WHERE id='mysports'`).run();
-      db.prepare("UPDATE occupancy_studios SET next_run=0,forecast_due=0 WHERE enabled=1").run();
-    }).immediate();
+    if (state.retry_at > Date.now()) throw new HttpError(429, "Wait until the current retry window ends.");
+    if (!(await studios()).some(studio => studio.enabled)) throw new HttpError(409, "Enable an authorized gym first.");
+    await inTransaction(postgresPool(), async client => {
+      await client.query(`UPDATE occupancy.connections SET session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
+        WHERE id='mysports'`);
+      await client.query("UPDATE occupancy.studios SET next_run=to_timestamp(0),forecast_due=to_timestamp(0) WHERE enabled");
+    });
     await runDue();
     return adminOverview();
   });
 }
 
-function saveCredentials(encrypted: string | null) {
+async function saveCredentials(encrypted: string | null) {
   if (running) throw new HttpError(409, "A gym synchronization is running. Try again shortly.");
-  db.transaction(() => {
-    db.prepare(`UPDATE occupancy_connections SET credential_secret=?,session_secret=NULL,state='disconnected'
-      WHERE id='mysports'`).run(encrypted);
-    db.prepare("UPDATE occupancy_studios SET next_run=0,forecast_due=0 WHERE enabled=1").run();
-  }).immediate();
+  await inTransaction(postgresPool(), async client => {
+    await client.query(`
+      INSERT INTO occupancy.connections (id,credential_secret) VALUES ('mysports',$1)
+      ON CONFLICT (id) DO UPDATE SET credential_secret=excluded.credential_secret,
+        session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
+    `, [encrypted]);
+    await client.query("UPDATE occupancy.studios SET next_run=to_timestamp(0),forecast_due=to_timestamp(0) WHERE enabled");
+  });
 }

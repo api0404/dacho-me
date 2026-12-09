@@ -10,7 +10,6 @@ export function affectedDomains(path?: string): readonly RecordDomain[] {
   if (/^\/api\/(files|collections|bundles)(?:\/|\?|$)/.test(path)) return ["fitness-media"];
   if (domain === "goals") return ["goals", "weight"];
   if (domain === "weight" || domain === "training") return [domain, "goals", "fitness-media"];
-  if (/^\/api\/account\/notion(?:\/|$)/.test(path)) return recordDomains;
   return domain ? [domain] : [];
 }
 

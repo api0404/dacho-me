@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
-import type { auth } from "../domains/identity/auth.js";
-export type Session = typeof auth.$Infer.Session;
+import type { authForApp } from "../domains/identity/auth.js";
+export type Session = ReturnType<typeof authForApp>["$Infer"]["Session"];
 export interface Principal {
   id: string;
   name: string;
@@ -53,6 +53,7 @@ export interface FileRecord {
   keep_location: number;
   mute_audio: number;
   duplicate?: boolean;
+  fitness_media?: boolean;
 }
 export interface BundleRecord {
   id: string;
@@ -68,11 +69,11 @@ export interface LinkRecord {
   name: string;
   slug: string;
   target: string;
-  created_at: number;
-  expires_at: number | null;
+  created_at: Date;
+  expires_at: Date | null;
   user_id: string;
-  access_count: number;
-  last_accessed_at: number | null;
+  access_count: string;
+  last_accessed_at: Date | null;
 }
 export interface PendingUpload extends Omit<
   FileRecord,

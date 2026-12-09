@@ -1,5 +1,5 @@
 import Fastify from "fastify";
-import { db } from "./shared/database.js";
+import { postgresConnection } from "./shared/postgres.js";
 import { registerFileDeliveryHost } from "./hosts/file-delivery.js";
 import { registerIntegrationHost } from "./hosts/integrations.js";
 import { registerMainHost } from "./hosts/main.js";
@@ -51,7 +51,7 @@ export async function buildApp() {
   app.get("/health", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     try {
-      db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+      await postgresConnection().query("SELECT 1 FROM identity.schema_migrations LIMIT 1");
       return { ok: true };
     } catch {
       return reply.code(503).send({ ok: false });

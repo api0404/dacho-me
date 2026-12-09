@@ -1,9 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import path from "node:path";
 import { uploadDir } from "../../shared/config.js";
-import { db } from "../../shared/database.js";
 import { serveFile } from "../../shared/delivery.js";
-import { now, verifyPassword } from "../../shared/security.js";
+import { verifyPassword } from "../../shared/security.js";
 import type * as Models from "../../shared/types.js";
 import type { ApiRoute } from "../../shared/types.js";
 import {
@@ -15,16 +14,16 @@ import {
   mayReadFile,
 } from "./access.js";
 import { accessPage, bundlePage, viewPage } from "./pages.js";
-import { hasFitnessAssociation } from "./records.js";
+import { activeCollection, activeFileByName, bundleFiles } from "./records.js";
 import { ensureFinalHash } from "./storage.js";
 import { serveBundleZip } from "./zip.js";
 import { modulesFor } from "../identity/modules.js";
-const fileUserId = (request: { current: { user: { id: string } } | null }) => {
+const fileUserId = async (request: { current: { user: { id: string } } | null }) => {
   const id = request.current?.user.id;
-  return id && modulesFor(id).files ? id : undefined;
+  return id && (await modulesFor(id)).files ? id : undefined;
 };
 const deliveryCachePolicy = (file: Models.FileRecord) =>
-  hasFitnessAssociation(file.id)
+  file.fitness_media
     ? { ...file, visibility: "private" as const }
     : file;
 export async function registerDeliveryRoutes(app: FastifyInstance) {
@@ -32,16 +31,12 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD"],
     url: "/media/:name",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const mediaName = request.params.name;
-      const record = db
-        .prepare<unknown[], Models.FileRecord>(
-          "SELECT * FROM files WHERE stored_name=?",
-        )
-        .get(mediaName);
-      if (!record || (record.expires_at && record.expires_at <= now()))
+      const record = await activeFileByName("stored_name", mediaName);
+      if (!record)
         return response.code(404).send({ error: "File not found." });
-      if (!mayReadFile(request, record, userId))
+      if (!await mayReadFile(request, record, userId))
         return response.code(403).send({ error: "This file is private." });
       return serveFile(
         request,
@@ -56,16 +51,12 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD"],
     url: "/download/:name",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const downloadName = request.params.name;
-      const record = db
-        .prepare<unknown[], Models.FileRecord>(
-          "SELECT * FROM files WHERE stored_name=?",
-        )
-        .get(path.basename(downloadName));
-      if (!record || (record.expires_at && record.expires_at <= now()))
+      const record = await activeFileByName("stored_name", path.basename(downloadName));
+      if (!record)
         return response.code(404).send({ error: "File not found." });
-      if (!mayReadFile(request, record, userId))
+      if (!await mayReadFile(request, record, userId))
         return response.code(403).send({ error: "This file is private." });
       return serveFile(
         request,
@@ -81,16 +72,12 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD"],
     url: "/download/:name/*",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const downloadName = request.params.name;
-      const record = db
-        .prepare<unknown[], Models.FileRecord>(
-          "SELECT * FROM files WHERE stored_name=?",
-        )
-        .get(path.basename(downloadName));
-      if (!record || (record.expires_at && record.expires_at <= now()))
+      const record = await activeFileByName("stored_name", path.basename(downloadName));
+      if (!record)
         return response.code(404).send({ error: "File not found." });
-      if (!mayReadFile(request, record, userId))
+      if (!await mayReadFile(request, record, userId))
         return response.code(403).send({ error: "This file is private." });
       return serveFile(
         request,
@@ -106,17 +93,12 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD"],
     url: "/thumb/:name",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const thumbName = request.params.name;
-      const record = db
-        .prepare<unknown[], Models.FileRecord>(
-          "SELECT * FROM files WHERE poster_name=?",
-        )
-        .get(thumbName);
+      const record = await activeFileByName("poster_name", thumbName);
       if (
         !record ||
-        (record.expires_at && record.expires_at <= now()) ||
-        !mayReadFile(request, record, userId)
+        !await mayReadFile(request, record, userId)
       )
         return response.code(404).send({ error: "Poster not found." });
       return serveFile(
@@ -136,21 +118,17 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD", "POST"],
     url: "/view/:name",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const viewedName = request.params.name;
-      const record = db
-        .prepare<unknown[], Models.FileRecord>(
-          "SELECT * FROM files WHERE stored_name=?",
-        )
-        .get(viewedName);
-      if (!record || (record.expires_at && record.expires_at <= now()))
+      const record = await activeFileByName("stored_name", viewedName);
+      if (!record)
         return response.code(404).send({ error: "File not found." });
       if (["GET", "HEAD"].includes(request.method)) {
         if (record.visibility === "private" && record.user_id !== userId)
           return response.code(403).send({ error: "This file is private." });
         const locked =
           record.visibility === "protected" &&
-          !mayReadFile(request, record, userId);
+          !await mayReadFile(request, record, userId);
         if (!locked) await ensureFinalHash(record);
         response.code(200).headers({
           "Content-Type": "text/html; charset=utf-8",
@@ -202,24 +180,16 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD"],
     url: "/bundle/:id/download",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const downloadBundleId = request.params.id;
-      const bundle = db
-        .prepare<unknown[], Models.BundleRecord>(
-          "SELECT * FROM bundles WHERE id=? AND (expires_at IS NULL OR expires_at>?)",
-        )
-        .get(downloadBundleId, now());
+      const bundle = await activeCollection(downloadBundleId);
       if (!bundle)
         return response.code(404).send({ error: "Collection not found." });
       if (!mayReadBundle(request, bundle, userId))
         return response
           .code(403)
           .send({ error: "This collection is private." });
-      const files = db
-        .prepare<unknown[], Models.FileRecord>(
-          "SELECT f.* FROM files f JOIN bundle_files bf ON bf.file_id=f.id JOIN bundles b ON b.id=bf.bundle_id AND b.user_id=f.user_id WHERE bf.bundle_id=? AND (f.expires_at IS NULL OR f.expires_at>?) ORDER BY bf.position,f.created_at",
-        )
-        .all(bundle.id, now());
+      const files = await bundleFiles(bundle.id);
       return serveBundleZip(request, response, bundle, files);
     },
   });
@@ -227,13 +197,9 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     method: ["GET", "HEAD", "POST"],
     url: "/bundle/:id",
     handler: async (request, response) => {
-      const userId = fileUserId(request);
+      const userId = await fileUserId(request);
       const bundleId = request.params.id;
-      const bundle = db
-        .prepare<unknown[], Models.BundleRecord>(
-          "SELECT * FROM bundles WHERE id=? AND (expires_at IS NULL OR expires_at>?)",
-        )
-        .get(bundleId, now());
+      const bundle = await activeCollection(bundleId);
       if (!bundle)
         return response.code(404).send({ error: "Collection not found." });
       if (["GET", "HEAD"].includes(request.method)) {
@@ -251,7 +217,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
         response.send(
           locked
             ? accessPage(bundle.name, "This collection is password protected.")
-            : bundlePage(bundle),
+            : await bundlePage(bundle),
         );
         return;
       }

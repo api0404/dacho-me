@@ -2,19 +2,14 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { dayOf, scopedPage, today, validDay } from "../../shared/notion-data.js";
+import { dayOf, today, validDay } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { failureFields, toolFailure } from "../integrations/tool-contract.js";
-import { writeReceipt } from "../integrations/write-receipt.js";
-import { Notion, uuid, type Json } from "../integrations/notion/client.js";
-import { bookNutritionPage } from "./bookings.js";
-import { changeNutrition, nutritionContext } from "./context.js";
-import { createEntry, dailyPage, editEntry, ensureNutritionProperty, entryItem, entryTime, foodItem, foodProperties,
-  loggedQuantityProperty, pieceProperty, quantityUnits, readGoals, setDayComplete, setGoals } from "./data.js";
+import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
+import { changeNutrition, createEntry, deleteEntry, editEntry, entryTime, findEntry, findFood, quantityUnits, readGoals,
+  saveFood, setDayComplete, setGoals, type Entry, type Food } from "./data.js";
 import { findNutritionFoods, nutritionDays, readNutrition } from "./queries.js";
-import { deleteEntry, unlinkPreviousDailyLogs } from "./relations.js";
-import { requestProperty, type Sources } from "./settings.js";
 
 const id = z.uuid().describe("ID returned by this service.");
 const requestId = z.uuid().describe("Client-generated UUID for this item. Reuse it with unchanged inputs on retry.");
@@ -22,9 +17,6 @@ const day = z.iso.date().describe("Calendar date in Europe/Vienna (YYYY-MM-DD)."
 const consumedAt = z.iso.datetime({ offset: true }).describe("Actual consumption time in ISO 8601 with timezone; omit when unknown.");
 const notes = z.string().trim().max(800);
 const positive = z.number().min(0.01).max(100_000);
-const recoveryToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
-  .describe("Token from a recovery response. Supply only after the user checks Notion and confirms the reattempt.");
-const recovery = z.object({ target: z.enum(["food", "entry"]), token: recoveryToken });
 const macros = z.object({
   kcal: z.number().min(0).max(1_000_000), protein: z.number().min(0).max(100_000),
   carbs: z.number().min(0).max(100_000), fat: z.number().min(0).max(100_000),
@@ -45,9 +37,8 @@ const quantity = z.object({
 });
 const logItem = z.object({
   requestId, foodId: id.optional(), newFood: profile.optional(), quantity, day: day.optional(),
-  consumedAt: consumedAt.optional(), notes: notes.optional(), recovery: recovery.optional(),
-}).refine(item => Boolean(item.foodId) !== Boolean(item.newFood), "Supply exactly one of foodId or newFood.")
-  .refine(item => item.recovery?.target !== "food" || !!item.newFood, "Food recovery requires the original newFood profile.");
+  consumedAt: consumedAt.optional(), notes: notes.optional(),
+}).refine(item => Boolean(item.foodId) !== Boolean(item.newFood), "Supply exactly one of foodId or newFood.");
 const update = z.object({
   action: z.literal("update"), requestId: requestId.optional(), entryId: id, revision: z.string().min(1).max(100),
   foodId: id.optional(), quantity: quantity.optional(), day: day.optional(),
@@ -58,7 +49,6 @@ const correction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), requestId: requestId.optional(), entryId: id, revision: z.string().min(1).max(100) }),
 ]);
 
-type Food = ReturnType<typeof foodItem>;
 type Profile = z.infer<typeof profile>;
 type NutritionScope = "nutrition:read" | "nutrition:write";
 type Run = (scope: NutritionScope, operation: () => Promise<Record<string, unknown>>) => Promise<CallToolResult>;
@@ -66,7 +56,7 @@ type Run = (scope: NutritionScope, operation: () => Promise<Record<string, unkno
 const sourceNames = { label: "Etikett", reference: "Standardwert", estimate: "Schätzung" };
 function profileFields(input: Profile) {
   const macros = Object.fromEntries(Object.entries(input.macros).map(([key, value]) => [key, value * 100 / (input.referenceQuantity ?? 100)]));
-  return foodProperties({ ...input, macros, source: sourceNames[input.source], typical: input.typical ?? null });
+  return { ...input, macros, source: sourceNames[input.source] };
 }
 
 function baseQuantity(food: Pick<Food, "unit"> & { amountPerPiece?: number | null }, input: z.infer<typeof quantity>) {
@@ -98,7 +88,7 @@ function dateFor(explicit: string | undefined, stamp: string | null | undefined,
 const metadata = (scope: NutritionScope) => ({ securitySchemes: [{ type: "oauth2", scopes: [scope] }] });
 const readHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-const entryResult = ({ bookingId: _booking, ...entry }: ReturnType<typeof entryItem>) => entry;
+const entryResult = ({ bookingId: _booking, ...entry }: Entry) => entry;
 const macroTotals = z.object({ kcal: z.number().nullable(), protein: z.number().nullable(),
   carbs: z.number().nullable(), fat: z.number().nullable() });
 const entryOutput = z.object({
@@ -109,81 +99,25 @@ const entryOutput = z.object({
 });
 const balancesOutput = z.array(z.union([
   z.object({ day, count: z.number().int(), totals: macroTotals, completeness: z.string(), confidence: z.string(),
-    partial: z.boolean(), duplicateDay: z.boolean(), remaining: macroTotals.nullable(), targets: macroTotals.nullable(), url: z.string() }),
+    partial: z.boolean(), remaining: macroTotals.nullable(), targets: macroTotals.nullable(), url: z.string() }),
   z.object({ day, error: z.string() }),
 ]));
 const batchIndex = { index: z.number().int() };
 const averageOutput = z.record(z.string(), z.object({ average: z.number().nullable(), days: z.number().int() }));
 const foodIdentity = { foodId: z.string().nullable(), name: z.string() };
 
-function commands(notion: Notion, sources: Sources, userId: string) {
-  const initialized = new Map<string, Promise<void>>();
-  const foods = new Map<string, Promise<Food>>();
-  const days = new Map<string, Promise<Awaited<ReturnType<typeof dailyPage>>>>();
-  const property = (source: string, name: string, type: "rich_text" | "number") => {
-    const key = source + ":" + name;
-    let result = initialized.get(key);
-    if (!result) {
-      result = ensureNutritionProperty(notion, source, name, type).catch(error => {
-        initialized.delete(key);
-        throw error;
-      });
-      initialized.set(key, result);
-    }
-    return result;
-  };
-  const lookup = (foodId: string) => {
-    let result = foods.get(foodId);
-    if (!result) {
-      result = scopedPage(notion, sources.catalog, foodId).then(foodItem).catch(error => {
-        foods.delete(foodId);
-        throw error;
-      });
-      foods.set(foodId, result);
-    }
-    return result;
-  };
-  const logFor = (day: string) => {
-    let result = days.get(day);
-    if (!result) {
-      result = dailyPage(notion, sources.daily, day).catch(error => { days.delete(day); throw error; });
-      days.set(day, result);
-    }
-    return result;
-  };
-  async function profileProperties(input: Profile): Promise<Json> {
-    const values: Json = profileFields(input);
-    if (input.amountPerPiece !== undefined) {
-      await property(sources.catalog, pieceProperty, "number");
-      values[pieceProperty] = { number: input.amountPerPiece };
-    }
-    return values;
-  }
-  return {
-    lookup, property, logFor, profileProperties,
-    async createFood(key: string, input: Profile, intent: object = input, token?: string) {
-      const fields = await profileProperties(input);
-      await property(sources.catalog, requestProperty, "rich_text");
-      const page = await bookNutritionPage(notion, userId, sources.catalog, key, intent,
-        () => notion.create(sources.catalog, { ...fields, [requestProperty]: { rich_text: [{ text: { content: key } }] } }),
-        { target: "food", token });
-      return foodItem(page);
-    },
-  };
-}
-
 function itemError(error: unknown) {
   if (!(error instanceof HttpError)) console.error("Nutrition batch item failed", error);
   return { ok: false as const, ...toolFailure(error) };
 }
 
-async function balances(notion: Notion, sources: Sources, dates: Set<string>) {
+async function balances(user: string, dates: Set<string>) {
   if (!dates.size) return [];
-  const targets = await readGoals(notion, sources.goals).catch(() => null);
+  const targets = await readGoals(user).catch(() => null);
   const days = [];
   for (const date of [...dates].sort()) {
     try {
-      const [row] = await nutritionDays(notion, sources, date, date);
+      const [row] = await nutritionDays(user, date, date);
       const { entries, ...balance } = row;
       const remaining = targets && Object.fromEntries(Object.entries(targets).map(([key, target]) => {
         const value = balance.totals[key as keyof typeof balance.totals];
@@ -196,13 +130,12 @@ async function balances(notion: Notion, sources: Sources, dates: Set<string>) {
 }
 
 export function registerNutritionTools(server: McpServer, userId: string, run: Run, permitted: (scope: NutritionScope) => boolean) {
-  const read = (action: (context: ReturnType<typeof nutritionContext>) => Promise<Record<string, unknown>>) =>
-    run("nutrition:read", () => action(nutritionContext(userId)));
-  const write = (action: (context: ReturnType<typeof nutritionContext>) => Promise<Record<string, unknown>>) =>
-    run("nutrition:write", () => withAccountWrite(userId, () => changeNutrition(userId, async () => {
-      try { return await action(nutritionContext(userId)); }
+  const read = (action: () => Promise<Record<string, unknown>>) => run("nutrition:read", action);
+  const write = (action: () => Promise<Record<string, unknown>>) =>
+    run("nutrition:write", () => withAccountWrite(userId, async () => {
+      try { return await action(); }
       finally { recordsChanged(userId); }
-    })));
+    }));
 
   if (permitted("nutrition:read")) server.registerTool("search_nutrition_foods", {
     title: "Search foods and consumption history",
@@ -210,8 +143,8 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     inputSchema: { queries: z.array(z.string().trim().max(120)).max(8).default([]), foodIds: z.array(id).max(20).default([]),
       limitPerQuery: z.number().int().min(1).max(15).default(5) },
     annotations: readHints, _meta: metadata("nutrition:read"),
-  }, ({ queries, foodIds, limitPerQuery }) => read(({ notion, sources }) =>
-    findNutritionFoods(notion, sources, queries.length || foodIds.length ? queries : [""], foodIds.map(uuid), limitPerQuery)));
+  }, ({ queries, foodIds, limitPerQuery }) => read(() =>
+    findNutritionFoods(userId, queries.length || foodIds.length ? queries : [""], foodIds.map(id => id.toLowerCase()), limitPerQuery)));
 
   if (permitted("nutrition:read")) server.registerTool("get_nutrition", {
     title: "Get nutrition overview or history",
@@ -239,12 +172,12 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
         lastConsumedDay: day, typicalLoggedQuantity: z.number().nullable() })).optional(),
       frequentlySameDay: z.array(z.object({ foods: z.array(z.object(foodIdentity)), days: z.number().int() })).optional() },
     annotations: readHints, _meta: metadata("nutrition:read"),
-  }, input => read(({ notion, sources }) => {
+  }, input => read(() => {
     const firstWindow = input.timeWindows?.map(window => dayOf(window.after)).sort()[0];
     const lastWindow = input.timeWindows?.map(window => dayOf(window.before)).sort().at(-1);
     const start = input.start ?? (input.consumedAfter ? dayOf(input.consumedAfter) : firstWindow ?? input.end ?? today());
     const end = input.end ?? (input.consumedBefore ? dayOf(input.consumedBefore) : lastWindow ?? (input.start || input.consumedAfter ? today() : start));
-    return readNutrition(notion, sources, start, end, { ...input, userId,
+    return readNutrition(userId, start, end, { ...input,
       includeEntries: input.includeEntries ?? (start === end || Boolean(input.consumedAfter || input.consumedBefore || input.timeWindows?.length || input.foodIds?.length || input.foodQuery)),
       includeFrequent: input.includeFrequent ?? start === end });
   }));
@@ -252,16 +185,15 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
   if (!permitted("nutrition:write")) return;
   server.registerTool("log_nutrition", {
     title: "Log foods in a batch",
-    description: "Log up to eight foods. Use a catalog food ID or create a new food profile. Each item reports its own outcome. To check an unconfirmed write, keep the same request ID and details. Only pass recovery after the user confirms the missing booking can be attempted again.",
+    description: "Log up to eight foods. Use a catalog food ID or create a new food profile. Each item reports its own outcome. To check an unconfirmed write, keep the same request ID and details. The same request ID returns the outcome of an already saved item.",
     inputSchema: { day: day.optional().describe("Default date for the batch; otherwise a supplied consumption time or today."), items: z.array(logItem).min(1).max(8) },
     outputSchema: { results: z.array(z.discriminatedUnion("ok", [
       z.object({ ...batchIndex, requestId, ok: z.literal(true), entry: entryOutput }),
       z.object({ ...batchIndex, requestId, ok: z.literal(false), foodId: id.optional(), day: day.optional(), ...failureFields }),
     ])), balances: balancesOutput },
     annotations: writeHints, _meta: metadata("nutrition:write"),
-  }, input => write(async ({ notion, sources }) => {
-    const svc = commands(notion, sources, userId);
-    const ids = input.items.map(item => uuid(item.requestId));
+  }, input => write(async () => {
+    const ids = input.items.map(item => item.requestId.toLowerCase());
     if (new Set(ids).size !== ids.length) throw new HttpError(400, "Use a distinct request ID for each item in the batch.");
     const results = [];
     const dates = new Set<string>();
@@ -272,29 +204,25 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
       try {
         const selectedDay = dateFor(item.day ?? input.day, item.consumedAt);
         date = selectedDay;
-        // Keep relative defaults stable during retries: use the same explicit day when retrying after midnight.
-        const { recovery, ...details } = item;
-        const intent = { ...details, day: selectedDay };
-        const measurement = item.newFood ?? (food = await svc.lookup(uuid(item.foodId)));
-        const { value, recorded } = baseQuantity(measurement, item.quantity);
-        if (value < 0.01 || value > 100_000) throw new HttpError(400, "The converted quantity must be between 0.01 and 100000.");
-        if (item.newFood) food = await svc.createFood(key, item.newFood, intent, recovery?.target === "food" ? recovery.token : undefined);
-        await svc.property(sources.entries, requestProperty, "rich_text");
-        await svc.property(sources.entries, loggedQuantityProperty, "rich_text");
-        const selectedFood = food!;
-        const entry = await createEntry(notion, sources, {
-          bookingId: key, foodId: selectedFood.id, day: selectedDay, consumedAt: item.consumedAt,
-          quantity: value, estimated: item.quantity.estimated, notes: item.notes,
-        }, { food: selectedFood, loggedQuantity: recorded, get daily() { return svc.logFor(selectedDay); },
-          persist: create => bookNutritionPage(notion, userId, sources.entries, key, intent, create,
-            { target: "entry", token: recovery?.target === "entry" ? recovery.token : undefined }) });
+        const entry = await postgresWriteReceipt(userId, "nutrition-log", key, { ...item, day: selectedDay },
+          () => changeNutrition(userId, async () => {
+            const measurement = item.newFood ?? (food = await findFood(userId, item.foodId));
+            const { value, recorded } = baseQuantity(measurement, item.quantity);
+            if (value < 0.01 || value > 100_000)
+              throw new HttpError(400, "The converted quantity must be between 0.01 and 100000.");
+            if (item.newFood) food = await saveFood(userId, profileFields(item.newFood));
+            return createEntry(userId, {
+              bookingId: key, foodId: food!.id, day: selectedDay, consumedAt: item.consumedAt,
+              quantity: value, estimated: item.quantity.estimated, notes: item.notes,
+            }, recorded);
+          }));
         dates.add(entry.day);
         results.push({ index, requestId: key, ok: true, entry: entryResult(entry) });
       } catch (error) {
         results.push({ index, requestId: key, ...(food && { foodId: food.id }), ...(date && { day: date }), ...itemError(error) });
       }
     }
-    return { results, balances: await balances(notion, sources, dates) };
+    return { results, balances: await balances(userId, dates) };
   }));
 
   server.registerTool("save_nutrition_food", {
@@ -302,24 +230,15 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     description: "Create a standalone food profile using requestId, or deliberately update a profile by ID and revision. Supply the entire profile when editing; historical entries retain the nutrition already recorded. Omit optional piece conversion on edit to keep it, or pass null to clear it. Use log_nutrition when creating and consuming together.",
     inputSchema: {
       change: z.discriminatedUnion("action", [
-        z.object({ action: z.literal("create"), requestId, profile, recoveryToken: recoveryToken.optional() }),
+        z.object({ action: z.literal("create"), requestId, profile }),
         z.object({ action: z.literal("update"), foodId: id, revision: z.string().min(1).max(100), profile }),
       ]),
     },
     annotations: { ...writeHints, destructiveHint: true }, _meta: metadata("nutrition:write"),
-  }, ({ change }) => write(async ({ notion, sources }) => {
-    const svc = commands(notion, sources, userId);
-    if (change.action === "create") return { food: await svc.createFood(uuid(change.requestId), change.profile, change.profile, change.recoveryToken) };
-    const foodId = uuid(change.foodId);
-    const current = await scopedPage(notion, sources.catalog, foodId);
-    if (current.last_edited_time !== change.revision) throw new HttpError(409, "The profile changed. Search again to get the latest revision.");
-    const properties = await svc.profileProperties(change.profile);
-    const previous = foodItem(current);
-    delete properties.Favorit;
-    if (change.profile.typical === undefined && change.profile.unit === previous.unit) delete properties["Typische Menge"];
-    if (change.profile.unit !== previous.unit && change.profile.amountPerPiece === undefined && previous.amountPerPiece !== null)
-      properties[pieceProperty] = { number: null };
-    return { food: foodItem(await notion.patch(foodId, { properties })) };
+  }, ({ change }) => write(async () => {
+    if (change.action === "create") return postgresWriteReceipt(userId, "nutrition-food-create", change.requestId,
+      change.profile, async () => ({ food: await saveFood(userId, profileFields(change.profile)) }));
+    return { food: await saveFood(userId, profileFields(change.profile), change.foodId, change.revision) };
   }));
 
   server.registerTool("correct_nutrition_entries", {
@@ -332,44 +251,37 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
       z.object({ ...batchIndex, entryId: id, ok: z.literal(false), ...failureFields }),
     ])), balances: balancesOutput },
     annotations: { ...writeHints, destructiveHint: true }, _meta: metadata("nutrition:write"),
-  }, ({ items }) => write(async ({ notion, sources }) => {
-    const svc = commands(notion, sources, userId);
+  }, ({ items }) => write(async () => {
     const results = [];
     const dates = new Set<string>();
     for (const [index, item] of items.entries()) {
-      const entryId = uuid(item.entryId);
+      const entryId = item.entryId.toLowerCase();
       try {
-        const apply = async () => {
-          const current = entryItem(await scopedPage(notion, sources.entries, entryId, { includeInactive: item.action === "delete" }));
+        const apply = () => changeNutrition(userId, async () => {
           if (item.action === "delete") {
-            await deleteEntry(notion, sources, entryId, item.revision);
-            return { deleted: true, affectedDays: current.day ? [current.day] : [] };
+            const removed = await deleteEntry(userId, entryId, item.revision);
+            return { deleted: true as const, affectedDays: [removed] };
           }
-          const foodId = item.foodId ? uuid(item.foodId) : current.foodId;
+          const current = await findEntry(userId, entryId);
+          const foodId = item.foodId?.toLowerCase() ?? current.foodId;
           if (item.foodId && foodId !== current.foodId && !item.quantity)
             throw new HttpError(400, "Supply a quantity in the replacement food’s unit.");
           if (item.quantity && !foodId) throw new HttpError(422, "Select a food profile before changing the quantity.");
           const date = dateFor(item.day, item.consumedAt, current.day);
-          const food = item.quantity && foodId ? await svc.lookup(foodId) : undefined;
+          const food = item.quantity && foodId ? await findFood(userId, foodId) : undefined;
           const measurement = food && item.quantity ? baseQuantity(food, item.quantity) : undefined;
-          if (measurement) await svc.property(sources.entries, loggedQuantityProperty, "rich_text");
-          const entry = await editEntry(notion, sources, entryId, {
+          const entry = await editEntry(userId, entryId, {
             revision: item.revision, foodId: item.foodId, day: date, consumedAt: item.consumedAt, notes: item.notes,
-            quantity: measurement?.value, estimated: measurement?.recorded.estimated,
-            unit: food?.unit, replay: true,
+            quantity: measurement?.value, estimated: measurement?.recorded.estimated, unit: food?.unit,
           }, measurement?.recorded);
-          if (date !== current.day || ((item.day || item.consumedAt) && current.revision !== item.revision)) {
-            try { await unlinkPreviousDailyLogs(notion, sources, entryId, current.day); }
-            catch { throw new HttpError(503, "The entry was saved, but old daily-log links were not confirmed. Retry this same correction."); }
-          }
-          return { entry: entryResult(entry), affectedDays: [current.day, entry.day] };
-        };
-        const saved = item.requestId ? await writeReceipt(userId, "nutrition-correct", item.requestId, item, apply) : await apply();
+          return { entry: entryResult(entry), affectedDays: [...new Set([current.day, entry.day])] };
+        });
+        const saved = item.requestId ? await postgresWriteReceipt(userId, "nutrition-correct", item.requestId, item, apply) : await apply();
         for (const date of saved.affectedDays) if (date) dates.add(date);
         results.push({ index, entryId, ok: true, ...saved });
       } catch (error) { results.push({ index, entryId, ...itemError(error) }); }
     }
-    return { results, balances: await balances(notion, sources, dates) };
+    return { results, balances: await balances(userId, dates) };
   }));
 
   server.registerTool("set_nutrition_day_status", {
@@ -377,17 +289,17 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     description: "Set an existing tracked day as complete (include in completed-day averages) or incomplete (reopen). Defaults to today in Europe/Vienna.",
     inputSchema: { day: day.optional(), days: z.array(day).min(1).max(14).optional(), complete: z.boolean() },
     annotations: { ...writeHints, destructiveHint: true }, _meta: metadata("nutrition:write"),
-  }, input => write(async ({ notion, sources }) => {
+  }, input => write(async () => {
     if (input.day && input.days) throw new HttpError(400, "Supply day or days.");
     if (!input.days) {
       const date = validDay(input.day ?? today());
-      await setDayComplete(notion, sources, date, input.complete);
+      await setDayComplete(userId, date, input.complete);
       return { day: date, complete: input.complete };
     }
     const results = [];
     for (const date of [...new Set(input.days)]) {
       try {
-        await setDayComplete(notion, sources, date, input.complete);
+        await setDayComplete(userId, date, input.complete);
         results.push({ day: date, complete: input.complete, ok: true });
       } catch (error) { results.push({ day: date, ...itemError(error) }); }
     }
@@ -399,14 +311,13 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     inputSchema: { requestId: requestId.optional(), kcal: z.number().min(1).max(20_000).optional(),
       protein: z.number().min(0).max(1000).optional(), fat: z.number().min(0).max(1000).optional() },
     annotations: writeHints, _meta: metadata("nutrition:write"),
-  }, ({ requestId, ...changes }) => write(async ({ notion, sources }) => {
+  }, ({ requestId, ...changes }) => write(async () => {
     if (Object.keys(changes).length === 0 || Object.values(changes).every(value => value === undefined))
       throw new HttpError(400, "Supply at least one target.");
     const apply = async () => {
-      const previous = await readGoals(notion, sources.goals);
-      const { goals } = await setGoals(notion, userId, sources, { ...previous, ...changes });
-      return { previous, targets: goals, effectiveDate: today(), timezone: "Europe/Vienna" };
+      const { previous, goals, effectiveDate } = await setGoals(userId, changes, true);
+      return { previous, targets: goals, effectiveDate, timezone: "Europe/Vienna" };
     };
-    return requestId ? writeReceipt(userId, "nutrition-targets", requestId, changes, apply) : apply();
+    return requestId ? postgresWriteReceipt(userId, "nutrition-targets", requestId, changes, apply) : apply();
   }));
 }

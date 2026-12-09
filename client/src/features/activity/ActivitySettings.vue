@@ -9,22 +9,17 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 interface Key { id: string; name: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }
 interface Result { error?: string; capturedAt?: string; samples?: number; changed?: number; closed?: number; unchanged?: number; stale?: number; daysWritten?: number }
 interface Settings {
-  source: string | null;
-  connected: boolean;
   timezone: string | null;
   keys: Key[];
   diagnostics: { attemptedAt: string; successfulAt: string | null; result: Result } | null;
-  pending: { day: string; retryAvailableAt: string }[];
 }
 
 const settings = ref<Settings>();
-const source = ref("");
 const shortcutName = ref(activityShortcutName.value);
 function saveShortcut() {
   try { saveActivityShortcut(shortcutName.value); error.value = ""; notice.value = shortcutName.value.trim() ? "Shortcut saved on this device." : "Shortcut removed from this device."; }
   catch { error.value = "Could not save the shortcut on this device. Check browser storage permissions."; }
 }
-const page = ref("");
 const keyName = ref("iPhone Shortcut");
 const token = ref("");
 const tokenField = ref<HTMLInputElement>();
@@ -40,7 +35,6 @@ const json = (method: string, payload: unknown) => ({ method, body: JSON.stringi
 
 async function read() {
   settings.value = await apiJson<Settings>("/activity/settings");
-  source.value = settings.value.source ?? "";
 }
 
 async function run(action: () => Promise<void>) {
@@ -52,18 +46,6 @@ async function run(action: () => Promise<void>) {
   finally { busy.value = false; }
 }
 
-const saveSource = (id: string | null) => run(async () => {
-  settings.value = await apiJson<Settings>("/activity/settings", json("PUT", { source: id }));
-  source.value = settings.value.source ?? "";
-  if (id === null) token.value = "";
-  notice.value = id ? "Daily Activity table connected." : "Daily Activity table disconnected.";
-});
-function disconnectSource() { if (confirm("Disconnect the Daily Activity table? Existing steps will stay in Notion.")) void saveSource(null); }
-const provision = () => run(async () => {
-  await apiJson("/account/notion/setup", json("POST", { area: "activity", page: page.value }));
-  await read();
-  notice.value = "Daily Activity table connected.";
-});
 const issue = () => run(async () => {
   const key = await apiJson<{ token: string }>("/activity/keys", json("POST", { name: keyName.value }));
   token.value = key.token;
@@ -92,17 +74,6 @@ async function copyToken() {
   }
 }
 
-function reconcile(day: string, allowRetry = false) {
-  if (allowRetry && !confirm("Allow another write only after confirming in Notion that the previous write didn't take effect for " + day + ".")) return;
-  void run(async () => {
-    const response = await apiJson<{ state: string }>("/activity/reconcile", json("POST", { day, allowRetry }));
-    await read();
-    notice.value = response.state === "confirmed" ? "Notion confirmed the pending write."
-      : response.state === "retry_allowed" ? "You can run the Shortcut again for that date."
-        : response.state === "clear" ? "There is no pending write for that date."
-          : "Notion has not confirmed the write yet.";
-  });
-}
 onMounted(() => { void run(read); });
 </script>
 
@@ -113,7 +84,7 @@ onMounted(() => { void run(read); });
       <button type="button" :disabled="busy" @click="run(read)">Refresh sync status</button>
     </div>
     <p class="muted">Sync steps from Apple Health using your iPhone Shortcut.</p>
-    <template v-if="settings"><ConnectionStatus :label="!settings.connected ? 'Notion disconnected' : !settings.source || !activeKeys.length ? 'Setup needed' : settings.diagnostics?.result.error ? 'Sync failed' : settings.diagnostics?.successfulAt ? 'Connected' : 'Awaiting first sync'" :failed="!!settings.diagnostics?.result.error" /><p v-if="settings.diagnostics?.successfulAt" class="muted">Last synced {{ stamp(settings.diagnostics.successfulAt) }}</p></template>
+    <template v-if="settings"><ConnectionStatus :label="!activeKeys.length ? 'Setup needed' : settings.diagnostics?.result.error ? 'Sync failed' : settings.diagnostics?.successfulAt ? 'Connected' : 'Awaiting first sync'" :failed="!!settings.diagnostics?.result.error" /><p v-if="settings.diagnostics?.successfulAt" class="muted">Last synced {{ stamp(settings.diagnostics.successfulAt) }}</p></template>
     <form class="activity-settings-group" @submit.prevent="saveShortcut">
       <h3>iPhone Shortcut</h3>
       <label>Activity shortcut name<input v-model="shortcutName" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Exact name in Apple Shortcuts"></label>
@@ -122,33 +93,12 @@ onMounted(() => { void run(read); });
     </form>
     <LoadingSkeleton v-if="!settings && !error" layout="form" :count="2" label="Loading Activity settings…" />
     <template v-if="settings">
-      <p v-if="!settings.connected">Connect your <a href="/account#notion-connection">Notion integration in Account</a> to store daily steps.</p>
-      <p v-else-if="settings.source" class="muted">Daily Activity is connected.<template v-if="settings.timezone"> Sync time zone: {{ settings.timezone }}.</template></p>
-      <form v-else @submit.prevent="provision">
-        <label>Notion parent page link
-          <input v-model.trim="page" type="text" inputmode="url" maxlength="2048" required>
-        </label>
-        <button type="submit" :disabled="busy">Create Daily Activity table</button>
-      </form>
-
-      <details class="activity-advanced settings-disclosure"><summary>Advanced · keys, databases & diagnostics</summary>
-      <details class="settings-disclosure" v-if="settings.connected">
-        <summary>Daily Activity data source settings</summary>
-        <form @submit.prevent="saveSource(source)">
-          <label>Daily Activity data source ID
-            <input v-model.trim="source" maxlength="36" autocomplete="off" spellcheck="false" required>
-          </label>
-          <div class="actions">
-            <button type="submit" :disabled="busy">Validate and connect</button>
-            <button v-if="settings.source" type="button" :disabled="busy" @click="disconnectSource">Disconnect table</button>
-          </div>
-        </form>
-      </details>
-
+      <p v-if="settings.timezone" class="muted">Sync time zone {{ settings.timezone }}.</p>
+      <details class="activity-advanced settings-disclosure"><summary>Advanced · keys and diagnostics</summary>
       <div class="activity-settings-group">
         <h3>Shortcut keys</h3>
         <p class="muted">Use a dedicated key for each Shortcut. Keys allow step imports for this account.</p>
-        <form v-if="settings.connected && settings.source" @submit.prevent="issue">
+        <form @submit.prevent="issue">
           <label>Activity key name<input v-model.trim="keyName" maxlength="80" required></label>
           <button type="submit" :disabled="busy">Create Activity key</button>
         </form>
@@ -182,26 +132,16 @@ onMounted(() => { void run(read); });
           <p v-else class="muted">{{ settings.diagnostics.result.samples }} hours received · {{ settings.diagnostics.result.changed }} changed · {{ settings.diagnostics.result.closed }} became complete · {{ settings.diagnostics.result.unchanged }} unchanged · {{ settings.diagnostics.result.stale }} stale · {{ settings.diagnostics.result.daysWritten }} days written</p>
         </template>
         <p v-else class="muted">No sync attempts yet.</p>
-        <ul v-if="settings.pending.length" class="activity-key-list">
-          <li v-for="write in settings.pending" :key="write.day">
-            <span>{{ write.day }}<small>Waiting for Notion confirmation</small></span>
-            <div class="actions">
-              <button type="button" :disabled="busy" @click="reconcile(write.day)">Check write</button>
-              <button v-if="Date.parse(write.retryAvailableAt) <= Date.now()" type="button" :disabled="busy" @click="reconcile(write.day, true)">Allow retry</button>
-            </div>
-          </li>
-        </ul>
-        <p v-if="settings.pending.length" class="muted">Check the date in Notion. If the write never took effect, refresh status after five minutes, allow a retry, and rerun that capture.</p>
       </div>
       </details>
     </template>
 
-    <details v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group settings-disclosure" open><summary>Set up your iPhone</summary><ol><li>Create or connect the Daily Activity table above.</li><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
+    <details v-if="!settings?.diagnostics?.successfulAt" class="activity-settings-group settings-disclosure" open><summary>Set up your iPhone</summary><ol><li>Import your prepared step-sync Shortcut into Apple Shortcuts. Create an Activity key under Advanced and paste it into the Shortcut.</li><li>Save the Shortcut name above, run it and allow access to Steps.</li></ol></details>
     <details class="activity-settings-group settings-disclosure">
       <summary>Advanced Shortcut instructions</summary>
       <ol class="activity-shortcut-steps">
         <li>Open the prepared shortcut in Shortcuts and run it once to allow read access to Steps. If building it from scratch, use <strong>Find Health Samples</strong> with type <strong>Steps</strong>, and produce one total for each hour. Use one consistent Health source or an existing deduplicated total. Summing overlapping iPhone and Apple Watch samples can double count.</li>
-        <li>Save the current date as <strong>Captured At</strong> before reading the samples. Set <strong>Window Start</strong> to the first local day you want to import. Use at most 365 previous calendar days. For a large first import, run the Shortcut in the foreground; Notion writes can take several minutes. Smaller historical batches are safer if the connection times out. For each date, start at the local start of day and advance the actual date by one hour with <strong>Adjust Date</strong> until the next start of day. A DST day can contain 23 or 25 hours.</li>
+        <li>Save the current date as <strong>Captured At</strong> before reading the samples. Set <strong>Window Start</strong> to the first local day you want to import. Use at most 365 previous calendar days. Run a large first import in the foreground so the Shortcut can finish. For each date, start at the local start of day and advance the actual date by one hour with <strong>Adjust Date</strong> until the next start of day. A DST day can contain 23 or 25 hours.</li>
         <li>Use <strong>Format Date</strong> with custom format <code>yyyy-MM-dd'T'HH:mm:ssXXX</code> for each bucket start, Window Start, and Captured At. Keep the offset in every timestamp. Create a Text line as <code>timestamp|count</code> for each observed hour, then use <strong>Combine Text</strong> with <strong>New Lines</strong>. Leave an unobserved hour out and send <code>|0</code> only for an observed zero. Use plain whole numbers without digit grouping.</li>
         <li>Add a <strong>URL</strong> action with <code>{{ endpoint }}</code>. In <strong>Get Contents of URL</strong>, expand the action, set <strong>Method</strong> to <strong>POST</strong>, add the header <code>x-api-key</code> with the key above, and set <strong>Request Body</strong> to <strong>JSON</strong>.</li>
         <li>Add these JSON fields. Set <code>version</code> to the number <code>1</code> and all other fields to Text.

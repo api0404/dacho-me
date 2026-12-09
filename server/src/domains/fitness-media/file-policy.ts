@@ -9,8 +9,8 @@ export function permitsFitnessMime(mime: string, category: Category, transcode =
     (category === "analysis" && mime === "application/pdf");
 }
 
-export function authorizeMedia(user: string, area: Area) {
-  const grants = modulesFor(user);
+export async function authorizeMedia(user: string, area: Area) {
+  const grants = await modulesFor(user);
   if (!grants.files || !grants[area === "body" ? "weight" : "boostcamp"])
     throw new HttpError(403, "Fitness media requires Library and the corresponding tracker access.");
 }

@@ -1,9 +1,4 @@
 import { epley } from "../../../../server/src/domains/training/strength.ts";
-export interface TrainingSettings {
-  connected: boolean;
-  logSource: string | null;
-  planSource: string | null;
-}
 type Range = readonly [number | null, number | null];
 export interface Slot {
   id: string; name: string; alias: string; sets: number | null; reps: Range; rir: Range;
@@ -23,10 +18,10 @@ export interface Session {
   durationSeconds?: number | null;
   count: number; exercises: Exercise[];
 }
-export interface Analytics extends TrainingSettings {
+export interface Analytics {
   program: { days: { name: string; weekday: string; sets: number | null; slots: Slot[] }[];
     versions: string[]; sets: number | null; omitted: number };
-  sessions: Session[]; omitted: number; planError: string | null; logError: string | null;
+  sessions: Session[]; omitted: number;
 }
 export interface History {
   id: string; name: string; mode: Mode; perSide: boolean;

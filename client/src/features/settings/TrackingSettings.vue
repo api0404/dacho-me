@@ -19,12 +19,11 @@ onMounted(load);
   <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="load">Retry</button></InlineNotice>
   <InlineNotice v-if="message">{{ message }}</InlineNotice>
   <section v-if="area === 'body' && weight" class="dashboard-panel dashboard-inset"><h2>Weight target</h2><p v-if="weight.goalsManaged"><a href="/goals">Manage body weight goals and milestones</a></p><form v-else @submit.prevent="save"><label>Target weight (kg)<input v-model.number="target" type="number" inputmode="decimal" min="1" max="1000" step="any" required></label><button :disabled="busy">Save target</button></form></section>
-  <section v-if="area === 'activity' && program" class="dashboard-panel dashboard-inset"><h2>Training plan</h2><p v-if="program.planSource && !program.planError">{{ program.program.days.length }} planned days · {{ program.program.sets ?? '—' }} sets</p><p v-else class="muted">Connect your training plan in Notion settings.</p><a href="/training#program">View split and exercise targets</a></section>
+  <section v-if="area === 'activity' && program" class="dashboard-panel dashboard-inset"><h2>Training plan</h2><p v-if="program.program.days.length">{{ program.program.days.length }} planned days · {{ program.program.sets ?? '—' }} sets</p><p v-else class="muted">No training plan is available.</p><a href="/training#program">View split and exercise targets</a></section>
   <PreferredSleepTime v-if="area === 'activity'" />
   <div class="settings-group">
     <SettingsRow v-if="area === 'body'" href="/weight#body" title="Body measurements" />
     <SettingsRow v-if="area === 'activity'" href="/more?settings=boostcamp" title="Boostcamp synchronization" />
     <SettingsRow v-if="area === 'activity'" href="/more?settings=apple-health" title="Apple Health & Shortcuts" />
-    <SettingsRow :href="'/more?settings=' + area + '&advanced=databases'" title="Advanced database configuration" />
   </div>
 </div></template>

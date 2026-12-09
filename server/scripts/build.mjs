@@ -7,7 +7,7 @@ if (!/^(?:dist(?:-[A-Za-z0-9_-]+)?|\.?[A-Za-z0-9_-]+-dist)$/.test(outputName)) {
   throw new Error("DACHO_BUILD_DIR must name a generated build directory.");
 }
 const output = new URL(`${outputName}/`, serverRoot);
-// Only generated output is removed; source, SQLite, and uploads live elsewhere.
+// Only the generated build directory is removed.
 await rm(output, { recursive: true, force: true });
 execFileSync(
   process.execPath,
@@ -24,10 +24,19 @@ await mkdir(new URL("templates/", output), { recursive: true });
 await cp(new URL("templates/", serverRoot), new URL("templates/", output), {
   recursive: true,
 });
-await cp(new URL("../worker/", serverRoot), new URL("worker/", output), {
-  recursive: true,
-  filter: (source) => !source.split(/[\\/]/).some(part => part === ".venv" || part === "__pycache__" || part === "tests"),
-});
+await cp(new URL("migrations/", serverRoot), new URL("migrations/", output), { recursive: true });
+await mkdir(new URL("scripts/", output), { recursive: true });
+await cp(new URL("scripts/postgres-migrations.mjs", serverRoot), new URL("scripts/postgres-migrations.mjs", output));
+const workerFiles = [
+  "boostcamp_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
+  "syncworkouts/models.py", "syncworkouts/normalize.py", "syncworkouts/plan.py",
+  "syncworkouts/transport.py",
+];
+for (const file of workerFiles) {
+  const target = new URL("worker/" + file, output);
+  await mkdir(new URL("./", target), { recursive: true });
+  await cp(new URL("../worker/" + file, serverRoot), target);
+}
 
 
 // Fast release checks package the build before the full suite installs packages.

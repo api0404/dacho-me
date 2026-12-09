@@ -15,7 +15,7 @@ let refresh: ReturnType<typeof setInterval> | undefined;
 let reading = false;
 let statusGeneration = 0;
 
-const connected = computed(() => status.value?.notionConnected && status.value.dataSource && status.value.boostcampConnected);
+const connected = computed(() => status.value?.boostcampConnected);
 const syncing = computed(() => starting.value || status.value?.running);
 const health = computed(() => {
   if (statusUnavailable.value) return { text: "Status unavailable", tone: "warning" };
@@ -37,27 +37,25 @@ const time = (value: string) => clock.format(new Date(value));
 const date = (value: string) => calendar.format(new Date(value));
 const timestamp = (value: string) => dateAndTime.format(new Date(value));
 const reviewReasons: Record<string, string> = {
-  exercise_identity_conflict: "The exercise could not be matched to its existing Notion rows.",
-  exercise_mapping_conflict: "The exercise matches more than one Notion label.",
-  exercise_unmapped: "The exercise has no matching Notion label.",
+  exercise_identity_conflict: "The exercise could not be matched to its existing training records.",
+  exercise_mapping_conflict: "The exercise matches more than one training label.",
+  exercise_unmapped: "The exercise has no matching training label.",
   future_completion_time: "Boostcamp reported a workout that ends in the future.",
   invalid_completion_time: "Boostcamp supplied an invalid workout date.",
   no_confirmed_set_measurement: "Boostcamp supplied no confirmed measurement for this set.",
-  retained_without_match: "The existing Notion row has no matching completed Boostcamp set.",
+  retained_without_match: "The existing training record has no matching completed Boostcamp set.",
   separate_side_set: "The left or right entry could not be paired into one set.",
-  set_identity_unresolved: "The set could not be matched safely to an existing Notion row.",
+  set_identity_unresolved: "The set could not be matched safely to an existing training record.",
   workout_identity_collision: "Boostcamp supplied the same ID or program slot for multiple workouts.",
-  workout_identity_conflict: "The workout matches conflicting Notion records.",
+  workout_identity_conflict: "The workout matches conflicting training records.",
   workout_missing_stable_identity: "The workout has no stable ID or program slot.",
 };
 const reviewLabel = (item: ReviewItem) => [
   item.date && Number.isFinite(Date.parse(item.date)) ? date(item.date) : "",
   item.workout,
   item.exercise,
-  item.number == null ? "" : `${item.code === "retained_without_match" ? "Notion set" : "Boostcamp set"} ${item.number}`,
+  item.number == null ? "" : `${item.code === "retained_without_match" ? "Saved set" : "Boostcamp set"} ${item.number}`,
 ].filter(Boolean).join(" · ");
-const notionRow = (id?: string) => id && /^[0-9a-f-]{36}$/i.test(id)
-  ? "https://www.notion.so/" + id.replaceAll("-", "") : null;
 
 async function readStatus() {
   if (reading || starting.value) return;
@@ -104,7 +102,6 @@ onUnmounted(() => { clearInterval(refresh); });
         </SectionHeading>
         <p v-if="!connected">
           <template v-if="!status.boostcampConnected"><a href="/more?settings=boostcamp">Connect Boostcamp</a> to fetch workouts.</template>
-          <template v-if="!status.notionConnected || !status.dataSource"> <a href="/more?settings=activity&advanced=databases">Set up Notion</a> as your training log.</template>
         </p>
         <template v-else>
           <dl class="sync-timing">
@@ -133,8 +130,7 @@ onUnmounted(() => { clearInterval(refresh); });
             <ul v-if="status.result.review?.length" class="sync-list">
               <li v-for="(item, index) in status.result.review" :key="index">
                 <strong v-if="reviewLabel(item)">{{ reviewLabel(item) }}</strong>
-                <span>{{ reviewReasons[item.code] ?? "Compare this item in Boostcamp and Notion." }}</span>
-                <a v-if="notionRow(item.page)" :href="notionRow(item.page)!" target="_blank" rel="noopener">Open Notion row</a>
+                <span>{{ reviewReasons[item.code] ?? "Compare this item in Boostcamp." }}</span>
               </li>
             </ul>
             <p v-if="(status.result.reviewCount ?? 0) > (status.result.review?.length ?? 0)" class="sync-panel-note">
@@ -159,15 +155,14 @@ onUnmounted(() => { clearInterval(refresh); });
           <summary id="history-heading">Sync history <span class="muted">({{ history.length }} runs)</span></summary>
           <ul v-if="history.length" class="sync-list">
             <li v-for="(run, index) in history" :key="run.finishedAt + index" class="sync-history-entry">
-              <span><time :datetime="run.finishedAt">{{ timestamp(run.finishedAt) }}</time> · {{ run.trigger === "manual" ? "Manual" : "Scheduled" }}</span>
+              <span><time :datetime="run.finishedAt">{{ timestamp(run.finishedAt) }}</time><template v-if="run.trigger"> · {{ run.trigger === "manual" ? "Manual" : "Scheduled" }}</template></span>
               <span class="history-outcome" :data-outcome="run.outcome">{{ results[run.outcome] }}</span>
               <details v-if="run.review?.length" class="history-review">
                 <summary>Review details<span v-if="run.reviewCount"> ({{ run.reviewCount }})</span></summary>
                 <ul class="sync-list">
                   <li v-for="(item, detailIndex) in run.review" :key="detailIndex">
                     <strong v-if="reviewLabel(item)">{{ reviewLabel(item) }}</strong>
-                    <span>{{ reviewReasons[item.code] ?? "Compare this item in Boostcamp and Notion." }}</span>
-                    <a v-if="notionRow(item.page)" :href="notionRow(item.page)!" target="_blank" rel="noopener">Open Notion row</a>
+                    <span>{{ reviewReasons[item.code] ?? "Compare this item in Boostcamp." }}</span>
                   </li>
                 </ul>
               </details>

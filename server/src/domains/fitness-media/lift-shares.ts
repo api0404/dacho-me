@@ -1,14 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
+import { changeLibrarySharing } from "../library/collection-service.js";
+import { epochMillis, fileColumns } from "../library/records.js";
 import { inlineTypes } from "../../shared/config.js";
-import { dayOf, shift } from "../../shared/notion-data.js";
+import { activityCalendar, defaultActivityZone, shiftDay } from "../activity/model.js";
 import { HttpError } from "../../shared/errors.js";
 import type { FileRecord } from "../../shared/types.js";
 import { modulesFor } from "../identity/modules.js";
-import { previewToken } from "../integrations/write-receipt.js";
+import { previewToken } from "../../shared/intent.js";
 import { epley } from "../training/strength.js";
-import { readWeights } from "../weight/routes.js";
+import { readWeights } from "../weight/body.js";
+import { authorizeMedia } from "./file-policy.js";
 import type { LiftCardDetails, LiftStats } from "./lift-card.js";
 import { describeTraining, trainingReferences } from "./references.js";
 import { recordingForShare } from "./service.js";
@@ -35,10 +38,13 @@ function publicMetadata(row: ShareRow) {
   };
 }
 
-function activeShare(mediaId: string) {
-  return db.prepare<[string, number], ShareRow>(`
-    SELECT * FROM fitness_lift_shares WHERE media_id=? AND (expires_at IS NULL OR expires_at>?)
-  `).get(mediaId, Date.now());
+const shareColumns = `s.token,s.media_id,s.snapshot,${epochMillis("s.created_at")} AS created_at,${epochMillis("s.expires_at")} AS expires_at`;
+async function activeShare(mediaId: string) {
+  const { rows: [share] } = await postgresConnection().query<ShareRow>(`
+    SELECT ${shareColumns} FROM library.lift_shares s WHERE s.media_id=$1
+      AND (s.expires_at IS NULL OR s.expires_at>CURRENT_TIMESTAMP)
+  `, [mediaId]);
+  return share;
 }
 
 function compareWhen(a: TrainingSet, b: TrainingSet) {
@@ -101,11 +107,12 @@ function estimate(linked: TrainingSet) {
 function weightDate(linked: TrainingSet) {
   const { exercise, set, session } = linked;
   if (exercise.mode !== "barbell" || set.load === null || set.load <= 0 || set.setType === "warmup") return null;
-  return session.day || dayOf(session.startedAt ?? session.completedAt ?? undefined) || null;
+  const instant = Date.parse(session.startedAt ?? session.completedAt ?? "");
+  return session.day || (Number.isFinite(instant) ? activityCalendar(defaultActivityZone).dayAt(instant) : null);
 }
 
 async function weightRatio(user: string, linked: TrainingSet, day: string) {
-  const result = await readWeights(user, shift(day, -7), day).catch(() => null);
+  const result = await readWeights(user, shiftDay(day, -7), day).catch(() => null);
   const started = linked.session.startedAt ?? linked.session.completedAt;
   // Same-day measurements recorded after a known workout start are excluded.
   const measurement = result?.measurements.filter(entry => entry.day !== day || !started || !entry.time ||
@@ -114,7 +121,7 @@ async function weightRatio(user: string, linked: TrainingSet, day: string) {
   return measurement && linked.set.load !== null ? comparisonNumber.format(linked.set.load / measurement.kg) + "×" : null;
 }
 
-async function shareDraft(user: string, row: ReturnType<typeof recordingForShare>, includeBodyweight: boolean) {
+async function shareDraft(user: string, row: Awaited<ReturnType<typeof recordingForShare>>, includeBodyweight: boolean) {
   const details: LiftCardDetails = { title: "Exercise video", lift: null, pr: null, day: row.day };
   const optionalStats: LiftStats = {};
   let canCheckBodyweight = false;
@@ -135,7 +142,7 @@ async function shareDraft(user: string, row: ReturnType<typeof recordingForShare
         optionalStats.improvement = `+${loadNumber.format(linked.set.load - best)} kg${perDumbbell}`;
       }
       const day = weightDate(linked);
-      if (day && modulesFor(user).weight) {
+      if (day && (await modulesFor(user)).weight) {
         canCheckBodyweight = true;
         if (includeBodyweight) {
           const ratio = await weightRatio(user, linked, day);
@@ -149,24 +156,27 @@ async function shareDraft(user: string, row: ReturnType<typeof recordingForShare
 }
 
 export async function inspectLiftShare(user: string, mediaId: string, includeBodyweight = false) {
-  const row = recordingForShare(user, mediaId);
-  const share = activeShare(row.id);
+  await authorizeMedia(user, "training");
+  const row = await recordingForShare(user, mediaId);
+  const share = await activeShare(row.id);
   if (share) return { share: publicMetadata(share) };
   return await shareDraft(user, row, includeBodyweight);
 }
 
 export async function createLiftShare(user: string, mediaId: string, input: z.output<typeof liftShareInput>) {
-  const row = recordingForShare(user, mediaId);
+  await authorizeMedia(user, "training");
+  const row = await recordingForShare(user, mediaId);
   const draft = await shareDraft(user, row, input.statistics.includes("bodyweight"));
   if (input.revision !== draft.revision)
     throw new HttpError(409, "Training details changed. Review the preview again before sharing.");
-  return db.transaction(() => {
-    const latest = recordingForShare(user, mediaId);
+  return changeLibrarySharing(user, async () => {
+    const db = postgresConnection();
+    const latest = await recordingForShare(user, mediaId);
     if (latest.updatedAt !== row.updatedAt)
       throw new HttpError(409, "Recording details changed. Review the preview again before sharing.");
-    const existing = activeShare(mediaId);
+    const existing = await activeShare(mediaId);
     if (existing) throw new HttpError(409, "This recording already has a share link.");
-    db.prepare("DELETE FROM fitness_lift_shares WHERE media_id=?").run(mediaId);
+    await db.query("DELETE FROM library.lift_shares WHERE media_id=$1", [mediaId]);
     const stamp = Date.now();
     const days = { "1d": 1, "7d": 7, "30d": 30, never: null }[input.expiry];
     const stats = Object.fromEntries(input.statistics.flatMap(key => {
@@ -179,39 +189,44 @@ export async function createLiftShare(user: string, mediaId: string, input: z.ou
       snapshot: JSON.stringify({ ...draft.details, day: input.includeDate ? draft.details.day : null, caption: input.caption,
         ...(Object.keys(stats).length ? { stats } : {}) }),
     };
-    db.prepare(`INSERT INTO fitness_lift_shares (token,media_id,snapshot,created_at,expires_at)
-      VALUES (@token,@media_id,@snapshot,@created_at,@expires_at)`).run(share);
+    await db.query(`
+      INSERT INTO library.lift_shares (token,media_id,snapshot,created_at,expires_at) VALUES ($1,$2,$3,$4,$5)
+    `, [share.token, share.media_id, share.snapshot, new Date(share.created_at),
+      share.expires_at === null ? null : new Date(share.expires_at)]);
     return { share: publicMetadata(share) };
-  }).immediate();
+  });
 }
 
-export function revokeLiftShare(user: string, mediaId: string) {
-  recordingForShare(user, mediaId);
-  db.prepare("DELETE FROM fitness_lift_shares WHERE media_id=?").run(mediaId);
-  return { revoked: true };
+export async function revokeLiftShare(user: string, mediaId: string) {
+  await authorizeMedia(user, "training");
+  return changeLibrarySharing(user, async () => {
+    await recordingForShare(user, mediaId);
+    await postgresConnection().query("DELETE FROM library.lift_shares WHERE media_id=$1", [mediaId]);
+    return { revoked: true };
+  });
 }
 
-export function exportLiftShares(user: string) {
-  return db.prepare<[string], ShareRow>(`
-    SELECT s.* FROM fitness_lift_shares s JOIN fitness_media m ON m.id=s.media_id WHERE m.user_id=?
+export async function exportLiftShares(user: string) {
+  const { rows } = await postgresConnection().query<ShareRow>(`
+    SELECT ${shareColumns} FROM library.lift_shares s JOIN library.fitness_media m ON m.id=s.media_id WHERE m.user_id=$1
     ORDER BY s.created_at DESC
-  `).all(user).map(row => ({ mediaId: row.media_id, ...publicMetadata(row) }));
+  `, [user]);
+  return rows.map(row => ({ mediaId: row.media_id, ...publicMetadata(row) }));
 }
 
-export function readPublicLiftShare(token: string) {
+export async function readPublicLiftShare(token: string) {
   const missing = () => new HttpError(404, "This share link is unavailable.");
   if (!/^[A-Za-z0-9_-]{32}$/.test(token)) throw missing();
-  const stamp = Date.now();
-  const record = db.prepare<[string, number, number], FileRecord & { snapshot: string }>(`
-    SELECT f.*, s.snapshot FROM fitness_lift_shares s
-    JOIN fitness_media m ON m.id=s.media_id AND m.category='recording'
-    JOIN files f ON f.id=m.file_id AND f.user_id=m.user_id
-    JOIN user u ON u.id=m.user_id AND NOT COALESCE(u.banned, 0)
-    WHERE s.token=? AND (s.expires_at IS NULL OR s.expires_at>?)
-      AND (f.expires_at IS NULL OR f.expires_at>?) AND f.status='ready' AND f.final_hash IS NOT NULL
-  `).get(token, stamp, stamp);
+  const { rows: [record] } = await postgresConnection().query<FileRecord & { snapshot: string }>(`
+    SELECT ${fileColumns},s.snapshot FROM library.lift_shares s
+    JOIN library.fitness_media m ON m.id=s.media_id AND m.category='recording'
+    JOIN library.files f ON (f.id,f.user_id)=(m.file_id,m.user_id)
+    JOIN identity."user" u ON u.id=m.user_id AND NOT coalesce(u.banned,false)
+    WHERE s.token=$1 AND (s.expires_at IS NULL OR s.expires_at>CURRENT_TIMESTAMP)
+      AND (f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP) AND f.status='ready' AND f.final_hash IS NOT NULL
+  `, [token]);
   if (!record || !record.mime.startsWith("video/") || !inlineTypes.has(record.mime)) throw missing();
-  const grants = modulesFor(record.user_id);
+  const grants = await modulesFor(record.user_id);
   if (!grants.files || !grants.boostcamp) throw missing();
   return { token, file: record, details: JSON.parse(record.snapshot) as Snapshot };
 }

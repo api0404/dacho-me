@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { standaloneStyle } from "../../shared/standalone-style.js";
-import { db } from "../../shared/database.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { id, secureEqual, tokenHash } from "../../shared/security.js";
 import type { Principal, Session } from "../../shared/types.js";
 import { sessionFor } from "../identity/auth.js";
-import { modulesFor } from "../identity/modules.js";
+import { moduleNames, noModules, type ModuleGrants } from "../identity/modules.js";
 
 export const issuer = "https://app.dacho.me";
 export const resource = `${issuer}/mcp`;
@@ -56,7 +56,6 @@ const clients = new Map([
   [claudeClientId, { name: "Claude", redirects: ["https://claude.ai/api/mcp/auth_callback"] }],
 ]);
 const acceptedClientIds = [...clients.keys()];
-const clientPlaceholders = acceptedClientIds.map(() => "?").join(",");
 const validResource = (value: string | undefined, client: string) =>
   value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
@@ -109,8 +108,7 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
   if (request.headers["x-api-key"] || request.headers.authorization) return null;
   return sessionFor(request);
 }
-export function scopeEnabled(userId: string, scope: Scope) {
-  const grants = modulesFor(userId);
+export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
   if (scope === "places:summary") return grants.places;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
@@ -120,45 +118,58 @@ export function scopeEnabled(userId: string, scope: Scope) {
   if (scope.startsWith("goals:")) return grants.weight || grants.boostcamp;
   return scopes.includes(scope) && grants.files;
 }
-function activeUser(userId: string, scope: string) {
-  const user = db.prepare<unknown[], { id: string; name: string; banned: number | null; emailVerified: number }>(
-    "SELECT id,name,banned,emailVerified FROM user WHERE id=?",
-  ).get(userId);
-  return user && !user.banned && user.emailVerified && scope.split(" ").some(value => scopeEnabled(userId, value as Scope)) ? user : null;
+export async function activeMcpUser(userId: string) {
+  const { rows: [user] } = await postgresConnection().query<{
+    id: string; name: string; role: string | null;
+  } & Partial<Record<keyof ModuleGrants,boolean | null>>>(`
+    SELECT u.id,u.name,u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places
+    FROM identity."user" u LEFT JOIN identity.user_modules m ON m.user_id=u.id
+    WHERE u.id=$1 AND u."emailVerified" AND (NOT coalesce(u.banned,false) OR u."banExpires" <= CURRENT_TIMESTAMP)
+  `, [userId]);
+  if (!user) return null;
+  const grants = { ...noModules };
+  for (const name of moduleNames) grants[name] = user.role === "admin" || user[name] === true;
+  return { principal: { id:user.id,name:user.name }, grants };
 }
-export interface McpAuthorization { principal: Principal; scopes: string[] }
-export function authenticateMcp(request: FastifyRequest, reply: FastifyReply): McpAuthorization | null {
+
+export interface McpAuthorization { principal: Principal; scopes: string[]; grants: ModuleGrants }
+export async function authenticateMcp(request: FastifyRequest, reply: FastifyReply): Promise<McpAuthorization | null> {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.authorization || "")?.[1];
-  const row = token ? db.prepare<unknown[], { user_id: string; scope: string }>(`
-    SELECT g.user_id,g.scope FROM mcp_oauth_tokens t JOIN mcp_oauth_grants g ON g.id=t.grant_id
-    WHERE t.hash=? AND t.kind='access' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id IN (${clientPlaceholders})
-  `).get(tokenHash(token), Date.now(), Date.now(), ...acceptedClientIds) : undefined;
+  const row = token ? (await postgresConnection().query<{ user_id:string; scope:string }>(`
+    SELECT g.user_id,g.scope FROM core.mcp_oauth_tokens t JOIN core.mcp_oauth_grants g ON g.id=t.grant_id
+    WHERE t.hash=$1 AND t.kind='access' AND t.expires_at>CURRENT_TIMESTAMP AND g.expires_at>CURRENT_TIMESTAMP
+      AND g.revoked_at IS NULL AND g.client_id=ANY($2)
+  `, [tokenHash(token),acceptedClientIds])).rows[0] : undefined;
   if (!row) {
     reply.header("WWW-Authenticate", `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp"`)
-      .code(401).send({ error: "invalid_token" });
+      .code(401).send({ error:"invalid_token" });
     return null;
   }
-  const user = activeUser(row.user_id, row.scope);
-  if (!user) {
-    reply.code(403).send({ error: "Access to the connected modules is no longer enabled." });
+  const user = await activeMcpUser(row.user_id);
+  const scopes = row.scope.split(" ");
+  if (!user || !scopes.some(scope => scopeEnabled(user.grants,scope as Scope))) {
+    reply.code(403).send({ error:"Access to the connected modules is no longer enabled." });
     return null;
   }
-  return { principal: { id: user.id, name: user.name }, scopes: row.scope.split(" ") };
+  return { ...user, scopes };
 }
-function issueTokens(grantId: string, scope: string, expiresAt: number) {
+
+async function issueTokens(grantId: string, scope: string, expiresAt: Date) {
   const access = secret(), refresh = secret(), now = Date.now();
-  const accessExpiry = Math.min(now + 60 * 60 * 1000, expiresAt);
-  const insert = db.prepare("INSERT INTO mcp_oauth_tokens (hash,grant_id,kind,expires_at) VALUES (?,?,?,?)");
-  insert.run(tokenHash(access), grantId, "access", accessExpiry);
-  insert.run(tokenHash(refresh), grantId, "refresh", expiresAt);
-  return { access_token: access, token_type: "Bearer", expires_in: Math.floor((accessExpiry - now) / 1000), refresh_token: refresh, scope };
+  const accessExpiry = Math.min(now+3_600_000,expiresAt.getTime());
+  await postgresConnection().query(`
+    INSERT INTO core.mcp_oauth_tokens (hash,grant_id,kind,expires_at)
+    VALUES ($1,$2,'access',$3),($4,$2,'refresh',$5)
+  `, [tokenHash(access),grantId,new Date(accessExpiry),tokenHash(refresh),expiresAt]);
+  return { access_token:access, token_type:"Bearer", expires_in:Math.floor((accessExpiry-now)/1000), refresh_token:refresh, scope };
 }
-function cleanup() {
-  const now = Date.now();
-  db.prepare("DELETE FROM mcp_oauth_consents WHERE expires_at<=?").run(now);
-  db.prepare("DELETE FROM mcp_oauth_codes WHERE expires_at<=?").run(now);
-  db.prepare("DELETE FROM mcp_oauth_grants WHERE expires_at<=?").run(now);
-  db.prepare("DELETE FROM mcp_oauth_tokens WHERE kind='access' AND expires_at<=?").run(now);
+
+async function cleanup() {
+  const client = postgresConnection();
+  await client.query("DELETE FROM core.mcp_oauth_consents WHERE expires_at<=CURRENT_TIMESTAMP");
+  await client.query("DELETE FROM core.mcp_oauth_codes WHERE expires_at<=CURRENT_TIMESTAMP");
+  await client.query("DELETE FROM core.mcp_oauth_grants WHERE expires_at<=CURRENT_TIMESTAMP");
+  await client.query("DELETE FROM core.mcp_oauth_tokens WHERE kind='access' AND expires_at<=CURRENT_TIMESTAMP");
 }
 
 export async function registerOAuth(app: FastifyInstance) {
@@ -195,19 +206,21 @@ export async function registerOAuth(app: FastifyInstance) {
     const session = await browserSession(request);
     if (!session) return reply.redirect(`/sign-in?next=${encodeURIComponent(request.url)}`);
     const userId = session.user.id;
+    const user = await activeMcpUser(userId);
+    if (!user) return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
     if (!query.scope) {
-      const available = optionalScopes.filter(scope => scopeEnabled(userId, scope));
-      if (!scopeEnabled(userId, "files:read"))
+      const available = optionalScopes.filter(scope => scopeEnabled(user.grants, scope));
+      if (!scopeEnabled(user.grants, "files:read"))
         authRequest.scope = available.find(scope => scope.endsWith(":read")) ?? "";
       authRequest.optional = available.filter(scope => !authRequest.scope.split(" ").includes(scope));
     }
-    if (!activeUser(userId, authRequest.scope || authRequest.optional?.join(" ") || "") ||
-        !authRequest.scope.split(" ").filter(Boolean).every(scope => scopeEnabled(userId, scope as Scope)))
+    if ((!authRequest.scope && !authRequest.optional?.length) ||
+        !authRequest.scope.split(" ").filter(Boolean).every(scope => scopeEnabled(user.grants, scope as Scope)))
       return reply.redirect(callbackUrl(authRequest, { error: "access_denied" }));
-    cleanup();
+    await cleanup();
     const consent = secret();
-    db.prepare("INSERT INTO mcp_oauth_consents (hash,user_id,request_json,expires_at) VALUES (?,?,?,?)")
-      .run(tokenHash(consent), session.user.id, JSON.stringify(authRequest), Date.now() + 10 * 60 * 1000);
+    await postgresConnection().query("INSERT INTO core.mcp_oauth_consents (hash,user_id,request_json,expires_at) VALUES ($1,$2,$3,$4)",
+      [tokenHash(consent),session.user.id,JSON.stringify(authRequest),new Date(Date.now()+600_000)]);
     const originalQuery = new URLSearchParams(query).toString();
     const retry = originalQuery.length <= 4096 ? escape(originalQuery) : "";
     const options = (authRequest.optional ?? []).map(scope =>
@@ -220,9 +233,9 @@ export async function registerOAuth(app: FastifyInstance) {
     if (!session) throw new HttpError(401, "Sign in to continue.");
     const body = params(request.body);
     // A replacement session may approve only for the same signed-in account.
-    const pending = db.prepare<unknown[], { request_json: string }>(
-      "DELETE FROM mcp_oauth_consents WHERE hash=? AND user_id=? AND expires_at>? RETURNING request_json",
-    ).get(tokenHash(body.consent || ""), session.user.id, Date.now());
+    const { rows: [pending] } = await postgresConnection().query<{ request_json:string }>(
+      "DELETE FROM core.mcp_oauth_consents WHERE hash=$1 AND user_id=$2 AND expires_at>CURRENT_TIMESTAMP RETURNING request_json",
+      [tokenHash(body.consent || ""),session.user.id]);
     const authRequest: Authorization | undefined = pending && JSON.parse(pending.request_json);
     if (!authRequest || !clients.get(authRequest.client_id)?.redirects.includes(authRequest.redirect_uri)) {
       const retry = body.retry ? `<p><a href="/oauth/authorize?${escape(body.retry)}">Review connection again</a></p>` : "";
@@ -232,68 +245,77 @@ export async function registerOAuth(app: FastifyInstance) {
     for (const scope of authRequest.optional ?? (authRequest.optionalNutrition ? nutritionScopes : []))
       if (body[scope] === "yes" && !granted.includes(scope)) granted.push(scope);
     const scope = granted.join(" ");
-    if (body.decision !== "allow" || !activeUser(session.user.id, scope) ||
-        !granted.every(value => scopeEnabled(session.user.id, value as Scope)))
+    const user = await activeMcpUser(session.user.id);
+    if (body.decision !== "allow" || !granted.length || !user ||
+        !granted.every(value => scopeEnabled(user.grants,value as Scope)))
       return completeConsent(reply, authRequest, { error: "access_denied" });
     const code = secret(), grantId = id(), now = Date.now();
-    db.transaction(() => {
-      db.prepare("INSERT INTO mcp_oauth_grants (id,user_id,scope,created_at,expires_at,client_id) VALUES (?,?,?,?,?,?)")
-        .run(grantId, session.user.id, scope, now, now + 30 * 24 * 60 * 60 * 1000, authRequest.client_id);
-      db.prepare("INSERT INTO mcp_oauth_codes (hash,grant_id,redirect_uri,challenge,expires_at) VALUES (?,?,?,?,?)")
-        .run(tokenHash(code), grantId, authRequest.redirect_uri, authRequest.challenge, now + 60 * 1000);
-    })();
+    await inTransaction(postgresPool(), async client => {
+      await client.query("INSERT INTO core.mcp_oauth_grants (id,user_id,scope,created_at,expires_at,client_id) VALUES ($1,$2,$3,$4,$5,$6)",
+        [grantId,session.user.id,scope,new Date(now),new Date(now+30*86_400_000),authRequest.client_id]);
+      await client.query("INSERT INTO core.mcp_oauth_codes (hash,grant_id,redirect_uri,challenge,expires_at) VALUES ($1,$2,$3,$4,$5)",
+        [tokenHash(code),grantId,authRequest.redirect_uri,authRequest.challenge,new Date(now+60_000)]);
+    });
     return completeConsent(reply, authRequest, { code });
   });
   app.post("/oauth/token", async (request, reply) => {
     const body = params(request.body);
     if (!clients.has(body.client_id)) return oauthError(reply, "invalid_client", "Unknown client.");
     if (!validResource(body.resource, body.client_id)) return oauthError(reply, "invalid_target", "The MCP resource is required.");
-    cleanup();
-    const result = db.transaction(() => {
-      const now = Date.now();
+    await cleanup();
+    const result = await inTransaction(postgresPool(), async client => {
+      type Grant = { grant_id:string; scope:string; expires_at:Date; user_id:string };
+      const allowed = async (grant: Grant) => {
+        const user = await activeMcpUser(grant.user_id);
+        return user && grant.scope.split(" ").some(scope=>scopeEnabled(user.grants,scope as Scope));
+      };
       if (body.grant_type === "authorization_code") {
-        const code = db.prepare<unknown[], { grant_id: string; redirect_uri: string; challenge: string; scope: string; expires_at: number; user_id: string }>(`
-          SELECT c.grant_id,c.redirect_uri,c.challenge,g.scope,g.expires_at,g.user_id FROM mcp_oauth_codes c
-          JOIN mcp_oauth_grants g ON g.id=c.grant_id WHERE c.hash=? AND c.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id=?
-        `).get(tokenHash(body.code || ""), now, now, body.client_id);
+        const { rows: [code] } = await client.query<Grant & { redirect_uri:string; challenge:string }>(`
+          SELECT c.grant_id,c.redirect_uri,c.challenge,g.scope,g.expires_at,g.user_id FROM core.mcp_oauth_codes c
+          JOIN core.mcp_oauth_grants g ON g.id=c.grant_id WHERE c.hash=$1 AND c.expires_at>CURRENT_TIMESTAMP
+            AND g.expires_at>CURRENT_TIMESTAMP AND g.revoked_at IS NULL AND g.client_id=$2
+          FOR UPDATE OF c,g
+        `, [tokenHash(body.code || ""),body.client_id]);
         if (!code || code.redirect_uri !== body.redirect_uri || !/^[A-Za-z0-9._~-]{43,128}$/.test(body.code_verifier || "") ||
-          !secureEqual(createHash("sha256").update(body.code_verifier).digest("base64url"), code.challenge) || !activeUser(code.user_id, code.scope)) return null;
-        db.prepare("DELETE FROM mcp_oauth_codes WHERE hash=?").run(tokenHash(body.code));
-        return issueTokens(code.grant_id, code.scope, code.expires_at);
+          !secureEqual(createHash("sha256").update(body.code_verifier).digest("base64url"),code.challenge) || !(await allowed(code))) return null;
+        await client.query("DELETE FROM core.mcp_oauth_codes WHERE hash=$1",[tokenHash(body.code)]);
+        return issueTokens(code.grant_id,code.scope,code.expires_at);
       }
       if (body.grant_type === "refresh_token") {
-        const token = db.prepare<unknown[], { grant_id: string; scope: string; expires_at: number; user_id: string; used_at: number | null }>(`
-          SELECT t.grant_id,t.used_at,g.scope,g.expires_at,g.user_id FROM mcp_oauth_tokens t
-          JOIN mcp_oauth_grants g ON g.id=t.grant_id WHERE t.hash=? AND t.kind='refresh' AND t.expires_at>? AND g.expires_at>? AND g.revoked_at IS NULL AND g.client_id=?
-        `).get(tokenHash(body.refresh_token || ""), now, now, body.client_id);
+        const { rows: [token] } = await client.query<Grant & { used_at:Date | null }>(`
+          SELECT t.grant_id,t.used_at,g.scope,g.expires_at,g.user_id FROM core.mcp_oauth_tokens t
+          JOIN core.mcp_oauth_grants g ON g.id=t.grant_id WHERE t.hash=$1 AND t.kind='refresh'
+            AND t.expires_at>CURRENT_TIMESTAMP AND g.expires_at>CURRENT_TIMESTAMP AND g.revoked_at IS NULL AND g.client_id=$2
+          FOR UPDATE OF t,g
+        `, [tokenHash(body.refresh_token || ""),body.client_id]);
         if (!token) return null;
         if (token.used_at) {
-          db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE id=?").run(now, token.grant_id);
+          await client.query("UPDATE core.mcp_oauth_grants SET revoked_at=CURRENT_TIMESTAMP WHERE id=$1",[token.grant_id]);
           return null;
         }
-        if (!activeUser(token.user_id, token.scope) || (body.scope && body.scope !== token.scope)) return null;
-        db.prepare("UPDATE mcp_oauth_tokens SET used_at=? WHERE hash=?").run(now, tokenHash(body.refresh_token));
-        return issueTokens(token.grant_id, token.scope, token.expires_at);
+        if (!(await allowed(token)) || (body.scope && body.scope !== token.scope)) return null;
+        await client.query("UPDATE core.mcp_oauth_tokens SET used_at=CURRENT_TIMESTAMP WHERE hash=$1",[tokenHash(body.refresh_token)]);
+        return issueTokens(token.grant_id,token.scope,token.expires_at);
       }
       return null;
-    })();
+    });
     if (!["authorization_code", "refresh_token"].includes(body.grant_type)) return oauthError(reply, "unsupported_grant_type", "Unsupported grant type.");
     return result || oauthError(reply, "invalid_grant", "The grant is invalid, expired, or already used.");
   });
   app.post("/oauth/revoke", async (request, reply) => {
     const body = params(request.body);
     if (!clients.has(body.client_id)) return oauthError(reply, "invalid_client", "Unknown client.");
-    db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE client_id=? AND id IN (SELECT grant_id FROM mcp_oauth_tokens WHERE hash=?)")
-      .run(Date.now(), body.client_id, tokenHash(body.token || ""));
+    await postgresConnection().query("UPDATE core.mcp_oauth_grants SET revoked_at=CURRENT_TIMESTAMP WHERE client_id=$1 AND id IN (SELECT grant_id FROM core.mcp_oauth_tokens WHERE hash=$2)",
+      [body.client_id,tokenHash(body.token || "")]);
     return reply.code(200).send({});
   });
   app.get("/oauth/connections", async (request, reply) => {
     const session = await browserSession(request);
     if (!session) return reply.redirect("/sign-in?next=/oauth/connections");
-    cleanup();
-    const connections = db.prepare<unknown[], { id: string; client_id: string; scope: string; created_at: number; expires_at: number }>(
-      `SELECT id,client_id,scope,created_at,expires_at FROM mcp_oauth_grants WHERE user_id=? AND revoked_at IS NULL AND client_id IN (${clientPlaceholders}) ORDER BY created_at DESC`,
-    ).all(session.user.id, ...acceptedClientIds);
+    await cleanup();
+    const { rows: connections } = await postgresConnection().query<{ id:string; client_id:string; scope:string; created_at:Date; expires_at:Date }>(
+      "SELECT id,client_id,scope,created_at,expires_at FROM core.mcp_oauth_grants WHERE user_id=$1 AND revoked_at IS NULL AND client_id=ANY($2) ORDER BY created_at DESC",
+      [session.user.id,acceptedClientIds]);
     return html(reply, "Connections", `<h1>Connected apps</h1><p><a href="/account">Back to account</a></p>${connections.length ? connections.map((grant) => `<section><h2>${clients.get(grant.client_id)?.name}</h2><p>${grant.scope.split(" ").map((scope) => scopeLabels[scope as Scope]).join("<br>")}</p><small>Connected ${new Date(grant.created_at).toISOString().slice(0, 10)} · expires ${new Date(grant.expires_at).toISOString().slice(0, 10)}</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></section>`).join("") : "<p>No active connections.</p>"}`);
   });
   app.post("/oauth/connections/revoke", async (request, reply) => {
@@ -301,8 +323,8 @@ export async function registerOAuth(app: FastifyInstance) {
     const session = await browserSession(request);
     if (!session) throw new HttpError(401, "Sign in to continue.");
     const body = params(request.body);
-    db.prepare("UPDATE mcp_oauth_grants SET revoked_at=? WHERE id=? AND user_id=?")
-      .run(Date.now(), body.id || "", session.user.id);
+    await postgresConnection().query("UPDATE core.mcp_oauth_grants SET revoked_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2",
+      [body.id || "",session.user.id]);
     return reply.redirect("/oauth/connections", 303);
   });
 }

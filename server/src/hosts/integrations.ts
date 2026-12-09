@@ -24,7 +24,7 @@ export async function registerIntegrationHost(app: FastifyInstance) {
   app.route({
     method: ["POST", "GET", "DELETE"], url: "/mcp", bodyLimit: 64 * 1024,
     handler: async (request, reply) => {
-      const authorization = authenticateMcp(request, reply);
+      const authorization = await authenticateMcp(request, reply);
       if (!authorization) return;
       // Stateless JSON responses: no persistent session or SSE stream required.
       if (request.method !== "POST") return reply.header("Allow", "POST").code(405).send({ error: "Method not allowed." });

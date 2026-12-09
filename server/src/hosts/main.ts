@@ -3,7 +3,7 @@ import { intakePath } from "../domains/places/model.js";
 import { registerFitnessMediaRoutes } from "../domains/fitness-media/routes.js";
 import { recordsChanged } from "../shared/record-events.js";
 import type { FastifyInstance } from "fastify";
-import { auth, requestHeaders, sessionFor } from "../domains/identity/auth.js";
+import { handleAuthRequest, requestHeaders, sessionFor } from "../domains/identity/auth.js";
 import { selfDeletePath, withAccountWrite } from "../domains/identity/account-deletion.js";
 import { sessionPrincipal } from "../domains/identity/authorization.js";
 import { registerShortcutDownload } from "../domains/activity/shortcut-download.js";
@@ -13,7 +13,6 @@ import { registerIdentityRoutes } from "../domains/identity/routes.js";
 import { registerLibraryRoutes } from "../domains/library/routes.js";
 import { registerMediaRoutes } from "../domains/media/routes.js";
 import { registerNutritionRoutes } from "../domains/nutrition/routes.js";
-import { registerNotionConnection } from "../domains/integrations/notion-connection.js";
 import { registerWeightRoutes } from "../domains/weight/routes.js";
 import { registerGoalRoutes } from "../domains/goals/routes.js";
 import { registerOccupancyRoutes } from "../domains/occupancy/routes.js";
@@ -50,7 +49,7 @@ export async function registerMainHost(app: FastifyInstance) {
   });
   app.addHook("onResponse", async (request, reply) => {
     if (reply.statusCode < 400 && request.principal && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-      /^\/(?:api\/)?(?:goals|weight|training|account\/notion)(?:\/|$)/.test(request.url))
+      /^\/(?:api\/)?(?:goals|weight|training|nutrition|activity)(?:\/|$)/.test(request.url))
       recordsChanged(request.principal.id);
   });
   app.route({
@@ -60,7 +59,7 @@ export async function registerMainHost(app: FastifyInstance) {
     handler: async (request, reply) => {
       const headers = requestHeaders(request);
       headers.delete("content-length");
-      const result = await auth.handler(
+      const result = await handleAuthRequest(
         new Request(new URL(request.url, request.hostname === "app.dacho.me" ? "https://app.dacho.me" : "https://dacho.me"), {
           method: request.method,
           headers,
@@ -91,6 +90,5 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerGoalRoutes);
   await app.register(registerActivityRoutes);
   await app.register(registerShortcutDownload);
-  await app.register(registerNotionConnection);
   await app.register(registerMediaRoutes);
 }

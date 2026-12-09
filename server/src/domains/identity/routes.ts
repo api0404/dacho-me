@@ -1,6 +1,6 @@
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
 import { mutationBodySchema } from "../../shared/validation.js";
-import { auth } from "./auth.js";
+import { authForApp } from "./auth.js";
 
 import type { FastifyInstance } from "fastify";
 import { id, inviteToken, now, tokenHash } from "../../shared/security.js";
@@ -32,7 +32,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
         .code(!request.current ? 401 : module === "admin"
           ? request.current.user.role === "admin" ? 204 : 403
           : isModule(module)
-            ? modulesFor(request.current.user.id)[module] ? 204 : 403
+            ? (await modulesFor(request.current.user.id))[module] ? 204 : 403
             : 204)
         .headers({ "Cache-Control": "no-store" });
       response.send();
@@ -48,11 +48,12 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       const adminSession = request.current!;
       if (adminSession)
         response.code(200).send({
-          invites: db
-            .prepare<unknown[], Record<string, unknown>>(
-              "SELECT id,created_at,expires_at,max_uses,use_count,revoked_at,files,atlas,boostcamp,nutrition,weight,places FROM invites ORDER BY created_at DESC",
-            )
-            .all(),
+          invites: (await postgresConnection().query(`
+            SELECT id,(extract(epoch from created_at)*1000)::float8 AS created_at,
+              (extract(epoch from expires_at)*1000)::float8 AS expires_at,max_uses,use_count,
+              (extract(epoch from revoked_at)*1000)::float8 AS revoked_at,files,atlas,boostcamp,nutrition,weight,places
+            FROM identity.invites ORDER BY created_at DESC
+          `)).rows,
         });
       return;
     },
@@ -90,22 +91,11 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       const inviteId = id();
       const createdAt = now();
       const expiresAt = createdAt + expiresIn * 1000;
-      db.prepare(
-        "INSERT INTO invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight,places) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-      ).run(
-        inviteId,
-        tokenHash(token),
-        adminSession.user.id,
-        createdAt,
-        expiresAt,
-        maxUses,
-        Number(modules.files),
-        Number(modules.atlas),
-        Number(modules.boostcamp),
-        Number(modules.nutrition),
-        Number(modules.weight),
-        Number(modules.places),
-      );
+      await postgresConnection().query(`
+        INSERT INTO identity.invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight,places)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      `, [inviteId,tokenHash(token),adminSession.user.id,new Date(createdAt),new Date(expiresAt),maxUses,
+        modules.files,modules.atlas,modules.boostcamp,modules.nutrition,modules.weight,modules.places]);
       response.code(201).send({
         invite: {
           id: inviteId,
@@ -132,15 +122,13 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
 
       const adminSession = request.current!;
       if (!adminSession) return;
-      const result = db
-        .prepare(
-          "UPDATE invites SET revoked_at=? WHERE id=? AND revoked_at IS NULL",
-        )
-        .run(now(), request.params.id);
+      const result = await postgresConnection().query(
+        "UPDATE identity.invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=$1 AND revoked_at IS NULL",
+        [request.params.id]);
       response
-        .code(result.changes ? 200 : 404)
+        .code(result.rowCount ? 200 : 404)
         .send(
-          result.changes ? { revoked: true } : { error: "Invite not found." },
+          result.rowCount ? { revoked: true } : { error: "Invite not found." },
         );
       return;
     },
@@ -151,27 +139,16 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     async (request, response) => {
       const user = request.principal!;
 
-      const keys = db
-        .prepare<
-          unknown[],
-          {
-            id: string;
-            name: string;
-            createdAt: number;
-            lastRequest: number | null;
-            enabled: number;
-          }
-        >(
-          "SELECT id,name,createdAt,lastRequest,enabled FROM apikey WHERE referenceId=? ORDER BY createdAt DESC",
-        )
-        .all(user.id);
+      const { rows: keys } = await postgresConnection().query<{ id:string; name:string; createdAt:Date; lastRequest:Date|null; enabled:boolean }>(
+        'SELECT id,name,"createdAt","lastRequest",enabled FROM identity.apikey WHERE "referenceId"=$1 ORDER BY "createdAt" DESC',
+        [user.id]);
       response.code(200).send({
         apiKeys: keys.map((key) => ({
           id: key.id,
           name: key.name,
-          createdAt: key.createdAt,
-          lastUsedAt: key.lastRequest,
-          revokedAt: key.enabled ? null : key.createdAt,
+          createdAt: key.createdAt.getTime(),
+          lastUsedAt: key.lastRequest?.getTime() ?? null,
+          revokedAt: key.enabled ? null : key.createdAt.getTime(),
         })),
       });
       return;
@@ -182,7 +159,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     { bodyLimit: 16 * 1024, schema: { body: mutationBodySchema } },
     async (request, response) => {
       const user = request.principal!;
-      if (!modulesFor(user.id).files) {
+      if (!(await modulesFor(user.id)).files) {
         response.code(403).send({ error: "Files access is not enabled for this account." });
         return;
       }
@@ -192,7 +169,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
         String(body.name || "ShareX key")
           .trim()
           .slice(0, 80) || "ShareX key";
-      const created = await auth.api.createApiKey({
+      const created = await authForApp().api.createApiKey({
         body: { name, userId: user.id, permissions: { files: ["upload"] } },
       });
       response.code(201).send({ id: created.id, token: created.key, name });
@@ -205,15 +182,13 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     async (request, response) => {
       const user = request.principal!;
 
-      const result = db
-        .prepare(
-          "UPDATE apikey SET enabled=0,updatedAt=? WHERE id=? AND referenceId=?",
-        )
-        .run(now(), request.params.id, user.id);
+      const result = await postgresConnection().query(
+        'UPDATE identity.apikey SET enabled=false,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$1 AND "referenceId"=$2',
+        [request.params.id,user.id]);
       response
-        .code(result.changes ? 200 : 404)
+        .code(result.rowCount ? 200 : 404)
         .send(
-          result.changes ? { revoked: true } : { error: "API key not found." },
+          result.rowCount ? { revoked: true } : { error: "API key not found." },
         );
       return;
     },

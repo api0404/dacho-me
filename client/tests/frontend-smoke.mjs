@@ -71,8 +71,6 @@ try {
   assert.equal(await page.getByRole("textbox", { name: "Account name", exact: true }).inputValue(), "Admin");
   await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Security/ }).click();
   await page.getByRole("heading", { name: "Active sessions" }).waitFor();
-  await page.goto(base + "/more?settings=notion");
-  assert.equal(new URL(page.url()).searchParams.get("settings"), "notion");
   await page.close();
 
   page = await open("/files", {

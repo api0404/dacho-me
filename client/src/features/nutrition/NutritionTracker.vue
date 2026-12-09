@@ -21,15 +21,12 @@ import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { computed, nextTick, onMounted, onActivated, reactive, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
-import NotionAnalysisPrompt from "../../shared/NotionAnalysisPrompt.vue";
-import NutritionSettings from "./NutritionSettings.vue";
 import FoodEditor from "./FoodEditor.vue";
 import DailyIntake from "./DailyIntake.vue";
-import { fmt, kcal, isCompleted, completenessLabel, intakeAverages, formatDay, targets, today, type Day, type Entry, type Food, type Goals, type Settings, type Summary } from "./types";
+import { fmt, kcal, isCompleted, completenessLabel, intakeAverages, formatDay, targets, today, type Day, type Entry, type Food, type Goals, type Summary } from "./types";
 import "./tracker.css";
 
 const props = defineProps<{ settingsOnly?: boolean }>();
-const databaseOpen = ref(new URL(location.href).searchParams.has("advanced"));
 const tabs = ["Today", "History", "Foods"] as const;
 type Tab = typeof tabs[number] | "Settings";
 const { url: nutritionUrl } = useLocationUrl();
@@ -48,7 +45,6 @@ const historyRanges = [7, 30];
 const historyDays = useViewPreference("nutrition:history-range", 7, historyRanges);
 const foods = ref<Food[]>([]);
 const catalogLoaded = ref(false);
-const settings = ref<Settings>();
 const goals = ref<Goals>(targets);
 const goalsForm = ref({ kcal: targets.kcal, protein: targets.protein, fat: targets.fat });
 const draftCarbs = computed(() => Math.round((goalsForm.value.kcal - goalsForm.value.protein * 4 - goalsForm.value.fat * 9) / 4));
@@ -87,7 +83,6 @@ const error = ref("");
 let readVersion = 0;
 let lastCatalog = 0;
 
-const configured = computed(() => !!(settings.value?.connected && settings.value.sources));
 const categories = computed(() => [...new Set(foods.value.map(food => food.category).filter(Boolean))].sort());
 const searchMatches = (food: Food, query: string) =>
   [food.name, food.brand, food.category].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
@@ -141,7 +136,7 @@ function chooseDate(value: string) {
   navigate(target.href, { replace: tab.value === "Today" });
 }
 watch(historyDays, () => {
-  if (tab.value !== "History" || !configured.value) return;
+  if (tab.value !== "History") return;
   history.value = undefined;
   void load();
 });
@@ -154,12 +149,6 @@ async function load(quiet = false, refreshCatalog = false) {
     loading.value = true;
   }
   try {
-    if (!settings.value) {
-      const result = await apiJson<Settings>("/nutrition/settings");
-      if (version !== readVersion) return;
-      settings.value = result;
-    }
-    if (!configured.value) return;
     const results = await Promise.allSettled([
       view === "Today" ? apiJson<Day>("/nutrition/day?date=" + date) : Promise.resolve(null),
       view === "History" ? apiJson<{ days: Summary[] }>("/nutrition/history?days=" + historyDays.value) : Promise.resolve(null),
@@ -196,14 +185,6 @@ async function load(quiet = false, refreshCatalog = false) {
   } finally {
     if (version === readVersion) loading.value = false;
   }
-}
-function updateSources(value: Settings) {
-  settings.value = value;
-  catalogLoaded.value = false;
-  foods.value = [];
-  summary.value = undefined;
-  history.value = undefined;
-  void load();
 }
 const refresh=useRecordRefresh({domains:["nutrition"],isActive:()=>!props.settingsOnly&&location.pathname.replace(/\/$/, "") === "/nutrition",canRefresh:()=>!loading.value&&!saving.value&&!pendingFoods.size&&tab.value!=="Settings",load:()=>load(true),beforeRefresh:rollover});
 
@@ -333,12 +314,11 @@ async function saveGoals() {
   saving.value = true;
   error.value = "";
   try {
-    const response = await apiJson<{ goals: Goals; source: string }>("/nutrition/goals", {
+    const response = await apiJson<{ goals: Goals }>("/nutrition/goals", {
       method: "PUT", body: JSON.stringify(goalsForm.value),
     });
     goals.value = response.goals;
-    if (settings.value?.sources) settings.value.sources.goals = response.source;
-    feedback.value = "Targets saved to Notion.";
+    feedback.value = "Targets saved.";
   } catch (cause) { error.value = errorText(cause); }
   finally { saving.value = false; }
 }
@@ -368,30 +348,20 @@ onActivated(() => { void focusQuickAction(); });
 <template>
   <component :is="settingsOnly ? 'div' : 'main'" :class="{ 'settings-embedded': settingsOnly }" class="account-page nutrition-tracker dashboard-page page-grid site-frame">
     <PageHeader v-if="!settingsOnly" :title="settingsOnly ? 'Nutrition settings' : 'Nutrition'">
-      <template #actions><JsonExportButton v-if="configured && !settingsOnly" scope="nutrition" /><a v-if="!settingsOnly" class="module-link" href="/more?settings=nutrition">Settings</a></template>
+      <template #actions><JsonExportButton v-if="!settingsOnly" scope="nutrition" /><a v-if="!settingsOnly" class="module-link" href="/more?settings=nutrition">Settings</a></template>
     </PageHeader>
     <PageTabs v-if="!settingsOnly" class="nutrition-nav" label="Nutrition">
       <a v-for="option in tabs" :key="option" :href="option === 'Today' ? '/nutrition#today' : '/nutrition#' + option.toLowerCase()" :aria-current="tab === option ? 'location' : undefined">{{ option }}</a>
     </PageTabs>
     <div class="page-body">
-      <PageToolbar v-if="configured && tab === 'Today'" title="Daily intake"><DatePicker :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" toolbar /></PageToolbar>
-      <PageToolbar v-if="configured && tab === 'History'" title="History"><PeriodSelector v-model="historyDays" label="Date range" :options="historyRanges.map(value => ({ value, label: 'Last ' + value + ' days' }))" toolbar /></PageToolbar>
+      <PageToolbar v-if="tab === 'Today'" title="Daily intake"><DatePicker :model-value="day" label="Log date" :max="today()" @update:model-value="chooseDate" toolbar /></PageToolbar>
+      <PageToolbar v-if="tab === 'History'" title="History"><PeriodSelector v-model="historyDays" label="Date range" :options="historyRanges.map(value => ({ value, label: 'Last ' + value + ' days' }))" toolbar /></PageToolbar>
       <InlineNotice v-if="feedback && !mobile" class="nutrition-feedback">{{ feedback }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error">{{ error }} <button type="button" @click="load()">Refresh</button></InlineNotice>
-      <LoadingSkeleton v-if="loading && !settings"
-        :layout="tab === 'Settings' ? 'form' : tab === 'Today' ? 'cards' : 'list'" label="Loading nutrition…" />
-      <section class="page-section-flush" v-else-if="!settings"><InlineNotice>Nutrition is unavailable.</InlineNotice></section>
-      <section class="page-section-flush" v-else-if="!configured && tab !== 'Settings'">
-        <h2>Connect Nutrition</h2>
-        <p><a href="/account#notion-connection">Set up Notion</a> to view and log your meals.</p>
-        <a class="module-link" href="#settings">Open settings</a>
-      </section>
-
-      <template v-if="configured && tab === 'Today'">
+      <template v-if="tab === 'Today'">
         <section class="nutrition-intake page-section-flush" aria-label="Daily nutrition">
           <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
           <DailyIntake v-else :summary="visibleSummary" :goals="goals" />
-          <p v-if="visibleSummary?.duplicateDay" class="nutrition-error">This date has duplicate daily-log records in Notion. Resolve them before adding food.</p>
         </section>
         <div class="nutrition-columns dashboard-panels">
           <section class="nutrition-panel dashboard-panel" aria-labelledby="quick-heading">
@@ -420,7 +390,7 @@ onActivated(() => { void focusQuickAction(); });
                       <DecimalField v-model="quantities[food.id]" min="0.01" max="100000" required :disabled="pendingFoods.has(food.id)" />
                       <span class="quick-unit" aria-hidden="true">{{ food.unit }}</span>
                     </label>
-                    <button type="submit" class="quick-add-button dashboard-primary" :aria-label="'Add ' + food.name" :disabled="pendingFoods.has(food.id) || visibleSummary?.duplicateDay || !visibleSummary"><AppIcon :name="pendingFoods.has(food.id) ? 'loading' : 'add'" :class="{ 'icon-spinning': pendingFoods.has(food.id) }" :size="18" /></button>
+                    <button type="submit" class="quick-add-button dashboard-primary" :aria-label="'Add ' + food.name" :disabled="pendingFoods.has(food.id) || !visibleSummary"><AppIcon :name="pendingFoods.has(food.id) ? 'loading' : 'add'" :class="{ 'icon-spinning': pendingFoods.has(food.id) }" :size="18" /></button>
                   </form>
                 </li>
               </ul>
@@ -469,7 +439,7 @@ onActivated(() => { void focusQuickAction(); });
         </div>
       </template>
 
-      <section class="page-section-flush" v-if="configured && tab === 'History'" aria-label="Nutrition history">
+      <section class="page-section-flush" v-if="tab === 'History'" aria-label="Nutrition history">
         <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
           <div class="nutrition-history-summary dashboard-stat-grid">
@@ -505,7 +475,7 @@ onActivated(() => { void focusQuickAction(); });
         </template>
       </section>
 
-      <section class="page-section-flush" v-if="configured && tab === 'Foods'" aria-labelledby="foods-heading">
+      <section class="page-section-flush" v-if="tab === 'Foods'" aria-labelledby="foods-heading">
         <div class="page-toolbar nutrition-catalog-toolbar"><SectionHeading heading-id="foods-heading" title="Food catalog"><button type="button" @click="foodDraft = 'new'">Add food</button></SectionHeading>
         <div class="nutrition-food-filters">
           <label>Search foods<input v-model="foodSearch" type="search" placeholder="Food, brand, or category"></label>
@@ -528,9 +498,8 @@ onActivated(() => { void focusQuickAction(); });
         </ul>
       </section>
 
-      <template v-if="tab === 'Settings' && (settings || !loading)">
-        <p v-if="!configured"><a href="/more?settings=notion">Connect your Nutrition tables</a></p>
-        <section class="page-section-flush" v-if="configured">
+      <template v-if="tab === 'Settings'">
+        <section class="page-section-flush">
           <h2>Daily targets</h2>
           <LoadingSkeleton v-if="loading && !goalsLoaded" layout="form" label="Loading daily targets…" />
           <form v-else @submit.prevent="saveGoals">
@@ -543,11 +512,8 @@ onActivated(() => { void focusQuickAction(); });
             <button type="submit" :disabled="saving || loading">{{ saving ? "Saving…" : "Save targets" }}</button>
           </form>
         </section>
-        <details class="settings-disclosure" :open="databaseOpen" @toggle="databaseOpen = ($event.target as HTMLDetailsElement).open"><summary>Advanced database configuration</summary><NutritionSettings v-if="databaseOpen" :key="settings?.sources?.goals || 'unconfigured-goals'" @changed="updateSources" /></details>
       </template>
     </div>
-    <NotionAnalysisPrompt v-if="settings?.connected && settings.sources && (tab === 'Today' || tab === 'History')"
-      mode="nutrition" />
     <AppSheet :open="!!optionsDay && tab === 'History'" :title="optionsDay ? formatDay(optionsDay.day) : 'Day options'" @close="optionsDate = undefined">
       <template v-if="optionsDay">
         <p v-if="error" role="alert">{{ error }}</p>

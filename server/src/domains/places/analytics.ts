@@ -1,8 +1,8 @@
-import { db } from "../../shared/database.js";
+import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
 import { dateRange, distance, minute, dayMs, type Event, type Zone } from "./model.js";
-import { devicesFor, eventFields, settingsFor, zonesFor } from "./store.js";
+import { deviceSources, eventProjection, settingsFor, zonesFor } from "./store.js";
 import { deriveDevice, explicitGap, clipReconstruction, crossesDeletion, geographicZone, observedLeg, reliable, resolveOverlaps, tripsFrom, type Interval, type Trip, type Visit } from "./visits.js";
 
 export type Filters = { from?: string; to?: string; device?: string; zone?: string; category?: string };
@@ -10,18 +10,18 @@ type Bounds = { south: number; north: number; west: number; east: number };
 const eventLimit = 150_000;
 const mapLimit = 440;
 const maxPage = 80;
-function filtersFor(user: string, input: Filters, now = Date.now()) {
-  const { timezone, reconstruction } = settingsFor(user);
+async function filtersFor(user: string, input: Filters, now = Date.now()) {
+  const [{ timezone, reconstruction }, zones] = await Promise.all([settingsFor(user), zonesFor(user)]);
   const range = dateRange(timezone, input.from, input.to, undefined, now);
-  const zones = zonesFor(user);
   const selected = zones.filter(zone => (!input.zone || zone.id === input.zone) && (!input.category || zone.category === input.category));
   return { range, timezone, reconstruction, zones, selected, now, filtered: !!(input.zone || input.category) };
 }
 
-function loadEvents(user: string, start: number, end: number, device?: string) {
-  const all = db.prepare<unknown[], Event>(`SELECT ${eventFields} FROM places_events WHERE user_id=? AND stamp>=? AND stamp<=?
-    ${device ? "AND device_id=?" : ""} ORDER BY stamp,id LIMIT ${eventLimit + 1}`)
-    .all(user, start, end, ...(device ? [device] : []));
+async function loadEvents(user: string, start: number, end: number, device?: string) {
+  const { rows: all } = await postgresConnection().query<Event>(`
+    SELECT ${eventProjection} FROM places.events WHERE user_id=$1 AND stamp>=$2 AND stamp<=$3
+      AND ($4::text IS NULL OR device_id=$4) ORDER BY places.events.stamp,places.events.id LIMIT ${eventLimit + 1}
+  `, [user, new Date(start), new Date(end), device ?? null]);
   if (all.length > eventLimit) throw new HttpError(422, "There are too many measurements for this range. Choose fewer days.");
   return all;
 }
@@ -157,9 +157,9 @@ function subset<T>(items: T[], max: number) {
   if (items.length <= max) return items;
   return Array.from({ length: max }, (_, index) => items[Math.round(index * (items.length - 1) / (max - 1))]);
 }
-export function geometry(user: string, input: Filters, bounds?: Bounds) {
-  const { range, selected, filtered, now } = filtersFor(user, input);
-  const entries = loadEvents(user, range.start, Math.min(range.end - 1, now), input.device)
+export async function geometry(user: string, input: Filters, bounds?: Bounds) {
+  const { range, selected, filtered, now } = await filtersFor(user, input);
+  const entries = (await loadEvents(user, range.start, Math.min(range.end - 1, now), input.device))
     .filter(row => row.kind === "location");
   const inViewport = (row: Event) => coordinateFilter(row, bounds) && (!filtered || eligibleEvent(row, selected));
   const fix = (row: Event) => ({ id: row.id, lat: row.lat!, lon: row.lon!, stamp: row.stamp });
@@ -173,11 +173,15 @@ export function geometry(user: string, input: Filters, bounds?: Bounds) {
   return { points: subset(entries.filter(inViewport), mapLimit).map(fix), segments: subset(segments, 180) };
 }
 
-function visitStreams(user: string, input: Filters, now: number, range: ReturnType<typeof dateRange>,
-  zones: Zone[], reconstruction: ReturnType<typeof settingsFor>["reconstruction"]) {
-  const events = loadEvents(user, range.start - explicitGap, Math.min(now, range.end + explicitGap), input.device);
+async function visitStreams(user: string, input: Filters, now: number, range: ReturnType<typeof dateRange>,
+  zones: Zone[], reconstruction: Awaited<ReturnType<typeof settingsFor>>["reconstruction"]) {
+  const [events, devices, deleted] = await Promise.all([
+    loadEvents(user, range.start - explicitGap, Math.min(now, range.end + explicitGap), input.device),
+    deviceSources(user),
+    deletedRanges(user, range.start - explicitGap, Math.min(now, range.end + explicitGap)),
+  ]);
   const byDevice = new Map<string, Event[]>();
-  const sources = new Map(devicesFor(user).map(device => [device.id, device]));
+  const sources = new Map(devices.map(device => [device.id, device]));
   for (const event of events) {
     const source = sources.get(event.device_id);
     // Keep source-specific filters and raw events unchanged. Aggregate linked sources only for all-device analytics.
@@ -186,17 +190,15 @@ function visitStreams(user: string, input: Filters, now: number, range: ReturnTy
     byDevice.get(group)!.push({ ...event, device_id: group, sourceKind: source?.sourceKind });
   }
   const enabled = zones.filter(zone => zone.enabled);
-  const deleted = db.prepare<[string, number, number], Interval>("SELECT start,end FROM places_deleted_ranges WHERE user_id=? AND start<? AND end>? ORDER BY start")
-    .all(user, Math.min(now, range.end + explicitGap), range.start - explicitGap);
   const candidates = [...byDevice.values()].flatMap(stream => deriveDevice(stream, enabled, now, reconstruction, deleted));
   const best = resolveOverlaps(candidates, enabled);
   return { events, byDevice, enabled, deleted, candidates, best };
 }
 
-export function readPlaces(user: string, input: Filters, now = Date.now()) {
-  const { range, selected, zones, timezone, reconstruction, filtered } = filtersFor(user, input, now);
+export async function readPlaces(user: string, input: Filters, now = Date.now()) {
+  const { range, selected, zones, timezone, reconstruction, filtered } = await filtersFor(user, input, now);
   const end = Math.min(range.end, now);
-  const { events, byDevice, enabled, deleted, candidates, best } = visitStreams(user, input, now, range, zones, reconstruction);
+  const { events, byDevice, enabled, deleted, candidates, best } = await visitStreams(user, input, now, range, zones, reconstruction);
   const last = events.filter(row => row.kind === "location" && row.stamp >= range.start && row.stamp < end).at(-1) ?? null;
   const map = new Map(zones.map(zone => [zone.id, zone]));
   const matching = new Set(selected.map(zone => zone.id));
@@ -237,22 +239,22 @@ const zoneDurationCache = new Map<string, DurationCache>();
 const rankingTtl = 5 * minute;
 const rankingAccounts = 64;
 const rankingMonths = 240;
-const rankingRevision = db.prepare<[string, number, number], { count: number; lastId: number | null }>(
-  "SELECT COUNT(*) AS count, MAX(id) AS lastId FROM places_events WHERE user_id=? AND stamp>=? AND stamp<=?");
-const rankingFirst = db.prepare<[string, number], { stamp: number }>(
-  "SELECT stamp FROM places_events WHERE user_id=? AND stamp<=? ORDER BY stamp,id LIMIT 1");
-const rankingDeletes = db.prepare<[string], Interval>(
-  "SELECT start,end FROM places_deleted_ranges WHERE user_id=? ORDER BY start");
+async function deletedRanges(user: string, start?: number, end?: number): Promise<Interval[]> {
+  const { rows } = await postgresConnection().query<{ start: Date; end: Date }>(`
+    SELECT start,"end" FROM places.deleted_ranges WHERE user_id=$1
+      AND ($2::timestamptz IS NULL OR "end">$2) AND ($3::timestamptz IS NULL OR start<$3) ORDER BY start
+  `, [user, start === undefined ? null : new Date(start), end === undefined ? null : new Date(end)]);
+  return rows.map(({ start, end }) => ({ start: start.getTime(), end: end.getTime() }));
+}
 
 function mergeDurations(target: DurationMap, source: DurationMap) {
   for (const [id, duration] of Object.entries(source)) target[id] = (target[id] ?? 0) + duration;
 }
 
-export function zoneLifetimeDurations(user: string, now = Date.now()): DurationMap {
-  const settings = settingsFor(user), zones = zonesFor(user);
-  const sources = devicesFor(user).map(device => [device.id, device.sourceKind, device.linkedDeviceId]);
+export async function zoneLifetimeDurations(user: string, now = Date.now()): Promise<DurationMap> {
+  const [settings, zones, devices, deletions] = await Promise.all([settingsFor(user), zonesFor(user), deviceSources(user), deletedRanges(user)]);
+  const sources = devices.map(device => [device.id, device.sourceKind, device.linkedDeviceId]);
   const signature = JSON.stringify([settings.timezone, settings.reconstruction, zones, sources]);
-  const deletions = rankingDeletes.all(user);
   const deletionSignature = JSON.stringify(deletions);
   const previous = zoneDurationCache.get(user);
   if (previous?.signature === signature && previous.deletions === deletionSignature &&
@@ -264,7 +266,10 @@ export function zoneLifetimeDurations(user: string, now = Date.now()): DurationM
     ? previous.windows : new Map<string, DurationWindow>();
   const totals: DurationMap = {};
   const next = new Map<string, DurationWindow>();
-  const first = rankingFirst.get(user, now)?.stamp;
+  const db = postgresConnection();
+  const { rows: [event] } = await db.query<{ stamp: Date }>(
+    "SELECT stamp FROM places.events WHERE user_id=$1 AND stamp<=$2 ORDER BY stamp,id LIMIT 1", [user, new Date(now)]);
+  const first = event?.stamp.getTime();
   if (first !== undefined && zones.some(zone => zone.enabled)) {
     const calendar = dateRange(settings.timezone, undefined, undefined, undefined, now);
     const firstDay = calendar.calendar.dayAt(first);
@@ -277,7 +282,9 @@ export function zoneLifetimeDurations(user: string, now = Date.now()): DurationM
       const to = shiftDay(nextMonth, -1);
       const range = dateRange(settings.timezone, from, to, undefined, now);
       const windowStart = range.start - explicitGap, windowEnd = Math.min(now, range.end + explicitGap);
-      const state = rankingRevision.get(user, windowStart, windowEnd)!;
+      const { rows: [state] } = await db.query<{ count: string; last_id: string | null }>(
+        "SELECT COUNT(*) AS count, MAX(id) AS last_id FROM places.events WHERE user_id=$1 AND stamp>=$2 AND stamp<=$3",
+        [user, new Date(windowStart), new Date(windowEnd)]);
       const revision = JSON.stringify([state, deletions.filter(item => item.start < windowEnd && item.end > windowStart)
         .map(item => [Math.max(item.start, windowStart), Math.min(item.end, windowEnd)])]);
       let entry = windows.get(from);
@@ -285,10 +292,10 @@ export function zoneLifetimeDurations(user: string, now = Date.now()): DurationM
         const durations: DurationMap = {};
         // Dense histories can exceed the normal per-query safety limit.
         // Divide the window in that case, preserving the normal reconstruction context.
-        function collect(firstDay: string, lastDay: string) {
+        async function collect(firstDay: string, lastDay: string) {
           const interval = dateRange(settings.timezone, firstDay, lastDay, undefined, now);
           try {
-            const { best } = visitStreams(user, {}, now, interval, zones, settings.reconstruction);
+            const { best } = await visitStreams(user, {}, now, interval, zones, settings.reconstruction);
             for (const visit of best) {
               const length = overlap(visit, interval.start, Math.min(now, interval.end));
               if (length > 0) durations[visit.zoneId] = (durations[visit.zoneId] ?? 0) + length;
@@ -297,11 +304,11 @@ export function zoneLifetimeDurations(user: string, now = Date.now()): DurationM
             if (!(error instanceof HttpError) || error.status !== 422 || firstDay === lastDay) throw error;
             const days = Math.round((calendarDate(lastDay) - calendarDate(firstDay)) / dayMs);
             const middle = shiftDay(firstDay, Math.floor(days / 2));
-            collect(firstDay, middle);
-            collect(shiftDay(middle, 1), lastDay);
+            await collect(firstDay, middle);
+            await collect(shiftDay(middle, 1), lastDay);
           }
         }
-        collect(from, to);
+        await collect(from, to);
         entry = { revision, durations };
       }
       mergeDurations(totals, entry.durations);
@@ -316,16 +323,19 @@ export function zoneLifetimeDurations(user: string, now = Date.now()): DurationM
   return totals;
 }
 
-export function measurements(user: string, input: Filters, before?: { stamp: number; id: number }) {
-  const { range, selected, filtered, now } = filtersFor(user, input);
+export async function measurements(user: string, input: Filters, before?: { stamp: number; id: number }) {
+  const { range, selected, filtered, now } = await filtersFor(user, input);
   const at = before?.stamp ?? Math.min(range.end, now + 1);
   let cursor = { stamp: at, id: before?.id ?? 0 };
   const page: Event[] = [];
-  const statement = db.prepare<unknown[], Event>(`SELECT ${eventFields} FROM places_events WHERE user_id=? AND (stamp,id)<(?,?) AND stamp>=?
-    AND kind IN ('location','transition') ${input.device ? "AND device_id=?" : ""} ORDER BY stamp DESC,id DESC LIMIT 500`);
+  const db = postgresConnection();
   let scanned = 0;
   while (scanned < 5000 && page.length < maxPage) {
-    const rows = statement.all(user, cursor.stamp, cursor.id, range.start, ...(input.device ? [input.device] : []));
+    const { rows } = await db.query<Event>(`
+      SELECT ${eventProjection} FROM places.events WHERE user_id=$1 AND (stamp,id)<($2,$3) AND stamp>=$4
+        AND kind IN ('location','transition') AND ($5::text IS NULL OR device_id=$5)
+      ORDER BY places.events.stamp DESC,places.events.id DESC LIMIT 500
+    `, [user, new Date(cursor.stamp), cursor.id, new Date(range.start), input.device ?? null]);
     for (const row of rows) {
       cursor = row; scanned++;
       if (!filtered || eligibleEvent(row, selected)) page.push(row);
@@ -336,11 +346,11 @@ export function measurements(user: string, input: Filters, before?: { stamp: num
   return { items: page, next: { stamp: cursor.stamp, id: cursor.id } };
 }
 
-export function suggestions(user: string, now = Date.now()) {
-  const events = loadEvents(user, now - 28 * dayMs, now);
-  const zones = zonesFor(user).filter(zone => zone.enabled);
+export async function suggestions(user: string, now = Date.now()) {
+  const [events, allZones, settings] = await Promise.all([loadEvents(user, now - 28 * dayMs, now), zonesFor(user), settingsFor(user)]);
+  const zones = allZones.filter(zone => zone.enabled);
   const recurring: { lat: number; lon: number; days: Set<string>; observations: number }[] = [];
-  const calendar = dateRange(settingsFor(user).timezone, undefined, undefined, undefined, now).calendar;
+  const calendar = dateRange(settings.timezone, undefined, undefined, undefined, now).calendar;
   const previous = new Map<string, Event>();
   for (const row of events) {
     if (row.kind !== "location") continue;

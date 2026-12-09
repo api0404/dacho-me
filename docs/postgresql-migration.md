@@ -2,21 +2,20 @@
 
 **Status:** Proposed architecture / implementation brief for Codex  
 **Decision date:** 2026-12-08 (Europe/Vienna)  
-**Scope:** Migrate all authoritative application data from SQLite and Notion to PostgreSQL, retain an optional Notion compatibility adapter for LLM workflows, and establish a foundation for later analytics.
+**Scope:** Migrate all authoritative application data from SQLite and Notion to PostgreSQL, retire both legacy stores from the running system, and establish a foundation for later analytics.
 
 ## 1. Decision and priorities
 
-PostgreSQL becomes the single authoritative database for dacho.me. The existing split between SQLite application state and Notion tracker records must disappear. Notion becomes an optional, replaceable integration rather than a requirement for using a tracker. The existing web application, external integrations, and MCP endpoint must continue working throughout the transition.
+PostgreSQL becomes the single authoritative database for dacho.me. The existing split between SQLite application state and Notion tracker records must disappear. The running application, workers, caches, and operational scripts use PostgreSQL as their only database. Legacy SQLite and Notion data are retained as protected backups. Preserve the existing web application, other external integrations, and native MCP endpoint through the transition.
 
-Implement this as a storage and infrastructure migration, not a simultaneous product redesign. Preserve API contracts, user-facing behavior, access boundaries, historical records, and current calculations unless a documented compatibility problem requires an explicit change.
+Use PostgreSQL-native schemas and transaction boundaries. Preserve valuable user records, ownership, entity relationships, and the behavior of supported screens and workflows. Planned downtime and breaking internal changes are acceptable. Remove obsolete APIs, source-setup flows, duplicate data access, and compatibility code. Normalize legacy representations where useful and keep source snapshots and import tooling outside the deployed release.
 
 Priority order:
 
 1. Inventory, backup, target schema, and migration tooling.
 2. PostgreSQL-backed domain services and integrations.
-3. Lossless verified migration, safe cutover, and removal of authoritative SQLite/Notion paths.
-4. Optional Notion projection/command adapter for remaining LLM compatibility needs (deliver before cutover if required for the existing workflow).
-5. Only after consolidation is stable, design the analytical layer.
+3. Verified import with documented exceptions, safe cutover, and removal of SQLite and Notion runtime paths.
+4. Only after consolidation is stable, design the analytical layer.
 
 Do not introduce a separate warehouse, DuckDB, OLAP engine, generic analytics UI, or broad frontend refactor as a prerequisite. Do not make the schedule dependent on an LLM provider's future product capabilities or pricing.
 
@@ -52,7 +51,7 @@ Before writing migrations, produce a checked-in source-to-target mapping with, f
 
 Inspect production metadata through explicitly authorized read-only tooling. Enumerate SQLite tables, indexes, triggers, foreign keys, schema versions and row counts; enumerate all accounts' Notion source configurations, properties, relations, rows, pagination and archived/trash behavior. Inventory worker state and any durable data outside the main database. Do not access production secrets or private rows through Git; keep sensitive reports and snapshots outside the repository. Do not assume one account or one Notion schema.
 
-Classify every source as authoritative, derived/rebuildable, ephemeral/cache or archived. Do not silently drop legacy Atlas data or other retained archives. SQLite may remain only as an explicitly documented disposable cache or temporary migration artifact; the desired steady state has no SQLite-backed authoritative application or worker state. Prefer retiring the map tile cache's SQLite dependency too if straightforward; preserve current privacy and cache semantics.
+Classify every source as authoritative, derived/rebuildable, ephemeral/cache or archived. Do not silently drop legacy Atlas data or other retained archives. Replace the Places SQLite tile cache while preserving its privacy and cache semantics. Keep SQLite source snapshots with the protected backups.
 
 ## 3. Target architecture
 
@@ -64,14 +63,10 @@ flowchart TD
     ING --> API
     API --> PG[(PostgreSQL: authoritative data)]
     API --> FS[Private file storage]
-    PG --> OUT[Transactional outbox / projection worker]
-    OUT --> N[Optional Notion read projections]
-    NC[Optional Notion command inbox] --> CMD[Validated command worker]
-    CMD --> API
     PG -. future .-> AN[Analytical views and semantic layer]
 ```
 
-All business mutations pass through the same authorization, validation and domain services regardless of client. HTTP, MCP, importers, and the Notion adapter are interfaces, not alternate owners of application data. No LLM receives unrestricted SQL or database credentials. No normal tracker operation may require Notion availability or configuration after cutover.
+All business mutations pass through the same authorization, validation and domain services regardless of client. HTTP, MCP, and importers use the same PostgreSQL-backed domain services. No LLM receives unrestricted SQL or database credentials. No normal tracker operation may require Notion availability or configuration after cutover.
 
 Keep the existing Fastify/TypeScript, Vue, Better Auth and Python integration architecture where practical. Do not replace working frameworks just to migrate storage. Choose and document a maintained PostgreSQL driver, migration mechanism and Better Auth adapter after verifying compatibility with the versions in the repository. Prefer a small typed data-access layer over a large ORM rewrite; an ORM is not mandated. Use a connection pool, explicit transactions on a single checked-out connection, parameterized SQL, typed results and predictable error mapping. Eliminate synchronous SQLite assumptions and module-import-time schema mutation. Initialize the application only after the database and required migration version are ready.
 
@@ -109,7 +104,7 @@ Use a normalized operational model with explicit ownership and relationships. Av
 
 **Identity, auth, library and security**
 
-Migrate the existing user/account IDs, password hashes, sessions, API-key material, verification state, grants, invitations, public profile slugs/pages, OAuth grants/tokens and revocations with their semantics intact. Verify Better Auth against a real PostgreSQL database, including existing-account sign-in and current session compatibility. If preserving sessions is technically unsafe or unsupported, document the controlled reauthentication requirement before cutover. Keep host restrictions, cookies, PKCE, module checks, rate limits and public/private boundaries. Preserve file IDs, paths, metadata, share passwords/hashes, expiration/revocation, collections, resumable upload state, cleanup jobs and lift recording snapshots. Keep file bytes outside PostgreSQL; verify disk consistency and backup them with metadata. Port SQLite trigger-based security/deletion behavior to equivalent constraints or transactionally enforced logic with regression tests.
+Migrate the existing user/account IDs, password hashes, API-key material, verification state, grants, invitations, public profile slugs/pages, OAuth grants/tokens and revocations with their semantics intact. Verify Better Auth against a real PostgreSQL database by signing in with a migrated account and establishing a new session. A planned sign-in interruption is acceptable. Existing browser sessions may be omitted from the import. Keep host restrictions, cookies, PKCE, module checks, rate limits and public/private boundaries. Preserve file IDs, paths, metadata, share passwords/hashes, expiration/revocation, collections, resumable upload state, cleanup jobs and lift recording snapshots. Keep file bytes outside PostgreSQL; verify disk consistency and backup them with metadata. Port SQLite trigger-based security/deletion behavior to equivalent constraints or transactionally enforced logic with regression tests.
 
 **Nutrition**
 
@@ -135,58 +130,15 @@ Import raw location and transition/stay evidence, stable IDs/fingerprints, both 
 
 **Occupancy**
 
-Import studio and connection metadata, encrypted credentials/session state, studio access grants, polling state and observations with their original timestamps. Keep provider forecasts separate from observations, including the forecast issue time and target slot where available. Do not backfill predictions as observations. Preserve chronological evaluation and forecast selection behavior, retry/backoff and five-minute collection. Deduplicate and avoid multiple schedulers collecting the same studio.
+Import studio and connection metadata, encrypted credentials/session state, studio access grants, polling state and observations with their original timestamps. Keep provider forecasts separate from observations, including the forecast issue time and target slot where available. Do not backfill predictions as observations. Previously archived dacho.me model forecasts may be omitted. Record the resulting archive coverage gap and verify that collection of new model forecasts resumes after cutover. Preserve chronological evaluation and forecast selection behavior, retry/backoff and five-minute collection. Deduplicate and avoid multiple schedulers collecting the same studio.
 
 **Integration receipts and auxiliary state**
 
 Audit all booking tables, MCP write receipts, unconfirmed external operations, settings, sync histories/checkpoints, cached ownership links, public site state, and archived records. Explicitly decide which are migrated versus regenerated. Preserve committed idempotency receipts across cutover so a retried request cannot create a duplicate record.
 
-## 4. Optional Notion adapter for LLM compatibility
+## 4. Notion retirement
 
-Notion should become an account-scoped optional adapter. Its implementation must not leak Notion-specific schema, IDs, pagination or errors into domain services. The canonical database is PostgreSQL in every supported mode. Native MCP is the preferred long-term interface; keep its scopes, authorization, OAuth flow and tool contracts independent of the adapter.
-
-Support modes per account/integration:
-
-| Mode | Behavior |
-| --- | --- |
-| Disabled | No Notion dependency, credentials or background activity required. |
-| Projection only (default when enabled) | PostgreSQL publishes selected read models to Notion; changes in Notion do not mutate PostgreSQL. |
-| Projection + commands (optional) | Same read models plus an explicit validated inbound command channel for LLM writes. |
-
-The choice depends on actual supported native MCP workflows at the time of cutover. Verify them then; do not assume future OpenAI/Codex limit changes or Claude capabilities. If native MCP is sufficient, skip or defer the inbound adapter rather than implementing unnecessary complexity. Keep the option to disable and remove Notion later without migrating canonical data again.
-
-### 4.1 Outbound projections
-
-A projection is an external copy of selected PostgreSQL data, not a second primary database. SQL views may define its read shape, but Notion tables are asynchronously synchronized materializations.
-
-- Reuse the existing Notion client, rate limiting, retry handling and secure credential store where useful. Provision account-specific data sources, retaining familiar column names and LLM-readable conventions where useful. Consider reusing legacy tables only after an explicit ownership/reconciliation check; prefer separate projections if ambiguity could cause loss.
-- Maintain a mapping of account + projection + stable canonical ID to Notion page ID, source revision and last applied revision. Store canonical IDs in projected rows as appropriate. Never treat a title as a stable key.
-- Publish only allowlisted fields and selected modules. Default to existing high-value tracker data (Nutrition, Weight/Body, Training, Activity, Goals). Raw location histories, secrets, internal auth state, and private media are excluded by default. Allow account owners to choose what is exposed.
-- Initial full projection must be resumable and idempotent. Subsequent mutations publish incremental updates/deletions and revisions; support bounded periodic reconciliation/rebuild to repair drift. Do not mistake external projection deletion for canonical deletion.
-- Define handling for archive/delete/retention, user disconnect, schema changes, missing pages and manually edited projections. Make external copies and privacy implications explicit. Revoking the adapter cannot automatically revoke every third-party copy; provide best-effort cleanup and report failures.
-- Expose last successful sync, freshness, queued count, failures and manual retry in existing integration settings. Do not block normal app use on an unavailable Notion API.
-
-Use a transactional outbox: the canonical write and corresponding event are committed together. A worker claims due records with transaction-safe concurrency control (e.g. row locks with skip-locked), applies projection changes, then acknowledges completion. External delivery is at-least-once, not magically exactly-once; idempotency and reconciliation are required, particularly when a remote create succeeded but the response was lost. Keep revision ordering, bounded backoff, dead-letter/inspection state and recovery after process restart. Do not hold database transactions open during external HTTP calls. Coalesce only events where the resulting projection is provably equivalent. Prevent stale events from recreating deleted records.
-
-### 4.2 Optional inbound commands, not symmetric multi-master sync
-
-If an LLM must write through Notion, prefer a dedicated Notion command inbox over arbitrary editing of projected tables. A user/LLM can create a structured command row (e.g. log nutrition, correct entry, record weight, edit a goal). The command worker validates it and invokes the same domain service as HTTP/MCP.
-
-Minimum command contract:
-
-| Field | Purpose |
-| --- | --- |
-| command_id | Stable idempotency key (or mapped immutable Notion page identity). |
-| operation | Explicit allowlisted operation and schema version. |
-| payload | Validated input; account inferred from the configured integration. |
-| entity_id / expected_revision | Required for updates/deletes where applicable; reject stale versions. |
-| status | Pending, processing, applied, rejected or needs review. |
-| result / error | Canonical record ID/revision or actionable sanitized failure. |
-| submitted_at / applied_at | Audit and recovery metadata. |
-
-Use an account-scoped, authenticated integration with explicit write permission and an operation allowlist. Do not treat an untrusted Notion field or an LLM claim of identity as authorization. Record provenance as a Notion adapter action, not a verified human author unless independently established. Inbound commands and canonical mutations/receipts should commit atomically; acknowledgement to Notion is retriable and cannot cause a second mutation. Protect against duplicate commands, changed payloads reusing a key, concurrent updates, stale revisions, replay, cross-account references and projection feedback loops. Never silently resolve conflicts with last-write-wins. Destructive operations must honor the same confirmation/preview requirements as MCP and the web app. Never expose arbitrary SQL through the adapter.
-
-If direct edits to existing projection rows are necessary for the LLM workflow, implement them as explicit revisioned commands with conflict detection, not a generic bidirectional database sync. Document which tables and fields allow writes. Do not interpret deletions of projected rows as deletion commands.
+Use Notion credentials only for the historical extraction and final reconciliation. Native MCP remains the supported assistant interface. Remove Notion configuration, provisioning, scheduled jobs and application or worker calls at cutover. Retain the protected exports and the references to unavailable legacy sources. The site owner approved proceeding with accessible legacy records after the read-only export identified unavailable sources tied to other accounts.
 
 ## 5. Migration implementation and cutover plan
 
@@ -203,7 +155,7 @@ If direct edits to existing projection rows are necessary for the LLM workflow, 
 - Replace direct synchronous SQLite calls with async repository/service APIs and explicit transaction boundaries. Avoid maintaining two permanent domain implementations; temporary migration adapters are acceptable.
 - Port Better Auth and domain SQL deliberately, including conflict handling, foreign key cascades, account deletion, triggers and ownership rules. Retain existing authorization checks, routes and response shapes.
 - Provide reproducible local and CI PostgreSQL instances with isolated test databases. Update backend build/runtime configuration and dependency locks. Existing browser fixture tests should remain useful.
-- Implement per-domain PostgreSQL operations and migrate integrations; add the optional Notion adapter only to the extent required for workflow continuity.
+- Implement per-domain PostgreSQL operations and migrate the retained integrations.
 
 ### C. Repeatable historical import
 
@@ -222,13 +174,13 @@ Exercise migration restart after failure, duplicate input, conflicting revisions
 
 ### E. Production cutover (requires explicit approval)
 
-Prefer a short, controlled write freeze over indefinite dual writes for this project. A zero-downtime design is not required unless a real operational need is identified.
+Use a planned maintenance window for the write freeze and authority switch. Temporary unavailability and a fresh sign-in are acceptable for the sole account.
 
 1. Prepare and validate the exact release and target schema, take an initial bulk import and confirm backup/restore.
 2. Enter maintenance/read-only mode for all legacy writers: HTTP, MCP, direct Notion/LLM workflows, imports, OwnTracks/Shortcuts, occupancy, Goals scheduler, Boostcamp worker, cleanup and other jobs. Drain in-flight operations. Plan retry or durable buffering of incoming device reports; not all devices/providers guarantee retries. Record any unavoidable observation gap explicitly.
 3. Take consistent final SQLite/worker snapshots, final Notion reconciliation and file manifest; import final changes and verify parity and security gates. If inputs cannot be made stable, abort or define a proven replay protocol.
 4. Switch configuration and the tested application release to PostgreSQL. Keep background writers disabled during smoke checks. Verify health, login, existing routes, share/short links, tracker reads and integrations. Use a separately identified test account or controlled transactional checks for writes.
-5. Declare PostgreSQL authoritative, enable production writes, resume workers once, and enable the approved optional Notion projections/commands. Monitor ingestion gaps, backlog, errors and duplicate detection.
+5. Declare PostgreSQL authoritative, enable production writes, and resume the PostgreSQL-backed workers once. Monitor ingestion gaps, backlog, errors and duplicate detection.
 6. Retain restricted legacy snapshots read-only through the agreed observation window. Never continue syncing canonical changes back into old authoritative tables as an undocumented fallback.
 
 Do not deploy, freeze traffic, alter production schemas, or delete legacy data simply because this document exists. Obtain explicit approval for production cutover and separately for destructive cleanup.
@@ -240,7 +192,7 @@ The existing release rollback restores application files only. After PostgreSQL 
 - Before opening production writes on PostgreSQL, rollback may restore the old release and unfreeze the untouched legacy sources after checking no canonical new writes exist.
 - After opening writes, prefer forward fixes or a previous PostgreSQL-compatible release. An old SQLite/Notion release must never automatically restart as a writer. If a return to the legacy stack is ever necessary, freeze PostgreSQL writes and perform a separately approved, validated reverse/reconciliation migration including new records, revisions and deletes.
 - Update the release promoter/health gates to enforce database compatibility. Do not automatically restore a stale database snapshot merely because an app release failed. Document rollback boundaries and keep backups.
-- After an agreed observation period and explicit approval, remove obsolete authoritative SQLite/Notion paths, legacy credentials where not needed, dead sync jobs and temporary dual adapters. Remove SQLite dependencies where they no longer serve an intentional disposable-cache purpose. Archive migration tooling and legacy snapshots per retention policy, not indefinitely by accident.
+- After an agreed observation period and explicit approval, remove obsolete SQLite and Notion code, legacy credentials, dependencies, caches, and sync jobs from the running release and host configuration. Archive migration tooling and legacy snapshots per retention policy, not indefinitely by accident.
 - Update AGENTS.md, README, developer, MCP, integration, and release docs to reflect actual ownership. Do not leave contradictory instructions telling agents to write to Notion.
 
 ## 6. Verification and acceptance criteria
@@ -251,13 +203,13 @@ A migration is complete only when evidence supports all of the following:
 - Migration reports establish per-account completeness and field/relationship parity, or a separately approved documented exception; no unexplained data loss, duplicates, orphan references or inferred history.
 - Existing user authentication, module permissions, OAuth/MCP scopes, API keys, public profiles, links, private file access, fitness media and account deletion continue to work. Include cross-tenant negative tests and preserved revocation/expiry semantics.
 - Every tracker works with Notion entirely disconnected. Boostcamp, Activity, Places and occupancy ingestion work after restart and retry without relying on Notion. Existing historical analytics, local dates, target ownership and missing-data semantics are preserved.
-- Optional Notion projections can be rebuilt and tolerate downtime, lost responses and concurrent changes; optional commands are authorized, revision-aware and idempotent. Changes to ordinary projected rows never silently change canonical state.
+- The deployed application and worker packages have no active SQLite database, SQLite-backed cache, Notion runtime dependency, or Notion credentials. Keep legacy exports and migration-only tools with protected backups.
 - HTTP and MCP response contracts, pagination, IDs, error semantics and write receipts remain compatible or have an explicit documented transition. No unintended UI redesign.
 - PostgreSQL connection/config failures fail clearly; transaction, concurrency, migration and restoration tests pass. No secrets or private datasets in logs, source control or fixtures.
 - Production backup/restore, maintenance cutover, rollback boundaries and worker restart behavior have been rehearsed and documented.
 - Run the existing full typechecks, builds, server/client tests, relevant browser suites, Python worker and release tests. Add real PostgreSQL integration/migration tests and adapter fault-injection tests. Update CI and test documentation; report exact commands, outcomes, remaining gaps and production-only checks separately.
 
-Suggested implementation checkpoints: inventory/design; PostgreSQL infrastructure; identity/library/integration state; tracker repositories/import; worker rewiring; optional Notion adapter; parity/rehearsal; approved cutover; cleanup. Adjust ordering to actual dependencies. Keep each change reviewable and do not claim production migration success from unit tests alone.
+Suggested implementation checkpoints: inventory/design; PostgreSQL infrastructure; identity/library/integration state; tracker repositories/import; worker rewiring; parity/rehearsal; approved cutover; cleanup. Adjust ordering to actual dependencies. Keep each change reviewable and do not claim production migration success from unit tests alone.
 
 ## 7. Future analytical layer (intentionally open)
 

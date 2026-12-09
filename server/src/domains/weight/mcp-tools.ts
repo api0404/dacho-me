@@ -2,16 +2,14 @@ import type { Scope } from "../integrations/oauth.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/notion-data.js";
+import { shift, today } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { serialize } from "../../shared/serialize.js";
 import { effectiveWeightSettings } from "../goals/service.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { dateRange, dates, day, itemResults, pageInput, pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
-import { writeReceipt } from "../integrations/write-receipt.js";
-import { createBodyRow, deleteBodyRow, readBodyRows, updateBodyRow } from "./body.js";
-import { createWeight, deleteWeight, readWeights, updateWeight } from "./routes.js";
-import { bodySourceFor, settingsFor } from "./settings.js";
+import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
+import { createBodyRow, createWeight, deleteBodyRow, deleteWeight, readBodyRows, readWeights, updateBodyRow, updateWeight } from "./body.js";
 import { dailyValues, dayNumber, rollingTrend, summary } from "./trend.js";
 
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).describe("Local measurement time in Europe/Vienna, HH:mm.");
@@ -35,20 +33,19 @@ const correction = z.discriminatedUnion("type", [
 const dateOf = (x: number) => new Date(Math.floor(x) * 86_400_000).toISOString().slice(0, 10);
 export async function bodyReport(user: string, input: { start?: string; end?: string; includeRaw: boolean; limit: number; offset: number }) {
   const { start, end } = dates(input, 90);
-  const settings = settingsFor(user);
   const [weight, body, target] = await Promise.all([
-    settings.source ? readWeights(user, shift(start, -27), end) : { measurements: [], omitted: 0 },
-    bodySourceFor(user) ? readBodyRows(user) : { fields: [], rows: [] },
-    effectiveWeightSettings(user).catch(() => null),
+    readWeights(user, shift(start, -27), end),
+    readBodyRows(user, start, end),
+    effectiveWeightSettings(user),
   ]);
   const points = dailyValues(weight.measurements);
   const range = weight.measurements.filter(row => row.day >= start);
   const trend = points.filter(point => point.x >= dayNumber(start));
   const rows = body.rows.filter(row => row.day >= start && row.day <= end);
-  return { start, end, timezone: "Europe/Vienna", weightTargetKg: target?.target ?? settings.target,
-    targetSource: target?.goalsManaged ? "goal" : target ? "settings" : "settings_fallback",
+  return { start, end, timezone: "Europe/Vienna", weightTargetKg: target.target,
+    targetSource: target.goalsManaged ? "goal" : "settings",
     measurements: range.length, measuredDays: trend.length, omittedWeightRows: weight.omitted,
-    weightConfigured: !!settings.source, bodyConfigured: !!bodySourceFor(user), measurementTypes: body.fields,
+    measurementTypes: body.fields,
     ...(input.includeRaw && { weight: pageOf([...range].reverse(), input), otherMeasurements: pageOf(rows, input) }),
     dailyWeight: trend.map(point => ({ day: dateOf(point.x), kg: point.kg })),
     rollingWeight: rollingTrend(points).filter(point => point.x >= dayNumber(start)).map(point => ({ day: dateOf(point.x), kg: point.kg })),
@@ -82,7 +79,7 @@ export function registerBodyTools(server: McpServer, user: string, run: RunTool,
     description: "Save weight in kg and configured body measurements in one batch. Use a distinct requestId per item and reuse it on retry.",
     _meta: security("body:write"), inputSchema: { items: z.array(log).min(1).max(20) },
   }, ({ items }) => write(async () => ({
-    results: await itemResults(items, item => writeReceipt(user, "body-log", item.requestId, item, async () => ({
+    results: await itemResults(items, item => postgresWriteReceipt(user, "body-log", item.requestId, item, async () => ({
       measurement: item.type === "weight"
         ? await createWeight(user, { ...item, booking: item.requestId, rejectImportedDuplicate: true })
         : await createBodyRow(user, { ...item, booking: item.requestId }),
@@ -93,7 +90,7 @@ export function registerBodyTools(server: McpServer, user: string, run: RunTool,
     _meta: security("body:write"), annotations: { destructiveHint: true },
     inputSchema: { items: z.array(correction).min(1).max(20) },
   }, ({ items }) => write(async () => ({
-    results: await itemResults(items, item => writeReceipt(user, "body-correction", item.requestId, item, async () => {
+    results: await itemResults(items, item => postgresWriteReceipt(user, "body-correction", item.requestId, item, async () => {
       if (item.type === "weight") {
         if (item.delete) return deleteWeight(user, item.id, item.revision);
         const current = (await readWeights(user)).measurements.find(row => row.id === item.id);

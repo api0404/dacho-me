@@ -305,30 +305,15 @@ try {
   await page.getByRole("button", { name: "Hide weekly breakdown" }).click();
 
   const syncButton = page.getByRole("button", { name: "Sync all", exact: true });
-  const copyWorkout = page.getByRole("link", { name: "Analyze workout", exact: true });
   await syncButton.click();
   await page.getByRole("alert").filter({ hasText: "Sync temporarily unavailable" }).waitFor();
   const beforeSyncReads = trainingReads;
   await syncButton.click();
-  assert.equal(await copyWorkout.isDisabled(), true);
+  assert.equal(await syncButton.isDisabled(), true);
   await page.locator(".home-actions").getByText("Sync complete · no new or changed sets.", { exact: true }).waitFor();
+  assert.equal(syncRequests,2);
+  assert.ok(trainingReads > beforeSyncReads);
 
-  await page.waitForFunction(() => document.querySelector('[aria-label="Analyze workout"]')?.getAttribute("href")?.startsWith("https://chatgpt.com/?q="));
-  const workoutUrl = new URL(await copyWorkout.getAttribute("href"));
-  assert.match(workoutUrl.searchParams.get("q"), /notion.so\/12345678123412341234000000000000/);
-  assert.doesNotMatch(workoutUrl.searchParams.get("q"), /Aufgezeichnete Dauer|workout:0/);
-  await copyWorkout.evaluate(el => el.addEventListener("click", event => event.preventDefault(), { once: true }));
-  await copyWorkout.click();
-  await page.waitForFunction(() => !!window.copiedWorkout);
-  assert.equal(await page.evaluate(() => window.copiedWorkout), workoutUrl.searchParams.get("q"));
-  assert.equal(syncRequests, 2);
-  assert.ok(trainingReads > beforeSyncReads, "completed sync refreshes the workout before analyzing");
-
-  const progressLink = page.getByRole("link", { name: "Analyze progress", exact: true });
-  const progressUrl = new URL(await progressLink.getAttribute("href"));
-  assert.match(progressUrl.searchParams.get("q"), /Nutrition daily summary: Notion-Datenquellen-ID/);
-  assert.match(progressUrl.searchParams.get("q"), /Daily Activity: Notion-Datenquellen-ID/);
-  assert.doesNotMatch(progressUrl.searchParams.get("q"), /8,420|76\.8|502/);
   assert.equal(await page.getByRole("button", { name: "Complete day", exact: true }).count(),0);
 
   await page.getByRole("link", { name: "Add food", exact: true }).click();

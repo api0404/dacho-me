@@ -41,8 +41,8 @@ export const accessPage = (
     ERROR: incorrect ? '<p class="error" role="alert">Incorrect password.</p>' : "",
   });
 
-export const bundlePage = (bundle: Models.BundleRecord) => {
-  const files = bundleFiles(bundle.id);
+export const bundlePage = async (bundle: Models.BundleRecord) => {
+  const files = await bundleFiles(bundle.id);
   const content = files.length
     ? `<div class="grid">${files
         .map((file) =>

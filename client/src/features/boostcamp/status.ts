@@ -13,9 +13,7 @@ interface ReviewDetails {
 }
 
 export interface BoostcampStatus {
-  notionConnected: boolean;
   boostcampConnected: boolean;
-  dataSource: string | null;
   running: boolean;
   lastAttempt: string | null;
   lastSuccess: string | null;
@@ -28,6 +26,6 @@ export interface BoostcampStatus {
   }) | null;
   recentWorkouts: { id: string; title: string; startedAt: string; sets: number }[];
   syncHistory: (ReviewDetails & {
-    finishedAt: string; trigger: "manual" | "scheduled"; outcome: "success" | "review" | "failed";
+    finishedAt: string; trigger: "manual" | "scheduled" | null; outcome: "success" | "review" | "failed";
   })[];
 }

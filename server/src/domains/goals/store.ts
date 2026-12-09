@@ -1,66 +1,84 @@
-import { createHash } from "node:crypto";
-import { db } from '../../shared/database.js';
-import { HttpError } from '../../shared/errors.js';
-import { plain, text, type Json, type Notion, type Page } from '../integrations/notion/client.js';
-import type { Goal, Milestone } from './model.js';
-db.exec(`CREATE TABLE IF NOT EXISTS goal_sources (
- user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
- goals TEXT NOT NULL UNIQUE, milestones TEXT NOT NULL UNIQUE,
- CHECK(goals<>milestones)
-)`);
-export const goalFields: Record<string,string> = { Name:'title', Type:'select', Exercise:'rich_text', 'Target weight':'number', 'Target maximum':'number', Repetitions:'number', Sets:'number', Deadline:'date', Created:'date', Baseline:'rich_text', Achieved:'date', 'Request ID':'rich_text', Origin:'rich_text', Milestone:'relation' };
-export const milestoneFields: Record<string,string> = { Name:'title', Deadline:'date', 'Request ID':'rich_text', Origin:'rich_text' };
-export function sourcesFor(user: string) { return db.prepare<[string],{goals:string;milestones:string}>('SELECT goals,milestones FROM goal_sources WHERE user_id=?').get(user) ?? null; }
-export function saveSources(user: string, goals: string, milestones: string) {
- if(goals===milestones) throw new HttpError(400,'Use separate Goals and Milestones data sources.');
- const conflict=db.prepare('SELECT 1 FROM goal_sources WHERE user_id<>? AND (goals IN (?,?) OR milestones IN (?,?))').get(user,goals,milestones,goals,milestones);
- if(conflict) throw new HttpError(409,'These goal sources are already linked to another account.');
- db.prepare('INSERT INTO goal_sources (user_id,goals,milestones) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET goals=excluded.goals,milestones=excluded.milestones').run(user,goals,milestones);
-}
-export async function validateSources(notion: Notion, goals: string, milestones: string) {
- const [g,m]=await Promise.all([notion.source(goals),notion.source(milestones)]);
- for(const [source,fields] of [[g,goalFields],[m,milestoneFields]] as const) for(const [name,type] of Object.entries(fields)) {
-   if(source.properties[name]?.type!==type) throw new HttpError(422,`The goals source needs ${name} (${type}).`);
- }
- const relation=g.properties.Milestone.relation;
- if(Array.isArray(relation) || !relation?.data_source_id || relation.data_source_id.replaceAll('-','')!==milestones.replaceAll('-','')) throw new HttpError(422,'Goals must relate to the configured Milestones source.');
-}
-export const rich=(value:string)=>({rich_text:value?text(value):[]});
-export const readText=(page:Page,key:string)=>plain(page.properties[key]?.rich_text ?? page.properties[key]?.title);
-const numeric=(page:Page,key:string)=>page.properties[key]?.number ?? null;
-export function goalFrom(page:Page):Goal {
- let baseline:Goal['baseline']=null;
- try { const value=JSON.parse(readText(page,'Baseline')); if(typeof value.value==='number' && Number.isFinite(value.value) && typeof value.day==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value.day) && Number.isFinite(Date.parse(value.day)) && typeof value.label==='string') baseline=value; } catch {}
- const milestone=page.properties.Milestone?.relation;
- return {id:page.id,name:readText(page,'Name'),type:page.properties.Type?.select?.name as Goal['type'],exercise:readText(page,'Exercise'),target:numeric(page,'Target weight')??0,targetMax:numeric(page,'Target maximum'),reps:numeric(page,'Repetitions')??0,sets:numeric(page,'Sets')??1,milestone:Array.isArray(milestone)?milestone[0]?.id??null:null,deadline:page.properties.Deadline?.date?.start??'',createdAt:page.properties.Created?.date?.start??page.created_time,baseline,achievedAt:page.properties.Achieved?.date?.start??null,origin:readText(page,'Origin')};
-}
-export const milestoneFrom=(page:Page):Milestone=>({id:page.id,name:readText(page,'Name'),deadline:page.properties.Deadline?.date?.start??''});
-export const goalProperties=(goal:Omit<Goal,'id'>,booking:string):Json=>({Name:{title:text(goal.name)},Type:{select:{name:goal.type}},Exercise:rich(goal.exercise),'Target weight':{number:goal.target},'Target maximum':{number:goal.targetMax},Repetitions:{number:goal.reps},Sets:{number:goal.sets},Milestone:{relation:goal.milestone?[{id:goal.milestone}]:[]},Deadline:{date:goal.deadline?{start:goal.deadline}:null},Created:{date:{start:goal.createdAt}},Baseline:rich(goal.baseline?JSON.stringify(goal.baseline):''),Achieved:{date:goal.achievedAt?{start:goal.achievedAt}:null},'Request ID':rich(booking),Origin:rich(goal.origin)});
+import type { Pool, PoolClient } from "pg";
+import { HttpError } from "../../shared/errors.js";
+import { postgresConnection } from "../../shared/postgres.js";
+import { createdDay, type Goal, type Milestone } from "./model.js";
 
-db.exec(`CREATE TABLE IF NOT EXISTS goal_definition_history (
-  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-  record_id TEXT NOT NULL,
-  sequence INTEGER PRIMARY KEY,
-  changed_at TEXT NOT NULL,
-  definition TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS goal_definition_history_record ON goal_definition_history(user_id,record_id,sequence)`);
+export type GoalRecord = Goal & { revision: string };
+export type MilestoneRecord = Milestone & { revision: string };
+type Database = Pool | PoolClient;
+type GoalRow = Omit<GoalRecord, "createdAt" | "achievedAt"> & { created_day: string; created_at: Date | null; achieved_day: string | null; achieved_at: Date | null };
+const goalColumns = 'id,name,type,exercise,target,target_max AS "targetMax",repetitions AS reps,sets,milestone_id AS milestone,' +
+  "coalesce(deadline::text,'') AS deadline,created_day::text,created_at,achieved_day::text,achieved_at,origin,revision," +
+  "CASE WHEN baseline_value IS NOT NULL THEN jsonb_build_object('value',baseline_value,'day',baseline_day,'label',baseline_label) END AS baseline";
+const goalValues = (goal: Goal) => [
+  goal.name, goal.type, goal.exercise, goal.target, goal.targetMax, goal.reps, goal.sets, goal.milestone,
+  goal.deadline || null, createdDay(goal.createdAt), goal.createdAt.length > 10 ? goal.createdAt : null,
+  goal.baseline?.value ?? null, goal.baseline?.day ?? null, goal.baseline?.label ?? null,
+  goal.achievedAt ? createdDay(goal.achievedAt) : null, goal.achievedAt && goal.achievedAt.length > 10 ? goal.achievedAt : null, goal.origin,
+];
+const goalFromRow = ({ created_day, created_at, achieved_day, achieved_at, ...row }: GoalRow): GoalRecord =>
+  ({ ...row, createdAt: created_at?.toISOString() ?? created_day, achievedAt: achieved_at?.toISOString() ?? achieved_day });
 
-export const goalRevision = (page: Page) => createHash("sha256")
-  .update(JSON.stringify([page.last_edited_time, goalFrom(page), milestoneFrom(page)]))
-  .digest("base64url");
-
-export function recordGoalDefinition(user: string, page: Page, type: "goal" | "milestone") {
-  const definition = type === "goal" ? goalFrom(page) : milestoneFrom(page);
-  const { origin: _origin, ...snapshot } = { origin: "", ...definition };
-  db.prepare("INSERT INTO goal_definition_history (user_id,record_id,changed_at,definition) VALUES (?,?,?,?)")
-    .run(user, page.id, new Date().toISOString(), JSON.stringify(snapshot));
+export async function readGoals(user: string, database: Database = postgresConnection()) {
+  const { rows } = await database.query<GoalRow>(
+    `SELECT ${goalColumns} FROM goals.goals WHERE user_id=$1 ORDER BY created_day,id`, [user]);
+  return rows.map(goalFromRow);
 }
 
-export function readGoalDefinitions(user: string, id: string, limit: number, offset: number) {
-  const rows = db.prepare<[string, string, number, number], { changed_at: string; definition: string }>(
-    "SELECT changed_at,definition FROM goal_definition_history WHERE user_id=? AND record_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?",
-  ).all(user, id, limit + 1, offset);
-  return { items: rows.slice(0, limit).map(row => ({ changedAt: row.changed_at, definition: JSON.parse(row.definition) })),
-    nextOffset: rows.length > limit ? offset + limit : null };
+export async function readMilestones(user: string, database: Database = postgresConnection()) {
+  return (await database.query<MilestoneRecord>(
+    "SELECT id,name,deadline::text,revision FROM goals.milestones WHERE user_id=$1 ORDER BY deadline,id", [user])).rows;
+}
+
+export async function lockGoal(client: PoolClient, user: string, id: string) {
+  const { rows: [row] } = await client.query<GoalRow>(
+    `SELECT ${goalColumns} FROM goals.goals WHERE user_id=$1 AND id=$2 FOR UPDATE`, [user, id]);
+  if (!row) throw new HttpError(404, "Goal not found.");
+  return goalFromRow(row);
+}
+
+export async function lockMilestone(client: PoolClient, user: string, id: string) {
+  const { rows: [row] } = await client.query<MilestoneRecord>(
+    "SELECT id,name,deadline::text,revision FROM goals.milestones WHERE user_id=$1 AND id=$2 FOR UPDATE", [user, id]);
+  if (!row) throw new HttpError(404, "Milestone not found.");
+  return row;
+}
+
+export async function writeGoal(client: PoolClient, user: string, goal: GoalRecord, request?: string) {
+  if (request) {
+    const { rows: [row] } = await client.query<GoalRow>(`
+      INSERT INTO goals.goals (user_id,id,name,type,exercise,target,target_max,repetitions,sets,milestone_id,
+        deadline,created_day,created_at,baseline_value,baseline_day,baseline_label,achieved_day,achieved_at,origin,revision,request_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+      ON CONFLICT (user_id,request_id) DO NOTHING RETURNING ${goalColumns}
+    `, [user, goal.id, ...goalValues(goal), goal.revision, request]);
+    if (row) return goalFromRow(row);
+    const { rows: [existing] } = await client.query<GoalRow>(
+      `SELECT ${goalColumns} FROM goals.goals WHERE user_id=$1 AND request_id=$2`, [user, request]);
+    const prior = goalFromRow(existing);
+    const intent = ({ name, type, exercise, target, targetMax, reps, sets, milestone, deadline }: Goal) =>
+      JSON.stringify([name,type,exercise,target,targetMax,reps,sets,milestone,deadline]);
+    if (intent(prior) !== intent(goal)) throw new HttpError(409, "This request was already saved with different goal details.");
+    return prior;
+  }
+  const { rows: [row] } = await client.query<GoalRow>(`
+    UPDATE goals.goals SET name=$3,type=$4,exercise=$5,target=$6,target_max=$7,repetitions=$8,sets=$9,milestone_id=$10,
+      deadline=$11,created_day=$12,created_at=$13,baseline_value=$14,baseline_day=$15,baseline_label=$16,
+      achieved_day=$17,achieved_at=$18,origin=$19,revision=$20 WHERE user_id=$1 AND id=$2 RETURNING ${goalColumns}
+  `, [user, goal.id, ...goalValues(goal), goal.revision]);
+  return goalFromRow(row);
+}
+
+export async function recordGoalDefinition(client: PoolClient, user: string, record: GoalRecord | MilestoneRecord) {
+  const { origin: _origin, revision: _revision, ...definition } = { origin: "", ...record };
+  await client.query("INSERT INTO goals.definition_history (user_id,record_id,definition) VALUES ($1,$2,$3)",
+    [user, record.id, definition]);
+}
+
+export async function readGoalDefinitions(user: string, id: string, limit: number, offset: number) {
+  const { rows } = await postgresConnection().query<{ changed_at: Date; definition: unknown }>(
+    "SELECT changed_at,definition FROM goals.definition_history WHERE user_id=$1 AND record_id=$2 ORDER BY sequence DESC LIMIT $3 OFFSET $4",
+    [user,id,limit+1,offset]);
+  return { items: rows.slice(0,limit).map(row=>({ changedAt: row.changed_at.toISOString(), definition: row.definition })),
+    nextOffset: rows.length>limit ? offset+limit : null };
 }

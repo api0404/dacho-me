@@ -84,25 +84,6 @@ try{
  for(const label of ['Account','Settings','Integrations','Files','Pages','Admin'])assert.equal(await account.getByRole('link',{name:label,exact:true}).isVisible(),true);
  assert.equal(await account.getByRole('button',{name:'Sign out',exact:true}).isVisible(),true);
  await account.getByRole('button',{name:'Close',exact:true}).click();
- await page.getByRole('button',{name:'Goals actions',exact:true}).click();
- const actions=page.getByRole('dialog',{name:'Goals actions',exact:true});
- assert.equal(await actions.getByRole('link',{name:'Goals settings',exact:true}).getAttribute('href'),'/more?settings=goals');
- assert.equal(await actions.getByRole('link',{name:'Admin',exact:true}).count(),0);
- await actions.getByRole('link',{name:'Goals settings',exact:true}).click();
- await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();
- assert.equal(await page.getByLabel('Notion checklist page',{exact:true}).isVisible(),false);
- assert.equal(imports,0);
- await page.getByText('Import existing goals',{exact:true}).click();
- await page.getByLabel('Notion checklist page',{exact:true}).fill('https://www.notion.so/existing-goals');
- await page.getByRole('button',{name:'Import goals',exact:true}).click();
- await page.getByText('Existing goals imported',{exact:true}).waitFor();
- assert.equal(imports,1);
- const refreshedGoals=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/goals/overview');
- await tabs.getByRole('link',{name:'Goals',exact:true}).click();
- await refreshedGoals;
- await page.getByRole('heading',{name:'Winter milestone',exact:true}).waitFor();
- assert.equal(await page.getByText('Import existing goals',{exact:true}).count(),0);
-
  await page.locator('.goal-row').filter({has:page.getByRole('heading',{name:'Bench press',exact:true})}).click();
  await page.getByRole('heading',{name:'Underlying sessions',exact:true}).waitFor();
  assert.equal(await page.getByRole('img',{name:'Bench press history and required progression'}).isVisible(),true);
@@ -196,11 +177,6 @@ try{
  assert.equal(await page.getByText('Active',{exact:true}).count(),0);
  await achieved.locator('summary').click();
  assert.equal(await achieved.getByRole('heading',{name:'Achieved goal',exact:true}).isVisible(),true);
- await page.goto(base+'/goals?configure=1');
- await page.getByRole('heading',{name:'Notion connection',exact:true}).waitFor();
- assert.equal(new URL(page.url()).pathname,'/more');
- assert.equal(new URL(page.url()).searchParams.get('settings'),'goals');
-
  await page.goto(base+'/home');
  const customize=page.getByRole('button',{name:'Customize Home',exact:true});
  const gallery=page.getByRole('dialog',{name:'Add cards',exact:true});

@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { dataDir } from "../../shared/config.js";
 import { escapeHtml } from "../../shared/html.js";
 import { HttpError } from "../../shared/errors.js";
-import { avatarMime, displayPublicPage, getPublicPage, migratePublicPages, readPageImage, indexablePublicPaths, initializeHomepageContent } from "./public-pages.js";
+import { avatarMime, displayPublicPage, getPublicPage, readPageImage, indexablePublicPaths } from "./public-pages.js";
 
 import { documentShell, informationPages, profileHtml, profileStructuredData, publicMetadata } from "./public-html.js";
 
@@ -16,7 +16,7 @@ async function profileShell(slug: string | undefined, reply: FastifyReply, publi
   reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store");
   let profile;
   try {
-    profile = displayPublicPage(getPublicPage(slug));
+    profile = await displayPublicPage(await getPublicPage(slug));
   } catch (error) {
     if (error instanceof HttpError && error.status === 404) {
       return reply.code(404).header("X-Robots-Tag", "noindex").send(documentShell(shell, "Page not found · dacho.me", '<meta name="robots" content="noindex">', '<main class="page-grid site-frame"><h1>nothing here.</h1><p>This address has not been claimed.</p><a href="/">back home</a></main>'));
@@ -33,11 +33,9 @@ async function profileShell(slug: string | undefined, reply: FastifyReply, publi
 }
 
 export async function registerPublicProfileRoutes(app: FastifyInstance) {
-  migratePublicPages();
-  initializeHomepageContent();
   app.get("/sitemap.xml", async (_request, reply) => reply.type("application/xml; charset=utf-8")
     .header("Cache-Control", "no-store").send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-      [...indexablePublicPaths(), "/privacy", "/support"].map(path => "<url><loc>" + escapeHtml("https://dacho.me" + path) + "</loc></url>").join("") + "</urlset>"));
+      [...await indexablePublicPaths(), "/privacy", "/support"].map(path => "<url><loc>" + escapeHtml("https://dacho.me" + path) + "</loc></url>").join("") + "</urlset>"));
   app.get<{ Params: { page: string } }>("/public-page-shell/:page", async (request, reply) => {
     const page = Object.hasOwn(informationPages, request.params.page) ? informationPages[request.params.page] : undefined;
     const shell = await readFile(indexPath, "utf8");
@@ -52,13 +50,13 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: { slug?: string } }>("/profile", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
-    return displayPublicPage(getPublicPage(request.query.slug));
+    return displayPublicPage(await getPublicPage(request.query.slug));
   });
 
   app.get<{ Querystring: { slug?: string } }>("/profile/avatar", async (request, reply) => {
-    const profile = getPublicPage(request.query.slug);
+    const profile = await getPublicPage(request.query.slug);
     if (profile.imageVersion) {
-      const image = readPageImage(profile.id);
+      const image = await readPageImage(profile.id);
       if (image) return reply.type(image.mime).header("Cache-Control", "no-store")
         .header("X-Content-Type-Options", "nosniff").send(image.bytes);
     }

@@ -6,10 +6,11 @@ import { recordsChanged } from "../../shared/record-events.js";
 import { serialize } from "../../shared/serialize.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { day, itemResults, pageInput, pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
-import { previewToken, writeReceipt } from "../integrations/write-receipt.js";
+import { previewToken } from "../../shared/intent.js";
+import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { assignMilestone, createMilestone, deleteGoal, deleteMilestone, milestoneImpact, saveGoal, updateMilestone } from "./commands.js";
 import { goalOverview, performance } from "./service.js";
-import { goalFrom, goalRevision, milestoneFrom, readGoalDefinitions } from "./store.js";
+import { readGoalDefinitions } from "./store.js";
 
 const name = z.string().trim().min(1).max(100);
 const revision = z.string().min(1).max(100);
@@ -43,23 +44,23 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
     const report = await goalOverview(user);
     const page = pageOf(report.goals.filter(goal => (!input.ids?.length || input.ids.includes(goal.id)) &&
       (!input.type || goal.type === input.type)), input);
-    return { ...page, configured: !!report.sources, milestones: report.milestones.map(milestone => ({ ...milestone,
-        ...(input.includeDefinitionHistory && input.historyLimit > 0 && { definitionHistory: readGoalDefinitions(user, milestone.id, input.historyLimit, input.historyOffset) }),
-      })), errors: report.errors,
-      items: page.items.map(({ history, records, ...record }) => ({ ...publicGoal(record),
-        ...(input.includeDefinitionHistory && input.historyLimit > 0 && { definitionHistory: readGoalDefinitions(user, record.id, input.historyLimit, input.historyOffset) }),
+    return { ...page, milestones: await Promise.all(report.milestones.map(async milestone => ({ ...milestone,
+        ...(input.includeDefinitionHistory && input.historyLimit > 0 && { definitionHistory: await readGoalDefinitions(user, milestone.id, input.historyLimit, input.historyOffset) }),
+      }))), errors: report.errors,
+      items: await Promise.all(page.items.map(async ({ history, records, ...record }) => ({ ...publicGoal(record),
+        ...(input.includeDefinitionHistory && input.historyLimit > 0 && { definitionHistory: await readGoalDefinitions(user, record.id, input.historyLimit, input.historyOffset) }),
         history: pageOf([...history].reverse(), { limit: input.historyLimit, offset: input.historyOffset }),
         records: pageOf([...records].reverse(), { limit: input.historyLimit, offset: input.historyOffset }),
-      })) };
+      }))) };
   }));
   const loadPerformance = () => {
     let report: ReturnType<typeof performance> | undefined;
     return () => report ??= performance(user);
   };
   const save = (item: z.infer<typeof goal>, load: ReturnType<typeof loadPerformance>) =>
-    writeReceipt(user, "goal-save", item.requestId, item, async () => {
+    postgresWriteReceipt(user, "goal-save", item.requestId, item, async () => {
       const row = await saveGoal(user, { ...item, booking: item.requestId, revision: item.existing?.revision }, item.existing?.id, load);
-      return { goal: { ...publicGoal(goalFrom(row)), revision: goalRevision(row) } };
+      return { goal: publicGoal(row) };
     });
   if (has("goals:write")) server.registerTool("save_goal", {
     description: "Create or replace goal definitions in a batch. For edits, supply ID and revision. Use a recorded exercise variant ID for exercise goals. Existing goal types support a body-weight target, a load × reps target, or a sets × reps target.",
@@ -74,15 +75,15 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
       goals: z.array(reference).max(30).default([]),
       newGoals: z.array(goal.omit({ existing: true, milestone: true, deadline: true })).max(20).default([]) }, _meta: security("goals:write"),
   }, input => write(async () => {
-    const row = await writeReceipt(user, "milestone-save", input.requestId, { ...input, goals: undefined, newGoals: undefined }, async () => {
+    const row = await postgresWriteReceipt(user, "milestone-save", input.requestId, { ...input, goals: undefined, newGoals: undefined }, async () => {
       const page = input.existing
         ? await updateMilestone(user, input.existing.id, { ...input, revision: input.existing.revision })
         : await createMilestone(user, { ...input, booking: input.requestId });
-      return { ...milestoneFrom(page), revision: goalRevision(page) };
+      return page;
     });
     const results = await itemResults(input.goals, async goal => {
       const page = await assignMilestone(user, goal.id, row.id, goal.revision);
-      return { goal: { ...publicGoal(goalFrom(page)), revision: goalRevision(page) } };
+      return { goal: publicGoal(page) };
     });
     const load = loadPerformance();
     const created = await itemResults(input.newGoals, item => save({ ...item, milestone: row.id }, load));
@@ -95,7 +96,7 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
       z.object({ type: z.literal("milestone"), id: z.uuid(), confirmation: z.string().min(1).max(100).optional(), requestId: z.uuid().optional() }),
     ]) }, annotations: { destructiveHint: true }, _meta: security("goals:write"),
   }, ({ target }) => write(async () => {
-    if (target.type === "goal") return writeReceipt(user, "goal-remove", target.requestId, target, async () => {
+    if (target.type === "goal") return postgresWriteReceipt(user, "goal-remove", target.requestId, target, async () => {
       await deleteGoal(user, target.id, target.revision);
       return { id: target.id, deleted: true };
     });
@@ -105,16 +106,13 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
     }
     const confirmation = target.confirmation;
     if (!target.requestId) throw new HttpError(400, "Supply a requestId to confirm this removal.");
-    return writeReceipt(user, "milestone-remove", target.requestId, target, async () => {
+    return postgresWriteReceipt(user, "milestone-remove", target.requestId, target, async () => {
       const impact = await milestoneImpact(user, target.id);
       if (previewToken([user, impact]) !== confirmation) throw new HttpError(409, "The milestone or its linked goals changed. Request a fresh preview.");
-      const results = await itemResults(impact.goals, async goal => {
+      for (const goal of impact.goals)
         await assignMilestone(user, goal.id, null, goal.revision, impact.milestone.deadline);
-        return { id: goal.id };
-      });
-      if (results.some(result => !result.ok)) return { id: target.id, deleted: false, results };
       await deleteMilestone(user, target.id);
-      return { id: target.id, deleted: true, results };
+      return { id: target.id, deleted: true };
     });
   }));
 }
