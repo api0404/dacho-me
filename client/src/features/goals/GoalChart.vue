@@ -26,7 +26,7 @@ const inspection = computed(() => [
  <figure ref="container" class="goal-chart">
   <template v-if="points.length">
    <ChartInspection :points="inspection" :label="goal.name + ' history and required progression'">
-   <svg :viewBox="`0 0 ${width} 225`" aria-hidden="true">
+   <svg :viewBox="`0 0 ${width} 225`" role="img" :aria-label="goal.name + ' history and required progression'">
     <line x1="40" :x2="width-40" :y1="y(goal.targetValue)" :y2="y(goal.targetValue)" class="goal-chart-target" />
     <polyline v-if="goal.requiredLine.length" :points="line(goal.requiredLine)" class="goal-chart-required" />
     <polyline v-if="goal.history.length > 1" :points="line(goal.history)" class="goal-chart-recorded" />

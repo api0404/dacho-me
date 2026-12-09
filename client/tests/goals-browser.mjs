@@ -105,7 +105,15 @@ try{
 
  await page.locator('.goal-row').filter({has:page.getByRole('heading',{name:'Bench press',exact:true})}).click();
  await page.getByRole('heading',{name:'Underlying sessions',exact:true}).waitFor();
- assert.equal(await page.getByRole('img',{name:'Bench press history and required progression'}).isVisible(),true);
+ const goalImage=page.getByRole('img',{name:'Bench press history and required progression',exact:true});
+ await goalImage.waitFor({state:'visible'});
+ const inspector=page.locator('.goal-chart .chart-inspection');
+ await inspector.focus();
+ await inspector.press('Home');
+ await inspector.locator('.chart-inspection-tooltip').waitFor({state:'visible'});
+ assert.ok((await inspector.locator('.chart-inspection-tooltip').textContent()).trim().length>0);
+ await inspector.press('Escape');
+ await inspector.locator('.chart-inspection-tooltip').waitFor({state:'hidden'});
  assert.equal(await page.getByRole('link',{name:/Dec 1, 2026.*50 kg/}).getAttribute('href'),'/training?session=workout%3Atest#sessions');
  await page.screenshot({path:`${screenshots}/detail-mobile.png`,fullPage:true});
  await page.getByRole('button',{name:'Edit goal',exact:true}).click();
@@ -139,6 +147,15 @@ try{
  assert.equal(await page.locator('.home-weight').getByText('7-day avg.',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('.home-weight').getByText('5.0 kg to target',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('.home-weight').getByText('Winter milestone',{exact:true}).count(),0);
+ const weightInspector=page.locator('.home-weight .chart-inspection');
+ await weightInspector.focus();
+ await weightInspector.press('End');
+ const weightTooltip=weightInspector.locator('.chart-inspection-tooltip');
+ await weightTooltip.waitFor({state:'visible'});
+ assert.match(await weightTooltip.textContent(),/2026-12-01/);
+ assert.match(await weightTooltip.textContent(),/78(?:[.,]0+)? kg/);
+ await weightInspector.press('Escape');
+ await weightTooltip.waitFor({state:'hidden'});
  const summary=page.getByRole('region',{name:'Goals overview',exact:true});
  const dismiss=page.getByRole('button',{name:'Dismiss notification'});
  if(await dismiss.isVisible())await dismiss.click();
