@@ -147,6 +147,14 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal((await pool.query("SELECT 1 FROM core.notion_connections WHERE command_enabled")).rowCount,0);
   assert.equal((await pool.query("SELECT 1 FROM core.notion_projections WHERE automatic")).rowCount,0);
   await pool.query("UPDATE identity.\"user\" SET banned=false WHERE id='notion-owner'");
+  const { today, shift } = await import("../../dist/src/shared/calendar.js");
+  const to = today(), from = shift(to,-6);
+  const batchConfig = {kind:"body",from,to,consent:true,automatic:true,rollingDays:7};
+  assert.equal((await post("/provision",{...batchConfig,rollingDays:8})).statusCode,400);
+  const batchAdded = await post("/provision",batchConfig);
+  assert.equal(batchAdded.statusCode,200,batchAdded.body);
+  const scheduled = (await pool.query("SELECT automatic,rolling_days,next_sync_at>now() AS queued FROM core.notion_projections WHERE kind='body'")).rows[0];
+  assert.deepEqual(scheduled,{automatic:true,rolling_days:7,queued:true});
   const disconnected=await app.inject({method:"DELETE",url:path+"/connect",headers:owner});
   assert.equal(disconnected.statusCode,200,disconnected.body);
   assert.equal((await pool.query("SELECT 1 FROM core.notion_objects")).rowCount,0);

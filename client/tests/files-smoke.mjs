@@ -16,7 +16,7 @@ const chunks = [];
 const notion = {
   enabled: true, connected: true, commandsAvailable: false,
   commands: { enabled: false, ready: false, pending: false, error: null },
-  available: [{ kind: "weight", title: "Weight" }],
+  available: [{ kind: "weight", title: "Weight" }, {kind:"foods",title:"Foods"}, {kind:"body",title:"Body measurements"}, {kind:"places_daily",title:"Places daily summary (sensitive)"}],
   projections: [{ kind: "weight", from: "2026-01-01", to: "2026-01-31", ready: true, automatic: true,
     provisionPending: false, lastSuccess: null, lastError: null }],
 };
@@ -38,6 +38,19 @@ await page.route("**/*", async (route) => {
     case "/auth/get-session": return route.fulfill({ json: { user } });
     case "/api/account/profile": return route.fulfill({ json: { ...user, modules: { files: true } } });
     case "/api/notion-adapter": return route.fulfill({ json: notion });
+    case "/api/notion-adapter/preview":
+      return route.fulfill({json:{count:3,fields:["Example field"]}});
+    case "/api/notion-adapter/provision": {
+      const body = request.postDataJSON();
+      assert.equal(body.consent,true);
+      assert.equal(body.automatic,true);
+      assert.equal(body.sensitiveConsent,false);
+      assert.ok(["foods","body"].includes(body.kind));
+      assert.equal(body.rollingDays,body.kind === "body" ? 365 : null);
+      notion.projections.push({kind:body.kind,from:body.from,to:body.to,ready:true,automatic:true,
+        rollingDays:body.rollingDays,provisionPending:false,lastSuccess:null,lastError:null});
+      return route.fulfill({json:notion});
+    }
     case "/api/notion-adapter/sync":
       notion.projections[0].lastError = "Review permission or remote identity before retrying";
       notion.projections[0].automatic = false;
@@ -193,7 +206,18 @@ try {
   await integrations.getByRole("button", { name: "Create ShareX config" }).click();
   assert.match((await downloaded).suggestedFilename(), /^dacho-test-desktop-.*\.sxcu$/);
   await page.goto(base + "/more?settings=notion");
-  await page.getByRole("button",{name:"Sync next batch"}).click();
+  await page.getByRole("button",{name:"Set up projections",exact:true}).click();
+  assert.equal(await page.getByRole("checkbox",{name:"Places daily summary (sensitive)"}).isChecked(),false);
+  await page.getByRole("button",{name:"Preview selected (2)",exact:true}).click();
+  const create = page.getByRole("button",{name:"Create 2 projections",exact:true});
+  await create.waitFor();
+  assert.equal(await create.isEnabled(),false);
+  await page.getByRole("checkbox",{name:"I authorize these copies in the connected Notion workspace."}).check();
+  await create.click();
+  await page.getByText("2 projections created.",{exact:false}).waitFor();
+  assert.equal(notion.projections.length,3);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  await page.getByRole("button",{name:"Sync next batch"}).first().click();
   await page.getByRole("alert").getByText("Notion schema changed.",{exact:true}).waitFor();
   await page.getByText("Notion export is not enabled on this server.",{exact:true}).waitFor();
   page.once("dialog", dialog => dialog.accept());

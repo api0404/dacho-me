@@ -75,3 +75,7 @@ and regression coverage.
 Remaining gates: hosted CI, real Notion API and assistant pilot,
 remaining R6/R7 regression cases, and operational package 02A.
 No production deployment or activation was performed.
+
+## Batch setup follow-up (2026-12-10)
+
+The settings UI now supports selecting multiple missing projections, previewing each record count and field set, and provisioning sequentially after explicit consent. Recommended bounded ranges are editable; account-wide sources have no rolling window and Places is excluded by default and requires separate consent. Initial automatic sync can be queued during provisioning, with a two-minute delay to reduce contention with the setup. The flow stops on the first failed provisioning request and refreshes persisted state; it never blindly retries uncertain remote creates. Existing projection controls and manual setup remain available. No schema migration is required. Added browser and PostgreSQL regression cases; execution and real Notion verification remain pending for this follow-up.

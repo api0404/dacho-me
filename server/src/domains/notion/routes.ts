@@ -177,6 +177,12 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     const user = request.principal!.id, body = object(request.body), kind = parseKind(body.kind);
     const {from,to} = projectionRange(body.from,body.to);
     if (body.consent !== true || (kind==="places_daily"&&body.sensitiveConsent!==true)) throw new HttpError(400,"Confirm this projection's external export and separate Places consent.");
+    const rolling = body.rollingDays ?? null;
+    if (rolling !== null && (typeof rolling !== "number" || !Number.isInteger(rolling) || rolling < 1 ||
+        rolling > (kind === "places_daily" ? 31 : 366) || to !== today() || from !== shift(to, 1 - rolling)))
+      throw new HttpError(400, "Invalid rolling window; refresh the preview.");
+    if (body.automatic !== undefined && typeof body.automatic !== "boolean") throw new HttpError(400, "Specify automatic sync.");
+    const automatic = body.automatic === true;
     return notionLock(user,async () => {
       await assertProjection(user,kind);
       await projectionRows(user,kind,from,to);
@@ -188,15 +194,16 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       if (!result.rowCount) throw new HttpError(409,"This projection already exists or its provisioning outcome is unknown.");
       try {
         const {database,source} = await client.provision(c.parent_id,kind,namespace);
-        await db.query(`UPDATE core.notion_projections SET source_id=$3,database_id=$4,provision_pending=false
-          WHERE user_id=$1 AND kind=$2`, [user,kind,source,database]);
+        await db.query(`UPDATE core.notion_projections SET source_id=$3,database_id=$4,provision_pending=false,
+          rolling_days=$5,automatic=$6,next_sync_at=now()+CASE WHEN $6 THEN interval '2 minutes' ELSE interval '0 seconds' END
+          WHERE user_id=$1 AND kind=$2`, [user,kind,source,database,rolling,automatic]);
         return state(user);
       } catch (error) {
         if (error instanceof NotionThrottle) {
           await db.query("DELETE FROM core.notion_projections WHERE user_id=$1 AND kind=$2 AND provision_pending", [user,kind]);
           throw error;
         }
-        await db.query("UPDATE core.notion_projections SET last_error='Provisioning requires review WHERE user_id=$1 AND kind=$2",[user,kind]);
+        await db.query("UPDATE core.notion_projections SET last_error='Provisioning requires review' WHERE user_id=$1 AND kind=$2",[user,kind]);
         throw new HttpError(502,"Provisioning outcome unknown. Review Notion before reconnecting.");
       }
     });
