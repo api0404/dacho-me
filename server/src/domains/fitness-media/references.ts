@@ -94,13 +94,28 @@ export async function checkedLinks(user: string, links: MediaLinks, kind: "body"
   return links;
 }
 
+export function resolveTrainingSet(
+  links: Pick<MediaLinks, "setPageId" | "setId" | "setIdentity">,
+  refs: Awaited<ReturnType<typeof trainingReferences>>,
+) {
+  const match = links.setPageId ? refs.sets.get(links.setPageId) : null;
+  if (!match || match.set.id !== links.setId) return null;
+  const { mediaIdentity } = match.set;
+  if (mediaIdentity === links.setIdentity) return match;
+
+  // A late set can reuse a previously unique provider ID. Boostcamp then adds
+  // a signature to the derived identity, while the original set and page IDs stay stable.
+  const current = JSON.parse(mediaIdentity) as unknown[];
+  return current.length === 4 && JSON.stringify(current.slice(0, 3)) === links.setIdentity ? match : null;
+}
+
 export function describeTraining(links: MediaLinks, refs: Awaited<ReturnType<typeof trainingReferences>>) {
-  const exact = links.setPageId ? refs.sets.get(links.setPageId) : null;
-  const set = exact?.set.id === links.setId && exact.set.mediaIdentity === links.setIdentity ? exact.set : null;
+  const match = resolveTrainingSet(links, refs);
+  const set = match?.set;
   const workouts = links.sessionId ? refs.workouts.get(links.sessionId) : undefined;
-  const session = set ? exact!.session : workouts?.length === 1 ? workouts[0] : null;
+  const session = match ? match.session : workouts?.length === 1 ? workouts[0] : null;
   const related = links.exerciseId ? refs.exercises.get(links.exerciseId)?.filter(item => !session || session === item.session) : undefined;
-  const exercise = set ? exact!.exercise : related?.[0]?.exercise;
+  const exercise = match ? match.exercise : related?.[0]?.exercise;
   return {
     session: session && { id: session.id, day: session.day, title: session.split || session.title, startedAt: session.startedAt },
     exercise: exercise ? { name: exercise.name, series: exercise.series, mode: exercise.mode, perSide: exercise.perSide } : null,

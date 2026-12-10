@@ -40,7 +40,7 @@ export async function registerMainHost(app: FastifyInstance) {
     if (request.method === "POST" && [activitySyncPath, intakePath].includes(request.routeOptions.url ?? "")) return;
     if (
       !["GET", "HEAD"].includes(request.method) &&
-      !request.headers["x-api-key"] &&
+      !(request.headers["x-api-key"] && !request.headers.origin && !request.headers.cookie) &&
       !["https://dacho.me", "https://app.dacho.me"].includes(request.headers.origin || "")
     )
       throw new HttpError(403, "Invalid request origin.");

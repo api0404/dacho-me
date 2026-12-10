@@ -22,6 +22,7 @@ bash infra/release/package-poppler.sh server/dist/poppler
   trap 'result=$?; echo "Backend finished in $((SECONDS-started))s (exit $result)"' EXIT
   npm --prefix server run test:built
   npm --prefix server run check:postgres-auth
+  npm --prefix server run test:postgres
 ) > >(tee "$RUNNER_TEMP/backend.log" | sed -u 's/^/[backend] /') 2>&1 &
 backend=$!
 (

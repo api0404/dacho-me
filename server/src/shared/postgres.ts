@@ -45,3 +45,19 @@ export async function inTransaction<T>(pool: Pool, action: (client: PoolClient) 
     client.release(releaseError);
   }
 }
+
+// A batch can report an item failure and continue inside an outer transaction.
+export async function inSavepoint<T>(action: () => Promise<T>): Promise<T> {
+  const active = transaction.getStore();
+  if (!active) return action();
+  const { client } = active;
+  await client.query("SAVEPOINT batch_item");
+  try {
+    return await action();
+  } catch (error) {
+    await client.query("ROLLBACK TO SAVEPOINT batch_item");
+    throw error;
+  } finally {
+    await client.query("RELEASE SAVEPOINT batch_item");
+  }
+}

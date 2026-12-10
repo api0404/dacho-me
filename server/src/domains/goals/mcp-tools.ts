@@ -2,6 +2,7 @@ import type { Scope } from "../integrations/oauth.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
+import { inSavepoint } from "../../shared/postgres.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { serialize } from "../../shared/serialize.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
@@ -74,21 +75,22 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
     inputSchema: { requestId: z.uuid(), existing: reference.optional(), name, deadline: day,
       goals: z.array(reference).max(30).default([]),
       newGoals: z.array(goal.omit({ existing: true, milestone: true, deadline: true })).max(20).default([]) }, _meta: security("goals:write"),
-  }, input => write(async () => {
+  }, input => write(() => postgresWriteReceipt(user, "milestone-batch-save", input.requestId, input, async () => {
+    // Reuse milestone IDs from receipts created before whole-batch replay.
     const row = await postgresWriteReceipt(user, "milestone-save", input.requestId, { ...input, goals: undefined, newGoals: undefined }, async () => {
       const page = input.existing
         ? await updateMilestone(user, input.existing.id, { ...input, revision: input.existing.revision })
         : await createMilestone(user, { ...input, booking: input.requestId });
       return page;
     });
-    const results = await itemResults(input.goals, async goal => {
+    const results = await itemResults(input.goals, goal => inSavepoint(async () => {
       const page = await assignMilestone(user, goal.id, row.id, goal.revision);
       return { goal: publicGoal(page) };
-    });
+    }));
     const load = loadPerformance();
-    const created = await itemResults(input.newGoals, item => save({ ...item, milestone: row.id }, load));
+    const created = await itemResults(input.newGoals, item => inSavepoint(() => save({ ...item, milestone: row.id }, load)));
     return { milestone: row, results, created };
-  }));
+  })));
   if (has("goals:write")) server.registerTool("remove_goal_or_milestone", {
     description: "Remove a goal by ID and revision. For milestones, preview the linked goals, then supply the returned confirmation. Removing a milestone detaches linked goals and preserves their deadline.",
     inputSchema: { target: z.discriminatedUnion("type", [

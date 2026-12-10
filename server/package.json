@@ -17,7 +17,8 @@
     "import:postgres-goals": "node scripts/import-postgres-goals.mjs",
     "import:postgres-activity": "node scripts/import-postgres-activity.mjs",
     "import:postgres-training": "node scripts/import-postgres-training.mjs",
-    "import:postgres-nutrition": "node scripts/import-postgres-nutrition.mjs"
+    "import:postgres-nutrition": "node scripts/import-postgres-nutrition.mjs",
+    "test:postgres": "node --test test/postgres/*.test.mjs"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.5",

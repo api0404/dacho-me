@@ -18,6 +18,7 @@ export function postgresWriteReceipt<T>(user: string, operation: string, request
       if (prior.fingerprint !== hash) throw new HttpError(409, "This request ID was already used with different details.");
       return prior.result;
     }
+    // Canonical writes must use postgresConnection() or inTransaction() on the runtime pool.
     const result = await save();
     await client.query("UPDATE core.write_receipts SET result=$4 WHERE user_id=$1 AND operation=$2 AND request_id=$3",
       [...key, JSON.stringify(result)]);

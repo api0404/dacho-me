@@ -10,7 +10,7 @@ import { id, now } from "../../shared/security.js";
 import type { FileRecord } from "../../shared/types.js";
 import { authorizeMedia, permitsFitnessMime } from "./file-policy.js";
 import { areaFor, type Area, type Category, type createInput, type filters, type updateInput } from "./contracts.js";
-import { checkedLinks, describeTraining, photoReferences, trainingReferences, type MediaLinks } from "./references.js";
+import { checkedLinks, describeTraining, photoReferences, resolveTrainingSet, trainingReferences, type MediaLinks } from "./references.js";
 
 type Create = z.output<typeof createInput>;
 type Update = z.output<typeof updateInput>;
@@ -241,12 +241,23 @@ export async function listMedia(user: string, area: Area, input: Filters, browse
 
 export async function attachmentCounts(user: string) {
   await authorizeMedia(user, "training");
-  const { rows } = await postgresConnection().query<{ pageId: string; setId: string; identity: string; count: number }>(`
+  const { rows } = await postgresConnection().query<{ pageId: string; setId: string | null; identity: string | null; count: number }>(`
     SELECT m.set_page_id AS "pageId",m.set_id AS "setId",m.set_identity AS identity,COUNT(*)::integer AS count
     ${from} WHERE m.user_id=$1 AND m.set_page_id IS NOT NULL AND ${live}
     GROUP BY m.set_page_id,m.set_id,m.set_identity
   `, [user]);
-  return { sets: rows };
+  if (!rows.length) return { sets: rows };
+  const refs = await trainingReferences(user);
+  const counts = new Map<string, typeof rows[number]>();
+  for (const row of rows) {
+    const match = resolveTrainingSet({ setPageId: row.pageId, setId: row.setId, setIdentity: row.identity }, refs);
+    const identity = match?.set.mediaIdentity ?? row.identity;
+    const key = JSON.stringify([row.pageId, row.setId, identity]);
+    const set = counts.get(key);
+    if (set) set.count += row.count;
+    else counts.set(key, { ...row, identity });
+  }
+  return { sets: [...counts.values()] };
 }
 
 export async function mediaFile(user: string, area: Area, mediaId: string) {

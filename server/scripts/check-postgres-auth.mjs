@@ -1,49 +1,29 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { betterAuth } from "better-auth";
 import { defaultKeyHasher } from "@better-auth/api-key";
 import { getMigrations } from "better-auth/db/migration";
-import pg from "pg";
 import { DatabaseSync } from "node:sqlite";
 import { migratePostgres } from "./postgres-migrations.mjs";
 import { stageNotionSnapshot } from "./stage-postgres-notion.mjs";
 import { importBodySnapshot } from "./import-postgres-body.mjs";
 import { importSqliteSnapshot } from "./import-postgres-sqlite.mjs";
+import { disposablePostgres } from "./fixtures/disposable-postgres.mjs";
 
-const connectionString = process.env.DACHO_TEST_POSTGRES_URL;
-if (!connectionString) throw new Error("Set DACHO_TEST_POSTGRES_URL to a disposable PostgreSQL test database.");
-
-process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
-process.env.EMAIL_TRANSPORT = "test";
-const fixtureDir = await mkdtemp(path.join(tmpdir(), "dacho-postgres-fixture-"));
-process.env.UPLOAD_DIR = path.join(fixtureDir, "uploads");
-const { buildApp } = await import("../dist/src/app.js");
-
-const { authOptions } = await import("../dist/src/domains/identity/auth-options.js");
+const fixture = await disposablePostgres({ migrate: false });
+const { pool } = fixture;
 const legacy = new DatabaseSync(":memory:");
-await mkdir(process.env.UPLOAD_DIR, { recursive: true });
-await mkdir(path.join(fixtureDir, "pending"), { recursive: true });
-legacy.exec(await readFile(new URL("./fixtures/legacy-schema.sql", import.meta.url), "utf8"));
-const { bodyRepository } = await import("../dist/src/domains/weight/repository.js");
-const { closePostgres, createPostgresPool } = await import("../dist/src/shared/postgres.js");
-const { hashPassword } = await import("../dist/src/shared/security.js");
-
-const database = "auth_rehearsal_" + randomBytes(8).toString("hex");
-const testUrl = new URL(connectionString);
-testUrl.pathname = "/" + database;
-const setup = new pg.Pool({ connectionString });
-testUrl.searchParams.set("options", "-c search_path=identity");
-const pool = createPostgresPool(testUrl.href);
-
 const origin = new Headers({ origin: "https://app.dacho.me" });
 const password = "example migration fixture";
 const email = "owner@example.test";
 const userId = "legacy-owner-id";
 
 try {
+  const { authOptions } = await import("../dist/src/domains/identity/auth-options.js");
+  const { bodyRepository } = await import("../dist/src/domains/weight/repository.js");
+  const { hashPassword } = await import("../dist/src/shared/security.js");
+  legacy.exec(await readFile(new URL("./fixtures/legacy-schema.sql", import.meta.url), "utf8"));
   legacy.exec(`
     CREATE TABLE public_pages (
       id TEXT PRIMARY KEY,user_id TEXT,slug TEXT,name TEXT,bio TEXT DEFAULT '',instagram TEXT DEFAULT '',
@@ -162,7 +142,6 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
   legacy.prepare(`INSERT INTO apikey (id,name,referenceId,key,createdAt,updatedAt)
     VALUES (?,?,?,?,?,?)`).run("legacy-api-key", "Migration fixture", userId, await defaultKeyHasher(legacyKey), now, now);
 
-  await setup.query(`CREATE DATABASE "${database}"`);
   const concurrent = await Promise.all([migratePostgres(pool), migratePostgres(pool)]);
   assert.deepEqual(concurrent.map(applied => applied.length).sort(), [0, 14]);
   assert.deepEqual(await migratePostgres(pool), []);
@@ -271,9 +250,8 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
   await repo.deleteBody(userId, edited.id, edited.revision);
   await repo.setTarget(userId, 82.25);
   assert.equal(await repo.target(userId), 82.25);
-  process.env.DATABASE_URL = testUrl.href;
-  const app = await buildApp();
-  try {
+  {
+    const app = await fixture.startApp();
     await legacy.prepare("INSERT INTO user_modules (user_id,files,atlas,boostcamp,nutrition,weight,places) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")
       .run(userId, 1, 0, 0, 0, 1, 0);
     const signedIn = await app.inject({
@@ -490,19 +468,10 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
     assert.equal(refreshed.statusCode, 200, refreshed.body);
     assert.equal((await form("/oauth/token", refreshInput, { host: "app.dacho.me" })).statusCode, 400);
     assert.equal((await app.inject({ method: "GET", url: "/mcp", headers: mcpHeaders })).statusCode, 401);
-  } finally {
-    await app.close();
-    await closePostgres();
   }
   const version = await pool.query("SHOW server_version");
   console.log(`PostgreSQL ${version.rows[0].server_version}: migrated password sign-in, session, role, API key, OAuth and MCP, public pages, uploads and Library sharing, Places intake and deletion, occupancy, and native tracker reads and writes passed.`);
 } finally {
   legacy.close();
-  await pool.end();
-  try {
-    await setup.query(`DROP DATABASE IF EXISTS "${database}"`);
-  } finally {
-    await setup.end();
-    await rm(fixtureDir, { recursive: true, force: true });
-  }
+  await fixture.close();
 }

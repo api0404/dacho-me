@@ -64,7 +64,11 @@ class ReleaseTests(unittest.TestCase):
             for target in (release, second):
                 (target / "server").mkdir(parents=True)
                 (target / "web").mkdir()
-            with patch.object(promote, "SERVER", runtime), patch.object(promote, "WEB", web):
+            with (
+                patch.object(promote, "SERVER", runtime),
+                patch.object(promote, "WEB", web),
+                patch.object(promote, "POSTGRES_AUTHORITY", root / "postgres-authoritative"),
+            ):
                 with patch.object(promote, "restart"), patch.object(promote.subprocess, "run", side_effect=OSError):
                     with self.assertRaises(OSError):
                         promote.promote(release)

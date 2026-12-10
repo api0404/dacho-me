@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
+import { seedAccount } from "./accounts.mjs";
+
+let fixture, saveWorkouts, inTransaction, postgresPool;
+before(async () => {
+  fixture = await disposablePostgres();
+  ({ saveWorkouts } = await import("../../dist/src/domains/training/ingest.js"));
+  ({ inTransaction, postgresPool } = await import("../../dist/src/shared/postgres.js"));
+});
+after(() => fixture?.close());
+
+const completed = "2026-01-03T11:00:00Z";
+const series = '["historical press","exercise-1","dumbbell",false]';
+const providerSet = (number, setId, weight = 20) => ({
+  exercise: "Renamed Dumbbell Press", exercise_id: "exercise-1", source_name: "Dumbbell Press",
+  set_id: setId, number, weight, reps: 6, rir: 2, note: "", seconds: null, exercise_order: 1,
+});
+const workout = sets => ({
+  key: "shared-anchor", source_id: "provider-workout", completed, day: "Upper", title: "Test session",
+  program: "Fixture", fully_mapped: true, duration_seconds: 600, sets,
+});
+const ingest = (user, payload) => inTransaction(postgresPool(), client => saveWorkouts(client, user, [payload]));
+
+async function historical(user, sets) {
+  const { pool } = fixture;
+  await seedAccount(pool, user, { files: true, boostcamp: true });
+  await pool.query(`
+    INSERT INTO training.sessions (user_id,id,provider_anchor,day,completed_at) VALUES ($1,'legacy-session','shared-anchor','2026-01-03',$2)
+  `, [user, completed]);
+  await pool.query(`
+    INSERT INTO training.exercise_variants (user_id,series,provider_id,name,aliases,mode)
+    VALUES ($1,$2,'exercise-1','Historical Press',ARRAY['historical press'],'dumbbell')
+  `, [user, series]);
+  for (const [id, position, provider] of sets) {
+    await pool.query(`
+      INSERT INTO training.sets (user_id,id,source_page_id,session_id,series,provider_set_id,signature,
+        exercise_position,set_position,load,reps,rir,set_type)
+      VALUES ($1,$2,$3,'legacy-session',$4,$5,'[20,6,2,null]',1,$6,20,6,2,'working')
+    `, [user, id, "page-" + id, series, provider, position]);
+  }
+  const first = sets[0];
+  const repeated = sets.filter(set => set[2] === first[2]).length > 1;
+  const identity = ["shared-anchor", "exercise-1", first[2], ...(repeated ? [[20, 6, 2, null]] : [])];
+  await recording(user, first[0], "page-" + first[0], JSON.stringify(identity));
+}
+
+async function recording(user, setId, pageId, identity) {
+  const { pool } = fixture;
+  await pool.query(`
+    INSERT INTO library.files (id,user_id,stored_name,original_name,mime,size,created_at,visibility)
+    VALUES ($2,$1,$2,'test.mp4','video/mp4',8,now(),'private')
+  `, [user, "file-" + user]);
+  await pool.query(`
+    INSERT INTO library.fitness_media (id,user_id,file_id,category,day,session_id,set_page_id,set_id,set_identity,created_at,updated_at)
+    VALUES ($2,$1,$3,'recording','2026-01-03','source:shared-anchor',$4,$5,$6,now(),now())
+  `, [user, "media-" + user, "file-" + user, pageId, setId, identity]);
+}
+
+async function setsFor(user) {
+  return (await fixture.pool.query(`
+    SELECT id,source_page_id,session_id,series,provider_set_id,set_position,load,rir
+    FROM training.sets WHERE user_id=$1 ORDER BY set_position,id
+  `, [user])).rows;
+}
+
+test("R1 reimports migrated sets, including duplicate provider IDs and renamed exercise, with their recording intact", async () => {
+  const user = "historical-owner";
+  await historical(user, [["original-a", 1, "duplicate"], ["original-b", 2, "duplicate"]]);
+  const prior = await setsFor(user);
+  const payload = workout([providerSet(1, "duplicate"), providerSet(2, "duplicate")]);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await ingest(user, payload);
+    assert.deepEqual([result.createdSets, result.updatedSets, result.unchangedSets, result.ambiguousSets], [0, 0, 2, 0]);
+    assert.deepEqual(result.createdSessionIds, []);
+    assert.equal(result.latestVerifiedSessionId, "legacy-session");
+  }
+  assert.deepEqual(await setsFor(user), prior);
+  const { attachmentCounts, listMedia } = await import("../../dist/src/domains/fitness-media/service.js");
+  const originalIdentity = '["shared-anchor","exercise-1","duplicate",[20,6,2,null]]';
+  assert.deepEqual((await attachmentCounts(user)).sets, [{ pageId: "page-original-a", setId: "original-a", identity: originalIdentity, count: 1 }]);
+
+  const late = workout([{ ...providerSet(1, "duplicate", 20.25), rir: 0 }, providerSet(2, "duplicate"), providerSet(3, "duplicate", 21)]);
+  const result = await ingest(user, late);
+  assert.deepEqual([result.createdSets, result.updatedSets, result.unchangedSets, result.ambiguousSets], [1, 1, 1, 0]);
+  const rows = await setsFor(user);
+  assert.deepEqual(rows.slice(0, 2), [{ ...prior[0], load: 20.25, rir: 0 }, prior[1]]);
+  assert.equal(rows[2].series, series);
+  assert.equal(rows[2].load, 21);
+  const { trainingAnalytics } = await import("../../dist/src/domains/training/service.js");
+  const { sessions: [session] } = await trainingAnalytics(user);
+  assert.equal(session.exercises.length, 1);
+  assert.deepEqual(session.exercises[0].sets.map(set => [set.order, set.load, set.rir]), [[1, 20.25, 0], [2, 20, 2], [3, 21, 2]]);
+  const { items: [video] } = await listMedia(user, "training", { limit: 1, offset: 0 });
+  assert.equal(video.training.unresolved, false);
+  assert.deepEqual(video.training.set, { id: "original-a", pageId: "page-original-a", order: 1, load: 20.25, reps: 6, rir: 0 });
+  assert.equal((await ingest(user, late)).unchangedSets, 3);
+  assert.deepEqual(await setsFor(user), rows);
+});
+
+test("R1 reorders unique provider sets, holds ambiguous claims, and serializes overlapping syncs per tenant", async () => {
+  const ambiguous = "ambiguous-owner";
+  const separate = "separate-owner";
+  await historical(ambiguous, [["original-a", 1, "repeat"], ["original-b", 3, "repeat"]]);
+  await historical(separate, [["original-a", 1, "first"], ["original-b", 3, "second"]]);
+  const prior = await setsFor(ambiguous);
+  const [unresolved, moved] = await Promise.all([
+    ingest(ambiguous, workout([providerSet(1, "repeat"), providerSet(2, "repeat"), providerSet(4, "repeat")])),
+    ingest(separate, workout([providerSet(1, "second"), providerSet(3, "first")])),
+  ]);
+  assert.deepEqual([unresolved.createdSets, unresolved.unchangedSets, unresolved.ambiguousSets], [0, 1, 2]);
+  assert.deepEqual(await setsFor(ambiguous), prior);
+  assert.equal(unresolved.latestVerifiedSessionId, null);
+  assert.equal(moved.updatedSets, 2);
+  assert.deepEqual((await setsFor(separate)).map(row => row.id), ["original-b", "original-a"]);
+  const competing = await ingest(separate, workout([providerSet(1, "second"), providerSet(1, "")]));
+  assert.equal(competing.ambiguousSets, 2);
+  const identical = workout([providerSet(1, "second"), providerSet(2, "late"), providerSet(3, "first")]);
+  const [left, right] = await Promise.all([ingest(separate, identical), ingest(separate, { ...identical, source_id: "other-source-id" })]);
+  assert.deepEqual([left.createdSets, right.createdSets].sort(), [0, 1]);
+  assert.equal((await setsFor(separate)).length, 3);
+  assert.equal((await fixture.pool.query("SELECT 1 FROM training.sessions WHERE user_id=$1", [separate])).rowCount, 1);
+  assert.deepEqual(await setsFor(ambiguous), prior);
+});
+
+test("R1 allocates a new ID when a late set reuses the original position of a moved set", async () => {
+  const user = "late-set-owner";
+  await seedAccount(fixture.pool, user, { boostcamp: true, files: true });
+  assert.equal((await ingest(user, workout([providerSet(1, "repeat")]))).createdSets, 1);
+  const [original] = await setsFor(user);
+  await recording(user, original.id, original.source_page_id, '["shared-anchor","exercise-1","repeat"]');
+  assert.equal((await ingest(user, workout([providerSet(2, "repeat")]))).updatedSets, 1);
+  const expanded = workout([providerSet(1, "repeat", 22), providerSet(2, "repeat")]);
+  assert.equal((await ingest(user, expanded)).createdSets, 1);
+  const result = await setsFor(user);
+  assert.equal(result.length, 2);
+  assert.notEqual(result[0].id, original.id);
+  assert.deepEqual(result[1], { ...original, set_position: 2 });
+  const { attachmentCounts, listMedia } = await import("../../dist/src/domains/fitness-media/service.js");
+  const { items: [video] } = await listMedia(user, "training", { limit: 1, offset: 0 });
+  assert.equal(video.training.unresolved, false);
+  assert.equal(video.training.set.id, original.id);
+  assert.equal(video.training.set.order, 2);
+  assert.deepEqual((await attachmentCounts(user)).sets, [{
+    pageId: original.source_page_id, setId: original.id, identity: '["shared-anchor","exercise-1","repeat",[20,6,2,null]]', count: 1,
+  }]);
+  assert.equal((await ingest(user, expanded)).unchangedSets, 2);
+  assert.deepEqual(await setsFor(user), result);
+});
