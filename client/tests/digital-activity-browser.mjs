@@ -61,7 +61,10 @@ try {
   await page.getByLabel("The code matches and I authorize these uploads.",{exact:true}).check();
   await pair.click();
   await page.getByText("Device paired. Return to the Windows client to finish setup.",{exact:true}).waitFor();
-  assert.equal(new URL(page.url()).hash,"");
+  assert.equal(new URL(page.url()).hash,"#settings");
+  const tabs=page.getByRole("navigation",{name:"Digital Activity",exact:true});
+  assert.deepEqual(await tabs.getByRole("link").allTextContents(),["Overview","History","Settings"]);
+  assert.equal(await tabs.getByRole("link",{name:"Settings",exact:true}).getAttribute("aria-current"),"page");
   const secret=page.getByLabel("Device token",{exact:true});
   assert.equal(await secret.count(),0);
   page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Allow domains",exact:true}).click();
@@ -75,20 +78,26 @@ try {
   await page.getByRole("button",{name:"Save rules",exact:true}).click();
   await page.getByText("Category rules saved.",{exact:true}).waitFor();
   assert.deepEqual(rules,[{kind:"app",pattern:"code",category:"Development"}]);
-  await page.getByRole("button",{name:"Overview",exact:true}).click();
+  await tabs.getByRole("link",{name:"Overview",exact:true}).click();
   await page.getByRole("button",{name:"Refresh",exact:true}).click();
   await page.getByText("Unique active time",{exact:true}).waitFor();
   await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
   const segment=page.locator(".digital-segment").first();await segment.click();
   await page.locator(".digital-detail").waitFor();
   assert.match(await page.locator(".digital-detail").innerText(),/code/);
-  await page.getByLabel("Activity period",{exact:true}).selectOption("week");
+  await tabs.getByRole("link",{name:"History",exact:true}).click();
+  await page.getByRole("group",{name:"History range",exact:true}).getByRole("button",{name:"Week",exact:true}).click();
   await page.getByRole("heading",{name:"Daily active time",exact:true}).waitFor();
+  await page.getByRole("button",{name:"History filters",exact:true}).click();
+  const sheet=page.getByRole("dialog",{name:"History filters",exact:true});
+  await sheet.getByLabel("Device",{exact:true}).selectOption(deviceId);
+  await sheet.getByRole("button",{name:"Apply filters",exact:true}).click();
+  await page.getByText("Filters: Desktop",{exact:true}).waitFor();
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:900});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
-  await page.getByRole("button",{name:"Devices & settings",exact:true}).click();
+  await tabs.getByRole("link",{name:"Settings",exact:true}).click();
   page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Revoke",exact:true}).click();
   await page.getByText("Device revoked.",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Rotate",exact:true}).count(),0);

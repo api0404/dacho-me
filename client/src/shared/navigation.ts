@@ -30,6 +30,8 @@ function storedRoute(url: URL) {
   // A saved workspace route is not an intentional link to a historical food log.
   if (safe.pathname.replace(/\/$/, "") === "/nutrition") safe.searchParams.delete("date");
   for (const key of [...safe.searchParams.keys()]) if (!["view", "session", "exercise", "day", "date", "access", "settings", "advanced", "goal", "configure"].includes(key)) safe.searchParams.delete(key);
+  // Pairing is a short-lived secret-bearing URL, never a saved workspace route.
+  if (safe.hash.startsWith("#pair:")) safe.hash = "#settings";
   if (!/^#[A-Za-z0-9%:_-]{0,160}$/.test(safe.hash)) safe.hash = "";
   return relative(safe);
 }
