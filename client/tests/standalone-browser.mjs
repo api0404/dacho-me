@@ -74,7 +74,7 @@ try {
     [passwordError, 401, "Protected file", null],
     [await app.inject({ url: "/missing-slug", headers: { host: "s.dacho.me" } }), 404, "link not found", "dacho.me"],
     [await app.inject({ url: "/oauth/authorize?" + query, headers: { host: "app.dacho.me", cookie } }), 200, "Connect ChatGPT to dacho.me", null],
-    [await app.inject({ url: "/oauth/connections", headers: { host: "app.dacho.me", cookie } }), 200, "Connected apps", "Back to account"],
+    [await app.inject({ url: "/oauth/connections", headers: { host: "app.dacho.me", cookie } }), 200, "Connected apps", "Back to integrations"],
   ];
   const page = await browser.newPage();
   for (const width of [320, 1280]) {
@@ -85,6 +85,10 @@ try {
       await page.getByRole("heading", { level: 1, name: heading, exact: true }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, heading);
       if (link) await page.getByRole("link", { name: link, exact: true }).waitFor();
+      if (heading === "Connected apps") {
+        assert.equal(await page.getByRole("link", { name: "Back to integrations", exact: true }).getAttribute("href"), "/more?settings=integrations");
+        await page.getByRole("heading", { name: "No active connections", exact: true }).waitFor();
+      }
       if (heading === "Protected file") {
         await page.getByRole("alert").getByText("Incorrect password.").waitFor();
         const input = page.getByLabel("Password", { exact: true });
