@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { host, seedAccount, signIn } from "./accounts.mjs";
 
 test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay after a lost acknowledgement", async t => {
-  const prior = [process.env.DACHO_NOTION_ADAPTER_ENABLED, process.env.DACHO_NOTION_COMMANDS_ENABLED];
+  const keys = ["DACHO_NOTION_ADAPTER_ENABLED","DACHO_NOTION_COMMANDS_ENABLED","DACHO_NOTION_WEBHOOK_TOKEN","DACHO_NOTION_WEBHOOK_SOURCE_ID"];
+  const prior = keys.map(key => process.env[key]);
   t.after(() => {
-    for (const [index, key] of ["DACHO_NOTION_ADAPTER_ENABLED","DACHO_NOTION_COMMANDS_ENABLED"].entries()) {
+    for (const [index, key] of keys.entries()) {
       if (prior[index] === undefined) delete process.env[key];
       else process.env[key] = prior[index];
     }
@@ -170,6 +171,36 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   await assert.rejects(executeNotionCommand("notion-owner",invalid),/consumedAt/);
   assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,2);
 
+  // A signed event wakes only the configured inbox without an authenticated browser.
+  const webhookToken = "synthetic-webhook-verification-token";
+  process.env.DACHO_NOTION_WEBHOOK_TOKEN = webhookToken;
+  process.env.DACHO_NOTION_WEBHOOK_SOURCE_ID = inbox;
+  const event = {id:randomUUID(),type:"page.created",entity:{type:"page",id:randomUUID()},data:{parent:{type:"data_source",id:inbox}}};
+  const notify = (value, valid = true) => {
+    const payload = JSON.stringify(value);
+    const signature = "sha256=" + createHmac("sha256", valid ? webhookToken : "wrong-token").update(payload).digest("hex");
+    return app.inject({method:"POST",url:"/webhooks/notion",headers:{host,"content-type":"application/json","x-notion-signature":signature},payload});
+  };
+  const pending = async () => (await pool.query("SELECT command_webhook_pending FROM core.notion_connections")).rows[0].command_webhook_pending;
+  await pool.query("UPDATE core.notion_connections SET command_next_at=now()+interval '10 minutes'");
+  assert.equal((await notify(event,false)).statusCode,401);
+  assert.equal(await pending(),false);
+  assert.equal((await notify({...event,data:{parent:{type:"data_source",id:randomUUID()}}})).statusCode,204);
+  assert.equal(await pending(),false);
+  assert.equal((await notify(event)).statusCode,204);
+  assert.equal(await pending(),true);
+  assert.equal((await notify(event)).statusCode,204);
+  const webhookRow={object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
+    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify({action:"log_weight",requestId:randomUUID(),day:"2026-01-08",kg:77})}]},Result:{rich_text:[]}
+  }};
+  pages.set(webhookRow.id,webhookRow);
+  await startNotionScheduler()();
+  assert.equal(webhookRow.properties.Submitted.checkbox,false);
+  assert.equal(await pending(),false);
+  assert.equal((await pool.query("SELECT 1 FROM core.notion_connections WHERE command_next_at>now()+interval '9 minutes'")).rowCount,1);
+  delete process.env.DACHO_NOTION_WEBHOOK_TOKEN;
+  delete process.env.DACHO_NOTION_WEBHOOK_SOURCE_ID;
+
   await pool.query("UPDATE identity.\"user\" SET banned=true WHERE id='notion-owner'");
   await pool.query("UPDATE core.notion_connections SET command_next_at=now()");
   await pool.query("UPDATE core.notion_projections SET next_sync_at=now()");
@@ -191,5 +222,5 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const disconnected=await app.inject({method:"DELETE",url:path+"/connect",headers:owner});
   assert.equal(disconnected.statusCode,200,disconnected.body);
   assert.equal((await pool.query("SELECT 1 FROM core.notion_objects")).rowCount,0);
-  assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
+  assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,3);
 });

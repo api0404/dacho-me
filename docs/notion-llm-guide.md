@@ -50,7 +50,7 @@ Optional sources/fields vary by setup and release. A query failure or missing pr
 
 ## Freshness and limitations
 
-Automatic projections normally reconcile every five minutes; initial backfill and account locks can delay them. Command Inbox is normally polled every minute (scheduler checks every 20 seconds), up to 10 submitted rows per poll. API cooldowns and disabled sync can extend delays. A successful command receipt is more authoritative than a temporarily stale projection.
+Automatic projections normally reconcile every five minutes; initial backfill and account locks can delay them. Command Inbox normally polls every minute; a configured webhook triggers processing on changes with a ten-minute fallback (scheduler checks every 20 seconds). Up to 10 submitted rows are processed per poll; backlogs continue on the next tick. API cooldowns and disabled sync can extend delays. A successful command receipt is more authoritative than a temporarily stale projection.
 
 Date-scoped exports may be fixed or rolling windows and are not the complete PostgreSQL history. Catalog, goals, milestones and active training plan are not date-filtered. Verify configured coverage and sync status in dacho.me Settings → Notion if a missing record matters; never interpret absence as deletion or zero. Notion connector query quotas are separate from dacho.me API rate limits. If limited, report it and use a saved view if suitable.
 

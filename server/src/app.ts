@@ -5,6 +5,8 @@ import { registerIntegrationHost } from "./hosts/integrations.js";
 import { registerMainHost } from "./hosts/main.js";
 import { registerShortLinkHost } from "./hosts/short-links.js";
 import { fitnessSharingConflict, HttpError } from "./shared/errors.js";
+import { registerNotionWebhooks } from "./domains/notion/webhooks.js";
+import { wakeNotionScheduler } from "./domains/notion/routes.js";
 export async function buildApp() {
   const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 0 });
   app.decorateRequest("current", null);
@@ -59,6 +61,7 @@ export async function buildApp() {
   });
   await app.register(registerMainHost);
   await app.register(registerIntegrationHost);
+  await app.register(async scope => registerNotionWebhooks(scope, wakeNotionScheduler));
   await app.register(registerFileDeliveryHost);
   await app.register(registerShortLinkHost);
   return app;

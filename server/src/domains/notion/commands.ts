@@ -222,4 +222,5 @@ export async function commandPoll(user:string){
     if(record(current.Submitted).checkbox!==true||textValue(record(current.Arguments).rich_text)!==args)continue;
     await client.request("PATCH","/pages/"+pageId,{properties:{Submitted:{checkbox:false},Result:{rich_text:richText(message)}}});
   }
+  return data.has_more === true || data.results.length === 10;
 }

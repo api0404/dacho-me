@@ -7,6 +7,7 @@ import { seal, unseal } from "../../shared/credential-seal.js";
 import { notionClientFor, notionLock } from "./locks.js";
 import { commandConnection, commandPoll, commandSchema } from "./commands.js";
 import { ensureNotionGuide } from "./guide.js";
+import { webhookSource } from "./webhooks.js";
 import { HttpError } from "../../shared/errors.js";
 import { fingerprint } from "../../shared/intent.js";
 import { object, today, shift } from "../../shared/calendar.js";
@@ -428,9 +429,13 @@ async function runProjection(user:string,kind:Kind){
 async function runCommandPoll(user: string) {
   const db = postgresConnection();
   try {
-    await commandPoll(user);
-    await db.query(`UPDATE core.notion_connections SET command_next_at=now()+interval '1 minute',command_error=NULL
-      WHERE user_id=$1 AND command_enabled`, [user]);
+    // Clear before remote I/O, not after: an event arriving during a poll
+    // remains pending and causes another pass.
+    await db.query("UPDATE core.notion_connections SET command_webhook_pending=false WHERE user_id=$1", [user]);
+    const backlog = await commandPoll(user);
+    await db.query(`UPDATE core.notion_connections SET
+      command_next_at=now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 THEN 600 ELSE 60 END),
+      command_error=NULL WHERE user_id=$1 AND command_enabled`, [user, webhookSource() ?? null, backlog === true]);
   } catch (error) {
     const paused = error instanceof HttpError && [403,409].includes(error.status);
     const wait = error instanceof NotionThrottle ? error.retryAfterSeconds : 300;
@@ -468,7 +473,7 @@ async function dueProjections() {
 async function dueCommands() {
   if (process.env.DACHO_NOTION_COMMANDS_ENABLED !== "true") return;
   const db = postgresConnection();
-  const due = "command_enabled AND command_source_id IS NOT NULL AND command_next_at<=now() AND coalesce(retry_not_before,'-infinity')<=now()";
+  const due = "command_enabled AND command_source_id IS NOT NULL AND (command_next_at<=now() OR (command_webhook_pending AND command_error IS NULL)) AND coalesce(retry_not_before,'-infinity')<=now()";
   const { rows } = await db.query<{ user_id: string }>(
     `SELECT user_id FROM core.notion_connections WHERE ${due} ORDER BY command_next_at,user_id LIMIT 4`);
   for (const { user_id:user } of rows) {
@@ -482,16 +487,32 @@ async function dueCommands() {
   }
 }
 
+let schedulerWake: (() => void) | undefined;
+export function wakeNotionScheduler() { schedulerWake?.(); }
+
 export function startNotionScheduler() {
   let running: Promise<void> | undefined;
+  let startup = true;
   const tick = () => {
     if (!enabled() || running) return;
-    running = Promise.allSettled([dueCommands(),dueProjections()]).then(results => {
+    running = (async () => {
+      const source = webhookSource();
+      if (startup && source && process.env.DACHO_NOTION_COMMANDS_ENABLED === "true") {
+        await postgresConnection().query(`UPDATE core.notion_connections SET command_webhook_pending=true
+          WHERE command_enabled AND command_source_id=$1`, [source]);
+      }
+      startup = false;
+      const results = await Promise.allSettled([dueCommands(),dueProjections()]);
       if (results.some(result => result.status === "rejected")) console.error("Notion scheduler failed.");
-    }).finally(() => { running=undefined; });
+    })().catch(() => { console.error("Notion scheduler failed."); }).finally(() => { running=undefined; });
   };
+  schedulerWake = tick;
   const timer = setInterval(tick,20000);
   timer.unref();
   tick();
-  return async () => { clearInterval(timer); await running; };
+  return async () => {
+    clearInterval(timer);
+    if (schedulerWake === tick) schedulerWake = undefined;
+    await running;
+  };
 }
