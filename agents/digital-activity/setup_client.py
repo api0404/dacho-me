@@ -198,6 +198,7 @@ class Setup:
         self.last_choices = None
         self.settings_open = False
         self.refresh_job = None
+        self.status_generation = 0
         self.header = tk.Frame(root,bg=BG)
         self.header.pack(fill="x",padx=28,pady=(20,14))
         self.label(self.header,"dacho.me",size=15,bold=True).pack(side="left")
@@ -252,6 +253,7 @@ class Setup:
 
     def reset(self,screen,step=None):
         self.screen=screen
+        self.status_generation+=1
         if self.refresh_job is not None:
             self.root.after_cancel(self.refresh_job)
             self.refresh_job=None
@@ -601,20 +603,52 @@ class Setup:
         self.button("Sync now",self.sync_now,self.controls_card)
         self.button("Settings",self.settings)
         self.button("Open dashboard",lambda:webbrowser.open(APP+"/more?view=digital-activity"),primary=True,side="right")
-        self.paused=True
+        self.paused=None
+        self.pause_button.configure(state="disabled")
         self.render_snapshot()
 
     def render_snapshot(self):
+        self.refresh_job=None
         if self.screen!="dashboard":
             return
-        if not self.busy:
-            def done(data):
-                if self.screen!="dashboard":
-                    return
+        if self.busy:
+            self.refresh_job=self.root.after(1500,self.render_snapshot)
+            return
+        generation=self.status_generation
+        result=queue.Queue()
+
+        def read():
+            try:
+                data=self.snapshot()
+                try:
+                    data["task"]=task_action("Status")
+                except (OSError,subprocess.SubprocessError):
+                    data["task"]="Unknown"
+                result.put((True,data))
+            except Exception as error:
+                result.put((False,error))
+
+        def receive():
+            if self.screen!="dashboard" or generation!=self.status_generation:
+                return
+            try:
+                ok,data=result.get_nowait()
+            except queue.Empty:
+                self.refresh_job=self.root.after(100,receive)
+                return
+            if ok:
                 self.paused=data["paused"]
-                state="Uploads paused" if self.paused else "Uploads enabled"
-                self.status_title.configure(text=state,fg=AMBER if self.paused else GREEN)
-                self.status_detail.configure(text="ActivityWatch remains local. The bridge uploads on its own schedule.")
+                task=data["task"]
+                if self.paused:
+                    state,color="Uploads paused",AMBER
+                elif task=="Running":
+                    state,color="Uploads enabled",GREEN
+                elif task=="Missing":
+                    state,color="Autostart not configured",AMBER
+                else:
+                    state,color="Background task not running",AMBER
+                self.status_title.configure(text=state,fg=color)
+                self.status_detail.configure(text="Background task: "+task+". ActivityWatch collection is independent.")
                 last=data["lastSuccess"]
                 if last:
                     try:
@@ -626,16 +660,18 @@ class Setup:
                 self.pending_count.set(str(data["pending"]))
                 self.source_details.configure(text="Applications  ·  Active / away  ·  Browser "+("enabled" if "browser" in data["sources"] else "off"))
                 self.diagnostic.configure(text=data["diagnostic"] or "No local sync errors reported.")
-                self.pause_button.configure(text="Resume uploads" if self.paused else "Pause uploads")
-            # Passive refresh is local and fast; keep controls responsive and
-            # never start a second worker while another operation is in flight.
-            try:
-                done(self.snapshot())
-            except (OSError,ValueError,KeyError,sqlite3.Error,bridge.BridgeError) as error:
-                self.diagnostic.configure(text=setup_error(error))
-        self.refresh_job=self.root.after(3000,self.render_snapshot)
+                self.pause_button.configure(text="Resume uploads" if self.paused else "Pause uploads",state="disabled" if self.busy else "normal")
+            else:
+                self.diagnostic.configure(text=setup_error(data))
+            self.refresh_job=self.root.after(10000,self.render_snapshot)
+
+        threading.Thread(target=read,daemon=True).start()
+        self.refresh_job=self.root.after(100,receive)
 
     def toggle_pause(self):
+        if self.paused is None:
+            self.notice("Read the current device status before changing uploads.",error=True)
+            return
         value=not self.paused
         self.perform(lambda:self.pause(value),lambda _:self.render_now("Uploads paused." if value else "Uploads resumed."))
 
@@ -647,6 +683,7 @@ class Setup:
                 bridge.put(db,"syncNow",True)
 
     def render_now(self,message):
+        self.status_generation+=1
         if self.refresh_job is not None:
             self.root.after_cancel(self.refresh_job)
             self.refresh_job=None
@@ -692,10 +729,6 @@ class Setup:
         self.perform(work,lambda _:self.notice("Autostart registered."),"Registering Windows background task…")
 
     def rotate(self):
-        data=self.snapshot()
-        if not data["paused"]:
-            self.notice("Pause uploads before replacing the token.",error=True)
-            return
         credential=simpledialog.askstring(TITLE,"Replacement token from dacho.me",show="*",parent=self.root)
         if credential is None:
             return
@@ -704,6 +737,8 @@ class Setup:
             self.notice("Invalid replacement token.",error=True)
             return
         def work():
+            if not self.snapshot()["paused"]:
+                raise bridge.BridgeError("Pause uploads before replacing the token.")
             remote=bridge.request(bridge.STATUS,{},credential)
             if remote.get("id")!=bridge.config().get("deviceId"):
                 raise bridge.BridgeError("The token belongs to another device.")
@@ -740,6 +775,10 @@ def main():
             setup.pairing_screen()
             root.update_idletasks()
             setup.settings()
+            root.update_idletasks()
+            # Render the connected layout without touching the actual queue or task.
+            setup.render_snapshot=lambda:None
+            setup.controls()
             root.update_idletasks()
             root.destroy()
             task_action("Test")
