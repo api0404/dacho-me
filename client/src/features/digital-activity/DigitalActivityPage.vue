@@ -28,12 +28,12 @@ const tab=computed(()=>locationUrl.value.hash.startsWith("#pair:")?"Settings":ta
 const weekReport=ref<Report>();
 const zone=ref("Europe/Vienna"),retention=ref(365),device=ref(""),period=ref<"day"|"week"|"month"|"custom">("day");
 const nowDay=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:zone.value,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const selectedDay=ref(nowDay()),customFrom=ref(nowDay()),customTo=ref(nowDay());
+const today=ref(nowDay()),selectedDay=ref(today.value),customFrom=ref(today.value),customTo=ref(today.value);
 const shift=(day:string,n:number)=>new Date(Date.parse(day+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
 const historyFrom=computed(()=>period.value==="custom"?customFrom.value:period.value==="month"?selectedDay.value.slice(0,7)+"-01":period.value==="week"?shift(selectedDay.value,-((new Date(selectedDay.value+"T00:00:00Z").getUTCDay()+6)%7)):selectedDay.value);
-const historyTo=computed(()=>{if(period.value==="custom")return customTo.value;const end=period.value==="month"?new Date(Date.UTC(+selectedDay.value.slice(0,4),+selectedDay.value.slice(5,7),0)).toISOString().slice(0,10):period.value==="week"?shift(historyFrom.value,6):selectedDay.value;return end>nowDay()?nowDay():end;});
-const from=computed(()=>tab.value==="Overview"?nowDay():historyFrom.value);
-const to=computed(()=>tab.value==="Overview"?nowDay():historyTo.value);
+const historyTo=computed(()=>{if(period.value==="custom")return customTo.value;const end=period.value==="month"?new Date(Date.UTC(+selectedDay.value.slice(0,4),+selectedDay.value.slice(5,7),0)).toISOString().slice(0,10):period.value==="week"?shift(historyFrom.value,6):selectedDay.value;return end>today.value?today.value:end;});
+const from=computed(()=>tab.value==="Overview"?today.value:historyFrom.value);
+const to=computed(()=>tab.value==="Overview"?today.value:historyTo.value);
 const singleDay=computed(()=>from.value===to.value);
 const query=computed(()=>new URLSearchParams({from:from.value,to:to.value,...(tab.value==="History"&&device.value?{device:device.value}:{})}).toString());
 const exportHref=computed(()=>"/api/digital-activity/export?"+new URLSearchParams({from:from.value,to:to.value}));
@@ -42,12 +42,12 @@ const pendingFilters=ref({from:nowDay(),to:nowDay(),device:""});
 const filterError=ref("");
 const displayDay=(day:string,options:Intl.DateTimeFormatOptions={day:"numeric",month:"short"})=>new Intl.DateTimeFormat(undefined,{...options,timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
 const rangeLabel=computed(()=>period.value==="month"?displayDay(historyFrom.value,{month:"long",year:"numeric"}):historyFrom.value===historyTo.value?displayDay(historyFrom.value,{weekday:"long",day:"numeric",month:"short"}):displayDay(historyFrom.value)+" – "+displayDay(historyTo.value));
-const canAdvance=computed(()=>historyTo.value<nowDay());
+const canAdvance=computed(()=>historyTo.value<today.value);
 function chooseRange(mode:"day"|"week"|"month"){if(period.value==="custom")selectedDay.value=customTo.value;period.value=mode;}
 function moveRange(direction:number){if(period.value==="custom"||direction>0&&!canAdvance.value)return;const day=historyFrom.value;
- const next=period.value==="month"?new Date(Date.UTC(+day.slice(0,4),+day.slice(5,7)-1+direction,1)).toISOString().slice(0,10):shift(day,direction*(period.value==="week"?7:1));selectedDay.value=next>nowDay()?nowDay():next;}
+ const next=period.value==="month"?new Date(Date.UTC(+day.slice(0,4),+day.slice(5,7)-1+direction,1)).toISOString().slice(0,10):shift(day,direction*(period.value==="week"?7:1));selectedDay.value=next>today.value?today.value:next;}
 function openFilters(){pendingFilters.value={from:historyFrom.value,to:historyTo.value,device:device.value};filterError.value="";filtersOpen.value=true;}
-function applyFilters(){const p=pendingFilters.value;if(!p.from||!p.to||p.from>p.to||p.to>nowDay()||p.to>shift(p.from,30)){filterError.value="Choose a range of at most 31 days.";return;}if(p.from!==historyFrom.value||p.to!==historyTo.value){customFrom.value=p.from;customTo.value=p.to;period.value="custom";}device.value=p.device;filterSheet.value?.dismiss();filtersOpen.value=false;}
+function applyFilters(){const p=pendingFilters.value;if(!p.from||!p.to||p.from>p.to||p.to>today.value||p.to>shift(p.from,30)){filterError.value="Choose a range of at most 31 days.";return;}if(p.from!==historyFrom.value||p.to!==historyTo.value){customFrom.value=p.from;customTo.value=p.to;period.value="custom";}device.value=p.device;filterSheet.value?.dismiss();filtersOpen.value=false;}
 const group=ref<"Category"|"App"|"Domain">("Category");
 const ranks=computed(()=>group.value==="Category"?report.value?.categories??[]:group.value==="App"?report.value?.apps??[]:report.value?.domains??[]);
 const palette=["#769bc9","#79a98f","#b69156","#a58abf","#c88383","#779ca6"];
@@ -76,18 +76,20 @@ const percent=(n:number,d:number)=>d>0?Math.max(0,Math.min(100,n/d*100)):0;
 function position(s:Span) {const r=report.value;if(!r)return {};const full=r.calendarEnd-r.start||1;return {left:percent(s.start-r.start,full)+"%",width:percent(s.end-s.start,full)+"%"};}
 async function loadConfig(){
   const data=await apiJson<Config>("/digital-activity/config",{cache:"no-store"});
-  config.value=data;zone.value=data.settings.timezone;retention.value=data.settings.retentionDays;ruleDraft.value=(data.rules??[]).map(r=>({...r}));
+  config.value=data;zone.value=data.settings.timezone;today.value=nowDay();retention.value=data.settings.retentionDays;ruleDraft.value=(data.rules??[]).map(r=>({...r}));
 }
 async function loadReport(){
   if(!access.value||!config.value||tab.value==="Settings"||!active)return;
+  if(!config.value.devices.length){report.value=undefined;weekReport.value=undefined;loading.value=false;return;}
   controller?.abort();controller=new AbortController();const version=++requestVersion;
   loading.value=true;error.value="";selectedSpan.value=undefined;report.value=undefined;weekReport.value=undefined;historyLimit.value=80;
-  try {const signal=controller.signal;const weekly=new URLSearchParams({from:shift(nowDay(),-6),to:nowDay()});const [data,week]=await Promise.all([apiJson<Report>("/digital-activity/overview?"+query.value,{cache:"no-store",signal}),tab.value==="Overview"?apiJson<Report>("/digital-activity/overview?"+weekly,{cache:"no-store",signal}).catch(()=>undefined):Promise.resolve(undefined)]);if(version===requestVersion){report.value=data;weekReport.value=week;}}
+  try {const signal=controller.signal;const weekly=new URLSearchParams({from:shift(today.value,-6),to:today.value});const [data,week]=await Promise.all([apiJson<Report>("/digital-activity/overview?"+query.value,{cache:"no-store",signal}),tab.value==="Overview"?apiJson<Report>("/digital-activity/overview?"+weekly,{cache:"no-store",signal}).catch(()=>undefined):Promise.resolve(undefined)]);if(version===requestVersion){report.value=data;weekReport.value=week;}}
   catch(e){if(version===requestVersion)error.value=e instanceof Error?e.message:"Could not load activity.";}
   finally{if(version===requestVersion)loading.value=false;}
 }
 async function initialize(){
-  try{await loadAccess();if(!appUser.value){location.replace(signInUrl(true));return;}
+  checkingAccess.value=true;error.value="";
+  try{await loadAccess();if(!active)return;if(!appUser.value){location.replace(signInUrl(true));return;}
     access.value=appUser.value.role==="admin"||appGrants.value?.digital_activity===true;
     if(!access.value)return;
     await loadConfig();selectedDay.value=nowDay();await loadPairing();await loadReport();
@@ -102,18 +104,22 @@ async function loadPairing() {
   pairConsent.value = false;
   pairRequest.value = undefined;
   try {
-    pairRequest.value = await apiJson("/digital-activity/pairing/details", {
+    const details=await apiJson<{browserEnabled:boolean}>("/digital-activity/pairing/details", {
       method: "POST", body: JSON.stringify({ code: match[1] }),
     });
+    if(active && location.hash==="#pair:"+match[1])pairRequest.value=details;
   } catch (e) {
     notice.value = e instanceof Error ? e.message : "Could not load the pairing request.";
   }
 }
-function closePairing() {
+function clearPairing() {
   pairCode.value = "";
   pairRequest.value = undefined;
   pairConsent.value = false;
   pairLabel.value = "";
+}
+function closePairing() {
+  clearPairing();
   navigate(root+"#settings",{replace:true});
 }
 async function approvePairing() {
@@ -146,18 +152,18 @@ let active=false;
 function refresh(){if(active){void loadConfig().then(loadReport).catch(e=>{error.value=e instanceof Error?e.message:"Could not refresh activity.";});}}
 function start(){if(active)return;active=true;window.addEventListener("dacho:resume",refresh);if(config.value)refresh();else void initialize();}
 function stop(){if(!active)return;active=false;requestVersion++;controller?.abort();issued.value=undefined;window.removeEventListener("dacho:resume",refresh);}
-watch(query,()=>{if(config.value&&tab.value!=="Settings")void loadReport();});
+watch([tab,query],()=>{if(config.value&&!checkingAccess.value&&tab.value!=="Settings")void loadReport();});
 watch(tab,(next,previous)=>{
   filtersOpen.value=false;selectedSpan.value=undefined;
   if(next==="Settings"){requestVersion++;controller?.abort();loading.value=false;}
-  else if(previous==="Settings"){issued.value=undefined;void loadReport();}
+  else if(previous==="Settings"){issued.value=undefined;}
 });
 watch(locationUrl, () => {
   if (locationUrl.value.searchParams.get("view") !== "digital-activity") {
-    issued.value=undefined;requestVersion++;controller?.abort();
-  } else if (config.value && /^#pair:[A-Za-z0-9_-]{43}$/.test(locationUrl.value.hash) && locationUrl.value.hash !== "#pair:" + pairCode.value) {
-    void loadPairing();
-  }
+    issued.value=undefined;clearPairing();requestVersion++;controller?.abort();
+  } else if (config.value && /^#pair:[A-Za-z0-9_-]{43}$/.test(locationUrl.value.hash)) {
+    if(locationUrl.value.hash !== "#pair:" + pairCode.value)void loadPairing();
+  } else if(pairCode.value)clearPairing();
 });
 onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
 </script>
@@ -196,14 +202,14 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
             <div class="tracker-date-nav"><button type="button" aria-label="Previous period" :disabled="period==='custom'" @click="moveRange(-1)"><AppIcon name="back" :size="19"/></button><strong aria-live="polite">{{rangeLabel}}</strong><button type="button" aria-label="Next period" :disabled="period==='custom'||!canAdvance" @click="moveRange(1)"><AppIcon name="right" :size="19"/></button></div>
             <div class="tracker-period" role="group" aria-label="History range"><button v-for="mode in (['day','week','month'] as const)" :key="mode" type="button" :aria-pressed="period===mode" @click="chooseRange(mode)">{{mode[0].toUpperCase()+mode.slice(1)}}</button><button type="button" aria-label="History filters" aria-haspopup="dialog" :aria-expanded="filtersOpen" @click="openFilters"><AppIcon name="filter" :size="19"/></button></div>
             <small v-if="device||period==='custom'">Filters: {{[device?deviceName(device):'',period==='custom'?'Custom range':''].filter(Boolean).join(' · ')}}</small>
-            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Cancel" @close="filtersOpen=false"><form class="tracker-form" @submit.prevent="applyFilters"><div class="tracker-grid two"><DateRangePicker v-model:from="pendingFilters.from" v-model:to="pendingFilters.to" :max="nowDay()" required/><label>Device<select v-model="pendingFilters.device" aria-label="Device"><option value="">All devices</option><option v-for="d in config.devices" :key="d.id" :value="d.id">{{d.label}}</option></select></label></div><p v-if="filterError" role="alert">{{filterError}}</p><button type="submit">Apply filters</button></form></AppSheet>
+            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Cancel" @close="filtersOpen=false"><form class="tracker-form" @submit.prevent="applyFilters"><div class="tracker-grid two"><DateRangePicker v-model:from="pendingFilters.from" v-model:to="pendingFilters.to" :max="today" required/><label>Device<select v-model="pendingFilters.device" aria-label="Device"><option value="">All devices</option><option v-for="d in config.devices" :key="d.id" :value="d.id">{{d.label}}</option></select></label></div><p v-if="filterError" role="alert">{{filterError}}</p><button type="submit">Apply filters</button></form></AppSheet>
           </section>
           <LoadingSkeleton v-if="loading && config.devices.length" layout="list" label="Loading activity…"/>
           <template v-else-if="report&&config.devices.length">
             <div v-if="tab==='Overview'" class="dashboard-panels tracker-columns digital-overview-layout">
               <div class="dashboard-stack tracker-column">
                 <section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
-                  <div class="tracker-entry"><div><h2>Today</h2><small>{{displayDay(nowDay(),{day:'numeric',month:'long'})}} · {{latestSync?'Last sync '+date(latestSync):'Awaiting first sync'}}</small></div><button type="button" class="tracker-icon-button" :disabled="loading" aria-label="Refresh" @click="refresh"><AppIcon name="sync" :size="19"/></button></div>
+                  <div class="tracker-entry"><div><h2>Today</h2><small>{{displayDay(today,{day:'numeric',month:'long'})}} · {{latestSync?'Last sync '+date(latestSync):'Awaiting first sync'}}</small></div><button type="button" class="tracker-icon-button" :disabled="loading" aria-label="Refresh" @click="refresh"><AppIcon name="sync" :size="19"/></button></div>
                   <dl class="tracker-history-stats tracker-today-stats digital-stats">
             <div><dt>Unique active time</dt><dd :title="duration(report.unique)">{{report.hasObservations?compactDuration(report.unique):'—'}}</dd></div>
             <div><dt>Device time</dt><dd :title="duration(report.deviceTime)">{{report.hasObservations?compactDuration(report.deviceTime):'—'}}</dd></div>
@@ -296,7 +302,7 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
             </template>
           </template>
         </template>
-        <template v-else>
+        <template v-else-if="!pairCode">
           <div class="dashboard-panels tracker-columns digital-settings-layout"><div class="dashboard-stack tracker-column">
           <section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
             <div class="tracker-entry"><h2>Connect a computer</h2><AppIcon name="integrations" :size="19"/></div><p>Install the Windows client to select local ActivityWatch sources and review a sanitized preview before pairing.</p><a class="digital-download" :href="downloadHref" download="DachoActivitySetup.exe">Download Client for this Device</a>

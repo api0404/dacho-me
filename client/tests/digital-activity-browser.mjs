@@ -65,6 +65,7 @@ try {
   const tabs=page.getByRole("navigation",{name:"Digital Activity",exact:true});
   assert.deepEqual(await tabs.getByRole("link").allTextContents(),["Overview","History","Settings"]);
   assert.equal(await tabs.getByRole("link",{name:"Settings",exact:true}).getAttribute("aria-current"),"page");
+  assert.equal(await page.evaluate(code=>Object.keys(localStorage).some(key=>localStorage.getItem(key)?.includes(code)),pairingCode),false,"pairing secret is never persisted in workspace navigation");
   const secret=page.getByLabel("Device token",{exact:true});
   assert.equal(await secret.count(),0);
   page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Allow domains",exact:true}).click();
@@ -85,8 +86,13 @@ try {
   const segment=page.locator(".digital-segment").first();await segment.click();
   await page.locator(".digital-detail").waitFor();
   assert.match(await page.locator(".digital-detail").innerText(),/code/);
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:900});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"overview fits at "+width);
+  }
   await tabs.getByRole("link",{name:"History",exact:true}).click();
   await page.getByRole("group",{name:"History range",exact:true}).getByRole("button",{name:"Week",exact:true}).click();
+  await page.getByRole("button",{name:"Previous period",exact:true}).click();
   await page.getByRole("heading",{name:"Daily active time",exact:true}).waitFor();
   await page.getByRole("button",{name:"History filters",exact:true}).click();
   const sheet=page.getByRole("dialog",{name:"History filters",exact:true});
@@ -98,6 +104,10 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
   await tabs.getByRole("link",{name:"Settings",exact:true}).click();
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:900});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"settings fits at "+width);
+  }
   page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Revoke",exact:true}).click();
   await page.getByText("Device revoked.",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Rotate",exact:true}).count(),0);
