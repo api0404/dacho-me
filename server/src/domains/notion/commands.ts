@@ -2,7 +2,7 @@ import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { assertNotionAccount, notionGrants } from "./authorization.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
-import { changeNutrition, createEntry, editEntry, findEntry, findFood, type LoggedQuantity } from "../nutrition/data.js";
+import { changeNutrition, createEntry, editEntry, findEntry, findFood, saveFood, type LoggedQuantity } from "../nutrition/data.js";
 import { createWeight, updateWeight, createBodyRow, updateBodyRow } from "../weight/body.js";
 import { saveGoal } from "../goals/commands.js";
 import { recordsChanged } from "../../shared/record-events.js";
@@ -15,7 +15,20 @@ const day = z.iso.date(), id = z.uuid(), revision = z.string().min(1).max(100);
 const quantity = z.number().min(.01).max(100000);
 const stamp = {day,time:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable().optional()};
 const values = z.record(z.string().min(1).max(150),z.number().min(0).max(1000000).nullable());
+const foodProfile = z.strictObject({
+  name:z.string().trim().min(1).max(150),
+  brand:z.string().trim().max(100).default(""),
+  category:z.string().trim().max(80).default(""),
+  unit:z.enum(["g","ml"]),
+  macros:z.strictObject({kcal:z.number().min(0).max(1000),protein:z.number().min(0).max(100),
+    carbs:z.number().min(0).max(100),fat:z.number().min(0).max(100)}),
+  source:z.enum(["Etikett","Standardwert","Schätzung"]),
+  notes:z.string().trim().max(800).default(""),
+  favorite:z.boolean().optional(),typical:quantity.nullable().optional(),amountPerPiece:quantity.nullable().optional(),
+});
+const foodBooking = z.strictObject({day,quantity,estimated:z.boolean().optional(),consumedAt:z.iso.datetime({offset:true}).optional()});
 const input = z.discriminatedUnion("action",[
+  z.strictObject({action:z.literal("create_food"),requestId:id,food:foodProfile,log:foodBooking.optional()}),
   z.strictObject({action:z.literal("log_nutrition"),requestId:id,foodId:id,day,quantity,unit:z.enum(["g","ml"]),estimated:z.boolean().optional(),consumedAt:z.iso.datetime({offset:true}).optional()}),
   z.strictObject({action:z.literal("correct_nutrition"),requestId:id,id,revision,day:day.optional(),quantity:quantity.optional(),estimated:z.boolean().optional(),consumedAt:z.iso.datetime({offset:true}).nullable().optional()}),
   z.strictObject({action:z.literal("log_weight"),requestId:id,...stamp,kg:z.number().min(1).max(1000)}),
@@ -31,7 +44,7 @@ export async function executeNotionCommand(user:string,raw:unknown) {
   if(item.action==="save_goal"&&!!item.id!==!!item.revision)throw new HttpError(400,"Goal edits require ID and revision.");
   async function checkGrant(lock = false) {
     const grants = await notionGrants(user, lock);
-    if (item.action === "log_nutrition" || item.action === "correct_nutrition") {
+    if (item.action === "log_nutrition" || item.action === "correct_nutrition" || item.action === "create_food") {
       if (!grants.nutrition) throw new HttpError(403, "Nutrition is not enabled.");
     } else if (item.action === "save_goal") {
       if (item.type === "body_weight" ? !grants.weight : !grants.boostcamp) throw new HttpError(403, "Goal type is not enabled.");
@@ -41,6 +54,20 @@ export async function executeNotionCommand(user:string,raw:unknown) {
   const result = await postgresWriteReceipt(user, "notion-command", item.requestId, item, async () => {
     await checkGrant(true);
     switch(item.action){
+      case "create_food":
+        return changeNutrition(user, async () => {
+          // Check canonical data, not the potentially incomplete Notion projection.
+          const matches = (await postgresConnection().query<{id:string}>(
+            "SELECT id FROM nutrition.foods WHERE user_id=$1 AND lower(btrim(name))=lower($2) AND lower(btrim(coalesce(brand,'')))=lower($3) LIMIT 2",
+            [user,item.food.name,item.food.brand])).rows;
+          if (matches.length > 1) throw new HttpError(409,"Multiple matching foods exist. Resolve the catalog entry first.");
+          if (matches.length === 1) throw new HttpError(409,"Food already exists. Use log_nutrition with foodId " + matches[0].id + ".");
+          const food = await saveFood(user,item.food);
+          if (!item.log) return {id:food.id,foodId:food.id};
+          const entry = await createEntry(user,{...item.log,foodId:food.id,bookingId:item.requestId},
+            {value:item.log.quantity,unit:item.food.unit,baseAmountPerUnit:1,estimated:item.log.estimated??false});
+          return {id:entry.id,foodId:food.id,entryId:entry.id};
+        });
       case "log_nutrition":
         return changeNutrition(user, async () => {
           const food = await findFood(user, item.foodId);
@@ -68,7 +95,7 @@ export async function executeNotionCommand(user:string,raw:unknown) {
     }
   });
   recordsChanged(user);
-  return {id:result.id};
+  return {id:result.id,...("foodId" in result && item.action === "create_food" ? {foodId:result.foodId} : {}),...("entryId" in result && item.action === "create_food" ? {entryId:result.entryId} : {})};
 }
 
 export const commandSchema={Name:"title",Arguments:"rich_text",Submitted:"checkbox",Result:"rich_text"} as const;

@@ -17,7 +17,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const { pool } = fixture;
   const app = await fixture.startApp();
   const { startNotionScheduler } = await import("../../dist/src/domains/notion/routes.js");
-  const owner = (await signIn(app, await seedAccount(pool, "notion-owner", { weight:true, places:true }))).headers;
+  const owner = (await signIn(app, await seedAccount(pool, "notion-owner", { weight:true, places:true, nutrition:true }))).headers;
   const other = (await signIn(app, await seedAccount(pool, "notion-other", { weight:true }))).headers;
 
   const parent = randomUUID();
@@ -136,6 +136,39 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.deepEqual(JSON.parse(row.properties.Result.rich_text[0].text.content).status,"success");
   assert.equal(row.properties.Submitted.checkbox,false);
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
+
+  const { executeNotionCommand } = await import("../../dist/src/domains/notion/commands.js");
+  const food = {name:"Fixture coffee",unit:"ml",source:"Schätzung",macros:{kcal:2,protein:0.1,carbs:0.2,fat:0},amountPerPiece:100};
+  const create = {action:"create_food",requestId:randomUUID(),food};
+  await assert.rejects(executeNotionCommand("notion-other",create),/Nutrition is not enabled/);
+  const created = await executeNotionCommand("notion-owner",create);
+  assert.equal(created.foodId,created.id);
+  assert.deepEqual(await executeNotionCommand("notion-owner",create),created);
+  await assert.rejects(executeNotionCommand("notion-owner",{...create,food:{...food,name:"Different"}}),/different details/);
+  await assert.rejects(executeNotionCommand("notion-owner",{...create,requestId:randomUUID(),food:{...food,name:" FIXTURE COFFEE "}}),/Food already exists/);
+  assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,1);
+  const createAndLog = {action:"create_food",requestId:randomUUID(),food:{...food,name:"Fixture crema"},log:{day:"2026-01-06",quantity:200,estimated:true}};
+  const foodRow={ object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
+    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(createAndLog)}]},Result:{rich_text:[]}
+  }};
+  pages.set(foodRow.id,foodRow);
+  loseAck=true;
+  assert.equal((await post("/commands/poll")).statusCode,502);
+  assert.equal(foodRow.properties.Submitted.checkbox,true);
+  loseAck=false;
+  assert.equal((await post("/commands/poll")).statusCode,200);
+  const booked=JSON.parse(foodRow.properties.Result.rich_text[0].text.content);
+  assert.equal(booked.status,"success");
+  assert.equal(booked.id,booked.entryId);
+  assert.equal(foodRow.properties.Submitted.checkbox,false);
+  assert.deepEqual(await executeNotionCommand("notion-owner",createAndLog),{id:booked.id,foodId:booked.foodId,entryId:booked.entryId});
+  const entries=(await pool.query("SELECT food_id,quantity FROM nutrition.entries WHERE user_id='notion-owner'")).rows;
+  assert.equal(entries.length,1);
+  assert.equal(entries[0].food_id,booked.foodId);
+  assert.equal(Number(entries[0].quantity),200);
+  const invalid={...createAndLog,requestId:randomUUID(),food:{...food,name:"Rollback fixture"},log:{...createAndLog.log,consumedAt:"2026-01-07T08:00:00+01:00"}};
+  await assert.rejects(executeNotionCommand("notion-owner",invalid),/consumedAt/);
+  assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,2);
 
   await pool.query("UPDATE identity.\"user\" SET banned=true WHERE id='notion-owner'");
   await pool.query("UPDATE core.notion_connections SET command_next_at=now()");
