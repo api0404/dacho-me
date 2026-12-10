@@ -31,10 +31,16 @@ STREAMS = {"window": "currentwindow", "afk": "afkstatus", "browser": "web.tab.cu
 
 def task_action(action):
     shell = pathlib.Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    # PyInstaller changes the DLL search path; native PowerShell must load its own DLLs.
+    if getattr(sys, "frozen", False) and os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    env = os.environ.copy()
+    env["PSModulePath"] = str(pathlib.Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/Modules")
     result = subprocess.run(
         [str(shell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
          "-File", str(SCRIPT), "-Action", action],
-        stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=40,
+        stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=40, env=env,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     return result.stdout.decode(errors="replace").strip()

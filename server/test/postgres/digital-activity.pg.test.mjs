@@ -1,7 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { before, after, test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { seedAccount,signIn,host } from "./accounts.mjs";
@@ -28,7 +26,7 @@ before(async()=>{
   owner=(await signIn(app,"owner@example.test")).headers;other=(await signIn(app,"other@example.test")).headers;disabled=(await signIn(app,"disabled@example.test")).headers;
 });
 after(()=>fixture?.close());
-test("Windows pairing requires browser consent and grants the credential once", async () => {
+test("Windows pairing requires browser consent and grants the credential once", async (t) => {
   const credential = randomBytes(32).toString("base64url");
   const start = endpoint + "/pairing/start";
   const details = endpoint + "/pairing/details";
@@ -36,19 +34,20 @@ test("Windows pairing requires browser consent and grants the credential once", 
   const data = { credentialHash: createHash("sha256").update(credential).digest("hex"), browserEnabled: false };
   assert.equal((await send("GET", endpoint + "/download", { host })).statusCode, 401);
   assert.equal((await send("GET", endpoint + "/download", disabled)).statusCode, 403);
-  const oldPath = process.env.DIGITAL_ACTIVITY_INSTALLER_PATH;
+  const tag="digital-activity-v1.2.1-build.42";
+  const origin="https://github.com/api0404/dacho-me/releases/download/"+tag+"/";
+  const fetchMock=t.mock.method(globalThis,"fetch",async (url)=>{
+    assert.equal(url,"https://api.github.com/repos/api0404/dacho-me/releases?per_page=100&page=1");
+    return Response.json([{tag_name:tag,draft:false,prerelease:false,assets:["DachoActivitySetup.exe","SHA256SUMS.txt"].map(name=>({name,state:"uploaded",size:100,browser_download_url:origin+name}))}]);
+  });
   try {
-    const installer = join(fixture.directory, "installer.exe");
-    await writeFile(installer, "MZ synthetic installer");
-    process.env.DIGITAL_ACTIVITY_INSTALLER_PATH = installer;
-    const download = await send("GET", endpoint + "/download", owner);
-    assert.equal(download.statusCode, 200);
-    assert.equal(download.headers["content-disposition"], 'attachment; filename="DachoActivitySetup.exe"');
-    assert.equal(download.body, "MZ synthetic installer");
-  } finally {
-    if (oldPath === undefined) delete process.env.DIGITAL_ACTIVITY_INSTALLER_PATH;
-    else process.env.DIGITAL_ACTIVITY_INSTALLER_PATH = oldPath;
-  }
+    const download=await send("GET",endpoint+"/download",owner);
+    assert.equal(download.statusCode,302);
+    assert.equal(download.headers.location,origin+"DachoActivitySetup.exe");
+    assert.equal(download.headers["cache-control"],"no-store");
+    assert.equal((await send("GET",endpoint+"/download",owner)).statusCode,302);
+    assert.equal(fetchMock.mock.callCount(),1);
+  } finally { fetchMock.mock.restore(); }
   assert.equal((await send("POST", start, { host, "x-forwarded-proto": "http" }, data)).statusCode, 403);
   const stale = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);
   const { code } = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);

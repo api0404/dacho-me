@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { windowsReleaseUrl } from "./releases.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
@@ -46,10 +46,8 @@ export async function registerDigitalActivity(app:FastifyInstance) {
   const user=(r:{principal?:{id:string}|null})=>r.principal!.id;
   const id=(value:unknown)=>parse(z.object({id:z.uuid()}),value).id;
   app.get("/digital-activity/download", async (_r, reply) => {
-    const file = await open(process.env.DIGITAL_ACTIVITY_INSTALLER_PATH ?? "/srv/dacho-downloads/DachoActivitySetup.exe")
-      .catch(() => { throw new HttpError(503, "The Windows download is temporarily unavailable."); });
-    reply.header("Content-Disposition", 'attachment; filename="DachoActivitySetup.exe"');
-    return reply.type("application/octet-stream").send(file.createReadStream());
+    reply.header("Cache-Control", "no-store");
+    return reply.redirect(await windowsReleaseUrl(), 302);
   });
   app.post("/digital-activity/pairing/details", limited, r =>
     pairingDetails(parse(z.strictObject({ code: pairingCode }), r.body).code));

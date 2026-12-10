@@ -14,7 +14,7 @@ function Protect-Directory($path) {
 
     # Edit the existing DACL only. Reassigning ownership with SetOwner can
     # require privileges which are unavailable to a filtered Windows token.
-    $acl = Get-Acl -LiteralPath $path
+    $acl = [System.IO.Directory]::GetAccessControl($path)
     $owner = $acl.GetOwner([System.Security.Principal.SecurityIdentifier])
     $rules = @($acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
     $alreadyPrivate = $acl.AreAccessRulesProtected -and $rules.Count -eq 1 -and
@@ -31,8 +31,8 @@ function Protect-Directory($path) {
     }
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($user.User,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
     $acl.AddAccessRule($rule)
-    Set-Acl -LiteralPath $path -AclObject $acl
-    $after = Get-Acl -LiteralPath $path
+    [System.IO.Directory]::SetAccessControl($path, $acl)
+    $after = [System.IO.Directory]::GetAccessControl($path)
     $verified = @($after.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
     if ($after.GetOwner([System.Security.Principal.SecurityIdentifier]) -ne $owner -or
         !$after.AreAccessRulesProtected -or $verified.Count -ne 1 -or
@@ -52,10 +52,10 @@ if ($Action -eq 'TestProtect') {
     $testRoot = Join-Path $env:LOCALAPPDATA ('dacho-me-acl-test-' + [Guid]::NewGuid().ToString())
     try {
         New-Item -ItemType Directory -Path $testRoot | Out-Null
-        $before = (Get-Acl -LiteralPath $testRoot).GetOwner([System.Security.Principal.SecurityIdentifier])
+        $before = ([System.IO.Directory]::GetAccessControl($testRoot)).GetOwner([System.Security.Principal.SecurityIdentifier])
         Protect-Directory $testRoot
         Protect-Directory $testRoot
-        if ((Get-Acl -LiteralPath $testRoot).GetOwner([System.Security.Principal.SecurityIdentifier]) -ne $before) {
+        if (([System.IO.Directory]::GetAccessControl($testRoot)).GetOwner([System.Security.Principal.SecurityIdentifier]) -ne $before) {
             throw 'Protect changed directory ownership.'
         }
         Set-Content -LiteralPath (Join-Path $testRoot 'probe.txt') -Value 'test'
