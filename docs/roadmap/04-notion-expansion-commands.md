@@ -83,3 +83,7 @@ The settings UI now supports selecting multiple missing projections, previewing 
 ## Food creation follow-up (2026-12-10)
 
 Added the strict `create_food` command with optional atomic initial nutrition booking, current nutrition grant checks, canonical profile validation, duplicate detection against PostgreSQL and persistent request receipts. Regression coverage includes denied grants, replay, changed intent, duplicate profiles, lost remote acknowledgement and rollback of invalid combined bookings. No schema migration. CI and external verification pending.
+
+## Workflow parity follow-up (2026-12-10)
+
+Added full food-profile corrections, shared MCP unit conversion, existing-food batch logging, entry replacement and notes, explicit single-record deletion, day completion, nutrition targets, partial body/weight edits, body notes, goal deletion and milestone creation/edit/assignment/deletion (linked goals must first be reassigned). Added a [command reference](../notion-command-reference.md). All writes retain canonical validation, module authorization and persistent receipts. Backfill performance is intentionally deferred. Regression coverage extended; hosted CI and external verification pending.

@@ -7,7 +7,7 @@ import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { failureFields, toolFailure } from "../integrations/tool-contract.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
-import { changeNutrition, createEntry, deleteEntry, editEntry, entryTime, findEntry, findFood, quantityUnits, readGoals,
+import { baseQuantity, changeNutrition, createEntry, deleteEntry, editEntry, entryTime, findEntry, findFood, quantityUnits, readGoals,
   saveFood, setDayComplete, setGoals, type Entry, type Food } from "./data.js";
 import { findNutritionFoods, nutritionDays, readNutrition } from "./queries.js";
 
@@ -59,25 +59,6 @@ function profileFields(input: Profile) {
   return { ...input, macros, source: sourceNames[input.source] };
 }
 
-function baseQuantity(food: Pick<Food, "unit"> & { amountPerPiece?: number | null }, input: z.infer<typeof quantity>) {
-  if (!food.unit) throw new HttpError(422, "Choose a food with a gram or milliliter basis.");
-  let factor: number;
-  if (input.unit === "piece" || input.unit === "serving") {
-    const conversion = input.baseAmountPerUnit ?? (input.unit === "piece" ? food.amountPerPiece : null);
-    if (!conversion || conversion <= 0)
-      throw new HttpError(422, "Supply the grams or milliliters per item, or log the estimated total in the food’s base unit.");
-    factor = conversion;
-  } else {
-    const expected = input.unit === "g" || input.unit === "kg" ? "g" : "ml";
-    if (expected !== food.unit || input.baseAmountPerUnit !== undefined)
-      throw new HttpError(422, "Use a unit compatible with the food profile. Convert between mass and volume only when you have a conversion.");
-    factor = input.unit === "kg" || input.unit === "l" ? 1000 : 1;
-  }
-  return {
-    value: Math.round(input.value * factor * 1_000_000) / 1_000_000,
-    recorded: { value: input.value, unit: input.unit, baseAmountPerUnit: factor, estimated: input.estimated ?? false },
-  };
-}
 
 function dateFor(explicit: string | undefined, stamp: string | null | undefined, fallback = today()) {
   const result = validDay(explicit ?? (stamp ? dayOf(stamp) : fallback));

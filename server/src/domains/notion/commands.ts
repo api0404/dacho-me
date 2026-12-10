@@ -2,9 +2,9 @@ import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { assertNotionAccount, notionGrants } from "./authorization.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
-import { changeNutrition, createEntry, editEntry, findEntry, findFood, saveFood, type LoggedQuantity } from "../nutrition/data.js";
-import { createWeight, updateWeight, createBodyRow, updateBodyRow } from "../weight/body.js";
-import { saveGoal } from "../goals/commands.js";
+import { baseQuantity, changeNutrition, createEntry, deleteEntry, editEntry, findEntry, findFood, quantityUnits, saveFood, setDayComplete, setGoals, type LoggedQuantity } from "../nutrition/data.js";
+import { createWeight, updateWeight, createBodyRow, updateBodyRow, readWeights, readBodyRows, deleteWeight, deleteBodyRow } from "../weight/body.js";
+import { saveGoal, deleteGoal, createMilestone, updateMilestone, milestoneImpact, deleteMilestone, assignMilestone } from "../goals/commands.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { unseal } from "../../shared/credential-seal.js";
@@ -26,28 +26,67 @@ const foodProfile = z.strictObject({
   notes:z.string().trim().max(800).default(""),
   favorite:z.boolean().optional(),typical:quantity.nullable().optional(),amountPerPiece:quantity.nullable().optional(),
 });
-const foodBooking = z.strictObject({day,quantity,estimated:z.boolean().optional(),consumedAt:z.iso.datetime({offset:true}).optional()});
+const unit = z.enum(quantityUnits);
+const notes = z.string().max(800);
+const bodyNotes = z.string().max(1800);
+const amountFields = {quantity,unit:unit.optional(),baseAmountPerUnit:quantity.optional(),estimated:z.boolean().optional()};
+const foodBooking = z.strictObject({day,...amountFields,notes:notes.optional(),consumedAt:z.iso.datetime({offset:true}).optional()});
+const logFields = {foodId:id,day,...amountFields,unit,notes:notes.optional(),consumedAt:z.iso.datetime({offset:true}).optional()};
+const logBatchItem = z.strictObject({requestId:id,...logFields});
+const goalFields = {name:z.string().min(1).max(100),type:z.enum(["body_weight","weight_reps","sets_reps"]),target:z.number().min(0).max(1000),
+  targetMax:z.number().min(1).max(1000).nullable().optional(),exercise:z.string().max(1000).optional(),reps:z.number().int().min(1).max(100).optional(),
+  sets:z.number().int().min(1).max(20).optional(),deadline:day.optional(),milestone:id.nullable().optional(),
+  baseline:z.strictObject({value:z.number().min(0).max(100000),day,label:z.string().trim().min(1).max(150)}).optional()};
+const deletion = {requestId:id,id,revision,confirm:z.literal(true)};
 const input = z.discriminatedUnion("action",[
   z.strictObject({action:z.literal("create_food"),requestId:id,food:foodProfile,log:foodBooking.optional()}),
-  z.strictObject({action:z.literal("log_nutrition"),requestId:id,foodId:id,day,quantity,unit:z.enum(["g","ml"]),estimated:z.boolean().optional(),consumedAt:z.iso.datetime({offset:true}).optional()}),
-  z.strictObject({action:z.literal("correct_nutrition"),requestId:id,id,revision,day:day.optional(),quantity:quantity.optional(),estimated:z.boolean().optional(),consumedAt:z.iso.datetime({offset:true}).nullable().optional()}),
+  z.strictObject({action:z.literal("update_food"),requestId:id,id,revision,food:foodProfile}),
+  z.strictObject({action:z.literal("log_nutrition"),requestId:id,...logFields}),
+  z.strictObject({action:z.literal("log_nutrition_batch"),requestId:id,items:z.array(logBatchItem).min(1).max(8)}),
+  z.strictObject({action:z.literal("correct_nutrition"),requestId:id,id,revision,foodId:id.optional(),day:day.optional(),quantity:quantity.optional(),
+    unit:unit.optional(),baseAmountPerUnit:quantity.optional(),estimated:z.boolean().optional(),notes:notes.optional(),consumedAt:z.iso.datetime({offset:true}).nullable().optional()}),
+  z.strictObject({action:z.literal("delete_nutrition"),...deletion}),
+  z.strictObject({action:z.literal("set_nutrition_day_status"),requestId:id,day,complete:z.boolean()}),
+  z.strictObject({action:z.literal("set_nutrition_targets"),requestId:id,kcal:z.number().min(1).max(20000).optional(),
+    protein:z.number().min(0).max(1000).optional(),fat:z.number().min(0).max(1000).optional()}),
   z.strictObject({action:z.literal("log_weight"),requestId:id,...stamp,kg:z.number().min(1).max(1000)}),
-  z.strictObject({action:z.literal("correct_weight"),requestId:id,id,revision,...stamp,kg:z.number().min(1).max(1000)}),
-  z.strictObject({action:z.literal("log_body"),requestId:id,...stamp,values}),
-  z.strictObject({action:z.literal("correct_body"),requestId:id,id,revision,...stamp,values}),
-  z.strictObject({action:z.literal("save_goal"),requestId:id,id:id.optional(),revision:revision.optional(),name:z.string().min(1).max(100),type:z.enum(["body_weight","weight_reps","sets_reps"]),target:z.number().min(0).max(1000),targetMax:z.number().min(1).max(1000).optional(),exercise:z.string().max(1000).optional(),reps:z.number().int().min(1).max(100).optional(),sets:z.number().int().min(1).max(20).optional(),deadline:day,milestone:id.optional()}),
+  z.strictObject({action:z.literal("correct_weight"),requestId:id,id,revision,...stamp,day:day.optional(),kg:z.number().min(1).max(1000).optional()}),
+  z.strictObject({action:z.literal("delete_weight"),...deletion}),
+  z.strictObject({action:z.literal("log_body"),requestId:id,...stamp,values,notes:bodyNotes.optional()}),
+  z.strictObject({action:z.literal("correct_body"),requestId:id,id,revision,...stamp,day:day.optional(),values:values.optional(),notes:bodyNotes.optional()}),
+  z.strictObject({action:z.literal("delete_body"),...deletion}),
+  z.strictObject({action:z.literal("save_goal"),requestId:id,id:id.optional(),revision:revision.optional(),...goalFields}),
+  z.strictObject({action:z.literal("delete_goal"),...deletion}),
+  z.strictObject({action:z.literal("save_milestone"),requestId:id,id:id.optional(),revision:revision.optional(),name:z.string().trim().min(1).max(100),deadline:day}),
+  z.strictObject({action:z.literal("assign_milestone"),requestId:id,id,revision,milestone:id.nullable(),deadline:day.optional()}),
+  z.strictObject({action:z.literal("delete_milestone"),...deletion}),
 ]);
+
+type Booking = z.infer<typeof foodBooking>;
+async function bookFood(user:string, foodId:string, requestId:string, input:Booking) {
+  const food=await findFood(user,foodId);
+  if (!food.unit) throw new HttpError(422,"Choose a food with a gram or milliliter basis.");
+  const measurement=baseQuantity(food,{value:input.quantity,unit:input.unit??food.unit,baseAmountPerUnit:input.baseAmountPerUnit,estimated:input.estimated});
+  return createEntry(user,{...input,foodId,bookingId:requestId,quantity:measurement.value,unit:food.unit,estimated:measurement.recorded.estimated},measurement.recorded);
+}
 export async function executeNotionCommand(user:string,raw:unknown) {
   const parsed=input.safeParse(raw);
   if(!parsed.success)throw new HttpError(400,"Invalid or unsupported command arguments.");
   const item=parsed.data;
-  if(item.action==="save_goal"&&!!item.id!==!!item.revision)throw new HttpError(400,"Goal edits require ID and revision.");
+  if((item.action==="save_goal"||item.action==="save_milestone")&&!!item.id!==!!item.revision)throw new HttpError(400,"Edits require ID and revision.");
+  if(item.action==="log_nutrition_batch"&&new Set(item.items.map(i=>i.requestId.toLowerCase())).size!==item.items.length)
+    throw new HttpError(400,"Use a distinct request ID for each batch item.");
+  if(item.action==="set_nutrition_targets"&&item.kcal===undefined&&item.protein===undefined&&item.fat===undefined)
+    throw new HttpError(400,"Supply at least one target.");
   async function checkGrant(lock = false) {
     const grants = await notionGrants(user, lock);
-    if (item.action === "log_nutrition" || item.action === "correct_nutrition" || item.action === "create_food") {
+    if (["log_nutrition","correct_nutrition","create_food","update_food","log_nutrition_batch","delete_nutrition",
+      "set_nutrition_day_status","set_nutrition_targets"].includes(item.action)) {
       if (!grants.nutrition) throw new HttpError(403, "Nutrition is not enabled.");
     } else if (item.action === "save_goal") {
       if (item.type === "body_weight" ? !grants.weight : !grants.boostcamp) throw new HttpError(403, "Goal type is not enabled.");
+    } else if (["delete_goal","save_milestone","assign_milestone","delete_milestone"].includes(item.action)) {
+      if (!grants.weight&&!grants.boostcamp) throw new HttpError(403,"Goals are not enabled.");
     } else if (!grants.weight) throw new HttpError(403, "Body is not enabled.");
   }
   await checkGrant();
@@ -64,38 +103,79 @@ export async function executeNotionCommand(user:string,raw:unknown) {
           if (matches.length === 1) throw new HttpError(409,"Food already exists. Use log_nutrition with foodId " + matches[0].id + ".");
           const food = await saveFood(user,item.food);
           if (!item.log) return {id:food.id,foodId:food.id};
-          const entry = await createEntry(user,{...item.log,foodId:food.id,bookingId:item.requestId},
-            {value:item.log.quantity,unit:item.food.unit,baseAmountPerUnit:1,estimated:item.log.estimated??false});
+          const entry = await bookFood(user,food.id,item.requestId,item.log);
           return {id:entry.id,foodId:food.id,entryId:entry.id};
         });
+      case "update_food":
+        return saveFood(user,item.food,item.id,item.revision);
       case "log_nutrition":
-        return changeNutrition(user, async () => {
-          const food = await findFood(user, item.foodId);
-          if (food.unit !== item.unit) throw new HttpError(400, "Quantity must use the food's recorded base unit.");
-          return createEntry(user, { ...item, bookingId: item.requestId },
-            { value: item.quantity, unit: item.unit, baseAmountPerUnit: 1, estimated: item.estimated ?? false });
+        return changeNutrition(user,()=>bookFood(user,item.foodId,item.requestId,item));
+      case "log_nutrition_batch":
+        return changeNutrition(user,async()=>{
+          const ids:string[]=[];
+          for (const log of item.items) ids.push((await bookFood(user,log.foodId,log.requestId,log)).id);
+          return {ids};
         });
       case "correct_nutrition":
         return changeNutrition(user, async () => {
           const entry = await findEntry(user, item.id);
-          const quantity = item.quantity ?? entry.quantity;
-          const estimate = item.estimated ?? (quantity === entry.quantity && entry.quantityStatus === "Geschätzt");
-          const recorded: LoggedQuantity | undefined = item.quantity !== undefined && quantity !== null && (entry.unit === "g" || entry.unit === "ml")
-            ? { value: quantity, unit: entry.unit, baseAmountPerUnit: 1, estimated: estimate }
-            : item.estimated !== undefined && entry.loggedQuantity
-              ? { ...entry.loggedQuantity, estimated: item.estimated }
-              : undefined;
-          return editEntry(user, item.id, item, recorded);
+          const foodId = item.foodId?.toLowerCase() ?? entry.foodId;
+          if(item.foodId && foodId!==entry.foodId && item.quantity===undefined) throw new HttpError(400,"Supply a quantity for the replacement food.");
+          if((item.unit!==undefined||item.baseAmountPerUnit!==undefined)&&item.quantity===undefined)throw new HttpError(400,"Supply a quantity with the unit.");
+          let recorded:LoggedQuantity|undefined;
+          let quantity:number|undefined, baseUnit:string|undefined, estimated=item.estimated;
+          if(item.quantity!==undefined){
+            if(!foodId)throw new HttpError(422,"Choose a food profile before changing quantity.");
+            const food=await findFood(user,foodId);
+            if(!food.unit)throw new HttpError(422,"Choose a food with a gram or milliliter basis.");
+            // With no explicit unit, retain the original entry's base-unit semantics for old clients.
+            const measurement=baseQuantity(food,{value:item.quantity,unit:item.unit??(foodId===entry.foodId&&["g","ml"].includes(entry.unit)?entry.unit as "g"|"ml":food.unit),
+              baseAmountPerUnit:item.baseAmountPerUnit,estimated:item.estimated??(item.quantity===entry.quantity&&entry.quantityStatus==="Geschätzt")});
+            recorded=measurement.recorded;quantity=measurement.value;baseUnit=food.unit;estimated=recorded.estimated;
+          }else if(item.estimated!==undefined&&entry.loggedQuantity)recorded={...entry.loggedQuantity,estimated:item.estimated};
+          return editEntry(user,item.id,{...item,quantity,unit:baseUnit,estimated},recorded);
         });
+      case "delete_nutrition":
+        await deleteEntry(user,item.id,item.revision); return {id:item.id,deleted:true};
+      case "set_nutrition_day_status":
+        await setDayComplete(user,item.day,item.complete); return {day:item.day,complete:item.complete};
+      case "set_nutrition_targets": {
+        const {goals,effectiveDate}=await setGoals(user,{kcal:item.kcal,protein:item.protein,fat:item.fat},true);
+        return {targets:goals,effectiveDate};
+      }
       case "log_weight":return createWeight(user,{...item,booking:item.requestId,rejectImportedDuplicate:true});
-      case "correct_weight":return updateWeight(user,item.id,item);
+      case "correct_weight": {
+        const current=(await readWeights(user)).measurements.find(r=>r.id===item.id);
+        if(!current)throw new HttpError(404,"Weight measurement not found.");
+        const day=item.day??current.day;
+        return updateWeight(user,item.id,{...item,day,kg:item.kg??current.kg,time:item.time===undefined?(day===current.day?current.time:""):item.time});
+      }
+      case "delete_weight":return deleteWeight(user,item.id,item.revision);
       case "log_body":return createBodyRow(user,{...item,booking:item.requestId});
-      case "correct_body":return updateBodyRow(user,item.id,item);
+      case "correct_body": {
+        const current=(await readBodyRows(user)).rows.find(r=>r.id===item.id);
+        if(!current)throw new HttpError(404,"Body measurement not found.");
+        return updateBodyRow(user,item.id,{...item,day:item.day??current.day,values:item.values??{}});
+      }
+      case "delete_body":return deleteBodyRow(user,item.id,item.revision);
       case "save_goal":return saveGoal(user,{...item,booking:item.requestId},item.id);
+      case "delete_goal":return deleteGoal(user,item.id,item.revision);
+      case "save_milestone":return item.id?updateMilestone(user,item.id,item):createMilestone(user,{...item,booking:item.requestId});
+      case "assign_milestone":return assignMilestone(user,item.id,item.milestone,item.revision,item.deadline);
+      case "delete_milestone": {
+        const impact=await milestoneImpact(user,item.id);
+        if(impact.milestone.revision!==item.revision)throw new HttpError(409,"This milestone changed. Read the current revision.");
+        if(impact.goals.length)throw new HttpError(409,"Move linked goals before deleting this milestone.");
+        return deleteMilestone(user,item.id);
+      }
     }
   });
   recordsChanged(user);
-  return {id:result.id,...("foodId" in result && item.action === "create_food" ? {foodId:result.foodId} : {}),...("entryId" in result && item.action === "create_food" ? {entryId:result.entryId} : {})};
+  // Preserve the acknowledgement contract for existing commands and receipts.
+  if(item.action==="log_nutrition_batch"||item.action==="set_nutrition_day_status"||item.action==="set_nutrition_targets")return result;
+  if(!("id" in result))throw new HttpError(500,"Command receipt has no record ID.");
+  return {id:result.id,...("foodId" in result && item.action === "create_food" ? {foodId:result.foodId} : {}),...("entryId" in result && item.action === "create_food" ? {entryId:result.entryId} : {}),
+    ...("deleted" in result?{deleted:result.deleted}:{})};
 }
 
 export const commandSchema={Name:"title",Arguments:"rich_text",Submitted:"checkbox",Result:"rich_text"} as const;

@@ -33,7 +33,7 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     const log={action:"log_nutrition",requestId:randomUUID(),foodId:food.id,day:"2026-01-03",quantity:25,unit:"g",estimated:true,
       consumedAt:"2026-01-03T18:25:00+01:00"};
     await assert.rejects(executeNotionCommand("notion-reader",log),error=>error.status===404);
-    await assert.rejects(executeNotionCommand("notion-writer",{...log,unit:"ml"}),/base unit/);
+    await assert.rejects(executeNotionCommand("notion-writer",{...log,unit:"ml"}),/compatible with the food profile/);
     const saved=await Promise.all([executeNotionCommand("notion-writer",log),executeNotionCommand("notion-writer",log)]);
     assert.deepEqual(saved[0],saved[1]);
     const entryId=saved[0].id;
@@ -52,8 +52,32 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     assert.equal(projected.fields.Calories,100);
     assert.equal(projected.fields.Estimated,false);
     assert.equal(Date.parse(projected.fields["Consumed at"]),Date.parse(log.consumedAt));
-    await setDayComplete("notion-writer",log.day,true);
-    await setGoals("notion-writer",{kcal:2100,protein:150,fat:55});
+    const requestId=randomUUID;
+    const profile2={...profile,name:"Second food",amountPerPiece:50};
+    const created2=await executeNotionCommand("notion-writer",{action:"create_food",requestId:requestId(),food:profile2});
+    const second=await saveFood("notion-writer",{...profile2,name:"Second food",amountPerPiece:50},created2.foodId);
+    const updated=await executeNotionCommand("notion-writer",{action:"update_food",requestId:requestId(),id:second.id,revision:second.revision,food:{...profile2,amountPerPiece:60}});
+    assert.equal(updated.id,second.id);
+    const batch={action:"log_nutrition_batch",requestId:requestId(),items:[{requestId:requestId(),foodId:second.id,day:log.day,quantity:2,unit:"piece"},
+      {requestId:requestId(),foodId:second.id,day:log.day,quantity:0.1,unit:"kg"}]};
+    const batched=await executeNotionCommand("notion-writer",batch);
+    assert.deepEqual(await executeNotionCommand("notion-writer",batch),batched);
+    const firstItem=await findEntry("notion-writer",batched.ids[0]);
+    assert.equal(firstItem.quantity,120);
+    assert.equal(firstItem.loggedQuantity.unit,"piece");
+    assert.equal(firstItem.loggedQuantity.value,2);
+    assert.equal((await findEntry("notion-writer",batched.ids[1])).quantity,100);
+    const replaced=await executeNotionCommand("notion-writer",{action:"correct_nutrition",requestId:requestId(),id:firstItem.id,revision:firstItem.revision,
+      foodId:food.id,quantity:20,unit:"g",notes:"fixture"});
+    assert.equal((await findEntry("notion-writer",replaced.id)).foodId,food.id);
+    for(const id of batched.ids){
+      const current=await findEntry("notion-writer",id);
+      const deletion={action:"delete_nutrition",requestId:requestId(),id,revision:current.revision,confirm:true};
+      await executeNotionCommand("notion-writer",deletion);
+      assert.deepEqual(await executeNotionCommand("notion-writer",deletion),{id,deleted:true});
+    }
+    await executeNotionCommand("notion-writer",{action:"set_nutrition_day_status",requestId:requestId(),day:log.day,complete:true});
+    await executeNotionCommand("notion-writer",{action:"set_nutrition_targets",requestId:requestId(),kcal:2100,protein:150,fat:55});
     const [day]=await projectionRows("notion-writer","nutrition_days","2026-01-03","2026-01-04");
     assert.equal(day.fields["Entry count"],1);
     assert.equal(day.fields.Calories,100);
@@ -102,5 +126,18 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     const [after]=await projectionRows(user,"goals","2026-01-01","2026-01-31");
     assert.equal(after.fields.Target,76);
     assert.equal((await pool.query("SELECT 1 FROM goals.definition_history WHERE user_id=$1 AND record_id=$2",[user,created.id])).rowCount,1);
+    const milestone=await executeNotionCommand(user,{action:"save_milestone",requestId:randomUUID(),name:"Fixture milestone",deadline:"2026-12-31"});
+    const [m]=await projectionRows(user,"milestones",measure.day,measure.day);
+    await executeNotionCommand(user,{action:"assign_milestone",requestId:randomUUID(),id:created.id,revision:after.fields.Revision,milestone:milestone.id});
+    const remove={action:"delete_milestone",requestId:randomUUID(),id:milestone.id,revision:m.fields.Revision,confirm:true};
+    await assert.rejects(executeNotionCommand(user,remove),/linked goals/);
+    const [assigned]=await projectionRows(user,"goals",measure.day,measure.day);
+    await executeNotionCommand(user,{action:"delete_goal",requestId:randomUUID(),id:created.id,revision:assigned.fields.Revision,confirm:true});
+    await executeNotionCommand(user,remove);
+    const current=(await projectionRows(user,"body",measure.day,measure.day))[0];
+    await executeNotionCommand(user,{action:"correct_body",requestId:randomUUID(),id:measured.id,revision:current.fields.Revision,notes:"fixture"});
+    const correctedBody=(await projectionRows(user,"body",measure.day,measure.day))[0];
+    await executeNotionCommand(user,{action:"delete_body",requestId:randomUUID(),id:measured.id,revision:correctedBody.fields.Revision,confirm:true});
+    assert.equal((await projectionRows(user,"body",measure.day,measure.day)).length,0);
   });
 });

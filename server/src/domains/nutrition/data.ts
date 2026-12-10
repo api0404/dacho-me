@@ -25,6 +25,27 @@ type Day = { day: string; completeness: string; confidence: string };
 type Json = Record<string, unknown>;
 export type { Entry, Food };
 
+export function baseQuantity(food: Pick<Food, "unit"> & { amountPerPiece?: number | null }, input: { value: number; unit: typeof quantityUnits[number]; baseAmountPerUnit?: number; estimated?: boolean }) {
+  if (!food.unit) throw new HttpError(422, "Choose a food with a gram or milliliter basis.");
+  let factor: number;
+  if (input.unit === "piece" || input.unit === "serving") {
+    const conversion = input.baseAmountPerUnit ?? (input.unit === "piece" ? food.amountPerPiece : null);
+    if (!conversion || conversion <= 0)
+      throw new HttpError(422, "Supply the grams or milliliters per item, or log the estimated total in the food’s base unit.");
+    factor = conversion;
+  } else {
+    const expected = input.unit === "g" || input.unit === "kg" ? "g" : "ml";
+    if (expected !== food.unit || input.baseAmountPerUnit !== undefined)
+      throw new HttpError(422, "Use a unit compatible with the food profile. Convert between mass and volume only when you have a conversion.");
+    factor = input.unit === "kg" || input.unit === "l" ? 1000 : 1;
+  }
+  return {
+    value: Math.round(input.value * factor * 1_000_000) / 1_000_000,
+    recorded: { value: input.value, unit: input.unit, baseAmountPerUnit: factor, estimated: input.estimated ?? false },
+  };
+}
+
+
 const macroColumns = "jsonb_build_object('kcal',kcal,'protein',protein,'carbs',carbs,'fat',fat) AS macros";
 const foodColumns = `id,name,brand,category,unit,${macroColumns},source,notes,favorite,typical,mentions,
   amount_per_piece AS "amountPerPiece",revision`;
