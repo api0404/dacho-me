@@ -1,0 +1,48 @@
+# 03 — Notion adapter: read-only MVP
+
+**Status:** Planned  
+**Priority:** P1  
+**Roadmap:** [Post-cutover roadmap](README.md)  
+**Prerequisites:** 02 release gate. Capability spike may run earlier using disposable data.
+
+## Objective
+
+Restore useful LLM access where native custom MCP does not meet the actual client workflow, without making Notion authoritative.
+
+## Required context
+
+- [Repository guide](../../AGENTS.md)
+- [notion-adapter-design.md](../notion-adapter-design.md)
+- [mcp-connector.md](../mcp-connector.md)
+- [postgresql-migration.md](../postgresql-migration.md)
+
+Verify the current source and tests before implementation; earlier docs may describe legacy storage or proposed contracts.
+
+## Work items
+
+- [ ] Test actual intended LLM client and supported Notion API in a disposable workspace: querying rows/properties, pagination, permissions, IDs and data-source schema. Record evidence and stop or revise if native MCP is sufficient.
+- [ ] Implement opt-in connection and provisioning, protected credentials, versioned projection definitions, remote identity mapping and durable job/reconciliation state in PostgreSQL.
+- [ ] Start with Nutrition Days, Nutrition Entries, Foods and Body/Weight; prioritize a small Nutrition/Weight vertical slice before catalog expansion. Preserve stable IDs, snapshots, local day/time, uncertainty and missingness.
+- [ ] Use scoped jobs, bounded batches, leases and backoff; handle uncertain remote creates, revocation, schema drift, deletes and repair/rebuild. Keep startup and tracker reads/writes independent of Notion.
+- [ ] Provide minimal settings and sync status; test real PG and mocked Notion, then verify actual authorized export. Restore R6 nutrition and relevant R7 weight contracts where touched.
+
+## Acceptance criteria
+
+- [ ] A selected assistant can reliably retrieve intended rows and properties from managed sources; freshness is visible.
+- [ ] Disable/disconnect or API failure does not impair canonical tracking; no unapproved private data exported.
+- [ ] Retry, deletion, module revocation, tenant isolation and snapshot preservation are tested. Document actual API and client limitations.
+
+## Out of scope
+
+Two-way generic sync, legacy Notion runtime, arbitrary commands and raw GPS export.
+
+## Verification and handoff
+
+Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [04-notion-expansion-commands](04-notion-expansion-commands.md).
+
+## Checkpoint
+
+- Status: Planned
+- Implementation commit: —
+- Verification evidence: —
+- Decisions / remaining work: —

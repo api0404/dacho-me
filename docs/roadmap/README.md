@@ -1,0 +1,65 @@
+# Post-cutover implementation roadmap
+
+**Decision date:** 2026-12-10  
+**Reviewed baseline:** [`7c1897e6`](https://github.com/api0404/dacho-me/commit/7c1897e688cf832998dc4bf737882874134dd5ce)  
+**Status:** Approved planning direction; implementation packages remain planned until evidence is recorded.
+
+PostgreSQL became the production authority on December 9; see the [migration record](../migration/progress.md). The next direction is stability, restoration of practical LLM workflows, new data acquisition, then cross-domain insight. Preserve the existing UI, account isolation and native PostgreSQL authority.
+
+## Ordered work packages
+
+Each package is a bounded Codex handoff, not a promise that it fits one usage window. Split at testable checkpoints rather than skipping verification.
+
+| ID | Package | Priority | Status |
+| --- | --- | --- | --- |
+| 01 | [PostgreSQL regressions: core identity and authorization](01-postgres-regressions-core.md) | P0 | Planned |
+| 02 | [PostgreSQL regressions: privacy and recovery](02-postgres-regressions-recovery.md) | P0 | Planned |
+| 03 | [Notion adapter: read-only MVP](03-notion-read-mvp.md) | P1 | Planned |
+| 04 | [Notion adapter: expanded projections and conditional commands](04-notion-expansion-commands.md) | P1 | Planned |
+| 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Planned |
+| 06 | [Digital Activity: PostgreSQL ingestion and device lifecycle](06-digital-activity-ingestion.md) | P1 | Planned |
+| 07 | [Digital Activity: interval analytics and dashboard](07-digital-activity-analytics-ui.md) | P1 | Planned |
+| 08 | [Journal: core entries and reusable metrics](08-journal-core.md) | P1 | Planned |
+| 09 | [Journal: context, reminders and MCP](09-journal-context-reminders-mcp.md) | P1 | Planned |
+| 10 | [iOS widgets: Scriptable MVP](10-ios-widgets-mvp.md) | P2 | Planned |
+| 11 | [Unified Timeline: cross-domain read model](11-unified-timeline.md) | P2 | Planned |
+| 12 | [Semantic Analytics: generic metrics and dimensions](12-semantic-analytics.md) | P2 (strategic) | Planned |
+
+## Gates and parallel work
+
+- **P0 release gate:** close R1–R5 in packages 01–02 before larger feature releases. R6–R9 are still tracked in the regression audit; restore relevant cases when touching domains and schedule remaining cases explicitly. Do not treat green smoke tests as complete regression coverage.
+- **Immediate local collection:** Digital Activity phase 0 can begin now with opt-in ActivityWatch on the owner's computers, independent of server deployment. Preserve local history for later authorized backfill. The Notion capability spike can also use disposable data before the gate.
+- **Notion first** is a workflow priority, not a prerequisite for Digital Activity, Journal or Widgets. Native MCP remains preferred where usable. Commands are conditional on demonstrated need.
+- **Digital Activity and Journal** acquire new time-dependent observations; favor them before broad analytics. Journal can proceed independently after the P0 gate.
+- **Widgets** are an independent quick-win candidate and may move earlier; adapt their old storage assumptions to PostgreSQL.
+- **Timeline and analytics** depend on stable source contracts, not on each other. Start conventions for time, grains and missingness early; defer full implementations until useful source data is available. Calendar synchronization is not committed scope.
+
+## Why this order
+
+| Feature | Immediate benefit | Long-term benefit | Estimated relative scope |
+| --- | --- | --- | --- |
+| Stability / recovery | Critical risk reduction | Critical foundation | S–M across bounded packages |
+| Notion adapter | High if client workflow needs it | Medium | M–L |
+| Digital Activity | High | Very high | L–XL |
+| Journal | Medium | Very high | L |
+| Widgets | High | Moderate | M |
+| Unified Timeline | Medium | High | M–L |
+| Semantic Analytics | Medium initially | Very high | XL |
+
+These are qualitative estimates, not measured development times or Codex quota forecasts.
+
+## Execution protocol
+
+1. Read [AGENTS.md](../../AGENTS.md), this index, selected package, its linked specs and current relevant source/tests. Recheck HEAD and verify any stale assumptions.
+2. Select one package or bounded slice. Record exact scope, acceptance criteria, dependencies and intentionally deferred work. Existing domain specs remain detailed source of requirements; this roadmap governs sequencing, not arbitrary contract changes.
+3. Implement and verify targeted tests, full CI when required, actual device/remote checks where applicable. Use synthetic data, no production secrets. Respect existing release process and docs-only CI behavior.
+4. Update this index and the package checkpoint with status, commit, test paths/runs, decisions, known limitations and remaining work. Mark blocked work explicitly; do not mark planned or partially verified features shipped.
+5. Keep application changes separate from planning changes. Do not deploy merely because this document exists.
+
+## Documentation maintenance
+
+The [technical debt backlog](../technical-debt-backlog.md) predates the cutover. Re-triage TD-007, TD-023 and TD-025 and measure remaining performance items against PostgreSQL. The [widget specification](../ios-widgets-design.md) still contains legacy storage assumptions; correct them in package 10. The Timeline and Semantic Analytics packages intentionally start with detailed design because neither has a complete independent specification yet.
+
+## Checkpoints
+
+No package implementation is recorded by the creation of this roadmap. Record evidence as work lands.

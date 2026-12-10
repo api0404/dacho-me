@@ -101,6 +101,8 @@ docs/     Architecture and development documentation
 
 ### Future designs (not implemented)
 
+The [implementation roadmap](docs/roadmap/README.md) defines the next work packages, dependencies and acceptance gates.
+
 - [Notion adapter](docs/notion-adapter-design.md): optional LLM-facing projections and conditional write commands.
 - [Digital activity](docs/digital-activity-implementation.md): desktop activity and privacy-aware ingestion.
 - [Journal](docs/journal-design.md) and [iOS widgets](docs/ios-widgets-design.md).

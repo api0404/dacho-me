@@ -1,0 +1,48 @@
+# 04 — Notion adapter: expanded projections and conditional commands
+
+**Status:** Planned  
+**Priority:** P1  
+**Roadmap:** [Post-cutover roadmap](README.md)  
+**Prerequisites:** 03 verified MVP; write phase conditional on actual client workflow.
+
+## Objective
+
+Expand reliable assistant-facing projections and, only if needed, restore controlled daily logging through Notion.
+
+## Required context
+
+- [Repository guide](../../AGENTS.md)
+- [notion-adapter-design.md](../notion-adapter-design.md)
+- [mcp-connector.md](../mcp-connector.md)
+- [postgresql-regression-audit.md](../postgresql-regression-audit.md)
+
+Verify the current source and tests before implementation; earlier docs may describe legacy storage or proposed contracts.
+
+## Work items
+
+- [ ] Add Training Sessions/Sets, Goals/Milestones and Movement projections; Places summaries separate explicit opt-in. Measure initial backfill, incremental lag, deletion and rebuild.
+- [ ] Test target assistant's native MCP support and Notion write capabilities. Record go/no-go decision for commands; read-only expansion can ship without commands.
+- [ ] If justified, provision separate Command Inbox with typed allowlisted log/correct nutrition, weight/body and later goal actions. Require explicit submission, scoped authorization, stable target IDs, expected revisions and idempotent request IDs.
+- [ ] Dispatch through existing canonical domain services; expose result/error and refresh projections from committed data. Reject arbitrary remote edits, untrusted text instructions, changed intent and unauthorized/destructive actions.
+- [ ] Complete touched R6/R7 and R3 receipt cases; document disconnect, remote cleanup, retries, repair and operational limits.
+
+## Acceptance criteria
+
+- [ ] Expanded projections remain opt-in, bounded and consistent with canonical records.
+- [ ] Write phase is either explicitly deferred with reason or verified against the actual client, including replay, conflict, revocation and failure cases.
+- [ ] No dual-master synchronization or dependency on external provider pricing/product predictions.
+
+## Out of scope
+
+Arbitrary SQL, generic page edits, raw private location data, unconditional bidirectional replication.
+
+## Verification and handoff
+
+Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [05-digital-activity-bridge](05-digital-activity-bridge.md).
+
+## Checkpoint
+
+- Status: Planned
+- Implementation commit: —
+- Verification evidence: —
+- Decisions / remaining work: —

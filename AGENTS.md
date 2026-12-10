@@ -10,6 +10,10 @@ Read [the developer guide](docs/development.md) for setup, targeted tests, and h
 - **MCP** uses `server/src/hosts/integrations.ts` and `server/src/domains/integrations/`. Check the OAuth scope, module grant, argument schema, and underlying service together when changing a tool.
 - **Hosting and releases** live in `infra/` and `.github/workflows/release.yml`. Public HTML is generated on the backend, so Vue changes alone may leave the initial public response unchanged.
 
+## Planned work
+
+For post-cutover feature work, start with the [implementation roadmap](docs/roadmap/README.md) and the selected numbered package. Verify prerequisites, read the linked design documents, and record implementation/test evidence in the package checkpoint. The roadmap is planning context, not proof of shipped behavior.
+
 ## Work in this codebase
 
 - Use the existing components, services, and test fixtures. For workspace UI, start with the shared toolbar, date controls, mobile shell, and styles in `client/src/styles/`. Keep English labels and use the shared locale formatters.

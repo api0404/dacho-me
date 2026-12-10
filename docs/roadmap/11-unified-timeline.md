@@ -1,0 +1,49 @@
+# 11 — Unified Timeline: cross-domain read model
+
+**Status:** Planned  
+**Priority:** P2  
+**Roadmap:** [Post-cutover roadmap](README.md)  
+**Prerequisites:** 06–09 for full Digital/Journal coverage; an existing-domain prototype may start earlier. Widgets and Notion not prerequisites.
+
+## Objective
+
+Present related observed events and intervals in one chronological view without duplicating authoritative records.
+
+## Required context
+
+- [Repository guide](../../AGENTS.md)
+- [digital-activity-implementation.md](../digital-activity-implementation.md)
+- [journal-design.md](../journal-design.md)
+- [places.md](../places.md)
+- [postgresql-migration.md](../postgresql-migration.md)
+
+Verify the current source and tests before implementation; earlier docs may describe legacy storage or proposed contracts.
+
+## Work items
+
+- [ ] First write a focused design/spec for event grains, stable references, interval vs instant vs date-only semantics, observed vs estimated vs planned, source coverage, timezone and permissions.
+- [ ] Build account-scoped bounded read model over Places visits/travel, digital activity, timed nutrition, training and journal references. Use source IDs and explicit uncertain boundaries; never invent timestamps for date-only records.
+- [ ] Implement daily lanes and compact week overview, filtering, details and source deep links. Avoid seven full day timelines stacked on mobile.
+- [ ] Define missing-data and overlap presentation, query cost and cache invalidation; test DST, tenant/module removal, partial coverage and deleted/reconstructed references.
+- [ ] Optionally evaluate calendar overlay as a separate read-only planned-event source with consent. Do not implement calendar synchronization until its direction and conflict semantics are decided.
+
+## Acceptance criteria
+
+- [ ] Events resolve to source records; deleting or updating source data changes the read model without duplicate canonical writes.
+- [ ] Date-only and uncertain events are not falsely timestamped; simultaneous intervals remain meaningful and coverage is visible.
+- [ ] Mobile and desktop views are bounded and readable; tests prove account isolation and no cross-source leakage.
+
+## Out of scope
+
+Authoritative universal event table, bidirectional Google Calendar sync, full generic query engine.
+
+## Verification and handoff
+
+Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [12-semantic-analytics](12-semantic-analytics.md).
+
+## Checkpoint
+
+- Status: Planned
+- Implementation commit: —
+- Verification evidence: —
+- Decisions / remaining work: —
