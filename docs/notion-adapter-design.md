@@ -1,6 +1,6 @@
 # Optional Notion adapter
 
-**Status:** Manual read-only candidate; not shipped. See [03](roadmap/03-notion-read-mvp.md) and [04](roadmap/04-notion-expansion-commands.md).  
+**Status:** Production adapter with optional projections and command inbox. The typed read and enriched receipt extension is implemented in source; production verification is separate. See [03](roadmap/03-notion-read-mvp.md) and [04](roadmap/04-notion-expansion-commands.md).  
 **Prerequisite:** Completed [PostgreSQL migration](migration/progress.md).  
 **Scope:** Optional LLM-facing projections, with a separately enabled command interface if needed.
 

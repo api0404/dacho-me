@@ -10,7 +10,15 @@ Find this guide and the sibling databases by listing/fetching this parent. Their
 
 Only process user-authorized requests. Do not expose private tracking or location data to others. Never request or store integration tokens in the inbox. Personal preferences belong in a user-maintained note, not in this generated guide.
 
-## Read reference — Notion SQL
+## MCP-style read commands — preferred
+
+The private Command Inbox supports typed reads without SQL or projections. Submit an object with action (the tool name), requestId (a new UUID), and input (the native arguments). Fetch the exact command page and concatenate Result rich-text segments before parsing. On success, use Result.data.
+
+Use describe_tools with input {} to discover permitted tools; use input {"names":["get_nutrition","search_nutrition_foods"]} for the current native input schemas. A fresh query uses a new UUID; retry a lost response with the same UUID and identical arguments to retrieve its original snapshot. Start Boostcamp sync with explicit user intent, and query its status with a new UUID per poll.
+
+Places and Digital Activity need explicit separate source-bound server consent. Private notes and raw digital timelines are excluded. If an output is too large, narrow dates, limits or offsets. See the [Command Inbox reference](notion-command-reference.md).
+
+## Read reference — Notion SQL (optional projections)
 
 Use the Notion connector's SQL/rows query tool, not PostgreSQL syntax. Replace the source placeholder in each example with the exact collection:// URL returned by fetch; use that same URL in data_source_urls. Date strings use YYYY-MM-DD. In Notion SQL, date properties are expanded columns such as "date:Day:start" and "date:Recorded at:start"; the display name alone is not queryable. Checkbox values are __YES__ / __NO__. Double-quote property and table names. Fetch the schema before using new or optional fields. Use pagination if results are truncated.
 
@@ -56,7 +64,7 @@ Date-scoped exports may be fixed or rolling windows and are not the complete Pos
 
 ## Write workflow — Command Inbox
 
-1. Resolve today's date in Europe/Vienna and inspect the actual destination schema. Find an existing food/record using the managed source. Use Canonical ID and latest Revision for edits; Body uses Session ID. Never use a Notion page ID or Record key as canonical ID.
+1. Resolve today's date in Europe/Vienna and inspect the actual destination schema. Find an existing food/record using typed read tools or an optional managed projection. Use Canonical ID and latest Revision for edits; Body uses Session ID. Never use a Notion page ID or Record key as canonical ID.
 
 2. Generate a new UUID for a new intent. Create one page in the actual Command Inbox data source using properties Name (descriptive title), Arguments (plain JSON object serialized as text), Submitted (checked; __YES__ in the Notion connector). Leave Result untouched. Do not edit an already submitted command's intent.
 
@@ -88,7 +96,7 @@ Body: log_weight {day, kg, time?}; correct_weight {id, revision, day?, kg?, time
 
 Goals: save_goal {name,type,target,deadline or milestone,id?,revision?,targetMax?,exercise?,reps?,sets?,baseline?}; delete_goal {id,revision,confirm:true}; save_milestone {name,deadline,id?,revision?}; assign_milestone {id (goal),revision,milestone,deadline?}; delete_milestone {id,revision,confirm:true}. Edit requires id and current revision. Goal types: body_weight, weight_reps, sets_reps; exercise goals require actual exercise variant ID. Baseline {value,day,label}. milestone=null requires a deadline when detaching; linked milestones cannot be deleted until goals are moved or explicitly removed.
 
-Training, movement, Places and occupancy are read-only through this inbox. No arbitrary SQL writes, raw location export or unsupported actions. Free-text notes remain private unless a separately configured export explicitly includes them. See the canonical command reference in the dacho.me GitHub repository for release details: https://github.com/api0404/dacho-me/blob/main/docs/notion-command-reference.md.
+Use typed read commands for training, movement, Places, occupancy and digital activity. The explicit start_boostcamp_sync action may launch an import. No arbitrary SQL, raw location export or unsupported actions. See the canonical command reference in the dacho.me GitHub repository for release details: https://github.com/api0404/dacho-me/blob/main/docs/notion-command-reference.md.
 
 ## Personal tracking conventions — user maintained
 

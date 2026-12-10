@@ -95,6 +95,8 @@ docs/     Architecture and development documentation
 | [Architecture & integrations](docs/architecture-and-integrations.md) | Detailed module behavior, forecast evaluation, data storage and configuration. |
 | [Development](docs/development.md) | Local setup, testing and development workflows. |
 | [MCP connector](docs/mcp-connector.md) | Supported tools, OAuth scopes and data limits. |
+| [Notion Command Inbox](docs/notion-command-reference.md) | Alternative transport for typed reads and writes, with optional projections. |
+| [Notion webhooks](docs/notion-webhooks.md) | Production configuration and latency measurements. |
 | [Boostcamp integration](infra/boostcamp-runbook.md) | Import setup and synchronization behavior. |
 | [Deployment](infra/release/README.md) | VPS release workflow, health checks and recovery. |
 | [PostgreSQL migration record](docs/migration/progress.md) | Completed storage cutover and verification evidence. |
@@ -104,7 +106,6 @@ docs/     Architecture and development documentation
 
 The [implementation roadmap](docs/roadmap/README.md) defines the next work packages, dependencies and acceptance gates.
 
-- [Notion adapter](docs/notion-adapter-design.md): optional LLM-facing projections and conditional write commands.
 - [Digital activity](docs/digital-activity-implementation.md): desktop activity and privacy-aware ingestion.
 - [Journal](docs/journal-design.md) and [iOS widgets](docs/ios-widgets-design.md).
 

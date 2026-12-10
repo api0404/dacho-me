@@ -163,7 +163,9 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(booked.status,"success");
   assert.equal(booked.id,booked.entryId);
   assert.equal(foodRow.properties.Submitted.checkbox,false);
-  assert.deepEqual(await executeNotionCommand("notion-owner",createAndLog),{id:booked.id,foodId:booked.foodId,entryId:booked.entryId});
+  const {status: _bookedStatus, ...bookedReceipt}=booked;
+  assert.deepEqual(await executeNotionCommand("notion-owner",createAndLog),bookedReceipt);
+  assert.equal(bookedReceipt.entry.id,bookedReceipt.entryId); assert.ok(bookedReceipt.balance);
   const entries=(await pool.query("SELECT food_id,quantity FROM nutrition.entries WHERE user_id='notion-owner'")).rows;
   assert.equal(entries.length,1);
   assert.equal(entries[0].food_id,booked.foodId);

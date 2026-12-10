@@ -12,6 +12,12 @@ import { unseal } from "../../shared/credential-seal.js";
 import { notionClientFor } from "./locks.js";
 import { notionId, record, textValue, richText } from "./remote.js";
 import { notionCommandTiming } from "./timing.js";
+import { executeInboxTool, inboxToolNames, boundedInboxResult } from "./inbox-tools.js";
+import { bodyReport } from "../weight/mcp-tools.js";
+import { performance as goalPerformance } from "../goals/service.js";
+import { evaluateGoal } from "../goals/model.js";
+import { readGoals, readMilestones, type GoalRecord } from "../goals/store.js";
+import { today, shift } from "../../shared/calendar.js";
 
 const day = z.iso.date(), id = z.uuid(), revision = z.string().min(1).max(100);
 const quantity = z.number().min(.01).max(100000);
@@ -71,7 +77,27 @@ async function bookFood(user:string, foodId:string, requestId:string, input:Book
   const measurement=baseQuantity(food,{value:input.quantity,unit:input.unit??food.unit,baseAmountPerUnit:input.baseAmountPerUnit,estimated:input.estimated});
   return createEntry(user,{...input,foodId,bookingId:requestId,quantity:measurement.value,unit:food.unit,estimated:measurement.recorded.estimated},measurement.recorded);
 }
+const publicEntry = ({ bookingId: _booking, ...entry }: Awaited<ReturnType<typeof findEntry>>) => entry;
+async function balancesFor(user: string, days: string[]) {
+  return Promise.all([...new Set(days)].sort().map(day => readNutritionDayBalance(user, day)));
+}
+const bodyBalance = (user: string, date = today()) =>
+  bodyReport(user, { start: shift(date, -29), end: date, includeRaw: false, limit: 1, offset: 0 });
+async function goalReceipt(user: string, record: GoalRecord) {
+  const data = await goalPerformance(user);
+  const milestone = (await readMilestones(user)).find(row => row.id === record.milestone);
+  const { history: _history, records: _records, origin: _origin, ...goal } =
+    evaluateGoal(record, milestone, data.weights, data.sessions, today());
+  return { id: record.id, goal: { ...goal, revision: record.revision } };
+}
+async function goalCounts(user: string) {
+  const grants = await notionGrants(user);
+  const goals = (await readGoals(user)).filter(goal => goal.type === "body_weight" ? grants.weight : grants.boostcamp);
+  return { goals: goals.length, milestones: (await readMilestones(user)).length };
+}
 export async function executeNotionCommand(user:string,raw:unknown) {
+  if (raw && typeof raw === "object" && "action" in raw && inboxToolNames.some(name => name === raw.action))
+    return executeInboxTool(user, raw);
   const parsed=input.safeParse(raw);
   if(!parsed.success)throw new HttpError(400,"Invalid or unsupported command arguments.");
   const item=parsed.data;
@@ -94,6 +120,7 @@ export async function executeNotionCommand(user:string,raw:unknown) {
   await checkGrant();
   const result = await postgresWriteReceipt(user, "notion-command", item.requestId, item, async () => {
     await checkGrant(true);
+    return boundedInboxResult(await (async () => {
     switch(item.action){
       case "create_food":
         return changeNutrition(user, async () => {
@@ -104,12 +131,14 @@ export async function executeNotionCommand(user:string,raw:unknown) {
           if (matches.length > 1) throw new HttpError(409,"Multiple matching foods exist. Resolve the catalog entry first.");
           if (matches.length === 1) throw new HttpError(409,"Food already exists. Use log_nutrition with foodId " + matches[0].id + ".");
           const food = await saveFood(user,item.food);
-          if (!item.log) return {id:food.id,foodId:food.id};
-          const entry = await bookFood(user,food.id,item.requestId,item.log);
-          return {id:entry.id,foodId:food.id,entryId:entry.id};
+          if (!item.log) return {id:food.id,foodId:food.id,food};
+          const entry = publicEntry(await bookFood(user,food.id,item.requestId,item.log));
+          return {id:entry.id,foodId:food.id,entryId:entry.id,food,entry,balance:await readNutritionDayBalance(user,entry.day)};
         });
-      case "update_food":
-        return saveFood(user,item.food,item.id,item.revision);
+      case "update_food": {
+        const food = await saveFood(user,item.food,item.id,item.revision);
+        return { id: food.id, food };
+      }
       case "log_nutrition":
         return changeNutrition(user, async () => {
           const { bookingId: _booking, ...entry } = await bookFood(user, item.foodId, item.requestId, item);
@@ -118,9 +147,9 @@ export async function executeNotionCommand(user:string,raw:unknown) {
         });
       case "log_nutrition_batch":
         return changeNutrition(user,async()=>{
-          const ids:string[]=[];
-          for (const log of item.items) ids.push((await bookFood(user,log.foodId,log.requestId,log)).id);
-          return {ids};
+          const entries=[];
+          for (const log of item.items) entries.push(publicEntry(await bookFood(user,log.foodId,log.requestId,log)));
+          return {ids:entries.map(entry=>entry.id),entries,balances:await balancesFor(user,entries.map(entry=>entry.day))};
         });
       case "correct_nutrition":
         return changeNutrition(user, async () => {
@@ -139,49 +168,79 @@ export async function executeNotionCommand(user:string,raw:unknown) {
               baseAmountPerUnit:item.baseAmountPerUnit,estimated:item.estimated??(item.quantity===entry.quantity&&entry.quantityStatus==="Geschätzt")});
             recorded=measurement.recorded;quantity=measurement.value;baseUnit=food.unit;estimated=recorded.estimated;
           }else if(item.estimated!==undefined&&entry.loggedQuantity)recorded={...entry.loggedQuantity,estimated:item.estimated};
-          return editEntry(user,item.id,{...item,quantity,unit:baseUnit,estimated},recorded);
+          const saved=publicEntry(await editEntry(user,item.id,{...item,quantity,unit:baseUnit,estimated},recorded));
+          const { notes: _private, ...safe } = saved;
+          return { id:saved.id,entry: item.notes===undefined ? safe : saved,
+            balances:await balancesFor(user,[entry.day,saved.day]) };
         });
       case "delete_nutrition":
-        await deleteEntry(user,item.id,item.revision); return {id:item.id,deleted:true};
+        return changeNutrition(user,async()=>{
+          const entry=await findEntry(user,item.id);
+          await deleteEntry(user,item.id,item.revision);
+          return {id:item.id,deleted:true,balance:await readNutritionDayBalance(user,entry.day)};
+        });
       case "set_nutrition_day_status":
-        await setDayComplete(user,item.day,item.complete); return {day:item.day,complete:item.complete};
+        await setDayComplete(user,item.day,item.complete); return {day:item.day,complete:item.complete,balance:await readNutritionDayBalance(user,item.day)};
       case "set_nutrition_targets": {
         const {goals,effectiveDate}=await setGoals(user,{kcal:item.kcal,protein:item.protein,fat:item.fat},true);
-        return {targets:goals,effectiveDate};
+        return {targets:goals,effectiveDate,balance:await readNutritionDayBalance(user,effectiveDate)};
       }
-      case "log_weight":return createWeight(user,{...item,booking:item.requestId,rejectImportedDuplicate:true});
+      case "log_weight": {
+        const record=await createWeight(user,{...item,booking:item.requestId,rejectImportedDuplicate:true});
+        return {id:record.id,record,body:await bodyBalance(user)};
+      }
       case "correct_weight": {
         const current=(await readWeights(user)).measurements.find(r=>r.id===item.id);
         if(!current)throw new HttpError(404,"Weight measurement not found.");
         const day=item.day??current.day;
-        return updateWeight(user,item.id,{...item,day,kg:item.kg??current.kg,time:item.time===undefined?(day===current.day?current.time:""):item.time});
+        const record=await updateWeight(user,item.id,{...item,day,kg:item.kg??current.kg,time:item.time===undefined?(day===current.day?current.time:""):item.time});
+        return {id:record.id,record,body:await bodyBalance(user)};
       }
-      case "delete_weight":return deleteWeight(user,item.id,item.revision);
-      case "log_body":return createBodyRow(user,{...item,booking:item.requestId});
+      case "delete_weight": {
+        const result=await deleteWeight(user,item.id,item.revision);
+        return {...result,body:await bodyBalance(user)};
+      }
+      case "log_body": {
+        const record=await createBodyRow(user,{...item,booking:item.requestId});
+        return {id:record.id,record,body:await bodyBalance(user)};
+      }
       case "correct_body": {
         const current=(await readBodyRows(user)).rows.find(r=>r.id===item.id);
         if(!current)throw new HttpError(404,"Body measurement not found.");
-        return updateBodyRow(user,item.id,{...item,day:item.day??current.day,values:item.values??{}});
+        const record=await updateBodyRow(user,item.id,{...item,day:item.day??current.day,values:item.values??{}});
+        const { notes: _private, ...safe }=record;
+        return {id:record.id,record:item.notes===undefined?safe:record,body:await bodyBalance(user)};
       }
-      case "delete_body":return deleteBodyRow(user,item.id,item.revision);
-      case "save_goal":return saveGoal(user,{...item,booking:item.requestId},item.id);
-      case "delete_goal":return deleteGoal(user,item.id,item.revision);
-      case "save_milestone":return item.id?updateMilestone(user,item.id,item):createMilestone(user,{...item,booking:item.requestId});
-      case "assign_milestone":return assignMilestone(user,item.id,item.milestone,item.revision,item.deadline);
+      case "delete_body": {
+        const result=await deleteBodyRow(user,item.id,item.revision);
+        return {...result,body:await bodyBalance(user)};
+      }
+      case "save_goal":return goalReceipt(user,await saveGoal(user,{...item,booking:item.requestId},item.id));
+      case "delete_goal": {
+        const result=await deleteGoal(user,item.id,item.revision);
+        return {...result,summary:await goalCounts(user)};
+      }
+      case "save_milestone": {
+        const milestone=await (item.id?updateMilestone(user,item.id,item):createMilestone(user,{...item,booking:item.requestId}));
+        return {id:milestone.id,milestone,summary:await goalCounts(user)};
+      }
+      case "assign_milestone":return goalReceipt(user,await assignMilestone(user,item.id,item.milestone,item.revision,item.deadline));
       case "delete_milestone": {
         const impact=await milestoneImpact(user,item.id);
         if(impact.milestone.revision!==item.revision)throw new HttpError(409,"This milestone changed. Read the current revision.");
         if(impact.goals.length)throw new HttpError(409,"Move linked goals before deleting this milestone.");
-        return deleteMilestone(user,item.id);
+        const result=await deleteMilestone(user,item.id);
+        return {...result,summary:await goalCounts(user)};
       }
     }
+    })());
   });
   recordsChanged(user);
   // Preserve the acknowledgement contract for existing commands and receipts.
   if(item.action==="log_nutrition_batch"||item.action==="set_nutrition_day_status"||item.action==="set_nutrition_targets")return result;
   if(!("id" in result))throw new HttpError(500,"Command receipt has no record ID.");
   // Older log_nutrition receipts stored a flat entry and exposed only its ID.
-  if (item.action === "log_nutrition" && "entry" in result && "balance" in result) return result;
+  if (["entry","food","balance","balances","record","body","goal","milestone","summary"].some(key => key in result)) return boundedInboxResult(result);
   return {id:result.id,...("foodId" in result && item.action === "create_food" ? {foodId:result.foodId} : {}),...("entryId" in result && item.action === "create_food" ? {entryId:result.entryId} : {}),
     ...("deleted" in result?{deleted:result.deleted}:{})};
 }

@@ -30,6 +30,23 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     const {projectionRows}=await import("../../dist/src/domains/notion/projections.js");
     const profile={name:"Synthetic food",brand:"",category:"",notes:"",unit:"g",macros:{kcal:200,protein:10,carbs:30,fat:6},source:"Etikett"};
     const food=await saveFood("notion-writer",profile);
+    const search={action:"search_nutrition_foods",requestId:randomUUID(),input:{queries:["Synthetic food"]}};
+    const found=await executeNotionCommand("notion-writer",search);
+    assert.equal(found.tool,"search_nutrition_foods"); assert.match(JSON.stringify(found.data),/Synthetic food/);
+    assert.deepEqual(await executeNotionCommand("notion-writer",search),found);
+    await assert.rejects(executeNotionCommand("notion-writer",{...search,input:{queries:["different"]}}),/different details/);
+    const discovery=await executeNotionCommand("notion-writer",{action:"describe_tools",requestId:randomUUID(),input:{names:["get_nutrition"]}});
+    assert.equal(discovery.data.tools[0].name,"get_nutrition");
+    assert.ok(discovery.data.tools[0].inputSchema.properties.start);
+    const allTools=await executeNotionCommand("notion-writer",{action:"describe_tools",requestId:randomUUID(),input:{}});
+    assert.ok(allTools.data.tools.some(tool=>tool.name==="get_daily_brief"));
+    assert.ok(!allTools.data.tools.some(tool=>tool.name==="start_boostcamp_sync"));
+    assert.ok(!allTools.data.tools.some(tool=>tool.name==="get_digital_activity"));
+    await assert.rejects(executeNotionCommand("notion-writer",{action:"get_timeseries",requestId:randomUUID(),input:{metrics:["weight"]}}),/Grant|module|scope/i);
+    await assert.rejects(executeNotionCommand("notion-writer",{action:"search_nutrition_foods",requestId:randomUUID(),input:{queries:["Synthetic food"],unexpected:true}}),/Invalid tool input/);
+    const { boundedInboxResult }=await import("../../dist/src/domains/notion/inbox-tools.js");
+    assert.throws(()=>boundedInboxResult({text:"x".repeat(80_001)}),/size limit/);
+    await assert.rejects(executeNotionCommand("notion-writer",{action:"get_places_overview",requestId:randomUUID(),input:{}}),/consent/);
     const log={action:"log_nutrition",requestId:randomUUID(),foodId:food.id,day:"2026-01-03",quantity:25,unit:"g",estimated:true,
       consumedAt:"2026-01-03T18:25:00+01:00"};
     await assert.rejects(executeNotionCommand("notion-reader",log),error=>error.status===404);
@@ -37,6 +54,9 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     const saved=await Promise.all([executeNotionCommand("notion-writer",log),executeNotionCommand("notion-writer",log)]);
     assert.deepEqual(saved[0],saved[1]);
     const entryId=saved[0].id;
+    const read=await executeNotionCommand("notion-writer",{action:"get_nutrition",requestId:randomUUID(),input:{start:log.day,end:log.day,includeEntries:true}});
+    assert.equal(read.tool,"get_nutrition"); assert.equal(read.data.days[0].totals.kcal,50);
+    assert.equal(read.data.entries[0].id,entryId); assert.equal("notes" in read.data.entries[0],false);
     const logged=await findEntry("notion-writer",entryId);
     assert.deepEqual(logged.loggedQuantity,{value:25,unit:"g",baseAmountPerUnit:1,estimated:true});
     const { bookingId: _booking, ...publicEntry } = logged;
@@ -86,7 +106,8 @@ test("Notion typed commands use canonical write receipts and reject changed inte
       const current=await findEntry("notion-writer",id);
       const deletion={action:"delete_nutrition",requestId:requestId(),id,revision:current.revision,confirm:true};
       await executeNotionCommand("notion-writer",deletion);
-      assert.deepEqual(await executeNotionCommand("notion-writer",deletion),{id,deleted:true});
+      const receipt=await executeNotionCommand("notion-writer",deletion);
+      assert.equal(receipt.id,id); assert.equal(receipt.deleted,true); assert.equal(receipt.balance.day,log.day);
     }
     await executeNotionCommand("notion-writer",{action:"set_nutrition_day_status",requestId:requestId(),day:log.day,complete:true});
     await executeNotionCommand("notion-writer",{action:"set_nutrition_targets",requestId:requestId(),kcal:2100,protein:150,fat:55});
