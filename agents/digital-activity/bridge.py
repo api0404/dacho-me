@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ROOT = pathlib.Path(os.environ.get("LOCALAPPDATA", pathlib.Path.home())) / "dacho-me" / "digital-activity"
 AW = "http://127.0.0.1:5600/api/0"
 INGEST = "https://app.dacho.me/api/digital-activity/ingest"
@@ -32,6 +32,9 @@ BROWSERS = {"chrome": "chrome", "edge": "msedge", "msedge": "msedge",
             "firefox": "firefox", "brave": "brave", "opera": "opera"}
 
 class BridgeError(Exception):
+    pass
+
+class AlreadyRunning(BridgeError):
     pass
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -199,12 +202,17 @@ def dpapi(data, decrypt=False):
     target = Blob()
     api = ctypes.windll.crypt32
     fn = api.CryptUnprotectData if decrypt else api.CryptProtectData
+    fn.argtypes = [ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)]
+    fn.restype = wintypes.BOOL
+    local_free = ctypes.windll.kernel32.LocalFree
+    local_free.argtypes = [ctypes.c_void_p]
+    local_free.restype = ctypes.c_void_p
     if not fn(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(target)):
         raise BridgeError("Windows credential operation failed.")
     try:
         return ctypes.string_at(target.pbData, target.cbData)
     finally:
-        ctypes.windll.kernel32.LocalFree(target.pbData)
+        local_free(target.pbData)
 
 def database(path=None):
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -243,7 +251,7 @@ def queue(db, stream, start, through, intervals):
       (stream, start, revision, digest, payload))
 
 def flush(db, credential, send=request):
-    while not get(db, "paused", True):
+    while not get(db, "paused", True) and time.time() >= get(db, "retryNotBefore", 0):
         selected, size = [], 100
         for row in db.execute("SELECT stream,hour,revision,payload FROM snapshots WHERE pending=1 ORDER BY hour DESC,stream LIMIT 24"):
             if size + len(row[3].encode()) > 850000:
@@ -257,15 +265,21 @@ def flush(db, credential, send=request):
         if isinstance(source_version, str) and re.fullmatch(r"[A-Za-z0-9._+ -]{1,80}", source_version):
             metadata["sourceVersion"] = source_version
         result = send(INGEST, {**metadata, "partitions": [json.loads(row[3]) for row in selected]}, credential)
-        acks = result.get("results")
+        acks = result.get("results") if isinstance(result, dict) else None
         if not isinstance(acks, list) or len(acks) != len(selected):
             raise BridgeError("Incomplete acknowledgement; retaining queue.")
         for i, ack in enumerate(acks):
-            if ack.get("index") != i or ack.get("status") not in ("accepted", "duplicate", "stale", "rejected"):
+            if not isinstance(ack, dict) or ack.get("index") != i or ack.get("status") not in ("accepted", "duplicate", "stale", "rejected"):
                 raise BridgeError("Unexpected acknowledgement; retaining queue.")
             if ack["status"] in ("accepted", "duplicate") and ack.get("revision") != selected[i][2]:
                 raise BridgeError("Acknowledgement revision mismatch.")
+        accepted = any(ack["status"] in ("accepted", "duplicate") for ack in acks)
+        rejected = any(ack["status"] == "rejected" for ack in acks)
         with db:
+            if accepted:
+                put(db, "lastSuccess", iso(round(time.time()*1000)))
+                if not rejected:
+                    put(db, "diagnostic", None)
             for i, (stream, start, revision, _) in enumerate(selected):
                 ack = acks[i]
                 if ack["status"] == "stale" or ack.get("code") == "revision_conflict":
@@ -273,10 +287,12 @@ def flush(db, credential, send=request):
                     put(db, "diagnostic", "Revision conflict; enroll a new device rather than resetting sequence.")
                     return
                 if ack["status"] == "rejected":
-                    put(db, "diagnostic", "Server rejected a partition (" + str(ack.get("code", "unknown"))[:50] + ").")
+                    code = ack.get("code")
+                    if code not in ("invalid_partition", "deleted_range", "retention_expired"):
+                        code = "unknown"
+                    put(db, "diagnostic", f"Server rejected a partition ({code}).")
                 # Acknowledged payloads are purged, but revision and digest survive.
                 db.execute("UPDATE snapshots SET pending=0,payload='' WHERE stream=? AND hour=? AND revision=?", (stream, start, revision))
-            put(db, "lastSuccess", iso(round(time.time()*1000)))
 
 def config():
     file = ROOT / "config.json"
@@ -415,7 +431,7 @@ def cycle(db):
         if error.code in (401, 403):
             raise
         failure = error
-    except OSError as error:
+    except (OSError, BridgeError, ValueError) as error:
         failure = error
     collect(db, config())
     if failure:
@@ -432,10 +448,13 @@ def run(once=False):
             try:
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:
-                raise BridgeError("Bridge is already running. A sync request can be queued instead.") from None
+                raise AlreadyRunning("Bridge is already running.") from None
         else:
             import fcntl
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise AlreadyRunning("Bridge is already running.") from None
         db = database()
         delay = 300
         while True:
@@ -448,15 +467,20 @@ def run(once=False):
                         put(db, "paused", True)
                         put(db, "diagnostic", "Authorization failed. Check device enrollment or local source.")
                 else:
+                    delay = min(3600, delay * 2)
                     retry = error.headers.get("Retry-After", "")
-                    delay = max(min(3600, delay * 2), int(retry) if retry.isdecimal() else 0)
                     with db:
+                        if error.code == 429 and error.url == INGEST:
+                            wait = int(retry) if retry.isdecimal() and len(retry) <= 9 else 60
+                            put(db, "retryNotBefore", time.time() + max(1, wait))
                         put(db, "diagnostic", "HTTP failure; queue retained.")
-            except (OSError, ValueError, KeyError, BridgeError):
+            except (OSError, ValueError, KeyError, TypeError, BridgeError):
                 with db:
                     put(db, "diagnostic", "Source, network or queue error; previous data retained.")
                 delay = min(3600, delay*2)
             if once:
+                if get(db, "diagnostic"):
+                    raise BridgeError("Sync reported a problem. See status.")
                 break
             end = time.monotonic() + delay + random.random()*10
             while time.monotonic() < end:
@@ -512,12 +536,12 @@ def main():
     if args.command == "sync-now":
         try:
             run(True)
-        except BridgeError:
+        except AlreadyRunning:
             print("Sync requested from the running bridge.")
 
 if __name__ == "__main__":
     try:
         main()
-    except (BridgeError, OSError, ValueError, KeyError):
+    except (BridgeError, OSError, ValueError, KeyError, TypeError):
         print("Operation failed. Check configuration, permissions and ActivityWatch status; no raw data logged.", file=sys.stderr)
         sys.exit(1)

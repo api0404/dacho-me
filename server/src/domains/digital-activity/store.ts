@@ -140,9 +140,11 @@ export async function pruneDigitalActivity() {
 export async function exportDigital(user:string,first:number,last:number) {
   return inTransaction(postgresPool(),async db=>{
   await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  const args=[user,new Date(first),new Date(last)];
+  const args=[user,new Date(Math.floor(first/HOUR)*HOUR),new Date(last)];
   const {rows}=await db.query("SELECT device_id,stream,hour_start,revision,observed_through,received_at FROM digital_activity.partitions WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 ORDER BY hour_start,device_id,stream LIMIT 20001",args);
-  const intervals=(await db.query("SELECT device_id,stream,start_at,end_at,app,domain,afk FROM digital_activity.intervals WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 ORDER BY start_at,device_id,stream LIMIT 150001",args)).rows;
+  const intervals=(await db.query(`SELECT device_id,stream,greatest(start_at,$4) AS start_at,least(end_at,$3) AS end_at,app,domain,afk
+    FROM digital_activity.intervals WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 AND start_at<$3 AND end_at>$4
+    ORDER BY start_at,device_id,stream LIMIT 150001`,[...args,new Date(first)])).rows;
   if(rows.length>20000||intervals.length>150000)throw new HttpError(409,"Choose a smaller export range.");
   return {devices:await devices(user),settings:await settings(user),rules:await rules(user),partitions:rows,intervals};
   });

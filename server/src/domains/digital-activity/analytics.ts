@@ -59,8 +59,10 @@ export function summarize(spans:Span[],first:number,last:number,categoryRules:Ru
     if(s.state==="afk"){afk+=n;continue;}if(s.state==="unknown"){unknown+=n;continue;}
     deviceTime+=n;points.set(start,(points.get(start)??0)+1);points.set(end,(points.get(end)??0)-1);
     add(apps,s.app??"Unknown",n);if(s.domain)add(domains,s.domain,n);
-    const match=categoryRules.find(rule=>rule.kind==="app"?s.app===normalized(rule.pattern):
-      rule.kind==="domain"?s.domain===rule.pattern:!!s.domain&&(s.domain===rule.pattern||s.domain.endsWith("."+rule.pattern)));
+    const exact=categoryRules.find(rule=>rule.kind==="app"?s.app===normalized(rule.pattern):
+      rule.kind==="domain"&&s.domain===rule.pattern);
+    const match=exact??categoryRules.find(rule=>rule.kind==="domain_suffix"&&!!s.domain&&
+      (s.domain===rule.pattern||s.domain.endsWith("."+rule.pattern)));
     add(categories,match?.category??(/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app??"")?"Development":/^(chrome|msedge|firefox|brave|opera)$/.test(s.app??"")?"Browser":"Uncategorized"),n);
     const previous=lastActive.get(s.device);
     if(!previous||previous.end!==start)sessions++;

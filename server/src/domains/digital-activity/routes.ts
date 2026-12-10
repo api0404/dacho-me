@@ -3,7 +3,7 @@ import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { activityZone,HOUR } from "../activity/model.js";
+import { activityZone } from "../activity/model.js";
 import { batchSchema,deviceInput,settingsInput,rulesSchema,parse,range } from "./model.js";
 import { createDevice,devices,settings,ingest,rotate,revoke,saveSettings,erase,exportDigital,deviceStatus,setBrowserPolicy,rules,saveRules } from "./store.js";
 import { overview } from "./analytics.js";
@@ -44,7 +44,7 @@ export async function registerDigitalActivity(app:FastifyInstance) {
   app.get("/digital-activity/export",limited,async(r,reply)=>{
     const a=range(r.query,(await settings(user(r))).timezone);if(a.device)throw new HttpError(400,"Export all devices for the selected range.");
     reply.header("Content-Disposition",'attachment; filename="digital-activity-'+a.from+'.json"');
-    return exportDigital(user(r),Math.floor(a.first/HOUR)*HOUR,Math.ceil(a.last/HOUR)*HOUR);
+    return exportDigital(user(r),a.first,a.last);
   });
   app.delete("/digital-activity/history",limited,async r=>{
     const p=parse(z.strictObject({from:z.iso.date(),to:z.iso.date(),confirm:z.literal(true)}),r.body);

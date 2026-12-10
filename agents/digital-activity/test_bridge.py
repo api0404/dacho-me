@@ -1,4 +1,7 @@
 import json
+import os
+import pathlib
+import tempfile
 import sqlite3
 import unittest
 from unittest.mock import patch
@@ -40,6 +43,34 @@ class BridgeTests(unittest.TestCase):
         with db:
             bridge.queue(db,"afk",0,2000,[])
         self.assertEqual(db.execute("SELECT revision,pending FROM snapshots").fetchone(),(2,1))
+    def test_retry_after_survives_reopen_and_malformed_ack_retains_queue(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(bridge,"ROOT",pathlib.Path(root)):
+                db=bridge.database()
+                with db:
+                    bridge.put(db,"paused",False)
+                    bridge.put(db,"retryNotBefore",200)
+                    bridge.queue(db,"afk",0,1000,[])
+                db.close()
+                db=bridge.database()
+                with patch.object(bridge.time,"time",return_value=100):
+                    bridge.flush(db,"token",lambda *_: self.fail("Throttled batch was sent"))
+                with patch.object(bridge.time,"time",return_value=201):
+                    with self.assertRaises(bridge.BridgeError):
+                        bridge.flush(db,"token",lambda *_: {"results":[None]})
+                    self.assertEqual(db.execute("SELECT pending FROM snapshots").fetchone(),(1,))
+                    bridge.flush(db,"token",lambda *_:{"results":[{"index":0,"status":"rejected","code":"unexpected sensitive text"}]})
+                self.assertIsNone(bridge.get(db,"lastSuccess"))
+                self.assertEqual(bridge.get(db,"diagnostic"),"Server rejected a partition (unknown).")
+                db.close()
+
+    @unittest.skipUnless(os.name=="nt","DPAPI requires Windows")
+    def test_windows_dpapi_round_trip(self):
+        plain=b"synthetic-digital-activity-token"
+        sealed=bridge.dpapi(plain)
+        self.assertNotEqual(sealed,plain)
+        self.assertEqual(bridge.dpapi(sealed,True),plain)
+
     def test_probe_rejects_missing_overlap(self):
         event={"timestamp":"2026-01-03T10:00:00Z","duration":3600,"data":{"status":"not-afk"}}
         with patch.object(bridge,"request",return_value=[event]),patch.object(bridge,"read_events",return_value=[]):

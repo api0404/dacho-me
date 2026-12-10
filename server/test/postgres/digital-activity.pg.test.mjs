@@ -81,3 +81,19 @@ test("Digital Activity device scope, consent, replay, privacy, overlap and delet
   }
   assert.equal((await fixture.pool.query("SELECT 1 FROM digital_activity.devices WHERE user_id='other'")).rowCount,1);
 });
+
+test("Digital Activity export clips to half-hour local-day boundaries",async()=>{
+  const device=await ok("POST",endpoint+"/devices",other,{label:"Half-hour test",consent:true},201);
+  await ok("PUT",endpoint+"/settings",other,{timezone:"Asia/Kolkata",retentionDays:365});
+  const day=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const localStart=Date.parse(day+"T00:00:00+05:30");
+  const hourStart=localStart-1800000;
+  const sample={stream:"window",hourStart:iso(hourStart),observedThrough:iso(hourStart+3600000),revision:1,intervals:[
+    {app:"excluded",start:iso(hourStart),end:iso(localStart)},
+    {app:"clipped",start:iso(hourStart),end:iso(hourStart+3600000)},
+  ]};
+  assert.equal((await (await intake(device.token,[sample])).json()).results[0].status,"accepted");
+  const result=await ok("GET",endpoint+"/export?from="+day+"&to="+day,other);
+  const intervals=result.intervals.filter(i=>i.device_id===device.id);
+  assert.deepEqual(intervals.map(i=>[i.app,i.start_at,i.end_at]),[["clipped",iso(localStart),iso(hourStart+3600000)]]);
+});

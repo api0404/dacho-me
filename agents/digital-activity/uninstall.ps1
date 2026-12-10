@@ -1,6 +1,6 @@
 param([switch]$RemoveLocalState)
 $ErrorActionPreference = 'Stop'
-$taskName = 'dacho.me Digital Activity'
+$taskName = 'dacho.me Digital Activity ' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
     Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
