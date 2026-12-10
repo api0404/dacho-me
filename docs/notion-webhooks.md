@@ -25,3 +25,26 @@ Optional server-side acceleration for one explicitly configured Command Inbox pe
 Set `DACHO_NOTION_COMMAND_TIMING=true` to log webhook handling, command dispatch, page read, handler completion and acknowledgement timing. Logs contain durations and a hashed page correlation ID. They omit credentials, command arguments, record contents and result bodies. Connector creation and visibility must be measured by the calling client.
 
 Reference: https://developers.notion.com/reference/webhooks and https://developers.notion.com/reference/webhooks-events-delivery
+
+## Production latency measurement (2026-12-10)
+
+Two sequential series of ten successful `log_nutrition` commands used the Notion connector to create a new page with Submitted checked, fetch the exact page, and parse Result. The client waited 350 ms between completed read attempts during each bounded test. End-to-end time starts before the creation call and ends when the connector returns a valid success receipt. P95 uses nearest rank, so P95 equals the maximum for ten samples. The test did not use a database query to poll Result.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| End-to-end median | 4.05 s | 4.16 s |
+| End-to-end P95 | 24.44 s | 7.05 s |
+| End-to-end maximum | 24.44 s | 7.05 s |
+| Under 3 s | 3/10 | 0/10 |
+| Connector create call, median | 0.75 s | 0.73 s |
+| Submission start to webhook, median | 0.80 s | 1.69 s |
+| Webhook to PostgreSQL entry timestamp, median | 1.35 s | 0.69 s |
+| Webhook to PostgreSQL entry timestamp, maximum | 22.04 s | 1.23 s |
+| Entry timestamp to Notion Result edit, median | 0.57 s | 0.59 s |
+| Notion Result edit to connector visibility, median | 0.58 s | 0.84 s |
+
+Baseline webhooks were matched by timestamp in sequential, status-only ingress logs. Optimized traces used hashed page IDs. All ten optimized commands took the direct path. Webhook handler median was 1 ms, scheduler dispatch median 4 ms (maximum 8 ms), command execution median 9.5 ms, and the final pre-acknowledgement read plus Result PATCH median 806 ms. The two latter measurement boundaries include authorization and network work as performed by the application where applicable. No read that began after Notion's reported Result edit returned the prior Submitted state. The visibility interval includes connector call duration and the test's read cadence. It cannot isolate caching from network, scheduling or Notion consistency.
+
+The shared scheduler accounted for the former long wait. The isolated command lane removed that tail, but the end-to-end median did not improve in these two samples and the sub-three-second target was not met. The slowest optimized create call alone took 3.46 s. Notion controls event delivery, the remote reads and acknowledgement, and result visibility through its connector. New pages submitted in one operation use unaggregated page-created events. Later property edits may be aggregated by Notion. The regular PostgreSQL-backed fallback remains in place. [Notion event delivery](https://developers.notion.com/reference/webhooks-events-delivery)
+
+All benchmark bookings and the pre-existing explicitly marked fictional coffee booking were removed through revision-checked Notion commands. PostgreSQL confirmed zero matching entries and the corresponding test pages were moved to Notion Trash. [Validated CI](https://github.com/api0404/dacho-me/actions/runs/48644890368), [production deployment](https://github.com/api0404/dacho-me/actions/runs/48646051152)
