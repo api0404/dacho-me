@@ -71,6 +71,11 @@ export async function listEntries(user:string,input:ListInput){
   const result=await db().query<EntryRow>("SELECT "+entryColumns+" FROM journal.entries e WHERE user_id=$1 AND ($2::date IS NULL OR effective_day >= $2) AND ($3::date IS NULL OR effective_day <= $3) AND ($4::text IS NULL OR strpos(lower(title||' '||body),lower($4))>0) AND (($5::text IS NULL AND $6::text IS NULL) OR EXISTS(SELECT 1 FROM journal.references r WHERE r.user_id=e.user_id AND r.entry_id=e.id AND ($5 IS NULL OR r.kind=$5) AND ($6 IS NULL OR r.target=$6))) AND ($7::uuid IS NULL OR EXISTS(SELECT 1 FROM journal.values v WHERE v.user_id=e.user_id AND v.entry_id=e.id AND v.metric_id=$7)) ORDER BY effective_day DESC,created_at DESC,id LIMIT $8 OFFSET $9",params);
   return {items:await Promise.all(result.rows.slice(0,input.limit).map(row=>hydrate(user,row))),nextOffset:result.rows.length>input.limit?input.offset+input.limit:null};
 }
+export async function referenceOptions(user:string){
+  const grants=await requireJournal(user);
+  if(!grants.boostcamp)return {workouts:[]};
+  return {workouts:(await db().query<{id:string;label:string}>("SELECT id,concat_ws(' · ',nullif(title,''),day::text) AS label FROM training.sessions WHERE user_id=$1 ORDER BY day DESC NULLS LAST,completed_at DESC NULLS LAST,id LIMIT 100",[user])).rows};
+}
 export async function listMetrics(user:string){
   await requireJournal(user);
   return {metrics:(await db().query<Metric>("SELECT "+metricColumns+" FROM journal.metrics WHERE user_id=$1 ORDER BY archived,name,id",[user])).rows,
@@ -158,7 +163,8 @@ export function saveRule(user:string,input:RuleInput){
     if(Boolean(input.id)!==Boolean(input.revision)||new Set(input.weekdays).size!==input.weekdays.length)throw new HttpError(400,"Invalid reminder revision or weekdays.");
     const grants=await requireJournal(user);
     if(input.enabled&&((input.trigger==="workout"&&!grants.boostcamp)||(input.trigger==="nutrition_complete"&&!grants.nutrition)))throw new HttpError(403,"The referenced tracker is disabled.");
-    await activeMetrics(user,input.metricIds);
+    if(input.enabled)await activeMetrics(user,input.metricIds);
+    else for(const metricId of input.metricIds)await metricFor(user,metricId);
     const params=[user,id,input.label,input.prompt,input.trigger,timezone,input.localTime,input.weekdays,input.metricIds,input.enabled,revision];
     if(input.id){
       const result=await db().query("UPDATE journal.rules SET label=$3,prompt=$4,trigger=$5,timezone=$6,local_time=$7,weekdays=$8,metric_ids=$9,enabled=$10,revision=$11,active_since=now() WHERE user_id=$1 AND id=$2 AND revision=$12",[...params,input.revision]);

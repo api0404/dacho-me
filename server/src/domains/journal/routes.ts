@@ -17,6 +17,7 @@ export async function registerJournalRoutes(app:FastifyInstance){
   app.get("/journal/entries/:id",r=>journal.getEntry(user(r),parse(params,r.params).id));
   app.post("/journal/entries",options,r=>journal.saveEntry(user(r),parse(entryInput,r.body)));
   app.delete("/journal/entries",options,r=>journal.removeEntry(user(r),parse(removeInput,r.body)));
+  app.get("/journal/reference-options",r=>journal.referenceOptions(user(r)));
   app.get("/journal/metrics",r=>journal.listMetrics(user(r)));
   app.post("/journal/metrics",options,r=>journal.saveMetric(user(r),parse(metricInput,r.body)));
   app.put("/journal/defaults",options,r=>journal.saveDefaults(user(r),parse(defaultsInput,r.body)));

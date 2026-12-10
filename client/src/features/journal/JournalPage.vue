@@ -17,7 +17,9 @@ const search=ref(""),filterKind=ref<Kind|"">(""),filterTarget=ref(""),filterMetr
 const draft=ref<{id?:string;revision?:string;title:string;body:string;effectiveDay:string;effectiveAt:string|null;timezone:string;references:Reference[];values:Record<string,string>;promptId?:string}>();
 const initialKind=p.get("kind") as Kind|null,initialTarget=p.get("target")||"";
 let serial=0;
+const workouts=ref<{id:string;label:string}[]>([]);
 const activeMetrics=computed(()=>metrics.value.filter(m=>!m.archived));
+const removedMetrics=ref(new Set<string>());
 const suggested=computed(()=>{
   const d=draft.value;if(!d)return [];
   const contexts=d.references.length?d.references.map(r=>r.kind):["standalone"];
@@ -30,19 +32,19 @@ function blank(){
 function includeDefaults(){
   const d=draft.value;if(!d)return;
   const contexts=d.references.length?d.references.map(r=>r.kind):["standalone"];
-  for(const item of defaults.value)if(item.mode==="automatic"&&contexts.includes(item.kind)&&activeMetrics.value.some(m=>m.id===item.metricId)&&!(item.metricId in d.values))d.values[item.metricId]="";
+  for(const item of defaults.value)if(item.mode==="automatic"&&contexts.includes(item.kind)&&activeMetrics.value.some(m=>m.id===item.metricId)&&!(item.metricId in d.values)&&!removedMetrics.value.has(item.metricId))d.values[item.metricId]="";
 }
 function newEntry(){
-  draft.value=blank();
+  removedMetrics.value.clear();draft.value=blank();
   if(filterKind.value&&filterTarget.value)draft.value.references.push({kind:filterKind.value,target:filterTarget.value,timezone:timezone()});
   includeDefaults();
 }
 function edit(entry:Entry){
-  draft.value={id:entry.id,revision:entry.revision,title:entry.title,body:entry.body,effectiveDay:entry.effectiveDay,effectiveAt:entry.effectiveAt,timezone:entry.timezone,
+  removedMetrics.value.clear();draft.value={id:entry.id,revision:entry.revision,title:entry.title,body:entry.body,effectiveDay:entry.effectiveDay,effectiveAt:entry.effectiveAt,timezone:entry.timezone,
     references:entry.references.map(({kind,target,timezone})=>({kind,target,timezone})),values:Object.fromEntries(entry.values.map(v=>[v.metricId,String(v.value)]))};
 }
 function reflect(prompt:Prompt){
-  draft.value={...blank(),effectiveDay:prompt.subjectDay,timezone:prompt.timezone,promptId:prompt.id,references:[{kind:prompt.kind,target:prompt.target,timezone:prompt.timezone}]};
+  removedMetrics.value.clear();draft.value={...blank(),effectiveDay:prompt.subjectDay,timezone:prompt.timezone,promptId:prompt.id,references:[{kind:prompt.kind,target:prompt.target,timezone:prompt.timezone}]};
   for(const id of prompt.metricIds)if(activeMetrics.value.some(m=>m.id===id))draft.value.values[id]="";
   includeDefaults();
 }
@@ -62,16 +64,19 @@ async function load(){
   loading.value=true;error.value="";
   try{await loadAccess();if(!allowed.value)return;
     await Promise.all([loadSettings(),loadList()]);
+    if(appUser.value?.role==="admin"||appGrants.value?.boostcamp){try{workouts.value=(await apiJson<{workouts:{id:string;label:string}[]}>("/journal/reference-options",{cache:"no-store"})).workouts;}catch{/* The contextual deep link remains usable. */}}
     const prompt=prompts.value.find(x=>x.id===p.get("prompt"));
     if(prompt&&prompt.reference.available)reflect(prompt);
     else if(p.get("entry"))edit(await apiJson<Entry>("/journal/entries/"+encodeURIComponent(p.get("entry")!)));
+    else if(p.get("prompt")){error.value="This reminder is no longer available.";}
     else if(initialKind&&initialTarget){newEntry();if(p.get("day"))draft.value!.effectiveDay=p.get("day")!;}
   }catch(e){error.value=e instanceof Error?e.message:"Could not load Journal.";}
   finally{loading.value=false;}
 }
 if(initialKind&&kinds.includes(initialKind)&&initialTarget){filterKind.value=initialKind;filterTarget.value=initialTarget;}
 function addRef(){if(draft.value&&draft.value.references.length<12)draft.value.references.push({kind:"calendar_day",target:draft.value.effectiveDay,timezone:draft.value.timezone});}
-function addMetric(id:string){if(draft.value&&id&&!(id in draft.value.values))draft.value.values[id]="";}
+function addMetric(id:string){if(draft.value&&id&&!(id in draft.value.values)){removedMetrics.value.delete(id);draft.value.values[id]="";}}
+function removeMetric(id:string){if(draft.value){removedMetrics.value.add(id);delete draft.value.values[id];}}
 function metric(id:string){return metrics.value.find(m=>m.id===id);}
 function setDay(day:string){if(draft.value&&day){draft.value.effectiveDay=day;draft.value.effectiveAt=null;}}
 const pending=ref<{signature:string;requestId:string}>();
@@ -122,17 +127,17 @@ onMounted(load);
             <label>Title (optional)<input v-model="draft.title" maxlength="160" placeholder="Give this reflection a title"></label>
             <label>Reflection<textarea v-model="draft.body" maxlength="12000" rows="5" placeholder="What stood out?"></textarea></label>
             <div class="journal-grid"><DatePicker :model-value="draft.effectiveDay" label="Effective date" @update:model-value="setDay" /><label>Time zone<input v-model="draft.timezone" required></label></div>
-            <h3>References</h3>
+            <h3>References</h3><datalist id="journal-workouts"><option v-for="workout in workouts" :key="workout.id" :value="workout.id">{{ workout.label }}</option></datalist>
             <div v-for="(r,i) in draft.references" :key="i" class="journal-ref">
               <select v-model="r.kind" aria-label="Reference type" @change="includeDefaults"><option v-for="k in kinds" :key="k" :value="k">{{ names[k] }}</option></select>
-              <input v-model="r.target" aria-label="Reference target" :placeholder="r.kind==='workout'?'Workout ID':r.kind==='calendar_week'?'YYYY-Www':'YYYY-MM-DD'" required>
+              <input v-model="r.target" :list="r.kind==='workout'?'journal-workouts':undefined" aria-label="Reference target" :placeholder="r.kind==='workout'?'Workout ID':r.kind==='calendar_week'?'YYYY-Www':'YYYY-MM-DD'" required>
               <button type="button" @click="draft.references.splice(i,1)">Remove</button>
             </div>
             <button type="button" @click="addRef">Add reference</button>
             <h3>Optional observations</h3>
             <div v-for="(_,id) in draft.values" :key="id" class="journal-observation">
-              <label>{{ metric(id)?.name || 'Metric' }} <small>{{ metric(id)?.minimum }} = {{ metric(id)?.lowAnchor }} · {{ metric(id)?.maximum }} = {{ metric(id)?.highAnchor }}</small><input v-model="draft.values[id]" type="number" :min="metric(id)?.minimum" :max="metric(id)?.maximum" :step="metric(id)?.step" placeholder="Not recorded"></label>
-              <button type="button" @click="delete draft.values[id]">Remove</button>
+              <label>{{ metric(id)?.name || 'Metric' }} <small>{{ metric(id)?.minimum }} = {{ metric(id)?.lowAnchor }} · {{ metric(id)?.maximum }} = {{ metric(id)?.highAnchor }}</small><input  :value="draft.values[id]" @input="draft.values[id]=($event.target as HTMLInputElement).value" type="number" :min="metric(id)?.minimum" :max="metric(id)?.maximum" :step="metric(id)?.step" placeholder="Not recorded"></label>
+              <button type="button" @click="removeMetric(id)">Remove</button>
             </div>
             <div v-if="suggested.length" class="journal-toolbar"><button v-for="m in suggested" :key="m.id" type="button" @click="addMetric(m.id)">+ {{ m.name }}</button></div>
             <select aria-label="Add metric" :value="''" @change="addMetric(($event.target as HTMLSelectElement).value)"><option value="">Add an existing metric…</option><option v-for="m in activeMetrics.filter(m=>!(m.id in draft!.values))" :key="m.id" :value="m.id">{{ m.name }}</option></select>
