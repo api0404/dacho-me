@@ -1,6 +1,6 @@
 # Optional Notion adapter
 
-**Status:** Proposed post-cutover feature; not implemented.  
+**Status:** Manual read-only candidate; not shipped. See [03](roadmap/03-notion-read-mvp.md) and [04](roadmap/04-notion-expansion-commands.md).  
 **Prerequisite:** Completed [PostgreSQL migration](migration/progress.md).  
 **Scope:** Optional LLM-facing projections, with a separately enabled command interface if needed.
 
@@ -82,3 +82,9 @@ Process only submitted commands, make outcome visible in Notion, and regenerate 
 Acceptance: with no connection, revoked access, remote outage or malformed response, core routes and workers still work; repeated export and restart create no duplicate managed rows; concurrent change/delete/retry converges on PostgreSQL; all cross-account and disabled-module access is denied; schema changes and remote edits are handled without overwriting unrelated pages; projections agree with canonical domain totals, dates and units; optional commands use existing validation, revision and retry semantics. No restoration of legacy Notion/SQLite runtime paths.
 
 This proposal is intentionally separate from the completed migration. Final API contracts, exact DDL, sync schedule, enabled domains and write scope remain implementation decisions subject to the spike and explicit opt-in.
+
+## 8. Candidate implementation boundary
+
+The candidate is deliberately release-disabled by default (`DACHO_NOTION_ADAPTER_ENABLED=true` required). Settings → Connected services → Notion offers connection, count/field preview, dedicated data-source provisioning and manual bounded sync. An integration token and parent page ID are required. No legacy tracker source is adopted. Only the selected projection is exported, with fixed date coverage (catalog/goals/milestones are account-wide). The first catalog includes nutrition days/entries/foods, weight/body, training sessions/sets, goals/milestones and movement. Notes, raw location and file contents are excluded. Numeric snapshots and date-only values are retained. The API version is 2025-09-03; verify against a disposable workspace before enabling.
+
+Each manual run reconciles a bounded set (up to 2500 source rows, 20 remote mutations), using a dedicated source, per-connection namespace, durable page mappings and creation intents. An ambiguous create/provision, duplicate key, missing mapped row or schema change stops sync rather than retrying blindly. Disconnect removes local credentials and mappings, not remote copies; remove those in Notion. No scheduler, remote cleanup/repair UI, token rotation, range editing, incremental outbox, or multi-process lease is implemented yet. Do not treat this candidate as an operational adapter. The command inbox and Places export remain deferred pending explicit capability, privacy and regression verification. The backup gate remains open.

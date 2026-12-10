@@ -1,0 +1,130 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { HttpError } from "../../shared/errors.js";
+import { projections, type Kind, type Field } from "./projections.js";
+
+export const notionVersion = "2025-09-03";
+type ObjectValue = Record<string, unknown>;
+export function record(value: unknown): ObjectValue {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(502, "Unexpected Notion response.");
+  return value as ObjectValue;
+}
+export function notionId(value: unknown) {
+  if (typeof value !== "string" || !/^[a-f0-9]{8}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{12}$/i.test(value))
+    throw new HttpError(400, "Enter a Notion ID (not a URL).");
+  const raw = value.replaceAll("-", "").toLowerCase();
+  return [raw.slice(0,8),raw.slice(8,12),raw.slice(12,16),raw.slice(16,20),raw.slice(20)].join("-");
+}
+type Fetch = typeof fetch;
+export class NotionClient {
+  private lastRequest = 0;
+  constructor(private token: string, private fetcher: Fetch = fetch) {}
+  async request(method: string, path: string, body?: unknown): Promise<ObjectValue> {
+    await delay(Math.max(0, 350 - (Date.now() - this.lastRequest)));
+    this.lastRequest = Date.now();
+    let response: Response;
+    try {
+      response = await this.fetcher("https://api.notion.com/v1" + path, {
+        method, redirect: "error", signal: AbortSignal.timeout(15000),
+        headers: { Authorization: "Bearer " + this.token, "Notion-Version": notionVersion, "Content-Type": "application/json" },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    } catch { throw new HttpError(502, "Notion request failed; remote outcome may be unknown."); }
+    if (!response.ok) {
+      // Never include upstream messages or payloads (they can contain personal data).
+      if (response.status === 429) throw new HttpError(503, "Notion rate limit reached. Retry later.");
+      throw new HttpError(502, "Notion returned HTTP " + response.status + ".");
+    }
+    try { return record(await response.json()); }
+    catch { throw new HttpError(502, "Unexpected Notion response."); }
+  }
+  async provision(parent: string, kind: Kind, namespace: string) {
+    const result = await this.request("POST", "/databases", {
+      parent: { type: "page_id", page_id: parent },
+      title: richText("dacho.me — " + projections[kind].title + " (" + namespace.slice(0,8) + ")"),
+      initial_data_source: { properties: Object.fromEntries(Object.entries(schema(kind)).map(([name,type]) => [name,{ [type]: {} }])) },
+    });
+    const sources = result.data_sources;
+    if (!Array.isArray(sources) || sources.length !== 1) throw new HttpError(502, "Could not identify the new Notion data source.");
+    return { database: notionId(result.id), source: notionId(record(sources[0]).id) };
+  }
+  async assertDatabaseParent(database: string, parent: string) {
+    const data = await this.request("GET", "/databases/" + database);
+    if (notionId(data.id) !== database || notionId(record(data.parent).page_id) !== parent || data.in_trash === true || data.archived === true)
+      throw new HttpError(409, "The managed database is no longer under the authorized parent.");
+  }
+  async assertSchema(source: string, database: string, kind: Kind) {
+    const data = await this.request("GET", "/data_sources/" + source);
+    if (notionId(data.id) !== source || notionId(record(data.parent).database_id) !== database)
+      throw new HttpError(409, "Notion data source ownership changed.");
+    const properties = record(data.properties);
+    for (const [name, type] of Object.entries(schema(kind))) {
+      if (!properties[name] || record(properties[name]).type !== type)
+        throw new HttpError(409, "Notion schema changed. Restore the managed properties before syncing.");
+    }
+  }
+  async list(source: string, prefix: string) {
+    const pages = new Map<string, { id: string; properties: ObjectValue }>();
+    let cursor: string | undefined;
+    for (let page = 0; page < 30; page++) {
+      const result = await this.request("POST", "/data_sources/" + source + "/query", {
+        page_size: 100, filter: { property: "Record key", rich_text: { starts_with: prefix } },
+        ...(cursor ? { start_cursor: cursor } : {}),
+      });
+      if (!Array.isArray(result.results)) throw new HttpError(502, "Invalid Notion page list.");
+      for (const raw of result.results) {
+        const p = record(raw), properties = record(p.properties);
+        if (p.object !== "page" || notionId(record(p.parent).data_source_id) !== source)
+          throw new HttpError(409, "Unexpected Notion page parent.");
+        const key = textValue(record(properties["Record key"]).rich_text);
+        if (!key.startsWith(prefix) || pages.has(key)) throw new HttpError(409, "Duplicate or invalid managed record key.");
+        pages.set(key, { id: notionId(p.id), properties });
+      }
+      if (!result.has_more) return pages;
+      if (typeof result.next_cursor !== "string" || result.next_cursor === cursor) throw new HttpError(502, "Invalid Notion pagination.");
+      cursor = result.next_cursor;
+    }
+    throw new HttpError(409, "Notion source exceeds the reconciliation limit.");
+  }
+}
+
+const richText = (value: string) => value ? [{ type: "text", text: { content: value.slice(0,2000) } }] : [];
+function textValue(value: unknown) {
+  if (!Array.isArray(value)) throw new HttpError(502, "Invalid Notion text property.");
+  return value.map(part => {
+    const p = record(part);
+    return typeof p.plain_text === "string" ? p.plain_text : String(record(p.text).content ?? "");
+  }).join("");
+}
+export function schema(kind: Kind): Record<string, Field | "title"> {
+  return { Name: "title", "Record key": "rich_text", "Schema version": "number", ...projections[kind].fields };
+}
+type Scalar = string | number | boolean | null;
+export function notionProperties(kind: Kind, key: string, name: string, fields: Record<string, Scalar>) {
+  if (key.length > 2000) throw new HttpError(409, "Record key exceeds Notion limits.");
+  const output: Record<string, ObjectValue> = { Name: { title: richText(name || key) },
+    "Record key": { rich_text: richText(key) }, "Schema version": { number: 1 } };
+  for (const [field, type] of Object.entries(projections[kind].fields) as [string,Field][]) {
+    const value = fields[field] ?? null;
+    if (type === "rich_text") output[field] = { rich_text: richText(value === null ? "" : String(value)) };
+    if (type === "date") output[field] = { date: value === null ? null : { start: String(value) } };
+    if (type === "number") output[field] = { number: typeof value === "number" && Number.isFinite(value) ? value : null };
+    if (type === "checkbox") output[field] = { checkbox: value === true };
+  }
+  return output;
+}
+export function sameProperties(actual: ObjectValue, expected: Record<string,ObjectValue>) {
+  return Object.entries(expected).every(([name, value]) => {
+    const current = record(actual[name]);
+    const type = Object.keys(value)[0];
+    const a = current[type], b = value[type];
+    if (type === "title" || type === "rich_text") return textValue(a) === textValue(b);
+    if (type === "date") {
+      const x = a === null ? null : record(a).start;
+      const y = b === null ? null : record(b).start;
+      if (typeof x === "string" && typeof y === "string" && x.includes("T") && y.includes("T"))
+        return Date.parse(x) === Date.parse(y);
+      return x === y;
+    }
+    return a === b;
+  });
+}

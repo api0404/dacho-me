@@ -1,6 +1,6 @@
 # 03 — Notion adapter: read-only MVP
 
-**Status:** Planned  
+**Status:** Candidate implementation; verification and automation pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 01–02 regression verification and 02A operational backup release gate. Capability spike may run earlier using disposable data. Larger production feature releases must wait for the backup gate.
@@ -42,7 +42,11 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Planned
+- Status: Candidate implementation; not shipped
 - Implementation commit: —
 - Verification evidence: —
-- Decisions / remaining work: —
+- Decisions / remaining work: Real Notion capability spike, remote pilot, scheduled reconciliation/leases, repair and remote cleanup, complete R6/R7 test parity and backup gate remain open.
+
+## Candidate implementation (2026-12-10)
+
+Implemented the opt-in PostgreSQL-backed manual-export vertical slice and initial catalog in a release-disabled candidate. The official Notion data-source API contract was reviewed; actual disposable workspace/assistant capability and real export remain unverified. The server requires `DACHO_NOTION_ADAPTER_ENABLED=true` before connecting or exporting; do not enable it until 02A and the external pilot are complete. No production data was exported. New tests are committed for CI, not reported as passing until execution evidence exists.

@@ -1,6 +1,6 @@
 # 04 — Notion adapter: expanded projections and conditional commands
 
-**Status:** Planned  
+**Status:** Candidate read-only catalog expansion; command phase deferred  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 03 verified MVP; write phase conditional on actual client workflow.
@@ -42,7 +42,11 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Planned
+- Status: Read-only candidate; not shipped
 - Implementation commit: —
 - Verification evidence: —
-- Decisions / remaining work: —
+- Decisions / remaining work: Training sessions/sets, goals/milestones and movement projection code is present. Places is deferred pending separate consent and coverage validation. Commands are deferred until the actual assistant/Notion write workflow, R6/R7 and operational gate are verified.
+
+## Candidate implementation (2026-12-10)
+
+Implemented the opt-in PostgreSQL-backed manual-export vertical slice and initial catalog in a release-disabled candidate. The official Notion data-source API contract was reviewed; actual disposable workspace/assistant capability and real export remain unverified. The server requires `DACHO_NOTION_ADAPTER_ENABLED=true` before connecting or exporting; do not enable it until 02A and the external pilot are complete. No production data was exported. New tests are committed for CI, not reported as passing until execution evidence exists.

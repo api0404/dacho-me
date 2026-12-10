@@ -1,3 +1,4 @@
+import { registerNotionRoutes } from "../domains/notion/routes.js";
 import { registerPlacesRoutes, registerOwnTracks } from "../domains/places/routes.js";
 import { intakePath } from "../domains/places/model.js";
 import { registerFitnessMediaRoutes } from "../domains/fitness-media/routes.js";
@@ -84,6 +85,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerOwnTracks);
   await app.register(registerPlacesRoutes);
   await app.register(registerNutritionRoutes);
+  await app.register(registerNotionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);
   await app.register(registerOccupancyRoutes);
