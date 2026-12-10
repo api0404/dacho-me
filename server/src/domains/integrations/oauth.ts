@@ -42,6 +42,51 @@ const scopeLabels: Record<Scope, string> = {
   "links:read": "List your short links and their destinations",
   "sharing:write": "Change file and collection sharing and disable short links",
 };
+const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
+  { name: "Nutrition", scopes: ["nutrition:read", "nutrition:write"] },
+  { name: "Body & measurements", scopes: ["body:read", "body:write", "body:media-write"] },
+  { name: "Training & activity", scopes: ["training:read", "training:sync", "training:media-write", "activity:read"] },
+  { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
+  { name: "Places & mobility", scopes: ["places:summary"] },
+  { name: "Files & collections", scopes: ["files:read", "files:content", "collections:read", "collections:write"] },
+  { name: "Links & sharing", scopes: ["links:read", "links:write", "sharing:write"] },
+];
+const connectionPermissions = (scope: string) => {
+  const granted = new Set(scope.split(" ").filter(Boolean));
+  return connectionScopeGroups.map(group => ({
+    name: group.name,
+    scopes: group.scopes.filter(value => granted.has(value)),
+  })).filter(group => group.scopes.length);
+};
+const connectionStyle = `
+main.connections { max-width:860px; margin:clamp(16px,5vh,64px) auto; padding:24px; }
+.connections h1 { font-size:clamp(1.7rem,4vw,2.2rem); margin:18px 0 4px; }
+.connections .intro { color:var(--muted); margin:0 0 24px; }
+.connections .back { font-size:.9rem; color:var(--muted); }
+.connections .app-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; margin:16px 0; }
+.connections .app-heading { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.connections .app-mark { display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--control); border-radius:11px; font-weight:650; font-size:1rem; }
+.connections .app-heading > div { flex:1; min-width:0; }
+.connections h2 { margin:0; font-size:1.1rem; }
+.connections .meta { display:flex; flex-wrap:wrap; gap:10px 24px; margin:18px 0; }
+.connections .meta div { min-width:130px; }
+.connections dt { font-size:.75rem; color:var(--muted); }
+.connections dd { margin:2px 0 0; font-size:.9rem; }
+.connections .state { color:var(--muted); font-size:.85rem; border:1px solid var(--line); border-radius:20px; padding:3px 10px; }
+.connections details { border-top:1px solid var(--line); padding:12px 0; }
+.connections summary { cursor:pointer; font-size:.94rem; font-weight:550; }
+.connections summary:focus-visible { outline:2px solid var(--text); outline-offset:3px; }
+.connections .permission-group { margin:12px 0 0; }
+.connections h3 { margin:0 0 5px; font-size:.88rem; font-weight:600; }
+.connections ul { margin:0; padding-left:19px; color:var(--muted); font-size:.87rem; }
+.connections li { margin:4px 0; }
+.connections .permission-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 24px; }
+.connections .card-footer { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px 16px; border-top:1px solid var(--line); padding-top:12px; }
+.connections .card-footer small { flex:1; min-width:150px; }
+.connections button { color:var(--danger); margin:0; }
+@media(max-width:540px) { main.connections { padding:16px; } .connections .app-card { padding:16px; } .connections .permission-list { grid-template-columns:1fr; } }
+@media(prefers-color-scheme:light) { :root:has(.connections) { color-scheme:light; --bg:#fafafa; --text:#19191b; --muted:#5e6065; --line:#dedfe2; --control:#b6b8bf; --panel:#fff; --danger:#a43838; } }
+`;
 const chatgptRedirects = (process.env.MCP_CHATGPT_REDIRECT_URIS || chatgptCallback)
   .split(",").map((value) => value.trim());
 for (const value of chatgptRedirects) {
@@ -60,11 +105,11 @@ const validResource = (value: string | undefined, client: string) =>
   value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-const page = (title: string, body: string, head = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>${head}<style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}</style></head><body><main>${body}</main></body></html>`;
-function html(reply: FastifyReply, title: string, body: string, head = "") {
+const page = (title: string, body: string, head = "", connections = false) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>${head}<style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}${connections ? connectionStyle : ""}</style></head><body><main${connections ? ' class="connections"' : ""}>${body}</main></body></html>`;
+function html(reply: FastifyReply, title: string, body: string, head = "", connections = false) {
   return reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
     .header("Referrer-Policy", "same-origin").header("X-Content-Type-Options", "nosniff")
-    .type("text/html; charset=utf-8").send(page(title, body, head));
+    .type("text/html; charset=utf-8").send(page(title, body, head, connections));
 }
 function params(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "Invalid parameters.");
@@ -316,7 +361,17 @@ export async function registerOAuth(app: FastifyInstance) {
     const { rows: connections } = await postgresConnection().query<{ id:string; client_id:string; scope:string; created_at:Date; expires_at:Date }>(
       "SELECT id,client_id,scope,created_at,expires_at FROM core.mcp_oauth_grants WHERE user_id=$1 AND revoked_at IS NULL AND client_id=ANY($2) ORDER BY created_at DESC",
       [session.user.id,acceptedClientIds]);
-    return html(reply, "Connections", `<h1>Connected apps</h1><p><a href="/account">Back to account</a></p>${connections.length ? connections.map((grant) => `<section><h2>${clients.get(grant.client_id)?.name}</h2><p>${grant.scope.split(" ").map((scope) => scopeLabels[scope as Scope]).join("<br>")}</p><small>Connected ${new Date(grant.created_at).toISOString().slice(0, 10)} · expires ${new Date(grant.expires_at).toISOString().slice(0, 10)}</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></section>`).join("") : "<p>No active connections.</p>"}`);
+    const cards = connections.map(grant => {
+      const client = clients.get(grant.client_id)?.name || "AI assistant";
+      const groups = connectionPermissions(grant.scope);
+      const count = groups.reduce((sum, group) => sum + group.scopes.length, 0);
+      const day = (value: Date) => new Date(value).toISOString().slice(0, 10);
+      return `<article class="app-card"><header class="app-heading"><span class="app-mark" aria-hidden="true">${client === "Claude" ? "C" : "AI"}</span><div><h2>${escape(client)}</h2><small>MCP authorization</small></div><span class="state">Active</span></header>
+        <dl class="meta"><div><dt>Connected</dt><dd>${day(grant.created_at)}</dd></div><div><dt>Expires</dt><dd>${day(grant.expires_at)}</dd></div><div><dt>Permissions</dt><dd>${count} granted</dd></div></dl>
+        <details><summary>View granted permissions (${count})</summary><div class="permission-list">${groups.map(group => `<div class="permission-group"><h3>${escape(group.name)}</h3><ul>${group.scopes.map(scope => `<li>${escape(scopeLabels[scope])}</li>`).join("")}</ul></div>`).join("")}</div></details>
+        <footer class="card-footer"><small>Revoking access disconnects this authorization. It does not delete your tracked data.</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></footer></article>`;
+    }).join("");
+    return html(reply, "Connected apps · dacho.me", `<a class="back" href="/more?settings=integrations">← Back to integrations</a><h1>Connected apps</h1><p class="intro">Manage AI assistant access to your dacho.me account. Review each authorization and revoke it when no longer needed.</p><p><strong>${connections.length}</strong> active ${connections.length === 1 ? "connection" : "connections"}</p>${cards || '<article class="app-card"><h2>No active connections</h2><p class="intro">Connect dacho.me from a supported AI assistant to grant access.</p></article>'}`, "", true);
   });
   app.post("/oauth/connections/revoke", async (request, reply) => {
     if (request.headers.origin !== issuer) throw new HttpError(403, "Invalid request origin.");
