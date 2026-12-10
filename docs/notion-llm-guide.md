@@ -62,6 +62,8 @@ Date-scoped exports may be fixed or rolling windows and are not the complete Pos
 
 3. Fetch that exact page and inspect Result. status=success means committed; status=error means rejected; empty Result or still-submitted means not confirmed. Tell the user the true status; never claim it was logged until a success receipt exists. If uncertain, re-read the same command and reuse the identical requestId and payload only if a retry is necessary. Never submit the same intent twice with different UUIDs.
 
+For a new successful `log_nutrition`, Result includes `entry` (the saved portion and its macros) and `balance` (the full day's totals, targets and signed remaining amounts from PostgreSQL). Use that snapshot for the immediate response. Negative remaining means over target. `targetSource: "current_reference"` means no historical target was recorded for the day. A replay returns the original snapshot, and older receipts may only contain the ID. Join the Result rich-text segments before parsing if the connector returns them separately.
+
 4. If the food is absent, create_food can create its profile and log it atomically. Exact name/brand duplicates return a canonical ID when uniquely matched; only after a confirmed rejection resolve that existing ID and submit a new log command. If the catalog query failed, do not infer absence. Do not invent brand, timing, quantities or nutrients; label reasonable estimates explicitly and prefer labels or standard values. Never set deletion confirm=true without user authorization for that record.
 
 ```json

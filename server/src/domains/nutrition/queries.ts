@@ -83,6 +83,27 @@ export async function findNutritionFoods(user: string, queries: string[], ids: s
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
+
+function dayBalance(day: ReturnType<typeof summarize>, current: Awaited<ReturnType<typeof readGoals>>,
+  history: Awaited<ReturnType<typeof targetHistory>>, currentDay: string) {
+  const historical = day.day === currentDay ? undefined : history.findLast(item => item.effectiveDay <= day.day);
+  const targets = historical?.targets ?? current;
+  const targetSource = day.day === currentDay ? "current" : historical ? "recorded" : "current_reference";
+  const remaining = Object.fromEntries(macroKeys.map(key => [
+    key, day.totals[key] === null && day.count ? null : round(targets[key] - (day.totals[key] ?? 0)),
+  ]));
+  return { ...day, targets, targetSource, remaining };
+}
+
+export async function readNutritionDayBalance(user: string, date: string) {
+  const currentDay = today();
+  const entries = await range(user, date, date);
+  const [log] = await dayStates(user, date, date);
+  const targets = await readGoals(user);
+  const history = date === currentDay ? [] : await targetHistory(user);
+  return dayBalance(summarize(date, entries, log), targets, history, currentDay);
+}
+
 const med = (ordered: number[]) => ordered.length % 2 ? ordered[Math.floor(ordered.length / 2)]
   : (ordered[ordered.length / 2 - 1] + ordered[ordered.length / 2]) / 2;
 const consumptionKey = (entry: Entry) => JSON.stringify([entry.foodId ?? entry.name, entry.unit]);
@@ -131,16 +152,11 @@ export async function readNutrition(user: string, start: string, end: string,
     targetHistory(user),
   ]);
   const daily = days.map(({ entries, ...day }) => {
-    const version = history.findLast(item => item.effectiveDay <= day.day);
-    const dayTargets = day.day === today() ? targets : version?.targets ?? targets;
+    const { targets: targetValues, ...balance } = dayBalance(day, targets, history, recentEnd);
     return {
-      ...day, url: `https://app.dacho.me/nutrition?date=${day.day}`, targetValues: dayTargets,
-      targetSource: day.day === today() ? "current" : version ? "recorded" : "current_reference",
+      ...balance, url: `https://app.dacho.me/nutrition?date=${day.day}`, targetValues,
       status: !day.count ? "untracked" : day.completeness === "Vollständig" ? "complete"
         : day.completeness === "Wahrscheinlich vollständig" ? "probably_complete" : "incomplete",
-      remaining: Object.fromEntries(macroKeys.map(key => [
-        key, day.totals[key] === null && day.count ? null : round(dayTargets[key] - (day.totals[key] ?? 0)),
-      ])),
     };
   });
   const averages = (items: typeof daily) => Object.fromEntries(macroKeys.map(key => {

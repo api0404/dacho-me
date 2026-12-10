@@ -3,6 +3,7 @@ import { HttpError } from "../../shared/errors.js";
 import { assertNotionAccount, notionGrants } from "./authorization.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { baseQuantity, changeNutrition, createEntry, deleteEntry, editEntry, findEntry, findFood, quantityUnits, saveFood, setDayComplete, setGoals, type LoggedQuantity } from "../nutrition/data.js";
+import { readNutritionDayBalance } from "../nutrition/queries.js";
 import { createWeight, updateWeight, createBodyRow, updateBodyRow, readWeights, readBodyRows, deleteWeight, deleteBodyRow } from "../weight/body.js";
 import { saveGoal, deleteGoal, createMilestone, updateMilestone, milestoneImpact, deleteMilestone, assignMilestone } from "../goals/commands.js";
 import { recordsChanged } from "../../shared/record-events.js";
@@ -109,7 +110,11 @@ export async function executeNotionCommand(user:string,raw:unknown) {
       case "update_food":
         return saveFood(user,item.food,item.id,item.revision);
       case "log_nutrition":
-        return changeNutrition(user,()=>bookFood(user,item.foodId,item.requestId,item));
+        return changeNutrition(user, async () => {
+          const { bookingId: _booking, ...entry } = await bookFood(user, item.foodId, item.requestId, item);
+          const balance = await readNutritionDayBalance(user, entry.day);
+          return { id: entry.id, entry, balance };
+        });
       case "log_nutrition_batch":
         return changeNutrition(user,async()=>{
           const ids:string[]=[];
@@ -174,8 +179,22 @@ export async function executeNotionCommand(user:string,raw:unknown) {
   // Preserve the acknowledgement contract for existing commands and receipts.
   if(item.action==="log_nutrition_batch"||item.action==="set_nutrition_day_status"||item.action==="set_nutrition_targets")return result;
   if(!("id" in result))throw new HttpError(500,"Command receipt has no record ID.");
+  // Older log_nutrition receipts stored a flat entry and exposed only its ID.
+  if (item.action === "log_nutrition" && "entry" in result && "balance" in result) return result;
   return {id:result.id,...("foodId" in result && item.action === "create_food" ? {foodId:result.foodId} : {}),...("entryId" in result && item.action === "create_food" ? {entryId:result.entryId} : {}),
     ...("deleted" in result?{deleted:result.deleted}:{})};
+}
+
+function resultRichText(json: string) {
+  const parts: ReturnType<typeof richText> = [];
+  for (let start = 0; start < json.length;) {
+    let end = Math.min(start + 2000, json.length);
+    // Keep an astral Unicode character in the same rich-text object.
+    if (end < json.length && /[\uD800-\uDBFF]/.test(json[end - 1])) end--;
+    parts.push(...richText(json.slice(start, end)));
+    start = end;
+  }
+  return parts;
 }
 
 export const commandSchema={Name:"title",Arguments:"rich_text",Submitted:"checkbox",Result:"rich_text"} as const;
@@ -220,7 +239,7 @@ export async function commandPoll(user:string){
     if(beforeAck.in_trash===true||beforeAck.archived===true)continue;
     const current=record(beforeAck.properties);
     if(record(current.Submitted).checkbox!==true||textValue(record(current.Arguments).rich_text)!==args)continue;
-    await client.request("PATCH","/pages/"+pageId,{properties:{Submitted:{checkbox:false},Result:{rich_text:richText(message)}}});
+    await client.request("PATCH","/pages/"+pageId,{properties:{Submitted:{checkbox:false},Result:{rich_text:resultRichText(message)}}});
   }
   return data.has_more === true || data.results.length === 10;
 }

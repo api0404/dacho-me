@@ -24,6 +24,17 @@ Example:
 {"action":"log_nutrition","requestId":"b3891e75-bfb0-453b-8c11-2b6474783f37","foodId":"b2891e75-bfb0-453b-8c11-2b6474783f37","day":"2026-12-10","quantity":2,"unit":"piece","baseAmountPerUnit":100,"estimated":true}
 ```
 
+### Single-entry nutrition receipt
+
+A new successful `log_nutrition` command returns `status: "success"`, the existing top-level `id`, and two objects:
+
+- `entry` is the canonical saved entry. It includes the ID and revision, food, day and timestamps, base quantity and unit, original `loggedQuantity`, estimate information and the saved `macros` for the actual portion.
+- `balance` is the updated PostgreSQL day at the time of the write. It includes `day`, entry `count`, `totals`, `completeness`, `confidence`, `partial`, `targets`, `targetSource` and signed `remaining`. Negative values mean the target was exceeded. A null value means unknown. Calories are kcal and macros are grams.
+
+Target source is `current` for today, `recorded` for a date with effective target history, or `current_reference` when no effective historical target exists. Use this receipt to answer immediate follow-up questions about the saved entry and day. Replaying the same request returns the original snapshot, even after subsequent edits. Historical receipts that predate the change still return the ID-only success. Other commands, including `log_nutrition_batch`, retain their response shapes.
+
+If Result contains several rich-text objects, concatenate their text in order and parse the combined string as one JSON document.
+
 ## Body and goals
 
 | Action | Required arguments | Optional |

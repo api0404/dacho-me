@@ -167,6 +167,29 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(entries.length,1);
   assert.equal(entries[0].food_id,booked.foodId);
   assert.equal(Number(entries[0].quantity),200);
+  const longNotes = "Start " + ("\u0001😀".repeat(240)) + " end";
+  const log = {action:"log_nutrition",requestId:randomUUID(),foodId:created.foodId,day:"2026-01-06",unit:"ml",quantity:100,notes:longNotes};
+  const longRow = {object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
+    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(log)}]},Result:{rich_text:[]}
+  }};
+  pages.set(longRow.id,longRow);
+  loseAck=true;
+  assert.equal((await post("/commands/poll")).statusCode,502);
+  assert.equal(longRow.properties.Submitted.checkbox,true);
+  loseAck=false;
+  assert.equal((await post("/commands/poll")).statusCode,200);
+  assert.equal(longRow.properties.Submitted.checkbox,false);
+  const fragments=longRow.properties.Result.rich_text.map(segment=>segment.text.content);
+  assert.ok(fragments.length>1);
+  assert.ok(fragments.every(value=>value.length<=2000 && !/[\uD800-\uDBFF]$/.test(value)));
+  const {status: longStatus, ...logResult}=JSON.parse(fragments.join(""));
+  assert.equal(longStatus,"success");
+  assert.equal(logResult.entry.notes,longNotes);
+  assert.equal(logResult.balance.totals.kcal,6);
+  assert.equal(logResult.balance.count,2);
+  assert.deepEqual(await executeNotionCommand("notion-owner",log),logResult);
+  assert.equal((await pool.query("SELECT 1 FROM nutrition.entries WHERE booking_id=$1",[log.requestId])).rowCount,1);
+
   const invalid={...createAndLog,requestId:randomUUID(),food:{...food,name:"Rollback fixture"},log:{...createAndLog.log,consumedAt:"2026-01-07T08:00:00+01:00"}};
   await assert.rejects(executeNotionCommand("notion-owner",invalid),/consumedAt/);
   assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,2);

@@ -39,6 +39,15 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     const entryId=saved[0].id;
     const logged=await findEntry("notion-writer",entryId);
     assert.deepEqual(logged.loggedQuantity,{value:25,unit:"g",baseAmountPerUnit:1,estimated:true});
+    const { bookingId: _booking, ...publicEntry } = logged;
+    assert.deepEqual(saved[0].entry, publicEntry);
+    assert.deepEqual(saved[0].balance, {
+      day: log.day, count: 1, totals: {kcal:50,protein:2.5,carbs:7.5,fat:1.5},
+      completeness: "Vollständig", confidence: "", partial: true,
+      targets: {kcal:3250,protein:180,carbs:408,fat:100}, targetSource: "current_reference",
+      remaining: {kcal:3200,protein:177.5,carbs:400.5,fat:98.5},
+    });
+    await assert.rejects(executeNotionCommand("notion-writer",{...log,quantity:26}),/different details/);
     await saveFood("notion-writer",{...profile,name:"New catalog name",macros:{...profile.macros,kcal:900}},food.id,food.revision);
     assert.equal((await findEntry("notion-writer",entryId)).macros.kcal,50);
     const correction={action:"correct_nutrition",requestId:randomUUID(),id:entryId,revision:logged.revision,quantity:50,estimated:false};
@@ -87,6 +96,25 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     assert.equal(day.fields["Target calories"],2100);
     assert.notEqual(day.fields.Status,"");
     assert.deepEqual(await projectionRows("notion-reader","nutrition_entries","2026-01-03","2026-01-03"),[]);
+    assert.deepEqual(await executeNotionCommand("notion-writer",log),saved[0]);
+
+    await pool.query(`
+      INSERT INTO nutrition.target_history (user_id,effective_day,kcal,protein,carbs,fat)
+      VALUES ('notion-writer','2026-01-01',1500,100,163,50), ('notion-writer','2026-01-04',2000,100,288,50)
+    `);
+    const backfill={action:"log_nutrition",requestId:requestId(),foodId:food.id,day:log.day,quantity:200,unit:"g"};
+    const historical=await executeNotionCommand("notion-writer",backfill);
+    assert.deepEqual(historical.balance.targets,{kcal:1500,protein:100,carbs:163,fat:50});
+    assert.equal(historical.balance.targetSource,"recorded");
+    assert.equal(historical.balance.count,2);
+    assert.deepEqual(historical.balance.totals,{kcal:1900,protein:25,carbs:75,fat:15});
+    assert.deepEqual(historical.balance.remaining,{kcal:-400,protein:75,carbs:88,fat:35});
+
+    const { postgresWriteReceipt } = await import("../../dist/src/domains/integrations/postgres-receipt.js");
+    const legacy={...backfill,requestId:requestId()};
+    await postgresWriteReceipt("notion-writer","notion-command",legacy.requestId,legacy,()=>logged);
+    assert.deepEqual(await executeNotionCommand("notion-writer",legacy),{id:entryId});
+    assert.equal((await pool.query("SELECT 1 FROM nutrition.entries WHERE user_id='notion-writer'")).rowCount,2);
   });
 
   await t.test("R7 Body and Goals commands preserve zero and unknown values and roll back failed receipts",async()=>{
