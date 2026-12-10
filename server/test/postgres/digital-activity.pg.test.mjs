@@ -48,7 +48,11 @@ test("Windows pairing requires browser consent and grants the credential once", 
     assert.equal((await send("GET",endpoint+"/download",owner)).statusCode,302);
     assert.equal(fetchMock.mock.callCount(),1);
   } finally { fetchMock.mock.restore(); }
-  assert.equal((await send("POST", start, { host, "x-forwarded-proto": "http" }, data)).statusCode, 403);
+  const insecure = await send("POST", start, { host, "x-forwarded-proto": "http" }, data);
+  assert.equal(insecure.statusCode, 403);
+  assert.equal(insecure.json().code, "https_required");
+  const invalid = await send("POST", start, { host, "x-forwarded-proto": "https" }, {});
+  assert.equal(invalid.statusCode, 400);
   const stale = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);
   const { code } = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);
   assert.equal((await send("POST", details, owner, stale)).statusCode, 404);

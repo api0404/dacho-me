@@ -6,6 +6,14 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "apply-site-config.sh"
 
 
 class SiteConfigReadinessTests(unittest.TestCase):
+    def test_digital_activity_has_explicit_tls_proxy(self):
+        config = (SCRIPT.parent / "nginx" / "app.dacho.me.conf").read_text()
+        location = config.split("location ^~ /api/digital-activity/ {", 1)[1].split("}", 1)[0]
+        self.assertIn("proxy_pass http://127.0.0.1:8787/digital-activity/;", location)
+        self.assertIn("proxy_set_header X-Forwarded-Proto $scheme;", location)
+        self.assertIn("proxy_set_header X-Real-IP $remote_addr;", location)
+        self.assertIn("location ^~ /api/digital-activity/ { return 403; }", config)
+
     def check(self, scenario):
         return subprocess.run(
             ["bash", "-c", 'source "$1"\n' + scenario, "test", str(SCRIPT)],

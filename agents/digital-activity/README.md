@@ -19,3 +19,13 @@ The redesigned dark Windows client has four setup steps, a sanitized review, exp
 ### Publishing and startup troubleshooting
 
 The web download redirects to the newest complete stable Windows release tagged `digital-activity-v<version>-build.<run number>`. Releases are drafted until both verified assets are uploaded; failed builds do not change distribution. Previous versions remain available in GitHub Releases. The server caches successful release discovery for 60 seconds and returns 503 if GitHub is unavailable after the cache expires. The public executable requires no GitHub login; the dacho.me endpoint still requires account access. Deploy the changed backend once to retire the static VPS download path. The old file may be retained temporarily for application rollback. The client header shows its runtime version. Starting the executable elevated is neither required nor recommended. Version 1.2.1 preserves the existing directory owner and avoids rewriting an already private DACL. Startup errors identify the failing stage. If an earlier elevated installation left a directory owned by another identity, inspect its ACL with Windows tools before repairing it; never delete existing credentials or revision state to repair permissions. The Windows CI exercises storage protection twice on a fresh isolated directory, but is not a physical standard-user pilot.
+
+### Pairing HTTP 403 diagnostics
+
+The HTTPS application vhost now has an explicit Digital Activity proxy with a server-derived forwarded scheme. Apply the Nginx config separately from application releases using `sudo bash infra/apply-site-config.sh --app-only`. Do not bypass Cloudflare origin checks or browser authorization. To isolate a rejection, send an intentionally invalid JSON object (no pairing request is created):
+
+```sh
+curl -isS -H 'Content-Type: application/json' --data '{}' https://app.dacho.me/api/digital-activity/pairing/start
+curl -isS --noproxy '*' --resolve app.dacho.me:443:127.0.0.1 -H 'Content-Type: application/json' --data '{}' https://app.dacho.me/api/digital-activity/pairing/start
+```
+Both should return HTTP 400. If public access returns 403 but the local HTTPS test returns 400, inspect Cloudflare security events for the matching Ray ID and request path. If both return 403, inspect the active Nginx configuration and backend release. The backend returns `https_required` for explicitly rejected transport. A normal backend deployment does not apply the Nginx config. No change to device credentials or pairing consent is necessary for these tests.
