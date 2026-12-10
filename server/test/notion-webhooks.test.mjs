@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
+process.env.BETTER_AUTH_SECRET ??= randomBytes(32).toString("hex");
 const { validWebhookSignature, webhookInboxHint } = await import("../dist/src/domains/notion/webhooks.js");
 
 test("Notion signature uses exact bytes and rejects malformed signatures", () => {
