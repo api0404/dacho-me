@@ -58,4 +58,4 @@ release workflow for future app releases.
 
 Run releases serially through the workflow. Before deleting old release
 directories, check that they are neither active nor needed for rollback.
-Release rollback restores application files. Apply checksummed database migrations with the migration role before promotion. The server verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. For the completed storage cutover, see the [migration record](../../docs/migration/progress.md).
+Release rollback restores application files. Apply checksummed database migrations with the migration role before promotion. The server verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).

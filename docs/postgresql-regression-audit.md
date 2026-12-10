@@ -1,7 +1,7 @@
 # Post-PostgreSQL regression test audit
 
 **Date:** 2026-12-09  
-**Status:** R1–R3 verified locally. R4–R9 remain open.\
+**Status:** R1–R5 regression cases verified locally. Off-host recovery and R6–R9 remain open.\
 **Baseline:** [pre-migration 6846fb1](https://github.com/api0404/dacho-me/tree/6846fb1ad47af37b0723c4818c4a38d7a3bc9f5c)  
 **Reviewed:** [post-migration db8fed1](https://github.com/api0404/dacho-me/tree/db8fed1903f7b06c288fa94f69a90437c3991630) (includes deployed Boostcamp identity fix).  
 **Evidence:** [baseline CI](https://github.com/api0404/dacho-me/actions/runs/48321161418), [post-fix CI](https://github.com/api0404/dacho-me/actions/runs/48392041330), [cutover verification](migration/progress.md).
@@ -21,7 +21,7 @@ The migration has a green full release suite and a meaningful real-PostgreSQL in
 
 Both linked full runs passed. Counts are not code coverage and a script with many assertions cannot meaningfully be counted as one comparable unit test. Removed Notion-only functionality legitimately reduces the count. The backend Node suite lost 68 reported cases (59.6%); 14 test files and one helper were removed. Three surviving backend files (occupancy, weight, goals-model) lost scenarios. Two Notion browser jobs and a Python matching suite were removed. The new [509-line integration fixture](https://github.com/api0404/dacho-me/blob/db8fed1903f7b06c288fa94f69a90437c3991630/server/scripts/check-postgres-auth.mjs) tests migration replay, real Better Auth, owner CRUD, some MCP writes/retries, token replay, uploads, Places intake/delete and tracker reads. It must remain in CI.
 
-## 2. Contract-level comparison
+## 2. Contract-level comparison at the cutover baseline
 
 Priority: **P0** = data integrity/security regressions worth testing first; **P1** = important retained domain behavior; **P2** = secondary or lower-risk compatibility. A gap means absent or materially weaker direct assertions in the inspected suite, not proof the runtime is broken. Old file links refer to the exact baseline; inspect the current routes and intentional changes before porting any test.
 
@@ -102,7 +102,27 @@ Receipt callers share the transaction through the existing PostgreSQL connection
 
 Milestone batches now bind the full input, including assignments and new goals. The batch receipt commits with the mutation, and savepoints allow validation failures in one item to leave successful items intact. The original milestone-row receipt still preserves the milestone ID on a retry of an older request. Older receipts cannot reproduce historical per-item results that were never recorded.
 
-## 6. Exit criteria
+## 6. Work package 02 evidence
+
+| Finding | Evidence |
+| --- | --- |
+| R4 account deletion | [Account deletion](../server/test/postgres/account-deletion.pg.test.mjs) exercises real passwords, owner protection, admin and self-service boundaries, wrong confirmation, deletion during a scheduler lease, revocation of sessions, API keys, OAuth and OwnTracks credentials, database cascade and disk cleanup. An unrelated account retains its files, records, credentials and access. |
+| R4 media privacy | [Library privacy](../server/test/postgres/library-privacy.pg.test.mjs) runs EXIF GPS removal through a real upload and checks direct, short-link, collection/ZIP, preview and byte-range authorization. It tests protected passwords, expiry and revocation, verifies database-level sharing guards, and verifies immutable lift details, opt-in stats, stale preview rejection and child removal. |
+| R5 Places privacy | [Places](../server/test/postgres/places.pg.test.mjs) exercises device credentials, TLS/host checks, tenant and module isolation, rotation, revocation, offline backfill, linked-source reconstruction, account-wide range tombstones, geofence sync and removal acknowledgement, secret-free exports and the account-scoped upstream tile cache and cooldown. |
+| Recovery | [Isolated restore](../server/test/postgres/restore.pg.test.mjs) restores a synthetic PostgreSQL dump and a matching file archive with checksums, then boots a fresh app process and verifies ownership, records, files, credentials and migration history. [Recovery runbook](../infra/release/recovery.md) records the current operational gap and proposed off-host plan. |
+
+OwnTracks non-TLS testing covers the Fastify ingress contract. The production reverse proxy and an actual iPhone remain outside the synthetic tests. The upload metadata check uses a generated image, and the lift range check uses a synthetic byte payload. See the [package checkpoint](roadmap/02-postgres-regressions-recovery.md#checkpoint) for validation results.
+
+### Scheduled R6–R9 follow-up
+
+| Finding | When | Minimum scope |
+| --- | --- | --- |
+| R6 Nutrition | Before extending Nutrition writes in package 04 | Native snapshot and conversion parity, corrections, concurrent and mixed booking batches, completion, target history and time-window filters. Measure native catalog reads while touching this domain. |
+| R7 Goals, Body, Boostcamp and Training | Before adding write flows or consumers in packages 04 and 08 | Goal reconciliation across restarts, persisted outcomes and revisions, Body corrections and import edge cases, Boostcamp claims and partial runs, Training duration/load semantics and analytics. |
+| R8 Gym Occupancy | Before modifying forecast collection or exposing occupancy history to another module | Provider and model snapshot separation, immutability, memberships, as-of horizon parity and simulated failures. |
+| R9 Site, account export and Library content | Before expanding Library content or public/export workflows | Native account export completeness, email and support routes, pagination and HEAD behavior, PDF continuation and non-privacy media processing. |
+
+## 7. Exit criteria
 
 - P0 cases are implemented and pass on real PostgreSQL, including the production duplicate-set reproduction.
 - Every retained legacy contract in section 2 is either covered by a named new/existing assertion or explicitly retired with a reason; record the exact test path, case and CI run. P1/P2 gaps may be deferred with an explicit decision, not silently marked covered.

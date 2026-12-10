@@ -20,13 +20,13 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 
 | ID | Priority | Status | Problem / work package | Size |
 | --- | --- | --- | --- | --- |
-| TD-001 | P0 | Verify | Backup and tested recovery of persistent data | S–M |
+| TD-001 | P0 | Blocked on off-host setup | Backup and tested recovery of persistent data | S–M |
 | TD-002 | P1 | Verify | Consolidate Places maps on Leaflet | M |
 | TD-003 | P1 | Verify | Street map default and privacy-safe preference handling | S–M |
 | TD-004 | P1 | Verify | Stale zone address after marker movement | S |
 | TD-005 | P1 | Verify | CI dependency installation and caching | S–M |
 | TD-006 | P1 | Verify | Parallelize independent browser tests | M |
-| TD-007 | P1 | Open | Bound Notion queries and food catalog reads | M |
+| TD-007 | P1 | Superseded | Bound Notion queries and food catalog reads | M |
 | TD-008 | P1 | Verify | Fetch Home data only for required cards | M |
 | TD-009 | P1 | Open | Compact Home read contracts | M |
 | TD-010 | P1 | Open | Deduplicate Places analytics and defer map queries | M |
@@ -42,9 +42,9 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | TD-020 | P2 | Verify | Significant-mode visit inference and live freshness | M |
 | TD-021 | P2 | Open | Incremental migration of Files UI to Vue | L |
 | TD-022 | P2 | Open | Extract Nutrition, Training and Public Pages responsibilities | M–L |
-| TD-023 | P2 | Open | Versioned SQLite migrations | M |
+| TD-023 | P2 | Superseded | Versioned SQLite migrations | M |
 | TD-024 | P2 | Partial | Operational readiness and deployment checks | M |
-| TD-025 | P2 | Investigate | Local Notion read model feasibility | L |
+| TD-025 | P2 | Retired | Local Notion read model feasibility | L |
 | TD-026 | P3 | Verify | Zone search, filtering sheet and fullscreen map | S–M |
 | TD-027 | P3 | Investigate | Occupancy forecast and aggregation optimization | M |
 | TD-028 | P3 | Verify | Duplicate oversized image assets | S |
@@ -55,15 +55,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 ### TD-001 — Backup and tested recovery of persistent data
 
-**Finding:** No dedicated backup automation was identified in the repository. This does not establish that the VPS lacks backups. Release rollback restores code, not persistent data. SQLite contains account records, Places measurements, upload metadata and integration state that cannot all be recovered from Notion.
-
-**References:** [database.ts](../server/src/shared/database.ts), [release runbook](../infra/release/README.md), [promote.py](../infra/release/promote.py).
-
-- [ ] Inspect existing VPS backup jobs, destinations, retention, permissions and recovery documentation without exposing secrets.
-- [ ] Ensure consistent SQLite backups using an appropriate online backup method, and coordinated copies of referenced upload files, relevant worker state and required configuration/key material.
-- [ ] Establish encrypted, access-controlled off-host retention and a documented recovery procedure; never commit credentials or production data.
-- [ ] Restore to an isolated environment and verify representative account, file and Places records, integration credential recoverability and schema integrity.
-- [ ] Record recovery results and agreed RPO/RTO; do not mark complete merely because a backup job exists.
+The December 10 host inspection verified the root-only cutover archive and found no recurring dacho.me job in the systemd or cron inventory. PostgreSQL WAL archiving is disabled. A synthetic database, file and credential restore passed with the native application. Production recovery still depends on approving and verifying an off-host destination, retention, schedule, monitoring and recovery targets. [Recovery runbook](../infra/release/recovery.md) · [Restore test](../server/test/postgres/restore.pg.test.mjs)
 
 ## P1 — High-value fixes
 
@@ -82,7 +74,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 **Finding:** The fallback setting, insert default and schema default are still off; the requested OSM-first UX was not implemented. Existing documentation explicitly describes the grid as the privacy-preserving default.
 
-**References:** [Places store](../server/src/domains/places/store.ts), [Places schema](../server/src/domains/places/schema.ts), [Places documentation](places.md).
+**References:** [Places store](../server/src/domains/places/store.ts), [Places schema](../server/migrations/0005-places-and-occupancy.sql), [Places documentation](places.md).
 
 - [ ] Define the new-account default with clear disclosure of tile requests and an accessible opt-out; update settings, defaults and documentation consistently.
 - [ ] Preserve existing explicit opt-outs. If old records cannot distinguish default from deliberate opt-out, do not silently migrate them to external requests.
@@ -122,15 +114,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 ### TD-007 — Bound Notion queries and food catalog reads
 
-**Finding:** Food lookup by search or ID fetches the complete catalog and 30 days of usage; food list reads also retrieve the complete catalog. Weight reads filter dates after fetching all records. Training reads the entire log (see TD-014). The shared Notion client paginates at 100 and schedules requests 355 ms apart.
-
-**References:** [nutrition queries](../server/src/domains/nutrition/queries.ts), [nutrition routes](../server/src/domains/nutrition/routes.ts), [Notion client](../server/src/domains/integrations/notion/client.ts), [weight routes](../server/src/domains/weight/routes.ts).
-
-- [ ] Instrument request counts, returned rows and latency with representative large synthetic catalogs and histories.
-- [ ] Push supported filters, explicit date ranges and ID lookups upstream where semantics permit; use bounded, account/source-scoped indexed or cached catalog search when fuzzy matching requires it.
-- [ ] Preserve exact normalization, ranking, recent usage, permissions, archived-record handling, uncertainty and incomplete-day semantics.
-- [ ] Define freshness/invalidation for both dacho.me writes and external Notion edits, with bounded caches and retry behavior.
-- [ ] Tests demonstrate fewer upstream requests for selective reads, identical intended results and no cross-tenant leakage. Do not bypass the production rate limiter.
+PostgreSQL replaced Notion paging and upstream request limits. Food lookup is scoped by account and ID in SQL, and entry ranges are queried by date. Full catalog reads remain in the native `catalog()` path. Measure catalog search and ranking cost on synthetic large accounts alongside R6 before choosing bounded queries or indexes. Preserve unit conversion, historical nutrient snapshots and tenant boundaries. [Nutrition data](../server/src/domains/nutrition/data.ts) · [Scheduled regression work](postgresql-regression-audit.md#scheduled-r6r9-follow-up)
 
 ### TD-008 — Fetch Home data only for required cards
 
@@ -151,7 +135,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 - [ ] Define bounded summary endpoints or extend existing contracts for actual Home requirements, selected dates, weekly summaries, trends, targets and next/latest workouts.
 - [ ] Preserve known-zero vs missing, completion status, selected-day semantics, current/previous weight and correct trend calculation.
 - [ ] Do not introduce a mega-endpoint that performs all work regardless of card configuration.
-- [ ] Compare response bytes, Notion calls and load latency for large histories; verify parity with detail views.
+- [ ] Compare response bytes, SQL rows and queries, and load latency for large histories; verify parity with detail views.
 
 ### TD-010 — Deduplicate Places analytics and defer map queries
 
@@ -168,7 +152,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 **Finding:** Geometry loads the entire date range before applying viewport filters in JavaScript. Timeline pagination slices results only after recomputation; raw measurements already have cursor-based pagination. Analytics reads up to 150,000 events synchronously.
 
-**References:** [Places analytics](../server/src/domains/places/analytics.ts), [Places routes](../server/src/domains/places/routes.ts), [Places schema](../server/src/domains/places/schema.ts).
+**References:** [Places analytics](../server/src/domains/places/analytics.ts), [Places routes](../server/src/domains/places/routes.ts), [Places schema](../server/migrations/0005-places-and-occupancy.sql).
 
 - [ ] Profile large synthetic month/range queries and pan/zoom interactions, including multi-device streams.
 - [ ] Use SQL indexes/bounds or another justified bounded read strategy; preserve adjacent points needed for track segments and geographic edge cases.
@@ -196,27 +180,27 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 - [ ] Eliminate the redundant goals read where safe; preserve conflict handling for concurrent external edits.
 - [ ] Separate lightweight target context from full performance evaluation and share relevant read snapshots.
-- [ ] Coalesce change events and use justified periodic reconciliation for external Notion updates; keep retry/restart behavior, failure visibility and durable achievement/baseline semantics.
-- [ ] Measure idle and mutation-triggered Notion requests; GET remains read-only and no user is starved by another user's failed sync.
+- [ ] Coalesce change events and keep a periodic reconciliation for incomplete native goals; keep retry/restart behavior, failure visibility and durable achievement/baseline semantics.
+- [ ] Measure idle and mutation-triggered PostgreSQL work; GET remains read-only and no user is starved by another user's failed sync.
 
 ### TD-014 — Server-side Training history and targeted references
 
-**Finding:** `trainingAnalytics` loads all log pages and caches them for 90 seconds; the client slices already-loaded sessions and sets. Fitness Media and Places workout comparison also depend on training analytics.
+**Finding:** `trainingAnalytics` reads the account’s full set history and plan from PostgreSQL, and the client slices already-loaded sessions and sets. Fitness Media and Places workout comparison also depend on training analytics.
 
 **References:** [Training service](../server/src/domains/training/service.ts), [TrainingPage.vue](../client/src/features/training/TrainingPage.vue), [Fitness Media references](../server/src/domains/fitness-media/references.ts), [Places routes](../server/src/domains/places/routes.ts).
 
 - [ ] Introduce bounded session/list/detail/exercise-reference reads or an indexed projection; distinguish full-history metrics from paged display.
 - [ ] Preserve stable set/session IDs, exercise aliases, PRs, progression, goals, attachments, Boostcamp reconciliation and deep links.
 - [ ] Avoid retrieving unrelated sessions for media validation or a specific date range.
-- [ ] Test large histories, pagination, missing sources and external updates; measure upstream calls and payload size.
+- [ ] Test large histories, pagination, missing sources and imports. Measure SQL rows, processing time and payload size.
 
 ### TD-015 — Bound Body/Weight reads and decouple target lookup
 
-**Finding:** Date-bounded weight reads query the full Notion source; Home and Body consume all measurements. Weight settings depend on complete Goals evaluation.
+**Finding:** The PostgreSQL repository applies date bounds when callers provide them. Home and Body still need a review of summary versus detailed reads, and weight settings depend on Goals evaluation.
 
 **References:** [weight routes](../server/src/domains/weight/routes.ts), [WeightPage.vue](../client/src/features/weight/WeightPage.vue), [Goals service](../server/src/domains/goals/service.ts).
 
-- [ ] Use upstream date filters or bounded local projections with sufficient lookback for trend calculations.
+- [ ] Measure unbounded callers and use native date filters with sufficient lookback for trend calculations.
 - [ ] Add range-aware history/chart queries and targeted measurement reads.
 - [ ] Coordinate lightweight target lookup with TD-013; retain Goals as owner of linked targets.
 - [ ] Verify daily medians, seven-day mean, sparse observations, historical date ranges and measurement revision protections.
@@ -300,18 +284,11 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 ### TD-023 — Versioned SQLite migrations
 
-**Finding:** Central database initialization calls several domain schema helpers; other modules create/alter tables at import time. No central ordered migration ledger was identified.
-
-**References:** [database.ts](../server/src/shared/database.ts), [connection-store.ts](../server/src/domains/integrations/connection-store.ts), [Places schema](../server/src/domains/places/schema.ts), [training service](../server/src/domains/training/service.ts).
-
-- [ ] Inventory current schema variants and legacy migrations; establish ordered, recorded, transactional migrations where supported.
-- [ ] Support fresh installs and upgrades from real historical schemas; preserve IDs, ownership and foreign keys.
-- [ ] Coordinate backup/recovery with TD-001; ensure application rollback compatibility or explicitly block incompatible rollback.
-- [ ] Test interrupted/repeated migrations and upgrades with sanitized fixtures. No destructive migration without an explicit recovery plan.
+The runtime uses checksummed PostgreSQL migrations with a transaction-protected ledger and verifies the packaged history on startup. The migration smoke checks concurrent replay, and the isolated restore checks the ledger on the recovered database. SQLite is retained in protected cutover artifacts and offline migration tooling. [Migration runner](../server/scripts/postgres-migrations.mjs) · [Migration smoke](../server/scripts/check-postgres-auth.mjs) · [Restore test](../server/test/postgres/restore.pg.test.mjs)
 
 ### TD-024 — Operational readiness and deployment checks
 
-**Finding:** The release promoter checks process HTTP health and the public homepage; `/health` returns only `{ ok: true }`. Existing deployment has versioned artifacts, restricted SSH and code rollback, but health does not prove private APIs or integrations work.
+**Finding:** The release promoter checks HTTP health and the public homepage. The health route checks the PostgreSQL migration table and startup verifies the ledger. Private API, storage and scheduler readiness still need dedicated checks.
 
 **References:** [app.ts](../server/src/app.ts), [promote.py](../infra/release/promote.py), [release runbook](../infra/release/README.md).
 
@@ -322,14 +299,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 ### TD-025 — Local Notion read model feasibility
 
-**Finding:** Notion is both durable shared storage and the runtime read backend. As datasets grow, pagination and network limits become structural constraints. The repository already has SQLite, but a general synchronized Notion projection was not identified.
-
-**Depends on:** TD-007, TD-008, TD-009, TD-013, TD-014, TD-015 and backup verification.
-
-- [ ] Measure remaining bottlenecks after targeted queries/caches; write an architecture decision record before introducing a second persistent representation.
-- [ ] Prototype a read-only, account/source-scoped projection for one bounded domain, with indexed queries, sync checkpoints, freshness and reconciliation.
-- [ ] Handle external edits, archived/deleted records, reconnects, partial failures, permission changes and account deletion. Keep Notion authoritative; avoid uncontrolled dual writes.
-- [ ] Compare correctness, latency, request counts, storage and maintenance costs. Proceed domain-by-domain only if evidence justifies it.
+PostgreSQL is the runtime authority and provides native reads. The earlier proposal to mirror an authoritative Notion backend is retired. Packages 03–04 cover an independently scoped, optional outbound projection and conditional commands. [Notion adapter design](notion-adapter-design.md) · [Roadmap](roadmap/README.md)
 
 ## P3 — Opportunistic / data-dependent
 
