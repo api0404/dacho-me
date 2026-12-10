@@ -91,3 +91,9 @@ Added full food-profile corrections, shared MCP unit conversion, existing-food b
 ## Schema and projection expansion (2026-12-10)
 
 Implemented allowlisted additive v2 schema upgrades with parent/source identity and legacy type validation; no database recreation. Added typical quantity/favorite, logged quantity semantics, nutrition completeness/confidence, goal progress/schedule metrics, and opt-in current training plan, hourly movement, zone/day Places summaries and observed hourly Gym Occupancy. Existing location coverage remains unchanged. Notes exports and forecast histories remain deferred. No PostgreSQL migration; test coverage extended, CI and real Notion API verification pending.
+
+## Single-entry nutrition receipt (2026-12-10)
+
+New `log_nutrition` receipts include the exact saved entry and the PostgreSQL day balance from the same transaction. The top-level ID is preserved. Receipts store the snapshot for exact replay. Historical ID-only receipts and other command results remain compatible. Notion receives the complete JSON in ordered rich-text segments within its size limits. No migration was needed.
+
+Local type checks, production build, repository tests and all 35 PostgreSQL tests passed. Production release `58d4c6f` processed an actual Command Inbox booking. Its entry, totals, effective targets and remaining amounts matched PostgreSQL. Replaying the same request produced the same receipt and exactly one entry. A revision-checked Notion deletion removed the synthetic booking, confirmed in PostgreSQL. The existing Command Inbox reference and LLM guide were updated in Git and Notion. [Release validation](https://github.com/api0404/dacho-me/actions/runs/48641855386), [production deployment](https://github.com/api0404/dacho-me/actions/runs/48642376875)
