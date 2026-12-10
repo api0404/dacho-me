@@ -1,3 +1,4 @@
+import { open } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
@@ -5,9 +6,11 @@ import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
 import { activityZone } from "../activity/model.js";
 import { batchSchema,deviceInput,settingsInput,rulesSchema,parse,range } from "./model.js";
-import { createDevice,devices,settings,ingest,rotate,revoke,saveSettings,erase,exportDigital,deviceStatus,setBrowserPolicy,rules,saveRules } from "./store.js";
+import { createDevice,devices,settings,ingest,rotate,revoke,saveSettings,erase,exportDigital,deviceStatus,setBrowserPolicy,rules,saveRules,startPairing,pairingDetails,approvePairing } from "./store.js";
 import { overview } from "./analytics.js";
 export const digitalIntakePath="/digital-activity/ingest";
+export const digitalPairingStartPath="/digital-activity/pairing/start";
+const pairingCode = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const digitalStatusPath="/digital-activity/device-status";
 export async function registerDigitalIntake(app:FastifyInstance) {
   await app.register(rateLimit,{global:false,keyGenerator:r=>String(r.headers["x-real-ip"]??r.ip).slice(0,64)});
@@ -21,6 +24,15 @@ export async function registerDigitalIntake(app:FastifyInstance) {
     errorHandler(error:import("fastify").FastifyError,_r:import("fastify").FastifyRequest,reply:import("fastify").FastifyReply){const status=error instanceof HttpError?error.status:error.statusCode??500;return reply.code(status).send({error:status===429?"Retry later.":"Digital Activity report rejected."});}
   };
   app.post(digitalIntakePath,options,r=>{const batch=parse(batchSchema,r.body);return ingest(r.headers.authorization,batch.partitions,batch);});
+  app.post(digitalPairingStartPath, {
+    ...options, bodyLimit: 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (r, reply) => {
+    const { credentialHash, browserEnabled } = parse(z.strictObject({
+      credentialHash: z.string().regex(/^[a-f0-9]{64}$/),
+      browserEnabled: z.boolean(),
+    }), r.body);
+    return reply.code(201).send(await startPairing(credentialHash, browserEnabled));
+  });
   app.post(digitalStatusPath,{...options,bodyLimit:1024},r=>deviceStatus(r.headers.authorization));
 }
 export async function registerDigitalActivity(app:FastifyInstance) {
@@ -33,6 +45,20 @@ export async function registerDigitalActivity(app:FastifyInstance) {
   const limited={config:{rateLimit:{max:20,timeWindow:"1 minute"}}};
   const user=(r:{principal?:{id:string}|null})=>r.principal!.id;
   const id=(value:unknown)=>parse(z.object({id:z.uuid()}),value).id;
+  app.get("/digital-activity/download", async (_r, reply) => {
+    const file = await open(process.env.DIGITAL_ACTIVITY_INSTALLER_PATH ?? "/srv/dacho-downloads/DachoActivitySetup.exe")
+      .catch(() => { throw new HttpError(503, "The Windows download is temporarily unavailable."); });
+    reply.header("Content-Disposition", 'attachment; filename="DachoActivitySetup.exe"');
+    return reply.type("application/octet-stream").send(file.createReadStream());
+  });
+  app.post("/digital-activity/pairing/details", limited, r =>
+    pairingDetails(parse(z.strictObject({ code: pairingCode }), r.body).code));
+  app.post("/digital-activity/pairing/approve", limited, async (r, reply) => {
+    const p = parse(z.strictObject({
+      code: pairingCode, label: deviceInput.shape.label, consent: z.literal(true),
+    }), r.body);
+    return reply.code(201).send(await approvePairing(user(r), p.code, p.label));
+  });
   app.get("/digital-activity/config",async r=>({settings:await settings(user(r)),devices:await devices(user(r)),rules:await rules(user(r))}));
   app.put("/digital-activity/rules",limited,r=>saveRules(user(r),parse(rulesSchema,r.body)));
   app.post("/digital-activity/devices",limited,async(r,reply)=>{const p=parse(deviceInput,r.body);return reply.code(201).send(await createDevice(user(r),p.label,p.browserEnabled));});

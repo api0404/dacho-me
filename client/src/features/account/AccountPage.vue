@@ -54,6 +54,8 @@ if (mode.value === "verify") {
 }
 
 const safeNext = () => {
+  if (/^#pair:[A-Za-z0-9_-]{43}$/.test(location.hash))
+    return "/more?view=digital-activity" + location.hash;
   const value = new URLSearchParams(location.search).get("next");
   if (!value?.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/account";
   const target = new URL(value, location.origin);

@@ -5,7 +5,8 @@ const context=await browser.newContext({viewport:{width:1280,height:900}});
 const page=await context.newPage();
 const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
 const user={id:"synthetic-digital",name:"Synthetic owner",email:"digital@example.test",role:"user"};
-let granted=true,devices=[],rules=[],token="fixture-token",requests=0;
+let granted=true,devices=[],rules=[],token="fixture-token",requests=0, signedIn=true;
+const pairingCode="a".repeat(35)+"TEST_123";
 const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const start=Date.parse(day+"T00:00:00Z");
 const deviceId="12345678-1234-4234-8234-123456789abc";
@@ -16,16 +17,21 @@ const payload=()=>({from:day,to:day,timezone:"Europe/Vienna",day,start,end:start
   deviceStats:devices.map(d=>({id:d.id,label:d.label,active:3600000,afk:1800000,ambiguous:0,unobserved:37800000,coverage:.125})),
   lanes:devices.map(d=>({device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null}))});
 const errors=[];page.on("pageerror",error=>errors.push(error.message));
-await page.route("**/auth/get-session",route=>route.fulfill({json:{user}}));
+await page.route("**/auth/get-session",route=>route.fulfill({json:signedIn ? {user} : null}));
+await page.route("**/auth/sign-in/email",route=>{signedIn=true;return route.fulfill({json:{user}});});
 await page.route("**/api/**",route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname,json=value=>route.fulfill({json:value});
   if(path==="/api/account/access")return json({modules:{files:false,nutrition:false,weight:false,boostcamp:false,places:false,digital_activity:granted}});
   if(path==="/api/digital-activity/config")return json({settings:{timezone:"Europe/Vienna",retentionDays:365},devices,rules});
   if(path==="/api/digital-activity/overview"){requests++;return json(payload());}
-  if(path==="/api/digital-activity/devices"&&req.method()==="POST"){
-    const input=req.postDataJSON();assert.equal(input.consent,true);assert.equal(input.browserEnabled,false);
+  if(path==="/api/digital-activity/pairing/details"){
+    assert.deepEqual(req.postDataJSON(),{code:pairingCode});
+    return json({browserEnabled:false});
+  }
+  if(path==="/api/digital-activity/pairing/approve"){
+    const input=req.postDataJSON();assert.deepEqual(input,{code:pairingCode,label:"Desktop",consent:true});
     devices.push({id:deviceId,label:input.label,browserEnabled:false,createdAt:new Date().toISOString(),revokedAt:null,lastContactAt:null,lastSuccessAt:null,agentVersion:null,sourceVersion:null});
-    return json({id:deviceId,token});
+    return json({id:deviceId});
   }
   if(path==="/api/digital-activity/devices/"+deviceId+"/privacy"){
     devices[0].browserEnabled=req.postDataJSON().browserEnabled;return json({browserEnabled:devices[0].browserEnabled});
@@ -39,15 +45,24 @@ await page.route("**/api/**",route=>{
 try {
   await page.goto(base+"/more?view=digital-activity");
   await page.getByRole("heading",{name:"No enrolled devices",exact:true}).waitFor();
-  await page.getByRole("button",{name:"Set up a device",exact:true}).click();
-  const create=page.getByRole("button",{name:"Create device",exact:true});
-  assert.equal(await create.isDisabled(),true);
+  const download=page.getByRole("link",{name:"Download Client for this Device",exact:true});
+  assert.equal(await download.getAttribute("href"),"/api/digital-activity/download");
+  assert.equal(await download.getAttribute("download"),"DachoActivitySetup.exe");
+  signedIn=false;
+  await page.goto(base+"/sign-in#pair:"+pairingCode);
+  await page.getByLabel("Email",{exact:true}).fill(user.email);
+  await page.getByLabel("Password",{exact:true}).fill("synthetic-browser-password");
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await page.getByRole("heading",{name:"Pair Windows client",exact:true}).waitFor();
+  await page.getByText("TEST_123",{exact:true}).waitFor();
+  const pair=page.getByRole("button",{name:"Pair this device",exact:true});
+  assert.equal(await pair.isDisabled(),true);
   await page.getByLabel("Device name",{exact:true}).fill("Desktop");
-  await page.getByLabel("I own this device and authorize sanitized usage uploads.",{exact:true}).check();
-  await create.click();
+  await page.getByLabel("The code matches and I authorize these uploads.",{exact:true}).check();
+  await pair.click();
+  await page.getByText("Device paired. Return to the Windows client to finish setup.",{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).hash,"");
   const secret=page.getByLabel("Device token",{exact:true});
-  await secret.waitFor();assert.equal(await secret.inputValue(),"fixture-token");
-  await page.getByRole("button",{name:"Hide token",exact:true}).click();
   assert.equal(await secret.count(),0);
   page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Allow domains",exact:true}).click();
   await page.getByRole("button",{name:"Disable domains",exact:true}).waitFor();

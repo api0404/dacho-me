@@ -26,7 +26,11 @@ const from=computed(()=>period.value==="week"?shift(selectedDay.value,-6):select
 const query=computed(()=>new URLSearchParams({from:from.value,to:selectedDay.value,...(device.value?{device:device.value}:{})}).toString());
 const exportHref=computed(()=>"/api/digital-activity/export?"+new URLSearchParams({from:from.value,to:selectedDay.value}));
 const ruleDraft=ref<Rule[]>([]);
-const label=ref(""),browser=ref(false),consent=ref(false),issued=ref<{id:string;token:string}>(),selectedSpan=ref<Span>();
+const pairCode = ref("");
+const pairRequest = ref<{browserEnabled: boolean}>();
+const pairLabel = ref(""), pairConsent = ref(false);
+const downloadHref = "/api/digital-activity/download";
+const issued=ref<{id:string;token:string}>(),selectedSpan=ref<Span>();
 let requestVersion=0,controller:AbortController|undefined;
 const visibleDevices=computed(()=>config.value?.devices.filter(d=>!device.value||d.id===device.value)??[]);
 const lanes=computed(()=>visibleDevices.value.map(d=>({device:d,spans:report.value?.lanes.filter(s=>s.device===d.id)??[]})));
@@ -52,16 +56,44 @@ async function initialize(){
   try{await loadAccess();if(!appUser.value){location.replace(signInUrl(true));return;}
     access.value=appUser.value.role==="admin"||appGrants.value?.digital_activity===true;
     if(!access.value)return;
-    await loadConfig();selectedDay.value=nowDay();await loadReport();
+    await loadConfig();selectedDay.value=nowDay();await loadPairing();await loadReport();
   }catch(e){error.value=e instanceof Error?e.message:"Could not open Digital Activity.";}
 }
 async function action(work:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value="";notice.value="";
   try{await work();}catch(e){error.value=e instanceof Error?e.message:"Request failed.";}finally{busy.value=false;}}
-async function enroll(){await action(async()=>{
-  issued.value=await apiJson("/digital-activity/devices",{method:"POST",body:JSON.stringify({label:label.value,browserEnabled:browser.value,consent:consent.value})});
-  label.value="";browser.value=false;consent.value=false;await loadConfig();
-});}
-async function rotate(d:Device){if(!confirm("Pause the bridge first. Rotate this credential, then run rotate-token locally and resume. If local revision state is lost, create a new device instead."))return;
+async function loadPairing() {
+  const match = /^#pair:([A-Za-z0-9_-]{43})$/.exec(location.hash);
+  if (!match) return;
+  pairCode.value = match[1];
+  pairConsent.value = false;
+  pairRequest.value = undefined;
+  tab.value = "devices";
+  try {
+    pairRequest.value = await apiJson("/digital-activity/pairing/details", {
+      method: "POST", body: JSON.stringify({ code: match[1] }),
+    });
+  } catch (e) {
+    notice.value = e instanceof Error ? e.message : "Could not load the pairing request.";
+  }
+}
+function closePairing() {
+  pairCode.value = "";
+  pairRequest.value = undefined;
+  pairConsent.value = false;
+  pairLabel.value = "";
+  history.replaceState(history.state, "", location.pathname + location.search);
+}
+async function approvePairing() {
+  await action(async () => {
+    await apiJson("/digital-activity/pairing/approve", {
+      method: "POST", body: JSON.stringify({ code: pairCode.value, label: pairLabel.value, consent: pairConsent.value }),
+    });
+    closePairing();
+    await loadConfig();
+    notice.value = "Device paired. Return to the Windows client to finish setup.";
+  });
+}
+async function rotate(d:Device){if(!confirm("Pause the bridge first. Replace this credential using Rotate token in the Windows client, then resume. If local revision state is lost, create a new device instead."))return;
   await action(async()=>{issued.value=await apiJson("/digital-activity/devices/"+d.id+"/rotate",{method:"POST"});await loadConfig();});}
 async function revoke(d:Device){if(!confirm("Revoke this device? Existing history is retained."))return;
   await action(async()=>{await apiJson("/digital-activity/devices/"+d.id,{method:"DELETE"});await loadConfig();notice.value="Device revoked.";});}
@@ -78,7 +110,15 @@ async function erase(){if(!confirm("Permanently delete remote activity for all d
   await action(async()=>{await apiJson("/digital-activity/history",{method:"DELETE",body:JSON.stringify({from:from.value,to:selectedDay.value,confirm:true})});await loadReport();notice.value="Remote history deleted.";});}
 async function copy(){if(!issued.value)return;try{await navigator.clipboard.writeText(issued.value.token);notice.value="Token copied.";}catch{notice.value="Select and copy the token manually.";}}
 watch([selectedDay,period,device],()=>{if(config.value)void loadReport();});
-watch(locationUrl,()=>{if(locationUrl.value.searchParams.get("view")!=="digital-activity"){issued.value=undefined;requestVersion++;controller?.abort();}});
+watch(locationUrl, () => {
+  if (locationUrl.value.searchParams.get("view") !== "digital-activity") {
+    issued.value = undefined;
+    requestVersion++;
+    controller?.abort();
+  } else if (config.value && locationUrl.value.hash && locationUrl.value.hash !== "#pair:" + pairCode.value) {
+    void loadPairing();
+  }
+});
 onMounted(initialize);onActivated(()=>{if(config.value&&locationUrl.value.searchParams.get("view")==="digital-activity")void loadReport();});onUnmounted(()=>{requestVersion++;controller?.abort();issued.value=undefined;});
 </script>
 <template>
@@ -90,6 +130,21 @@ onMounted(initialize);onActivated(()=>{if(config.value&&locationUrl.value.search
       <p v-if="!access && !error">Digital Activity is available to enabled accounts only.</p>
       <LoadingSkeleton v-else-if="!config && !error" :count="3" label="Loading Digital Activity…"/>
       <template v-if="config && access">
+        <section v-if="pairCode" class="dashboard-panel dashboard-inset">
+          <h2>Pair Windows client</h2>
+          <form v-if="pairRequest" class="digital-form" @submit.prevent="approvePairing">
+            <p>Check that <strong class="pair-code">{{ pairCode.slice(-8) }}</strong> matches the code on your Windows client. Only approve a client you started on your own computer.</p>
+            <p>Uploads: applications and AFK status{{ pairRequest.browserEnabled ? ", plus eligible browser hostnames." : "." }}</p>
+            <label>Device name<input v-model.trim="pairLabel" maxlength="80" placeholder="Desktop" required></label>
+            <label class="check"><input v-model="pairConsent" type="checkbox" required>The code matches and I authorize these uploads.</label>
+            <div class="actions">
+              <button type="submit" :disabled="busy || !pairConsent || !pairLabel">Pair this device</button>
+              <button type="button" :disabled="busy" @click="closePairing">Cancel</button>
+            </div>
+          </form>
+          <button v-else type="button" @click="closePairing">Close pairing</button>
+        </section>
+        <a v-if="!pairCode" class="digital-download" :href="downloadHref" download="DachoActivitySetup.exe">Download Client for this Device</a>
         <nav class="digital-tabs" aria-label="Digital Activity views">
           <button type="button" :aria-pressed="tab==='overview'" @click="tab='overview'">Overview</button>
           <button type="button" :aria-pressed="tab==='devices'" @click="tab='devices'">Devices &amp; settings</button>
@@ -157,17 +212,10 @@ onMounted(initialize);onActivated(()=>{if(config.value&&locationUrl.value.search
         <template v-else>
           <section class="dashboard-panel dashboard-inset">
             <h2>Connect a computer</h2><p>Install ActivityWatch, then use the Windows bridge to select local sources and review a sanitized preview before upload. Only app basenames, AFK state and optional non-private hostnames are transferred.</p>
-            <p><a href="https://github.com/api0404/dacho-me/tree/main/agents/digital-activity" target="_blank" rel="noopener noreferrer">Windows setup instructions</a> · <a href="https://github.com/api0404/dacho-me/actions/workflows/digital-activity-windows.yml" target="_blank" rel="noopener noreferrer">Windows build artifacts</a></p>
-            <form class="digital-form" @submit.prevent="enroll">
-              <label>Device name<input v-model.trim="label" maxlength="80" placeholder="Desktop" required></label>
-              <label class="check"><input v-model="browser" type="checkbox">Allow browser hostname uploads (optional)</label>
-              <label class="check"><input v-model="consent" type="checkbox" required>I own this device and authorize sanitized usage uploads.</label>
-              <button type="submit" :disabled="busy||!consent||!label">Create device</button>
-            </form>
-            <div v-if="issued" class="digital-issued"><strong>One-time device token</strong><p>Paste into the local enrollment prompt. Do not share or store it in plaintext.</p><input :value="issued.token" readonly aria-label="Device token" autocomplete="off" spellcheck="false"><div class="actions"><button @click="copy">Copy token</button><button @click="issued=undefined">Hide token</button></div></div>
           </section>
           <section class="dashboard-panel dashboard-inset">
-            <h2>Devices</h2><p v-if="!config.devices.length" class="muted">No devices enrolled.</p>
+            <h2>Devices</h2>
+            <div v-if="issued" class="digital-issued"><strong>One-time replacement token</strong><p>Use Rotate token in the Windows client to apply it to the existing device.</p><input :value="issued.token" readonly aria-label="Device token" autocomplete="off" spellcheck="false"><div class="actions"><button @click="copy">Copy token</button><button @click="issued=undefined">Hide token</button></div></div><p v-if="!config.devices.length" class="muted">No devices enrolled.</p>
             <div v-for="d in config.devices" :key="d.id" class="digital-device">
               <div><strong>{{d.label}}</strong><small>{{d.revokedAt?'Revoked':d.lastSuccessAt?'Last sync · '+date(d.lastSuccessAt):'Awaiting first sync'}} · {{d.browserEnabled?'Domains allowed':'Apps only'}}</small><small>Last contact · {{date(d.lastContactAt)}}</small><small v-if="d.agentVersion">Bridge {{d.agentVersion}}<template v-if="d.sourceVersion"> · ActivityWatch {{d.sourceVersion}}</template></small></div>
               <div v-if="!d.revokedAt" class="actions"><button :disabled="busy" @click="browserPolicy(d)">{{d.browserEnabled?'Disable domains':'Allow domains'}}</button><button :disabled="busy" @click="rotate(d)">Rotate</button><button :disabled="busy" class="danger" @click="revoke(d)">Revoke</button></div>
@@ -200,6 +248,8 @@ onMounted(initialize);onActivated(()=>{if(config.value&&locationUrl.value.search
 </template>
 <style scoped>
 .digital-tabs,.digital-rankings,.digital-metrics{display:flex;gap:12px;flex-wrap:wrap}
+.digital-download{justify-self:start;width:fit-content}
+.pair-code{font-family:monospace;letter-spacing:.08em}
 .digital-tabs button[aria-pressed=true]{border-color:var(--text);color:var(--text)}
 .digital-device-filter{display:flex;align-items:center;gap:12px}
 .digital-metrics>div{flex:1 1 145px;display:grid;gap:4px;padding:8px 0}

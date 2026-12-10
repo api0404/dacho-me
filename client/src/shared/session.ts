@@ -12,6 +12,8 @@ let signOutRequest: Promise<void> | undefined;
 
 export function signInUrl(reauthenticate = false) {
   if (!reauthenticate) return "/sign-in";
+  if (location.pathname === "/more" && /^#pair:[A-Za-z0-9_-]{43}$/.test(location.hash))
+    return "/sign-in" + location.hash;
   const next = location.pathname + location.search + location.hash;
   const query = new URLSearchParams({ reason: "session", next });
   return `/sign-in?${query}`;

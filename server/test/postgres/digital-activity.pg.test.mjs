@@ -1,4 +1,7 @@
+import { createHash, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { before, after, test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { seedAccount,signIn,host } from "./accounts.mjs";
@@ -25,6 +28,52 @@ before(async()=>{
   owner=(await signIn(app,"owner@example.test")).headers;other=(await signIn(app,"other@example.test")).headers;disabled=(await signIn(app,"disabled@example.test")).headers;
 });
 after(()=>fixture?.close());
+test("Windows pairing requires browser consent and grants the credential once", async () => {
+  const credential = randomBytes(32).toString("base64url");
+  const start = endpoint + "/pairing/start";
+  const details = endpoint + "/pairing/details";
+  const approve = endpoint + "/pairing/approve";
+  const data = { credentialHash: createHash("sha256").update(credential).digest("hex"), browserEnabled: false };
+  assert.equal((await send("GET", endpoint + "/download", { host })).statusCode, 401);
+  assert.equal((await send("GET", endpoint + "/download", disabled)).statusCode, 403);
+  const oldPath = process.env.DIGITAL_ACTIVITY_INSTALLER_PATH;
+  try {
+    const installer = join(fixture.directory, "installer.exe");
+    await writeFile(installer, "MZ synthetic installer");
+    process.env.DIGITAL_ACTIVITY_INSTALLER_PATH = installer;
+    const download = await send("GET", endpoint + "/download", owner);
+    assert.equal(download.statusCode, 200);
+    assert.equal(download.headers["content-disposition"], 'attachment; filename="DachoActivitySetup.exe"');
+    assert.equal(download.body, "MZ synthetic installer");
+  } finally {
+    if (oldPath === undefined) delete process.env.DIGITAL_ACTIVITY_INSTALLER_PATH;
+    else process.env.DIGITAL_ACTIVITY_INSTALLER_PATH = oldPath;
+  }
+  assert.equal((await send("POST", start, { host, "x-forwarded-proto": "http" }, data)).statusCode, 403);
+  const stale = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);
+  const { code } = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);
+  assert.equal((await send("POST", details, owner, stale)).statusCode, 404);
+  assert.equal((await send("POST", details, disabled, { code })).statusCode, 403);
+  assert.equal((await send("POST", endpoint + "/device-status", headers(credential))).statusCode, 401);
+  assert.deepEqual(await ok("POST", details, owner, { code }), { browserEnabled: false });
+  assert.equal((await send("POST", approve, owner, { code, label: "Windows Test" })).statusCode, 400);
+  const input = { code, label: "Windows Test", consent: true };
+  const races = await Promise.all([send("POST", approve, owner, input), send("POST", approve, other, input)]);
+  assert.deepEqual(races.map(response => response.statusCode).sort(), [201,404]);
+  const winner = races.findIndex(response => response.statusCode === 201);
+  const browser = winner === 0 ? owner : other;
+  const { id } = races[winner].json();
+  assert.deepEqual(races[winner].json(), { id });
+  assert.deepEqual(await ok("POST", endpoint + "/device-status", headers(credential)), { id, browserEnabled: false });
+  assert.equal((await send("POST", approve, browser, input)).statusCode, 404);
+  assert.equal((await send("POST", details, browser, { code })).statusCode, 404);
+  await fixture.pool.query("DELETE FROM digital_activity.devices WHERE id=$1", [id]);
+
+  const expired = await ok("POST", start, { host, "x-forwarded-proto": "https" }, data, 201);
+  await fixture.pool.query("UPDATE digital_activity.pairing_requests SET expires_at=now() WHERE token_hash=$1", [data.credentialHash]);
+  assert.equal((await send("POST", approve, owner, { ...input, ...expired })).statusCode, 404);
+});
+
 test("Digital Activity device scope, consent, replay, privacy, overlap and deletion",async()=>{
   assert.equal((await send("GET",endpoint+"/config",{host})).statusCode,401);
   assert.equal((await send("GET",endpoint+"/config",disabled)).statusCode,403);

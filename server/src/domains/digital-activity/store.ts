@@ -16,16 +16,54 @@ export async function settings(user:string) {
 export async function devices(user:string) {
   return (await postgresConnection().query("SELECT "+columns+" FROM digital_activity.devices WHERE user_id=$1 ORDER BY created_at",[user])).rows;
 }
-export async function createDevice(user:string,label:string,browserEnabled:boolean) {
-  const secret=token(),id=randomUUID();
-  await inTransaction(postgresPool(),async db=>{
-    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE',[user]);
-    const {rows:[count]}=await db.query<{n:number;total:number}>("SELECT count(*) FILTER(WHERE revoked_at IS NULL)::int AS n,count(*)::int AS total FROM digital_activity.devices WHERE user_id=$1",[user]);
-    if(count.total>=100)throw new HttpError(409,"Device history limit reached.");
-    if(count.n>=10)throw new HttpError(409,"Revoke an existing device first.");
-    await db.query("INSERT INTO digital_activity.devices(user_id,id,label,token_hash,browser_enabled) VALUES($1,$2,$3,$4,$5)",[user,id,label,hash(secret),browserEnabled]);
+async function insertDevice(user: string, label: string, browserEnabled: boolean, credentialHash: string) {
+  const db = postgresConnection();
+  await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+  const { rows: [count] } = await db.query<{n: number; total: number}>(
+    "SELECT count(*) FILTER(WHERE revoked_at IS NULL)::int AS n,count(*)::int AS total FROM digital_activity.devices WHERE user_id=$1", [user],
+  );
+  if (count.total >= 100) throw new HttpError(409, "Device history limit reached.");
+  if (count.n >= 10) throw new HttpError(409, "Revoke an existing device first.");
+  const id = randomUUID();
+  await db.query("INSERT INTO digital_activity.devices(user_id,id,label,token_hash,browser_enabled) VALUES($1,$2,$3,$4,$5)",
+    [user, id, label, credentialHash, browserEnabled]);
+  return id;
+}
+
+export async function createDevice(user: string, label: string, browserEnabled: boolean) {
+  const secret = token();
+  const id = await inTransaction(postgresPool(), () => insertDevice(user, label, browserEnabled, hash(secret)));
+  return { id, token: secret };
+}
+
+export async function startPairing(credentialHash: string, browserEnabled: boolean) {
+  const code = token();
+  await postgresConnection().query(
+    "INSERT INTO digital_activity.pairing_requests(code_hash,token_hash,browser_enabled) VALUES($1,$2,$3) ON CONFLICT(token_hash) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, browser_enabled=excluded.browser_enabled",
+    [hash(code), credentialHash, browserEnabled],
+  );
+  return { code };
+}
+
+export async function pairingDetails(code: string) {
+  const { rows: [request] } = await postgresConnection().query<{browserEnabled: boolean}>(
+    'SELECT browser_enabled AS "browserEnabled" FROM digital_activity.pairing_requests WHERE code_hash=$1 AND expires_at>now()',
+    [hash(code)],
+  );
+  if (!request) throw new HttpError(404, "Pairing request expired or already used. Restart pairing in the Windows client.");
+  return request;
+}
+
+export async function approvePairing(user: string, code: string, label: string) {
+  return inTransaction(postgresPool(), async db => {
+    const { rows: [request] } = await db.query<{token_hash: string; browser_enabled: boolean}>(
+      "DELETE FROM digital_activity.pairing_requests WHERE code_hash=$1 AND expires_at>now() RETURNING token_hash,browser_enabled",
+      [hash(code)],
+    );
+    if (!request) throw new HttpError(404, "Pairing request expired or already used. Restart pairing in the Windows client.");
+    const id = await insertDevice(user, label, request.browser_enabled, request.token_hash);
+    return { id };
   });
-  return {id,token:secret};
 }
 export async function rotate(user:string,id:string) {
   const secret=token();
@@ -129,6 +167,7 @@ export async function erase(user:string,from:number,to:number) {
   });
 }
 export async function pruneDigitalActivity() {
+  await postgresConnection().query("DELETE FROM digital_activity.pairing_requests WHERE expires_at<=now()");
   const {rows}=await postgresConnection().query<{user_id:string}>("SELECT DISTINCT user_id FROM digital_activity.partitions");
   for(const {user_id:user} of rows)await inTransaction(postgresPool(),async db=>{
     await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE',[user]);

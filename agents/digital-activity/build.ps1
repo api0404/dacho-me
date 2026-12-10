@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-foreach ($file in 'install.ps1', 'uninstall.ps1') {
+foreach ($file in 'install.ps1', 'uninstall.ps1', 'register-client.ps1') {
     $tokens = $null
     $errors = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file), [ref]$tokens, [ref]$errors)
@@ -11,7 +11,15 @@ py -3.12 -m venv .build-venv
 if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
 & .\.build-venv\Scripts\python.exe -m unittest -v
 if ($LASTEXITCODE -ne 0) { throw 'Bridge tests failed.' }
-& .\.build-venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --name bridge bridge.py
+& .\.build-venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --name bridge --add-data 'register-client.ps1:.' setup_client.py
 if ($LASTEXITCODE -ne 0) { throw 'Packaging failed.' }
-& .\dist\bridge.exe --help
-if ($LASTEXITCODE -ne 0) { throw 'Executable smoke failed.' }
+$smoke = Start-Process -FilePath .\dist\bridge.exe -ArgumentList '--self-test' -PassThru
+if (!$smoke.WaitForExit(90000)) {
+    $smoke.Kill()
+    throw 'Windows client smoke timed out.'
+}
+if ($smoke.ExitCode -ne 0) {
+    $log = Join-Path $env:TEMP 'dacho-windows-smoke.log'
+    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+    throw 'Windows client and Scheduled Task smoke failed.'
+}

@@ -18,11 +18,12 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 ROOT = pathlib.Path(os.environ.get("LOCALAPPDATA", pathlib.Path.home())) / "dacho-me" / "digital-activity"
 AW = "http://127.0.0.1:5600/api/0"
 INGEST = "https://app.dacho.me/api/digital-activity/ingest"
 STATUS = "https://app.dacho.me/api/digital-activity/device-status"
+PAIR_START = "https://app.dacho.me/api/digital-activity/pairing/start"
 HOUR = 3600000
 MAX_EVENTS = 2000
 MAX_QUEUE = 64 * 1024 * 1024
@@ -44,7 +45,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
 def request(url, data=None, token=None):
-    if not (url.startswith(AW + "/") or url in (INGEST, STATUS)):
+    if not (url.startswith(AW + "/") or url in (INGEST, STATUS, PAIR_START)):
         raise BridgeError("Unexpected destination.")
     if token and url not in (INGEST, STATUS):
         raise BridgeError("Credential destination mismatch.")
