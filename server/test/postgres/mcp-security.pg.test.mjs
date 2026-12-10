@@ -95,8 +95,25 @@ test("R3 rejects expired consent, codes, access and refresh tokens and supports 
   const browserRevoked = await flow.connect(owner, "files:read");
   const { rows: [{ grant_id: browserGrant }] } = await pool.query(
     "SELECT grant_id FROM core.mcp_oauth_tokens WHERE hash=$1", [tokenHash(browserRevoked.access_token)]);
+  const management = await app.inject({ method: "GET", url: "/oauth/connections", headers: owner });
+  assert.equal(management.statusCode, 200);
+  assert.match(management.body, /Connected apps/);
+  assert.match(management.body, /Back to integrations/);
+  assert.match(management.body, /View granted permissions \(1\)/);
+  assert.match(management.body, /Files &amp; collections/);
+  assert.match(management.body, /Search your files and read their names/);
+  assert.ok(management.body.includes('value="' + browserGrant + '"'));
+  assert.ok(!management.body.includes(browserRevoked.access_token));
+  assert.ok(!management.body.includes(browserRevoked.refresh_token));
+  assert.match(management.headers["content-security-policy"], /form-action 'self'/);
+  const otherManagement = await app.inject({ method: "GET", url: "/oauth/connections", headers: other });
+  assert.equal(otherManagement.statusCode, 200);
+  assert.ok(!otherManagement.body.includes('value="' + browserGrant + '"'));
   assert.equal((await flow.form("/oauth/connections/revoke", { id: browserGrant }, owner)).statusCode, 303);
   assert.equal((await rpc(app, browserRevoked.access_token, "tools/list")).statusCode, 401);
+  const revokedManagement = await app.inject({ method: "GET", url: "/oauth/connections", headers: owner });
+  assert.equal(revokedManagement.statusCode, 200);
+  assert.ok(!revokedManagement.body.includes('value="' + browserGrant + '"'));
 });
 
 test("R3 negotiates the real MCP SDK lifecycle and enforces host, origin, module, tool schema, and tenant scope", async t => {
