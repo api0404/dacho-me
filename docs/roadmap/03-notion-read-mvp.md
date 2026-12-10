@@ -1,6 +1,6 @@
 # 03 — Notion adapter: read-only MVP
 
-**Status:** Candidate implementation; verification and automation pending  
+**Status:** Candidate implementation; hosted and external verification pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 01–02 regression verification and 02A operational backup release gate. Capability spike may run earlier using disposable data. Larger production feature releases must wait for the backup gate.
@@ -45,8 +45,12 @@ Follow the repository test and release guide. Record exact test commands, paths 
 - Status: Candidate implementation; not shipped
 - Implementation commit: —
 - Verification evidence: —
-- Decisions / remaining work: Real Notion capability spike, remote pilot, scheduled reconciliation/leases, repair and remote cleanup, complete R6/R7 test parity and backup gate remain open.
+- Decisions / remaining work: Real Notion capability spike, remote pilot, full R6/R7 test parity, operational backup gate and review remain open.
 
 ## Candidate implementation (2026-12-10)
 
 Implemented the opt-in PostgreSQL-backed manual-export vertical slice and initial catalog in a release-disabled candidate. The official Notion data-source API contract was reviewed; actual disposable workspace/assistant capability and real export remain unverified. The server requires `DACHO_NOTION_ADAPTER_ENABLED=true` before connecting or exporting; do not enable it until 02A and the external pilot are complete. No production data was exported. New tests are committed for CI, not reported as passing until execution evidence exists.
+
+## Implementation follow-up
+
+Added persisted scheduling and retry state, per-account PostgreSQL advisory lock, token rotation, fixed/rolling range changes, conservative remote cleanup and repair, opt-in Places daily coverage, and a separately gated Command Inbox with strict allowlisted JSON inputs, canonical domain services and PostgreSQL write receipts. Commands require both `DACHO_NOTION_COMMANDS_ENABLED=true` and explicit account consent. The inbox must be private: anyone with its edit permission can submit commands under the connected account. Destructive commands are not supported. No production activation or data export. GitHub CI and the disposable Notion client/workspace pilot remain required, as do the backup gate and full R6/R7 parity audit. Remote unknown outcomes require review; no automatic deletion of external user content. The first implementation CI failure (shared date controls and migration count assertion) is addressed in this follow-up; rerun validation before release.

@@ -31,17 +31,24 @@ export class NotionClient {
     } catch { throw new HttpError(502, "Notion request failed; remote outcome may be unknown."); }
     if (!response.ok) {
       // Never include upstream messages or payloads (they can contain personal data).
-      if (response.status === 429) throw new HttpError(503, "Notion rate limit reached. Retry later.");
+      if (response.status === 429) {
+        const seconds=Number(response.headers.get("Retry-After") || "1");
+        await delay(Math.min(5000, Math.max(0,Number.isFinite(seconds)?seconds*1000:1000)));
+        throw new HttpError(503, "Notion rate limit reached. Retry later.");
+      }
       throw new HttpError(502, "Notion returned HTTP " + response.status + ".");
     }
     try { return record(await response.json()); }
     catch { throw new HttpError(502, "Unexpected Notion response."); }
   }
   async provision(parent: string, kind: Kind, namespace: string) {
+    return this.provisionProperties(parent,"dacho.me — " + projections[kind].title + " (" + namespace.slice(0,8) + ")",schema(kind));
+  }
+  async provisionProperties(parent:string,title:string,fields:Record<string,string>) {
     const result = await this.request("POST", "/databases", {
       parent: { type: "page_id", page_id: parent },
-      title: richText("dacho.me — " + projections[kind].title + " (" + namespace.slice(0,8) + ")"),
-      initial_data_source: { properties: Object.fromEntries(Object.entries(schema(kind)).map(([name,type]) => [name,{ [type]: {} }])) },
+      title: richText(title),
+      initial_data_source: { properties: Object.fromEntries(Object.entries(fields).map(([name,type]) => [name,{ [type]: {} }])) },
     });
     const sources = result.data_sources;
     if (!Array.isArray(sources) || sources.length !== 1) throw new HttpError(502, "Could not identify the new Notion data source.");
@@ -53,11 +60,14 @@ export class NotionClient {
       throw new HttpError(409, "The managed database is no longer under the authorized parent.");
   }
   async assertSchema(source: string, database: string, kind: Kind) {
+    return this.assertProperties(source,database,schema(kind));
+  }
+  async assertProperties(source:string,database:string,fields:Record<string,string>) {
     const data = await this.request("GET", "/data_sources/" + source);
     if (notionId(data.id) !== source || notionId(record(data.parent).database_id) !== database)
       throw new HttpError(409, "Notion data source ownership changed.");
     const properties = record(data.properties);
-    for (const [name, type] of Object.entries(schema(kind))) {
+    for (const [name, type] of Object.entries(fields)) {
       if (!properties[name] || record(properties[name]).type !== type)
         throw new HttpError(409, "Notion schema changed. Restore the managed properties before syncing.");
     }
@@ -87,8 +97,8 @@ export class NotionClient {
   }
 }
 
-const richText = (value: string) => value ? [{ type: "text", text: { content: value.slice(0,2000) } }] : [];
-function textValue(value: unknown) {
+export const richText = (value: string) => value ? [{ type: "text", text: { content: value.slice(0,2000) } }] : [];
+export function textValue(value: unknown) {
   if (!Array.isArray(value)) throw new HttpError(502, "Invalid Notion text property.");
   return value.map(part => {
     const p = record(part);
@@ -96,13 +106,13 @@ function textValue(value: unknown) {
   }).join("");
 }
 export function schema(kind: Kind): Record<string, Field | "title"> {
-  return { Name: "title", "Record key": "rich_text", "Schema version": "number", ...projections[kind].fields };
+  return { Name: "title", "Record key": "rich_text", "Canonical ID": "rich_text", "Schema version": "number", ...projections[kind].fields };
 }
 type Scalar = string | number | boolean | null;
 export function notionProperties(kind: Kind, key: string, name: string, fields: Record<string, Scalar>) {
   if (key.length > 2000) throw new HttpError(409, "Record key exceeds Notion limits.");
   const output: Record<string, ObjectValue> = { Name: { title: richText(name || key) },
-    "Record key": { rich_text: richText(key) }, "Schema version": { number: 1 } };
+    "Record key": { rich_text: richText(key) }, "Canonical ID": { rich_text: richText(key.split(":").slice(2).join(":") || key) }, "Schema version": { number: 1 } };
   for (const [field, type] of Object.entries(projections[kind].fields) as [string,Field][]) {
     const value = fields[field] ?? null;
     if (type === "rich_text") output[field] = { rich_text: richText(value === null ? "" : String(value)) };

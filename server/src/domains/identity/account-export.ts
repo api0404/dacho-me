@@ -38,7 +38,8 @@ async function accountData(user: string) {
     db.query<LinkRecord>("SELECT * FROM library.short_links WHERE user_id=$1 ORDER BY created_at", [user]),
     archivedProjects(user),
   ]);
-  return { profile, fitnessMedia, fitnessLiftShares, publicPages, modules, files: files.map(publicRecord), collections,
+  const notion = (await db.query("SELECT kind,start_day::text,end_day::text,automatic,rolling_days,last_success,last_error FROM core.notion_projections WHERE user_id=$1 ORDER BY kind",[user])).rows;
+  return { profile, notion, fitnessMedia, fitnessLiftShares, publicPages, modules, files: files.map(publicRecord), collections,
     collectionMemberships, shortLinks: shortLinks.map(publicLink), atlasProjects };
 }
 

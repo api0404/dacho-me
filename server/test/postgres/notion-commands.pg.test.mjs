@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {randomUUID} from "node:crypto";
+import {disposablePostgres} from "../../scripts/fixtures/disposable-postgres.mjs";
+import {seedAccount} from "./accounts.mjs";
+test("Notion typed commands use canonical write receipts and reject changed intent or revoked grants",async t=>{
+  const fixture=await disposablePostgres();t.after(()=>fixture.close());
+  await fixture.startApp();
+  const {pool}=fixture;
+  await seedAccount(pool,"notion-writer",{weight:true,nutrition:true});
+  await seedAccount(pool,"notion-reader",{weight:false});
+  const {executeNotionCommand}=await import("../../dist/src/domains/notion/commands.js");
+  const input={action:"log_weight",requestId:randomUUID(),day:"2026-01-03",kg:78};
+  const first=await executeNotionCommand("notion-writer",input);
+  assert.deepEqual(await executeNotionCommand("notion-writer",input),first);
+  await assert.rejects(executeNotionCommand("notion-writer",{...input,kg:79}),/different details/);
+  await assert.rejects(executeNotionCommand("notion-reader",input),/Body is not enabled/);
+  await assert.rejects(executeNotionCommand("notion-writer",{action:"delete_weight",requestId:randomUUID(),id:first.id}),/unsupported/);
+  const row=(await pool.query("SELECT id,kg,revision FROM body.weight_entries WHERE user_id='notion-writer'")).rows[0];
+  assert.equal(row.kg,78);
+  const correction={action:"correct_weight",requestId:randomUUID(),id:row.id,revision:row.revision,day:"2026-01-03",kg:79};
+  await executeNotionCommand("notion-writer",correction);
+  await assert.rejects(executeNotionCommand("notion-writer",{...correction,requestId:randomUUID(),kg:80}),/changed|revision/i);
+  await pool.query("UPDATE identity.user_modules SET weight=false WHERE user_id='notion-writer'");
+  await assert.rejects(executeNotionCommand("notion-writer",input),/Body is not enabled/);
+});

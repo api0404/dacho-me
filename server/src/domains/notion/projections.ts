@@ -4,6 +4,7 @@ import { validDay, shift } from "../../shared/calendar.js";
 import { modulesFor, type ModuleGrants } from "../identity/modules.js";
 import { readNutrition } from "../nutrition/queries.js";
 import { readActivityDays, activitySettings } from "../activity/store.js";
+import { readPlaces } from "../places/analytics.js";
 import { defaultActivityZone } from "../activity/model.js";
 
 type Value = string | number | boolean | null;
@@ -53,6 +54,9 @@ export const projections = {
     Baseline: "number", "Baseline day": "date", "Achieved day": "date", Revision: "rich_text",
   }},
   milestones: { title: "Milestones", allowed: goals, fields: { Deadline: "date", Revision: "rich_text" }},
+  places_daily: { title: "Places daily summary (sensitive)", allowed: (g: ModuleGrants) => g.places, fields: {
+    Day:"date", Timezone:"rich_text", "Known milliseconds":"number", "Movement milliseconds":"number", "Unknown milliseconds":"number",
+  }},
   movement: { title: "Movement", allowed: training, fields: {
     Day: "date", Steps: "number", "Observed hours": "number", "Expected hours": "number",
     "Complete hours": "number", Timezone: "rich_text", "Captured at": "date",
@@ -96,6 +100,11 @@ export async function projectionRows(user: string, kind: Kind, start: string, en
       "Target fat": d.targetValues.fat, "Target source": d.targetSource, Status: d.status,
       "Entry count": d.count, Partial: d.partial,
     }));
+  }
+  if (kind === "places_daily") {
+    if(to>shift(from,30))throw new HttpError(400,"Places exports support up to 31 days per projection.");
+    const data=await readPlaces(user,{from,to});
+    return data.periods.daily.map(d=>row(d.day,d.day,{Day:d.day,Timezone:data.timezone,"Known milliseconds":d.known,"Movement milliseconds":d.movement,"Unknown milliseconds":d.unknown}));
   }
   if (kind === "movement") {
     const days = await readActivityDays(user, from, to);

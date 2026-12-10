@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
     VALUES (?,?,?,?,?,?)`).run("legacy-api-key", "Migration fixture", userId, await defaultKeyHasher(legacyKey), now, now);
 
   const concurrent = await Promise.all([migratePostgres(pool), migratePostgres(pool)]);
-  assert.deepEqual(concurrent.map(applied => applied.length).sort(), [0, 14]);
+  assert.deepEqual(concurrent.map(applied => applied.length).sort(), [0, 16]);
   assert.deepEqual(await migratePostgres(pool), []);
 
   const options = { ...authOptions, database: pool };

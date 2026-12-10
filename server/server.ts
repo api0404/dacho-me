@@ -1,4 +1,5 @@
 import { pruneHistory } from "./src/domains/places/store.js";
+import { startNotionScheduler } from "./src/domains/notion/routes.js";
 import { startGoalScheduler } from "./src/domains/goals/scheduler.js";
 import { startOccupancyScheduler } from "./src/domains/occupancy/routes.js";
 import { startBoostcampScheduler } from "./src/domains/boostcamp/routes.js";
@@ -18,6 +19,7 @@ if (process.env.DACHO_PAUSE_JOBS !== "true") {
   const stopBoostcamp = startBoostcampScheduler();
   const stopOccupancy = startOccupancyScheduler();
   const stopGoals = startGoalScheduler();
+  const stopNotion = startNotionScheduler();
   const timer = setInterval(() => {
     void cleanup().catch(console.error);
     void pruneHistory().catch(() => console.error("Could not prune Places history"));
@@ -28,6 +30,7 @@ if (process.env.DACHO_PAUSE_JOBS !== "true") {
     await stopBoostcamp();
     await stopOccupancy();
     await stopGoals();
+    await stopNotion();
     await cleanupAccountFiles().catch(console.error);
   });
 }
