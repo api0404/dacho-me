@@ -179,7 +179,7 @@ export function saveRule(user:string,input:RuleInput){
   });
 }
 async function pendingPrompt(user:string,id:string){
-  const row=(await db().query<Prompt>("SELECT "+promptColumns+" FROM journal.occurrences WHERE user_id=$1 AND id=$2 AND status='pending' FOR UPDATE",[user,id])).rows[0];
+  const row=(await db().query<Prompt>("SELECT "+promptColumns+" FROM journal.occurrences WHERE user_id=$1 AND id=$2 AND status='pending' AND scheduled_at>now()-interval '30 days' FOR UPDATE",[user,id])).rows[0];
   if(!row)throw new HttpError(409,"Prompt is no longer pending.");
   if(!(await resolveReference(user,row)).available)throw new HttpError(409,"The prompt's reference is no longer available.");
   return row;

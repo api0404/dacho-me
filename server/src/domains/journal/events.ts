@@ -16,7 +16,7 @@ export async function journalEvent(client:PoolClient,user:string,trigger:"workou
   if(trigger==="workout"&&(!completedAt||Date.now()-completedAt.getTime()>24*3600000||completedAt.getTime()>Date.now()+5*60000))return;
   const event=await client.query("INSERT INTO journal.domain_events(user_id,trigger,target) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[user,trigger,target]);
   if(!event.rowCount)return;
-  const {rows}=await client.query<Rule>("SELECT r.* FROM journal.rules r WHERE r.user_id=$1 AND r.trigger=$2 AND r.enabled AND "+accessSQL,[user,trigger]);
+  const {rows}=await client.query<Rule>("SELECT r.* FROM journal.rules r WHERE r.user_id=$1 AND r.trigger=$2 AND r.enabled AND "+accessSQL+" ORDER BY r.user_id,r.id FOR SHARE OF r",[user,trigger]);
   const now=new Date();
   for(const r of rows){
     const local=trigger==="workout"&&completedAt?activityCalendar(r.timezone).dayAt(completedAt.getTime()):day;
@@ -27,7 +27,7 @@ export async function tickJournal(now=new Date()){
   return inTransaction(postgresPool(),async client=>{
     // PostgreSQL IANA zone conversion: a nonexistent spring time shifts forward,
     // a repeated autumn time resolves to standard time. One key per local period.
-    const {rows}=await client.query<Rule>("SELECT r.*,($1::timestamptz AT TIME ZONE r.timezone)::date::text AS subject_day,((($1::timestamptz AT TIME ZONE r.timezone)::date + r.local_time::time) AT TIME ZONE r.timezone) AS scheduled_at FROM journal.rules r WHERE r.enabled AND r.trigger IN ('daily','weekly') AND "+accessSQL+" AND (r.trigger='daily' OR extract(isodow FROM $1::timestamptz AT TIME ZONE r.timezone)::int=ANY(r.weekdays)) AND ((($1::timestamptz AT TIME ZONE r.timezone)::date+r.local_time::time) AT TIME ZONE r.timezone) BETWEEN r.active_since AND $1::timestamptz",[now]);
+    const {rows}=await client.query<Rule>("SELECT r.*,($1::timestamptz AT TIME ZONE r.timezone)::date::text AS subject_day,((($1::timestamptz AT TIME ZONE r.timezone)::date + r.local_time::time) AT TIME ZONE r.timezone) AS scheduled_at FROM journal.rules r WHERE r.enabled AND r.trigger IN ('daily','weekly') AND "+accessSQL+" AND (r.trigger='daily' OR extract(isodow FROM $1::timestamptz AT TIME ZONE r.timezone)::int=ANY(r.weekdays)) AND ((($1::timestamptz AT TIME ZONE r.timezone)::date+r.local_time::time) AT TIME ZONE r.timezone) BETWEEN r.active_since AND $1::timestamptz ORDER BY r.user_id,r.id FOR SHARE OF r",[now]);
     for(const r of rows){
       const weekly=r.trigger==="weekly",target=weekly?isoWeek(r.subject_day):r.subject_day;
       await occurrence(client,r,r.trigger+":"+target,weekly?"calendar_week":"calendar_day",target,r.subject_day,r.scheduled_at);
