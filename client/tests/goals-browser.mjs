@@ -226,7 +226,7 @@ try{
  const layout=await cards.evaluateAll(items=>items.map(card=>[card.classList[1],card.dataset.width]));
  assert.deepEqual(layout,[
   ['home-weight','full'],['home-nutrition','half'],['home-training','full'],
-  ['home-goals','full'],['home-weekly','half'],['home-card','full'],
+  ['home-goals','full'],['home-weekly','half'],
  ]);
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:844});

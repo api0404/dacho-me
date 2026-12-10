@@ -7,7 +7,7 @@ export interface User {
   emailVerified?: boolean;
   image?: string | null;
 }
-export interface ModuleGrants { files: boolean; boostcamp: boolean; nutrition: boolean; weight: boolean; places: boolean }
+export interface ModuleGrants { files: boolean; boostcamp: boolean; nutrition: boolean; weight: boolean; places: boolean; digital_activity: boolean }
 export interface AccountProfile {
   id: string;
   name: string;
@@ -71,6 +71,7 @@ export interface InviteRecord {
   nutrition: number;
   boostcamp: number;
   places: number;
+  digital_activity: number;
   weight: number;
 }
 export interface FileRecord {

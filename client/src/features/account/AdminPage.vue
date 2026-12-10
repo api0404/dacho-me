@@ -15,8 +15,9 @@ const managedModules = [
   ["nutrition", "Nutrition", "Food and calorie tracking"],
   ["weight", "Body", "Weight and body measurements"],
   ["places", "Places", "Private location history and visits"],
+  ["digital_activity", "Digital Activity", "Private opt-in computer usage tracking"],
 ] as const;
-const initialModules = (): ModuleGrants => ({ files: true, boostcamp: false, nutrition: false, weight: false, places: false });
+const initialModules = (): ModuleGrants => ({ files: true, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false });
 const initialInvite = () => ({ maxUses: 1, expiresIn: 604800, modules: initialModules() });
 const users = ref<AdminUser[]>([]);
 const failedAvatars = ref(new Set<string>());
@@ -86,7 +87,7 @@ async function openUser(user: AdminUser) {
   if (busy.value) return;
   clearStatus();
   selectedId.value = user.id;
-  draft.value = { ...user.modules };
+  draft.value = { ...initialModules(), ...user.modules };
   activeDialog.value = "user";
   await nextTick();
   userDialog.value?.showModal();
