@@ -17,9 +17,9 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 | 02A | [Recurring encrypted off-host backups](02a-off-host-backups.md) | P0 | Planned; destination approval required |
 | 03 | [Notion adapter: read-only MVP](03-notion-read-mvp.md) | P1 | Productive read pilot verified; remaining coverage checks |
 | 04 | [Notion adapter: expanded projections and conditional commands](04-notion-expansion-commands.md) | P1 | Productive create-food/log pilot verified; remaining command checks |
-| 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Implemented candidate; validation / pilot pending |
-| 06 | [Digital Activity: PostgreSQL ingestion and device lifecycle](06-digital-activity-ingestion.md) | P1 | Implemented candidate; validation / pilot pending |
-| 07 | [Digital Activity: interval analytics and dashboard](07-digital-activity-analytics-ui.md) | P1 | Implemented candidate; validation / pilot pending |
+| 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Windows package verified in CI; physical pilot open |
+| 06 | [Digital Activity: PostgreSQL ingestion and device lifecycle](06-digital-activity-ingestion.md) | P1 | Deployed and verified with synthetic production data; owner pilot open |
+| 07 | [Digital Activity: interval analytics and dashboard](07-digital-activity-analytics-ui.md) | P1 | Deployed and verified with synthetic production data; two-device pilot open |
 | 08 | [Journal: core entries and reusable metrics](08-journal-core.md) | P1 | Planned |
 | 09 | [Journal: context, reminders and MCP](09-journal-context-reminders-mcp.md) | P1 | Planned |
 | 10 | [iOS widgets: Scriptable MVP](10-ios-widgets-mvp.md) | P2 | Planned |
@@ -65,6 +65,6 @@ The [technical debt backlog](../technical-debt-backlog.md) predates the cutover.
 
 [Package 01](01-postgres-regressions-core.md#checkpoint) passed local PostgreSQL, backend, client, browser and Python checks on 2026-12-10. [Package 02](02-postgres-regressions-recovery.md#checkpoint) passed the local privacy and isolated restore checks on 2026-12-10. Hosted [CI run 48502695394](https://github.com/api0404/dacho-me/actions/runs/48502695394) passed for `8e0da4c8`. The remaining operational P0 gate is tracked explicitly in [package 02A](02a-off-host-backups.md). Existing IDs 03–12 are unchanged.
 
-## Digital Activity candidate (2026-12-10)
+## Digital Activity release (2026-12-10)
 
-Packages 05–07 now have a committed vertical slice. The Windows build pipeline, account-scoped schema, ingestion, privacy controls and dashboard are implemented. Physical Windows/AW validation, a real two-device pilot, final hosted CI, migrations and backup gate 02A remain separate; no deployment or device enrollment was performed. The prior Notion read and atomic create-food/log workflows were verified against production; this is not evidence that every command or export range has been exercised.
+Packages 05–07 shipped in `d9a2772` after hosted checks, verified local restore and production migrations 0018 and 0019. The public HTTPS smoke passed with a temporary synthetic account. Windows CI published an installable package. Physical source and recovery checks and a two-device pilot remain open. The owner directed proceeding for this release with a verified local backup. Package 02A remains open. [Release validation](https://github.com/api0404/dacho-me/actions/runs/48545277357), [production deployment](https://github.com/api0404/dacho-me/actions/runs/48545865542), [Windows package](https://github.com/api0404/dacho-me/actions/runs/48545277315/artifacts/16404628749)

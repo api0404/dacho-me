@@ -1,6 +1,6 @@
 # 07 — Digital Activity: interval analytics and dashboard
 
-**Status:** Implemented candidate; verification and pilot pending  
+**Status:** Deployed and verified with synthetic production data; two-device pilot open
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 06; verified representative ingestion fixtures.
@@ -19,17 +19,17 @@ Verify the current source and tests before implementation; earlier docs may desc
 
 ## Work items
 
-- [ ] Phase 3: implement foreground/AFK intersection, browser enrichment, multi-device union vs summed device time, timezone/DST and local-day aggregations; distinguish unknown coverage and inferred category.
-- [ ] Compute daily/weekly summaries, app/domain rankings, sessions/switches and per-device comparisons using bounded reads. Do not treat screen time as productive time.
+- [x] Phase 3: implement foreground/AFK intersection, browser enrichment, multi-device union vs summed device time, timezone/DST and local-day aggregations; distinguish unknown coverage and inferred category.
+- [x] Compute daily/weekly summaries, app/domain rankings, sessions/switches and per-device comparisons using bounded reads. Do not treat screen time as productive time.
 - [ ] Phase 4: add dashboard and Settings using shared Vue components, day device lanes, weekly bars/heatmap, coverage/freshness, enrollment, privacy and deletion controls.
 - [ ] Pilot Desktop then Laptop with explicit enrollment; reconcile several observed days and intentional overlap against ActivityWatch. Test mobile/desktop, accessibility and offline/no-watcher states.
 - [ ] Expose minimal scoped read API/MCP if useful and documented; record actual contract and avoid generic cross-domain analysis for now.
 
 ## Acceptance criteria
 
-- [ ] Deterministic AFK/overlap/DST fixtures prevent double counting; coverage and source are explicit.
+- [x] Deterministic AFK/overlap/DST fixtures prevent double counting; coverage and source are explicit.
 - [ ] Actual known sessions agree with local source within documented limits; both devices tested or limitation recorded.
-- [ ] Usable responsive UI, no invented values and appropriate account/module tests; preserve existing Movement and Training routes.
+- [x] Usable responsive UI, no invented values and appropriate account/module tests; preserve existing Movement and Training routes.
 
 ## Out of scope
 
@@ -41,9 +41,7 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint — 2026-12-10
 
-- Implemented AFK/window intersection, conflict-aware and browser-app-matched enrichment, efficient interval sweep, unique active wall-clock union and separate device sums, local-day/DST aggregation, inferred editable category rules, context switches, active stretches, rankings, day lanes and seven-day view, explicit unobserved device coverage.
-- UI is accessible from More → Digital Activity (existing /more workspace route; no Nginx page-route change), with separate grant, device setup/rotation/revocation, browser consent, timezone/retention, category rules and selected-range export/delete.
-- Added synthetic overlap/DST tests in `server/test/digital-activity.test.mjs`, real-PG ingestion/authorization/analytics fixtures and browser smoke `client/tests/digital-activity-browser.mjs`. Latest CI and physical-device verification pending.
-- Ranking totals use summed active device-time (not union); browser domain time enriches app time, never added on top. Active stretches are contiguous observed active time; context switches are normalized app/domain changes within stretches. No inferred productivity score. Category default classifier is intentionally small. Timeline display bounded; raw history/export range bounded. MCP read tools are optional and deferred until actual pilot evidence. No live account has been enrolled.
-
-Implementation: `445bb2b9`, `c7382fb1`, `7a559b40`, `d6e14d26`, `fa85fcbe` and current follow-up. Acceptance checkboxes remain open until evidence is recorded.
+- Implemented foreground/AFK intersection, conflict-aware browser enrichment, unique active wall-clock time, separate summed device time, local-day/DST aggregation, inferred editable category rules, context switches, contiguous active stretches, rankings, day lanes and seven-day view. Missing device coverage is explicit. Rankings use summed device time. Domain time is a subset of app time. Exact hostname category rules take precedence over suffix rules.
+- The private UI is available from More → Digital Activity. It includes device setup and lifecycle, consent, timezone/retention, category rules, and bounded export and deletion. The package uses the existing `/more` and `/api/` routing. A production smoke fixture verified the authenticated page, two minutes of active time in the overview and range export. The fixture was removed after the check.
+- `npm run check`, `npm run build`, `npm --prefix server run test:built` (54 tests), `npm --prefix server run check:postgres-auth`, and `npm --prefix server run test:postgres` (34 tests) passed. The local browser smoke in `client/tests/digital-activity-browser.mjs` passed at 320, 390 and 1280 px. Screenshots at 390 and 1280 px were inspected. A separate Places assertion failed once locally and passed on isolated rerun. Hosted release checks passed on deployed commit `d9a2772`. [Hosted validation](https://github.com/api0404/dacho-me/actions/runs/48545277357), [deployment](https://github.com/api0404/dacho-me/actions/runs/48545865542)
+- Actual Desktop and Laptop sessions, including intentional simultaneous use, still need comparison with the ActivityWatch UI. The UI shows observed device activity and does not infer productivity. Scoped MCP tools remain deferred.
