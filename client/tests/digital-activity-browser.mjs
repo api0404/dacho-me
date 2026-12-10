@@ -15,7 +15,12 @@ const payload=(selected=devices)=>({from:day,to:day,timezone:"Europe/Vienna",day
   daily:[{day,start,end:start+12*3600000,calendarEnd:start+24*3600000,unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0}],
   apps:[{name:"code",milliseconds:3600000}],domains:[],categories:[{name:"Development",milliseconds:3600000}],
   deviceStats:selected.map(d=>({id:d.id,label:d.label,active:3600000,afk:1800000,ambiguous:0,unobserved:37800000,coverage:.125})),
-  lanes:selected.map(d=>({device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null}))});
+  lanes:selected.flatMap(d=>[
+    {device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null},
+    {device:d.id,start:start+7200000,end:start+7205000,state:"unknown",app:null,domain:null},
+    {device:d.id,start:start+10800000,end:start+10812000,state:"active",app:"brave",domain:"example.com"},
+    {device:d.id,start:start+10812000,end:start+10820000,state:"active",app:"brave",domain:"example.com"}
+  ])});
 const errors=[];page.on("pageerror",error=>errors.push(error.message));
 await page.route("**/auth/get-session",route=>route.fulfill({json:signedIn ? {user} : null}));
 await page.route("**/auth/sign-in/email",route=>{signedIn=true;return route.fulfill({json:{user}});});
@@ -83,6 +88,12 @@ try {
   await page.getByRole("button",{name:"Refresh",exact:true}).click();
   await page.getByText("Unique active time",{exact:true}).waitFor();
   await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Categorize example.com",exact:true}).click();
+  const categorySheet=page.getByRole("dialog",{name:"Assign category",exact:true});
+  await categorySheet.getByLabel("Category",{exact:true}).selectOption("Education");
+  await categorySheet.getByRole("button",{name:"Save category",exact:true}).click();
+  await page.getByText("Category saved for past and future activity.",{exact:true}).waitFor();
+  assert.deepEqual(rules,[{kind:"domain",pattern:"example.com",category:"Education"},{kind:"app",pattern:"code",category:"Development"}]);
   const segment=page.locator(".digital-segment").first();await segment.click();
   await page.locator(".digital-detail").waitFor();
   assert.match(await page.locator(".digital-detail").innerText(),/code/);
@@ -91,6 +102,19 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"overview fits at "+width);
   }
   await tabs.getByRole("link",{name:"History",exact:true}).click();
+  await page.getByRole("heading",{name:"Timeline",exact:true}).waitFor();
+  const entries=page.locator(".digital-hour .tracker-history-event");
+  assert.equal(await entries.count(),2,"short ambiguous intervals hidden and adjacent identical spans merged");
+  assert.match(await entries.first().innerText(),/example\.com/);
+  assert.match(await entries.first().innerText(),/20 s/);
+  assert.match(await entries.first().innerText(),/Education/);
+  assert.match(await entries.last().innerText(),/code/);
+  await page.getByText("Timeline filters",{exact:true}).click();
+  await page.getByLabel("Show ambiguous intervals shorter than 1 minute",{exact:true}).check();
+  assert.equal(await entries.count(),3);
+  await page.locator(".digital-timeline-filters").getByLabel("Category",{exact:true}).selectOption("Education");
+  assert.equal(await entries.count(),1);
+  await page.getByRole("button",{name:"Reset timeline filters",exact:true}).click();
   await page.getByRole("group",{name:"History range",exact:true}).getByRole("button",{name:"Week",exact:true}).click();
   await page.getByRole("button",{name:"Previous period",exact:true}).click();
   await page.getByRole("heading",{name:"Daily active time",exact:true}).waitFor();

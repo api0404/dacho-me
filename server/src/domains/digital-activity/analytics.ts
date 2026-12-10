@@ -98,5 +98,5 @@ export async function overview(user:string,input:unknown,zone:string) {
     daily.push({day,start,end,calendarEnd,unique:s.unique,deviceTime:s.deviceTime,afk:s.afk,unknown:s.unknown,sessions:s.sessions,switches:s.switches});
   }
   return {from:r.from,to:r.to,timezone:zone,start:r.first,end:last,calendarEnd:r.last,...summarize(spans,r.first,last,categoryRules),daily,deviceStats,
-    lanes:r.from===r.to?spans.slice(0,10000):[],lanesTruncated:r.from===r.to&&spans.length>10000,hasObservations:rows.length>0};
+    lanes:r.from===r.to?spans.slice(-10000):[],lanesTruncated:r.from===r.to&&spans.length>10000,hasObservations:rows.length>0};
 }

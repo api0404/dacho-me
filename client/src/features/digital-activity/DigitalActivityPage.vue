@@ -54,12 +54,85 @@ const ranks=computed(()=>group.value==="Category"?report.value?.categories??[]:g
 const palette=["#769bc9","#79a98f","#b69156","#a58abf","#c88383","#779ca6"];
 const rankColor=(name:string)=>palette[Array.from(name).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%palette.length];
 const dailyRows=computed(()=>tab.value==="Overview"?weekReport.value?.daily??[]:report.value?.daily??[]);
-const recent=computed(()=>[...(report.value?.lanes??[])].filter(s=>s.state==="active").sort((a,b)=>b.end-a.end).slice(0,6));
-const historyRows=computed(()=>[...(report.value?.lanes??[])].sort((a,b)=>a.start-b.start||a.device.localeCompare(b.device)));
+const normalizeApp=(name:string)=>name.toLowerCase().replace(/\.exe$/,"");
+function categoryFor(app:string|null,domain:string|null){
+  const rules=config.value?.rules??[];
+  const exact=rules.find(rule=>rule.kind==="app"?app===normalizeApp(rule.pattern):rule.kind==="domain"&&domain===rule.pattern);
+  const match=exact??rules.find(rule=>rule.kind==="domain_suffix"&&!!domain&&(domain===rule.pattern||domain.endsWith("."+rule.pattern)));
+  return match?.category??(/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(app??"")?"Development":/^(chrome|msedge|firefox|brave|opera)$/.test(app??"")?"Browser":"Uncategorized");
+}
+const mergedSpans=computed(()=>{
+  const ordered=[...(report.value?.lanes??[])].sort((a,b)=>a.device.localeCompare(b.device)||a.start-b.start||a.end-b.end);
+  const merged:Span[]=[];
+  for(const span of ordered){
+    const previous=merged.at(-1);
+    if(previous&&previous.device===span.device&&previous.end===span.start&&previous.state===span.state&&previous.app===span.app&&previous.domain===span.domain)previous.end=span.end;
+    else merged.push({...span});
+  }
+  return merged.sort((a,b)=>b.start-a.start||b.end-a.end||a.device.localeCompare(b.device));
+});
+const recent=computed(()=>mergedSpans.value.filter(s=>s.state==="active").slice().sort((a,b)=>b.end-a.end).slice(0,6));
+const historyApp=ref(""),historyDomain=ref(""),historyCategory=ref(""),showShortAmbiguous=ref(false);
+const uniqueNames=(names:(string|null)[])=>[...new Set(names.filter((name):name is string=>!!name))].sort((a,b)=>a.localeCompare(b));
+const historyApps=computed(()=>uniqueNames(mergedSpans.value.filter(s=>s.state==="active").map(s=>s.app)));
+const historyDomains=computed(()=>uniqueNames(mergedSpans.value.filter(s=>s.state==="active").map(s=>s.domain)));
+const historyCategories=computed(()=>uniqueNames(mergedSpans.value.filter(s=>s.state==="active").map(s=>categoryFor(s.app,s.domain))));
+const historyRows=computed(()=>mergedSpans.value.filter(s=>
+  (showShortAmbiguous.value||s.state!=="unknown"||s.end-s.start>=60000)&&
+  (!historyApp.value||s.state==="active"&&s.app===historyApp.value)&&
+  (!historyDomain.value||s.state==="active"&&s.domain===historyDomain.value)&&
+  (!historyCategory.value||s.state==="active"&&categoryFor(s.app,s.domain)===historyCategory.value)));
 const historyLimit=ref(80);
+const hourFormatter=computed(()=>new Intl.DateTimeFormat("en-GB",{timeZone:zone.value,hour:"2-digit",hourCycle:"h23",timeZoneName:"shortOffset"}));
+const historyGroups=computed(()=>{
+  const groups=new Map<string,{key:string;label:string;active:number;spans:Span[]}>();
+  for(const span of historyRows.value){
+    const parts=hourFormatter.value.formatToParts(span.start);
+    const hour=parts.find(p=>p.type==="hour")?.value??"00",offset=parts.find(p=>p.type==="timeZoneName")?.value??"";
+    const key=hour+" "+offset;
+    let group=groups.get(key);
+    if(!group){group={key,label:hour+":00 · "+offset,active:0,spans:[]};groups.set(key,group);}
+    group.spans.push(span);
+    if(span.state==="active")group.active+=span.end-span.start;
+  }
+  let remaining=historyLimit.value;
+  return [...groups.values()].flatMap(group=>{
+    if(remaining<=0)return [];
+    const spans=group.spans.slice(0,remaining);remaining-=spans.length;
+    return [{...group,spans}];
+  });
+});
+watch([historyApp,historyDomain,historyCategory,showShortAmbiguous],()=>{historyLimit.value=80;});
 const deviceName=(id:string)=>config.value?.devices.find(d=>d.id===id)?.label??"Device";
 const latestSync=computed(()=>config.value?.devices.filter(d=>!d.revokedAt&&d.lastSuccessAt).map(d=>d.lastSuccessAt!).sort().at(-1)??null);
 const ruleDraft=ref<Rule[]>([]);
+const categorySheet=ref<InstanceType<typeof AppSheet>>();
+const categoryTarget=ref<{kind:"app"|"domain";pattern:string}>();
+const categoryOpen=ref(false),categoryChoice=ref(""),customCategory=ref(""),categoryError=ref("");
+const categoryOptions=computed(()=>uniqueNames(["Development","Education","Communication","Entertainment","Gaming","Administration","Productivity","Browser","Uncategorized",...(config.value?.rules??[]).map(r=>r.category),...(report.value?.categories??[]).map(r=>r.name)]));
+function openCategory(kind:"app"|"domain",pattern:string){
+  categoryTarget.value={kind,pattern};categoryChoice.value=kind==="app"?categoryFor(pattern,null):categoryFor(null,pattern);
+  if(!categoryOptions.value.includes(categoryChoice.value))categoryChoice.value="";
+  customCategory.value="";categoryError.value="";categoryOpen.value=true;
+}
+function categorizeSpan(span:Span){if(span.domain)openCategory("domain",span.domain);else if(span.app)openCategory("app",span.app);}
+async function saveCategory(){
+  const target=categoryTarget.value,category=(categoryChoice.value==="__custom__"?customCategory.value:categoryChoice.value).trim();
+  if(!target||!category||category.length>50)return;
+  await action(async()=>{
+    categoryError.value="";
+    try{
+      const latest=await apiJson<Config>("/digital-activity/config",{cache:"no-store"});
+      const pattern=target.kind==="app"?normalizeApp(target.pattern):target.pattern;
+      const updated:Rule[]=[{...target,pattern,category},...(latest.rules??[]).filter(rule=>!(rule.kind===target.kind&&(rule.kind==="app"?normalizeApp(rule.pattern):rule.pattern)===pattern))];
+      if(updated.length>100){categoryError.value="The rule limit has been reached. Remove an existing rule first.";return;}
+      await apiJson("/digital-activity/rules",{method:"PUT",body:JSON.stringify(updated)});
+      config.value={...latest,rules:updated};ruleDraft.value=updated.map(r=>({...r}));
+      categorySheet.value?.dismiss();categoryOpen.value=false;
+      await loadReport();notice.value="Category saved for past and future activity.";
+    }catch(e){categoryError.value=e instanceof Error?e.message:"Could not save category.";}
+  });
+}
 const pairCode = ref("");
 const pairRequest = ref<{browserEnabled: boolean}>();
 const pairLabel = ref(""), pairConsent = ref(false);
@@ -73,8 +146,8 @@ const filterDevices=computed(()=>pendingFilters.value.includeRevoked?[...activeD
 const visibleDevices=computed(()=> (tab.value==="History"&&includeRevoked.value?[...activeDevices.value,...revokedDevices.value]:activeDevices.value).filter(d=>tab.value!=="History"||!device.value||d.id===device.value));
 watch(()=>pendingFilters.value.includeRevoked,()=>{if(!filterDevices.value.some(d=>d.id===pendingFilters.value.device))pendingFilters.value.device="";});
 const lanes=computed(()=>visibleDevices.value.map(d=>({device:d,spans:report.value?.lanes.filter(s=>s.device===d.id)??[]})));
-const duration=(ms:number)=>{const minutes=Math.round(ms/60000);return minutes>=60?Math.floor(minutes/60)+" h "+(minutes%60)+" min":minutes+" min";};
-const compactDuration=(ms:number)=>duration(ms).replace(/(\d+) h/g,"$1h").replace(/(\d+) min/g,"$1m");
+const duration=(ms:number)=>{if(ms>0&&ms<60000)return ms<1000?"<1 s":Math.floor(ms/1000)+" s";const minutes=Math.round(ms/60000);return minutes>=60?Math.floor(minutes/60)+" h "+(minutes%60)+" min":minutes+" min";};
+const compactDuration=(ms:number)=>duration(ms).replace(/(\d+) h/g,"$1h").replace(/(\d+) min/g,"$1m").replace(/(\d+) s/g,"$1s");
 const date=(v:string|null)=>v?new Date(v).toLocaleString(undefined,{dateStyle:"short",timeStyle:"short"}):"Never";
 const clock=(value:number)=>new Intl.DateTimeFormat(undefined,{timeZone:zone.value,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(value);
 const spanLabel=(s:Span)=>[clock(s.start)+"–"+clock(s.end),s.state,s.app,s.domain].filter(Boolean).join(" · ");
@@ -161,7 +234,7 @@ function stop(){if(!active)return;active=false;requestVersion++;controller?.abor
 watch([tab,query],()=>{if(config.value&&!checkingAccess.value&&tab.value!=="Settings")void loadReport();});
 watch(tab,(next,previous)=>{
   if(next!=="Settings")showRevoked.value=false;
-  filtersOpen.value=false;selectedSpan.value=undefined;
+  filtersOpen.value=false;categoryOpen.value=false;selectedSpan.value=undefined;
   if(next==="Settings"){requestVersion++;controller?.abort();loading.value=false;}
   else if(previous==="Settings"){issued.value=undefined;}
 });
@@ -186,6 +259,16 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
       <LoadingSkeleton v-if="checkingAccess || access&&!config&&!error" layout="list" label="Loading Digital Activity…"/>
       <p v-else-if="!access&&!error">Digital Activity is available to enabled accounts only.</p>
       <template v-if="config&&access">
+        <AppSheet ref="categorySheet" :open="categoryOpen" title="Assign category" close-text="Cancel" @close="categoryOpen=false">
+          <form v-if="categoryTarget" class="tracker-form" @submit.prevent="saveCategory">
+            <p><strong>{{categoryTarget.pattern}}</strong> · {{categoryTarget.kind==="app"?"Application":"Domain"}}</p>
+            <label>Category<select v-model="categoryChoice" required><option disabled value="">Choose a category</option><option v-for="name in categoryOptions" :key="name" :value="name">{{name}}</option><option value="__custom__">Create new category…</option></select></label>
+            <label v-if="categoryChoice==='__custom__'">New category<input v-model.trim="customCategory" maxlength="50" required></label>
+            <small>Applies to past and future matching activity. This exact rule takes priority over other matching rules.</small>
+            <p v-if="categoryError" role="alert">{{categoryError}}</p>
+            <button type="submit" :disabled="busy||!categoryChoice||categoryChoice==='__custom__'&&!customCategory.trim()">Save category</button>
+          </form>
+        </AppSheet>
         <section v-if="pairCode" class="tracker-section tracker-panel dashboard-panel dashboard-inset">
           <h2>Pair Windows client</h2>
           <form v-if="pairRequest" class="tracker-form" @submit.prevent="approvePairing">
@@ -241,16 +324,16 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
             </div></div>
             <p v-if="!ranks.length" class="muted">No confirmed active data.</p>
             <ul v-else class="tracker-distribution-list">
-              <li v-for="item in ranks.slice(0,15)" :key="item.name"><div class="tracker-entry"><span class="tracker-distribution-label"><i class="digital-rank-dot" :style="{background:rankColor(item.name)}"/>{{item.name}}</span><strong>{{duration(item.milliseconds)}}</strong></div><div class="tracker-distribution-track" aria-hidden="true"><span :style="{width:percent(item.milliseconds,report.deviceTime)+'%',background:rankColor(item.name)}"/></div></li>
+              <li v-for="item in ranks.slice(0,15)" :key="item.name"><div class="tracker-entry"><button v-if="group!=='Category'" type="button" class="digital-category-trigger tracker-distribution-label" :aria-label="'Categorize '+item.name" aria-haspopup="dialog" @click="openCategory(group==='App'?'app':'domain',item.name)"><i class="digital-rank-dot" :style="{background:rankColor(item.name)}"/>{{item.name}} <small>· Category</small></button><span v-else class="tracker-distribution-label"><i class="digital-rank-dot" :style="{background:rankColor(item.name)}"/>{{item.name}}</span><strong>{{duration(item.milliseconds)}}</strong></div><div class="tracker-distribution-track" aria-hidden="true"><span :style="{width:percent(item.milliseconds,report.deviceTime)+'%',background:rankColor(item.name)}"/></div></li>
             </ul>
-            <small>Share of active device time. Domains enrich application time rather than adding to it.</small>
+            <small>Share of active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small>
           </div>
                 </section>
               </div>
               <div class="dashboard-stack tracker-column">
                 <section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
                   <div class="tracker-entry"><h2>Recent activity</h2><a :href="root+'#history'">History</a></div>
-                  <ul v-if="recent.length" class="tracker-list"><li v-for="(span,i) in recent" :key="i" class="tracker-entry"><div class="tracker-spotted"><AppIcon name="activity" :size="19"/><div><strong>{{span.domain||span.app||'Activity'}}</strong><small>{{deviceName(span.device)}} · {{clock(span.start)}} – {{clock(span.end)}}</small></div></div><small>{{compactDuration(span.end-span.start)}}</small></li></ul>
+                  <ul v-if="recent.length" class="tracker-list"><li v-for="(span,i) in recent" :key="i" class="tracker-entry"><div class="tracker-spotted"><AppIcon name="activity" :size="19"/><div><button v-if="span.domain||span.app" type="button" class="digital-category-trigger" :aria-label="'Categorize '+(span.domain||span.app)" aria-haspopup="dialog" @click="categorizeSpan(span)"><strong>{{span.domain||span.app}}</strong></button><strong v-else>Activity</strong><small>{{deviceName(span.device)}} · {{clock(span.start)}} – {{clock(span.end)}}</small></div></div><small>{{compactDuration(span.end-span.start)}}</small></li></ul>
                   <p v-else class="muted">No recent active intervals.</p>
                 </section>
                 <section class="tracker-section tracker-panel dashboard-panel dashboard-inset"><div class="tracker-entry"><h2>Active time</h2><small>Last 7 days</small></div><template v-if="dailyRows.length"><div class="tracker-period-chart"><div v-for="d in dailyRows" :key="d.day" class="tracker-period-chart-row"><small>{{displayDay(d.day,{weekday:'short',day:'numeric',month:'short'})}}</small><div class="tracker-distribution-track"><span :style="{width:percent(d.unique,d.calendarEnd-d.start)+'%',background:'#79a98f'}"/></div><strong>{{d.deviceTime||d.afk||d.unknown?compactDuration(d.unique):'—'}}</strong></div></div></template><p v-else class="muted">Weekly data unavailable.</p></section>
@@ -283,8 +366,22 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
             <p v-if="selectedSpan" class="digital-detail">{{deviceName(selectedSpan.device)}} · {{spanLabel(selectedSpan)}} · {{duration(selectedSpan.end-selectedSpan.start)}}</p>
           </div></template><template v-else><h2>Daily active time</h2><div class="tracker-period-chart"><div v-for="d in dailyRows" :key="d.day" class="tracker-period-chart-row"><small>{{displayDay(d.day,{weekday:'short',day:'numeric',month:'short'})}}</small><div class="tracker-distribution-track"><span :style="{width:percent(d.unique,d.calendarEnd-d.start)+'%',background:'#79a98f'}"/></div><strong>{{d.deviceTime||d.afk||d.unknown?compactDuration(d.unique):'—'}}</strong></div></div></template><small>Active time is foreground intersected with observed not-AFK time. Concurrent devices contribute only once to unique active time.</small></section>
               <div class="dashboard-panels tracker-columns digital-history-layout">
-                <section v-if="singleDay" class="tracker-section tracker-panel dashboard-panel dashboard-inset"><h2>Timeline</h2><p v-if="!historyRows.length" class="muted">No observations in this range.</p>
-                  <ol v-else class="tracker-history-timeline"><li v-for="(span,i) in historyRows.slice(0,historyLimit)" :key="i"><small class="tracker-history-time">{{clock(span.start)}}</small><span class="tracker-history-icon"><AppIcon :name="span.state==='active'?'activity':span.state==='afk'?'clock':'history'" :size="19"/></span><div class="tracker-history-event"><strong>{{span.state==='active'?span.domain||span.app||'Activity':span.state==='afk'?'AFK':'Ambiguous'}}</strong><small>{{deviceName(span.device)}} · {{duration(span.end-span.start)}} · {{clock(span.end)}}</small></div></li></ol><button v-if="historyRows.length>historyLimit" type="button" @click="historyLimit+=80">Load more timeline entries</button>
+                <section v-if="singleDay" class="tracker-section tracker-panel dashboard-panel dashboard-inset">
+                  <div class="tracker-entry"><h2>Timeline</h2><small>Newest first</small></div>
+                  <details class="digital-timeline-filters"><summary>Timeline filters</summary><div class="tracker-form">
+                    <label>Application<select v-model="historyApp"><option value="">All applications</option><option v-for="name in historyApps" :key="name" :value="name">{{name}}</option></select></label>
+                    <label>Domain<select v-model="historyDomain"><option value="">All domains</option><option v-for="name in historyDomains" :key="name" :value="name">{{name}}</option></select></label>
+                    <label>Category<select v-model="historyCategory"><option value="">All categories</option><option v-for="name in historyCategories" :key="name" :value="name">{{name}}</option></select></label>
+                    <label class="tracker-check"><input v-model="showShortAmbiguous" type="checkbox">Show ambiguous intervals shorter than 1 minute</label>
+                    <button type="button" @click="historyApp='';historyDomain='';historyCategory='';showShortAmbiguous=false">Reset timeline filters</button>
+                  </div></details>
+                  <small v-if="!showShortAmbiguous">Ambiguous intervals under 1 min are hidden from this list only.</small>
+                  <p v-if="!historyRows.length" class="muted">No matching observations in this range.</p>
+                  <div v-for="hour in historyGroups" :key="hour.key" class="digital-hour">
+                    <div class="tracker-entry"><strong>{{hour.label}}</strong><small>{{duration(hour.active)}} active · entries starting this hour</small></div>
+                    <ol class="tracker-history-timeline"><li v-for="span in hour.spans" :key="span.device+':'+span.start"><small class="tracker-history-time">{{clock(span.start)}}</small><span class="tracker-history-icon"><AppIcon :name="span.state==='active'?'activity':span.state==='afk'?'clock':'history'" :size="19"/></span><div class="tracker-history-event"><button v-if="span.state==='active'&&(span.domain||span.app)" type="button" class="digital-category-trigger" :aria-label="'Categorize '+(span.domain||span.app)" aria-haspopup="dialog" @click="categorizeSpan(span)"><strong>{{span.domain||span.app}}</strong></button><strong v-else>{{span.state==='active'?'Activity':span.state==='afk'?'AFK':'Ambiguous'}}</strong><small>{{deviceName(span.device)}} · {{duration(span.end-span.start)}} · {{clock(span.end)}}</small><small v-if="span.state==='active'">{{categoryFor(span.app,span.domain)}}</small></div></li></ol>
+                  </div>
+                  <button v-if="historyRows.length>historyLimit" type="button" @click="historyLimit+=80">Load more timeline entries</button>
                 </section>
                 <div class="dashboard-stack tracker-column"><section class="tracker-section tracker-panel dashboard-panel dashboard-inset"><div class="tracker-analysis-block" role="region" aria-label="Time distribution">
             <div class="tracker-entry"><h2>Time distribution</h2><div class="tracker-segment" role="group" aria-label="Group time by">
@@ -292,9 +389,9 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
             </div></div>
             <p v-if="!ranks.length" class="muted">No confirmed active data.</p>
             <ul v-else class="tracker-distribution-list">
-              <li v-for="item in ranks.slice(0,15)" :key="item.name"><div class="tracker-entry"><span class="tracker-distribution-label"><i class="digital-rank-dot" :style="{background:rankColor(item.name)}"/>{{item.name}}</span><strong>{{duration(item.milliseconds)}}</strong></div><div class="tracker-distribution-track" aria-hidden="true"><span :style="{width:percent(item.milliseconds,report.deviceTime)+'%',background:rankColor(item.name)}"/></div></li>
+              <li v-for="item in ranks.slice(0,15)" :key="item.name"><div class="tracker-entry"><button v-if="group!=='Category'" type="button" class="digital-category-trigger tracker-distribution-label" :aria-label="'Categorize '+item.name" aria-haspopup="dialog" @click="openCategory(group==='App'?'app':'domain',item.name)"><i class="digital-rank-dot" :style="{background:rankColor(item.name)}"/>{{item.name}} <small>· Category</small></button><span v-else class="tracker-distribution-label"><i class="digital-rank-dot" :style="{background:rankColor(item.name)}"/>{{item.name}}</span><strong>{{duration(item.milliseconds)}}</strong></div><div class="tracker-distribution-track" aria-hidden="true"><span :style="{width:percent(item.milliseconds,report.deviceTime)+'%',background:rankColor(item.name)}"/></div></li>
             </ul>
-            <small>Share of active device time. Domains enrich application time rather than adding to it.</small>
+            <small>Share of active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small>
           </div><dl class="tracker-metrics"><div><dt>AFK (device sum)</dt><dd>{{duration(report.afk)}}</dd></div><div><dt>Ambiguous</dt><dd>{{duration(report.unknown)}}</dd></div><div><dt>Active stretches</dt><dd>{{report.sessions}}</dd></div></dl></section><section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
           <h2>Device comparison &amp; coverage</h2>
           <p v-if="!report.deviceStats?.length" class="muted">No devices in this selection.</p>
@@ -326,7 +423,7 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
 
           </div><div class="dashboard-stack tracker-column">
           <section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
-            <h2>Category rules</h2><p class="muted">First matching rule wins. Rules change inferred labels only; original sanitized events are unchanged.</p>
+            <h2>Category rules</h2><p class="muted">Assign categories directly from activity or the App and Domain rankings. Use these advanced rules for exceptions. Exact rules take priority over suffix rules; first matching rule within each group wins. Original sanitized events are unchanged.</p>
             <form class="tracker-form digital-rules" @submit.prevent="saveRules">
               <div v-for="(rule,i) in ruleDraft" :key="i" class="digital-rule">
                 <label>Match<select v-model="rule.kind"><option value="app">Application</option><option value="domain">Exact domain</option><option value="domain_suffix">Domain and subdomains</option></select></label>
@@ -384,6 +481,12 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
 .digital-disconnected{opacity:.7}
 .digital-page .digital-disconnected-toggle{width:100%;font-size:.84rem;color:var(--muted)}
 .digital-disconnected-toggle[aria-expanded=true] .tracker-chevron{transform:rotate(90deg)}
+.digital-category-trigger{border:0;background:transparent;color:inherit;text-align:left;padding:0;min-height:0;min-width:0;overflow-wrap:anywhere;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.digital-timeline-filters summary{cursor:pointer;color:var(--muted);font-size:.84rem}
+.digital-timeline-filters .tracker-form{padding-top:10px}
+.digital-hour{display:grid;gap:6px;min-width:0}
+.digital-hour>.tracker-entry{padding:8px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.digital-hour>.tracker-entry small{text-align:right}
 .digital-rule{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;border-top:1px solid var(--line);padding:10px 0}
 .digital-rule :is(input,select){width:100%;min-width:0}
 .digital-download{justify-self:start;width:fit-content}
