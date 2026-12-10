@@ -180,8 +180,10 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
       try {
         const selectedDay = dateFor(item.day ?? input.day, item.consumedAt);
         date = selectedDay;
-        const entry = await inSavepoint(() => postgresWriteReceipt(userId, "nutrition-log", key, { ...item, day: selectedDay },
-          () => changeNutrition(userId, async () => {
+        // The inbox retains the nutrition lock across the batch. Take it before
+        // per-item receipts in both transports to avoid reversing lock order.
+        const entry = await inSavepoint(() => changeNutrition(userId, () =>
+          postgresWriteReceipt(userId, "nutrition-log", key, { ...item, day: selectedDay }, async () => {
             const measurement = item.newFood ?? (food = await findFood(userId, item.foodId));
             const { value, recorded } = baseQuantity(measurement, item.quantity);
             if (value < 0.01 || value > 100_000)
@@ -212,8 +214,9 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     },
     annotations: { ...writeHints, destructiveHint: true }, _meta: metadata("nutrition:write"),
   }, ({ change }) => write(async () => {
-    if (change.action === "create") return postgresWriteReceipt(userId, "nutrition-food-create", change.requestId,
-      change.profile, async () => ({ food: await saveFood(userId, profileFields(change.profile)) }));
+    if (change.action === "create") return changeNutrition(userId, () =>
+      postgresWriteReceipt(userId, "nutrition-food-create", change.requestId,
+        change.profile, async () => ({ food: await saveFood(userId, profileFields(change.profile)) })));
     return { food: await saveFood(userId, profileFields(change.profile), change.foodId, change.revision) };
   }));
 
@@ -233,7 +236,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     for (const [index, item] of items.entries()) {
       const entryId = item.entryId.toLowerCase();
       try {
-        const apply = () => changeNutrition(userId, async () => {
+        const apply = async () => {
           if (item.action === "delete") {
             const removed = await deleteEntry(userId, entryId, item.revision);
             return { deleted: true as const, affectedDays: [removed] };
@@ -251,8 +254,9 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
             quantity: measurement?.value, estimated: measurement?.recorded.estimated, unit: food?.unit,
           }, measurement?.recorded);
           return { entry: entryResult(entry), affectedDays: [...new Set([current.day, entry.day])] };
-        });
-        const saved = await inSavepoint(() => item.requestId ? postgresWriteReceipt(userId, "nutrition-correct", item.requestId, item, apply) : await apply());
+        };
+        const saved = await inSavepoint(() => changeNutrition(userId, () =>
+          item.requestId ? postgresWriteReceipt(userId, "nutrition-correct", item.requestId, item, apply) : apply()));
         for (const date of saved.affectedDays) if (date) dates.add(date);
         results.push({ index, entryId, ok: true, ...saved });
       } catch (error) { results.push({ index, entryId, ...itemError(error) }); }
@@ -294,6 +298,8 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
       const { previous, goals, effectiveDate } = await setGoals(userId, changes, true);
       return { previous, targets: goals, effectiveDate, timezone: "Europe/Vienna", balances: await balances(userId, new Set([effectiveDate])) };
     };
-    return requestId ? postgresWriteReceipt(userId, "nutrition-targets", requestId, changes, apply) : apply();
+    return requestId
+      ? changeNutrition(userId, () => postgresWriteReceipt(userId, "nutrition-targets", requestId, changes, apply))
+      : apply();
   }));
 }

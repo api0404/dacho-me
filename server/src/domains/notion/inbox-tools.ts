@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { postgresConnection } from "../../shared/postgres.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { scopeEnabled, type Scope } from "../integrations/oauth.js";
 import type { RunTool } from "../integrations/tool-contract.js";
 import { registerTrackerToolset } from "../integrations/tracker-toolset.js";
@@ -13,7 +13,8 @@ const toolName = z.string().regex(/^[a-z][a-z0-9_]{0,80}$/);
 const envelope = z.strictObject({
   action: toolName, requestId: z.uuid(), input: z.record(z.string(), z.unknown()).default({}),
 });
-type Shape = Record<string, z.ZodType>;
+type RegisteredSchema = Record<string, z.ZodType> | z.ZodType;
+const objectSchema = (schema?: RegisteredSchema) => schema instanceof z.ZodType ? schema : z.object(schema ?? {});
 type Tool = { description: string; schema: z.ZodType; readOnly: boolean; invoke: (input: unknown) => Promise<unknown> };
 
 // Notion permits up to 100 rich-text objects of 2,000 characters and a 500KB
@@ -37,7 +38,8 @@ function redactNotes(value: unknown): unknown {
 async function access(user: string, lock = false) {
   const grants = await notionGrants(user, lock);
   const { rows: [account] } = await postgresConnection().query<{ role: string | null; command_source_id: string | null }>(
-    'SELECT u.role,c.command_source_id FROM identity."user" u LEFT JOIN core.notion_connections c ON c.user_id=u.id WHERE u.id=$1', [user]);
+    'SELECT u.role,c.command_source_id FROM identity."user" u LEFT JOIN core.notion_connections c ON c.user_id=u.id WHERE u.id=$1 AND u."emailVerified"', [user]);
+  if (!account) throw new HttpError(403, "Sign in with a verified account before using tracker tools.");
   // Explicit deployment opt-in to a single provisioned inbox, independently of
   // projections. Never grant sensitive reads simply because a module exists.
   const source = process.env.DACHO_NOTION_SENSITIVE_READ_SOURCE_ID?.replace(/-/g, "").toLowerCase();
@@ -61,14 +63,18 @@ function buildTools(user: string, auth: Access) {
   // schemas, closures, domain calls, filters, or pagination. This narrowly
   // typed adapter is intentionally not an MCP server or arbitrary dispatcher.
   const registrar = {
-    registerTool(name: string, config: { description?: string; inputSchema?: Shape; annotations?: { readOnlyHint?: boolean } },
+    registerTool(name: string, config: { description?: string; inputSchema?: RegisteredSchema; outputSchema?: RegisteredSchema; annotations?: { readOnlyHint?: boolean } },
       callback: (input: unknown) => Promise<{ structuredContent?: unknown; isError?: boolean }>) {
       if (tools.has(name)) throw new Error("Duplicate tracker tool: " + name);
-      const schema = z.strictObject(config.inputSchema ?? {});
+      // The SDK wraps raw registration shapes in a Zod object.
+      const schema = objectSchema(config.inputSchema);
+      const output = config.outputSchema && objectSchema(config.outputSchema);
       tools.set(name, { description: config.description ?? name, schema, readOnly: config.annotations?.readOnlyHint === true, invoke: async input => {
         const response = await callback(input);
         if (response.isError || response.structuredContent === undefined)
           throw new HttpError(502, "The tool did not return structured data.");
+        if (output && !(await output.safeParseAsync(response.structuredContent)).success)
+          throw new HttpError(502, "The tool returned invalid structured data.");
         return response.structuredContent;
       } });
     },
@@ -98,7 +104,7 @@ export async function executeInboxTool(user: string, raw: unknown) {
   const supplied = item.action === "start_boostcamp_sync" ? { ...item.input, requestId: item.requestId } : item.input;
   if (item.action === "start_boostcamp_sync" && item.input.requestId !== undefined && item.input.requestId !== item.requestId)
     throw new HttpError(400, "Use the command requestId for the import.");
-  const validated = tool.schema.safeParse(supplied);
+  const validated = await tool.schema.safeParseAsync(supplied);
   if (!validated.success) throw new HttpError(400, "Invalid tool input. Call describe_tools with the tool name for its schema.");
   const invoke = async () => {
     const data = await tool.invoke(validated.data);
@@ -115,10 +121,11 @@ export async function executeInboxTool(user: string, raw: unknown) {
   }
   // The transport receipt snapshots the whole response, not just individual
   // native write items. All canonical handlers remain in the shared toolset.
-  const result = await postgresWriteReceipt(user, "notion-tool", item.requestId, { ...item, authorization: auth }, async () => {
+  const result = await inTransaction(postgresPool(), async () => {
+    // Check under the account and module locks before both execution and replay.
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth)) throw new HttpError(409, "Access changed; use a new request ID.");
-    return invoke();
+    return postgresWriteReceipt(user, "notion-tool", item.requestId, { ...item, authorization: auth }, invoke);
   });
   if (!tool.readOnly) recordsChanged(user);
   return result;

@@ -36,7 +36,12 @@ test("Notion and native MCP share tracker registrations, canonical writes and tr
   await assert.rejects(execute(user,{action:"log_nutrition",requestId:randomUUID(),foodId:randomUUID(),quantity:100}),/envelope/);
   await assert.rejects(invoke("log_weight",{}),/Unsupported/);
   await assert.rejects(invoke("get_places_overview",{}),/consent/);
-  await assert.rejects(invoke("search_nutrition_foods",{unexpected:true}),/Invalid tool input/);
+  await assert.rejects(invoke("search_nutrition_foods",{queries:"invalid"}),/Invalid tool input/);
+  const searchInputs = { queries:["absent fixture"], unexpected:true };
+  assert.deepEqual((await invoke("search_nutrition_foods",searchInputs)).data, await call("search_nutrition_foods",searchInputs));
+  await pool.query('UPDATE identity."user" SET "emailVerified"=false WHERE id=$1',[other]);
+  await assert.rejects(execute(other,cmd("describe_tools")),/verified account/);
+  await pool.query('UPDATE identity."user" SET "emailVerified"=true WHERE id=$1',[other]);
   assert.throws(()=>boundedInboxResult({text:"x".repeat(80_001)}),/size limit/);
 
   await t.test("Nutrition receipts, item outcomes, historical targets and cross-transport replay",async()=>{
