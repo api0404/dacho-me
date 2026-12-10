@@ -18,8 +18,8 @@ export async function seedAccount(pool, id, modules = {}, role = "user") {
   `, [id + "-credential", id, await hashPassword(password)]);
   await pool.query(`
     INSERT INTO identity.user_modules (user_id,files,nutrition,weight,boostcamp,atlas,places)
-    VALUES ($1,$2,$3,$4,$5,false,false)
-  `, [id, !!modules.files, !!modules.nutrition, !!modules.weight, !!modules.boostcamp]);
+    VALUES ($1,$2,$3,$4,$5,false,$6)
+  `, [id, !!modules.files, !!modules.nutrition, !!modules.weight, !!modules.boostcamp, !!modules.places]);
   return email;
 }
 

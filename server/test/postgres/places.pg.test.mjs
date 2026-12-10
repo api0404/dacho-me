@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
+import { host, seedAccount, signIn } from "./accounts.mjs";
+
+let fixture, app, owner, other, disabled;
+const intakePath = "/integrations/owntracks";
+const base = Date.parse("2026-01-03T11:00:00Z") / 1000;
+const location = (tst, lat = 42) => ({ _type: "location", tst, lat, lon: 12, acc: 3, batt: 77 });
+
+before(async () => {
+  fixture = await disposablePostgres();
+  app = await fixture.startApp();
+  for (const [id, grants] of [["owner", true], ["other", true], ["disabled", false]]) {
+    await seedAccount(fixture.pool, id, { places: grants });
+  }
+  owner = (await signIn(app, "owner@example.test")).headers;
+  other = (await signIn(app, "other@example.test")).headers;
+  disabled = (await signIn(app, "disabled@example.test")).headers;
+});
+after(() => fixture?.close());
+
+const send = (method, url, headers, payload) => app.inject({ method, url, headers, payload });
+async function ok(method, url, headers, payload, status = 200) {
+  const response = await send(method, url, headers, payload);
+  assert.equal(response.statusCode, status, response.body);
+  return response.body ? response.json() : null;
+}
+const device = (headers, details = {}) => ok("POST", "/places/devices", headers,
+  { name: "Synthetic tracker", tracker: "TS", timezone: "UTC", ...details }, 201);
+const basic = ({ username, password }) => "Basic " + Buffer.from(username + ":" + password).toString("base64");
+const intake = (configuration, payload, headers = {}) => send("POST", intakePath,
+  { host, "x-forwarded-proto": "https", authorization: basic(configuration), ...headers }, payload);
+async function report(configuration, payload) {
+  const response = await intake(configuration, payload);
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json();
+}
+const events = async user => (await fixture.pool.query(`
+  SELECT device_id,kind,extract(epoch from stamp)::int AS stamp,lat
+  FROM places.events WHERE user_id=$1 ORDER BY stamp,id
+`, [user])).rows;
+
+test("R5 scopes OwnTracks reports and device management to the host, credential, module, and tenant", async () => {
+  const { device: tracker, configuration } = await device(owner);
+  const { configuration: foreign } = await device(other);
+  const row = location(base);
+  assert.equal((await intake(configuration, row, { host: "dacho.me" })).statusCode, 404);
+  assert.equal((await intake(configuration, row, { "x-forwarded-proto": "http" })).statusCode, 403);
+  const invalid = await intake({ ...configuration, password: foreign.password }, row);
+  assert.equal(invalid.statusCode, 401);
+  assert.match(invalid.headers["www-authenticate"], /^Basic /);
+  assert.equal((await send("GET", "/places/config", { host })).statusCode, 401);
+  assert.equal((await send("GET", "/places/config", disabled)).statusCode, 403);
+  assert.equal((await send("POST", "/places/devices", disabled, { name: "X", tracker: "TS" })).statusCode, 403);
+  assert.equal((await send("POST", "/places/devices/" + tracker.id + "/rotate", other, {})).statusCode, 404);
+  assert.equal((await send("DELETE", "/places/devices/" + tracker.id, other)).statusCode, 404);
+  assert.deepEqual(await events("owner"), []);
+  assert.deepEqual(await events("other"), []);
+  await report(configuration, row);
+  await report(foreign, { ...row, lat: 43 });
+  const denied = await send("GET", "/places/measurements?from=2026-01-03&to=2026-01-03&device=" + tracker.id, other);
+  assert.equal(denied.statusCode, 200, denied.body);
+  assert.deepEqual(denied.json(), { items: [], next: null });
+  const ownerData = await ok("GET", "/places/measurements?from=2026-01-03&to=2026-01-03&device=" + tracker.id, owner);
+  assert.equal(ownerData.items.length, 1);
+  assert.equal(ownerData.items[0].lat, 42);
+
+  const rotated = await ok("POST", "/places/devices/" + tracker.id + "/rotate", owner, {});
+  assert.equal(rotated.device.id, tracker.id);
+  assert.notEqual(rotated.configuration.password, configuration.password);
+  assert.equal((await intake(configuration, location(base + 60))).statusCode, 401);
+  await report(rotated.configuration, location(base + 60));
+  await fixture.pool.query("UPDATE identity.user_modules SET places=false WHERE user_id='owner'");
+  assert.equal((await intake(rotated.configuration, location(base + 90))).statusCode, 401);
+  assert.equal((await send("GET", "/places/config", owner)).statusCode, 403);
+  await fixture.pool.query("UPDATE identity.user_modules SET places=true WHERE user_id='owner'");
+  await ok("DELETE", "/places/devices/" + tracker.id, owner, undefined, 204);
+  assert.equal((await intake(rotated.configuration, location(base + 90))).statusCode, 401);
+  assert.deepEqual((await events("owner")).map(x => x.stamp), [base, base + 60]);
+  assert.deepEqual((await events("other")).map(x => x.lat), [43]);
+});
+
+test("R5 handles linked sources and out-of-order backfill without allowing deleted ranges to resurrect", async () => {
+  const primary = await device(owner);
+  const foreign = await device(other);
+  const source = { sourceKind: "shortcut", linkedDeviceId: primary.device.id };
+  assert.equal((await send("POST", "/places/devices", other,
+    { name: "Foreign link", tracker: "SC", ...source })).statusCode, 404);
+  const shortcut = await device(owner, source);
+  assert.equal(shortcut.device.linkedDeviceId, primary.device.id);
+  assert.equal(shortcut.configuration.cmd, false);
+  assert.equal((await send("PUT", "/places/devices/" + shortcut.device.id + "/sync", owner,
+    { enabled: true, queue: true })).statusCode, 400);
+  assert.equal((await send("PUT", "/places/devices/" + primary.device.id + "/source", owner,
+    { sourceKind: "shortcut", linkedDeviceId: null })).statusCode, 409);
+
+  const earlier = base - 86400;
+  const deleted = base + 86400;
+  const after = base + 2 * 86400;
+  const zone = await ok("POST", "/places/zones", owner, {
+    name: "Linked visit", category: "Home", lat: 42, lon: 12, radius: 150, color: "#123456",
+    icon: "home", notes: "", enabled: true, sync: false, commute: false,
+  }, 201);
+  await report(primary.configuration, [location(after, 40), location(deleted), location(earlier, 40)]);
+  await report(shortcut.configuration, location(deleted + 600));
+  await report(foreign.configuration, location(deleted + 20, 44));
+  await report(primary.configuration, location(earlier, 40));
+  const history = await ok("GET", "/places/history?from=2026-01-02&to=2026-01-05&device=" + primary.device.id, owner);
+  assert.equal(history.sampleCount, 3);
+  const day = "?from=2026-01-04&to=2026-01-04&zone=" + zone.id;
+  const combined = (await ok("GET", "/places/timeline" + day, owner)).items.filter(x => x.type === "visit");
+  assert.deepEqual(combined.map(({ zoneId, start, end, deviceId }) => [zoneId, start, end, deviceId]),
+    [[zone.id, deleted * 1000, (deleted + 600) * 1000, primary.device.id]]);
+  const primaryOnly = await ok("GET", "/places/timeline" + day + "&device=" + primary.device.id, owner);
+  assert.ok(!primaryOnly.items.some(x => x.type === "visit"));
+  const raw = await ok("GET", "/places/measurements?from=2026-01-04&to=2026-01-04", owner);
+  assert.deepEqual(raw.items.map(x => x.device_id), [shortcut.device.id, primary.device.id]);
+  await ok("DELETE", "/places/zones/" + zone.id, owner, undefined, 204);
+  const range = { all: false, from: "2026-01-04", to: "2026-01-04" };
+  assert.deepEqual(await ok("DELETE", "/places/history", owner, range), { deleted: 2 });
+  await Promise.all([
+    report(primary.configuration, [location(deleted), location(deleted + 3600, 48)]),
+    report(shortcut.configuration, location(deleted + 600)),
+    ok("DELETE", "/places/history", owner, range),
+  ]);
+  assert.deepEqual((await events("owner")).filter(x => x.device_id === primary.device.id)
+    .map(x => [x.stamp, x.lat]), [[earlier, 40], [after, 40]]);
+  assert.ok((await events("other")).some(x => x.stamp === deleted + 20));
+  const rotated = await ok("POST", "/places/devices/" + primary.device.id + "/rotate", owner, {});
+  await report(rotated.configuration, location(deleted + 21));
+  const fresh = await device(owner);
+  await report(fresh.configuration, location(deleted + 22));
+  assert.equal((await fixture.pool.query("SELECT 1 FROM places.deleted_ranges WHERE user_id='owner'")).rowCount, 1);
+  const midnight = Date.parse("2026-01-04T00:00:00Z") / 1000;
+  assert.ok(!(await events("owner")).some(x => x.stamp >= midnight && x.stamp < midnight + 86400));
+});
+
+test("R5 sends and confirms only an account’s geofences, including removal after device acknowledgement", async () => {
+  const tracker = await device(owner, { sync: true });
+  const foreign = await device(other, { sync: true });
+  const zone = await ok("POST", "/places/zones", owner, {
+    name: "Fixture zone", category: "Home", lat: 42, lon: 12, radius: 150, color: "#123456",
+    icon: "home", notes: "", enabled: true, sync: true, commute: false,
+  }, 201);
+  const exported = await ok("GET", "/places/zones/owntracks", owner);
+  assert.equal(exported.waypoints.length, 1);
+  assert.deepEqual((await ok("GET", "/places/zones/owntracks", other)).waypoints, []);
+  assert.equal((await send("DELETE", "/places/zones/" + zone.id, other)).statusCode, 404);
+  const commands = await report(tracker.configuration, location(base + 240));
+  assert.deepEqual(commands, [{ _type: "cmd", action: "setWaypoints", waypoints: exported }]);
+  assert.deepEqual(await report(foreign.configuration, location(base + 240)), []);
+  const get = async () => (await ok("GET", "/places/devices", owner)).devices.find(d => d.id === tracker.device.id);
+  assert.equal((await get()).syncVerified, null);
+  const waypoint = exported.waypoints[0];
+  await report(tracker.configuration, { ...exported, waypoints: [{ ...waypoint, rad: 300 }] });
+  assert.equal((await get()).syncVerified, null);
+  await report(tracker.configuration, exported);
+  assert.ok((await get()).syncVerified > 0);
+  await ok("DELETE", "/places/zones/" + zone.id, owner, undefined, 204);
+  assert.equal((await get()).syncRemovals, 1);
+  await ok("PUT", "/places/devices/" + tracker.device.id + "/sync", owner, { enabled: true, queue: true, remove: true });
+  const removal = await report(tracker.configuration, location(base + 300));
+  assert.deepEqual(removal[0].waypoints.waypoints.map(({ desc, lat, lon }) => ({ desc, lat, lon })),
+    [{ desc: waypoint.desc, lat: -1000000, lon: -1000000 }]);
+  await report(tracker.configuration, exported);
+  assert.equal((await get()).syncVerified, null);
+  await report(tracker.configuration, { _type: "waypoints", waypoints: [] });
+  assert.ok((await get()).syncVerified > 0);
+  assert.equal((await get()).syncRemovals, 0);
+  assert.deepEqual((await ok("GET", "/places/zones/owntracks", owner)).waypoints, []);
+});
+
+test("R5 keeps exports secret-free and tile requests account-scoped, bounded, and free of private headers", async t => {
+  const tracker = await device(owner);
+  const exported = await send("GET", "/places/export?format=json", owner);
+  assert.equal(exported.statusCode, 200, exported.body);
+  assert.match(exported.headers["cache-control"], /no-store/);
+  assert.equal(exported.headers["referrer-policy"], "no-referrer");
+  assert.doesNotMatch(exported.body, /credential_hash|password|token/);
+  assert.ok(!exported.body.includes(tracker.configuration.password));
+  assert.ok(!exported.body.includes("Foreign link"));
+  const csv = await send("GET", "/places/export?format=csv", other);
+  assert.match(csv.headers["content-disposition"], /dacho-places.csv/);
+  assert.ok(!csv.body.includes(tracker.device.id));
+  assert.equal((await send("GET", "/places/export", { ...owner, host: "dacho.me" })).statusCode, 404);
+
+  const calls = [];
+  const png = Buffer.from([137,80,78,71,13,10,26,10,0]);
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url, init });
+    return new URL(url).pathname.endsWith("/1.png")
+      ? new Response(null, { status: 429, headers: { "Retry-After": "9" } })
+      : new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=60" } });
+  });
+  const tile = (headers, y = 0) => send("POST", "/places/map-tiles", headers, { z: 2, x: 0, y });
+  const ref = { ...owner, referer: "https://app.dacho.me/places" };
+  assert.equal((await tile(ref)).statusCode, 403);
+  for (const headers of [owner, other])
+    await ok("PUT", "/places/settings", headers, { timezone: "UTC", retentionDays: null, streetMap: true });
+  assert.equal((await tile({ ...ref, referer: "https://app.dacho.me/places?private=1" })).statusCode, 403);
+  assert.equal((await tile({ host, origin: "https://app.dacho.me" })).statusCode, 401);
+  assert.equal(calls.length, 0);
+  const image = await tile(ref);
+  assert.equal(image.statusCode, 200, image.body);
+  assert.deepEqual(image.rawPayload, png);
+  assert.match(image.headers["cache-control"], /no-store/);
+  assert.ok(Number(image.headers["x-places-tile-ttl"]) > 0);
+  assert.equal((await tile(ref)).statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal((await tile({ ...other, referer: ref.referer })).statusCode, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, "https://tile.openstreetmap.org/2/0/0.png");
+  assert.deepEqual([...calls[0].init.headers.keys()].sort(), ["accept", "referer", "user-agent"]);
+  assert.equal(calls[0].init.headers.get("referer"), ref.referer);
+  assert.equal(calls[0].init.redirect, "error");
+  assert.equal((await tile(ref, 1)).statusCode, 429);
+  const paused = await tile(ref, 2);
+  assert.equal(paused.statusCode, 429);
+  assert.ok(Number(paused.headers["retry-after"]) > 0);
+  assert.equal(calls.length, 3);
+  assert.equal((await tile(ref)).statusCode, 200);
+});
