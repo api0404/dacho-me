@@ -7,6 +7,16 @@ if [[ "${DACHO_SYSTEM_READY:-false}" != true ]]; then
   bash infra/release/install-system.sh
 fi
 
+# Install browser system dependencies before starting PostgreSQL tests.
+(
+  cd client
+  if [[ "${PLAYWRIGHT_READY:-false}" != true ]]; then
+    npx playwright install-deps chromium webkit
+  else
+    npx playwright install-deps webkit
+  fi
+)
+
 if [[ -z "${DACHO_TEST_POSTGRES_URL:-}" && "${GITHUB_ACTIONS:-}" == true ]]; then
   read -r pg_version pg_cluster pg_port < <(pg_lsclusters --no-header | awk 'NR==1 {print $1, $2, $3}')
   sudo pg_ctlcluster "$pg_version" "$pg_cluster" status >/dev/null ||
@@ -31,10 +41,7 @@ backend=$!
   cd client
   npm test
   if [[ "${PLAYWRIGHT_READY:-false}" != true ]]; then
-    npx playwright install-deps chromium webkit
     npx playwright install --only-shell chromium
-  else
-    npx playwright install-deps webkit
   fi
   npx playwright install webkit
   echo "Browser preparation finished in $((SECONDS-started))s"
