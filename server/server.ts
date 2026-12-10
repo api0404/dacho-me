@@ -1,3 +1,4 @@
+import { pruneDigitalActivity } from "./src/domains/digital-activity/store.js";
 import { pruneHistory } from "./src/domains/places/store.js";
 import { startNotionScheduler } from "./src/domains/notion/routes.js";
 import { startGoalScheduler } from "./src/domains/goals/scheduler.js";
@@ -16,6 +17,7 @@ const app = await buildApp();
 if (process.env.DACHO_PAUSE_JOBS !== "true") {
   await cleanup();
   await pruneHistory();
+  await pruneDigitalActivity();
   const stopBoostcamp = startBoostcampScheduler();
   const stopOccupancy = startOccupancyScheduler();
   const stopGoals = startGoalScheduler();
@@ -23,6 +25,7 @@ if (process.env.DACHO_PAUSE_JOBS !== "true") {
   const timer = setInterval(() => {
     void cleanup().catch(console.error);
     void pruneHistory().catch(() => console.error("Could not prune Places history"));
+    void pruneDigitalActivity().catch(() => console.error("Could not prune Digital Activity history"));
   }, 60 * 60 * 1000);
   timer.unref();
   app.addHook("onClose", async () => {

@@ -167,7 +167,7 @@ export async function activeMcpUser(userId: string) {
   const { rows: [user] } = await postgresConnection().query<{
     id: string; name: string; role: string | null;
   } & Partial<Record<keyof ModuleGrants,boolean | null>>>(`
-    SELECT u.id,u.name,u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places
+    SELECT u.id,u.name,u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places,m.digital_activity
     FROM identity."user" u LEFT JOIN identity.user_modules m ON m.user_id=u.id
     WHERE u.id=$1 AND u."emailVerified" AND (NOT coalesce(u.banned,false) OR u."banExpires" <= CURRENT_TIMESTAMP)
   `, [userId]);

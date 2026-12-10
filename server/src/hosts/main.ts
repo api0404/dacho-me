@@ -1,3 +1,4 @@
+import { registerDigitalActivity, registerDigitalIntake, digitalIntakePath } from "../domains/digital-activity/routes.js";
 import { registerNotionRoutes } from "../domains/notion/routes.js";
 import { registerPlacesRoutes, registerOwnTracks } from "../domains/places/routes.js";
 import { intakePath } from "../domains/places/model.js";
@@ -38,7 +39,7 @@ export async function registerMainHost(app: FastifyInstance) {
       return reply.code(410).send({ error: "Atlas has been retired." });
     }
     if (request.url.startsWith("/auth/")) return;
-    if (request.method === "POST" && [activitySyncPath, intakePath].includes(request.routeOptions.url ?? "")) return;
+    if (request.method === "POST" && [activitySyncPath, intakePath, digitalIntakePath].includes(request.routeOptions.url ?? "")) return;
     if (
       !["GET", "HEAD"].includes(request.method) &&
       !(request.headers["x-api-key"] && !request.headers.origin && !request.headers.cookie) &&
@@ -91,6 +92,8 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerOccupancyRoutes);
   await app.register(registerGoalRoutes);
   await app.register(registerActivityRoutes);
+  await app.register(registerDigitalIntake);
+  await app.register(registerDigitalActivity);
   await app.register(registerShortcutDownload);
   await app.register(registerMediaRoutes);
 }
