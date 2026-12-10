@@ -3,7 +3,7 @@
 **Status:** Planned  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
-**Prerequisites:** 02 release gate. Capability spike may run earlier using disposable data.
+**Prerequisites:** 01–02 regression verification and 02A operational backup release gate. Capability spike may run earlier using disposable data. Larger production feature releases must wait for the backup gate.
 
 ## Objective
 

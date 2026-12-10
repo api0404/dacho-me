@@ -30,7 +30,7 @@ Verify the current source and tests before implementation; earlier docs may desc
 
 ## Acceptance criteria
 
-- [ ] All R1–R5 P0 audit contracts covered or explicitly retired with reviewed justification; full CI green.
+- [x] All R1–R5 P0 audit contracts covered or explicitly retired with reviewed justification; full CI green.
 - [x] Documented recurring backup and restore plan plus evidence of isolated recovery; any inaccessible infrastructure remains a named blocker.
 - [x] Update audit and debt backlog with exact test paths, evidence and remaining P1/P2 items.
 
@@ -40,7 +40,7 @@ Unrelated refactors and unapproved production changes. The migration dump restor
 
 ## Verification and handoff
 
-Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [03-notion-read-mvp](03-notion-read-mvp.md).
+Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [02A — recurring off-host backups](02a-off-host-backups.md), before package 03.
 
 ## Checkpoint
 
@@ -59,8 +59,8 @@ Follow the repository test and release guide. Record exact test commands, paths 
 | `python3 -B -m unittest discover -s infra/release -p 'test_*.py'` | All 15 release tests passed. |
 | `python3 -B -m unittest discover -s infra/shortcuts -p 'test_*.py'` | The Shortcut test passed. |
 
-The full release check already discovers these suites through `test:postgres`. All of its test suites passed locally. A hosted CI run remains pending.
+The full release check already discovers these suites through `test:postgres`. All of its test suites passed locally. Hosted [CI run 48502695394](https://github.com/api0404/dacho-me/actions/runs/48502695394) passed for `8e0da4c8`.
 
-The [recovery runbook](../../infra/release/recovery.md) records the verified cutover archive, disabled WAL archiving, and the proposed recurring capture and restore procedure. TD-001 and the operational portion of the P0 release gate await an approved off-host destination, recurring monitoring and retention, and a timed off-host restore against agreed RPO and RTO. The isolated test used synthetic data, so it establishes restore mechanics and application behavior. No production recovery target or deployment was scheduled.
+The [recovery runbook](../../infra/release/recovery.md) records the verified cutover archive, disabled WAL archiving, and the proposed recurring capture and restore procedure. TD-001 and the operational portion of the P0 release gate await an approved off-host destination, recurring monitoring and retention, and a timed off-host restore against agreed RPO and RTO. The isolated test used synthetic data, so it establishes restore mechanics and application behavior. No production recovery target or deployment was scheduled. The operational work now has its own [package 02A](02a-off-host-backups.md); this separation does not waive the release gate.
 
 The [audit](../postgresql-regression-audit.md#6-work-package-02-evidence) records the verified contracts and schedules R6–R9. The [debt backlog](../technical-debt-backlog.md#prioritized-queue) distinguishes retired Notion and SQLite work from remaining native PostgreSQL issues.

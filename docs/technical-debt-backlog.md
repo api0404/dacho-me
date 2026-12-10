@@ -55,7 +55,7 @@ Sizes: S = small, M = medium, L = large; qualitative scope estimates, not delive
 
 ### TD-001 — Backup and tested recovery of persistent data
 
-The December 10 host inspection verified the root-only cutover archive and found no recurring dacho.me job in the systemd or cron inventory. PostgreSQL WAL archiving is disabled. A synthetic database, file and credential restore passed with the native application. Production recovery still depends on approving and verifying an off-host destination, retention, schedule, monitoring and recovery targets. [Recovery runbook](../infra/release/recovery.md) · [Restore test](../server/test/postgres/restore.pg.test.mjs)
+The December 10 host inspection verified the root-only cutover archive and found no recurring dacho.me job in the systemd or cron inventory. PostgreSQL WAL archiving is disabled. A synthetic database, file and credential restore passed with the native application. Production recovery still depends on approving and verifying an off-host destination, retention, schedule, monitoring and recovery targets. Implementation and acceptance are tracked in [roadmap package 02A](roadmap/02a-off-host-backups.md). [Recovery runbook](../infra/release/recovery.md) · [Restore test](../server/test/postgres/restore.pg.test.mjs)
 
 ## P1 — High-value fixes
 

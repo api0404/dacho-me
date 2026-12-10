@@ -14,6 +14,7 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 | --- | --- | --- | --- |
 | 01 | [PostgreSQL regressions: core identity and authorization](01-postgres-regressions-core.md) | P0 | Implemented and verified locally |
 | 02 | [PostgreSQL regressions: privacy and recovery](02-postgres-regressions-recovery.md) | P0 | Locally verified, off-host recovery pending |
+| 02A | [Recurring encrypted off-host backups](02a-off-host-backups.md) | P0 | Planned; destination approval required |
 | 03 | [Notion adapter: read-only MVP](03-notion-read-mvp.md) | P1 | Planned |
 | 04 | [Notion adapter: expanded projections and conditional commands](04-notion-expansion-commands.md) | P1 | Planned |
 | 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Planned |
@@ -27,7 +28,7 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 
 ## Gates and parallel work
 
-- **P0 release gate:** close R1–R5 in packages 01–02 before larger feature releases. R6–R9 are still tracked in the regression audit; restore relevant cases when touching domains and schedule remaining cases explicitly. Do not treat green smoke tests as complete regression coverage.
+- **P0 release gate:** close R1–R5 in packages 01–02, verify hosted CI, and complete operational backup package 02A before larger production feature releases. R6–R9 are still tracked in the regression audit; restore relevant cases when touching domains and schedule remaining cases explicitly. Do not treat green smoke tests as complete regression coverage.
 - **Immediate local collection:** Digital Activity phase 0 can begin now with opt-in ActivityWatch on the owner's computers, independent of server deployment. Preserve local history for later authorized backfill. The Notion capability spike can also use disposable data before the gate.
 - **Notion first** is a workflow priority, not a prerequisite for Digital Activity, Journal or Widgets. Native MCP remains preferred where usable. Commands are conditional on demonstrated need.
 - **Digital Activity and Journal** acquire new time-dependent observations; favor them before broad analytics. Journal can proceed independently after the P0 gate.
@@ -62,4 +63,4 @@ The [technical debt backlog](../technical-debt-backlog.md) predates the cutover.
 
 ## Checkpoints
 
-[Package 01](01-postgres-regressions-core.md#checkpoint) passed local PostgreSQL, backend, client, browser and Python checks on 2026-12-10. [Package 02](02-postgres-regressions-recovery.md#checkpoint) passed the local privacy and isolated restore checks on 2026-12-10. The P0 release gate remains open for recurring off-host recovery verification and hosted CI.
+[Package 01](01-postgres-regressions-core.md#checkpoint) passed local PostgreSQL, backend, client, browser and Python checks on 2026-12-10. [Package 02](02-postgres-regressions-recovery.md#checkpoint) passed the local privacy and isolated restore checks on 2026-12-10. Hosted [CI run 48502695394](https://github.com/api0404/dacho-me/actions/runs/48502695394) passed for `8e0da4c8`. The remaining operational P0 gate is tracked explicitly in [package 02A](02a-off-host-backups.md). Existing IDs 03–12 are unchanged.
