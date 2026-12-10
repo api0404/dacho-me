@@ -12,25 +12,28 @@ type Choice = { kind: string; title: string; days: number; all: boolean; selecte
 type BatchPreview = { kind: string; title: string; from: string; to: string; rollingDays: number | null; count: number; fields: string[]; error?: string };
 const setupOpen = ref(false), choices = ref<Choice[]>([]), batchPreview = ref<BatchPreview[]>([]);
 const batchConsent = ref(false), placesConsent = ref(false), autoSync = ref(true), rolling = ref(true), progress = ref("");
-const allKinds = new Set(["foods", "goals", "milestones"]);
+const allKinds = new Set(["foods", "goals", "milestones", "training_plan"]);
+const sensitive = (kind:string) => kind==="places_daily"||kind==="places_by_zone";
+const maxDays = (kind:string) => sensitive(kind)||kind==="gym_occupancy"?31:kind==="movement_hourly"?90:366;
+const recommended = (kind:string) => !sensitive(kind)&&kind!=="movement_hourly"&&kind!=="gym_occupancy";
 const defaults: Record<string, number> = { weight:365, body:365, nutrition_days:90, nutrition_entries:90,
-  training_sessions:365, training_sets:90, movement:90, places_daily:31 };
-const order = ["weight","nutrition_days","nutrition_entries","foods","body","training_sessions","training_sets","goals","milestones","movement","places_daily"];
+  training_sessions:365, training_sets:90, movement:90, places_daily:31, places_by_zone:31, movement_hourly:30, gym_occupancy:31 };
+const order = ["weight","nutrition_days","nutrition_entries","foods","body","training_sessions","training_sets","goals","milestones","movement","training_plan","movement_hourly","gym_occupancy","places_daily","places_by_zone"];
 const available = computed(() => (state.value?.available ?? []).filter(p => !state.value?.projections.some(q => q.kind === p.kind)));
 const selected = computed(() => choices.value.filter(p => p.selected && available.value.some(a => a.kind === p.kind)));
 const batchReady = computed(() => selected.value.length > 0 && batchPreview.value.length === selected.value.length && batchPreview.value.every(p => !p.error));
-const hasPlaces = computed(() => selected.value.some(p => p.kind === "places_daily"));
+const hasPlaces = computed(() => selected.value.some(p => sensitive(p.kind)));
 function resetPreview() { batchPreview.value = []; batchConsent.value = false; placesConsent.value = false; }
 function openSetup() {
-  choices.value = available.value.map(p => ({ ...p, days: defaults[p.kind] ?? 90, all: allKinds.has(p.kind), selected: p.kind !== "places_daily" }))
+  choices.value = available.value.map(p => ({ ...p, days: defaults[p.kind] ?? 90, all: allKinds.has(p.kind), selected: recommended(p.kind) }))
     .sort((a,b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   resetPreview(); setupOpen.value = true;
 }
-function chooseAll(value: boolean) { for (const p of choices.value) p.selected = value && p.kind !== "places_daily"; resetPreview(); }
+function chooseAll(value: boolean) { for (const p of choices.value) p.selected = value && recommended(p.kind); resetPreview(); }
 function rangeFor(p: Choice) {
   const to = new Intl.DateTimeFormat("sv-SE", { timeZone:"Europe/Vienna", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
   const days = p.all ? 1 : p.days;
-  if (!Number.isInteger(days) || days < 1 || days > (p.kind === "places_daily" ? 31 : 366)) throw new Error("Choose a valid number of days for " + p.title + ".");
+  if (!Number.isInteger(days) || days < 1 || days > maxDays(p.kind)) throw new Error("Choose a valid number of days for " + p.title + ".");
   const date = new Date(to + "T00:00:00Z");
   date.setUTCDate(date.getUTCDate() - days + 1);
   return { from: date.toISOString().slice(0,10), to, rollingDays: rolling.value && !p.all ? days : null };
@@ -62,7 +65,7 @@ async function provisionBatch() {
       for (const p of plan) {
         progress.value = "Creating " + (completed + 1) + " of " + plan.length + ": " + p.title + "…";
         state.value = await post<State>("/provision", {kind:p.kind,from:p.from,to:p.to,rollingDays:p.rollingDays,
-          automatic:autoSync.value,consent:true,sensitiveConsent:p.kind === "places_daily" && placesConsent.value});
+          automatic:autoSync.value,consent:true,sensitiveConsent:sensitive(p.kind) && placesConsent.value});
         completed++;
         if (completed < plan.length) await new Promise(resolve => setTimeout(resolve, 400));
       }
@@ -91,9 +94,9 @@ async function commandToggle(){await run(async()=>{state.value=await post<State>
 async function rotate(){await run(async()=>{try{state.value=await post<State>("/rotate",{token:token.value});}finally{token.value="";}});}
 async function repair(p:Projection){if(!window.confirm("Reconcile managed remote identity?"))return;await run(async()=>{state.value=await post<State>("/repair",{kind:p.kind,confirm:true,databaseId:repairDatabase.value,sourceId:repairSource.value});});}
 async function cleanup(p:Projection){if(!window.confirm("Archive the managed Notion copies? Canonical records are unchanged."))return;await run(async()=>{const r=await post<{remaining:number}>("/cleanup",{kind:p.kind,confirm:true});message.value=r.remaining+" remaining.";await load();});}
-async function range(p:Projection,rolling:boolean){if(!window.confirm(p.kind==="places_daily"
-    ? "Authorize this new export range for private daily location coverage? Managed copies outside the new range will be archived."
-    : "Change export coverage? Managed copies outside the new range will be archived."))return;await run(async()=>{state.value=await post<State>("/range",{kind:p.kind,from:rolling?p.from:from.value,to:rolling?p.to:to.value,rollingDays:rolling?rollingDays.value:null,consent:true,sensitiveConsent:p.kind==="places_daily"});});}
+async function range(p:Projection,rolling:boolean){if(!window.confirm(sensitive(p.kind)
+    ? "Authorize this new export range for private location coverage, including named zones for the zone projection? Managed copies outside the new range will be archived."
+    : "Change export coverage? Managed copies outside the new range will be archived."))return;await run(async()=>{state.value=await post<State>("/range",{kind:p.kind,from:rolling?p.from:from.value,to:rolling?p.to:to.value,rollingDays:rolling?rollingDays.value:null,consent:true,sensitiveConsent:sensitive(p.kind)});});}
 async function repairCommands(){if(!window.confirm("Recover the dedicated command inbox?"))return;await run(async()=>{state.value=await post<State>("/commands/repair",{confirm:true,databaseId:repairDatabase.value,sourceId:repairSource.value});});}
 onMounted(()=>{void run(load);});
 </script>
@@ -134,7 +137,7 @@ onMounted(()=>{void run(load);});
           <div v-for="p in choices.filter(p => available.some(a => a.kind === p.kind))" :key="p.kind" class="notion-choice">
             <label class="check notion-choice-label"><input v-model="p.selected" type="checkbox" :disabled="busy" @change="resetPreview()" /> <span>{{p.title}}</span></label>
             <span v-if="p.all" class="notion-muted">All eligible records</span>
-            <label v-else class="notion-days">Days <input v-model.number="p.days" type="number" min="1" :max="p.kind==='places_daily'?31:366" :aria-label="p.title + ' days'" :disabled="busy || !p.selected" @input="resetPreview()" /></label>
+            <label v-else class="notion-days">Days <input v-model.number="p.days" type="number" min="1" :max="maxDays(p.kind)" :aria-label="p.title + ' days'" :disabled="busy || !p.selected" @input="resetPreview()" /></label>
           </div>
         </div>
         <label class="check"><input v-model="autoSync" type="checkbox" :disabled="busy" /> Enable automatic sync and queue initial export</label>
@@ -149,7 +152,7 @@ onMounted(()=>{void run(load);});
             <template v-else><p>{{p.count}} records · {{allKinds.has(p.kind) ? "All eligible records" : p.from + " – " + p.to}}</p><details><summary>Exported fields</summary><p>{{p.fields.join(", ")}}</p></details></template>
           </div>
           <label class="check"><input v-model="batchConsent" type="checkbox" :disabled="busy" /> I authorize these copies in the connected Notion workspace.</label>
-          <label v-if="hasPlaces" class="check"><input v-model="placesConsent" type="checkbox" :disabled="busy" /> I separately authorize exporting private daily location coverage.</label>
+          <label v-if="hasPlaces" class="check"><input v-model="placesConsent" type="checkbox" :disabled="busy" /> I separately authorize exporting private location coverage, including named zones for the zone projection.</label>
           <button type="button" class="dashboard-primary" :disabled="busy || !batchReady || !batchConsent || (hasPlaces && !placesConsent)" @click="provisionBatch">Create {{selected.length}} projections</button>
         </div>
       </div>
@@ -163,10 +166,10 @@ onMounted(()=>{void run(load);});
       </form>
       <div v-if="preview">
         <p>{{preview.count}} records · {{preview.fields.join(", ")}}</p>
-        <p>Food catalog, goals and milestones include all eligible records regardless of dates.</p>
+        <p>Food catalog, goals, milestones and training plan include all eligible records regardless of dates.</p>
         <p><label class="check"><input v-model="exportConsent" type="checkbox" /> Create a dedicated Notion data source for this data.</label></p>
-        <p v-if="kind==='places_daily'"><label class="check"><input v-model="sensitiveConsent" type="checkbox"/> I separately authorize exporting private daily location coverage.</label></p>
-        <button :disabled="busy || !exportConsent || (kind==='places_daily' && !sensitiveConsent)" type="button" @click="provision">Provision</button>
+        <p v-if="sensitive(kind)"><label class="check"><input v-model="sensitiveConsent" type="checkbox"/> I separately authorize exporting private location coverage, including named zones for the zone projection.</label></p>
+        <button :disabled="busy || !exportConsent || (sensitive(kind) && !sensitiveConsent)" type="button" @click="provision">Provision</button>
       </div>
       </details>
       <div v-for="p in state.projections" :key="p.kind" class="notion-projection">
@@ -180,7 +183,7 @@ onMounted(()=>{void run(load);});
         <template v-if="p.provisionPending"><p><label>Existing database ID <input v-model="repairDatabase"/></label></p><p><label>Existing source ID <input v-model="repairSource"/></label></p></template>
         <button :disabled="busy" type="button" @click="repair(p)">Repair</button>
         <button v-if="p.ready" :disabled="busy" type="button" @click="cleanup(p)">Remove remote copies (next batch)</button>
-        <template v-if="p.ready && !p.cleanupPending"><p><label>Rolling days <input v-model.number="rollingDays" type="number" min="1" :max="p.kind==='places_daily'?31:366"/></label></p><button :disabled="busy" type="button" @click="range(p,true)">Use rolling range</button><button :disabled="busy || !from || !to" type="button" @click="range(p,false)">Use dates entered above</button></template>
+        <template v-if="p.ready && !p.cleanupPending"><p><label>Rolling days <input v-model.number="rollingDays" type="number" min="1" :max="maxDays(p.kind)"/></label></p><button :disabled="busy" type="button" @click="range(p,true)">Use rolling range</button><button :disabled="busy || !from || !to" type="button" @click="range(p,false)">Use dates entered above</button></template>
         </div></details>
       </div>
       <details class="settings-disclosure notion-advanced"><summary>Rotate integration token</summary><form @submit.prevent="rotate"><input v-model="token" type="password" autocomplete="off" required aria-label="New integration token"/><button :disabled="busy" type="submit">Rotate token</button></form></details>

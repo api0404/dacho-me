@@ -51,6 +51,9 @@ test("Notion typed commands use canonical write receipts and reject changed inte
     assert.equal(projected.name,"Synthetic food");
     assert.equal(projected.fields.Calories,100);
     assert.equal(projected.fields.Estimated,false);
+    assert.equal(projected.fields["Logged value"],50);
+    assert.equal(projected.fields["Logged unit"],"g");
+    assert.equal(projected.fields["Base amount per unit"],1);
     assert.equal(Date.parse(projected.fields["Consumed at"]),Date.parse(log.consumedAt));
     const requestId=randomUUID;
     const profile2={...profile,name:"Second food",amountPerPiece:50};

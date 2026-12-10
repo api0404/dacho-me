@@ -87,3 +87,7 @@ Added the strict `create_food` command with optional atomic initial nutrition bo
 ## Workflow parity follow-up (2026-12-10)
 
 Added full food-profile corrections, shared MCP unit conversion, existing-food batch logging, entry replacement and notes, explicit single-record deletion, day completion, nutrition targets, partial body/weight edits, body notes, goal deletion and milestone creation/edit/assignment/deletion (linked goals must first be reassigned). Added a [command reference](../notion-command-reference.md). All writes retain canonical validation, module authorization and persistent receipts. Backfill performance is intentionally deferred. Regression coverage extended; hosted CI and external verification pending.
+
+## Schema and projection expansion (2026-12-10)
+
+Implemented allowlisted additive v2 schema upgrades with parent/source identity and legacy type validation; no database recreation. Added typical quantity/favorite, logged quantity semantics, nutrition completeness/confidence, goal progress/schedule metrics, and opt-in current training plan, hourly movement, zone/day Places summaries and observed hourly Gym Occupancy. Existing location coverage remains unchanged. Notes exports and forecast histories remain deferred. No PostgreSQL migration; test coverage extended, CI and real Notion API verification pending.

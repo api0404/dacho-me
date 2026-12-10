@@ -9,7 +9,7 @@ import { commandConnection, commandPoll, commandSchema } from "./commands.js";
 import { HttpError } from "../../shared/errors.js";
 import { fingerprint } from "../../shared/intent.js";
 import { object, today, shift } from "../../shared/calendar.js";
-import { assertProjection, parseKind, projectionRange, projectionRows, projections, type Kind } from "./projections.js";
+import { assertProjection, parseKind, projectionRange, projectionRows, projections, sensitiveProjection, maxProjectionDays, type Kind } from "./projections.js";
 import { NotionClient, NotionThrottle, notionId, notionProperties, sameProperties, record, textValue } from "./remote.js";
 
 type Connection = { token_sealed: string; parent_id: string };
@@ -54,9 +54,9 @@ export async function syncProjection(user: string, kind: Kind, client: NotionCli
   const end=p.rolling_days?today():p.end_day;
   const start=p.rolling_days?shift(end,1-p.rolling_days):p.start_day;
   const prefix = "dacho:" + p.namespace + ":";
-  await client.assertSchema(source,p.database_id,kind);
   const parent = (await connection(user)).parent_id;
   await client.assertDatabaseParent(p.database_id,parent);
+  await client.assertSchema(source,p.database_id,kind,parent);
   const remote = await client.list(source,prefix);
   const desired = await projectionRows(user,kind,start,end);
   const db = postgresConnection();
@@ -176,10 +176,10 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     requireEnabled();
     const user = request.principal!.id, body = object(request.body), kind = parseKind(body.kind);
     const {from,to} = projectionRange(body.from,body.to);
-    if (body.consent !== true || (kind==="places_daily"&&body.sensitiveConsent!==true)) throw new HttpError(400,"Confirm this projection's external export and separate Places consent.");
+    if (body.consent !== true || (sensitiveProjection(kind)&&body.sensitiveConsent!==true)) throw new HttpError(400,"Confirm this projection's external export and separate Places consent.");
     const rolling = body.rollingDays ?? null;
     if (rolling !== null && (typeof rolling !== "number" || !Number.isInteger(rolling) || rolling < 1 ||
-        rolling > (kind === "places_daily" ? 31 : 366) || to !== today() || from !== shift(to, 1 - rolling)))
+        rolling > maxProjectionDays(kind) || to !== today() || from !== shift(to, 1 - rolling)))
       throw new HttpError(400, "Invalid rolling window; refresh the preview.");
     if (body.automatic !== undefined && typeof body.automatic !== "boolean") throw new HttpError(400, "Specify automatic sync.");
     const automatic = body.automatic === true;
@@ -230,12 +230,12 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     requireEnabled();
     const user=request.principal!.id,body=object(request.body),kind=parseKind(body.kind);
     const {from,to}=projectionRange(body.from,body.to);
-    if(body.consent!==true||(kind==="places_daily"&&body.sensitiveConsent!==true))throw new HttpError(400,"Confirm changed export coverage.");
+    if(body.consent!==true||(sensitiveProjection(kind)&&body.sensitiveConsent!==true))throw new HttpError(400,"Confirm changed export coverage.");
     return notionLock(user,async()=>{
       const p=await projection(user,kind);
       if(p.cleanup_pending)throw new HttpError(409,"Finish cleanup first.");
       const rolling=body.rollingDays===undefined||body.rollingDays===null?null:body.rollingDays;
-      if(rolling!==null&&(typeof rolling!=="number"||!Number.isInteger(rolling)||rolling<1||rolling>(kind==="places_daily"?31:366)))throw new HttpError(400,"Invalid rolling window.");
+      if(rolling!==null&&(typeof rolling!=="number"||!Number.isInteger(rolling)||rolling<1||rolling>maxProjectionDays(kind)))throw new HttpError(400,"Invalid rolling window.");
       await projectionRows(user,kind,rolling?shift(today(),1-rolling):from,rolling?today():to);
       await postgresConnection().query("UPDATE core.notion_projections SET start_day=$3,end_day=$4,rolling_days=$5,next_sync_at=now() WHERE user_id=$1 AND kind=$2",[user,kind,from,to,rolling]);
       return state(user);
@@ -266,12 +266,12 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         await client.assertDatabaseParent(database,c.parent_id);
         const remote=await client.request("GET","/databases/"+database);
         if(textValue(remote.title)!=="dacho.me — "+projections[kind].title+" ("+p.namespace.slice(0,8)+")")throw new HttpError(409,"Managed database title does not match.");
-        await client.assertSchema(source,database,kind);
+        await client.assertSchema(source,database,kind,c.parent_id);
         await db.query("UPDATE core.notion_projections SET database_id=$3,source_id=$4,provision_pending=false,last_error=NULL,next_sync_at=now() WHERE user_id=$1 AND kind=$2",[user,kind,database,source]);
       }else{
         if(!p.source_id||!p.database_id)throw new HttpError(409,"No source to repair.");
         await client.assertDatabaseParent(p.database_id,c.parent_id);
-        await client.assertSchema(p.source_id,p.database_id,kind);
+        await client.assertSchema(p.source_id,p.database_id,kind,c.parent_id);
         const pages=await client.list(p.source_id,"dacho:"+p.namespace+":");
         const rows=(await db.query<{record_key:string;page_id:string|null}>("SELECT record_key,page_id FROM core.notion_objects WHERE user_id=$1 AND kind=$2",[user,kind])).rows;
         let checked = 0, unresolved = 0;

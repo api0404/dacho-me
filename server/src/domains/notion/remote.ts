@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { HttpError } from "../../shared/errors.js";
-import { projections, type Kind, type Field } from "./projections.js";
+import { projections, schemaAdditions, projectionSchemaVersion, type Kind, type Field } from "./projections.js";
 
 export const notionVersion = "2025-09-03";
 type ObjectValue = Record<string, unknown>;
@@ -72,14 +72,33 @@ export class NotionClient {
     if (data.object !== "database" || data.id !== database || record(data.parent).page_id !== parent || data.in_trash === true || data.archived === true)
       throw new HttpError(409, "The managed database is no longer under the authorized parent.");
   }
-  async assertSchema(source: string, database: string, kind: Kind) {
-    return this.assertProperties(source,database,schema(kind));
+  async assertSchema(source: string, database: string, kind: Kind, parent?:string) {
+    const fields=schema(kind), additions=schemaAdditions[kind];
+    if(!parent||!additions)return this.assertProperties(source,database,fields);
+    const properties=await this.sourceProperties(source,database);
+    const missing:Record<string,unknown>={};
+    for(const [name,type] of Object.entries(fields)){
+      if(Object.hasOwn(properties,name)){
+        if(record(properties[name]).type!==type)throw new HttpError(409,"Notion schema changed. Restore the managed properties before syncing.");
+      }else if(Object.hasOwn(additions,name)){
+        missing[name]={[type]:{}};
+      }else throw new HttpError(409,"Notion schema changed. Restore the managed properties before syncing.");
+    }
+    if(!Object.keys(missing).length)return;
+    await this.assertDatabaseParent(database,parent);
+    // PATCH only newly introduced properties, never existing property types or IDs.
+    await this.request("PATCH","/data_sources/"+source,{properties:missing});
+    await this.assertDatabaseParent(database,parent);
+    await this.assertProperties(source,database,fields);
   }
-  async assertProperties(source:string,database:string,fields:Record<string,string>) {
+  private async sourceProperties(source:string,database:string) {
     const data = await this.request("GET", "/data_sources/" + source);
     if (data.object !== "data_source" || data.id !== source || record(data.parent).database_id !== database || data.in_trash === true || data.archived === true)
       throw new HttpError(409, "Notion data source ownership changed.");
-    const properties = record(data.properties);
+    return record(data.properties);
+  }
+  async assertProperties(source:string,database:string,fields:Record<string,string>) {
+    const properties=await this.sourceProperties(source,database);
     for (const [name, type] of Object.entries(fields)) {
       if (!properties[name] || record(properties[name]).type !== type)
         throw new HttpError(409, "Notion schema changed. Restore the managed properties before syncing.");
@@ -143,7 +162,7 @@ type Scalar = string | number | boolean | null;
 export function notionProperties(kind: Kind, key: string, name: string, fields: Record<string, Scalar>) {
   if (key.length > 2000) throw new HttpError(409, "Record key exceeds Notion limits.");
   const output: Record<string, ObjectValue> = { Name: { title: richText(name || key) },
-    "Record key": { rich_text: richText(key) }, "Canonical ID": { rich_text: richText(key.split(":").slice(2).join(":") || key) }, "Schema version": { number: 1 } };
+    "Record key": { rich_text: richText(key) }, "Canonical ID": { rich_text: richText(key.split(":").slice(2).join(":") || key) }, "Schema version": { number: projectionSchemaVersion(kind) } };
   for (const [field, type] of Object.entries(projections[kind].fields) as [string,Field][]) {
     const value = fields[field] ?? null;
     if (type === "rich_text") output[field] = { rich_text: richText(value === null ? "" : String(value)) };
@@ -155,6 +174,7 @@ export function notionProperties(kind: Kind, key: string, name: string, fields: 
 }
 export function sameProperties(actual: ObjectValue, expected: Record<string,ObjectValue>) {
   return Object.entries(expected).every(([name, value]) => {
+    if(!Object.hasOwn(actual,name))return false;
     const current = record(actual[name]);
     const type = Object.keys(value)[0];
     const a = current[type], b = value[type];

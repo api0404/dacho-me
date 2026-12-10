@@ -61,6 +61,12 @@ test("Notion projection preview preserves tenant scope, module grants, dates and
     assert.equal(days[0].fields.Steps,0);
     assert.equal(days[0].fields["Observed hours"],1);
     assert.equal(days[0].fields["Expected hours"],24);
+    const hourly=await projectionRows(user,"movement_hourly","2026-01-03","2026-01-03");
+    assert.equal(hourly.length,24);
+    assert.equal(hourly.find(row=>row.fields.Start===when.replace("Z",".000Z"))?.fields.Steps,0);
+    assert.equal(hourly.filter(row=>row.fields.Steps===null).length,23);
+    await assert.rejects(projectionRows(user,"movement_hourly","2026-01-01","2026-05-01"),/90 inclusive days/);
+    await assert.rejects(projectionRows("notion-neighbor","training_plan","2026-01-01","2026-01-01"),/source module/);
     assert.deepEqual(await projectionRows(user,"movement","2026-01-04","2026-01-04"),[]);
     await assert.rejects(projectionRows("notion-neighbor","movement","2026-01-03","2026-01-03"),error=>error.status===403);
   });
