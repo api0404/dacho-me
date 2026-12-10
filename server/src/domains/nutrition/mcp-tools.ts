@@ -44,6 +44,7 @@ const logItem = z.object({
 const update = z.object({
   action: z.literal("update"), requestId: requestId.optional(), entryId: id, revision: z.string().min(1).max(100),
   foodId: id.optional(), quantity: quantity.optional(), day: day.optional(),
+  refreshMacros: z.boolean().optional().describe("Explicitly replace only this entry’s historical nutrition snapshot with the current food profile scaled to its recorded base quantity. Without this flag, same-food quantity edits preserve historical nutrition. Requires compatible units; no new entry is created."),
   consumedAt: consumedAt.nullable().optional(), notes: notes.optional(),
 });
 const correction = z.discriminatedUnion("action", [
@@ -222,7 +223,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
 
   server.registerTool("correct_nutrition_entries", {
     title: "Correct or delete logged nutrition entries",
-    description: "Batch targeted changes. Read entry IDs and revisions with get_nutrition first. Update just the fields supplied. To replace the food, provide its ID and a quantity; this updates the entry, not either profile. To move an entry by date alone, its old time is cleared; supply the new timestamp to retain an exact time. Delete only the specified entries. Results are per item.",
+    description: "Batch targeted changes. Read entry IDs and revisions with get_nutrition first. Update just the fields supplied. To replace the food, provide its ID and a quantity; this updates the entry, not either profile. Set refreshMacros=true to deliberately recompute the selected entry from its current profile without replacing its ID or creation time. To move an entry by date alone, its old time is cleared; supply the new timestamp to retain an exact time. Delete only the specified entries. Results are per item.",
     inputSchema: { items: z.array(correction).min(1).max(8) },
     outputSchema: { results: z.array(z.discriminatedUnion("ok", [
       z.object({ ...batchIndex, entryId: id, ok: z.literal(true), entry: entryOutput.optional(),
@@ -251,7 +252,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
           const measurement = food && item.quantity ? baseQuantity(food, item.quantity) : undefined;
           const entry = await editEntry(userId, entryId, {
             revision: item.revision, foodId: item.foodId, day: date, consumedAt: item.consumedAt, notes: item.notes,
-            quantity: measurement?.value, estimated: measurement?.recorded.estimated, unit: food?.unit,
+            quantity: measurement?.value, estimated: measurement?.recorded.estimated, unit: food?.unit, refreshMacros: item.refreshMacros,
           }, measurement?.recorded);
           return { entry: entryResult(entry), affectedDays: [...new Set([current.day, entry.day])] };
         };

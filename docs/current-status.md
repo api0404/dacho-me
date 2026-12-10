@@ -11,14 +11,14 @@
 - Notion projection removal: `e286d53`, finalized migration 0023 in `cb5dc37`. No projection runtime, scheduler, APIs or UI remain in this source.
 - Latest full run: [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718). Build successful, backend unit 59/59, PostgreSQL 36/36, client model 33/33. Journal browser, Files/Notion settings and retirement tests passed. Full check failed, package/deploy skipped.
 
-## Blocking failures
+## Previous blocking failures (fixture fixes in source; CI pending)
 
 | Test | Evidence | Required follow-up |
 | --- | --- | --- |
 | client/tests/navigation-smoke.mjs:59 | Actual More menu contains Journal; expected list omits it | Update expected module-aware navigation contract |
 | client/tests/goals-browser.mjs:278 | Unhandled GET /api/journal/prompts requests | Add explicit authorized empty-prompt fixture or intentionally disable Journal for this test account; keep strict unknown-request assertion |
 
-Earlier duplicate migration version 0021 and shared date-control/cache-domain assertion failures were corrected in cb5dc37. No further code fixes are included in this docs-only checkpoint.
+Earlier duplicate migration version 0021 and shared date-control/cache-domain assertion failures were corrected in cb5dc37. The subsequent nutrition refresh change updates both browser fixtures without weakening strict assertions. Full rerun evidence is pending. The explicit `refreshMacros` option uses the shared nutrition edit service and includes a real PostgreSQL cross-transport regression; it does not automatically rewrite historical data.
 
 ## Roadmap at a glance
 

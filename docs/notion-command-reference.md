@@ -46,3 +46,11 @@ The server and account must enable the private inbox. All calls recheck the acco
 Whole-response snapshots are saved in PostgreSQL for the inbox. An authorization change prevents replay of a receipt under a broader prior grant. Discovery is live. The Boostcamp launch uses its own durable request handling and is not wrapped in a snapshot transaction. Results over 80,000 UTF-16 code units or 280,000 UTF-8 bytes are rejected; narrow dates, limits or offsets. The webhook, direct-page scheduling and fallback transport are unchanged.
 
 See [native MCP reference](mcp-connector.md) and [webhook setup](notion-webhooks.md).
+
+## Explicit historical macro correction (candidate)
+
+`correct_nutrition_entries` accepts `refreshMacros: true` on an update item. With the current entry ID and revision, it recomputes only that entry's nutrient snapshot from the current catalog profile and stored base quantity, retaining identity, creation/consumption time, original measurement and notes. If a quantity is also supplied, it uses that explicit amount. A compatible unit and complete profile are required. No implicit mass/volume conversion or retroactive catalog-wide update. Ordinary corrections still preserve the historical nutrient basis. This flag is available after the corresponding release; use discovery to verify it. The shared REST PATCH accepts the same boolean.
+
+```json
+{"action":"correct_nutrition_entries","requestId":"b3891e75-bfb0-453b-8c11-2b6474783f37","input":{"items":[{"action":"update","requestId":"b2891e75-bfb0-453b-8c11-2b6474783f37","entryId":"a2891e75-bfb0-453b-8c11-2b6474783f37","revision":"<current revision>","refreshMacros":true}]}}
+```

@@ -101,6 +101,53 @@ test("Notion and native MCP share tracker registrations, canonical writes and tr
     await pool.query("UPDATE identity.user_modules SET nutrition=true WHERE user_id=$1",[user]);
   });
 
+  await t.test("Explicit macro refresh preserves entry identity and measurement across REST, native MCP and Notion",async()=>{
+    const profile={name:"Refresh fixture",unit:"g",brand:"",category:"",notes:"",source:"Etikett",macros:{kcal:200,protein:10,carbs:30,fat:6},amountPerPiece:50};
+    const food=await saveFood(user,profile);
+    const day="2026-02-04";
+    const logged=(await invoke("log_nutrition",{day,items:[{requestId:randomUUID(),foodId:food.id,quantity:{value:2,unit:"piece",estimated:true},consumedAt:day+"T12:30:00+01:00",notes:"Keep original notes"}]})).data.results[0].entry;
+    const second=(await invoke("log_nutrition",{day,items:[{requestId:randomUUID(),foodId:food.id,quantity:{value:50,unit:"g"}}]})).data.results[0].entry;
+    const updated=await saveFood(user,{...profile,amountPerPiece:75,source:"Schätzung",macros:{kcal:140,protein:8,carbs:20,fat:3}},food.id,food.revision);
+    assert.equal((await findEntry(user,logged.id)).macros.kcal,200);
+    const schema=(await invoke("describe_tools",{names:["correct_nutrition_entries"]})).data.tools[0].inputSchema;
+    assert.equal(schema.properties.items.items.oneOf[0].properties.refreshMacros.type,"boolean");
+    const correction=cmd("correct_nutrition_entries",{items:[{action:"update",requestId:randomUUID(),entryId:logged.id,revision:logged.revision,refreshMacros:true}]});
+    const denied=await execute(other,correction);
+    assert.equal(denied.data.results[0].status,404);
+    const saved=await execute(user,correction);
+    assert.equal(saved.data.results[0].ok,true);
+    const entry=saved.data.results[0].entry;
+    assert.deepEqual(entry.macros,{kcal:140,protein:8,carbs:20,fat:3});
+    assert.equal(entry.id,logged.id);assert.equal(entry.createdAt,logged.createdAt);
+    assert.equal(entry.consumedAt,logged.consumedAt);assert.equal(entry.day,day);
+    assert.equal(entry.quantity,100);assert.equal(entry.quantityStatus,"Geschätzt");
+    assert.deepEqual(entry.loggedQuantity,logged.loggedQuantity);
+    assert.notEqual(entry.revision,logged.revision);
+    const stored=await findEntry(user,logged.id);
+    assert.equal(stored.notes,"Keep original notes");
+    assert.equal(stored.source,"Schätzung");
+    assert.equal((await findEntry(user,second.id)).macros.kcal,100);
+    assert.equal(saved.data.balances[0].totals.kcal,240);
+    assert.equal(saved.data.balances[0].count,2);
+    assert.deepEqual(await execute(user,correction),saved);
+    const native=await call("correct_nutrition_entries",correction.input);
+    assert.equal(native.results[0].entry.revision,entry.revision);
+    assert.deepEqual(native.results[0].entry.macros,entry.macros);
+    const stale=await invoke("correct_nutrition_entries",{items:[{...correction.input.items[0],requestId:randomUUID()}]});
+    assert.equal(stale.data.results[0].status,409);
+    const invalid=await app.inject({method:"PATCH",url:"/nutrition/entries/"+second.id,headers:owner,payload:{revision:second.revision,refreshMacros:"true"}});
+    assert.equal(invalid.statusCode,400,invalid.body);
+    const rest=await app.inject({method:"PATCH",url:"/nutrition/entries/"+second.id,headers:owner,payload:{revision:second.revision,refreshMacros:true}});
+    assert.equal(rest.statusCode,200,rest.body);
+    assert.equal(rest.json().macros.kcal,70);
+    assert.equal(rest.json().id,second.id);
+    const incompatible=await saveFood(user,{...profile,unit:"ml"},food.id,updated.revision);
+    assert.ok(incompatible);
+    const refused=await invoke("correct_nutrition_entries",{items:[{action:"update",requestId:randomUUID(),entryId:entry.id,revision:entry.revision,refreshMacros:true}]});
+    assert.equal(refused.data.results[0].status,422);
+    assert.equal((await findEntry(user,entry.id)).revision,entry.revision);
+  });
+
   await t.test("Body and goal writes share native contracts and roll back failed transport receipts",async()=>{
     const key=randomUUID();
     await pool.query("CREATE FUNCTION core.fixture_reject_notion_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.request_id='"+key+"' THEN RAISE EXCEPTION 'fixture receipt failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fixture_notion_receipt BEFORE UPDATE ON core.write_receipts FOR EACH ROW EXECUTE FUNCTION core.fixture_reject_notion_receipt();");

@@ -210,22 +210,29 @@ export function editEntry(user: string, id: string, input: Json, recorded?: Logg
     const status = input.estimated === undefined ? (quantity !== entry.quantity ? "Genau" : entry.quantityStatus)
       : input.estimated === true ? "Geschätzt" : "Genau";
     const basisChanged = input.unit !== undefined && input.unit !== entry.unit;
-    const recalculate = replacement || basisChanged || quantity !== entry.quantity;
-    const measured = recorded ?? (recalculate ? null : entry.loggedQuantity);
+    if (input.refreshMacros !== undefined && typeof input.refreshMacros !== "boolean")
+      throw new HttpError(400, "refreshMacros must be a boolean.");
+    const refresh = input.refreshMacros === true;
+    const measurementChanged = replacement || basisChanged || quantity !== entry.quantity;
+    const recalculate = measurementChanged || refresh;
+    // Refreshing nutrition alone must not discard the original portion conversion.
+    const measured = recorded ?? (measurementChanged ? null : entry.loggedQuantity);
     let macros = macroKeys.map(key => entry.macros[key]);
     let { name, unit, source } = entry;
     if (recalculate) {
       if (quantity === null) throw new HttpError(422, "Enter a quantity.");
-      if (!replacement && !basisChanged && entry.quantity && macroKeys.every(key => entry.macros[key] !== null))
+      if (!refresh && !replacement && !basisChanged && entry.quantity && macroKeys.every(key => entry.macros[key] !== null))
         macros = scaled(entry.macros, quantity / entry.quantity);
       else {
+        if (refresh && !foodId) throw new HttpError(422, "Select a food profile before refreshing nutrition values.");
         const food = foodId ? await findFood(user, foodId) : null;
         if (!food?.unit || macroKeys.some(key => food.macros[key] === null) ||
             (input.unit !== undefined ? input.unit !== food.unit : !replacement && entry.unit !== food.unit))
           throw new HttpError(422, "This food lacks a supported measurement basis or nutrition values.");
         macros = scaled(food.macros, quantity / 100);
         unit = food.unit;
-        if (replacement) { name = food.name; source = sourceFrom(food); }
+        if (replacement) name = food.name;
+        if (replacement || refresh) source = sourceFrom(food);
       }
     }
     if (!recalculate && day === entry.day && stamp === entry.consumedAt && notes === entry.notes &&

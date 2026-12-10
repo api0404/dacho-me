@@ -44,6 +44,7 @@ try{
   if(path==='/api/nutrition/history')return route.fulfill({json:{days:[]}});
   if(path==='/api/training/occupancy'&&request.method()==='GET')return route.fulfill({json:{studios:[],studio:null,bedtime:null}});
   if(path==='/api/training/analytics')return route.fulfill({json:{connected:false,program:{days:[]},sessions:[]}});
+  if(path==='/api/journal/prompts'&&request.method()==='GET')return route.fulfill({json:{prompts:[]}});
   if(path==='/api/activity/history')return route.fulfill({json:{connected:false,days:[]}});
   if(path.startsWith('/api/')){unexpected.push(request.method()+' '+path);return route.fulfill({status:501,json:{error:'Unexpected fixture request: '+path}});}
   if(path==='/broken-avatar.png')return route.fulfill({status:404,body:''});
