@@ -75,14 +75,18 @@ export function summarize(spans:Span[],first:number,last:number,categoryRules:Ru
   return {unique,deviceTime,afk,unknown,sessions,switches,apps:ranking(apps),domains:ranking(domains),categories:ranking(categories)};
 }
 export async function overview(user:string,input:unknown,zone:string) {
-  const r=range(input,zone),last=Math.min(r.last,Date.now());
+  // Revoked credentials retain history but are excluded from normal analytics.
+  const {includeRevoked,...rangeInput}=input as Record<string,unknown>;
+  if(includeRevoked!==undefined&&includeRevoked!=="true"&&includeRevoked!=="false")throw new HttpError(400,"Invalid includeRevoked flag.");
+  const r=range(rangeInput,zone),last=Math.min(r.last,Date.now());
+  const owned=(await devices(user)) as {id:string;label:string;revokedAt:string|null;createdAt:Date|string}[];
+  const selected=owned.filter(d=>(includeRevoked==="true"||!d.revokedAt)&&(!r.device||d.id===r.device));
   const {rows}=await postgresConnection().query<{device:string;stream:Stream;start:Date;end:Date;app:string|null;domain:string|null;afk:string|null}>(`SELECT device_id AS device,stream,start_at AS start,end_at AS end,app,domain,afk FROM digital_activity.intervals
-    WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 AND ($4::uuid IS NULL OR device_id=$4) ORDER BY start_at LIMIT 150001`,[user,new Date(Math.floor(r.first/HOUR)*HOUR),new Date(r.last),r.device??null]);
+    WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 AND device_id=ANY($4::uuid[]) ORDER BY start_at LIMIT 150001`,[user,new Date(Math.floor(r.first/HOUR)*HOUR),new Date(r.last),selected.map(d=>d.id)]);
   if(rows.length>150000)throw new HttpError(409,"Choose a smaller range.");
   const spans=sweep(rows.map(s=>({...s,start:s.start.getTime(),end:s.end.getTime()})),r.first,last);
   const categoryRules=await rules(user);
-  const owned=(await devices(user)) as {id:string;label:string;revokedAt:string|null;createdAt:Date|string}[];
-  const deviceStats=owned.filter(d=>!r.device||d.id===r.device).map(d=>{
+  const deviceStats=selected.map(d=>{
     const observed=spans.filter(s=>s.device===d.id),start=r.first,end=last;
     const summary=summarize(observed,start,end,categoryRules),covered=summary.deviceTime+summary.afk+summary.unknown;
     return {id:d.id,label:d.label,active:summary.unique,afk:summary.afk,ambiguous:summary.unknown,unobserved:Math.max(0,end-start-covered),coverage:Math.max(0,Math.min(1,covered/Math.max(1,end-start)))};

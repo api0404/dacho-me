@@ -35,10 +35,11 @@ const historyTo=computed(()=>{if(period.value==="custom")return customTo.value;c
 const from=computed(()=>tab.value==="Overview"?today.value:historyFrom.value);
 const to=computed(()=>tab.value==="Overview"?today.value:historyTo.value);
 const singleDay=computed(()=>from.value===to.value);
-const query=computed(()=>new URLSearchParams({from:from.value,to:to.value,...(tab.value==="History"&&device.value?{device:device.value}:{})}).toString());
+const query=computed(()=>new URLSearchParams({from:from.value,to:to.value,...(tab.value==="History"&&device.value?{device:device.value}:{}),...(tab.value==="History"&&includeRevoked.value?{includeRevoked:"true"}:{})}).toString());
 const exportHref=computed(()=>"/api/digital-activity/export?"+new URLSearchParams({from:from.value,to:to.value}));
 const filtersOpen=ref(false),filterSheet=ref<InstanceType<typeof AppSheet>>();
-const pendingFilters=ref({from:nowDay(),to:nowDay(),device:""});
+const includeRevoked=ref(false),showRevoked=ref(false);
+const pendingFilters=ref({from:nowDay(),to:nowDay(),device:"",includeRevoked:false});
 const filterError=ref("");
 const displayDay=(day:string,options:Intl.DateTimeFormatOptions={day:"numeric",month:"short"})=>new Intl.DateTimeFormat(undefined,{...options,timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
 const rangeLabel=computed(()=>period.value==="month"?displayDay(historyFrom.value,{month:"long",year:"numeric"}):historyFrom.value===historyTo.value?displayDay(historyFrom.value,{weekday:"long",day:"numeric",month:"short"}):displayDay(historyFrom.value)+" – "+displayDay(historyTo.value));
@@ -46,8 +47,8 @@ const canAdvance=computed(()=>historyTo.value<today.value);
 function chooseRange(mode:"day"|"week"|"month"){if(period.value==="custom")selectedDay.value=customTo.value;period.value=mode;}
 function moveRange(direction:number){if(period.value==="custom"||direction>0&&!canAdvance.value)return;const day=historyFrom.value;
  const next=period.value==="month"?new Date(Date.UTC(+day.slice(0,4),+day.slice(5,7)-1+direction,1)).toISOString().slice(0,10):shift(day,direction*(period.value==="week"?7:1));selectedDay.value=next>today.value?today.value:next;}
-function openFilters(){pendingFilters.value={from:historyFrom.value,to:historyTo.value,device:device.value};filterError.value="";filtersOpen.value=true;}
-function applyFilters(){const p=pendingFilters.value;if(!p.from||!p.to||p.from>p.to||p.to>today.value||p.to>shift(p.from,30)){filterError.value="Choose a range of at most 31 days.";return;}if(p.from!==historyFrom.value||p.to!==historyTo.value){customFrom.value=p.from;customTo.value=p.to;period.value="custom";}device.value=p.device;filterSheet.value?.dismiss();filtersOpen.value=false;}
+function openFilters(){pendingFilters.value={from:historyFrom.value,to:historyTo.value,device:device.value,includeRevoked:includeRevoked.value};filterError.value="";filtersOpen.value=true;}
+function applyFilters(){const p=pendingFilters.value;if(!p.from||!p.to||p.from>p.to||p.to>today.value||p.to>shift(p.from,30)){filterError.value="Choose a range of at most 31 days.";return;}if(p.from!==historyFrom.value||p.to!==historyTo.value){customFrom.value=p.from;customTo.value=p.to;period.value="custom";}includeRevoked.value=p.includeRevoked;device.value=p.device;filterSheet.value?.dismiss();filtersOpen.value=false;}
 const group=ref<"Category"|"App"|"Domain">("Category");
 const ranks=computed(()=>group.value==="Category"?report.value?.categories??[]:group.value==="App"?report.value?.apps??[]:report.value?.domains??[]);
 const palette=["#769bc9","#79a98f","#b69156","#a58abf","#c88383","#779ca6"];
@@ -65,7 +66,12 @@ const pairLabel = ref(""), pairConsent = ref(false);
 const downloadHref = "/api/digital-activity/download";
 const issued=ref<{id:string;token:string}>(),selectedSpan=ref<Span>();
 let requestVersion=0,controller:AbortController|undefined;
-const visibleDevices=computed(()=>config.value?.devices.filter(d=>tab.value!=="History"||!device.value||d.id===device.value)??[]);
+const activeDevices=computed(()=>config.value?.devices.filter(d=>!d.revokedAt)??[]);
+const revokedDevices=computed(()=>config.value?.devices.filter(d=>d.revokedAt)??[]);
+const settingsDevices=computed(()=>showRevoked.value?[...activeDevices.value,...revokedDevices.value]:activeDevices.value);
+const filterDevices=computed(()=>pendingFilters.value.includeRevoked?[...activeDevices.value,...revokedDevices.value]:activeDevices.value);
+const visibleDevices=computed(()=> (tab.value==="History"&&includeRevoked.value?[...activeDevices.value,...revokedDevices.value]:activeDevices.value).filter(d=>tab.value!=="History"||!device.value||d.id===device.value));
+watch(()=>pendingFilters.value.includeRevoked,()=>{if(!filterDevices.value.some(d=>d.id===pendingFilters.value.device))pendingFilters.value.device="";});
 const lanes=computed(()=>visibleDevices.value.map(d=>({device:d,spans:report.value?.lanes.filter(s=>s.device===d.id)??[]})));
 const duration=(ms:number)=>{const minutes=Math.round(ms/60000);return minutes>=60?Math.floor(minutes/60)+" h "+(minutes%60)+" min":minutes+" min";};
 const compactDuration=(ms:number)=>duration(ms).replace(/(\d+) h/g,"$1h").replace(/(\d+) min/g,"$1m");
@@ -76,11 +82,11 @@ const percent=(n:number,d:number)=>d>0?Math.max(0,Math.min(100,n/d*100)):0;
 function position(s:Span) {const r=report.value;if(!r)return {};const full=r.calendarEnd-r.start||1;return {left:percent(s.start-r.start,full)+"%",width:percent(s.end-s.start,full)+"%"};}
 async function loadConfig(){
   const data=await apiJson<Config>("/digital-activity/config",{cache:"no-store"});
-  config.value=data;zone.value=data.settings.timezone;today.value=nowDay();retention.value=data.settings.retentionDays;ruleDraft.value=(data.rules??[]).map(r=>({...r}));
+  config.value=data;if(device.value&&!data.devices.some(d=>d.id===device.value&&(includeRevoked.value||!d.revokedAt)))device.value="";zone.value=data.settings.timezone;today.value=nowDay();retention.value=data.settings.retentionDays;ruleDraft.value=(data.rules??[]).map(r=>({...r}));
 }
 async function loadReport(){
   if(!access.value||!config.value||tab.value==="Settings"||!active)return;
-  if(!config.value.devices.length){report.value=undefined;weekReport.value=undefined;loading.value=false;return;}
+  if(!visibleDevices.value.length){requestVersion++;controller?.abort();report.value=undefined;weekReport.value=undefined;loading.value=false;return;}
   controller?.abort();controller=new AbortController();const version=++requestVersion;
   loading.value=true;error.value="";selectedSpan.value=undefined;report.value=undefined;weekReport.value=undefined;historyLimit.value=80;
   try {const signal=controller.signal;const weekly=new URLSearchParams({from:shift(today.value,-6),to:today.value});const [data,week]=await Promise.all([apiJson<Report>("/digital-activity/overview?"+query.value,{cache:"no-store",signal}),tab.value==="Overview"?apiJson<Report>("/digital-activity/overview?"+weekly,{cache:"no-store",signal}).catch(()=>undefined):Promise.resolve(undefined)]);if(version===requestVersion){report.value=data;weekReport.value=week;}}
@@ -154,6 +160,7 @@ function start(){if(active)return;active=true;window.addEventListener("dacho:res
 function stop(){if(!active)return;active=false;requestVersion++;controller?.abort();issued.value=undefined;window.removeEventListener("dacho:resume",refresh);}
 watch([tab,query],()=>{if(config.value&&!checkingAccess.value&&tab.value!=="Settings")void loadReport();});
 watch(tab,(next,previous)=>{
+  if(next!=="Settings")showRevoked.value=false;
   filtersOpen.value=false;selectedSpan.value=undefined;
   if(next==="Settings"){requestVersion++;controller?.abort();loading.value=false;}
   else if(previous==="Settings"){issued.value=undefined;}
@@ -195,17 +202,17 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
         </section>
 
         <template v-if="tab!=='Settings'">
-          <section v-if="!config.devices.length" class="tracker-section tracker-panel dashboard-panel dashboard-inset">
-            <h2>No enrolled devices</h2><p>Connect an ActivityWatch bridge on a computer to start collecting usage.</p><div class="tracker-actions"><a :href="root+'#settings'">Set up a device</a><a :href="downloadHref" download="DachoActivitySetup.exe">Download Client for this Device</a></div>
+          <section v-if="!visibleDevices.length" class="tracker-section tracker-panel dashboard-panel dashboard-inset">
+            <h2>{{revokedDevices.length?'No active devices':'No enrolled devices'}}</h2><p v-if="revokedDevices.length">Disconnected devices are excluded. Include them in History filters to view their saved data.</p><p v-else>Connect an ActivityWatch bridge on a computer to start collecting usage.</p><div class="tracker-actions"><a :href="root+'#settings'">Set up a device</a><a :href="downloadHref" download="DachoActivitySetup.exe">Download Client for this Device</a></div>
           </section>
           <section v-if="tab==='History'" class="tracker-section tracker-panel dashboard-panel dashboard-inset digital-history-controls">
             <div class="tracker-date-nav"><button type="button" aria-label="Previous period" :disabled="period==='custom'" @click="moveRange(-1)"><AppIcon name="back" :size="19"/></button><strong aria-live="polite">{{rangeLabel}}</strong><button type="button" aria-label="Next period" :disabled="period==='custom'||!canAdvance" @click="moveRange(1)"><AppIcon name="right" :size="19"/></button></div>
             <div class="tracker-period" role="group" aria-label="History range"><button v-for="mode in (['day','week','month'] as const)" :key="mode" type="button" :aria-pressed="period===mode" @click="chooseRange(mode)">{{mode[0].toUpperCase()+mode.slice(1)}}</button><button type="button" aria-label="History filters" aria-haspopup="dialog" :aria-expanded="filtersOpen" @click="openFilters"><AppIcon name="filter" :size="19"/></button></div>
-            <small v-if="device||period==='custom'">Filters: {{[device?deviceName(device):'',period==='custom'?'Custom range':''].filter(Boolean).join(' · ')}}</small>
-            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Cancel" @close="filtersOpen=false"><form class="tracker-form" @submit.prevent="applyFilters"><div class="tracker-grid two"><DateRangePicker v-model:from="pendingFilters.from" v-model:to="pendingFilters.to" :max="today" required/><label>Device<select v-model="pendingFilters.device" aria-label="Device"><option value="">All devices</option><option v-for="d in config.devices" :key="d.id" :value="d.id">{{d.label}}</option></select></label></div><p v-if="filterError" role="alert">{{filterError}}</p><button type="submit">Apply filters</button></form></AppSheet>
+            <small v-if="device||period==='custom'||includeRevoked">Filters: {{[device?deviceName(device):'',period==='custom'?'Custom range':'',includeRevoked?'Disconnected devices included':''].filter(Boolean).join(' · ')}}</small>
+            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Cancel" @close="filtersOpen=false"><form class="tracker-form" @submit.prevent="applyFilters"><div class="tracker-grid two"><DateRangePicker v-model:from="pendingFilters.from" v-model:to="pendingFilters.to" :max="today" required/><label>Device<select v-model="pendingFilters.device" aria-label="Device"><option value="">{{pendingFilters.includeRevoked?'All devices':'Active devices'}}</option><option v-for="d in filterDevices" :key="d.id" :value="d.id">{{d.label}}{{d.revokedAt?' (Disconnected)':''}}</option></select></label></div><label v-if="revokedDevices.length" class="tracker-check"><input v-model="pendingFilters.includeRevoked" type="checkbox">Include disconnected devices</label><p v-if="filterError" role="alert">{{filterError}}</p><button type="submit">Apply filters</button></form></AppSheet>
           </section>
-          <LoadingSkeleton v-if="loading && config.devices.length" layout="list" label="Loading activity…"/>
-          <template v-else-if="report&&config.devices.length">
+          <LoadingSkeleton v-if="loading && visibleDevices.length" layout="list" label="Loading activity…"/>
+          <template v-else-if="report&&visibleDevices.length">
             <div v-if="tab==='Overview'" class="dashboard-panels tracker-columns digital-overview-layout">
               <div class="dashboard-stack tracker-column">
                 <section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
@@ -309,11 +316,12 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
           </section>
           <section class="tracker-section tracker-panel dashboard-panel dashboard-inset">
             <h2>Devices</h2>
-            <div v-if="issued" class="digital-issued"><strong>One-time replacement token</strong><p>Use Rotate token in the Windows client to apply it to the existing device.</p><input :value="issued.token" readonly aria-label="Device token" autocomplete="off" spellcheck="false"><div class="tracker-actions"><button @click="copy">Copy token</button><button @click="issued=undefined">Hide token</button></div></div><p v-if="!config.devices.length" class="muted">No devices enrolled.</p>
-            <div v-for="d in config.devices" :key="d.id" class="digital-device">
-              <div class="tracker-spotted"><AppIcon name="activity" :size="24" class="tracker-place-icon"/><div><strong>{{d.label}}</strong><small>{{d.revokedAt?'Revoked':d.lastSuccessAt?'Last sync · '+date(d.lastSuccessAt):'Awaiting first sync'}} · {{d.browserEnabled?'Domains allowed':'Apps only'}}</small><small>Last contact · {{date(d.lastContactAt)}}</small><small v-if="d.agentVersion">Bridge {{d.agentVersion}}<template v-if="d.sourceVersion"> · ActivityWatch {{d.sourceVersion}}</template></small></div></div>
+            <div v-if="issued" class="digital-issued"><strong>One-time replacement token</strong><p>Use Rotate token in the Windows client to apply it to the existing device.</p><input :value="issued.token" readonly aria-label="Device token" autocomplete="off" spellcheck="false"><div class="tracker-actions"><button @click="copy">Copy token</button><button @click="issued=undefined">Hide token</button></div></div><p v-if="!activeDevices.length" class="muted">No active devices.</p>
+            <div v-for="d in settingsDevices" :key="d.id" class="digital-device" :class="{'digital-disconnected':d.revokedAt}">
+              <div class="tracker-spotted"><AppIcon name="activity" :size="24" class="tracker-place-icon"/><div><strong>{{d.label}}</strong><small>{{d.revokedAt?'Disconnected':d.lastSuccessAt?'Last sync · '+date(d.lastSuccessAt):'Awaiting first sync'}} · {{d.browserEnabled?'Domains allowed':'Apps only'}}</small><small>Last contact · {{date(d.lastContactAt)}}</small><small v-if="d.agentVersion">Bridge {{d.agentVersion}}<template v-if="d.sourceVersion"> · ActivityWatch {{d.sourceVersion}}</template></small></div></div>
               <div v-if="!d.revokedAt" class="tracker-actions"><button :disabled="busy" @click="browserPolicy(d)">{{d.browserEnabled?'Disable domains':'Allow domains'}}</button><button :disabled="busy" @click="rotate(d)">Rotate</button><button :disabled="busy" class="danger" @click="revoke(d)">Revoke</button></div>
             </div>
+            <button v-if="revokedDevices.length" type="button" class="tracker-row digital-disconnected-toggle" :aria-expanded="showRevoked" @click="showRevoked=!showRevoked"><AppIcon name="history" :size="18" class="tracker-row-icon"/><span class="tracker-row-label">{{showRevoked?'Hide':'Show'}} disconnected devices ({{revokedDevices.length}})</span><AppIcon name="right" :size="16" class="tracker-chevron"/></button>
           </section>
 
           </div><div class="dashboard-stack tracker-column">
@@ -373,6 +381,9 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
 .digital-issued input{width:100%;min-width:0}
 .digital-device{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:12px 0;flex-wrap:wrap}
 .digital-device small{display:block}
+.digital-disconnected{opacity:.7}
+.digital-page .digital-disconnected-toggle{width:100%;font-size:.84rem;color:var(--muted)}
+.digital-disconnected-toggle[aria-expanded=true] .tracker-chevron{transform:rotate(90deg)}
 .digital-rule{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;border-top:1px solid var(--line);padding:10px 0}
 .digital-rule :is(input,select){width:100%;min-width:0}
 .digital-download{justify-self:start;width:fit-content}

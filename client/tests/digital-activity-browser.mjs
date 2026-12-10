@@ -10,12 +10,12 @@ const pairingCode="a".repeat(35)+"TEST_123";
 const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const start=Date.parse(day+"T00:00:00Z");
 const deviceId="12345678-1234-4234-8234-123456789abc";
-const payload=()=>({from:day,to:day,timezone:"Europe/Vienna",day,start,end:start+12*3600000,calendarEnd:start+24*3600000,
-  unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0,hasObservations:devices.length>0,lanesTruncated:false,
+const payload=(selected=devices)=>({from:day,to:day,timezone:"Europe/Vienna",day,start,end:start+12*3600000,calendarEnd:start+24*3600000,
+  unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0,hasObservations:selected.length>0,lanesTruncated:false,
   daily:[{day,start,end:start+12*3600000,calendarEnd:start+24*3600000,unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0}],
   apps:[{name:"code",milliseconds:3600000}],domains:[],categories:[{name:"Development",milliseconds:3600000}],
-  deviceStats:devices.map(d=>({id:d.id,label:d.label,active:3600000,afk:1800000,ambiguous:0,unobserved:37800000,coverage:.125})),
-  lanes:devices.map(d=>({device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null}))});
+  deviceStats:selected.map(d=>({id:d.id,label:d.label,active:3600000,afk:1800000,ambiguous:0,unobserved:37800000,coverage:.125})),
+  lanes:selected.map(d=>({device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null}))});
 const errors=[];page.on("pageerror",error=>errors.push(error.message));
 await page.route("**/auth/get-session",route=>route.fulfill({json:signedIn ? {user} : null}));
 await page.route("**/auth/sign-in/email",route=>{signedIn=true;return route.fulfill({json:{user}});});
@@ -23,7 +23,7 @@ await page.route("**/api/**",route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname,json=value=>route.fulfill({json:value});
   if(path==="/api/account/access")return json({modules:{files:false,nutrition:false,weight:false,boostcamp:false,places:false,digital_activity:granted}});
   if(path==="/api/digital-activity/config")return json({settings:{timezone:"Europe/Vienna",retentionDays:365},devices,rules});
-  if(path==="/api/digital-activity/overview"){requests++;return json(payload());}
+  if(path==="/api/digital-activity/overview"){requests++;return json(payload(devices.filter(d=>(url.searchParams.get("includeRevoked")==="true"||!d.revokedAt)&&(!url.searchParams.get("device")||url.searchParams.get("device")===d.id))));}
   if(path==="/api/digital-activity/pairing/details"){
     assert.deepEqual(req.postDataJSON(),{code:pairingCode});
     return json({browserEnabled:false});
@@ -111,6 +111,25 @@ try {
   page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Revoke",exact:true}).click();
   await page.getByText("Device revoked.",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Rotate",exact:true}).count(),0);
+  assert.equal(await page.locator(".digital-device").count(),0);
+  await page.getByRole("button",{name:"Show disconnected devices (1)",exact:true}).click();
+  assert.equal(await page.locator(".digital-device").count(),1);
+  await page.getByRole("button",{name:"Hide disconnected devices (1)",exact:true}).click();
+  assert.equal(await page.locator(".digital-device").count(),0);
+  await tabs.getByRole("link",{name:"Overview",exact:true}).click();
+  await page.getByRole("heading",{name:"No active devices",exact:true}).waitFor();
+  await tabs.getByRole("link",{name:"History",exact:true}).click();
+  await page.getByRole("button",{name:"History filters",exact:true}).click();
+  assert.equal(await sheet.getByLabel("Device",{exact:true}).locator("option").count(),1);
+  await sheet.getByLabel("Include disconnected devices",{exact:true}).check();
+  await sheet.getByLabel("Device",{exact:true}).selectOption(deviceId);
+  const included=page.waitForRequest(r=>r.url().includes("/api/digital-activity/overview?")&&new URL(r.url()).searchParams.get("includeRevoked")==="true");
+  await sheet.getByRole("button",{name:"Apply filters",exact:true}).click();
+  await included;
+  await page.getByText("Filters: Desktop · Disconnected devices included",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
+  await tabs.getByRole("link",{name:"Overview",exact:true}).click();
+  await page.getByRole("heading",{name:"No active devices",exact:true}).waitFor();
   granted=false;const before=requests;await page.reload();
   await page.getByText("Digital Activity is available to enabled accounts only.",{exact:true}).waitFor();
   assert.equal(requests,before);
