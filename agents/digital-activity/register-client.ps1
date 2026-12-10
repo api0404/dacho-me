@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][ValidateSet('Protect','Register','Start','Remove','Test')][string]$Action)
+param([Parameter(Mandatory)][ValidateSet('Protect','Register','Start','Stop','Status','Remove','Test')][string]$Action)
 $ErrorActionPreference = 'Stop'
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 $taskName = 'dacho.me Digital Activity ' + $user.User.Value
@@ -17,6 +17,17 @@ function Protect-Directory($path) {
 
 if ($Action -eq 'Protect') {
     Protect-Directory $root
+    exit
+}
+
+if ($Action -eq 'Status') {
+    $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($task) { Write-Output $task.State.ToString() } else { Write-Output 'Missing' }
+    exit
+}
+if ($Action -eq 'Stop') {
+    $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($task) { Stop-ScheduledTask -InputObject $task }
     exit
 }
 

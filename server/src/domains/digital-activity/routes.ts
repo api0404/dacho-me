@@ -21,7 +21,7 @@ export async function registerDigitalIntake(app:FastifyInstance) {
       const local=["127.0.0.1","::1","::ffff:127.0.0.1"].includes(r.raw.socket.remoteAddress??"")&&typeof r.headers["x-real-ip"]==="string";
       if(forwarded!=="https"&&!(forwarded===undefined&&local))return reply.code(403).send();
     },
-    errorHandler(error:import("fastify").FastifyError,_r:import("fastify").FastifyRequest,reply:import("fastify").FastifyReply){const status=error instanceof HttpError?error.status:error.statusCode??500;return reply.code(status).send({error:status===429?"Retry later.":"Digital Activity report rejected."});}
+    errorHandler(error:import("fastify").FastifyError,r:import("fastify").FastifyRequest,reply:import("fastify").FastifyReply){const status=error instanceof HttpError?error.status:error.statusCode??500;if(status>=500){const code=typeof error.code==="string"&&/^[A-Z0-9_]{1,48}$/.test(error.code)?error.code:"UNKNOWN";console.error("Digital Activity intake failed",{route:r.routeOptions.url,status,code});}return reply.code(status).send({error:status===429?"Retry later.":"Digital Activity report rejected."});}
   };
   app.post(digitalIntakePath,options,r=>{const batch=parse(batchSchema,r.body);return ingest(r.headers.authorization,batch.partitions,batch);});
   app.post(digitalPairingStartPath, {

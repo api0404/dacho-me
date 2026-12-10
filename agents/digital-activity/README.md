@@ -11,3 +11,7 @@ The device secret is generated on the computer and protected with user-scoped Wi
 The Windows workflow bundles the setup and verifies execution and Scheduled Task registration. For publishing, use the exact passing commit’s `dist/bridge.exe` from the workflow artifact, check the archive integrity and stage the executable atomically as `/srv/dacho-downloads/DachoActivitySetup.exe` on the VPS. The authenticated Digital Activity download route serves it from there. No application-service write access to that directory is needed.
 
 Run bridge tests from the repository root with `python -m unittest discover -s agents/digital-activity -v`.
+
+## Desktop client 1.2
+
+The redesigned dark Windows client has four setup steps, a sanitized review, explicit pairing status and a local dashboard showing last acknowledged sync, queue length and pause state. Windows task actions and credential rotation are grouped under Settings. Network operations run outside the GUI event loop. Pairing errors show a safe HTTP status or local error category instead of server bodies or secrets. Download the new executable and open Settings → Install this version to replace an already installed copy without resetting revisions or credentials; use Retry autostart if the task needs repair. The installer will also update an existing copy when completing pending enrollment. The Windows workflow renders synthetic wizard screens and checks task registration; physical layout and live pairing remain separate acceptance checks.
