@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 ROOT = pathlib.Path(os.environ.get("LOCALAPPDATA", pathlib.Path.home())) / "dacho-me" / "digital-activity"
 AW = "http://127.0.0.1:5600/api/0"
 INGEST = "https://app.dacho.me/api/digital-activity/ingest"

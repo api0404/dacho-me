@@ -58,8 +58,10 @@ def setup_error(error):
         return f"{endpoint}: HTTP {error.code}. {hints.get(error.code, 'Check the service and retry.')}"
     if isinstance(error, urllib.error.URLError):
         return "Connection failed (" + type(error.reason).__name__ + "). Check DNS, TLS and network connectivity."
+    if isinstance(error, subprocess.CalledProcessError):
+        return f"Windows PowerShell operation failed (exit {error.returncode}). Check local storage or task permissions."
     if isinstance(error, subprocess.SubprocessError):
-        return "Windows task operation failed. Use Retry autostart in Settings if the device is already paired."
+        return "Windows operation timed out or failed."
     if isinstance(error, OSError):
         code = getattr(error, "winerror", None) or error.errno
         return f"Local Windows operation failed ({type(error).__name__}, code {code}). Check local files and permissions."
@@ -781,6 +783,7 @@ def main():
             setup.controls()
             root.update_idletasks()
             root.destroy()
+            task_action("TestProtect")
             task_action("Test")
         except (tk.TclError, OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError) as error:
             details = getattr(error, "stderr", b"").decode(errors="replace")
@@ -790,8 +793,10 @@ def main():
 
     root = tk.Tk()
     root.withdraw()
+    stage = "Protect local storage"
     try:
         task_action("Protect")
+        stage = "Open setup lock"
         import msvcrt
         with (bridge.ROOT / "setup.lock").open("a+b") as lock:
             lock.seek(0)
@@ -799,12 +804,14 @@ def main():
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:
                 raise bridge.BridgeError("The Windows client is already open.") from None
+            stage = "Initialize client"
             setup = Setup(root)
             setup.show()
             root.deiconify()
             root.mainloop()
-    except (OSError, ValueError, subprocess.SubprocessError, bridge.BridgeError):
-        messagebox.showerror(TITLE, "Could not open the Windows client. Close other setup windows and try again.", parent=root)
+    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, tk.TclError, subprocess.SubprocessError, bridge.BridgeError) as error:
+        detail = str(error) if isinstance(error, bridge.BridgeError) else setup_error(error)
+        messagebox.showerror(TITLE, f"{stage} failed.\n\n{detail}\n\nDo not run the client as administrator. Close other client windows and check the current Windows account’s local storage permissions.", parent=root)
 
 
 if __name__ == "__main__":

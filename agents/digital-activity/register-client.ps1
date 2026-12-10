@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][ValidateSet('Protect','Register','Start','Stop','Status','Remove','Test')][string]$Action)
+param([Parameter(Mandatory)][ValidateSet('Protect','Register','Start','Stop','Status','Remove','Test','TestProtect')][string]$Action)
 $ErrorActionPreference = 'Stop'
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 $taskName = 'dacho.me Digital Activity ' + $user.User.Value
@@ -7,16 +7,61 @@ $client = Join-Path $root 'DachoActivity.exe'
 
 function Protect-Directory($path) {
     New-Item -ItemType Directory -Force $path | Out-Null
-    $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetOwner($user.User)
-    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($user.User,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+    $item = Get-Item -LiteralPath $path -Force
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw 'Local client directory must not be a junction or symbolic link.'
+    }
+
+    # Edit the existing DACL only. Reassigning ownership with SetOwner can
+    # require privileges which are unavailable to a filtered Windows token.
+    $acl = Get-Acl -LiteralPath $path
+    $owner = $acl.GetOwner([System.Security.Principal.SecurityIdentifier])
+    $rules = @($acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
+    $alreadyPrivate = $acl.AreAccessRulesProtected -and $rules.Count -eq 1 -and
+        $rules[0].IdentityReference -eq $user.User -and
+        $rules[0].AccessControlType -eq 'Allow' -and
+        $rules[0].FileSystemRights -eq [System.Security.AccessControl.FileSystemRights]::FullControl -and
+        $rules[0].InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit' -and
+        $rules[0].PropagationFlags -eq 'None'
+    if ($alreadyPrivate) { return }
+
     $acl.SetAccessRuleProtection($true,$false)
+    foreach ($existing in @($acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]))) {
+        $acl.RemoveAccessRuleSpecific($existing)
+    }
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($user.User,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
     $acl.AddAccessRule($rule)
     Set-Acl -LiteralPath $path -AclObject $acl
+    $after = Get-Acl -LiteralPath $path
+    $verified = @($after.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
+    if ($after.GetOwner([System.Security.Principal.SecurityIdentifier]) -ne $owner -or
+        !$after.AreAccessRulesProtected -or $verified.Count -ne 1 -or
+        $verified[0].IdentityReference -ne $user.User -or
+        $verified[0].AccessControlType -ne 'Allow' -or
+        $verified[0].FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl) {
+        throw 'Could not verify private local storage permissions.'
+    }
 }
 
 if ($Action -eq 'Protect') {
     Protect-Directory $root
+    exit
+}
+
+if ($Action -eq 'TestProtect') {
+    $testRoot = Join-Path $env:LOCALAPPDATA ('dacho-me-acl-test-' + [Guid]::NewGuid().ToString())
+    try {
+        New-Item -ItemType Directory -Path $testRoot | Out-Null
+        $before = (Get-Acl -LiteralPath $testRoot).GetOwner([System.Security.Principal.SecurityIdentifier])
+        Protect-Directory $testRoot
+        Protect-Directory $testRoot
+        if ((Get-Acl -LiteralPath $testRoot).GetOwner([System.Security.Principal.SecurityIdentifier]) -ne $before) {
+            throw 'Protect changed directory ownership.'
+        }
+        Set-Content -LiteralPath (Join-Path $testRoot 'probe.txt') -Value 'test'
+    } finally {
+        Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
     exit
 }
 

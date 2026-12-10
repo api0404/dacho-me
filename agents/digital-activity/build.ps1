@@ -23,3 +23,7 @@ if ($smoke.ExitCode -ne 0) {
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
     throw 'Windows client and Scheduled Task smoke failed.'
 }
+
+$hash = (Get-FileHash -LiteralPath .\dist\bridge.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath .\dist\SHA256SUMS.txt -Encoding ascii -Value "$hash  bridge.exe"
+Write-Output "Installer SHA256: $hash"

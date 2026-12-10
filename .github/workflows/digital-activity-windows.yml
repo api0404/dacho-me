@@ -23,6 +23,7 @@ jobs:
           name: digital-activity-windows
           path: |
             agents/digital-activity/dist/bridge.exe
+            agents/digital-activity/dist/SHA256SUMS.txt
             agents/digital-activity/install.ps1
             agents/digital-activity/uninstall.ps1
             agents/digital-activity/README.md
