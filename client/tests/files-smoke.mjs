@@ -14,11 +14,8 @@ const requests = [];
 const keys = [];
 const chunks = [];
 const notion = {
-  enabled: true, connected: true, commandsAvailable: false,
+  enabled: true, connected: true, commandsAvailable: true,
   commands: { enabled: false, ready: false, pending: false, error: null },
-  available: [{ kind: "weight", title: "Weight" }, {kind:"foods",title:"Foods"}, {kind:"body",title:"Body measurements"}, {kind:"places_daily",title:"Places daily summary (sensitive)"}],
-  projections: [{ kind: "weight", from: "2026-01-01", to: "2026-01-31", ready: true, automatic: true,
-    provisionPending: false, lastSuccess: null, lastError: null }],
 };
 let uploadCreates=0;
 let resumeReads=0;
@@ -38,24 +35,13 @@ await page.route("**/*", async (route) => {
     case "/auth/get-session": return route.fulfill({ json: { user } });
     case "/api/account/profile": return route.fulfill({ json: { ...user, modules: { files: true } } });
     case "/api/notion-adapter": return route.fulfill({ json: notion });
-    case "/api/notion-adapter/preview":
-      return route.fulfill({json:{count:3,fields:["Example field"]}});
-    case "/api/notion-adapter/provision": {
-      const body = request.postDataJSON();
+    case "/api/notion-adapter/commands": {
+      const body=request.postDataJSON();
+      assert.equal(body.enabled,true);
       assert.equal(body.consent,true);
-      assert.equal(body.automatic,true);
-      assert.equal(body.sensitiveConsent,false);
-      assert.ok(["foods","body"].includes(body.kind));
-      assert.equal(body.rollingDays,body.kind === "body" ? 365 : null);
-      notion.projections.push({kind:body.kind,from:body.from,to:body.to,ready:true,automatic:true,
-        rollingDays:body.rollingDays,provisionPending:false,lastSuccess:null,lastError:null});
+      notion.commands={enabled:true,ready:true,pending:false,error:null};
       return route.fulfill({json:notion});
     }
-    case "/api/notion-adapter/sync":
-      notion.projections[0].lastError = "Review permission or remote identity before retrying";
-      notion.projections[0].automatic = false;
-      notion.enabled = false;
-      return route.fulfill({status:409,json:{error:"Notion schema changed."}});
     case "/api/notion-adapter/connect":
       assert.equal(request.method(),"DELETE");
       notion.connected = false;
@@ -219,20 +205,14 @@ try {
   await modal.waitFor({ state: "hidden" });
   await integrations.getByText("Test Desktop", { exact: true }).waitFor();
   await page.goto(base + "/more?settings=notion");
-  await page.getByRole("button",{name:"Set up projections",exact:true}).click();
-  assert.equal(await page.getByRole("checkbox",{name:"Places daily summary (sensitive)"}).isChecked(),false);
-  await page.getByRole("button",{name:"Preview selected (2)",exact:true}).click();
-  const create = page.getByRole("button",{name:"Create 2 projections",exact:true});
-  await create.waitFor();
-  assert.equal(await create.isEnabled(),false);
-  await page.getByRole("checkbox",{name:"I authorize these copies in the connected Notion workspace."}).check();
-  await create.click();
-  await page.getByText("2 projections created.",{exact:false}).waitFor();
-  assert.equal(notion.projections.length,3);
+  const enable=page.getByRole("button",{name:"Enable commands",exact:true});
+  await enable.waitFor();
+  assert.equal(await enable.isEnabled(),false);
+  assert.equal(await page.getByRole("button",{name:"Set up projections",exact:true}).count(),0);
+  await page.getByRole("checkbox",{name:"I authorize permitted reads and writes from this private inbox."}).check();
+  await enable.click();
+  await page.getByRole("button",{name:"Disable commands",exact:true}).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
-  await page.getByRole("button",{name:"Sync next batch"}).first().click();
-  await page.getByRole("alert").getByText("Notion schema changed.",{exact:true}).waitFor();
-  await page.getByText("Notion export is not enabled on this server.",{exact:true}).waitFor();
   page.once("dialog", dialog => dialog.accept());
   const disconnect = page.getByRole("button",{name:"Disconnect",exact:true});
   await disconnect.click();

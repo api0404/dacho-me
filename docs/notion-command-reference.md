@@ -1,6 +1,6 @@
 # Notion Command Inbox — native MCP transport
 
-The Command Inbox is a transport for the shared tracker MCP toolset. There is one tool catalog, one schema per tool and one implementation of each handler. Native MCP exposes this catalog through its OAuth endpoint; the private Notion inbox uses its enabled account and module grants, with additional consent for sensitive reads. PostgreSQL is authoritative. Projections are optional.
+The Command Inbox is a transport for the shared tracker MCP toolset. There is one tool catalog, one schema per tool and one implementation of each handler. Native MCP exposes this catalog through its OAuth endpoint; the private Notion inbox uses its enabled account and module grants, with additional consent for sensitive reads. PostgreSQL is authoritative. Synchronized projections have been retired. The Command Inbox is the sole Notion transport.
 
 ## Submit and read results
 
@@ -41,7 +41,7 @@ Corrections require current canonical IDs and revisions. Use correct_nutrition_e
 
 ## Authorization and transport limits
 
-The server and account must enable the private inbox. All calls recheck the account and module permissions. Places and Digital Activity additionally require explicit source-bound administrator consent through DACHO_NOTION_SENSITIVE_READ_SOURCE_ID; no projection is required. Existing private notes are omitted from reads and corrections through Notion. The native MCP endpoint requires OAuth scopes; the gym and digital scopes are occupancy:read and digital:summary and require a new grant. Existing clients retain their original scope permissions.
+The server and account must enable the private inbox. All calls recheck the account and module permissions. Places and Digital Activity additionally require explicit source-bound administrator consent through DACHO_NOTION_SENSITIVE_READ_SOURCE_ID; no synchronized tables are required. Existing private notes are omitted from reads and corrections through Notion. The native MCP endpoint requires OAuth scopes; the gym and digital scopes are occupancy:read and digital:summary and require a new grant. Existing clients retain their original scope permissions.
 
 Whole-response snapshots are saved in PostgreSQL for the inbox. An authorization change prevents replay of a receipt under a broader prior grant. Discovery is live. The Boostcamp launch uses its own durable request handling and is not wrapped in a snapshot transaction. Results over 80,000 UTF-16 code units or 280,000 UTF-8 bytes are rejected; narrow dates, limits or offsets. The webhook, direct-page scheduling and fallback transport are unchanged.
 

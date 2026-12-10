@@ -68,3 +68,5 @@ The [technical debt backlog](../technical-debt-backlog.md) predates the cutover.
 ## Digital Activity release (2026-12-10)
 
 Packages 05–07 shipped in `d9a2772` after hosted checks, verified local restore and production migrations 0018 and 0019. The public HTTPS smoke passed with a temporary synthetic account. Windows CI published an installable package. Physical source and recovery checks and a two-device pilot remain open. The owner directed proceeding for this release with a verified local backup. Package 02A remains open. [Release validation](https://github.com/api0404/dacho-me/actions/runs/48545277357), [production deployment](https://github.com/api0404/dacho-me/actions/runs/48545865542), [Windows package](https://github.com/api0404/dacho-me/actions/runs/48545277315/artifacts/16404628749)
+
+**Projection retirement:** the historical Notion read-projection package is superseded by the shared MCP Command Inbox. See [retirement instructions](../notion-projection-retirement.md).

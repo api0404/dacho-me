@@ -2,12 +2,12 @@ import { postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { NotionClient, NotionThrottle } from "./remote.js";
-// Keep independent capacity for the inbox while a projection awaits Notion.
-type Lane = "management" | "projection" | "command";
-const active = { management: 0, projection: 0, command: 0 };
+// Keep independent capacity for inbox processing and connection management.
+type Lane = "management" | "command";
+const active = { management: 0, command: 0 };
 
 export async function notionLock<T>(user: string, action: () => Promise<T>, lane: Lane = "management"): Promise<T> {
-  const ordinary = active.management + active.projection;
+  const ordinary = active.management;
   if (lane === "command" ? active.command >= 2 : ordinary >= 2)
     throw new HttpError(409, "Notion operations are busy. Retry shortly.");
   active[lane]++;

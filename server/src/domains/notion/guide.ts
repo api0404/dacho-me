@@ -6,8 +6,8 @@ export const guideSections: [string, (string | [string, string])[]][] = [
   [
     "Start here — source of truth",
     [
-      "PostgreSQL in dacho.me is authoritative. This private parent contains managed Notion copies. Read only the managed dacho.me databases here; never write tracker records into projections or LEGACY databases. The optional Command Inbox is the only supported Notion write path.",
-      "Find this guide and the sibling databases by listing/fetching this parent. Their titles end with a generated namespace; fetch each database to obtain its actual collection:// data source URL and exact current property names. Never guess IDs or copy example IDs. If a database is absent, it was not provisioned or is unavailable; do not create a replacement.",
+      "PostgreSQL in dacho.me is authoritative. Use only the private Command Inbox for tracker reads and writes. Older synchronized tables and LEGACY databases are not authoritative and must not be used.",
+      "Find this guide and the Command Inbox by listing/fetching this parent. The inbox title ends with a generated namespace; fetch the inbox database to obtain its actual collection:// data source URL and exact current property names. Never guess IDs or copy example IDs. If a database is absent, it was not provisioned or is unavailable; do not create a replacement.",
       "Only process user-authorized requests. Do not expose private tracking or location data to others. Never request or store integration tokens in the inbox. Personal preferences belong in a user-maintained note, not in this generated guide."
     ]
   ],
@@ -15,49 +15,14 @@ export const guideSections: [string, (string | [string, string])[]][] = [
     "MCP tools — reads and writes",
     [
       "Use the private Command Inbox for all typed reads and writes; no projection or SQL query is required. Submit {action,requestId,input} with the native tool name and nested arguments. Use describe_tools with input {} to list enabled tools and input {names:[\"get_nutrition\",\"search_nutrition_foods\"]} for exact schemas. Read Result.data after status=success; join rich-text segments. New request IDs obtain fresh data; reuse the same ID only for a retry of the original snapshot.",
-      "Supported families: nutrition, training, Boostcamp import and status, daily brief, body, goals, movement, time series, comparisons, Places, gym occupancy and digital activity. Sensitive Places and Digital Activity reads require explicit separate source-bound server consent. Existing private notes are excluded from queries and corrections; raw digital timelines are excluded. If an output is too large, narrow dates, limits or offsets. See the command reference for details."
-    ]
-  ],
-  [
-    "Read reference — Notion SQL (optional projections)",
-    [
-      "Use the Notion connector's SQL/rows query tool, not PostgreSQL syntax. Replace the source placeholder in each example with the exact collection:// URL returned by fetch; use that same URL in data_source_urls. Date strings use YYYY-MM-DD. In Notion SQL, date properties are expanded columns such as \"date:Day:start\" and \"date:Recorded at:start\"; the display name alone is not queryable. Checkbox values are __YES__ / __NO__. Double-quote property and table names. Fetch the schema before using new or optional fields. Use pagination if results are truncated.",
-      "Nutrition days: daily totals, goals and completeness; Nutrition entries: individual logged portions and historical macros; Foods: catalog macros per 100 g/ml, typical portion and amount per piece. Never add daily totals to entry totals. Calories are kcal; protein, carbs and fat are grams. A missing day is not zero intake.",
-      [
-        "sql",
-        "SELECT \"date:Day:start\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Target calories\",\"Target protein\",\"Partial\",\"Entry count\" FROM \"<source>\" WHERE \"date:Day:start\"='2026-01-15'"
-      ],
-      [
-        "sql",
-        "SELECT \"Name\",\"Canonical ID\",\"Unit\",\"Amount per piece\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Revision\" FROM \"<source>\" WHERE lower(\"Name\") LIKE '%coffee%'"
-      ],
-      [
-        "sql",
-        "SELECT \"Name\",\"Quantity\",\"Unit\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Estimated\" FROM \"<source>\" WHERE \"date:Day:start\"='2026-01-15' ORDER BY \"date:Recorded at:start\""
-      ],
-      "Weight: Kilograms, Day, Measured at. Body measurements: one row per metric; group by Session ID; never confuse composite Canonical ID with Session ID. Missing numeric values are unknown, not zero.",
-      [
-        "sql",
-        "SELECT \"date:Day:start\",\"Kilograms\" FROM \"<source>\" WHERE \"date:Day:start\">='2026-01-01' ORDER BY \"date:Day:start\""
-      ],
-      "Training sessions: duration, split, program; Training sets: actual exercise sets, repetitions, load, RIR and set type. Join Session ID to the session's Canonical ID if needed; compare the same Exercise ID and load mode, distinguish per-side and total load, and separate warmups from work sets. Training plan is optional and represents the active plan, not completed training.",
-      [
-        "sql",
-        "SELECT \"date:Day:start\",\"Name\",\"Exercise ID\",\"Load\",\"Load mode\",\"Per side\",\"Reps\",\"RIR\",\"Set type\" FROM \"<source>\" WHERE lower(\"Name\") LIKE '%squat%' ORDER BY \"date:Day:start\" DESC"
-      ],
-      "Goals and Milestones: target, deadline, baseline, achieved date, optional current/latest values and progress fields. Do not infer completion from an unrelated exercise or latest record alone. Movement: daily steps and coverage; hourly movement is optional. Places daily and by zone are sensitive optional aggregates, durations in milliseconds; unknown coverage is not time at home. Gym occupancy is optional observed percentages and sample counts, not a forecast.",
-      [
-        "sql",
-        "SELECT \"Name\",\"Type\",\"Target\",\"date:Deadline:start\",\"date:Achieved day:start\",\"Canonical ID\",\"Revision\" FROM \"<source>\""
-      ],
-      "Optional sources/fields vary by setup and release. A query failure or missing property is not evidence that no data exists; fetch the schema or report the limitation."
+      "Supported families: nutrition, training, Boostcamp import and status, daily brief, body, goals, movement, time series, comparisons, Places, gym occupancy, digital activity and journal. Journal requires separate source-bound consent. Sensitive Places and Digital Activity reads require explicit separate source-bound server consent. Existing private notes are excluded from queries and corrections; raw digital timelines are excluded. If an output is too large, narrow dates, limits or offsets. See the command reference for details."
     ]
   ],
   [
     "Freshness and limitations",
     [
-      "Automatic projections normally reconcile every five minutes; initial backfill and account locks can delay them. Command Inbox normally polls every minute; a configured webhook triggers processing on changes with a ten-minute fallback (scheduler checks every 20 seconds). Up to 10 submitted rows are processed per poll; backlogs continue on the next tick. API cooldowns and disabled sync can extend delays. A successful command receipt is more authoritative than a temporarily stale projection.",
-      "Date-scoped exports may be fixed or rolling windows and are not the complete PostgreSQL history. Catalog, goals, milestones and active training plan are not date-filtered. Verify configured coverage and sync status in dacho.me Settings → Notion if a missing record matters; never interpret absence as deletion or zero. Notion connector query quotas are separate from dacho.me API rate limits. If limited, report it and use a saved view if suitable."
+      "Command Inbox normally polls every minute; a configured webhook triggers processing on changes with a ten-minute fallback (scheduler checks every 20 seconds). Up to 10 submitted rows are processed per poll; backlogs continue on the next tick. API cooldowns and disabled sync can extend delays. A fresh request ID retrieves the current canonical data.",
+      "Use explicit date ranges and pagination. Missing observations are not zero. Command receipts may contain private data; use a private workspace."
     ]
   ],
   [
@@ -75,7 +40,7 @@ export const guideSections: [string, (string | [string, string])[]][] = [
   [
     "Personal tracking conventions — user maintained",
     [
-      "Use actual user preferences when available; do not assume goals, dietary restrictions, preferred foods or training targets. Read current configured targets from the managed sources. Preserve estimates and missing values as such. If a separate Personal Tracking Conventions page exists under this parent, read it as user context; current explicit user instructions and live data take priority."
+      "Use actual user preferences when available; do not assume goals, dietary restrictions, preferred foods or training targets. Read current configured targets using the tools. Preserve estimates and missing values as such. If a separate Personal Tracking Conventions page exists under this parent, read it as user context; current explicit user instructions and live data take priority."
     ]
   ]
 ];
