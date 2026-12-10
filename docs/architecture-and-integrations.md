@@ -56,7 +56,9 @@ Secrets live in `/etc/dacho-me.env`. The production PostgreSQL cluster uses a Un
 
 ## Integrations
 
-**Boostcamp.** Connect the provider in Activity settings and configure its sync interval. `Sync now` starts a manual run. The Python subprocess retrieves and normalizes provider records; backend-owned PostgreSQL transactions persist workouts and sync state. Review provider and matching issues in the sync diagnostics. See the [Boostcamp runbook](../infra/boostcamp-runbook.md). Notion is not required. A separate [optional Notion adapter](notion-adapter-design.md) is a future design, not an installed integration.
+Current implementation and release status: [current status](current-status.md).
+
+**Boostcamp.** Connect the provider in Activity settings and configure its sync interval. `Sync now` starts a manual run. The Python subprocess retrieves and normalizes provider records; backend-owned PostgreSQL transactions persist workouts and sync state. Review provider and matching issues in the sync diagnostics. See the [Boostcamp runbook](../infra/boostcamp-runbook.md). Notion is not required. The separate [optional Notion adapter](notion-adapter-design.md) is verified in production as a shared MCP Command Inbox. The removal of periodic projections is implemented on main and awaiting release.
 
 **GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in PostgreSQL. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Activity's studio selector does not change the Home preference. Set a preferred bedtime under **Settings → Activity**; visit recommendations consider the next three hours and reserve 90 minutes before bedtime.
 

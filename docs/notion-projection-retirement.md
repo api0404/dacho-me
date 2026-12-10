@@ -1,5 +1,7 @@
 # Notion projection retirement
 
+**Status (2026-12-10):** Implemented on main; migration and remote cleanup not performed in production. [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
+
 The shared MCP Command Inbox replaces all synchronized tracker projections. There is no projection worker, provisioning endpoint, settings UI or per-record mapping in the active application. PostgreSQL remains canonical. Native MCP and inbox tool execution, existing command receipts, webhook routing and rate limits are unchanged.
 
 Migration 0023 transfers only the old database/source identities into core.notion_retired_databases and drops core.notion_projections and core.notion_objects. This is additive migration history: older applied migrations are not edited. The manifest is not a synchronization system.

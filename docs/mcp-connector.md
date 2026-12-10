@@ -53,6 +53,8 @@ Der Tracker-Toolkatalog wird auch vom [Notion Command Inbox](notion-command-refe
 
 To attach an owned, permanent Library file or edit an existing association, also grant `body:media-write` or `training:media-write`. Send an optional UUID as `requestId` when attaching a file so the same operation can be safely retried. Fitness media tools return file IDs and metadata. Photo-sharing controls are available in the workspace.
 
-## Journal (candidate)
+## Journal (candidate — targeted tests passed, not deployed)
+
+[CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
 
 The `journal` module exposes private user-authored text and optional subjective numeric observations. OAuth scopes `journal:read`, `journal:write`, and `journal:settings` must be explicitly granted. List/get entries, list metrics/reminders/prompts, save/remove entry, save metric/defaults/reminder and dismiss prompt use the same domain services as REST. A write requires `requestId`; edits/deletion require `id` and `revision`, deletion requires confirmation. `save_journal_entry` can complete an occurrence atomically with `promptId` and its original reference. Never invent ratings or observations. See [Journal design](journal-design.md). The shared Notion catalog exposes Journal only when `DACHO_NOTION_JOURNAL_SOURCE_ID` exactly matches the provisioned private Command Inbox source, independently of other sensitive scopes. Journal responses contain user-authored private content; do not enable this setting in a shared workspace.

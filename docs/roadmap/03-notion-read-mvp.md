@@ -1,9 +1,11 @@
 # 03 — Notion adapter: read-only MVP
 
-**Status:** Locally verified; external pilot and release gate pending
+**Status:** Superseded; removal implemented on main, production release and cleanup pending
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 01–02 regression verification and 02A operational backup release gate. Capability spike may run earlier using disposable data. Larger production feature releases must wait for the backup gate.
+
+> Historical package: the projection MVP was replaced by typed shared MCP reads in the Command Inbox. The original implementation notes below are retained as history, not instructions to restore projections. See [current adapter design](../notion-adapter-design.md) and [retirement](../notion-projection-retirement.md).
 
 ## Objective
 
@@ -42,10 +44,10 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Locally verified; not deployed
-- Implementation commit: —
-- Verification evidence: Local verification on 2026-12-10; see below.
-- Decisions / remaining work: Real Notion capability spike, remote pilot, full R6/R7 test parity, operational backup gate and review remain open.
+- Status: Superseded by package 04; projection runtime removed in source
+- Retirement implementation: `e286d53`, migration numbering finalized in `cb5dc37`
+- Verification evidence: [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
+- Decisions / remaining work: Release migration 0023, verify remaining tool field/filter parity, update live guides and explicitly clean retired remote databases. Do not revive the projection engine.
 
 ## Candidate implementation (2026-12-10)
 

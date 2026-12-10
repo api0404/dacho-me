@@ -1,6 +1,6 @@
 # 09 — Journal: context, reminders and MCP
 
-**Status:** Implemented candidate; validation and release gate pending  
+**Status:** Implemented; targeted tests passed, full CI and release gate pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 08; settled reference, metric and authorization contracts.
@@ -41,7 +41,11 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Implemented candidate; no production activation
-- Implementation commit: Journal implementation commit containing this checkpoint
-- Verification evidence: Added named PostgreSQL and browser tests; see hosted CI for execution results.
+- Status: Implemented on main; no production activation
+- Implementation commit: `8ee7497`, `436a670`, `3a47e6c`, `cb5dc37` (migration 0022)
+- Verification evidence: [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
 - Decisions / remaining work: Daily and weekly rules (IANA timezone, one key per period), synchronous durable events in canonical source transactions, first explicit nutrition transition only, fully verified newly imported workouts within 24 hours, no bulk backfill. Prompts expire after 30 days or on rule disable. Journal MCP uses read/write/settings scopes; Notion requires a separately bound private source. Physical device and live client acceptance remain open.
+
+## Current acceptance checkpoint (2026-12-10)
+
+All three Journal PostgreSQL regression cases and the responsive Journal browser test passed. Native/Notion live tool acceptance, physical device checks, exhaustive recurrence/DST/restart coverage and full production acceptance remain open. The two failing existing browser fixtures need updates, not a bypass of CI. The off-host backup gate remains open.

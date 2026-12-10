@@ -1,9 +1,11 @@
-# 04 — Notion adapter: expanded projections and conditional commands
+# 04 — Notion adapter: shared MCP commands and projection retirement
 
-**Status:** Locally verified; external pilot and release gate pending
+**Status:** Shared MCP transport verified in production; projection retirement implemented and targeted tests passed, full release blocked
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 03 verified MVP; write phase conditional on actual client workflow.
+
+> Current scope is the shared MCP registry and command-only transport. Earlier projection and flat-command milestones below are historical evidence, superseded by the unified toolset and retirement commits.
 
 ## Objective
 
@@ -42,10 +44,10 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Locally verified; not deployed
-- Implementation commit: —
-- Verification evidence: Local verification on 2026-12-10; see below.
-- Decisions / remaining work: Training, Goals, Movement and separately consented Places coverage projections plus optional command processing implemented as a gated candidate. Actual assistant/Notion write workflow, R6/R7 and operational gate remain unverified.
+- Status: Unified transport productive; retirement release pending
+- Implementation commits: `cd7ffe2`, `c41a029`, `e286d53`, `cb5dc37`
+- Verification evidence: production deployment 48655243849 and [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
+- Decisions / remaining work: finish browser fixture updates, full CI, backup gate, release, tool field/filter parity audit, live guide update and one-time cleanup. No projection recreation.
 
 ## Candidate implementation (2026-12-10)
 
@@ -107,3 +109,7 @@ Release `1e8bf19` separated the command worker from automatic projection executi
 The earlier flat commands and their dispatcher were replaced with the native tracker MCP catalog, shared schema registrations and callbacks. The Notion envelope is now {action,requestId,input} for both reads and writes, with per-item native batch outcomes and full transport-level response snapshots. No compatibility adapter is retained; historical benchmark receipts are unaffected. Gym and Digital Activity now share the native registry with explicit OAuth scopes. Historical target resolution for write balances is shared. CI and production verification for this revision are pending.
 
 Release `c41a029` fixed shared nutrition savepoints and advisory-lock ordering, aligned inbox validation with the native registrations, and applied account and module locks before both execution and replay. Targeted integration tests and hosted validation passed. On production, the Notion connector discovered schemas, found a food, and read a paginated training result. It also booked and deleted a marked nutrition entry, fetched both receipts directly, and matched the saved entry, totals, targets and remaining amounts against PostgreSQL. All five test pages were moved to Trash. The API reference and LLM Instructions were updated in Notion, with the personal-conventions section verified unchanged. [CI](https://github.com/api0404/dacho-me/actions/runs/48654701018), [deployment](https://github.com/api0404/dacho-me/actions/runs/48655243849)
+
+## Projection retirement (2026-12-10)
+
+`e286d53` removes the projection implementation, endpoints, scheduler, UI and projection-specific remote helpers. Migration 0023 retains database identities in `core.notion_retired_databases`, then drops the old mapping tables. No historical migration is rewritten. The offline cleanup script defaults to dry run and verifies managed remote identity before moving a database to trash. The inbox, receipts, native MCP and webhook processing remain. [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped. Live Notion copies remain until an operator performs the [cleanup](../notion-projection-retirement.md). All 15 historical projection kinds have corresponding tool families; complete field/filter parity is not yet demonstrated.

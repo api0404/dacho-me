@@ -1,6 +1,6 @@
 # Journal: contextual reflections and subjective metrics
 
-**Status:** Implemented candidate; see packages 08–09 for evidence and outstanding acceptance.  
+**Status:** Implemented on main; targeted tests passed; full CI and release blocked. See packages 08–09 and [current status](current-status.md).  
 **Date:** 2026-12-08 (Europe/Vienna)  
 **Related architecture:** [PostgreSQL migration](postgresql-migration.md), [migration roadmap](postgresql-migration-roadmap.md), [MCP connector](mcp-connector.md).
 
@@ -174,7 +174,7 @@ Phases may be regrouped into coherent work packages. Do not begin implementation
 - Numeric analytics can distinguish missing values, multiple observations and multiple references without double counting.
 - Existing trackers remain functional without Journal; no production deployment or schema mutation is authorized by this specification alone.
 
-## 11. Open decisions
+## 11. Original design decisions (historical)
 
 - Exact navigation placement and initial supported reference kinds beyond workout, week, nutrition day and calendar day.
 - Stable identity strategy for reconstructed Places visits.
@@ -183,8 +183,12 @@ Phases may be regrouped into coherent work packages. Do not begin implementation
 - Whether snoozing, notifications, richer formatting, attachments or optional semantic search warrant later scope.
 - Final OAuth scope names and whether Journal receives a separately configurable account module grant.
 
-Resolve these against the actual code and migration status before implementation. Keep the optional, low-friction character of the feature intact.
+The initial navigation, module grant, scales, reminder recurrence and OAuth decisions have been resolved below. Remaining choices apply to later extensions. Keep the optional, low-friction character of the feature intact.
 
 ## Implementation decisions (2026-12-10)
 
 Journal is a separate module with explicit admin/invite grants; existing non-admin accounts are not automatically enabled. Canonical PostgreSQL schema `journal` is additive. Entry references initially support workout stable session IDs, nutrition days, local days and ISO weeks; Places and goal references are deferred. Effective date and optional timestamp remain separate from creation time. Metric semantics are immutable per definition; create a new definition to change scale or meaning. Empty rating inputs are never persisted. The per-account Journal lock, revision tokens and shared write receipts guard mutations. Reminders use a single transaction with source changes for eligible new workout and explicit nutrition completion events; repeat or reopen/recomplete does not create another occurrence. Periodic rules use local IANA dates and PostgreSQL timezone conversion (spring gap shifts forward, autumn repeated time resolves to standard time); only the current local day is caught up and weekly occurrence identity is ISO week-year/week. Disable dismisses pending occurrences; pending prompts expire after 30 days. No empty entry is automatically created. Native MCP is separately scoped; explicit private Notion source binding is required. No live release authorized while 02A is open.
+
+## Verification checkpoint (2026-12-10)
+
+[CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped. Journal PostgreSQL tests and its responsive browser smoke passed. Migration 0022 is not confirmed applied to production. Full release, live MCP/Notion checks, exhaustive DST/restart tests, Places/Goals references and later semantic analytics remain open.

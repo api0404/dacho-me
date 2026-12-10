@@ -1,6 +1,6 @@
 # Notion Command Inbox — native MCP transport
 
-The Command Inbox is a transport for the shared tracker MCP toolset. There is one tool catalog, one schema per tool and one implementation of each handler. Native MCP exposes this catalog through its OAuth endpoint; the private Notion inbox uses its enabled account and module grants, with additional consent for sensitive reads. PostgreSQL is authoritative. Synchronized projections have been retired. The Command Inbox is the sole Notion transport.
+The Command Inbox is a transport for the shared tracker MCP toolset. There is one tool catalog, one schema per tool and one implementation of each handler. Native MCP exposes this catalog through its OAuth endpoint; the private Notion inbox uses its enabled account and module grants, with additional consent for sensitive reads. PostgreSQL is authoritative. Synchronized projections are removed in the current source candidate, not yet in production. Use the Command Inbox as the sole supported assistant transport regardless. See [current status](current-status.md).
 
 ## Submit and read results
 

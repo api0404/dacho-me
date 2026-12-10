@@ -10,7 +10,7 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 
 - P0: verify before risky releases; potential data-loss or correctness blocker. P1: high-value near-term fix. P2: planned improvement. P3: opportunistic cleanup or research.
 - IDs are stable. Work on one bounded item or closely related group at a time; update this file with status, commit, evidence and remaining limitations.
-- Preserve existing records, API compatibility, account isolation, permissions, PWA behavior, accessibility, mobile layouts, user preferences and Notion as the durable source of truth.
+- Preserve existing records, API compatibility, account isolation, permissions, PWA behavior, accessibility, mobile layouts, user preferences and PostgreSQL as the durable source of truth.
 - Do not silently enable external location requests for users who explicitly disabled them. Do not send private fixes or credentials to public providers.
 - Measure before and after performance changes. Do not weaken tests, skip required checks, or claim production verification from mocked tests.
 - Run relevant unit, integration and browser tests, typechecks and production builds. Validate on a physical iPhone when applicable. Deployment is separate.
@@ -299,7 +299,7 @@ The runtime uses checksummed PostgreSQL migrations with a transaction-protected 
 
 ### TD-025 — Local Notion read model feasibility
 
-PostgreSQL is the runtime authority and provides native reads. The earlier proposal to mirror an authoritative Notion backend is retired. Packages 03–04 cover an independently scoped, optional outbound projection and conditional commands. [Notion adapter design](notion-adapter-design.md) · [Roadmap](roadmap/README.md)
+PostgreSQL is the runtime authority and provides native reads. The earlier proposal to mirror an authoritative Notion backend is retired. Packages 03–04 now use an independently scoped shared MCP Command Inbox. The outbound projection engine is removed on main; release and cleanup remain open. [Notion adapter design](notion-adapter-design.md) · [Roadmap](roadmap/README.md)
 
 ## P3 — Opportunistic / data-dependent
 
@@ -332,6 +332,8 @@ PostgreSQL is the runtime authority and provides native reads. The earlier propo
 - [ ] Preserve stable public URLs or deliberate compatibility aliases, cache versioning and offline installation; measure packaged/transfer size improvement.
 
 ## Recently implemented — do not redo
+
+- Journal core, contextual reminders, shared MCP integration and projection retirement are implemented on main; targeted tests passed. Full release is blocked by two existing browser fixtures. See [current status](current-status.md).
 
 These are present in the audited source; recent commits still require the verification in TD-012.
 

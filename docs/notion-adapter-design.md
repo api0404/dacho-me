@@ -1,110 +1,46 @@
-# Optional Notion adapter
+# Optional Notion adapter — command-only transport
 
-**Status:** Production adapter with optional projections and command inbox. The typed read and enriched receipt extension is implemented in source; production verification is separate. See [03](roadmap/03-notion-read-mvp.md) and [04](roadmap/04-notion-expansion-commands.md).  
-**Prerequisite:** Completed [PostgreSQL migration](migration/progress.md).  
-**Scope:** Optional LLM-facing projections, with a separately enabled command interface if needed.
+**Status (2026-12-10):** The unified MCP inbox is verified in production. Projection retirement is implemented on main but not deployed. See [current status](current-status.md) and [retirement runbook](notion-projection-retirement.md).
 
-## 1. Purpose and non-goals
+## Purpose and boundaries
 
-PostgreSQL is the sole authoritative database. Native [MCP](mcp-connector.md) is the preferred direct interface wherever the selected LLM client supports the required tools and usage model. Notion may be useful for clients with a native Notion integration but limited custom MCP support. Re-evaluate the need for write access before implementing it; do not make the feature contingent on a particular provider plan or predicted product change.
-
-This is not a revival of the legacy Notion tracker implementation. No tracker setup, reads, writes, startup, scheduler or calculation may depend on Notion. Do not reuse the previous Notion schema as an authoritative model. A disabled or unavailable adapter must not affect core operations. Do not implement generic two-master synchronization or give an LLM SQL credentials.
-
-## 2. Boundaries
+PostgreSQL is the sole authority. Native [MCP](mcp-connector.md) is preferred when the client supports it. The optional Notion adapter lets an assistant using the official Notion connector invoke the same typed tracker tools without a direct custom MCP connection. Notion is a transport, not a tracker database or a second source of truth. No domain calculation, startup, tracker read/write or storage depends on Notion.
 
 ```mermaid
 flowchart LR
-    PG[(PostgreSQL)] --> Read[Domain read services / curated queries]
-    Read --> MCP[Native MCP]
-    Read --> Worker[Projection worker]
-    Worker --> Notion[Notion managed data sources]
-    Notion -. optional command inbox .-> Commands[Validated domain commands]
-    Commands --> PG
+  A[Native MCP client] <--> B[Shared tracker tool registry]
+  C[Notion connector] <--> D[Private Command Inbox]
+  D <--> E[Inbox worker]
+  E <--> B
+  B <--> F[Canonical domain services / PostgreSQL]
 ```
 
-The adapter owns only export configuration, mapping, delivery and optional inbound commands. Canonical mutation validation, authorization, units, relationships and business rules remain in existing domain services. Implement a separate integration namespace, with account-scoped configuration, encrypted credentials using the existing credential-sealing approach, and explicit module and export grants. No credentials in logs, exported pages or Git.
+The previous synchronized projection system is superseded. It is not a fallback or a second read path in the current source. Historical implementation and benchmarking remain in [packages 03](roadmap/03-notion-read-mvp.md) and [04](roadmap/04-notion-expansion-commands.md) and Git history.
 
-## 3. Projection catalog
+## Configuration and authorization
 
-Use typed, versioned projection definitions; build for useful assistant queries, not a generic mirror of every physical table. Proposed initial catalog:
+Connect a private, explicitly selected Notion parent using Settings → Notion. Integration credentials are encrypted and retained locally in `core.notion_connections`. Server activation requires DACHO_NOTION_ADAPTER_ENABLED=true; inbox processing additionally requires DACHO_NOTION_COMMANDS_ENABLED=true and explicit account consent. The settings page supports connection, guide provisioning, inbox enable/disable, repair of uncertain inbox provisioning, credential rotation and disconnect. The generated guide does not overwrite existing personal instructions.
 
-| Projection | Grain | Representative fields | Default |
-| --- | --- | --- | --- |
-| Nutrition days | Local calendar day | Calories, protein, fat, carbs, targets as of day, logging status | Opt-in |
-| Nutrition entries | Entry | Food, quantity and unit, consumed time if known, estimates, recorded nutrition snapshot | Opt-in |
-| Foods | Food profile | Display name, portion units, current nutrient values | Opt-in |
-| Body / weight | Measurement | Local date, optional observed time, values and units | Opt-in |
-| Training sessions | Session | Date, program, duration, summary, stable session ID | Opt-in |
-| Training sets | Set | Session, exercise, load convention, reps, RIR, order, stable set ID | Opt-in |
-| Goals / milestones | Goal or milestone | Definition, deadline, baseline, progress and achievement | Opt-in |
-| Movement | Local day | Steps, observed coverage, timezone | Opt-in |
-| Places summaries | Day or zone/day | Duration, category, coverage and reconstruction flags | Off; separate explicit privacy consent |
-| Digital activity / Journal | Future domain-specific grains | Define only after those domains exist | Off |
+Anyone with edit permission on the private inbox can submit allowed commands for the connected account. Do not share that access casually. Account and module permissions are checked before execution and replay. Native MCP uses OAuth scopes; the Notion transport has its own source-bound sensitive grants. Places and Digital Activity require DACHO_NOTION_SENSITIVE_READ_SOURCE_ID; Journal additionally has a dedicated DACHO_NOTION_JOURNAL_SOURCE_ID binding in the unreleased Journal candidate. Do not assume a scope is enabled merely because its tool exists in source.
 
-Do not export raw GPS, precise addresses, private files, share credentials, account/session metadata or sensitive notes by default. Allow time ranges, per-domain selection and restricted field sets. Computed and estimated values must retain provenance; missing must not become zero. Separate actual event time from capture, export and update times. Use stable canonical IDs, source revisions, schema version and last-synced timestamp. Keep historical values distinct from current catalog data. Use compact human-readable column names and a glossary; expose relations between managed sources where useful, but preserve plain stable IDs for clients that cannot follow relations.
+## Protocol and tool coverage
 
-## 4. Configuration and provisioning
+Use the single envelope {action,requestId,input}. `describe_tools` discovers authorized tool names and the exact JSON schemas derived from native registrations. The inbox invokes the same domain handlers as native MCP. No flat command compatibility dispatcher or generic SQL is supported.
 
-Proposed Settings → Integrations → Notion adapter: connect an explicitly selected destination parent page; choose domains, date coverage and fields; preview counts and privacy implications; provision new managed data sources; show status, freshness, pending work, errors and last success. Existing legacy Notion pages are not automatically adopted or overwritten. Persist Notion database/data-source/property IDs as returned by the supported API version; check capabilities and exact API contracts at implementation time. Schema drift should pause the affected projection with a repair action, not silently recreate personal content.
+Read/write outcomes use structured JSON receipts. An outer success can include failed batch items. Store and replay the response for an identical request ID/intent; conflicting intent is rejected. Fresh reads use a new request ID. Use current revisions and explicit confirmation where the tool requires them. See the [command reference](notion-command-reference.md) and [LLM guide](notion-llm-guide.md).
 
-Disconnect stops exports and revokes local credentials; offer an explicit separate cleanup action for managed copies. Explain that exported content exists in another service and may remain in its history/backups. Account deletion and grant revocation must cancel pending export and handle owned managed copies, with a visible status if remote removal cannot be confirmed.
+Nutrition, body, training, Boostcamp, goals, movement, tracker summaries, time series/comparisons, Places, occupancy and digital activity have registered tool families. Journal adds eleven scoped tools in the candidate. Library/files/fitness media tools are not automatically exposed through the tracker inbox. All previous projection kinds have corresponding tool families, but detailed parity is still an acceptance task. No raw database credentials, arbitrary SQL or automatic propagation of page edits are allowed.
 
-## 5. Reliable delivery
+## Delivery, failure and privacy
 
-Suggested PostgreSQL tables (names are illustrative, refine against current migrations):
+Signed page webhooks accelerate direct command fetches; persisted wake-up state and fallback polling recover missed events. The scheduler checks every 20 seconds; normal fallback is one minute, or ten minutes for the bound webhook source. Bounded polling, request budgets, persisted Retry-After, account locks and canonical receipts remain. See [webhook protocol and measured latency](notion-webhooks.md). The measured median of 4.16 s and maximum of 7.05 s refer to the prior production transport, not a new post-retirement benchmark.
 
-- `integrations.notion_connections`: user, encrypted secret, destination, enabled state, settings.
-- `integrations.notion_projections`: connection, kind, schema version, source/property IDs, filters, backfill state.
-- `integrations.notion_objects`: connection, projection kind, canonical record key, remote page ID, source revision/hash, state; unique key per account/projection/record.
-- `integrations.notion_jobs`: projection/record key, desired version, lease, attempts, next retry, sanitized error, completion.
-- Optional `integrations.notion_commands`: command ID, connection, payload fingerprint, expected revision, result and status.
+Acknowledge only after the canonical operation/receipt is committed. A failed Notion acknowledgement must not cause another mutation. Never interpret a pending page as success. Avoid SQL connector queries: create and fetch the exact command page. Sensitive outputs and request payloads may persist in Notion and receipts; automatic receipt retention has not been implemented. Disconnect removes local connection metadata, not remote pages.
 
-Prefer a bounded durable dirty-key queue / transactional outbox for changed records. A domain write and its enqueue must commit together where incremental delivery depends on the event. Derived day aggregates also need invalidation when contributing entries, targets or timestamps change. Periodic reconciliation catches missed invalidation, remote drift and deletes; a rebuild must be resumable and scoped to managed data. Do not depend solely on an in-memory change event or a timestamp cursor. Start with one or two domains, a simple scheduled reconciliation pass, and measure throughput before expanding. Choose a configurable target freshness (proposed 5 minutes for active incremental projections) and a bounded slower reconciliation schedule.
+## Projection retirement and acceptance
 
-Claim jobs using short PostgreSQL transactions and leases; never hold transactions across remote HTTP. Respect API limits, pagination, Retry-After, exponential backoff and jitter; cap concurrency per connection. Deduplicate work and order by desired revision; use deterministic remote identity, compare payload hash, and reconcile uncertain create outcomes before retrying. Do not promise exactly-once remote delivery. Deletions require explicit tombstones and retry handling, and stale jobs must not resurrect deleted records. Recheck account/module/connection authorization before remote writes. Report sync lag, queued counts, last successful run and actionable failures without logging private payloads.
+Migration 0023 replaces the historical mapping tables with a minimal retirement manifest. The offline cleanup command is separate from application startup and scheduling. It defaults to read-only inventory; only explicitly applied, verified old databases are moved to Notion trash. See the [operator runbook](notion-projection-retirement.md). Old copies are not automatically removed or refreshed.
 
-## 6. Optional write path (separate phase)
+[CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
 
-Default is one-way PostgreSQL → Notion. A Notion workspace may allow users to edit projection rows; these edits are not canonical commands. Do not propagate arbitrary page edits or deletions back to the app. Reconciliation may restore managed properties; explain this in the workspace.
-
-If LLMs actually need write access through Notion, create a separate managed Command Inbox. Proposed commands: log nutrition, correct nutrition entry, log weight/body reading, and later save goals. Use a typed action, explicit arguments, stable target ID, expected revision where applicable, request ID, submitted status and result/error. Authenticate the connection, verify the destination and current module/command grants, validate arguments via the same domain services as HTTP/MCP, and persist idempotent command receipts. Same request ID with different intent is a conflict. Untrusted Notion text is data, never code or instructions for the worker. No unrestricted update, delete, arbitrary SQL or automatic propagation of ambiguous edits.
-
-Process only submitted commands, make outcome visible in Notion, and regenerate projections from committed PostgreSQL state. Require explicit user confirmation for destructive commands before enabling them; do not infer deletion from remote archive/trash events. Disabling write access must stop command processing independently of reads.
-
-## 7. Implementation order and acceptance
-
-1. Capability spike: test a disposable Notion workspace and actual supported LLM client; verify queryability, structured properties, identity, permissions and pagination. No production data.
-2. Read-only adapter foundation: opt-in settings, credentials, provisioning, durable mapping/jobs and a small Nutrition/Weight projection. Add real PostgreSQL and mocked Notion tests.
-3. Expand catalog with domain-specific projections and deletion/rebuild support; measure initial backfill and incremental freshness. Test physical end-to-end export with explicit authorization.
-4. Conditional command inbox only if direct MCP does not meet the writing workflow. Test all permitted commands and conflict/error cases independently.
-5. Documentation and operations: explain privacy, backup boundaries, disconnect, remote cleanup, retry and repair.
-
-Acceptance: with no connection, revoked access, remote outage or malformed response, core routes and workers still work; repeated export and restart create no duplicate managed rows; concurrent change/delete/retry converges on PostgreSQL; all cross-account and disabled-module access is denied; schema changes and remote edits are handled without overwriting unrelated pages; projections agree with canonical domain totals, dates and units; optional commands use existing validation, revision and retry semantics. No restoration of legacy Notion/SQLite runtime paths.
-
-This proposal is intentionally separate from the completed migration. Final API contracts, exact DDL, sync schedule, enabled domains and write scope remain implementation decisions subject to the spike and explicit opt-in.
-
-## 8. Candidate implementation boundary
-
-The adapter is disabled by default; enable only after the operational backup gate and external pilot. Settings manages a dedicated parent and typed projection sources, preview, explicit consent, manual and automatic sync, conservative repair and cleanup, token rotation and status. PostgreSQL remains authoritative. Each projection has a bounded fixed or rolling date range; catalog/goals/milestones are account-wide. Places daily coverage requires separate consent, omits names, coordinates and exact visits, and is limited to 31 days. Automatic reconciliation uses a persistent due time, backoff, per-account advisory lock, bounded remote mutation budget, and durable create intents; no transactional dirty-key outbox. The scheduler respects the global paused-jobs configuration. Remote data-source schema changes pause or fail safely. Disconnect removes credentials and local mappings; remote copies remain unless explicitly cleaned up first. Account deletion cascades locally; remote copies remain subject to workspace controls and must be cleaned up before deletion where desired.
-
-### Command Inbox
-
-The private inbox is an alternative transport for the shared tracker MCP toolset. Server and account consent remain mandatory. All commands use {action,requestId,input} with native tool schemas; the flat legacy dispatcher has been removed. The same schema, handler, validation and canonical write receipts serve native MCP and Notion. The inbox adds a transport-level snapshot receipt, webhook scheduling and bounded rich-text acknowledgement. Native batch item outcomes remain explicit. No arbitrary SQL, raw GPS or raw device events. See the [Command Inbox reference](notion-command-reference.md).
-
-## Implementation follow-up
-
-Added persisted scheduling and retry state, per-account PostgreSQL advisory lock, token rotation, fixed/rolling range changes, conservative remote cleanup and repair, opt-in Places daily coverage, and a separately gated Command Inbox with strict allowlisted JSON inputs, canonical domain services and PostgreSQL write receipts. Commands require both `DACHO_NOTION_COMMANDS_ENABLED=true` and explicit account consent. The inbox must be private: anyone with its edit permission can submit commands under the connected account. Destructive commands were initially excluded; subsequent parity work adds explicitly confirmed, revision-checked single-record deletion. No production activation or data export. GitHub CI and the disposable Notion client/workspace pilot remain required, as do the backup gate and full R6/R7 parity audit. Remote unknown outcomes require review; no automatic deletion of external user content. The first implementation CI failure (shared date controls and migration count assertion) is addressed in this follow-up; rerun validation before release.
-
-### Creating foods from the Command Inbox
-
-Use `create_food` with a unique requestId and a nested `food` object: name, unit (`g` or `ml`), macros (kcal, protein, carbs, fat per 100 base units), source (`Etikett`, `Standardwert` or `Schätzung`), optional brand, category, notes, favorite, typical and amountPerPiece. Optional `log` contains day, quantity in the food's base unit, optional estimated and consumedAt (offset-aware). Food creation and optional booking share the same transaction and receipt. The result contains foodId and, for combined bookings, entryId. An exact case-insensitive name/brand match in canonical PostgreSQL rejects duplicate creation, even before the catalog projection catches up; the error includes the existing ID if unique. It never silently overwrites a profile. No migration needed.
-
-Example Arguments (replace the request ID for every new intent):
-
-```json
-{"action":"create_food","requestId":"b3891e75-bfb0-453b-8c11-2b6474783f37","food":{"name":"Example coffee","unit":"ml","macros":{"kcal":2,"protein":0.1,"carbs":0.2,"fat":0},"source":"Schätzung","amountPerPiece":100},"log":{"day":"2026-12-10","quantity":200,"estimated":true}}
-```
-
-### Additive projection schema evolution
-
-Existing provisioned sources receive only explicitly registered additive properties (v2 for Foods, Nutrition Entries, Nutrition Days and Goals). The adapter verifies database parent, source identity and all pre-existing property types before any PATCH, adds missing allowlisted properties only, verifies the resulting schema, then reconciles existing pages in normal batches. It does not rename/delete properties or rebuild sources. New kinds require explicit provisioning: Training plan (account-wide, no private notes), Movement hourly (max 90 days), Gym occupancy hourly observations (max 31 days, shared/enabled studios or administrator-visible studios), Places by zone and day (max 31 days, separate sensitive consent, named zones and clipped visit durations/counts; no coordinates or exact visit times). A visit spanning midnight counts in each covered day. Detailed hourly and zone exports are excluded from recommended selection. Free-text notes remain write-only pending an explicit privacy export control. Raw provider credentials and private location geometry never leave PostgreSQL. Gym occupancy is observed hourly averages and sample counts, not forecast history. Existing automatic export ranges and backfill scheduling are unchanged.
+Full release, backup gate, tool-level field/filter parity, post-release live discovery/read/write tests, guide updates in the actual Notion workspace and explicit cleanup remain open.

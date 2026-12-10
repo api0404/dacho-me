@@ -1,6 +1,6 @@
 # dacho.me — Notion LLM guide
 
-PostgreSQL is authoritative. Use the private Command Inbox for all reads and writes. Do not query old synchronized or LEGACY databases. Fetch the actual inbox database and obtain its data source ID; do not guess IDs.
+PostgreSQL is authoritative. This Git guide describes the command-only source candidate; existing workspace guides must still be refreshed. Use the private Command Inbox for all reads and writes. Do not query old synchronized or LEGACY databases. Fetch the actual inbox database and obtain its data source ID; do not guess IDs.
 
 Submit Name, Arguments (JSON), Submitted=true, and fetch the exact page until Result is present. Use the envelope `{action,requestId,input}`. Call `describe_tools` with `input:{ }` for discovery, or `input:{names:["get_nutrition"]}` for exact schemas. Use new UUIDs for new calls, identical IDs and arguments for uncertain retries. Check the outer status and each individual write result. Normalize one Notion Markdown escaping layer if necessary. Use explicit dates, current revisions and user-authorized mutations. Never invent values or treat missing data as zero.
 
