@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { requireBrowser } from "../identity/authorization.js";
-import { modulesFor } from "../identity/modules.js";
+import { assertNotionAccount, notionGrants } from "./authorization.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
-import { notionLock } from "./locks.js";
+import { notionClientFor, notionLock } from "./locks.js";
 import { commandConnection, commandPoll, commandSchema } from "./commands.js";
 import { HttpError } from "../../shared/errors.js";
+import { fingerprint } from "../../shared/intent.js";
 import { object, today, shift } from "../../shared/calendar.js";
 import { assertProjection, parseKind, projectionRange, projectionRows, projections, type Kind } from "./projections.js";
-import { NotionClient, notionId, notionProperties, sameProperties, record, textValue } from "./remote.js";
+import { NotionClient, NotionThrottle, notionId, notionProperties, sameProperties, record, textValue } from "./remote.js";
 
 type Connection = { token_sealed: string; parent_id: string };
 type Projection = { kind: Kind; namespace: string; start_day: string; end_day: string;
@@ -33,13 +34,13 @@ async function projection(user: string, kind: Kind) {
 }
 async function state(user: string) {
   const db = postgresConnection();
-  const grants = await modulesFor(user);
+  const grants = await notionGrants(user);
   const rows = (await db.query<Projection>(`
     SELECT kind,namespace,start_day::text,end_day::text,source_id,database_id,provision_pending,last_success,last_error,automatic,rolling_days,cleanup_pending
     FROM core.notion_projections WHERE user_id=$1 ORDER BY kind`, [user])).rows;
   const connected = !!(await db.query("SELECT 1 FROM core.notion_connections WHERE user_id=$1", [user])).rowCount;
   const commands=await commandConnection(user);
-  return { enabled: enabled(), connected, commandsAvailable:process.env.DACHO_NOTION_COMMANDS_ENABLED==="true", commands:{enabled:commands?.command_enabled??false,ready:!!commands?.command_source_id,pending:!!commands?.command_namespace&&!commands?.command_source_id,error:commands?.command_error??null},
+  return { enabled: enabled(), connected, commandsAvailable:enabled()&&process.env.DACHO_NOTION_COMMANDS_ENABLED==="true", commands:{enabled:commands?.command_enabled??false,ready:!!commands?.command_source_id,pending:!!commands?.command_namespace&&!commands?.command_source_id,error:commands?.command_error??null},
     available: Object.entries(projections).filter(([,p]) => p.allowed(grants)).map(([kind,p]) => ({ kind, title:p.title })),
     projections: rows.map(p => ({ kind:p.kind, from:p.start_day, to:p.end_day, ready:!!p.source_id,
       automatic:p.automatic??false, rollingDays:p.rolling_days??null, cleanupPending:p.cleanup_pending??false, provisionPending:p.provision_pending, lastSuccess:p.last_success, lastError:p.last_error })) };
@@ -52,16 +53,19 @@ export async function syncProjection(user: string, kind: Kind, client: NotionCli
   if(p.cleanup_pending)throw new HttpError(409,"Finish remote cleanup before syncing.");
   const end=p.rolling_days?today():p.end_day;
   const start=p.rolling_days?shift(end,1-p.rolling_days):p.start_day;
-  const desired = await projectionRows(user,kind,start,end);
   const prefix = "dacho:" + p.namespace + ":";
   await client.assertSchema(source,p.database_id,kind);
   const parent = (await connection(user)).parent_id;
   await client.assertDatabaseParent(p.database_id,parent);
   const remote = await client.list(source,prefix);
+  const desired = await projectionRows(user,kind,start,end);
   const db = postgresConnection();
   const mappings = new Map((await db.query<{record_key:string;page_id:string|null}>(
     "SELECT record_key,page_id FROM core.notion_objects WHERE user_id=$1 AND kind=$2", [user,kind])).rows.map(r => [r.record_key,r.page_id]));
   const keys = new Set(desired.map(r => r.key));
+  for (const key of remote.keys()) {
+    if (!mappings.has(key.slice(prefix.length))) throw new HttpError(409, "Unmapped page has a managed record key. Review the destination.");
+  }
   let changed = 0, remaining = 0;
   // A fixed remote mutation budget bounds requests; each subsequent sync reconciles afresh.
   const budget = 20;
@@ -69,25 +73,36 @@ export async function syncProjection(user: string, kind: Kind, client: NotionCli
     const key = prefix + r.key;
     const existing = remote.get(key);
     const mapped = mappings.get(r.key);
-    if (existing && !mappings.has(r.key)) throw new HttpError(409, "Unmapped page has a managed record key. Review the destination.");
     if (mapped && (!existing || existing.id !== mapped)) throw new HttpError(409, "A managed page moved, was deleted or its key changed. Repair the source before syncing.");
     if (!existing && mappings.has(r.key)) throw new HttpError(409, "An earlier page creation has an unknown outcome. Reconcile its managed record before retrying.");
     const properties = notionProperties(kind,key,r.name,r.fields);
     if (existing && sameProperties(existing.properties,properties)) {
-      if (!mapped) await db.query(`INSERT INTO core.notion_objects(user_id,kind,record_key,page_id) VALUES($1,$2,$3,$4)
-        ON CONFLICT(user_id,kind,record_key) DO UPDATE SET page_id=excluded.page_id`, [user,kind,r.key,existing.id]);
+      if (!mapped) throw new HttpError(409, "An earlier page creation requires repair before syncing.");
       continue;
     }
+    if (existing && !mapped) throw new HttpError(409, "An earlier page creation requires repair before syncing.");
     if (changed >= budget) { remaining++; continue; }
-    await assertProjection(user,kind);
+    await client.assertDatabaseParent(p.database_id, parent);
     if (existing) {
+      const current = await client.managedPage(existing.id, source, key);
+      if (current.in_trash === true || current.archived === true) throw new HttpError(409, "A managed page was trashed.");
+      await assertProjection(user, kind);
       await client.request("PATCH", "/pages/" + existing.id, { properties });
-      await db.query(`INSERT INTO core.notion_objects(user_id,kind,record_key,page_id) VALUES($1,$2,$3,$4)
-        ON CONFLICT(user_id,kind,record_key) DO UPDATE SET page_id=excluded.page_id`, [user,kind,r.key,existing.id]);
     } else {
-      // Durable intent before POST. Never blindly retry an ambiguous create.
+      await assertProjection(user, kind);
       await db.query("INSERT INTO core.notion_objects(user_id,kind,record_key) VALUES($1,$2,$3)", [user,kind,r.key]);
-      const page = await client.request("POST", "/pages", { parent:{type:"data_source_id",data_source_id:source}, properties });
+      let page;
+      try {
+        page = await client.request("POST", "/pages", { parent:{type:"data_source_id",data_source_id:source}, properties });
+      } catch (error) {
+        if (error instanceof NotionThrottle)
+          await db.query("DELETE FROM core.notion_objects WHERE user_id=$1 AND kind=$2 AND record_key=$3 AND page_id IS NULL",
+            [user,kind,r.key]);
+        throw error;
+      }
+      if (page.object !== "page" || record(page.parent).data_source_id !== source ||
+          textValue(record(record(page.properties)["Record key"]).rich_text) !== key)
+        throw new HttpError(409, "Notion returned an unexpected managed page. Repair before syncing.");
       await db.query("UPDATE core.notion_objects SET page_id=$4 WHERE user_id=$1 AND kind=$2 AND record_key=$3",
         [user,kind,r.key,notionId(page.id)]);
     }
@@ -95,20 +110,33 @@ export async function syncProjection(user: string, kind: Kind, client: NotionCli
   }
   for (const [key,id] of mappings) {
     if (keys.has(key)) continue;
-    const existing = remote.get(prefix+key);
-    // Never archive pages without a verified managed mapping and identity.
-    if (!existing || !id || existing.id !== id) throw new HttpError(409, "A removed record requires manual Notion reconciliation.");
+    const remoteKey = prefix + key;
+    const existing = remote.get(remoteKey);
+    if (!id || (existing && existing.id !== id)) throw new HttpError(409, "A removed record requires manual Notion reconciliation.");
     if (changed >= budget) { remaining++; continue; }
+    await client.assertDatabaseParent(p.database_id,parent);
+    const current = await client.managedPage(id, source, remoteKey);
     await assertProjection(user,kind);
-    await client.request("PATCH", "/pages/" + id, { in_trash:true });
+    if (current.in_trash !== true && current.archived !== true) {
+      if (!existing) throw new HttpError(409, "A removed record requires manual Notion reconciliation.");
+      await client.request("PATCH", "/pages/" + id, { in_trash:true });
+    }
     await db.query("DELETE FROM core.notion_objects WHERE user_id=$1 AND kind=$2 AND record_key=$3", [user,kind,key]);
     changed++;
+  }
+  if (!remaining) {
+    const current = await projectionRows(user,kind,start,end);
+    if (fingerprint(current) !== fingerprint(desired)) remaining = 1;
   }
   return { changed, remaining, total:desired.length };
 }
 
 export async function registerNotionRoutes(app: FastifyInstance) {
-  app.addHook("onRequest",requireBrowser);
+  app.addHook("onRequest", async request => {
+    if (request.hostname !== "app.dacho.me") throw new HttpError(404, "Not found.");
+    await requireBrowser(request);
+    await assertNotionAccount(request.principal!.id);
+  });
   app.get("/notion-adapter", request => state(request.principal!.id));
   app.post("/notion-adapter/connect", async request => {
     requireEnabled();
@@ -124,6 +152,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       const page = await remote.request("GET","/pages/"+parent);
       if (notionId(page.id)!==parent || page.object!=="page" || page.in_trash === true || page.archived === true)
         throw new HttpError(400,"Notion parent page is unavailable.");
+      await assertNotionAccount(user);
       await postgresConnection().query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id) VALUES($1,$2,$3)",
         [user,seal(user,"notion-adapter",token),parent]);
       return state(user);
@@ -152,18 +181,22 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       await assertProjection(user,kind);
       await projectionRows(user,kind,from,to);
       const c = await connection(user), namespace = randomUUID();
+      const client = await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
       const db = postgresConnection();
       const result = await db.query(`INSERT INTO core.notion_projections(user_id,kind,namespace,start_day,end_day,provision_pending)
         VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(user_id,kind) DO NOTHING`, [user,kind,namespace,from,to]);
       if (!result.rowCount) throw new HttpError(409,"This projection already exists or its provisioning outcome is unknown.");
       try {
-        const client = new NotionClient(unseal(user,"notion-adapter",c.token_sealed));
         const {database,source} = await client.provision(c.parent_id,kind,namespace);
         await db.query(`UPDATE core.notion_projections SET source_id=$3,database_id=$4,provision_pending=false
           WHERE user_id=$1 AND kind=$2`, [user,kind,source,database]);
         return state(user);
-      } catch {
-        await db.query("UPDATE core.notion_projections SET last_error='Provisioning requires review' WHERE user_id=$1 AND kind=$2",[user,kind]);
+      } catch (error) {
+        if (error instanceof NotionThrottle) {
+          await db.query("DELETE FROM core.notion_projections WHERE user_id=$1 AND kind=$2 AND provision_pending", [user,kind]);
+          throw error;
+        }
+        await db.query("UPDATE core.notion_projections SET last_error='Provisioning requires review WHERE user_id=$1 AND kind=$2",[user,kind]);
         throw new HttpError(502,"Provisioning outcome unknown. Review Notion before reconnecting.");
       }
     });
@@ -180,6 +213,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     return notionLock(user,async()=>{
       if(body.enabled)await assertProjection(user,kind);
       const p=await projection(user,kind);
+      if(body.enabled&&(!p.source_id||!p.database_id))throw new HttpError(409,"Provision the Notion source first.");
       if(body.enabled&&p.cleanup_pending)throw new HttpError(409,"Finish cleanup first.");
       await postgresConnection().query("UPDATE core.notion_projections SET automatic=$3,next_sync_at=now() WHERE user_id=$1 AND kind=$2",[user,kind,body.enabled]);
       return state(user);
@@ -207,7 +241,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     return notionLock(user,async()=>{
       const c=await connection(user), client=new NotionClient(token);
       const page=await client.request("GET","/pages/"+c.parent_id);
-      if(notionId(page.id)!==c.parent_id||page.in_trash===true)throw new HttpError(400,"Parent unavailable.");
+      if(notionId(page.id)!==c.parent_id||page.object!=="page"||page.in_trash===true||page.archived===true)throw new HttpError(400,"Parent unavailable.");
       await postgresConnection().query("UPDATE core.notion_connections SET token_sealed=$2 WHERE user_id=$1",[user,seal(user,"notion-adapter",token)]);
       return state(user);
     });
@@ -217,7 +251,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     const user=request.principal!.id,body=object(request.body),kind=parseKind(body.kind);
     if(body.confirm!==true)throw new HttpError(400,"Confirm repair.");
     return notionLock(user,async()=>{
-      const c=await connection(user),p=await projection(user,kind),client=new NotionClient(unseal(user,"notion-adapter",c.token_sealed));
+      const c=await connection(user),p=await projection(user,kind),client=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
       const db=postgresConnection();
       if(p.provision_pending&&!p.source_id){
         await assertProjection(user,kind);
@@ -233,15 +267,26 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         await client.assertSchema(p.source_id,p.database_id,kind);
         const pages=await client.list(p.source_id,"dacho:"+p.namespace+":");
         const rows=(await db.query<{record_key:string;page_id:string|null}>("SELECT record_key,page_id FROM core.notion_objects WHERE user_id=$1 AND kind=$2",[user,kind])).rows;
+        let checked = 0, unresolved = 0;
         for(const row of rows){
           const remote=pages.get("dacho:"+p.namespace+":"+row.record_key);
-          if(!row.page_id&&remote)await db.query("UPDATE core.notion_objects SET page_id=$4 WHERE user_id=$1 AND kind=$2 AND record_key=$3",[user,kind,row.record_key,remote.id]);
-          else if(row.page_id&&!remote){
-            const page=await client.request("GET","/pages/"+row.page_id);
-            if(notionId(record(page.parent).data_source_id)===p.source_id&&(page.in_trash===true||page.archived===true))
+          const key = "dacho:" + p.namespace + ":" + row.record_key;
+          if (remote && row.page_id === remote.id) continue;
+          if (checked >= 20) { unresolved++; continue; }
+          checked++;
+          if (!row.page_id && remote) {
+            const page = await client.managedPage(remote.id, p.source_id, key);
+            if (page.in_trash === true || page.archived === true) { unresolved++; continue; }
+            await db.query("UPDATE core.notion_objects SET page_id=$4 WHERE user_id=$1 AND kind=$2 AND record_key=$3",
+              [user,kind,row.record_key,remote.id]);
+          } else if (row.page_id && !remote) {
+            const page = await client.managedPage(row.page_id, p.source_id, key);
+            if (page.in_trash === true || page.archived === true)
               await db.query("DELETE FROM core.notion_objects WHERE user_id=$1 AND kind=$2 AND record_key=$3",[user,kind,row.record_key]);
-          }
+            else unresolved++;
+          } else unresolved++;
         }
+        if (unresolved) throw new HttpError(409, "Some managed pages still require review. Resolve them before syncing.");
         await db.query("UPDATE core.notion_projections SET next_sync_at=now(),last_error=NULL WHERE user_id=$1 AND kind=$2",[user,kind]);
       }
       return state(user);
@@ -255,15 +300,21 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       const c=await connection(user),p=await projection(user,kind),db=postgresConnection();
       if(!p.source_id||!p.database_id)throw new HttpError(409,"Repair provisioning first.");
       await db.query("UPDATE core.notion_projections SET automatic=false,cleanup_pending=true WHERE user_id=$1 AND kind=$2",[user,kind]);
-      const client=new NotionClient(unseal(user,"notion-adapter",c.token_sealed));
+      const client=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
       await client.assertDatabaseParent(p.database_id,c.parent_id);
       await client.assertSchema(p.source_id,p.database_id,kind);
       const pages=await client.list(p.source_id,"dacho:"+p.namespace+":");
       const mappings=(await db.query<{record_key:string;page_id:string|null}>("SELECT record_key,page_id FROM core.notion_objects WHERE user_id=$1 AND kind=$2",[user,kind])).rows;
       for(const row of mappings.slice(0,20)){
         const remote=pages.get("dacho:"+p.namespace+":"+row.record_key);
-        if(!row.page_id||!remote||remote.id!==row.page_id)throw new HttpError(409,"Uncertain remote identity; repair first.");
-        await client.request("PATCH","/pages/"+row.page_id,{in_trash:true});
+        if (!row.page_id || (remote && remote.id !== row.page_id)) throw new HttpError(409, "Uncertain remote identity; repair first.");
+        await client.assertDatabaseParent(p.database_id,c.parent_id);
+        const current = await client.managedPage(row.page_id,p.source_id,"dacho:"+p.namespace+":"+row.record_key);
+        await assertNotionAccount(user);
+        if (current.in_trash !== true && current.archived !== true) {
+          if (!remote) throw new HttpError(409, "Uncertain remote identity; repair first.");
+          await client.request("PATCH","/pages/"+row.page_id,{in_trash:true});
+        }
         await db.query("DELETE FROM core.notion_objects WHERE user_id=$1 AND kind=$2 AND record_key=$3",[user,kind,row.record_key]);
       }
       const remaining=Math.max(0,mappings.length-20);
@@ -279,7 +330,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       const c=await commandConnection(user);
       if(!c||!c.command_namespace||c.command_source_id)throw new HttpError(409,"No pending command inbox.");
       const database=notionId(body.databaseId),source=notionId(body.sourceId);
-      const client=new NotionClient(unseal(user,"notion-adapter",c.token_sealed));
+      const client=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
       await client.assertDatabaseParent(database,c.parent_id);
       const remote=await client.request("GET","/databases/"+database);
       if(textValue(remote.title)!=="dacho.me — Command Inbox ("+c.command_namespace.slice(0,8)+")")throw new HttpError(409,"Inbox title does not match.");
@@ -296,15 +347,22 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       if(!body.enabled){await db.query("UPDATE core.notion_connections SET command_enabled=false WHERE user_id=$1",[user]);return state(user);}
       requireEnabled();
       if(process.env.DACHO_NOTION_COMMANDS_ENABLED!=="true"||body.consent!==true)throw new HttpError(403,"Command processing requires separate server and account consent.");
-      const c=await connection(user), grants=await modulesFor(user);
+      const c=await connection(user), grants=await notionGrants(user);
       if(!grants.nutrition&&!grants.weight&&!grants.boostcamp)throw new HttpError(403,"Tracking access is required.");
       const prior=await commandConnection(user);
       if(!prior?.command_source_id){
         const namespace=randomUUID();
+        const remote=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
         const claimed=await db.query("UPDATE core.notion_connections SET command_pending=true,command_namespace=$2 WHERE user_id=$1 AND NOT command_pending AND command_source_id IS NULL",[user,namespace]);
         if(!claimed.rowCount)throw new HttpError(409,"Command inbox provisioning requires manual review.");
-        const remote=new NotionClient(unseal(user,"notion-adapter",c.token_sealed));
-        const result=await remote.provisionProperties(c.parent_id,"dacho.me — Command Inbox ("+namespace.slice(0,8)+")",commandSchema);
+        let result;
+        try {
+          result=await remote.provisionProperties(c.parent_id,"dacho.me — Command Inbox ("+namespace.slice(0,8)+")",commandSchema);
+        } catch (error) {
+          if (error instanceof NotionThrottle)
+            await db.query("UPDATE core.notion_connections SET command_pending=false,command_namespace=NULL WHERE user_id=$1", [user]);
+          throw error;
+        }
         await db.query("UPDATE core.notion_connections SET command_database_id=$2,command_source_id=$3,command_pending=false WHERE user_id=$1",[user,result.database,result.source]);
       }
       await db.query("UPDATE core.notion_connections SET command_enabled=true,command_next_at=now() WHERE user_id=$1",[user]);
@@ -313,7 +371,13 @@ export async function registerNotionRoutes(app: FastifyInstance) {
   });
   app.post("/notion-adapter/commands/poll",async request=>{
     requireEnabled();
-    return notionLock(request.principal!.id,()=>commandPoll(request.principal!.id)).then(()=>({ok:true}));
+    if (process.env.DACHO_NOTION_COMMANDS_ENABLED!=="true") throw new HttpError(403,"Command processing is disabled.");
+    const user = request.principal!.id;
+    return notionLock(user, async () => {
+      if (!(await commandConnection(user))?.command_enabled) throw new HttpError(409,"Enable the command inbox first.");
+      await runCommandPoll(user);
+      return {ok:true};
+    });
   });
 }
 
@@ -322,39 +386,85 @@ async function runProjection(user:string,kind:Kind){
   try{
     await assertProjection(user,kind);
     const c=await connection(user),p=await projection(user,kind);
-    const result=await syncProjection(user,kind,new NotionClient(unseal(user,"notion-adapter",c.token_sealed)),p);
+    const client=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
+    const result=await syncProjection(user,kind,client,p);
     await db.query("UPDATE core.notion_projections SET last_error=NULL,failures=0,last_success=CASE WHEN $3 THEN now() ELSE last_success END,next_sync_at=now()+CASE WHEN $3 THEN interval '5 minutes' ELSE interval '20 seconds' END WHERE user_id=$1 AND kind=$2",[user,kind,result.remaining===0]);
     return result;
   }catch(error){
     const paused=error instanceof HttpError&&[403,409].includes(error.status);
-    await db.query("UPDATE core.notion_projections SET last_error=$3,failures=failures+1,automatic=CASE WHEN $4 THEN false ELSE automatic END,next_sync_at=now()+make_interval(secs=>least(1800,30*power(2,least(failures,6)))::int) WHERE user_id=$1 AND kind=$2",[user,kind,paused?"Review permission or remote identity before retrying":"Sync failed; retry scheduled",paused]);
+    const wait = error instanceof NotionThrottle ? Math.min(error.retryAfterSeconds, 2147483647) : 0;
+    await db.query("UPDATE core.notion_projections SET last_error=$3,failures=failures+1,automatic=CASE WHEN $4 THEN false ELSE automatic END,next_sync_at=now()+make_interval(secs=>greatest($5,least(1800,(30*power(2,least(failures,6)))::int))) WHERE user_id=$1 AND kind=$2",[user,kind,paused?"Review permission or remote identity before retrying":"Sync failed; retry scheduled",paused,wait]);
     throw error instanceof HttpError?error:new HttpError(502,"Notion sync failed.");
   }
 }
 
-export function startNotionScheduler(){
-  let running:Promise<void>|undefined;
-  const tick=()=>{
-    if(!enabled()||running)return;
-    running=(async()=>{
-      const db=postgresConnection();
-      const due=(await db.query<{user_id:string;kind:Kind}>("SELECT user_id,kind FROM core.notion_projections WHERE automatic AND source_id IS NOT NULL AND next_sync_at<=now() ORDER BY next_sync_at LIMIT 4")).rows;
-      for(const {user_id:user,kind} of due){
-        try{await notionLock(user,async()=>{
-          const current=(await db.query("SELECT 1 FROM core.notion_projections WHERE user_id=$1 AND kind=$2 AND automatic AND next_sync_at<=now()",[user,kind])).rowCount;
-          if(current)await runProjection(user,kind);
-        });}catch{/* status persisted or competing lock */}
-      }
-      if(process.env.DACHO_NOTION_COMMANDS_ENABLED!=="true")return;
-      const commands=(await db.query<{user_id:string}>("SELECT user_id FROM core.notion_connections WHERE command_enabled AND command_next_at<=now() ORDER BY command_next_at LIMIT 4")).rows;
-      for(const {user_id:user} of commands){
-        try{await notionLock(user,async()=>{
-          try{await commandPoll(user);await db.query("UPDATE core.notion_connections SET command_next_at=now()+interval '1 minute',command_error=NULL WHERE user_id=$1",[user]);}
-          catch{await db.query("UPDATE core.notion_connections SET command_next_at=now()+interval '5 minutes',command_error='Command poll failed; review inbox' WHERE user_id=$1",[user]);}
-        });}catch{/* competing lock */}
-      }
-    })().catch(()=>console.error("Notion scheduler failed.")).finally(()=>{running=undefined;});
+async function runCommandPoll(user: string) {
+  const db = postgresConnection();
+  try {
+    await commandPoll(user);
+    await db.query(`UPDATE core.notion_connections SET command_next_at=now()+interval '1 minute',command_error=NULL
+      WHERE user_id=$1 AND command_enabled`, [user]);
+  } catch (error) {
+    const paused = error instanceof HttpError && [403,409].includes(error.status);
+    const wait = error instanceof NotionThrottle ? error.retryAfterSeconds : 300;
+    await db.query(`UPDATE core.notion_connections SET command_enabled=command_enabled AND NOT $2,
+      command_next_at=now()+make_interval(secs=>$3),command_error='Command poll failed; review inbox' WHERE user_id=$1`,
+    [user,paused,wait]);
+    throw error;
+  }
+}
+
+async function dueProjections() {
+  const db = postgresConnection();
+  const { rows } = await db.query<{ user_id: string; kind: Kind }>(`
+    SELECT user_id,kind FROM (
+      SELECT DISTINCT ON (p.user_id) p.user_id,p.kind,p.next_sync_at
+      FROM core.notion_projections p JOIN core.notion_connections c USING (user_id)
+      WHERE p.automatic AND p.source_id IS NOT NULL AND NOT p.cleanup_pending
+        AND p.next_sync_at<=now() AND coalesce(c.retry_not_before,'-infinity')<=now()
+      ORDER BY p.user_id,p.next_sync_at,p.kind
+    ) AS queued ORDER BY next_sync_at,user_id LIMIT 4
+  `);
+  for (const { user_id:user,kind } of rows) {
+    if (!enabled()) break;
+    try {
+      await notionLock(user, async () => {
+        const { rowCount } = await db.query(`SELECT 1 FROM core.notion_projections p JOIN core.notion_connections c USING(user_id)
+          WHERE p.user_id=$1 AND p.kind=$2 AND p.automatic AND p.source_id IS NOT NULL AND NOT p.cleanup_pending
+          AND p.next_sync_at<=now() AND coalesce(c.retry_not_before,'-infinity')<=now()`, [user,kind]);
+        if (rowCount) await runProjection(user,kind);
+      });
+    } catch { /* Persisted job status or another operation holds the account lock. */ }
+  }
+}
+
+async function dueCommands() {
+  if (process.env.DACHO_NOTION_COMMANDS_ENABLED !== "true") return;
+  const db = postgresConnection();
+  const due = "command_enabled AND command_source_id IS NOT NULL AND command_next_at<=now() AND coalesce(retry_not_before,'-infinity')<=now()";
+  const { rows } = await db.query<{ user_id: string }>(
+    `SELECT user_id FROM core.notion_connections WHERE ${due} ORDER BY command_next_at,user_id LIMIT 4`);
+  for (const { user_id:user } of rows) {
+    if (!enabled() || process.env.DACHO_NOTION_COMMANDS_ENABLED !== "true") break;
+    try {
+      await notionLock(user, async () => {
+        const { rowCount } = await db.query(`SELECT 1 FROM core.notion_connections WHERE user_id=$1 AND ${due}`, [user]);
+        if (rowCount) await runCommandPoll(user);
+      });
+    } catch { /* Persisted job status or another operation holds the account lock. */ }
+  }
+}
+
+export function startNotionScheduler() {
+  let running: Promise<void> | undefined;
+  const tick = () => {
+    if (!enabled() || running) return;
+    running = Promise.allSettled([dueCommands(),dueProjections()]).then(results => {
+      if (results.some(result => result.status === "rejected")) console.error("Notion scheduler failed.");
+    }).finally(() => { running=undefined; });
   };
-  const timer=setInterval(tick,20000);timer.unref();tick();
-  return async()=>{clearInterval(timer);await running;};
+  const timer = setInterval(tick,20000);
+  timer.unref();
+  tick();
+  return async () => { clearInterval(timer); await running; };
 }

@@ -1,7 +1,8 @@
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { validDay, shift } from "../../shared/calendar.js";
-import { modulesFor, type ModuleGrants } from "../identity/modules.js";
+import type { ModuleGrants } from "../identity/modules.js";
+import { notionGrants } from "./authorization.js";
 import { readNutrition } from "../nutrition/queries.js";
 import { readActivityDays, activitySettings } from "../activity/store.js";
 import { readPlaces } from "../places/analytics.js";
@@ -69,7 +70,7 @@ export function parseKind(value: unknown): Kind {
   return value as Kind;
 }
 export async function assertProjection(user: string, kind: Kind) {
-  if (!projections[kind].allowed(await modulesFor(user)))
+  if (!projections[kind].allowed(await notionGrants(user)))
     throw new HttpError(403, "The source module is not enabled.");
 }
 export function projectionRange(start: unknown, end: unknown) {
@@ -152,7 +153,7 @@ export async function projectionRows(user: string, kind: Kind, start: string, en
         JOIN training.exercise_variants e ON (e.user_id,e.series)=(s.user_id,s.series)
         WHERE s.user_id=$1 AND w.day BETWEEN $2 AND $3 ORDER BY s.id`; break;
     case "goals": {
-      const grants = await modulesFor(user);
+      const grants = await notionGrants(user);
       args = [user, grants.weight, grants.boostcamp];
       sql = `SELECT id AS key,name,jsonb_build_object('Type',type,'Exercise',exercise,'Target',target,'Target max',target_max,
         'Repetitions',repetitions,'Sets',sets,'Milestone ID',milestone_id,'Deadline',deadline::text,

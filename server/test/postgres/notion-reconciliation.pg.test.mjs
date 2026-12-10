@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
-import { seedAccount, signIn, host } from "./accounts.mjs";
+import { seedAccount } from "./accounts.mjs";
 
 test("Notion reconciliation uses durable identity and refuses ambiguous creates or unrelated rows", async t => {
   const fixture = await disposablePostgres();
@@ -21,11 +21,16 @@ test("Notion reconciliation uses durable identity and refuses ambiguous creates 
   const {syncProjection}=await import("../../dist/src/domains/notion/routes.js");
   const p={kind,namespace,start_day:"2026-01-01",end_day:"2026-01-31",source_id:source,database_id:database,provision_pending:false,last_success:null,last_error:null};
   const pages=new Map();
-  let creates=0,updates=0,archives=0,failCreate=false;
+  let creates=0,updates=0,archives=0,failCreate=false,loseArchiveResponse=false,moved=false,removed;
   const client={
     assertSchema:async(id,db,k)=>assert.deepEqual([id,db,k],[source,database,kind]),
     assertDatabaseParent:async(db,id)=>assert.deepEqual([db,id],[database,parent]),
     list:async()=>new Map(pages),
+    managedPage:async(id,requestedSource,key)=>{
+      assert.deepEqual([requestedSource,id],[source,pageId]);
+      if(moved)throw new Error("Page moved");
+      return pages.has(key)?{in_trash:false}:removed;
+    },
     request:async(method,path,body)=>{
       if(method==="POST"){
         creates++;
@@ -34,11 +39,16 @@ test("Notion reconciliation uses durable identity and refuses ambiguous creates 
         assert.equal(body.parent.data_source_id,source);
         const key=body.properties["Record key"].rich_text[0].text.content;
         pages.set(key,{id:pageId,properties:body.properties});
-        return {id:pageId};
+        return {object:"page",id:pageId,parent:{data_source_id:source},properties:body.properties};
       }
       assert.equal(path,"/pages/"+pageId);
       const key=[...pages.keys()][0];
-      if(body.in_trash){archives++;pages.delete(key);}
+      if(body.in_trash){
+        archives++;
+        pages.delete(key);
+        removed={in_trash:true};
+        if(loseArchiveResponse)throw new Error("Lost archive response");
+      }
       else{updates++;pages.set(key,{id:pageId,properties:body.properties});}
       return {id:pageId};
     },
@@ -48,11 +58,18 @@ test("Notion reconciliation uses durable identity and refuses ambiguous creates 
   assert.deepEqual(await syncProjection(user,kind,client,p),{changed:0,remaining:0,total:1});
   assert.equal(creates,1);
   await pool.query("UPDATE body.weight_entries SET kg=79,revision='v2' WHERE user_id=$1",[user]);
+  moved=true;
+  await assert.rejects(syncProjection(user,kind,client,p),/Page moved/);
+  assert.equal(updates,0);
+  moved=false;
   await syncProjection(user,kind,client,p);
   assert.equal(updates,1);
   await pool.query("DELETE FROM body.weight_entries WHERE user_id=$1",[user]);
+  loseArchiveResponse=true;
+  await assert.rejects(syncProjection(user,kind,client,p),/Lost archive response/);
   await syncProjection(user,kind,client,p);
   assert.equal(archives,1);
+  assert.equal((await pool.query("SELECT 1 FROM core.notion_objects WHERE user_id=$1",[user])).rowCount,0);
   await pool.query("INSERT INTO body.weight_entries(user_id,id,day,recorded_at,updated_at,kg,revision) VALUES($1,'reading2','2026-01-04',now(),now(),80,'v1')",[user]);
   failCreate=true;
   await assert.rejects(syncProjection(user,kind,client,p),/ambiguous create/);

@@ -1,6 +1,6 @@
 # 03 — Notion adapter: read-only MVP
 
-**Status:** Candidate implementation; hosted and external verification pending  
+**Status:** Locally verified; external pilot and release gate pending
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 01–02 regression verification and 02A operational backup release gate. Capability spike may run earlier using disposable data. Larger production feature releases must wait for the backup gate.
@@ -42,9 +42,9 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Candidate implementation; not shipped
+- Status: Locally verified; not deployed
 - Implementation commit: —
-- Verification evidence: —
+- Verification evidence: Local verification on 2026-12-10; see below.
 - Decisions / remaining work: Real Notion capability spike, remote pilot, full R6/R7 test parity, operational backup gate and review remain open.
 
 ## Candidate implementation (2026-12-10)
@@ -54,3 +54,24 @@ Implemented the opt-in PostgreSQL-backed manual-export vertical slice and initia
 ## Implementation follow-up
 
 Added persisted scheduling and retry state, per-account PostgreSQL advisory lock, token rotation, fixed/rolling range changes, conservative remote cleanup and repair, opt-in Places daily coverage, and a separately gated Command Inbox with strict allowlisted JSON inputs, canonical domain services and PostgreSQL write receipts. Commands require both `DACHO_NOTION_COMMANDS_ENABLED=true` and explicit account consent. The inbox must be private: anyone with its edit permission can submit commands under the connected account. Destructive commands are not supported. No production activation or data export. GitHub CI and the disposable Notion client/workspace pilot remain required, as do the backup gate and full R6/R7 parity audit. Remote unknown outcomes require review; no automatic deletion of external user content. The first implementation CI failure (shared date controls and migration count assertion) is addressed in this follow-up; rerun validation before release.
+
+## Local review verification (2026-12-10)
+
+- TypeScript and Vue type checks passed.
+- Production build passed.
+- Backend unit tests: 49/49.
+- PostgreSQL integration tests: 32/32.
+- PostgreSQL migration and authentication smoke passed.
+- Client unit tests: 33/33.
+- Worker tests: 4/4.
+- Release infrastructure tests: 15/15.
+- Shortcut tests: 1/1.
+- Playwright: all 21 jobs passed; PostgreSQL-backed standalone fixture verified separately.
+
+The review strengthened authorization, reconciliation identity checks,
+scheduler concurrency, persistent rate-limit handling, command receipts
+and regression coverage.
+
+Remaining gates: hosted CI, real Notion API and assistant pilot,
+remaining R6/R7 regression cases, and operational package 02A.
+No production deployment or activation was performed.

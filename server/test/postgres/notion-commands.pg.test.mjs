@@ -23,4 +23,84 @@ test("Notion typed commands use canonical write receipts and reject changed inte
   await assert.rejects(executeNotionCommand("notion-writer",{...correction,requestId:randomUUID(),kg:80}),/changed|revision/i);
   await pool.query("UPDATE identity.user_modules SET weight=false WHERE user_id='notion-writer'");
   await assert.rejects(executeNotionCommand("notion-writer",input),/Body is not enabled/);
+
+  await t.test("R6 nutrition commands preserve snapshots, units, time and estimate status and enforce tenant revisions",async()=>{
+    await pool.query("UPDATE identity.user_modules SET nutrition=true WHERE user_id='notion-reader'");
+    const {saveFood,findEntry,setDayComplete,setGoals}=await import("../../dist/src/domains/nutrition/data.js");
+    const {projectionRows}=await import("../../dist/src/domains/notion/projections.js");
+    const profile={name:"Synthetic food",brand:"",category:"",notes:"",unit:"g",macros:{kcal:200,protein:10,carbs:30,fat:6},source:"Etikett"};
+    const food=await saveFood("notion-writer",profile);
+    const log={action:"log_nutrition",requestId:randomUUID(),foodId:food.id,day:"2026-01-03",quantity:25,unit:"g",estimated:true,
+      consumedAt:"2026-01-03T18:25:00+01:00"};
+    await assert.rejects(executeNotionCommand("notion-reader",log),error=>error.status===404);
+    await assert.rejects(executeNotionCommand("notion-writer",{...log,unit:"ml"}),/base unit/);
+    const saved=await Promise.all([executeNotionCommand("notion-writer",log),executeNotionCommand("notion-writer",log)]);
+    assert.deepEqual(saved[0],saved[1]);
+    const entryId=saved[0].id;
+    const logged=await findEntry("notion-writer",entryId);
+    assert.deepEqual(logged.loggedQuantity,{value:25,unit:"g",baseAmountPerUnit:1,estimated:true});
+    await saveFood("notion-writer",{...profile,name:"New catalog name",macros:{...profile.macros,kcal:900}},food.id,food.revision);
+    assert.equal((await findEntry("notion-writer",entryId)).macros.kcal,50);
+    const correction={action:"correct_nutrition",requestId:randomUUID(),id:entryId,revision:logged.revision,quantity:50,estimated:false};
+    await assert.rejects(executeNotionCommand("notion-reader",correction),error=>error.status===404);
+    assert.equal((await executeNotionCommand("notion-writer",correction)).id,entryId);
+    assert.equal((await executeNotionCommand("notion-writer",correction)).id,entryId);
+    await assert.rejects(executeNotionCommand("notion-writer",{...correction,requestId:randomUUID()}),error=>error.status===409);
+    const [projected]=await projectionRows("notion-writer","nutrition_entries","2026-01-03","2026-01-03");
+    assert.equal(projected.key,entryId);
+    assert.equal(projected.name,"Synthetic food");
+    assert.equal(projected.fields.Calories,100);
+    assert.equal(projected.fields.Estimated,false);
+    assert.equal(Date.parse(projected.fields["Consumed at"]),Date.parse(log.consumedAt));
+    await setDayComplete("notion-writer",log.day,true);
+    await setGoals("notion-writer",{kcal:2100,protein:150,fat:55});
+    const [day]=await projectionRows("notion-writer","nutrition_days","2026-01-03","2026-01-04");
+    assert.equal(day.fields["Entry count"],1);
+    assert.equal(day.fields.Calories,100);
+    assert.equal(day.fields["Target calories"],2100);
+    assert.notEqual(day.fields.Status,"");
+    assert.deepEqual(await projectionRows("notion-reader","nutrition_entries","2026-01-03","2026-01-03"),[]);
+  });
+
+  await t.test("R7 Body and Goals commands preserve zero and unknown values and roll back failed receipts",async()=>{
+    await pool.query("UPDATE identity.user_modules SET weight=true WHERE user_id='notion-writer'");
+    const {projectionRows}=await import("../../dist/src/domains/notion/projections.js");
+    const user="notion-writer";
+    const key=randomUUID();
+    await pool.query(`
+      CREATE FUNCTION core.fixture_reject_notion_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.request_id='${key}' THEN RAISE EXCEPTION 'fixture receipt failure'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER fixture_notion_receipt BEFORE UPDATE ON core.write_receipts FOR EACH ROW EXECUTE FUNCTION core.fixture_reject_notion_receipt();
+    `);
+    const measure={action:"log_body",requestId:key,day:"2026-01-03",time:"09:30",
+      values:{"Waist (cm)":0,"Chest (cm)":null}};
+    await assert.rejects(executeNotionCommand(user,measure),/fixture receipt failure/);
+    assert.equal((await pool.query("SELECT 1 FROM core.write_receipts WHERE request_id=$1",[key])).rowCount,0);
+    assert.equal((await pool.query("SELECT 1 FROM body.measurement_sessions")).rowCount,0);
+    await pool.query("DROP TRIGGER fixture_notion_receipt ON core.write_receipts");
+    const measured=await executeNotionCommand(user,measure);
+    assert.deepEqual(await executeNotionCommand(user,measure),measured);
+    const [body]=await projectionRows(user,"body","2026-01-03","2026-01-03");
+    assert.equal(body.fields.Value,0);
+    assert.equal(body.fields.Unit,"cm");
+    const edit={action:"correct_body",requestId:randomUUID(),day:measure.day,time:null,
+      id:measured.id,revision:body.fields.Revision,values:{"Chest (cm)":95}};
+    await executeNotionCommand(user,edit);
+    const corrected=await projectionRows(user,"body",measure.day,measure.day);
+    assert.deepEqual(corrected.map(r=>[r.fields.Metric,r.fields.Value,r.fields["Measured at"]]).sort(),
+      [["Chest (cm)",95,null],["Waist (cm)",0,null]]);
+    const goal={action:"save_goal",requestId:randomUUID(),name:"Synthetic weight goal",
+      type:"body_weight",target:77,deadline:"2026-12-31"};
+    const created=await executeNotionCommand(user,goal);
+    assert.deepEqual(await executeNotionCommand(user,goal),created);
+    const [before]=await projectionRows(user,"goals","2026-01-01","2026-01-31");
+    assert.equal(before.key,created.id);
+    assert.equal(before.fields.Target,77);
+    const update={...goal,requestId:randomUUID(),id:created.id,revision:before.fields.Revision,target:76};
+    await executeNotionCommand(user,update);
+    await assert.rejects(executeNotionCommand(user,{...update,requestId:randomUUID()}),error=>error.status===409);
+    const [after]=await projectionRows(user,"goals","2026-01-01","2026-01-31");
+    assert.equal(after.fields.Target,76);
+    assert.equal((await pool.query("SELECT 1 FROM goals.definition_history WHERE user_id=$1 AND record_id=$2",[user,created.id])).rowCount,1);
+  });
 });

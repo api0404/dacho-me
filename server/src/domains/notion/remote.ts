@@ -14,10 +14,17 @@ export function notionId(value: unknown) {
   const raw = value.replaceAll("-", "").toLowerCase();
   return [raw.slice(0,8),raw.slice(8,12),raw.slice(12,16),raw.slice(16,20),raw.slice(20)].join("-");
 }
+export class NotionThrottle extends HttpError {
+  constructor(readonly retryAfterSeconds: number) {
+    super(503, "Notion rate limit reached. Retry later.");
+  }
+}
+
 type Fetch = typeof fetch;
 export class NotionClient {
   private lastRequest = 0;
-  constructor(private token: string, private fetcher: Fetch = fetch) {}
+  constructor(private token: string, private fetcher: Fetch = fetch,
+    private onThrottle?: (seconds: number) => Promise<void>) {}
   async request(method: string, path: string, body?: unknown): Promise<ObjectValue> {
     await delay(Math.max(0, 350 - (Date.now() - this.lastRequest)));
     this.lastRequest = Date.now();
@@ -31,11 +38,16 @@ export class NotionClient {
     } catch { throw new HttpError(502, "Notion request failed; remote outcome may be unknown."); }
     if (!response.ok) {
       // Never include upstream messages or payloads (they can contain personal data).
+      await response.body?.cancel().catch(() => undefined);
       if (response.status === 429) {
-        const seconds=Number(response.headers.get("Retry-After") || "1");
-        await delay(Math.min(5000, Math.max(0,Number.isFinite(seconds)?seconds*1000:1000)));
-        throw new HttpError(503, "Notion rate limit reached. Retry later.");
+        const retryAfter = response.headers.get("Retry-After");
+        const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 30;
+        const wait = Number.isSafeInteger(seconds) && seconds > 0 ? Math.min(seconds, 2147483647) : 30;
+        await this.onThrottle?.(wait);
+        throw new NotionThrottle(wait);
       }
+      if ([401,403,404].includes(response.status))
+        throw new HttpError(409, "Check the Notion token and managed destination permissions.");
       throw new HttpError(502, "Notion returned HTTP " + response.status + ".");
     }
     try { return record(await response.json()); }
@@ -51,12 +63,13 @@ export class NotionClient {
       initial_data_source: { properties: Object.fromEntries(Object.entries(fields).map(([name,type]) => [name,{ [type]: {} }])) },
     });
     const sources = result.data_sources;
-    if (!Array.isArray(sources) || sources.length !== 1) throw new HttpError(502, "Could not identify the new Notion data source.");
+    if (result.object !== "database" || record(result.parent).page_id !== parent || !Array.isArray(sources) || sources.length !== 1)
+      throw new HttpError(502, "Could not identify the new Notion data source.");
     return { database: notionId(result.id), source: notionId(record(sources[0]).id) };
   }
   async assertDatabaseParent(database: string, parent: string) {
     const data = await this.request("GET", "/databases/" + database);
-    if (notionId(data.id) !== database || notionId(record(data.parent).page_id) !== parent || data.in_trash === true || data.archived === true)
+    if (data.object !== "database" || data.id !== database || record(data.parent).page_id !== parent || data.in_trash === true || data.archived === true)
       throw new HttpError(409, "The managed database is no longer under the authorized parent.");
   }
   async assertSchema(source: string, database: string, kind: Kind) {
@@ -64,7 +77,7 @@ export class NotionClient {
   }
   async assertProperties(source:string,database:string,fields:Record<string,string>) {
     const data = await this.request("GET", "/data_sources/" + source);
-    if (notionId(data.id) !== source || notionId(record(data.parent).database_id) !== database)
+    if (data.object !== "data_source" || data.id !== source || record(data.parent).database_id !== database || data.in_trash === true || data.archived === true)
       throw new HttpError(409, "Notion data source ownership changed.");
     const properties = record(data.properties);
     for (const [name, type] of Object.entries(fields)) {
@@ -72,8 +85,22 @@ export class NotionClient {
         throw new HttpError(409, "Notion schema changed. Restore the managed properties before syncing.");
     }
   }
+  async pageInSource(id: string, source: string) {
+    const page = await this.request("GET", "/pages/" + id);
+    if (page.object !== "page" || page.id !== id || record(page.parent).data_source_id !== source)
+      throw new HttpError(409, "A managed page moved or its identity changed.");
+    return page;
+  }
+  async managedPage(id: string, source: string, key: string) {
+    const page = await this.pageInSource(id, source);
+    if (textValue(record(record(page.properties)["Record key"]).rich_text) !== key)
+      throw new HttpError(409, "The managed record key changed.");
+    return page;
+  }
   async list(source: string, prefix: string) {
     const pages = new Map<string, { id: string; properties: ObjectValue }>();
+    const cursors = new Set<string>();
+    const ids = new Set<string>();
     let cursor: string | undefined;
     for (let page = 0; page < 30; page++) {
       const result = await this.request("POST", "/data_sources/" + source + "/query", {
@@ -83,15 +110,19 @@ export class NotionClient {
       if (!Array.isArray(result.results)) throw new HttpError(502, "Invalid Notion page list.");
       for (const raw of result.results) {
         const p = record(raw), properties = record(p.properties);
-        if (p.object !== "page" || notionId(record(p.parent).data_source_id) !== source)
+        if (p.object !== "page" || record(p.parent).data_source_id !== source)
           throw new HttpError(409, "Unexpected Notion page parent.");
         const key = textValue(record(properties["Record key"]).rich_text);
-        if (!key.startsWith(prefix) || pages.has(key)) throw new HttpError(409, "Duplicate or invalid managed record key.");
-        pages.set(key, { id: notionId(p.id), properties });
+        const id = notionId(p.id);
+        if (p.in_trash === true || p.archived === true) continue;
+        if (!key.startsWith(prefix) || pages.has(key) || ids.has(id)) throw new HttpError(409, "Duplicate or invalid managed record key.");
+        ids.add(id);
+        pages.set(key, { id, properties });
       }
-      if (!result.has_more) return pages;
-      if (typeof result.next_cursor !== "string" || result.next_cursor === cursor) throw new HttpError(502, "Invalid Notion pagination.");
+      if (result.has_more === false) return pages;
+      if (result.has_more !== true || typeof result.next_cursor !== "string" || !result.next_cursor || cursors.has(result.next_cursor)) throw new HttpError(502, "Invalid Notion pagination.");
       cursor = result.next_cursor;
+      cursors.add(cursor);
     }
     throw new HttpError(409, "Notion source exceeds the reconciliation limit.");
   }
@@ -129,6 +160,7 @@ export function sameProperties(actual: ObjectValue, expected: Record<string,Obje
     const a = current[type], b = value[type];
     if (type === "title" || type === "rich_text") return textValue(a) === textValue(b);
     if (type === "date") {
+      if (a !== null && record(a).end != null) return false;
       const x = a === null ? null : record(a).start;
       const y = b === null ? null : record(b).start;
       if (typeof x === "string" && typeof y === "string" && x.includes("T") && y.includes("T"))

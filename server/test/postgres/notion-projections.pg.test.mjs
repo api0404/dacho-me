@@ -31,6 +31,39 @@ test("Notion projection preview preserves tenant scope, module grants, dates and
   assert.ok(!JSON.stringify(status.json()).includes("token_sealed"));
   await pool.query("UPDATE identity.user_modules SET weight=false WHERE user_id='notion-owner'");
   await assert.rejects(projectionRows("notion-owner","weight","2026-01-01","2026-01-31"),/source module/);
+
+  await t.test("R7 Training and Movement projections preserve native identifiers, load semantics and missing observations",async()=>{
+    const user="notion-owner", when="2026-01-03T11:00:00Z";
+    const {saveWorkouts}=await import("../../dist/src/domains/training/ingest.js");
+    const {inTransaction,postgresPool}=await import("../../dist/src/shared/postgres.js");
+    await inTransaction(postgresPool(),client=>saveWorkouts(client,user,[{
+      key:"fixture-workout",source_id:"fixture",completed:when,day:"Upper",title:"Synthetic workout",program:"Program",
+      fully_mapped:true,duration_seconds:720,sets:[{exercise:"Dumbbell press",exercise_id:"press",source_name:"",
+        set_id:"fixture-set",number:1,weight:21.25,reps:7,rir:0,note:"private synthetic note",seconds:null,exercise_order:1}]
+    }]));
+    const [session]=await projectionRows(user,"training_sessions","2026-01-03","2026-01-03");
+    const [set]=await projectionRows(user,"training_sets","2026-01-03","2026-01-03");
+    assert.equal(session.key,"workout:fixture");
+    assert.equal(session.fields["Duration seconds"],720);
+    assert.equal(set.fields["Session ID"],session.key);
+    assert.equal(set.fields.Load,21.25);
+    assert.equal(set.fields["Load mode"],"dumbbell");
+    assert.equal(set.fields.RIR,0);
+    assert.doesNotMatch(JSON.stringify(set),/private synthetic note/);
+    await pool.query("INSERT INTO activity.settings(user_id,timezone) VALUES($1,'UTC')",[user]);
+    await pool.query(`
+      INSERT INTO activity.hourly_observations (user_id,day,start_at,steps,captured_at,high_water_at)
+      VALUES ($1,'2026-01-03',$2,0,$2::timestamptz+interval '2 hours',$2::timestamptz+interval '2 hours')
+    `,[user,when]);
+    const days=await projectionRows(user,"movement","2026-01-03","2026-01-03");
+    assert.equal(days.length,1);
+    assert.equal(days[0].fields.Timezone,"UTC");
+    assert.equal(days[0].fields.Steps,0);
+    assert.equal(days[0].fields["Observed hours"],1);
+    assert.equal(days[0].fields["Expected hours"],24);
+    assert.deepEqual(await projectionRows(user,"movement","2026-01-04","2026-01-04"),[]);
+    await assert.rejects(projectionRows("notion-neighbor","movement","2026-01-03","2026-01-03"),error=>error.status===403);
+  });
 });
 
 

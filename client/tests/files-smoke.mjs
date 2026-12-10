@@ -13,6 +13,13 @@ page.on("pageerror", error => errors.push(error.message));
 const requests = [];
 const keys = [];
 const chunks = [];
+const notion = {
+  enabled: true, connected: true, commandsAvailable: false,
+  commands: { enabled: false, ready: false, pending: false, error: null },
+  available: [{ kind: "weight", title: "Weight" }],
+  projections: [{ kind: "weight", from: "2026-01-01", to: "2026-01-31", ready: true, automatic: true,
+    provisionPending: false, lastSuccess: null, lastError: null }],
+};
 let uploadCreates=0;
 let resumeReads=0;
 const user = { id: "1", name: "Niki", email: "niki@example.test", role: "admin" };
@@ -30,6 +37,16 @@ await page.route("**/*", async (route) => {
   switch (url.pathname) {
     case "/auth/get-session": return route.fulfill({ json: { user } });
     case "/api/account/profile": return route.fulfill({ json: { ...user, modules: { files: true } } });
+    case "/api/notion-adapter": return route.fulfill({ json: notion });
+    case "/api/notion-adapter/sync":
+      notion.projections[0].lastError = "Review permission or remote identity before retrying";
+      notion.projections[0].automatic = false;
+      notion.enabled = false;
+      return route.fulfill({status:409,json:{error:"Notion schema changed."}});
+    case "/api/notion-adapter/connect":
+      assert.equal(request.method(),"DELETE");
+      notion.connected = false;
+      return route.fulfill({json:notion});
     case "/api/boostcamp/settings": return route.fulfill({ json: {} });
     case "/api/files": {
       requests.push(url.searchParams);
@@ -175,6 +192,14 @@ try {
   const downloaded = page.waitForEvent("download");
   await integrations.getByRole("button", { name: "Create ShareX config" }).click();
   assert.match((await downloaded).suggestedFilename(), /^dacho-test-desktop-.*\.sxcu$/);
+  await page.goto(base + "/more?settings=notion");
+  await page.getByRole("button",{name:"Sync next batch"}).click();
+  await page.getByRole("alert").getByText("Notion schema changed.",{exact:true}).waitFor();
+  await page.getByText("Notion export is not enabled on this server.",{exact:true}).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  const disconnect = page.getByRole("button",{name:"Disconnect",exact:true});
+  await disconnect.click();
+  await disconnect.waitFor({state:"detached"});
   console.log("Files and Account integrations smoke passed");
 } catch (cause) {
   console.error(JSON.stringify({ url: page.url(), errors, body: (await page.locator("body").innerText()).slice(0, 1800) }));
