@@ -1,14 +1,14 @@
 # Post-PostgreSQL regression test audit
 
 **Date:** 2026-12-09  
-**Status:** Findings open; no application changes in this audit.  
+**Status:** R1–R3 verified locally. R4–R9 remain open.\
 **Baseline:** [pre-migration 6846fb1](https://github.com/api0404/dacho-me/tree/6846fb1ad47af37b0723c4818c4a38d7a3bc9f5c)  
 **Reviewed:** [post-migration db8fed1](https://github.com/api0404/dacho-me/tree/db8fed1903f7b06c288fa94f69a90437c3991630) (includes deployed Boostcamp identity fix).  
 **Evidence:** [baseline CI](https://github.com/api0404/dacho-me/actions/runs/48321161418), [post-fix CI](https://github.com/api0404/dacho-me/actions/runs/48392041330), [cutover verification](migration/progress.md).
 
 ## 1. Executive conclusion
 
-The migration has a green full release suite and a meaningful real-PostgreSQL integration fixture, but lost substantial backend behavioral coverage. The most important loss is negative/security tests and complex mutation, retry and historical-identity cases. The new fixture is a good foundation, not a substitute for the complete previous contract suite. Mocked browser tests exercise UI behavior, not real server authorization, transactions or persistence. This is a static test-contract audit, not a coverage-instrumentation report or a demonstration of exploitable bugs. No production data was accessed or changed; no test suite was executed independently.
+The migration has a green full release suite and a meaningful real-PostgreSQL integration fixture, but lost substantial backend behavioral coverage. The most important loss is negative/security tests and complex mutation, retry and historical-identity cases. The new fixture is a good foundation, not a substitute for the complete previous contract suite. Mocked browser tests exercise UI behavior, not real server authorization, transactions or persistence. This is a static test-contract audit, not a coverage-instrumentation report or a demonstration of exploitable bugs. The original audit reviewed source and existing CI logs. The work package 01 evidence below records subsequent tests with synthetic data.
 
 | Executed CI checks | Before | After |
 | --- | ---: | ---: |
@@ -87,7 +87,22 @@ Add independent named tests, using existing real PostgreSQL fixture infrastructu
 
 Run targeted real-database tests first, then full CI. Existing [release check](../infra/release/check.sh) executes the PostgreSQL fixture and Node/Playwright/Python suites. If separate PG tests are added, provide an explicit script and make it mandatory in full validation. Use deterministic synthetic fixtures, fixed times where needed, separate test accounts, fake upstreams, isolated upload/temp directories, and explicit cleanup. Never use live credentials or production backup data in CI. Prefer case-level reporting over a single 500-line pass message. Do not optimize the suite by removing meaningful checks or weakening assertions.
 
-## 5. Exit criteria
+## 5. Work package 01 evidence
+
+The named suites run against PostgreSQL 16 with a separate database per test file. The release backend job runs them alongside the [migration smoke test](../server/scripts/check-postgres-auth.mjs) and the existing backend tests. See [the checkpoint](roadmap/01-postgres-regressions-core.md#checkpoint) for the implementation commit and validation results.
+
+| Finding | Evidence |
+| --- | --- |
+| R1 | [Training ingest](../server/test/postgres/training-ingest.pg.test.mjs) reimports historical IDs and source pages across tenants, preserves the original exercise series and linked recording through rename and correction, holds competing matches, and verifies stable progression and attachment counts after an out-of-order late set. Repeated and concurrent imports keep exact set and session counts. |
+| R2 | [Auth security](../server/test/postgres/auth-security.pg.test.mjs) signs in real accounts, checks secure cookies and host and origin restrictions, tests tenant and module denial against stored state, and exercises invitation expiry, reuse, and grants, plus session and upload-key revocation. |
+| R3 | [MCP security](../server/test/postgres/mcp-security.pg.test.mjs) tests PKCE, client and redirect binding, resource, consent, expiry, concurrent exchange, refresh replay, and revocation. The official SDK initializes and exercises scope-filtered discovery, tool calls, tenant ownership and input limits over Fastify's HTTP handlers. |
+| R3 receipts | [Write receipts](../server/test/postgres/write-receipts.pg.test.mjs) test canonical rows after concurrent requests, changed intent with the same key, lost-response retries, and PostgreSQL exceptions raised during receipt finalization. |
+
+Receipt callers share the transaction through the existing PostgreSQL connection helpers. The audit covered Body writes and corrections, nutrition food saves, logging, corrections and targets, Goals and milestone writes and removals, Fitness Media attachments via HTTP and MCP, and Library collections, short links and sharing. Nutrition's response balances are recalculated after item operations. Each successful item's result stays in its receipt.
+
+Milestone batches now bind the full input, including assignments and new goals. The batch receipt commits with the mutation, and savepoints allow validation failures in one item to leave successful items intact. The original milestone-row receipt still preserves the milestone ID on a retry of an older request. Older receipts cannot reproduce historical per-item results that were never recorded.
+
+## 6. Exit criteria
 
 - P0 cases are implemented and pass on real PostgreSQL, including the production duplicate-set reproduction.
 - Every retained legacy contract in section 2 is either covered by a named new/existing assertion or explicitly retired with a reason; record the exact test path, case and CI run. P1/P2 gaps may be deferred with an explicit decision, not silently marked covered.

@@ -12,7 +12,7 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 
 | ID | Package | Priority | Status |
 | --- | --- | --- | --- |
-| 01 | [PostgreSQL regressions: core identity and authorization](01-postgres-regressions-core.md) | P0 | Planned |
+| 01 | [PostgreSQL regressions: core identity and authorization](01-postgres-regressions-core.md) | P0 | Implemented and verified locally |
 | 02 | [PostgreSQL regressions: privacy and recovery](02-postgres-regressions-recovery.md) | P0 | Planned |
 | 03 | [Notion adapter: read-only MVP](03-notion-read-mvp.md) | P1 | Planned |
 | 04 | [Notion adapter: expanded projections and conditional commands](04-notion-expansion-commands.md) | P1 | Planned |
@@ -62,4 +62,4 @@ The [technical debt backlog](../technical-debt-backlog.md) predates the cutover.
 
 ## Checkpoints
 
-No package implementation is recorded by the creation of this roadmap. Record evidence as work lands.
+[Package 01](01-postgres-regressions-core.md#checkpoint) passed local PostgreSQL, backend, client, browser and Python checks on 2026-12-10. Package 02 remains open before the P0 release gate can close.

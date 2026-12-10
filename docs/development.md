@@ -57,7 +57,7 @@ Commands below run from the repository root. Browser tests use the production cl
 | Feature UI | `npm --prefix client run build`, then `npm --prefix client run test:browser -- nutrition-smoke.mjs` or the matching script in `client/tests/` |
 | Shared layout or PWA | `npm --prefix client run test:browser -- grid-smoke.mjs pwa-smoke.mjs`. With WebKit and host libraries installed, also run `PWA_ENGINE=webkit npm --prefix client run test:browser -- pwa-smoke.mjs`. Set `PWA_STANDALONE=false` for the regular mobile browser variant. |
 | Public profile, routing, or SEO | `npm --prefix client run test:browser -- public-site-browser.mjs hosts-smoke.mjs`. Build both packages for tests that exercise Fastify and the client together. |
-| MCP or auth | Build the server, then run `node --test server/test/mcp.test.mjs server/test/auth.test.mjs`. |
+| Auth, MCP, or Boostcamp set identity | Build the server, set `DACHO_TEST_POSTGRES_URL` to a disposable PostgreSQL cluster using a role with `CREATEDB`, then run `npm --prefix server run test:postgres`. Run `npm --prefix server run check:postgres-auth` for the migration smoke test. |
 | Boostcamp worker | With dependencies installed, run `(cd worker && ../local-data/boostcamp-venv/bin/python -B -m unittest discover -s tests -p 'test_*.py')`. |
 | Release or site configuration | `python3 -B -m unittest discover -s infra/release -p 'test_*.py'` |
 
