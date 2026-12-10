@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { betterAuth } from "better-auth";
 import { defaultKeyHasher } from "@better-auth/api-key";
 import { getMigrations } from "better-auth/db/migration";
@@ -143,7 +143,9 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
     VALUES (?,?,?,?,?,?)`).run("legacy-api-key", "Migration fixture", userId, await defaultKeyHasher(legacyKey), now, now);
 
   const concurrent = await Promise.all([migratePostgres(pool), migratePostgres(pool)]);
-  assert.deepEqual(concurrent.map(applied => applied.length).sort(), [0, 19]);
+  const migrations = (await readdir(new URL("../migrations/", import.meta.url))).filter(name => name.endsWith(".sql")).sort();
+  assert.ok(migrations.length);
+  assert.deepEqual(concurrent.sort((a, b) => a.length - b.length), [[], migrations]);
   assert.deepEqual(await migratePostgres(pool), []);
 
   const options = { ...authOptions, database: pool };
