@@ -14,11 +14,11 @@ export const guideSections: [string, (string | [string, string])[]][] = [
   [
     "Read reference — Notion SQL",
     [
-      "Use the Notion connector's SQL/rows query tool, not PostgreSQL syntax. Replace <source> in each example with the exact collection:// URL returned by fetch; use that same URL in data_source_urls. Date strings use YYYY-MM-DD. Double-quote property and table names. Fetch the schema before using new or optional fields. Use pagination if results are truncated.",
+      "Use the Notion connector's SQL/rows query tool, not PostgreSQL syntax. Replace the source placeholder in each example with the exact collection:// URL returned by fetch; use that same URL in data_source_urls. Date strings use YYYY-MM-DD. In Notion SQL, date properties are expanded columns such as \"date:Day:start\" and \"date:Recorded at:start\"; the display name alone is not queryable. Checkbox values are __YES__ / __NO__. Double-quote property and table names. Fetch the schema before using new or optional fields. Use pagination if results are truncated.",
       "Nutrition days: daily totals, goals and completeness; Nutrition entries: individual logged portions and historical macros; Foods: catalog macros per 100 g/ml, typical portion and amount per piece. Never add daily totals to entry totals. Calories are kcal; protein, carbs and fat are grams. A missing day is not zero intake.",
       [
         "sql",
-        "SELECT \"Day\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Target calories\",\"Target protein\",\"Partial\",\"Entry count\" FROM \"<source>\" WHERE \"Day\"='2026-01-15'"
+        "SELECT \"date:Day:start\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Target calories\",\"Target protein\",\"Partial\",\"Entry count\" FROM \"<source>\" WHERE \"date:Day:start\"='2026-01-15'"
       ],
       [
         "sql",
@@ -26,22 +26,22 @@ export const guideSections: [string, (string | [string, string])[]][] = [
       ],
       [
         "sql",
-        "SELECT \"Name\",\"Quantity\",\"Unit\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Estimated\" FROM \"<source>\" WHERE \"Day\"='2026-01-15' ORDER BY \"Recorded at\""
+        "SELECT \"Name\",\"Quantity\",\"Unit\",\"Calories\",\"Protein\",\"Carbs\",\"Fat\",\"Estimated\" FROM \"<source>\" WHERE \"date:Day:start\"='2026-01-15' ORDER BY \"date:Recorded at:start\""
       ],
       "Weight: Kilograms, Day, Measured at. Body measurements: one row per metric; group by Session ID; never confuse composite Canonical ID with Session ID. Missing numeric values are unknown, not zero.",
       [
         "sql",
-        "SELECT \"Day\",\"Kilograms\" FROM \"<source>\" WHERE \"Day\">='2026-01-01' ORDER BY \"Day\""
+        "SELECT \"date:Day:start\",\"Kilograms\" FROM \"<source>\" WHERE \"date:Day:start\">='2026-01-01' ORDER BY \"date:Day:start\""
       ],
       "Training sessions: duration, split, program; Training sets: actual exercise sets, repetitions, load, RIR and set type. Join Session ID to the session's Canonical ID if needed; compare the same Exercise ID and load mode, distinguish per-side and total load, and separate warmups from work sets. Training plan is optional and represents the active plan, not completed training.",
       [
         "sql",
-        "SELECT \"Day\",\"Name\",\"Exercise ID\",\"Load\",\"Load mode\",\"Per side\",\"Reps\",\"RIR\",\"Set type\" FROM \"<source>\" WHERE lower(\"Name\") LIKE '%squat%' ORDER BY \"Day\" DESC"
+        "SELECT \"date:Day:start\",\"Name\",\"Exercise ID\",\"Load\",\"Load mode\",\"Per side\",\"Reps\",\"RIR\",\"Set type\" FROM \"<source>\" WHERE lower(\"Name\") LIKE '%squat%' ORDER BY \"date:Day:start\" DESC"
       ],
       "Goals and Milestones: target, deadline, baseline, achieved date, optional current/latest values and progress fields. Do not infer completion from an unrelated exercise or latest record alone. Movement: daily steps and coverage; hourly movement is optional. Places daily and by zone are sensitive optional aggregates, durations in milliseconds; unknown coverage is not time at home. Gym occupancy is optional observed percentages and sample counts, not a forecast.",
       [
         "sql",
-        "SELECT \"Name\",\"Type\",\"Target\",\"Deadline\",\"Achieved day\",\"Canonical ID\",\"Revision\" FROM \"<source>\""
+        "SELECT \"Name\",\"Type\",\"Target\",\"date:Deadline:start\",\"date:Achieved day:start\",\"Canonical ID\",\"Revision\" FROM \"<source>\""
       ],
       "Optional sources/fields vary by setup and release. A query failure or missing property is not evidence that no data exists; fetch the schema or report the limitation."
     ]
