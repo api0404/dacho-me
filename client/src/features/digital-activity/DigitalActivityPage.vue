@@ -262,7 +262,7 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
         <AppSheet ref="categorySheet" :open="categoryOpen" title="Assign category" close-text="Cancel" @close="categoryOpen=false">
           <form v-if="categoryTarget" class="tracker-form" @submit.prevent="saveCategory">
             <p><strong>{{categoryTarget.pattern}}</strong> · {{categoryTarget.kind==="app"?"Application":"Domain"}}</p>
-            <label>Category<select v-model="categoryChoice" required><option disabled value="">Choose a category</option><option v-for="name in categoryOptions" :key="name" :value="name">{{name}}</option><option value="__custom__">Create new category…</option></select></label>
+            <label>Category<select v-model="categoryChoice" aria-label="Category" required><option disabled value="">Choose a category</option><option v-for="name in categoryOptions" :key="name" :value="name">{{name}}</option><option value="__custom__">Create new category…</option></select></label>
             <label v-if="categoryChoice==='__custom__'">New category<input v-model.trim="customCategory" maxlength="50" required></label>
             <small>Applies to past and future matching activity. This exact rule takes priority over other matching rules.</small>
             <p v-if="categoryError" role="alert">{{categoryError}}</p>
@@ -369,9 +369,9 @@ onMounted(start);onActivated(start);onDeactivated(stop);onUnmounted(stop);
                 <section v-if="singleDay" class="tracker-section tracker-panel dashboard-panel dashboard-inset">
                   <div class="tracker-entry"><h2>Timeline</h2><small>Newest first</small></div>
                   <details class="digital-timeline-filters"><summary>Timeline filters</summary><div class="tracker-form">
-                    <label>Application<select v-model="historyApp"><option value="">All applications</option><option v-for="name in historyApps" :key="name" :value="name">{{name}}</option></select></label>
-                    <label>Domain<select v-model="historyDomain"><option value="">All domains</option><option v-for="name in historyDomains" :key="name" :value="name">{{name}}</option></select></label>
-                    <label>Category<select v-model="historyCategory"><option value="">All categories</option><option v-for="name in historyCategories" :key="name" :value="name">{{name}}</option></select></label>
+                    <label>Application<select v-model="historyApp" aria-label="Application"><option value="">All applications</option><option v-for="name in historyApps" :key="name" :value="name">{{name}}</option></select></label>
+                    <label>Domain<select v-model="historyDomain" aria-label="Domain"><option value="">All domains</option><option v-for="name in historyDomains" :key="name" :value="name">{{name}}</option></select></label>
+                    <label>Category<select v-model="historyCategory" aria-label="Category"><option value="">All categories</option><option v-for="name in historyCategories" :key="name" :value="name">{{name}}</option></select></label>
                     <label class="tracker-check"><input v-model="showShortAmbiguous" type="checkbox">Show ambiguous intervals shorter than 1 minute</label>
                     <button type="button" @click="historyApp='';historyDomain='';historyCategory='';showShortAmbiguous=false">Reset timeline filters</button>
                   </div></details>

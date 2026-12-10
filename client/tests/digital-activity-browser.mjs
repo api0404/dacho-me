@@ -90,7 +90,8 @@ try {
   await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
   await page.getByRole("button",{name:"Categorize example.com",exact:true}).click();
   const categorySheet=page.getByRole("dialog",{name:"Assign category",exact:true});
-  await categorySheet.getByLabel("Category",{exact:true}).selectOption("Education");
+  await categorySheet.waitFor({state:"visible"});
+  await categorySheet.getByRole("combobox",{name:"Category",exact:true}).selectOption("Education");
   await categorySheet.getByRole("button",{name:"Save category",exact:true}).click();
   await page.getByText("Category saved for past and future activity.",{exact:true}).waitFor();
   assert.deepEqual(rules,[{kind:"domain",pattern:"example.com",category:"Education"},{kind:"app",pattern:"code",category:"Development"}]);
@@ -112,7 +113,7 @@ try {
   await page.getByText("Timeline filters",{exact:true}).click();
   await page.getByLabel("Show ambiguous intervals shorter than 1 minute",{exact:true}).check();
   assert.equal(await entries.count(),3);
-  await page.locator(".digital-timeline-filters").getByLabel("Category",{exact:true}).selectOption("Education");
+  await page.locator(".digital-timeline-filters").getByRole("combobox",{name:"Category",exact:true}).selectOption("Education");
   assert.equal(await entries.count(),1);
   await page.getByRole("button",{name:"Reset timeline filters",exact:true}).click();
   await page.getByRole("group",{name:"History range",exact:true}).getByRole("button",{name:"Week",exact:true}).click();
