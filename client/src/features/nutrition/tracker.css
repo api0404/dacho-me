@@ -44,6 +44,11 @@
 .nutrition-food-label small, .nutrition-entry-macros small, .nutrition-history-row small {
   display: block; color: var(--muted); font-size: 0.79rem;
 }
+.nutrition-food-label .quick-macros {
+  display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 0;
+  font-variant-numeric: tabular-nums; font-size: .72rem;
+}
+.quick-macros span { white-space: nowrap; }
 .nutrition-tracker.dashboard-page .quick-quantity {
   display: flex; align-items: center; gap: 4px; min-height: 44px;
   inline-size: calc(max(4ch, var(--quick-number-width)) + 2.875rem);

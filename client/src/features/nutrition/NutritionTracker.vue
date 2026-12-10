@@ -230,10 +230,17 @@ async function startEditing(entry: Entry) {
 function entryName(entry: Entry) {
   return (entry.foodId && foodsById.value.get(entry.foodId)?.name) || entry.name || "Food entry";
 }
-function preview(food: Food) {
+function previewQuantity(food: Food) {
   const value = quantities[food.id];
-  return typeof value === "number" && value > 0 && food.macros.kcal !== null
-    ? kcal(food.macros.kcal * value / 100) + " kcal" : "Enter a quantity";
+  return typeof value === "number" && Number.isFinite(value) && value >= 0.01 && value <= 100000 ? value : null;
+}
+function previewMacro(food: Food, key: keyof Food["macros"]) {
+  const quantity = previewQuantity(food), value = food.macros[key];
+  return quantity === null || value === null ? null : value * quantity / 100;
+}
+function preview(food: Food) {
+  const energy = previewMacro(food, "kcal");
+  return energy === null ? "Enter a quantity" : kcal(energy) + " kcal";
 }
 async function quickAdd(food: Food) {
   const quantity = quantities[food.id];
@@ -384,6 +391,11 @@ onActivated(() => { void focusQuickAction(); });
                     <div class="nutrition-food-label">
                       <strong>{{ food.name }}</strong>
                       <small><template v-if="food.brand">{{ food.brand }} · </template>{{ preview(food) }}</small>
+                      <small v-if="previewQuantity(food) !== null" class="quick-macros" aria-label="Macronutrients for selected quantity">
+                        <span>P {{ fmt(previewMacro(food, "protein")) }} g</span>
+                        <span>C {{ fmt(previewMacro(food, "carbs")) }} g</span>
+                        <span>F {{ fmt(previewMacro(food, "fat")) }} g</span>
+                      </small>
                     </div>
                     <label class="quick-quantity">
                       <span class="visually-hidden">Quantity for {{ food.name }} in {{ food.unit === "ml" ? "milliliters" : "grams" }}</span>

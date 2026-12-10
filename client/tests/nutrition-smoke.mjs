@@ -107,6 +107,17 @@ try {
         assert.ok(fit.unitGap >= -0.5 && fit.unitInset >= 0 && fit.addGap <= 8 && fit.textWidth <= fit.available + 1 && fit.fontSize >= 16, 'number and unit fit at '+width+'px: '+JSON.stringify(fit));
       }
     }
+    const macros = page.locator(".quick-add-row").filter({ has: grams }).locator(".quick-macros");
+    await grams.fill("400");
+    await macros.getByText("P 38 g", { exact: true }).waitFor();
+    await macros.getByText("C 18 g", { exact: true }).waitFor();
+    await macros.getByText("F 8 g", { exact: true }).waitFor();
+    await grams.fill("125,5");
+    await macros.getByText("P 11.9 g", { exact: true }).waitFor();
+    await macros.getByText("C 5.6 g", { exact: true }).waitFor();
+    await macros.getByText("F 2.5 g", { exact: true }).waitFor();
+    await grams.fill("");
+    await macros.waitFor({ state: "hidden" });
     await grams.fill('1500');
     await page.screenshot({path:`/tmp/dacho-refinement/nutrition-${width}.png`,fullPage:true});
     await grams.fill('800');
