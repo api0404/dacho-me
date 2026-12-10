@@ -6,6 +6,7 @@ import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { notionClientFor, notionLock } from "./locks.js";
 import { commandConnection, commandPoll, commandSchema } from "./commands.js";
+import { ensureNotionGuide } from "./guide.js";
 import { HttpError } from "../../shared/errors.js";
 import { fingerprint } from "../../shared/intent.js";
 import { object, today, shift } from "../../shared/calendar.js";
@@ -155,7 +156,26 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       await assertNotionAccount(user);
       await postgresConnection().query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id) VALUES($1,$2,$3)",
         [user,seal(user,"notion-adapter",token),parent]);
-      return state(user);
+      // Documentation is useful but must not prevent connecting or exporting.
+      // An uncertain outcome is reconciled only on an explicit guide retry.
+      let guide: { pageId: string; created: boolean } | null = null;
+      let guideError: string | null = null;
+      try {
+        guide = await ensureNotionGuide(await notionClientFor(user,token),parent);
+      } catch {
+        guideError = "LLM guide could not be confirmed. Review Notion and use Ensure LLM guide to retry.";
+      }
+      return { ...await state(user), guide, guideError };
+    });
+  });
+  app.post("/notion-adapter/guide", async request => {
+    requireEnabled();
+    const user = request.principal!.id;
+    return notionLock(user,async () => {
+      await assertNotionAccount(user);
+      const c = await connection(user);
+      const guide = await ensureNotionGuide(await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed)),c.parent_id);
+      return { ...await state(user), guide, guideError: null };
     });
   });
   app.delete("/notion-adapter/connect", request => {

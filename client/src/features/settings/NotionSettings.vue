@@ -3,9 +3,10 @@ import { computed, onMounted, ref } from "vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import { apiJson } from "../../shared/api";
 type Projection = {kind:string;from:string;to:string;ready:boolean;automatic:boolean;rollingDays:number|null;cleanupPending:boolean;provisionPending:boolean;lastSuccess:string|null;lastError:string|null};
-type State = {enabled:boolean;connected:boolean;commandsAvailable:boolean;commands:{enabled:boolean;ready:boolean;pending:boolean;error:string|null};available:{kind:string;title:string}[];projections:Projection[]};
+type State = {guide?:{pageId:string;created:boolean}|null;guideError?:string|null;enabled:boolean;connected:boolean;commandsAvailable:boolean;commands:{enabled:boolean;ready:boolean;pending:boolean;error:string|null};available:{kind:string;title:string}[];projections:Projection[]};
 const state=ref<State|null>(null), busy=ref(false), error=ref(""), message=ref("");
 const token=ref(""), parentId=ref(""), consent=ref(false), exportConsent=ref(false);
+const guidePage=ref<string|null>(null), guideWarning=ref("");
 const sensitiveConsent=ref(false), commandConsent=ref(false), repairDatabase=ref(""), repairSource=ref(""), rollingDays=ref(30);
 const kind=ref(""), from=ref(""), to=ref(""), preview=ref<{count:number;fields:string[]}|null>(null);
 type Choice = { kind: string; title: string; days: number; all: boolean; selected: boolean };
@@ -83,9 +84,11 @@ async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=tru
     if(state.value)await load().catch(()=>{});
   }finally{busy.value=false;}}
 function post<T>(path:string,body:unknown){return apiJson<T>("/notion-adapter"+path,{method:"POST",body:JSON.stringify(body)});}
-async function connect(){await run(async()=>{try{state.value=await post<State>("/connect",{token:token.value,parentId:parentId.value,consent:consent.value});}finally{token.value="";}});}
+function captureGuide(result:State){guidePage.value=result.guide?.pageId??null;guideWarning.value=result.guideError??"";}
+async function connect(){await run(async()=>{try{state.value=await post<State>("/connect",{token:token.value,parentId:parentId.value,consent:consent.value});captureGuide(state.value);}finally{token.value="";}});}
+async function ensureGuide(){await run(async()=>{state.value=await post<State>("/guide",{});captureGuide(state.value);message.value=state.value.guide?.created?"LLM guide created.":"Existing LLM guide found.";});}
 async function disconnect(){if(!window.confirm("Disconnect? Existing Notion copies remain and must be removed in Notion."))return;
-  await run(async()=>{state.value=await apiJson<State>("/notion-adapter/connect",{method:"DELETE"});preview.value=null;setupOpen.value=false;resetPreview();});}
+  await run(async()=>{state.value=await apiJson<State>("/notion-adapter/connect",{method:"DELETE"});preview.value=null;setupOpen.value=false;guidePage.value=null;guideWarning.value="";resetPreview();});}
 async function inspect(){await run(async()=>{preview.value=await post<{count:number;fields:string[]}>("/preview",{kind:kind.value,from:from.value,to:to.value});});}
 async function provision(){await run(async()=>{state.value=await post<State>("/provision",{kind:kind.value,from:from.value,to:to.value,consent:exportConsent.value,sensitiveConsent:sensitiveConsent.value});preview.value=null;exportConsent.value=false;});}
 async function sync(value:string){await run(async()=>{const r=await post<{changed:number;remaining:number}>("/sync",{kind:value});message.value=r.changed+" changes sent. "+r.remaining+" remaining.";await load();});}
@@ -120,6 +123,13 @@ onMounted(()=>{void run(load);});
       </form>
     </template>
     <template v-else>
+      <div class="notion-section-head">
+        <div><h3>LLM documentation</h3><p>Setup creates a START HERE guide in the dedicated Notion parent. Existing guides are preserved.</p>
+          <p v-if="guideWarning" role="status">{{guideWarning}}</p>
+          <p v-if="guidePage"><a :href="'https://www.notion.so/'+guidePage.replaceAll('-','')" target="_blank" rel="noopener noreferrer">Open LLM guide</a></p>
+        </div>
+        <button type="button" :disabled="busy" @click="ensureGuide">Ensure LLM guide</button>
+      </div>
       <div class="notion-section-head">
         <div><h3>Projections</h3><p>{{ state.projections.length }} configured · {{ state.projections.filter(p => p.automatic).length }} automatic</p></div>
         <button v-if="available.length && !setupOpen" class="dashboard-primary" type="button" :disabled="busy" @click="openSetup">Set up projections</button>
