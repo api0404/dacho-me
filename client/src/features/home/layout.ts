@@ -6,7 +6,6 @@ const cards = [
   { id: "gym", label: "Gym Occupancy", width: "full" },
   { id: "goals", label: "Goals", width: "full" },
   { id: "weeks", label: "Weekly history", width: "full" },
-  { id: "actions", label: "Quick actions", width: "full" },
 ] as const;
 
 export type HomeCard = {
@@ -39,15 +38,14 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
 
 export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "visible">[], available: { nutrition: boolean; weight: boolean; training: boolean }) {
   const shown = (id: HomeCard["id"]) => cards.some(card => card.id === id && card.visible);
-  const weeks = shown("weeks"), actions = shown("actions");
+  const weeks = shown("weeks");
   return {
-    nutritionSettings: available.nutrition && (shown("nutrition") || weeks || actions),
+    nutritionSettings: available.nutrition && (shown("nutrition") || weeks),
     nutritionDay: available.nutrition && shown("nutrition"),
     nutritionHistory: available.nutrition && weeks,
-    weightSettings: available.weight && (shown("weight") || weeks || actions),
+    weightSettings: available.weight && (shown("weight") || weeks),
     weightHistory: available.weight && (shown("weight") || weeks),
-    training: available.training && (shown("training") || weeks || actions),
+    training: available.training && (shown("training") || weeks),
     activityHistory: available.training && (shown("activity") || weeks),
-    activitySource: available.training && actions,
   };
 }

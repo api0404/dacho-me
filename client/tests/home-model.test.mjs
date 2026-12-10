@@ -8,6 +8,7 @@ test("Home keeps saved card order and appends cards missing from an older layout
   const layout = restoreHomeLayout([
     { id: "activity", width: "full", visible: false },
     { id: "retired" },
+    { id: "actions", width: "half", visible: true },
     { id: "activity", width: "half" },
     { id: "nutrition", width: "invalid" },
   ]);
@@ -16,6 +17,8 @@ test("Home keeps saved card order and appends cards missing from an older layout
     { id: "nutrition", label: "Nutrition", width: "full", visible: true },
   ]);
   assert.deepEqual(layout.slice(2), defaultHomeLayout.filter(({ id }) => id !== "activity" && id !== "nutrition"));
+  assert.ok(!layout.some(card => card.id === "actions"));
+  assert.ok(!defaultHomeLayout.some(card => card.id === "actions"));
 });
 
 test("Home only labels rest days when a real weekly schedule is available", () => {
@@ -94,22 +97,14 @@ test("Home reads only visible-card dependencies and preserves shared sources", (
   const available = { nutrition: true, weight: true, training: true };
   const only = (...ids) => defaultHomeLayout.map(card => ({ ...card, visible: ids.includes(card.id) }));
   assert.ok(Object.values(homeReadNeeds(only("gym", "goals"), available)).every(value => !value));
-  const actions = homeReadNeeds(only("actions"), available);
-  assert.equal(actions.nutritionSettings, true);
-  assert.equal(actions.nutritionDay, false);
-  assert.equal(actions.nutritionHistory, false);
-  assert.equal(actions.weightSettings, true);
-  assert.equal(actions.weightHistory, false);
-  assert.equal(actions.activityHistory, false);
-  assert.equal(actions.activitySource, true);
-  assert.equal(actions.training, true);
+  assert.ok(Object.values(homeReadNeeds(only("actions"), available)).every(value => !value));
   const weeks = homeReadNeeds(only("weeks"), available);
   assert.equal(weeks.nutritionHistory, true);
   assert.equal(weeks.nutritionDay, false);
   assert.equal(weeks.weightHistory, true);
   assert.equal(weeks.training, true);
   assert.equal(weeks.activityHistory, true);
-  assert.ok(Object.values(homeReadNeeds(only("weeks", "actions"), { nutrition: false, weight: false, training: false })).every(value => !value));
+  assert.ok(Object.values(homeReadNeeds(only("weeks"), { nutrition: false, weight: false, training: false })).every(value => !value));
 });
 
  test("Home exposes the plotted daily medians, including a single observation", () => {

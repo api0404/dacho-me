@@ -351,7 +351,7 @@ Implemented in the consolidated TD commit; verification remains open:
 - TD-003: durable default cutoff preserves old accounts and explicit choices; new accounts default to street tiles.
 - TD-004: clear stale address on coordinate edits; no reverse geocoding.
 - TD-005: pinned Playwright and pip caches, combined browser OS dependency install for full validation. Full checks overlap native dependency installation with application builds, prefer npm's local cache and bundle Poppler once after native installation. Follow-up caches downloaded APT archives, saves dependency caches even after failed tests, and replaces the intermittently slow Azure Ubuntu mirror with a configurable archive mirror on CI only. Package authenticity and install checks remain enabled. Cold/warm measurements pending.
-- TD-008: visible-card dependency map, including Quick actions and weekly shared dependencies. Compact server read contracts remain TD-009.
+- TD-008: visible-card dependency map, including weekly shared dependencies; retired Quick actions no longer trigger reads. Compact server read contracts remain TD-009.
 - TD-019: selectable day segments with keyboard access and evidence detail. Map/visit row cross-selection remains open.
 - TD-026: zone search/category filter, History filter sheet, expanded Leaflet maps using the same instance.
 - TD-028: one source artwork; generated 128px favicon, retained public asset paths and full-resolution social metadata.

@@ -7,7 +7,7 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | Area | Where to find it |
 | --- | --- |
 | Public profiles and pages | `/` and `/{name}`. Manage your profile and public pages in `/account` and `/pages`. |
-| Home | `/home` combines daily tracking, weekly comparisons, goals, and quick actions. |
+| Home | `/home` combines daily tracking, weekly comparisons and goals. |
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
 | Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
 | Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |

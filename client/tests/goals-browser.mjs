@@ -154,12 +154,12 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Home has no overflow at '+width);
    assert.equal(await summary.evaluate(el=>getComputedStyle(el).marginTop),'0px');
    const spacing=await page.evaluate(()=>{
-    const cards=[...document.querySelectorAll('.home-card-content > :is(.home-training,.home-goals,.home-weekly,.home-actions)')].map(el=>el.getBoundingClientRect());
+    const cards=[...document.querySelectorAll('.home-card-content > :is(.home-training,.home-goals,.home-weekly)')].map(el=>el.getBoundingClientRect());
     return {inner:getComputedStyle(document.querySelector('.home-cards')).gap,
      gaps:cards.slice(1).map((card,index)=>Math.round((card.top-cards[index].bottom)*100)/100)};
    });
    assert.equal(spacing.inner,'12px','primary cards use the shared Home gap');
-   assert.deepEqual(spacing.gaps,[12,12,12],'Goals, trends and actions keep their own card spacing');
+   assert.deepEqual(spacing.gaps,[12,12],'Training, goals and trends keep their own card spacing');
    if(width===390&&theme==='dark'){
     await page.evaluate(()=>scrollTo(0,0));
     await page.waitForTimeout(100);

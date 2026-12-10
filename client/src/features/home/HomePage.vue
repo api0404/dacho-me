@@ -9,7 +9,6 @@ import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
 import GymOccupancy from "../training/GymOccupancy.vue";
 import WeeklySummary from "./WeeklySummary.vue";
-import HomeActions from "./HomeActions.vue";
 import HomeCardGallery from "./HomeCardGallery.vue";
 import { useHomeLayoutGestures } from "./useHomeLayoutGestures";
 import DailyIntake from "../nutrition/DailyIntake.vue";
@@ -56,7 +55,7 @@ const eligibleCards = computed(() => {
   const { nutrition, weight, training } = available.value;
   const allowed: Record<HomeCard["id"], boolean> = {
     nutrition, weight, activity: training, training, gym: training,
-    goals: weight || training, weeks: hasTrackers.value, actions: true,
+    goals: weight || training, weeks: hasTrackers.value,
   };
   return layout.value.filter(card => allowed[card.id]);
 });
@@ -166,24 +165,13 @@ async function load() {
       const data = await apiJson<Analytics>("/training/analytics");
       return () => { training.value = data; };
     }) : Promise.resolve(),
-    (needs.activityHistory || needs.activitySource) ? card("activity", async () => {
-      const days = needs.activityHistory ? Math.min(365, Math.max(98, Math.ceil((Date.parse(today()) - Date.parse(selectedDay)) / 86400000) + 7)) : 1;
+    needs.activityHistory ? card("activity", async () => {
+      const days = Math.min(365, Math.max(98, Math.ceil((Date.parse(today()) - Date.parse(selectedDay)) / 86400000) + 7));
       const data = await apiJson<ActivityHistory>("/activity/history?days=" + days);
       return () => { activity.value = data; };
     }) : Promise.resolve(),
   ]);
   if (version === revision) { refresh.freshness.markFresh(freshnessVersion); reading = false; }
-}
-const canSyncActivity = computed(() => available.value.training && !!activityShortcutUrl.value &&
-  (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || navigator.platform === "MacIntel"));
-function launchActivityShortcut() {
-  if (!canSyncActivity.value) return;
-  awaitingActivityShortcut.value = true;
-  location.assign(activityShortcutUrl.value);
-}
-async function afterSync() {
-  window.dispatchEvent(new Event("dacho:clear-records"));
-  await load();
 }
 const awaitingActivityShortcut = ref(false);
 function activityShortcutReturned() {
@@ -284,14 +272,6 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
           <GymOccupancy v-else-if="card.id === 'gym' && card.visible" :data-width="card.width" />
           <GoalsSummary v-else-if="card.id === 'goals' && card.visible" :data-width="card.width" />
           <WeeklySummary v-else-if="card.id === 'weeks' && card.visible" :data-width="card.width" :day="today()" :nutrition="nutritionHistory" :activity="activity?.days ?? []" :measurements="measurements ?? []" :sessions="training && !training.omitted ? training.sessions : undefined" :loading="!!(loading.weeks || loading.weight || loading.activity || loading.training)" :error="!!(errors.weeks || errors.weight || errors.activity || errors.training)" />
-          <HomeActions v-else-if="card.id === 'actions' && card.visible" :data-width="card.width"
-            :training="available.training ? training : undefined"
-            :enabled="available.training"
-            :refreshing="!!(loading.training || loading.nutrition || loading.weight || loading.activity || loading.weeks)"
-            :activity-shortcut="canSyncActivity"
-            @synced="afterSync"
-            @activity-sync="launchActivityShortcut"
-          />
           </div>
           <template v-if="editingLayout && card.visible">
             <button type="button" class="home-card-edit home-card-remove" :aria-label="'Remove ' + card.label"

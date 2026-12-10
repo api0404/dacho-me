@@ -23,7 +23,7 @@ dacho.me brings together tools that would otherwise live in separate fitness app
 
 | Module | Capabilities |
 | :--- | :--- |
-| **Home** | A customizable dashboard for daily tracking, trends, goal progress and quick actions. |
+| **Home** | A customizable dashboard for daily tracking, trends and goal progress. |
 | **Activity** | Workout programs, session history, exercise progression, estimated one-rep maxes, movement and fitness media. |
 | **Nutrition** | Food and meal logging, calorie and macronutrient tracking, daily totals and nutritional analysis. |
 | **Body** | Weight history, trends and progress toward body-weight targets. |

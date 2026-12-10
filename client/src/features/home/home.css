@@ -47,8 +47,8 @@
 
 /* Keep content and native iOS date-control internals inside the Home grid. */
 .home-page { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.home-page .page-body > *, .home-actions, .home-action-buttons > *, .home-card-heading h3 { min-width: 0; }
-.home-card, .home-action-buttons > * { overflow-wrap: anywhere; }
+.home-page .page-body > *, .home-card-heading h3 { min-width: 0; }
+.home-card { overflow-wrap: anywhere; }
 
 
 .home-card-content > .home-card {display:flex;flex-direction:column;}

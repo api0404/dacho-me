@@ -243,7 +243,8 @@ try {
   await tab("Home").click();
   await page.locator(".home-nutrition .intake-calories strong").getByText("502", { exact: true }).waitFor();
   await page.locator(".home-activity .home-number").getByText("8,420", { exact: true }).waitFor();
-  assert.equal(await page.locator(".home-card-content > .home-card:visible").count(), 7);
+  assert.equal(await page.locator(".home-card-content > .home-card:visible").count(), 6);
+  assert.equal(await page.locator('[data-home-card="actions"]').count(), 0);
   await page.getByRole("button", { name: "Customize Home", exact: true }).click();
   const resizeNutrition = page.getByRole("button", { name: "Nutrition · Make half width", exact: true });
   if (engine === chromium) {
@@ -274,6 +275,7 @@ try {
   await page.getByRole("button", { name: "Customize Home", exact: true }).click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
   const homeEditor = page.getByRole("dialog", { name: "Add cards", exact: true });
+  assert.equal(await homeEditor.getByText("Quick actions", { exact: true }).count(), 0);
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -304,15 +306,7 @@ try {
   await trendRange.selectOption("4");
   await page.getByRole("button", { name: "Hide weekly breakdown" }).click();
 
-  const syncButton = page.getByRole("button", { name: "Sync all", exact: true });
-  await syncButton.click();
-  await page.getByRole("alert").filter({ hasText: "Sync temporarily unavailable" }).waitFor();
-  const beforeSyncReads = trainingReads;
-  await syncButton.click();
-  assert.equal(await syncButton.isDisabled(), true);
-  await page.locator(".home-actions").getByText("Sync complete · no new or changed sets.", { exact: true }).waitFor();
-  assert.equal(syncRequests,2);
-  assert.ok(trainingReads > beforeSyncReads);
+  assert.equal(await page.getByRole("button", { name: "Sync all", exact: true }).count(), 0);
 
   assert.equal(await page.getByRole("button", { name: "Complete day", exact: true }).count(),0);
 
@@ -485,6 +479,16 @@ try {
   assert.equal(new URL(page.url()).hash, "#movement");
   await page.goto(base + "/more?settings=boostcamp");
   await page.getByRole("button", { name: "Manage connection", exact: true }).waitFor();
+  const syncButton = page.getByRole("button", { name: "Sync now", exact: true });
+  await syncButton.click();
+  await page.getByRole("alert").filter({ hasText: "Sync temporarily unavailable" }).waitFor();
+  await syncButton.click();
+  const syncing = page.getByRole("button", { name: "Syncing…", exact: true });
+  await syncing.waitFor();
+  assert.equal(await syncing.isDisabled(), true);
+  await syncButton.waitFor();
+  await page.getByText(/Last synced/).waitFor();
+  assert.equal(syncRequests,2);
   assert.equal(await page.getByLabel("Boostcamp password", { exact: true }).count(), 0, "connected services hide credential forms");
   await page.getByRole("button", { name: "Manage connection", exact: true }).click();
   await page.getByLabel("Boostcamp password", { exact: true }).waitFor();
