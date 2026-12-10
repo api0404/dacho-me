@@ -151,7 +151,7 @@ onMounted(load);
               <label>Reference<select v-model="filterKind"><option value="">All references</option><option v-for="k in kinds" :key="k" :value="k">{{ names[k] }}</option></select></label>
               <label>Target<input v-model="filterTarget" placeholder="Optional ID or date"></label>
               <label>Metric<select v-model="filterMetric"><option value="">All metrics</option><option v-for="m in metrics" :key="m.id" :value="m.id">{{ m.name }}</option></select></label>
-              <label>From<input v-model="start" type="date"></label><label>To<input v-model="end" type="date"></label>
+              <label>From<DatePicker v-model="start" label="From" /></label><label>To<DatePicker v-model="end" label="To" /></label>
               <button type="submit">Apply filters</button><button type="button" @click="search='';filterKind='';filterTarget='';filterMetric='';start='';end='';loadList()">Clear filters</button>
             </form>
             <p v-if="!entries.length" class="muted">No reflections match.</p>

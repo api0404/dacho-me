@@ -2,7 +2,7 @@
 
 The shared MCP Command Inbox replaces all synchronized tracker projections. There is no projection worker, provisioning endpoint, settings UI or per-record mapping in the active application. PostgreSQL remains canonical. Native MCP and inbox tool execution, existing command receipts, webhook routing and rate limits are unchanged.
 
-Migration 0022 transfers only the old database/source identities into core.notion_retired_databases and drops core.notion_projections and core.notion_objects. This is additive migration history: older applied migrations are not edited. The manifest is not a synchronization system.
+Migration 0023 transfers only the old database/source identities into core.notion_retired_databases and drops core.notion_projections and core.notion_objects. This is additive migration history: older applied migrations are not edited. The manifest is not a synchronization system.
 
 ## One-time operator cleanup
 

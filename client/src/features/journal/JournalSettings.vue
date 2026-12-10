@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,ref} from "vue";
 import {apiJson} from "../../shared/api";
+import TimePicker from "../../shared/TimePicker.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import {kinds,names,timezone,type Metric,type Rule,type Default,type Kind} from "./model";
 const props=defineProps<{metrics:Metric[];rules:Rule[];defaults:Default[]}>();
@@ -63,7 +64,7 @@ async function saveDefaults(){await save("/journal/defaults",{kind:context.value
         <label>Label<input v-model="ruleDraft.label" required maxlength="100"></label><label>Optional prompt<textarea v-model="ruleDraft.prompt" maxlength="1000" rows="3"></textarea></label>
         <label>Trigger<select v-model="ruleDraft.trigger"><option value="daily">Every day</option><option value="weekly">Weekly</option><option value="workout">New completed workout</option><option value="nutrition_complete">Nutrition day completed</option></select></label>
         <label>Time zone<input v-model="ruleDraft.timezone" required></label>
-        <label v-if="ruleDraft.trigger==='daily'||ruleDraft.trigger==='weekly'">Local time<input v-model="ruleDraft.localTime" type="time" required></label>
+        <label v-if="ruleDraft.trigger==='daily'||ruleDraft.trigger==='weekly'">Local time<TimePicker v-model="ruleDraft.localTime" label="Local time" required /></label>
         <div v-if="ruleDraft.trigger==='weekly'" class="journal-toolbar"><label v-for="(day,i) in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']" :key="day" class="journal-check"><input v-model="ruleDraft.weekdays" type="checkbox" :value="i+1">{{ day }}</label></div>
         <h3>Optional metric inputs</h3><label v-for="m in active" :key="m.id" class="journal-check"><input v-model="ruleDraft.metricIds" type="checkbox" :value="m.id">{{ m.name }}</label>
         <label class="journal-check"><input v-model="ruleDraft.enabled" type="checkbox"> Enabled</label>
