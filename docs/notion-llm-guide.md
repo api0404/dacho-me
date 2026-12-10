@@ -10,9 +10,9 @@ Find this guide and the sibling databases by listing/fetching this parent. Their
 
 Only process user-authorized requests. Do not expose private tracking or location data to others. Never request or store integration tokens in the inbox. Personal preferences belong in a user-maintained note, not in this generated guide.
 
-## MCP-style read commands — preferred
+## MCP tools — reads and writes
 
-The private Command Inbox supports typed reads without SQL or projections. Submit an object with action (the tool name), requestId (a new UUID), and input (the native arguments). Fetch the exact command page and concatenate Result rich-text segments before parsing. On success, use Result.data.
+The private Command Inbox supports typed reads and writes without SQL or projections. Submit an object with action (the tool name), requestId (a new UUID), and input (the native arguments). Fetch the exact command page and concatenate Result rich-text segments before parsing. On success, use Result.data.
 
 Use describe_tools with input {} to discover permitted tools; use input {"names":["get_nutrition","search_nutrition_foods"]} for the current native input schemas. A fresh query uses a new UUID; retry a lost response with the same UUID and identical arguments to retrieve its original snapshot. Start Boostcamp sync with explicit user intent, and query its status with a new UUID per poll.
 
@@ -62,41 +62,19 @@ Automatic projections normally reconcile every five minutes; initial backfill an
 
 Date-scoped exports may be fixed or rolling windows and are not the complete PostgreSQL history. Catalog, goals, milestones and active training plan are not date-filtered. Verify configured coverage and sync status in dacho.me Settings → Notion if a missing record matters; never interpret absence as deletion or zero. Notion connector query quotas are separate from dacho.me API rate limits. If limited, report it and use a saved view if suitable.
 
-## Write workflow — Command Inbox
+## Command Inbox workflow
 
-1. Resolve today's date in Europe/Vienna and inspect the actual destination schema. Find an existing food/record using typed read tools or an optional managed projection. Use Canonical ID and latest Revision for edits; Body uses Session ID. Never use a Notion page ID or Record key as canonical ID.
+All reads and writes use the same native MCP names and nested input. Use describe_tools to discover the exact schemas. Do not use the obsolete flat commands.
 
-2. Generate a new UUID for a new intent. Create one page in the actual Command Inbox data source using properties Name (descriptive title), Arguments (plain JSON object serialized as text), Submitted (checked; __YES__ in the Notion connector). Leave Result untouched. Do not edit an already submitted command's intent.
+Create a private inbox page with Name, Arguments and Submitted checked. Fetch the exact page and parse the joined Result text. A success envelope means the tool completed; inspect every data.results item and other per-item outcomes. A pending receipt is not a confirmed write.
 
-3. Fetch that exact page and inspect Result. status=success means committed; status=error means rejected; empty Result or still-submitted means not confirmed. Tell the user the true status; never claim it was logged until a success receipt exists. If uncertain, re-read the same command and reuse the identical requestId and payload only if a retry is necessary. Never submit the same intent twice with different UUIDs.
-
-For a new successful `log_nutrition`, Result includes `entry` (the saved portion and its macros) and `balance` (the full day's totals, targets and signed remaining amounts from PostgreSQL). Use that snapshot for the immediate response. Negative remaining means over target. `targetSource: "current_reference"` means no historical target was recorded for the day. A replay returns the original snapshot, and older receipts may only contain the ID. Join the Result rich-text segments before parsing if the connector returns them separately.
-
-4. If the food is absent, create_food can create its profile and log it atomically. Exact name/brand duplicates return a canonical ID when uniquely matched; only after a confirmed rejection resolve that existing ID and submit a new log command. If the catalog query failed, do not infer absence. Do not invent brand, timing, quantities or nutrients; label reasonable estimates explicitly and prefer labels or standard values. Never set deletion confirm=true without user authorization for that record.
+Example:
 
 ```json
-{"action":"log_nutrition","requestId":"<new UUID>","foodId":"<actual Canonical ID>","day":"2026-01-15","quantity":200,"unit":"ml","estimated":true}
+{"action":"log_nutrition","requestId":"<outer UUID>","input":{"day":"2026-01-15","items":[{"requestId":"<item UUID>","foodId":"<canonical ID>","quantity":{"value":200,"unit":"ml","estimated":true}}]}}
 ```
 
-```json
-{"action":"create_food","requestId":"<new UUID>","food":{"name":"Coffee","unit":"ml","macros":{"kcal":2,"protein":0.1,"carbs":0.2,"fat":0},"source":"Schätzung","category":"Drinks","amountPerPiece":100},"log":{"day":"2026-01-15","quantity":200,"unit":"ml","estimated":true}}
-```
-
-Examples use placeholders and an illustrative date; replace them before submission. A success receipt for create_food with log includes foodId and entryId. Never run examples as real commands.
-
-## Command reference — typed arguments
-
-Every action needs action and requestId (UUID). All IDs are canonical UUIDs unless otherwise documented. Dates are YYYY-MM-DD. Strict JSON: only documented keys, numeric values as numbers, booleans as booleans. Commands require server flags, account consent, a provisioned inbox and the relevant module grant. A newer action may be unavailable on an older deployment; report rejection.
-
-Nutrition: create_food {food, log?}; update_food {id, revision, food}; log_nutrition {foodId, day, quantity, unit, baseAmountPerUnit?, estimated?, consumedAt?, notes?}; log_nutrition_batch {items} (1–8 objects, each with a unique requestId and log_nutrition arguments but no action; atomic); correct_nutrition {id, revision, foodId?, day?, quantity?, unit?, baseAmountPerUnit?, estimated?, consumedAt?, notes?}; delete_nutrition {id, revision, confirm:true}; set_nutrition_day_status {day, complete}; set_nutrition_targets {kcal?, protein?, fat?} (at least one).
-
-Food profile: name, unit (g or ml), macros {kcal,protein,carbs,fat} per 100 base units, source (Etikett, Standardwert, Schätzung); optional brand, category, notes, typical, amountPerPiece, favorite. create_food.log: day, quantity, unit? (defaults to food basis), baseAmountPerUnit?, estimated?, consumedAt?, notes?. Unit: g, kg, ml, l, piece, serving. Piece uses the stored conversion or explicit baseAmountPerUnit; serving requires explicit conversion. No mass/volume conversion without a basis conversion. Food replacement requires quantity. consumedAt is ISO 8601 with timezone; omit unknown times. Moving a record to another day clears old time unless specified. Profile corrections do not rewrite historical entries. Carbs derive from energy/protein/fat targets.
-
-Body: log_weight {day, kg, time?}; correct_weight {id, revision, day?, kg?, time?}; delete_weight {id, revision, confirm:true}; log_body {day, values, time?, notes?}; correct_body {id (Session ID), revision, day?, values?, time?, notes?}; delete_body {id (Session ID), revision, confirm:true}. Time HH:mm or null to clear; values maps existing metric names to numeric values or null. Use current metric names and units. Do not silently substitute different measurements.
-
-Goals: save_goal {name,type,target,deadline or milestone,id?,revision?,targetMax?,exercise?,reps?,sets?,baseline?}; delete_goal {id,revision,confirm:true}; save_milestone {name,deadline,id?,revision?}; assign_milestone {id (goal),revision,milestone,deadline?}; delete_milestone {id,revision,confirm:true}. Edit requires id and current revision. Goal types: body_weight, weight_reps, sets_reps; exercise goals require actual exercise variant ID. Baseline {value,day,label}. milestone=null requires a deadline when detaching; linked milestones cannot be deleted until goals are moved or explicitly removed.
-
-Use typed read commands for training, movement, Places, occupancy and digital activity. The explicit start_boostcamp_sync action may launch an import. No arbitrary SQL, raw location export or unsupported actions. See the canonical command reference in the dacho.me GitHub repository for release details: https://github.com/api0404/dacho-me/blob/main/docs/notion-command-reference.md.
+Use actual IDs from search_nutrition_foods and replace placeholders before submission. For an unknown food use newFood instead of foodId. Its profile and first entry are saved together. The returned data.results contains entry IDs, revisions and portion macros; data.balances contains day totals, effective targets and signed remaining. Use current revisions for corrections, explicit user intent for deletion, and a preview confirmation for milestone removal. Reuse IDs and identical inputs on uncertain retries; never rebook an already successful item. See the [Command Inbox reference](notion-command-reference.md).
 
 ## Personal tracking conventions — user maintained
 

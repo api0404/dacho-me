@@ -1,20 +1,14 @@
-import { registerPlacesTools } from "../places/mcp-tools.js";
 import { registerFitnessMediaTools } from "../fitness-media/mcp-tools.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { fitnessSharingConflict, HttpError } from "../../shared/errors.js";
 import { browseCollections, getLibraryCollection, getLibraryFile, searchLibraryFiles } from "../library/integration-service.js";
-import { registerBoostcampTools } from "../boostcamp/mcp-tools.js";
-import { registerGoalTools } from "../goals/mcp-tools.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { fileShares, registerLibraryTools } from "../library/mcp-tools.js";
-import { registerTrainingTools } from "../training/mcp-tools.js";
-import { registerBodyTools } from "../weight/mcp-tools.js";
-import { registerTrackerTools } from "./tracker-tools.js";
 import { postgresWriteReceipt } from "./postgres-receipt.js";
 import { createLink } from "../library/link-service.js";
-import { registerNutritionTools } from "../nutrition/mcp-tools.js";
 import { security, toolFailure } from "./tool-contract.js";
+import { registerTrackerToolset } from "./tracker-toolset.js";
 import { activeMcpUser, issuer, scopeEnabled, type McpAuthorization, type Scope } from "./oauth.js";
 
 const visibility = z.enum(["public", "private", "protected"]);
@@ -111,19 +105,11 @@ export function createMcpServer(authorization: McpAuthorization) {
   }, ({ requestId, ...input }) => run("links:write", () => withAccountWrite(authorization.principal.id, () => requestId
     ? postgresWriteReceipt(authorization.principal.id, "short-link-create", requestId, input, () => createLink(authorization.principal, input))
     : createLink(authorization.principal, input))));
-  if (permitted("nutrition:read") || permitted("nutrition:write"))
-    registerNutritionTools(server, authorization.principal.id, run, permitted);
   const user = authorization.principal.id;
   const has = permitted;
+  registerTrackerToolset(server, user, run, has);
   registerFitnessMediaTools(server, user, run, has);
-  if (has("places:summary")) registerPlacesTools(server, user, run);
   if (has("files:content") || has("collections:write") || has("links:read") || has("sharing:write"))
     registerLibraryTools(server, authorization.principal, run, has);
-  if (has("body:read") || has("body:write")) registerBodyTools(server, user, run, has);
-  if (has("training:read")) registerTrainingTools(server, user, run);
-  if (has("training:read") || has("training:sync")) registerBoostcampTools(server, user, run, has);
-  if (has("goals:read") || has("goals:write")) registerGoalTools(server, user, run, has);
-  if (has("activity:read") || has("body:read") || has("training:read") || has("goals:read") || has("nutrition:read"))
-    registerTrackerTools(server, user, run, permitted, has);
   return server;
 }

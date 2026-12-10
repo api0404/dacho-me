@@ -101,3 +101,7 @@ Local type checks, production build, repository tests and all 35 PostgreSQL test
 ## Command Inbox latency verification (2026-12-10)
 
 Release `1e8bf19` separated the command worker from automatic projection execution and routed signed page events to the exact inbox row. The focused PostgreSQL regression held a projection open while the webhook-triggered command completed. All 36 PostgreSQL tests passed. Ten actual Notion connector submissions before and ten after verified the complete receipt path, with the maximum dropping from 24.44 s to 7.05 s. The median was 4.05 s before and 4.16 s after. The sub-three-second target remains open. Test bookings and the fictional coffee booking were removed. [Measurement protocol and full timings](../notion-webhooks.md#production-latency-measurement-2026-12-10)
+
+## Unified MCP tracker transport (2026-12-10)
+
+The earlier flat commands and their dispatcher were replaced with the native tracker MCP catalog, shared schema registrations and callbacks. The Notion envelope is now {action,requestId,input} for both reads and writes, with per-item native batch outcomes and full transport-level response snapshots. No compatibility adapter is retained; historical benchmark receipts are unaffected. Gym and Digital Activity now share the native registry with explicit OAuth scopes. Historical target resolution for write balances is shared. CI and production verification for this revision are pending.

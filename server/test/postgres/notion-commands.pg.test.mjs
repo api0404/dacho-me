@@ -1,195 +1,127 @@
 import assert from "node:assert/strict";
-import {test} from "node:test";
-import {randomUUID} from "node:crypto";
-import {disposablePostgres} from "../../scripts/fixtures/disposable-postgres.mjs";
-import {seedAccount} from "./accounts.mjs";
-test("Notion typed commands use canonical write receipts and reject changed intent or revoked grants",async t=>{
-  const fixture=await disposablePostgres();t.after(()=>fixture.close());
-  await fixture.startApp();
-  const {pool}=fixture;
-  await seedAccount(pool,"notion-writer",{weight:true,nutrition:true});
-  await seedAccount(pool,"notion-reader",{weight:false});
-  const {executeNotionCommand}=await import("../../dist/src/domains/notion/commands.js");
-  const input={action:"log_weight",requestId:randomUUID(),day:"2026-01-03",kg:78};
-  const first=await executeNotionCommand("notion-writer",input);
-  assert.deepEqual(await executeNotionCommand("notion-writer",input),first);
-  await assert.rejects(executeNotionCommand("notion-writer",{...input,kg:79}),/different details/);
-  await assert.rejects(executeNotionCommand("notion-reader",input),/Body is not enabled/);
-  await assert.rejects(executeNotionCommand("notion-writer",{action:"delete_weight",requestId:randomUUID(),id:first.id}),/unsupported/);
-  const row=(await pool.query("SELECT id,kg,revision FROM body.weight_entries WHERE user_id='notion-writer'")).rows[0];
-  assert.equal(row.kg,78);
-  const correction={action:"correct_weight",requestId:randomUUID(),id:row.id,revision:row.revision,day:"2026-01-03",kg:79};
-  await executeNotionCommand("notion-writer",correction);
-  await assert.rejects(executeNotionCommand("notion-writer",{...correction,requestId:randomUUID(),kg:80}),/changed|revision/i);
-  await pool.query("UPDATE identity.user_modules SET weight=false WHERE user_id='notion-writer'");
-  await assert.rejects(executeNotionCommand("notion-writer",input),/Body is not enabled/);
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
+import { seedAccount, signIn } from "./accounts.mjs";
+import { oauth, rpc } from "./oauth.mjs";
 
-  await t.test("R6 nutrition commands preserve snapshots, units, time and estimate status and enforce tenant revisions",async()=>{
-    await pool.query("UPDATE identity.user_modules SET nutrition=true WHERE user_id='notion-reader'");
-    const {saveFood,findEntry,setDayComplete,setGoals}=await import("../../dist/src/domains/nutrition/data.js");
-    const {projectionRows}=await import("../../dist/src/domains/notion/projections.js");
-    const profile={name:"Synthetic food",brand:"",category:"",notes:"",unit:"g",macros:{kcal:200,protein:10,carbs:30,fat:6},source:"Etikett"};
-    const food=await saveFood("notion-writer",profile);
-    const search={action:"search_nutrition_foods",requestId:randomUUID(),input:{queries:["Synthetic food"]}};
-    const found=await executeNotionCommand("notion-writer",search);
-    assert.equal(found.tool,"search_nutrition_foods"); assert.match(JSON.stringify(found.data),/Synthetic food/);
-    assert.deepEqual(await executeNotionCommand("notion-writer",search),found);
-    await assert.rejects(executeNotionCommand("notion-writer",{...search,input:{queries:["different"]}}),/different details/);
-    const discovery=await executeNotionCommand("notion-writer",{action:"describe_tools",requestId:randomUUID(),input:{names:["get_nutrition"]}});
-    assert.equal(discovery.data.tools[0].name,"get_nutrition");
-    assert.ok(discovery.data.tools[0].inputSchema.properties.start);
-    const allTools=await executeNotionCommand("notion-writer",{action:"describe_tools",requestId:randomUUID(),input:{}});
-    assert.ok(allTools.data.tools.some(tool=>tool.name==="get_daily_brief"));
-    assert.ok(!allTools.data.tools.some(tool=>tool.name==="start_boostcamp_sync"));
-    assert.ok(!allTools.data.tools.some(tool=>tool.name==="get_digital_activity"));
-    await assert.rejects(executeNotionCommand("notion-writer",{action:"get_timeseries",requestId:randomUUID(),input:{metrics:["weight"]}}),/Grant|module|scope/i);
-    await assert.rejects(executeNotionCommand("notion-writer",{action:"search_nutrition_foods",requestId:randomUUID(),input:{queries:["Synthetic food"],unexpected:true}}),/Invalid tool input/);
-    const { boundedInboxResult }=await import("../../dist/src/domains/notion/inbox-tools.js");
-    assert.throws(()=>boundedInboxResult({text:"x".repeat(80_001)}),/size limit/);
-    await assert.rejects(executeNotionCommand("notion-writer",{action:"get_places_overview",requestId:randomUUID(),input:{}}),/consent/);
-    const log={action:"log_nutrition",requestId:randomUUID(),foodId:food.id,day:"2026-01-03",quantity:25,unit:"g",estimated:true,
-      consumedAt:"2026-01-03T18:25:00+01:00"};
-    await assert.rejects(executeNotionCommand("notion-reader",log),error=>error.status===404);
-    await assert.rejects(executeNotionCommand("notion-writer",{...log,unit:"ml"}),/compatible with the food profile/);
-    const saved=await Promise.all([executeNotionCommand("notion-writer",log),executeNotionCommand("notion-writer",log)]);
-    assert.deepEqual(saved[0],saved[1]);
-    const entryId=saved[0].id;
-    const read=await executeNotionCommand("notion-writer",{action:"get_nutrition",requestId:randomUUID(),input:{start:log.day,end:log.day,includeEntries:true}});
-    assert.equal(read.tool,"get_nutrition"); assert.equal(read.data.days[0].totals.kcal,50);
-    assert.equal(read.data.entries[0].id,entryId); assert.equal("notes" in read.data.entries[0],false);
-    const logged=await findEntry("notion-writer",entryId);
-    assert.deepEqual(logged.loggedQuantity,{value:25,unit:"g",baseAmountPerUnit:1,estimated:true});
-    const { bookingId: _booking, ...publicEntry } = logged;
-    assert.deepEqual(saved[0].entry, publicEntry);
-    assert.deepEqual(saved[0].balance, {
-      day: log.day, count: 1, totals: {kcal:50,protein:2.5,carbs:7.5,fat:1.5},
-      completeness: "Vollständig", confidence: "", partial: true,
-      targets: {kcal:3250,protein:180,carbs:408,fat:100}, targetSource: "current_reference",
-      remaining: {kcal:3200,protein:177.5,carbs:400.5,fat:98.5},
-    });
-    await assert.rejects(executeNotionCommand("notion-writer",{...log,quantity:26}),/different details/);
-    await saveFood("notion-writer",{...profile,name:"New catalog name",macros:{...profile.macros,kcal:900}},food.id,food.revision);
-    assert.equal((await findEntry("notion-writer",entryId)).macros.kcal,50);
-    const correction={action:"correct_nutrition",requestId:randomUUID(),id:entryId,revision:logged.revision,quantity:50,estimated:false};
-    await assert.rejects(executeNotionCommand("notion-reader",correction),error=>error.status===404);
-    assert.equal((await executeNotionCommand("notion-writer",correction)).id,entryId);
-    assert.equal((await executeNotionCommand("notion-writer",correction)).id,entryId);
-    await assert.rejects(executeNotionCommand("notion-writer",{...correction,requestId:randomUUID()}),error=>error.status===409);
-    const [projected]=await projectionRows("notion-writer","nutrition_entries","2026-01-03","2026-01-03");
-    assert.equal(projected.key,entryId);
-    assert.equal(projected.name,"Synthetic food");
-    assert.equal(projected.fields.Calories,100);
-    assert.equal(projected.fields.Estimated,false);
-    assert.equal(projected.fields["Logged value"],50);
-    assert.equal(projected.fields["Logged unit"],"g");
-    assert.equal(projected.fields["Base amount per unit"],1);
-    assert.equal(Date.parse(projected.fields["Consumed at"]),Date.parse(log.consumedAt));
-    const requestId=randomUUID;
-    const profile2={...profile,name:"Second food",amountPerPiece:50};
-    const created2=await executeNotionCommand("notion-writer",{action:"create_food",requestId:requestId(),food:profile2});
-    const second=await saveFood("notion-writer",{...profile2,name:"Second food",amountPerPiece:50},created2.foodId);
-    const updated=await executeNotionCommand("notion-writer",{action:"update_food",requestId:requestId(),id:second.id,revision:second.revision,food:{...profile2,amountPerPiece:60}});
-    assert.equal(updated.id,second.id);
-    const batch={action:"log_nutrition_batch",requestId:requestId(),items:[{requestId:requestId(),foodId:second.id,day:log.day,quantity:2,unit:"piece"},
-      {requestId:requestId(),foodId:second.id,day:log.day,quantity:0.1,unit:"kg"}]};
-    const batched=await executeNotionCommand("notion-writer",batch);
-    assert.deepEqual(await executeNotionCommand("notion-writer",batch),batched);
-    const firstItem=await findEntry("notion-writer",batched.ids[0]);
-    assert.equal(firstItem.quantity,120);
-    assert.equal(firstItem.loggedQuantity.unit,"piece");
-    assert.equal(firstItem.loggedQuantity.value,2);
-    assert.equal((await findEntry("notion-writer",batched.ids[1])).quantity,100);
-    const replaced=await executeNotionCommand("notion-writer",{action:"correct_nutrition",requestId:requestId(),id:firstItem.id,revision:firstItem.revision,
-      foodId:food.id,quantity:20,unit:"g",notes:"fixture"});
-    assert.equal((await findEntry("notion-writer",replaced.id)).foodId,food.id);
-    for(const id of batched.ids){
-      const current=await findEntry("notion-writer",id);
-      const deletion={action:"delete_nutrition",requestId:requestId(),id,revision:current.revision,confirm:true};
-      await executeNotionCommand("notion-writer",deletion);
-      const receipt=await executeNotionCommand("notion-writer",deletion);
-      assert.equal(receipt.id,id); assert.equal(receipt.deleted,true); assert.equal(receipt.balance.day,log.day);
-    }
-    await executeNotionCommand("notion-writer",{action:"set_nutrition_day_status",requestId:requestId(),day:log.day,complete:true});
-    await executeNotionCommand("notion-writer",{action:"set_nutrition_targets",requestId:requestId(),kcal:2100,protein:150,fat:55});
-    const [day]=await projectionRows("notion-writer","nutrition_days","2026-01-03","2026-01-04");
-    assert.equal(day.fields["Entry count"],1);
-    assert.equal(day.fields.Calories,100);
-    assert.equal(day.fields["Target calories"],2100);
-    assert.notEqual(day.fields.Status,"");
-    assert.deepEqual(await projectionRows("notion-reader","nutrition_entries","2026-01-03","2026-01-03"),[]);
-    assert.deepEqual(await executeNotionCommand("notion-writer",log),saved[0]);
+test("Notion and native MCP share tracker registrations, canonical writes and transport receipts", async t => {
+  const fixture = await disposablePostgres(); t.after(()=>fixture.close());
+  const app = await fixture.startApp(), {pool} = fixture;
+  const user="notion-writer", other="notion-reader";
+  const owner=(await signIn(app,await seedAccount(pool,user,{weight:true,nutrition:true}))).headers;
+  await seedAccount(pool,other,{nutrition:true});
+  const {executeNotionCommand:execute}=await import("../../dist/src/domains/notion/commands.js");
+  const {boundedInboxResult}=await import("../../dist/src/domains/notion/inbox-tools.js");
+  const {saveFood,findEntry}=await import("../../dist/src/domains/nutrition/data.js");
+  const {access_token:token}=await oauth(app).connect(owner,"nutrition:read nutrition:write body:read body:write goals:read goals:write");
+  const cmd=(action,input={},requestId=randomUUID())=>({action,requestId,input});
+  const invoke=(action,input)=>execute(user,cmd(action,input));
+  const call=async(name,args)=>{
+    const response=await rpc(app,token,"tools/call",{name,arguments:args});
+    assert.equal(response.statusCode,200,response.body);
+    const result=response.json().result;
+    assert.ok(!result.isError && result.structuredContent,JSON.stringify(result));
+    return result.structuredContent;
+  };
 
-    await pool.query(`
-      INSERT INTO nutrition.target_history (user_id,effective_day,kcal,protein,carbs,fat)
-      VALUES ('notion-writer','2026-01-01',1500,100,163,50), ('notion-writer','2026-01-04',2000,100,288,50)
-    `);
-    const backfill={action:"log_nutrition",requestId:requestId(),foodId:food.id,day:log.day,quantity:200,unit:"g"};
-    const historical=await executeNotionCommand("notion-writer",backfill);
-    assert.deepEqual(historical.balance.targets,{kcal:1500,protein:100,carbs:163,fat:50});
-    assert.equal(historical.balance.targetSource,"recorded");
-    assert.equal(historical.balance.count,2);
-    assert.deepEqual(historical.balance.totals,{kcal:1900,protein:25,carbs:75,fat:15});
-    assert.deepEqual(historical.balance.remaining,{kcal:-400,protein:75,carbs:88,fat:35});
+  const discovery=await invoke("describe_tools",{});
+  const listed=await rpc(app,token,"tools/list");
+  assert.equal(listed.statusCode,200,listed.body);
+  assert.deepEqual(discovery.data.tools.map(tool=>tool.name).sort(),listed.json().result.tools.map(tool=>tool.name).sort());
+  assert.ok(discovery.data.tools.some(tool=>tool.name==="log_nutrition"&&!tool.readOnly));
+  assert.ok(!discovery.data.tools.some(tool=>tool.name==="get_places_overview"));
+  const schemas=await invoke("describe_tools",{names:["log_nutrition","get_nutrition"]});
+  assert.ok(schemas.data.tools.find(tool=>tool.name==="log_nutrition").inputSchema.properties.items);
+  await assert.rejects(execute(user,{action:"log_nutrition",requestId:randomUUID(),foodId:randomUUID(),quantity:100}),/envelope/);
+  await assert.rejects(invoke("log_weight",{}),/Unsupported/);
+  await assert.rejects(invoke("get_places_overview",{}),/consent/);
+  await assert.rejects(invoke("search_nutrition_foods",{unexpected:true}),/Invalid tool input/);
+  assert.throws(()=>boundedInboxResult({text:"x".repeat(80_001)}),/size limit/);
 
-    const { postgresWriteReceipt } = await import("../../dist/src/domains/integrations/postgres-receipt.js");
-    const legacy={...backfill,requestId:requestId()};
-    await postgresWriteReceipt("notion-writer","notion-command",legacy.requestId,legacy,()=>logged);
-    assert.deepEqual(await executeNotionCommand("notion-writer",legacy),{id:entryId});
-    assert.equal((await pool.query("SELECT 1 FROM nutrition.entries WHERE user_id='notion-writer'")).rowCount,2);
+  await t.test("Nutrition receipts, item outcomes, historical targets and cross-transport replay",async()=>{
+    const profile={name:"Synthetic food",brand:"",category:"",notes:"private fixture",unit:"g",macros:{kcal:200,protein:10,carbs:30,fat:6},source:"Etikett"};
+    const food=await saveFood(user,profile);
+    const search=cmd("search_nutrition_foods",{queries:["Synthetic food"]});
+    const found=await execute(user,search);
+    assert.match(JSON.stringify(found.data),/Synthetic food/);
+    assert.doesNotMatch(JSON.stringify(found.data),/private fixture/);
+    assert.deepEqual(await execute(user,search),found);
+    await assert.rejects(execute(user,{...search,input:{queries:["different"]}}),/different details/);
+    const day="2026-01-03";
+    const item={requestId:randomUUID(),foodId:food.id,day,quantity:{value:25,unit:"g",estimated:true},consumedAt:"2026-01-03T18:25:00+01:00"};
+    const log=cmd("log_nutrition",{items:[item]});
+    const foreign=await execute(other,log);
+    assert.equal(foreign.data.results[0].ok,false);
+    assert.equal(foreign.data.results[0].status,404);
+    const [saved,replay]=await Promise.all([execute(user,log),execute(user,log)]);
+    assert.deepEqual(saved,replay);
+    const entry=saved.data.results[0].entry;
+    assert.equal(saved.data.results[0].ok,true);
+    assert.equal(saved.data.balances[0].totals.kcal,50);
+    assert.equal(saved.data.balances[0].targetSource,"current_reference");
+    assert.deepEqual((await call("log_nutrition",log.input)).results[0],saved.data.results[0]);
+    assert.deepEqual((await findEntry(user,entry.id)).loggedQuantity,{value:25,unit:"g",baseAmountPerUnit:1,estimated:true});
+    await assert.rejects(execute(user,{...log,input:{items:[{...item,quantity:{value:26,unit:"g"}}]}}),/different details/);
+    await saveFood(user,{...profile,name:"New catalog name",macros:{...profile.macros,kcal:900}},food.id,food.revision);
+    assert.equal((await findEntry(user,entry.id)).macros.kcal,50);
+    const correction=cmd("correct_nutrition_entries",{items:[{action:"update",requestId:randomUUID(),entryId:entry.id,revision:entry.revision,quantity:{value:50,unit:"g"}}]});
+    const changed=await execute(user,correction);
+    assert.equal(changed.data.results[0].entry.macros.kcal,100);
+    assert.deepEqual(await execute(user,correction),changed);
+    const stale=await invoke("correct_nutrition_entries",{items:[{...correction.input.items[0],requestId:randomUUID()}]});
+    assert.equal(stale.data.results[0].status,409);
+    const read=await invoke("get_nutrition",{start:day,end:day,includeEntries:true});
+    assert.equal(read.data.days[0].totals.kcal,100);
+    assert.equal(read.data.entries[0].id,entry.id);
+    assert.equal("notes" in read.data.entries[0],false);
+    await pool.query("INSERT INTO nutrition.target_history (user_id,effective_day,kcal,protein,carbs,fat) VALUES ($1,'2026-01-01',1500,100,163,50)",[user]);
+    const batch=cmd("log_nutrition",{day,items:[
+      {requestId:randomUUID(),foodId:food.id,quantity:{value:200,unit:"g"}},
+      {requestId:randomUUID(),foodId:randomUUID(),quantity:{value:10,unit:"g"}}
+    ]});
+    const batched=await execute(user,batch);
+    assert.deepEqual(batched.data.results.map(item=>item.ok),[true,false]);
+    assert.equal(batched.data.balances[0].targetSource,"recorded");
+    assert.equal(batched.data.balances[0].remaining.kcal,-400);
+    assert.equal(batched.data.balances[0].count,2);
+    assert.deepEqual(await execute(user,batch),batched);
+    const added=batched.data.results[0].entry;
+    const removed=await invoke("correct_nutrition_entries",{items:[{action:"delete",requestId:randomUUID(),entryId:added.id,revision:added.revision}]});
+    assert.equal(removed.data.results[0].deleted,true);
+    assert.equal(removed.data.balances[0].totals.kcal,100);
+    assert.deepEqual(await execute(user,log),saved);
+    await pool.query("UPDATE identity.user_modules SET nutrition=false WHERE user_id=$1",[user]);
+    await assert.rejects(execute(user,log),/module/);
+    await pool.query("UPDATE identity.user_modules SET nutrition=true WHERE user_id=$1",[user]);
   });
 
-  await t.test("R7 Body and Goals commands preserve zero and unknown values and roll back failed receipts",async()=>{
-    await pool.query("UPDATE identity.user_modules SET weight=true WHERE user_id='notion-writer'");
-    const {projectionRows}=await import("../../dist/src/domains/notion/projections.js");
-    const user="notion-writer";
+  await t.test("Body and goal writes share native contracts and roll back failed transport receipts",async()=>{
     const key=randomUUID();
-    await pool.query(`
-      CREATE FUNCTION core.fixture_reject_notion_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF NEW.request_id='${key}' THEN RAISE EXCEPTION 'fixture receipt failure'; END IF; RETURN NEW; END $$;
-      CREATE TRIGGER fixture_notion_receipt BEFORE UPDATE ON core.write_receipts FOR EACH ROW EXECUTE FUNCTION core.fixture_reject_notion_receipt();
-    `);
-    const measure={action:"log_body",requestId:key,day:"2026-01-03",time:"09:30",
-      values:{"Waist (cm)":0,"Chest (cm)":null}};
-    await assert.rejects(executeNotionCommand(user,measure),/fixture receipt failure/);
+    await pool.query("CREATE FUNCTION core.fixture_reject_notion_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.request_id='"+key+"' THEN RAISE EXCEPTION 'fixture receipt failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fixture_notion_receipt BEFORE UPDATE ON core.write_receipts FOR EACH ROW EXECUTE FUNCTION core.fixture_reject_notion_receipt();");
+    const measure=cmd("log_body_measurements",{items:[{type:"measurements",requestId:randomUUID(),day:"2026-01-03",time:"09:30",values:{"Waist (cm)":0,"Chest (cm)":null}}]},key);
+    await assert.rejects(execute(user,measure),/fixture receipt failure/);
     assert.equal((await pool.query("SELECT 1 FROM core.write_receipts WHERE request_id=$1",[key])).rowCount,0);
     assert.equal((await pool.query("SELECT 1 FROM body.measurement_sessions")).rowCount,0);
     await pool.query("DROP TRIGGER fixture_notion_receipt ON core.write_receipts");
-    const measured=await executeNotionCommand(user,measure);
-    assert.deepEqual(await executeNotionCommand(user,measure),measured);
-    const [body]=await projectionRows(user,"body","2026-01-03","2026-01-03");
-    assert.equal(body.fields.Value,0);
-    assert.equal(body.fields.Unit,"cm");
-    const edit={action:"correct_body",requestId:randomUUID(),day:measure.day,time:null,
-      id:measured.id,revision:body.fields.Revision,values:{"Chest (cm)":95}};
-    await executeNotionCommand(user,edit);
-    const corrected=await projectionRows(user,"body",measure.day,measure.day);
-    assert.deepEqual(corrected.map(r=>[r.fields.Metric,r.fields.Value,r.fields["Measured at"]]).sort(),
-      [["Chest (cm)",95,null],["Waist (cm)",0,null]]);
-    const goal={action:"save_goal",requestId:randomUUID(),name:"Synthetic weight goal",
-      type:"body_weight",target:77,deadline:"2026-12-31"};
-    const created=await executeNotionCommand(user,goal);
-    assert.deepEqual(await executeNotionCommand(user,goal),created);
-    const [before]=await projectionRows(user,"goals","2026-01-01","2026-01-31");
-    assert.equal(before.key,created.id);
-    assert.equal(before.fields.Target,77);
-    const update={...goal,requestId:randomUUID(),id:created.id,revision:before.fields.Revision,target:76};
-    await executeNotionCommand(user,update);
-    await assert.rejects(executeNotionCommand(user,{...update,requestId:randomUUID()}),error=>error.status===409);
-    const [after]=await projectionRows(user,"goals","2026-01-01","2026-01-31");
-    assert.equal(after.fields.Target,76);
-    assert.equal((await pool.query("SELECT 1 FROM goals.definition_history WHERE user_id=$1 AND record_id=$2",[user,created.id])).rowCount,1);
-    const milestone=await executeNotionCommand(user,{action:"save_milestone",requestId:randomUUID(),name:"Fixture milestone",deadline:"2026-12-31"});
-    const [m]=await projectionRows(user,"milestones",measure.day,measure.day);
-    await executeNotionCommand(user,{action:"assign_milestone",requestId:randomUUID(),id:created.id,revision:after.fields.Revision,milestone:milestone.id});
-    const remove={action:"delete_milestone",requestId:randomUUID(),id:milestone.id,revision:m.fields.Revision,confirm:true};
-    await assert.rejects(executeNotionCommand(user,remove),/linked goals/);
-    const [assigned]=await projectionRows(user,"goals",measure.day,measure.day);
-    await executeNotionCommand(user,{action:"delete_goal",requestId:randomUUID(),id:created.id,revision:assigned.fields.Revision,confirm:true});
-    await executeNotionCommand(user,remove);
-    const current=(await projectionRows(user,"body",measure.day,measure.day))[0];
-    await executeNotionCommand(user,{action:"correct_body",requestId:randomUUID(),id:measured.id,revision:current.fields.Revision,notes:"fixture"});
-    const correctedBody=(await projectionRows(user,"body",measure.day,measure.day))[0];
-    await executeNotionCommand(user,{action:"delete_body",requestId:randomUUID(),id:measured.id,revision:correctedBody.fields.Revision,confirm:true});
-    assert.equal((await projectionRows(user,"body",measure.day,measure.day)).length,0);
+    const measured=await execute(user,measure);
+    assert.deepEqual(await execute(user,measure),measured);
+    const record=measured.data.results[0].measurement;
+    const edited=await invoke("correct_body_measurements",{items:[{type:"measurements",requestId:randomUUID(),id:record.id,revision:record.revision,time:null,values:{"Chest (cm)":95}}]});
+    assert.equal(edited.data.results[0].ok,true);
+    assert.deepEqual(edited.data.results[0].measurement.values.map(row=>[row.field,row.value]).sort(),[["Chest (cm)",95],["Waist (cm)",0]]);
+    const weight=await invoke("log_body_measurements",{items:[{type:"weight",requestId:randomUUID(),day:"2026-01-03",kg:78}]});
+    assert.equal(weight.data.results[0].measurement.kg,78);
+    const saved=await invoke("save_goal",{items:[{requestId:randomUUID(),name:"Synthetic weight goal",type:"body_weight",target:77,deadline:"2026-12-31"}]});
+    const goal=saved.data.results[0].goal;
+    assert.ok(goal.id&&goal.revision);
+    const milestone=await invoke("save_milestone",{requestId:randomUUID(),name:"Fixture milestone",deadline:"2026-12-31",goals:[{id:goal.id,revision:goal.revision}]});
+    assert.equal(milestone.data.results[0].ok,true);
+    const target={type:"milestone",id:milestone.data.milestone.id};
+    const preview=await invoke("remove_goal_or_milestone",{target});
+    assert.equal(preview.data.preview,true);
+    const removed=await invoke("remove_goal_or_milestone",{target:{...target,requestId:randomUUID(),confirmation:preview.data.confirmation}});
+    assert.equal(removed.data.deleted,true);
+    assert.equal((await pool.query("SELECT 1 FROM goals.goals WHERE user_id=$1 AND milestone_id IS NULL",[user])).rowCount,1);
   });
 });

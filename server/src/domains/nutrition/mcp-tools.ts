@@ -7,9 +7,10 @@ import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { failureFields, toolFailure } from "../integrations/tool-contract.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
-import { baseQuantity, changeNutrition, createEntry, deleteEntry, editEntry, entryTime, findEntry, findFood, quantityUnits, readGoals,
+import { inSavepoint } from "../../shared/postgres.js";
+import { baseQuantity, changeNutrition, createEntry, deleteEntry, editEntry, entryTime, findEntry, findFood, quantityUnits,
   saveFood, setDayComplete, setGoals, type Entry, type Food } from "./data.js";
-import { findNutritionFoods, nutritionDays, readNutrition } from "./queries.js";
+import { findNutritionFoods, readNutritionDayBalance, readNutrition } from "./queries.js";
 
 const id = z.uuid().describe("ID returned by this service.");
 const requestId = z.uuid().describe("Client-generated UUID for this item. Reuse it with unchanged inputs on retry.");
@@ -27,6 +28,7 @@ const profile = z.object({
   category: z.string().trim().max(80).default(""), unit: z.enum(["g", "ml"]), macros,
   source: z.enum(["label", "reference", "estimate"]).describe("Use estimate for assistant-estimated nutrition."),
   notes: notes.default("").describe("Source details or assumptions, such as ingredients and preparation."),
+  favorite: z.boolean().optional(),
   typical: positive.nullable().optional().describe("Typical amount in the profile unit."),
   amountPerPiece: positive.nullable().optional().describe("Known g or ml per piece, in the profile unit. Omit if unknown."),
 });
@@ -80,7 +82,7 @@ const entryOutput = z.object({
 });
 const balancesOutput = z.array(z.union([
   z.object({ day, count: z.number().int(), totals: macroTotals, completeness: z.string(), confidence: z.string(),
-    partial: z.boolean(), remaining: macroTotals.nullable(), targets: macroTotals.nullable(), url: z.string() }),
+    partial: z.boolean(), remaining: macroTotals.nullable(), targets: macroTotals.nullable(), targetSource: z.enum(["current", "recorded", "current_reference"]), url: z.string() }),
   z.object({ day, error: z.string() }),
 ]));
 const batchIndex = { index: z.number().int() };
@@ -93,18 +95,11 @@ function itemError(error: unknown) {
 }
 
 async function balances(user: string, dates: Set<string>) {
-  if (!dates.size) return [];
-  const targets = await readGoals(user).catch(() => null);
   const days = [];
   for (const date of [...dates].sort()) {
     try {
-      const [row] = await nutritionDays(user, date, date);
-      const { entries, ...balance } = row;
-      const remaining = targets && Object.fromEntries(Object.entries(targets).map(([key, target]) => {
-        const value = balance.totals[key as keyof typeof balance.totals];
-        return [key, value === null && entries.length ? null : Math.round((target - (value ?? 0)) * 100) / 100];
-      }));
-      days.push({ ...balance, remaining, targets, url: `https://app.dacho.me/nutrition?date=${date}` });
+      const balance = await inSavepoint(() => readNutritionDayBalance(user, date));
+      days.push({ ...balance, url: `https://app.dacho.me/nutrition?date=${date}` });
     } catch { days.push({ day: date, error: "The updated balance could not be read. The item results report the save outcome." }); }
   }
   return days;
@@ -185,7 +180,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
       try {
         const selectedDay = dateFor(item.day ?? input.day, item.consumedAt);
         date = selectedDay;
-        const entry = await postgresWriteReceipt(userId, "nutrition-log", key, { ...item, day: selectedDay },
+        const entry = await inSavepoint(() => postgresWriteReceipt(userId, "nutrition-log", key, { ...item, day: selectedDay },
           () => changeNutrition(userId, async () => {
             const measurement = item.newFood ?? (food = await findFood(userId, item.foodId));
             const { value, recorded } = baseQuantity(measurement, item.quantity);
@@ -196,7 +191,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
               bookingId: key, foodId: food!.id, day: selectedDay, consumedAt: item.consumedAt,
               quantity: value, estimated: item.quantity.estimated, notes: item.notes,
             }, recorded);
-          }));
+          })));
         dates.add(entry.day);
         results.push({ index, requestId: key, ok: true, entry: entryResult(entry) });
       } catch (error) {
@@ -257,7 +252,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
           }, measurement?.recorded);
           return { entry: entryResult(entry), affectedDays: [...new Set([current.day, entry.day])] };
         });
-        const saved = item.requestId ? await postgresWriteReceipt(userId, "nutrition-correct", item.requestId, item, apply) : await apply();
+        const saved = await inSavepoint(() => item.requestId ? postgresWriteReceipt(userId, "nutrition-correct", item.requestId, item, apply) : await apply());
         for (const date of saved.affectedDays) if (date) dates.add(date);
         results.push({ index, entryId, ok: true, ...saved });
       } catch (error) { results.push({ index, entryId, ...itemError(error) }); }
@@ -275,16 +270,16 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
     if (!input.days) {
       const date = validDay(input.day ?? today());
       await setDayComplete(userId, date, input.complete);
-      return { day: date, complete: input.complete };
+      return { day: date, complete: input.complete, balances: await balances(userId, new Set([date])) };
     }
     const results = [];
     for (const date of [...new Set(input.days)]) {
       try {
-        await setDayComplete(userId, date, input.complete);
+        await inSavepoint(() => setDayComplete(userId, date, input.complete));
         results.push({ day: date, complete: input.complete, ok: true });
       } catch (error) { results.push({ day: date, ...itemError(error) }); }
     }
-    return { results };
+    return { results, balances: await balances(userId, new Set(results.filter(item => item.ok).map(item => item.day))) };
   }));
   server.registerTool("set_nutrition_targets", {
     title: "Update daily nutrition targets",
@@ -297,7 +292,7 @@ export function registerNutritionTools(server: McpServer, userId: string, run: R
       throw new HttpError(400, "Supply at least one target.");
     const apply = async () => {
       const { previous, goals, effectiveDate } = await setGoals(userId, changes, true);
-      return { previous, targets: goals, effectiveDate, timezone: "Europe/Vienna" };
+      return { previous, targets: goals, effectiveDate, timezone: "Europe/Vienna", balances: await balances(userId, new Set([effectiveDate])) };
     };
     return requestId ? postgresWriteReceipt(userId, "nutrition-targets", requestId, changes, apply) : apply();
   }));

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { HttpError } from "../../shared/errors.js";
+import { inSavepoint } from "../../shared/postgres.js";
 import { shift, today } from "../../shared/calendar.js";
 import type { Scope } from "./oauth.js";
 
@@ -59,7 +60,7 @@ export function pageOf<T>(records: T[], { limit, offset }: { limit: number; offs
 export async function itemResults<T>(items: T[], operation: (item: T, index: number) => Promise<object>) {
   const results = [];
   for (const [index, item] of items.entries()) {
-    try { results.push({ index, ok: true, ...await operation(item, index) }); }
+    try { results.push({ index, ok: true, ...await inSavepoint(() => operation(item, index)) }); }
     catch (error) {
       if (!(error instanceof HttpError)) console.error("MCP batch item failed", error);
       results.push({ index, ok: false, ...toolFailure(error) });

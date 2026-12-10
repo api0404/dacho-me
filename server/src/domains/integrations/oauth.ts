@@ -17,11 +17,13 @@ export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
 const additionalScopes = ["body:read", "body:write", "body:media-write", "training:media-write", "training:read", "training:sync", "activity:read",
-  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary"] as const;
+  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary", "occupancy:read", "digital:summary"] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
+  "occupancy:read": "Read accessible gym occupancy observations, forecasts and model accuracy",
+  "digital:summary": "Read private aggregate digital activity, including app and domain usage durations",
   "places:summary": "Read private Places time and mobility summaries and zone names. Allows your AI client to receive these aggregates.",
   "files:read": "Search your files and read their names, metadata, and existing links",
   "collections:read": "Browse your collections and their file metadata",
@@ -48,6 +50,8 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
   { name: "Training & activity", scopes: ["training:read", "training:sync", "training:media-write", "activity:read"] },
   { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
   { name: "Places & mobility", scopes: ["places:summary"] },
+  { name: "Gym occupancy", scopes: ["occupancy:read"] },
+  { name: "Digital activity", scopes: ["digital:summary"] },
   { name: "Files & collections", scopes: ["files:read", "files:content", "collections:read", "collections:write"] },
   { name: "Links & sharing", scopes: ["links:read", "links:write", "sharing:write"] },
 ];
@@ -155,6 +159,8 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
 }
 export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
   if (scope === "places:summary") return grants.places;
+  if (scope === "occupancy:read") return grants.boostcamp;
+  if (scope === "digital:summary") return grants.digital_activity;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;

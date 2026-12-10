@@ -67,8 +67,9 @@ export function registerBodyTools(server: McpServer, user: string, run: RunTool,
     })));
   const trends = async () => {
     try {
-      const { trendAtEnd, changeKg, otherTrends } = await bodyReport(user, { start: shift(today(), -29), includeRaw: false, limit: 1, offset: 0 });
-      return { trendAtEnd, changeKg, otherTrends };
+      const body = await bodyReport(user, { start: shift(today(), -29), includeRaw: false, limit: 1, offset: 0 });
+      const { trendAtEnd, changeKg, otherTrends } = body;
+      return { trendAtEnd, changeKg, otherTrends, body };
     } catch { return { trendsUnavailable: true }; }
   };
   if (has("body:read")) server.registerTool("get_body", {

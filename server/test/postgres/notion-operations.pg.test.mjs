@@ -124,7 +124,9 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const enabled=await post("/commands",{enabled:true,consent:true});
   assert.equal(enabled.statusCode,200,enabled.body);
   const inbox=(await pool.query("SELECT command_source_id FROM core.notion_connections")).rows[0].command_source_id;
-  const submitted={ action:"log_weight",requestId:randomUUID(),day:"2026-01-06",kg:76 };
+  const cmd = (action,input,requestId=randomUUID())=>({action,requestId,input});
+  const weight = (day,kg)=>cmd("log_body_measurements",{items:[{type:"weight",requestId:randomUUID(),day,kg}]});
+  const submitted=weight("2026-01-06",76);
   const row={ object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
     Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(submitted)}]},Result:{rich_text:[]}
   }};
@@ -140,16 +142,15 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
 
   const { executeNotionCommand } = await import("../../dist/src/domains/notion/commands.js");
-  const food = {name:"Fixture coffee",unit:"ml",source:"Schätzung",macros:{kcal:2,protein:0.1,carbs:0.2,fat:0},amountPerPiece:100};
-  const create = {action:"create_food",requestId:randomUUID(),food};
-  await assert.rejects(executeNotionCommand("notion-other",create),/Nutrition is not enabled/);
+  const food = {name:"Fixture coffee",unit:"ml",source:"estimate",macros:{kcal:2,protein:0.1,carbs:0.2,fat:0},amountPerPiece:100};
+  const create = cmd("save_nutrition_food",{change:{action:"create",requestId:randomUUID(),profile:food}});
+  await assert.rejects(executeNotionCommand("notion-other",create),/module/);
   const created = await executeNotionCommand("notion-owner",create);
-  assert.equal(created.foodId,created.id);
+  assert.ok(created.data.food.id);
   assert.deepEqual(await executeNotionCommand("notion-owner",create),created);
-  await assert.rejects(executeNotionCommand("notion-owner",{...create,food:{...food,name:"Different"}}),/different details/);
-  await assert.rejects(executeNotionCommand("notion-owner",{...create,requestId:randomUUID(),food:{...food,name:" FIXTURE COFFEE "}}),/Food already exists/);
+  await assert.rejects(executeNotionCommand("notion-owner",{...create,input:{change:{...create.input.change,profile:{...food,name:"Different"}}}}),/different details/);
   assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,1);
-  const createAndLog = {action:"create_food",requestId:randomUUID(),food:{...food,name:"Fixture crema"},log:{day:"2026-01-06",quantity:200,estimated:true}};
+  const createAndLog=cmd("log_nutrition",{day:"2026-01-06",items:[{requestId:randomUUID(),newFood:{...food,name:"Fixture crema"},quantity:{value:200,unit:"ml",estimated:true}}]});
   const foodRow={ object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
     Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(createAndLog)}]},Result:{rich_text:[]}
   }};
@@ -159,19 +160,20 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(foodRow.properties.Submitted.checkbox,true);
   loseAck=false;
   assert.equal((await post("/commands/poll")).statusCode,200);
-  const booked=JSON.parse(foodRow.properties.Result.rich_text[0].text.content);
+  const booked=JSON.parse(foodRow.properties.Result.rich_text.map(segment=>segment.text.content).join(""));
   assert.equal(booked.status,"success");
-  assert.equal(booked.id,booked.entryId);
+  assert.equal(booked.data.results[0].ok,true);
   assert.equal(foodRow.properties.Submitted.checkbox,false);
   const {status: _bookedStatus, ...bookedReceipt}=booked;
   assert.deepEqual(await executeNotionCommand("notion-owner",createAndLog),bookedReceipt);
-  assert.equal(bookedReceipt.entry.id,bookedReceipt.entryId); assert.ok(bookedReceipt.balance);
+  assert.ok(booked.data.results[0].entry.revision);
+  assert.equal(booked.data.balances[0].totals.kcal,4);
   const entries=(await pool.query("SELECT food_id,quantity FROM nutrition.entries WHERE user_id='notion-owner'")).rows;
   assert.equal(entries.length,1);
-  assert.equal(entries[0].food_id,booked.foodId);
+  assert.equal(entries[0].food_id,booked.data.results[0].entry.foodId);
   assert.equal(Number(entries[0].quantity),200);
   const longNotes = "Start " + ("\u0001😀".repeat(240)) + " end";
-  const log = {action:"log_nutrition",requestId:randomUUID(),foodId:created.foodId,day:"2026-01-06",unit:"ml",quantity:100,notes:longNotes};
+  const log = cmd("log_nutrition",{day:"2026-01-06",items:[{requestId:randomUUID(),foodId:created.data.food.id,quantity:{value:100,unit:"ml"},notes:longNotes}]});
   const longRow = {object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
     Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(log)}]},Result:{rich_text:[]}
   }};
@@ -187,14 +189,16 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.ok(fragments.every(value=>value.length<=2000 && !/[\uD800-\uDBFF]$/.test(value)));
   const {status: longStatus, ...logResult}=JSON.parse(fragments.join(""));
   assert.equal(longStatus,"success");
-  assert.equal(logResult.entry.notes,longNotes);
-  assert.equal(logResult.balance.totals.kcal,6);
-  assert.equal(logResult.balance.count,2);
+  assert.equal(logResult.data.results[0].entry.notes,longNotes);
+  assert.equal(logResult.data.balances[0].totals.kcal,6);
+  assert.equal(logResult.data.balances[0].count,2);
   assert.deepEqual(await executeNotionCommand("notion-owner",log),logResult);
-  assert.equal((await pool.query("SELECT 1 FROM nutrition.entries WHERE booking_id=$1",[log.requestId])).rowCount,1);
+  assert.equal((await pool.query("SELECT 1 FROM nutrition.entries WHERE booking_id=$1",[log.input.items[0].requestId])).rowCount,1);
 
-  const invalid={...createAndLog,requestId:randomUUID(),food:{...food,name:"Rollback fixture"},log:{...createAndLog.log,consumedAt:"2026-01-07T08:00:00+01:00"}};
-  await assert.rejects(executeNotionCommand("notion-owner",invalid),/consumedAt/);
+  const invalid=cmd("log_nutrition",{day:"2026-01-06",items:[{requestId:randomUUID(),newFood:{...food,name:"Rollback fixture"},quantity:{value:100,unit:"ml"},consumedAt:"2026-01-07T08:00:00+01:00"}]});
+  const rejected=await executeNotionCommand("notion-owner",invalid);
+  assert.equal(rejected.data.results[0].ok,false);
+  assert.match(rejected.data.results[0].error,/consumedAt/);
   assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,2);
 
   // A signed event wakes only the configured inbox without an authenticated browser.
@@ -217,7 +221,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(await pending(),true);
   assert.equal((await notify(event)).statusCode,204);
   const webhookRow={object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
-    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify({action:"log_weight",requestId:randomUUID(),day:"2026-01-08",kg:77})}]},Result:{rich_text:[]}
+    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(weight("2026-01-08",77))}]},Result:{rich_text:[]}
   }};
   pages.set(webhookRow.id,webhookRow);
   await startNotionScheduler()();
@@ -244,7 +248,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
       await waitFor(async () => (await pool.query("SELECT command_next_at>now()+interval '9 minutes' AS ready FROM core.notion_connections")).rows[0].ready);
       const directPage = {object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
         Name:{type:"title",title:[]}, Submitted:{type:"checkbox",checkbox:true},
-        Arguments:{type:"rich_text",rich_text:[{plain_text:JSON.stringify({action:"log_weight",requestId:randomUUID(),day:"2026-01-09",kg:78})}]},
+        Arguments:{type:"rich_text",rich_text:[{plain_text:JSON.stringify(weight("2026-01-09",78))}]},
         Result:{type:"rich_text",rich_text:[]}
       }};
       pages.set(directPage.id,directPage);

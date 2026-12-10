@@ -13,6 +13,8 @@ Der Connector läuft am bestehenden Streamable-HTTP-Endpunkt `https://app.dacho.
 | `training:sync` | `start_boostcamp_sync`, `get_boostcamp_sync` |
 | `activity:read` | `get_movement` |
 | `places:summary` | `get_places_overview`, `get_time_distribution`, `get_mobility_summary`, `list_zones` |
+| `occupancy:read` | `get_gym_forecast`, `get_gym_occupancy_history`, `get_gym_model_evaluation` |
+| `digital:summary` | `get_digital_activity`, `get_digital_activity_breakdown` |
 | `goals:read` | `get_goals` |
 | `goals:write` | `save_goal`, `save_milestone`, `remove_goal_or_milestone` |
 | `files:read` | `search_files`, `get_file` |
@@ -22,6 +24,8 @@ Der Connector läuft am bestehenden Streamable-HTTP-Endpunkt `https://app.dacho.
 | `links:write` | `create_short_link` |
 | `links:read` | `list_short_links` |
 | `sharing:write` | `update_sharing` |
+
+Der Tracker-Toolkatalog wird auch vom [Notion Command Inbox](notion-command-reference.md) verwendet. Beide Transporte verwenden dieselben Input-Schemas und fachlichen Handler. Notion ergänzt nur den Nachrichtenumschlag, seine Zugriffsgrenzen und Response-Snapshots.
 
 ## Workflows
 

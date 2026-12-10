@@ -89,10 +89,7 @@ The adapter is disabled by default; enable only after the operational backup gat
 
 ### Command Inbox
 
-Separate server flag `DACHO_NOTION_COMMANDS_ENABLED=true` and account consent are required. The dedicated source contains Name, Arguments (JSON rich text), Submitted (checkbox), Result (rich text). Keep it private; any editor may submit allowed writes under the connected account. Provide a unique requestId UUID per command, explicit date and base unit for nutrition, and stable ID/revision for corrections. See the [full Command Inbox reference](notion-command-reference.md) for all actions, payloads, and acknowledgement contracts. Commands use existing domain validation and atomic PostgreSQL receipts; replay of the same request returns the original ID, different intent conflicts. Only explicitly submitted rows are processed. No arbitrary SQL or remote projection edits. Only explicit revision-checked, single-record deletes with confirmation are supported. Successful and validation-failed commands are marked not submitted with a result; transient failures remain eligible for retry. Unknown provisioning outcomes require review before retrying. Do not edit a submitted row while it is being processed; the remote API does not provide transactional compare-and-set.
-
-Example Arguments: `{"action":"log_weight","requestId":"b9f1fb19-42f3-4986-9058-8368cd91f070","day":"2026-12-10","kg":78}`. For nutrition use the Foods projection's Canonical ID, g/ml base unit, quantity and explicit day. A different intended action requires a new request ID.
-
+The private inbox is an alternative transport for the shared tracker MCP toolset. Server and account consent remain mandatory. All commands use {action,requestId,input} with native tool schemas; the flat legacy dispatcher has been removed. The same schema, handler, validation and canonical write receipts serve native MCP and Notion. The inbox adds a transport-level snapshot receipt, webhook scheduling and bounded rich-text acknowledgement. Native batch item outcomes remain explicit. No arbitrary SQL, raw GPS or raw device events. See the [Command Inbox reference](notion-command-reference.md).
 
 ## Implementation follow-up
 

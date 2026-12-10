@@ -11,7 +11,10 @@ import { previewToken } from "../../shared/intent.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { assignMilestone, createMilestone, deleteGoal, deleteMilestone, milestoneImpact, saveGoal, updateMilestone } from "./commands.js";
 import { goalOverview, performance } from "./service.js";
-import { readGoalDefinitions } from "./store.js";
+import { readGoalDefinitions, readGoals, readMilestones, type GoalRecord } from "./store.js";
+import { evaluateGoal } from "./model.js";
+import { modulesFor } from "../identity/modules.js";
+import { today } from "../../shared/calendar.js";
 
 const name = z.string().trim().min(1).max(100);
 const revision = z.string().min(1).max(100);
@@ -58,10 +61,21 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
     let report: ReturnType<typeof performance> | undefined;
     return () => report ??= performance(user);
   };
+  async function evaluated(record: GoalRecord, load: ReturnType<typeof loadPerformance>) {
+    const data = await load();
+    const milestone = (await readMilestones(user)).find(row => row.id === record.milestone);
+    const { history: _history, records: _records, ...result } = evaluateGoal(record, milestone, data.weights, data.sessions, today());
+    return { ...publicGoal(result), revision: record.revision };
+  }
+  async function summary() {
+    const grants = await modulesFor(user);
+    const goals = (await readGoals(user)).filter(row => row.type === "body_weight" ? grants.weight : grants.boostcamp);
+    return { goals: goals.length, milestones: (await readMilestones(user)).length };
+  }
   const save = (item: z.infer<typeof goal>, load: ReturnType<typeof loadPerformance>) =>
     postgresWriteReceipt(user, "goal-save", item.requestId, item, async () => {
       const row = await saveGoal(user, { ...item, booking: item.requestId, revision: item.existing?.revision }, item.existing?.id, load);
-      return { goal: publicGoal(row) };
+      return { goal: await evaluated(row, load) };
     });
   if (has("goals:write")) server.registerTool("save_goal", {
     description: "Create or replace goal definitions in a batch. For edits, supply ID and revision. Use a recorded exercise variant ID for exercise goals. Existing goal types support a body-weight target, a load × reps target, or a sets × reps target.",
@@ -83,13 +97,13 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
         : await createMilestone(user, { ...input, booking: input.requestId });
       return page;
     });
+    const load = loadPerformance();
     const results = await itemResults(input.goals, goal => inSavepoint(async () => {
       const page = await assignMilestone(user, goal.id, row.id, goal.revision);
-      return { goal: publicGoal(page) };
+      return { goal: await evaluated(page, load) };
     }));
-    const load = loadPerformance();
     const created = await itemResults(input.newGoals, item => inSavepoint(() => save({ ...item, milestone: row.id }, load)));
-    return { milestone: row, results, created };
+    return { milestone: row, results, created, summary: await summary() };
   })));
   if (has("goals:write")) server.registerTool("remove_goal_or_milestone", {
     description: "Remove a goal by ID and revision. For milestones, preview the linked goals, then supply the returned confirmation. Removing a milestone detaches linked goals and preserves their deadline.",
@@ -100,7 +114,7 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
   }, ({ target }) => write(async () => {
     if (target.type === "goal") return postgresWriteReceipt(user, "goal-remove", target.requestId, target, async () => {
       await deleteGoal(user, target.id, target.revision);
-      return { id: target.id, deleted: true };
+      return { id: target.id, deleted: true, summary: await summary() };
     });
     if (!target.confirmation) {
       const impact = await milestoneImpact(user, target.id);
@@ -114,7 +128,7 @@ export function registerGoalTools(server: McpServer, user: string, run: RunTool,
       for (const goal of impact.goals)
         await assignMilestone(user, goal.id, null, goal.revision, impact.milestone.deadline);
       await deleteMilestone(user, target.id);
-      return { id: target.id, deleted: true };
+      return { id: target.id, deleted: true, summary: await summary() };
     });
   }));
 }
