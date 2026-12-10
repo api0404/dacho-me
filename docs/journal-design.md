@@ -1,6 +1,6 @@
 # Journal: contextual reflections and subjective metrics
 
-**Status:** Proposed feature specification; not implemented.  
+**Status:** Implemented candidate; see packages 08–09 for evidence and outstanding acceptance.  
 **Date:** 2026-12-08 (Europe/Vienna)  
 **Related architecture:** [PostgreSQL migration](postgresql-migration.md), [migration roadmap](postgresql-migration-roadmap.md), [MCP connector](mcp-connector.md).
 
@@ -184,3 +184,7 @@ Phases may be regrouped into coherent work packages. Do not begin implementation
 - Final OAuth scope names and whether Journal receives a separately configurable account module grant.
 
 Resolve these against the actual code and migration status before implementation. Keep the optional, low-friction character of the feature intact.
+
+## Implementation decisions (2026-12-10)
+
+Journal is a separate module with explicit admin/invite grants; existing non-admin accounts are not automatically enabled. Canonical PostgreSQL schema `journal` is additive. Entry references initially support workout stable session IDs, nutrition days, local days and ISO weeks; Places and goal references are deferred. Effective date and optional timestamp remain separate from creation time. Metric semantics are immutable per definition; create a new definition to change scale or meaning. Empty rating inputs are never persisted. The per-account Journal lock, revision tokens and shared write receipts guard mutations. Reminders use a single transaction with source changes for eligible new workout and explicit nutrition completion events; repeat or reopen/recomplete does not create another occurrence. Periodic rules use local IANA dates and PostgreSQL timezone conversion (spring gap shifts forward, autumn repeated time resolves to standard time); only the current local day is caught up and weekly occurrence identity is ISO week-year/week. Disable dismisses pending occurrences; pending prompts expire after 30 days. No empty entry is automatically created. Native MCP is separately scoped; explicit private Notion source binding is required. No live release authorized while 02A is open.

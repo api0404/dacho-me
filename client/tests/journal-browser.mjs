@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
+const browser=await chromium.launch();
+const metric={id:"10000000-0000-4000-8000-000000000001",revision:"10000000-0000-4000-8000-000000000002",name:"Energy",meaning:"Reported energy",unit:"rating",minimum:1,maximum:5,step:1,lowAnchor:"Low",highAnchor:"High",archived:false};
+try{
+  for(const width of [320,390,1280]){
+    const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:"block"});
+    let entries=[],saved;
+    await page.route("**/*",route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      switch(path){
+        case "/auth/get-session":return route.fulfill({json:{user:{id:"owner",role:"user",name:"Owner"}}});
+        case "/api/account/access":return route.fulfill({json:{modules:{journal:true}}});
+        case "/api/journal/metrics":return route.fulfill({json:{metrics:[metric],defaults:[{kind:"standalone",metricId:metric.id,mode:"automatic"}]}});
+        case "/api/journal/rules":return route.fulfill({json:{rules:[]}});
+        case "/api/journal/prompts":return route.fulfill({json:{prompts:[]}});
+        case "/api/journal/entries":
+          if(req.method()==="POST"){saved=req.postDataJSON();entries=[{...saved,id:"20000000-0000-4000-8000-000000000001",revision:"20000000-0000-4000-8000-000000000002"}];return route.fulfill({json:{entry:entries[0]}});}
+          return route.fulfill({json:{items:entries,nextOffset:null}});
+        default:return route.continue();
+      }
+    });
+    await page.goto(base+"/more?view=journal");
+    await page.getByRole("button",{name:"New entry",exact:true}).click();
+    await page.getByLabel("Reflection",{exact:true}).fill("Synthetic reflection");
+    const rating=page.getByRole("spinbutton");assert.equal(await rating.inputValue(),"");
+    await page.getByRole("button",{name:"Save reflection"}).click();
+    await page.getByText("Synthetic reflection",{exact:true}).waitFor();
+    assert.deepEqual(saved.values,[]);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole("button",{name:"Edit",exact:true}).click();
+    await page.getByLabel("Add metric").selectOption(metric.id);
+    await page.getByRole("spinbutton").fill("4");
+    await page.getByRole("button",{name:"Save reflection"}).click();
+    await page.getByText("4",{exact:true}).waitFor();
+    assert.deepEqual(saved.values,[{metricId:metric.id,value:4}]);
+    await page.close();
+  }
+}finally{await browser.close();}

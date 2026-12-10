@@ -1,3 +1,4 @@
+import { exportJournal } from "../journal/store.js";
 import { devices as digitalDevices, settings as digitalSettings, rules as digitalRules } from "../digital-activity/store.js";
 import { exportLiftShares } from "../fitness-media/lift-shares.js";
 import { exportFitnessMedia } from "../fitness-media/service.js";
@@ -40,7 +41,7 @@ async function accountData(user: string) {
     archivedProjects(user),
   ]);
   const notion = (await db.query("SELECT kind,start_day::text,end_day::text,automatic,rolling_days,last_success,last_error FROM core.notion_projections WHERE user_id=$1 ORDER BY kind",[user])).rows;
-  return { profile, notion, digitalActivity: { devices: await digitalDevices(user), settings: await digitalSettings(user), rules: await digitalRules(user), exportPath: "/api/digital-activity/export" }, fitnessMedia, fitnessLiftShares, publicPages, modules, files: files.map(publicRecord), collections,
+  return { profile, notion, journal: await exportJournal(user), digitalActivity: { devices: await digitalDevices(user), settings: await digitalSettings(user), rules: await digitalRules(user), exportPath: "/api/digital-activity/export" }, fitnessMedia, fitnessLiftShares, publicPages, modules, files: files.map(publicRecord), collections,
     collectionMemberships, shortLinks: shortLinks.map(publicLink), atlasProjects };
 }
 

@@ -1,6 +1,6 @@
 # 08 — Journal: core entries and reusable metrics
 
-**Status:** Planned  
+**Status:** Implemented candidate; validation and release gate pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 02. Digital Activity is a recommended sequence, not a hard dependency.
@@ -41,7 +41,7 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Planned
-- Implementation commit: —
-- Verification evidence: —
-- Decisions / remaining work: —
+- Status: Implemented candidate; no production activation
+- Implementation commit: Journal implementation commit containing this checkpoint
+- Verification evidence: Added named PostgreSQL and browser tests; see hosted CI for execution results.
+- Decisions / remaining work: Independent opt-in module; immutable semantic versions with cosmetic rename/archive; initial workout, nutrition day, calendar day and ISO week references. Place visits, goals and milestones deferred. Unresolved references retain text and observations. Backup release gate remains open.

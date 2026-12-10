@@ -8,6 +8,7 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
     <div class="app-account-group" role="group" aria-label="Modules">
       <a v-if="appUser?.role === 'admin' || appGrants?.places === true" href="/places"><AppIcon name="pin" :size="20" /><span>Places</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
       <a v-if="appUser?.role === 'admin' || appGrants?.digital_activity === true" href="/more?view=digital-activity"><AppIcon name="activity" :size="20" /><span>Digital Activity</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
+      <a v-if="appUser?.role === 'admin' || appGrants?.journal === true" href="/more?view=journal"><AppIcon name="file" :size="20" /><span>Journal</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
       <a v-if="appUser?.role === 'admin' || appGrants?.files === true" href="/files"><AppIcon name="folder" :size="20" /><span>Files</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
       <a href="/pages"><AppIcon name="file" :size="20" /><span>Pages</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
     </div>

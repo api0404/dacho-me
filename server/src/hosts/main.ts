@@ -1,3 +1,4 @@
+import { registerJournalRoutes } from "../domains/journal/routes.js";
 import { registerDigitalActivity, registerDigitalIntake, digitalIntakePath, digitalStatusPath, digitalPairingStartPath } from "../domains/digital-activity/routes.js";
 import { registerNotionRoutes } from "../domains/notion/routes.js";
 import { registerPlacesRoutes, registerOwnTracks } from "../domains/places/routes.js";
@@ -51,7 +52,7 @@ export async function registerMainHost(app: FastifyInstance) {
   });
   app.addHook("onResponse", async (request, reply) => {
     if (reply.statusCode < 400 && request.principal && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-      /^\/(?:api\/)?(?:goals|weight|training|nutrition|activity)(?:\/|$)/.test(request.url))
+      /^\/(?:api\/)?(?:goals|weight|training|nutrition|activity|journal)(?:\/|$)/.test(request.url))
       recordsChanged(request.principal.id);
   });
   app.route({
@@ -94,6 +95,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerActivityRoutes);
   await app.register(registerDigitalIntake);
   await app.register(registerDigitalActivity);
+  await app.register(registerJournalRoutes);
   await app.register(registerShortcutDownload);
   await app.register(registerMediaRoutes);
 }

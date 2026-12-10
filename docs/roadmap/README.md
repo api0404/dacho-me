@@ -20,8 +20,8 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 | 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Windows package verified in CI; physical pilot open |
 | 06 | [Digital Activity: PostgreSQL ingestion and device lifecycle](06-digital-activity-ingestion.md) | P1 | Deployed and verified with synthetic production data; owner pilot open |
 | 07 | [Digital Activity: interval analytics and dashboard](07-digital-activity-analytics-ui.md) | P1 | Deployed and verified with synthetic production data; two-device pilot open |
-| 08 | [Journal: core entries and reusable metrics](08-journal-core.md) | P1 | Planned |
-| 09 | [Journal: context, reminders and MCP](09-journal-context-reminders-mcp.md) | P1 | Planned |
+| 08 | [Journal: core entries and reusable metrics](08-journal-core.md) | P1 | Implemented candidate; validation pending |
+| 09 | [Journal: context, reminders and MCP](09-journal-context-reminders-mcp.md) | P1 | Implemented candidate; validation pending |
 | 10 | [iOS widgets: Scriptable MVP](10-ios-widgets-mvp.md) | P2 | Planned |
 | 11 | [Unified Timeline: cross-domain read model](11-unified-timeline.md) | P2 | Planned |
 | 12 | [Semantic Analytics: generic metrics and dimensions](12-semantic-analytics.md) | P2 (strategic) | Planned |

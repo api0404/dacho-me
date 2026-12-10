@@ -1,3 +1,4 @@
+import { startJournalScheduler } from "./src/domains/journal/events.js";
 import { pruneDigitalActivity } from "./src/domains/digital-activity/store.js";
 import { pruneHistory } from "./src/domains/places/store.js";
 import { startNotionScheduler } from "./src/domains/notion/routes.js";
@@ -22,6 +23,7 @@ if (process.env.DACHO_PAUSE_JOBS !== "true") {
   const stopOccupancy = startOccupancyScheduler();
   const stopGoals = startGoalScheduler();
   const stopNotion = startNotionScheduler();
+  const stopJournal = startJournalScheduler();
   const timer = setInterval(() => {
     void cleanup().catch(console.error);
     void pruneHistory().catch(() => console.error("Could not prune Places history"));
@@ -34,6 +36,7 @@ if (process.env.DACHO_PAUSE_JOBS !== "true") {
     await stopOccupancy();
     await stopGoals();
     await stopNotion();
+    await stopJournal();
     await cleanupAccountFiles().catch(console.error);
   });
 }

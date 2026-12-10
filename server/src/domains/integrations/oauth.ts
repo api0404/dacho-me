@@ -17,12 +17,15 @@ export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
 const additionalScopes = ["body:read", "body:write", "body:media-write", "training:media-write", "training:read", "training:sync", "activity:read",
-  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary", "occupancy:read", "digital:summary"] as const;
+  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary", "occupancy:read", "digital:summary", "journal:read", "journal:write", "journal:settings"] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
   "occupancy:read": "Read accessible gym occupancy observations, forecasts and model accuracy",
+  "journal:read": "Read private journal entries and subjective observations",
+  "journal:write": "Write and delete private journal entries and resolve prompts",
+  "journal:settings": "Manage private journal metrics and reminder rules",
   "digital:summary": "Read private aggregate digital activity, including app and domain usage durations",
   "places:summary": "Read private Places time and mobility summaries and zone names. Allows your AI client to receive these aggregates.",
   "files:read": "Search your files and read their names, metadata, and existing links",
@@ -51,6 +54,7 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
   { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
   { name: "Places & mobility", scopes: ["places:summary"] },
   { name: "Gym occupancy", scopes: ["occupancy:read"] },
+  { name: "Journal", scopes: ["journal:read", "journal:write", "journal:settings"] },
   { name: "Digital activity", scopes: ["digital:summary"] },
   { name: "Files & collections", scopes: ["files:read", "files:content", "collections:read", "collections:write"] },
   { name: "Links & sharing", scopes: ["links:read", "links:write", "sharing:write"] },
@@ -160,6 +164,7 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
 export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
   if (scope === "places:summary") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
+  if (scope.startsWith("journal:")) return grants.journal;
   if (scope === "digital:summary") return grants.digital_activity;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
@@ -173,7 +178,7 @@ export async function activeMcpUser(userId: string) {
   const { rows: [user] } = await postgresConnection().query<{
     id: string; name: string; role: string | null;
   } & Partial<Record<keyof ModuleGrants,boolean | null>>>(`
-    SELECT u.id,u.name,u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places,m.digital_activity
+    SELECT u.id,u.name,u.role,m.files,m.atlas,m.boostcamp,m.nutrition,m.weight,m.places,m.digital_activity,m.journal
     FROM identity."user" u LEFT JOIN identity.user_modules m ON m.user_id=u.id
     WHERE u.id=$1 AND u."emailVerified" AND (NOT coalesce(u.banned,false) OR u."banExpires" <= CURRENT_TIMESTAMP)
   `, [userId]);

@@ -1,3 +1,4 @@
+import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { normalize, type Mode } from "./model.js";
@@ -121,6 +122,7 @@ export async function saveWorkouts(client: PoolClient, user: string, workouts: W
       else if (result.rows[0].created) { createdSets++; modified=true; }
       else { updatedSets++; modified=true; }
     }
+    if (!prior && verified) await journalEvent(client,user,"workout",id,day.format(completed),completed);
     if (prior&&modified) changedSessionIds.push(id);
     const stamp=completed.toISOString();
     if (verified&&stamp>latest) { latest=stamp; latestVerifiedSessionId=id; }

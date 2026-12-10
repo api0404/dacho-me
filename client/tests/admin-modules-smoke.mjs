@@ -5,7 +5,7 @@ const browser = await chromium.launch();
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const member = {
   id: "member", image: null, name: "Member", email: "member@example.test", role: "user", emailVerified: true, sessionCount: 0,
-  modules: { files: false, atlas: true, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false },
+  modules: { files: false, atlas: true, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false, journal: false },
 };
 let accountRole = "admin", savedInvite, savedModules, savedGymCredentials, savedStudio;
 const openPage = () => browser.newPage({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
@@ -36,8 +36,8 @@ try {
       case "/api/admin/users":
         return route.fulfill({ json: { users: [
           member,
-          { ...member, id: "photo", name: "Photo User", image: "/api/admin/users/photo/avatar", modules: { files: false, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false } },
-          { ...member, id: "broken", name: "Broken Photo", image: "/api/admin/users/broken/avatar", modules: { files: false, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false } },
+          { ...member, id: "photo", name: "Photo User", image: "/api/admin/users/photo/avatar", modules: { files: false, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false, journal: false } },
+          { ...member, id: "broken", name: "Broken Photo", image: "/api/admin/users/broken/avatar", modules: { files: false, boostcamp: false, nutrition: false, weight: false, places: false, digital_activity: false, journal: false } },
         ] } });
       case "/api/admin/users/photo/avatar":
         return route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9YqR8AAAAASUVORK5CYII=", "base64") });
@@ -98,9 +98,10 @@ try {
   await invite.getByRole("checkbox", { name: "Nutrition" }).check();
   await invite.getByRole("checkbox", { name: "Activity", exact: true }).check();
   await invite.getByRole("checkbox", { name: "Digital Activity", exact: true }).check();
+  await invite.getByRole("checkbox", { name: "Journal", exact: true }).check();
   await inviteModal.getByRole("button", { name: "Create invite" }).click();
   await page.getByText("Invite created. Copy the link now").waitFor();
-  assert.deepEqual(savedInvite.modules, { files: true, boostcamp: true, nutrition: true, weight: false, places: false, digital_activity: true });
+  assert.deepEqual(savedInvite.modules, { files: true, boostcamp: true, nutrition: true, weight: false, places: false, digital_activity: true, journal: true });
 
   await page.getByRole("dialog", { name: "Invite ready" }).getByRole("button", { name: "Done" }).click();
   const manage = page.getByRole("button", { name: "Manage Member" });
@@ -116,7 +117,7 @@ try {
   await editor.getByRole("checkbox", { name: "Places" }).check();
   await editor.getByRole("button", { name: "Save access" }).click();
   await page.getByText("Access updated for Member.").waitFor();
-  assert.deepEqual(savedModules, { files: false, boostcamp: true, nutrition: true, weight: false, places: true, digital_activity: false });
+  assert.deepEqual(savedModules, { files: false, boostcamp: true, nutrition: true, weight: false, places: true, digital_activity: false, journal: false });
   assert.equal(member.modules.atlas, true);
   await page.locator(".admin-user").getByText("Nutrition", { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });

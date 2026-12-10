@@ -20,7 +20,8 @@ import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
 import { exerciseRef, sessionRef, type Context } from "../fitness-media/model";
-import { appGrants } from "../../shared/mobile/access";
+import JournalContext from "../journal/JournalContext.vue";
+import { appUser, appGrants } from "../../shared/mobile/access";
 import {
   bestPoint, dateLabel, durationLabel, eligible, exerciseHistory, latestSetImprovements, loadType, metricLabel, metricUnit, number,
   periodStart, programNote, progression, referenceValues, sessionDay, sessionLabel, sessionTime, setLabel,
@@ -432,7 +433,8 @@ onMounted(() => {
               <p v-if="session.program || (session.title && session.title !== session.split)" class="muted">{{ [session.program, session.title].filter(Boolean).join(' · ') }}</p>
               <p v-if="session.orderSource === 'program'" class="training-order-note muted">Program order</p>
               <p v-else-if="session.orderSource === 'alphabetical'" class="training-order-note muted">Alphabetical order</p>
-              <p v-if="canUseMedia"><a :href="mediaHref(session)" @click="follow">Workout recordings</a></p>
+              <JournalContext v-if="appUser?.role === 'admin' || appGrants?.journal" kind="workout" :target="session.id" :day="session.day" />
+               <p v-if="canUseMedia"><a :href="mediaHref(session)" @click="follow">Workout recordings</a></p>
               <div class="training-session-exercises">
                 <div v-for="exercise in session.exercises" :key="exercise.series" class="training-session-exercise">
                   <h3><a :href="exerciseHref(exercise.series)" @click="follow">{{ exercise.name }}</a></h3>

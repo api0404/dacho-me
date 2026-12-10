@@ -7,7 +7,8 @@ import AppSheet from "../../shared/mobile/AppSheet.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
 import { useLocationUrl } from "../../shared/useLocationUrl";
-import { appUser } from "../../shared/mobile/access";
+import JournalContext from "../journal/JournalContext.vue";
+import { appGrants, appUser } from "../../shared/mobile/access";
 import { confirmBooking, pendingBooking, type PendingBooking } from "../../shared/pendingBooking";
 import DecimalField from "../../shared/DecimalField.vue";
 import { mobile, useViewState } from "../../shared/mobile/runtime";
@@ -370,6 +371,7 @@ onActivated(() => { void focusQuickAction(); });
           <LoadingSkeleton v-if="loading && !visibleSummary" layout="cards" label="Loading this day…" />
           <DailyIntake v-else :summary="visibleSummary" :goals="goals" />
         </section>
+        <JournalContext v-if="appUser?.role === 'admin' || appGrants?.journal" kind="nutrition_day" :target="day" :day="day" />
         <div class="nutrition-columns dashboard-panels">
           <section class="nutrition-panel dashboard-panel" aria-labelledby="quick-heading">
             <header class="dashboard-panel-header">

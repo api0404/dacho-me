@@ -45,13 +45,15 @@ async function access(user: string, lock = false) {
   const source = process.env.DACHO_NOTION_SENSITIVE_READ_SOURCE_ID?.replace(/-/g, "").toLowerCase();
   const sensitive = !!source && !!account?.command_source_id &&
     source === account.command_source_id.replace(/-/g, "").toLowerCase();
-  return { grants, admin: account?.role === "admin", sensitive };
+  const journalSource = process.env.DACHO_NOTION_JOURNAL_SOURCE_ID?.replace(/-/g, "").toLowerCase();
+  const journal = !!journalSource && !!account.command_source_id && journalSource === account.command_source_id.replace(/-/g, "").toLowerCase();
+  return { grants, admin: account?.role === "admin", sensitive, journal };
 }
 type Access = Awaited<ReturnType<typeof access>>;
 
 function buildTools(user: string, auth: Access) {
   const tools = new Map<string, Tool>();
-  const permitted = (scope: Scope) => scopeEnabled(auth.grants, scope) && (!["places:summary", "digital:summary"].includes(scope) || auth.sensitive);
+  const permitted = (scope: Scope) => scopeEnabled(auth.grants, scope) && (!["places:summary", "digital:summary"].includes(scope) || auth.sensitive) && (!scope.startsWith("journal:") || auth.journal);
   const run: RunTool = async (required, operation) => {
     const scopes = Array.isArray(required) ? required : [required];
     if (!scopes.some(permitted)) throw new HttpError(403, "The required module or consent is not enabled.");

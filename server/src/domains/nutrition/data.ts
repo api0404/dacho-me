@@ -1,3 +1,4 @@
+import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
 import { amount, dayOf, object, str, today, validDay } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
@@ -59,10 +60,10 @@ const presentEntry = (row: EntryRow): Entry => ({
   ...row, createdAt: row.createdAt.toISOString(), consumedAt: row.consumedAt?.toISOString() ?? null,
 });
 
-export function changeNutrition<T>(user: string, operation: () => Promise<T>) {
+export function changeNutrition<T>(user: string, operation: (client: import("pg").PoolClient) => Promise<T>) {
   return inTransaction(postgresPool(), async db => {
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["nutrition:"+user]);
-    return operation();
+    return operation(db);
   });
 }
 
@@ -129,12 +130,14 @@ export async function dayStates(user: string, start: string, end: string) {
 }
 
 export async function setDayComplete(user: string, day: string, complete: boolean) {
-  return changeNutrition(user, async () => {
+  return changeNutrition(user, async client => {
+    const prior=(await client.query<{completeness:string}>("SELECT completeness FROM nutrition.days WHERE user_id=$1 AND day=$2 FOR UPDATE",[user,day])).rows[0];
     const result = await postgresConnection().query(`
       UPDATE nutrition.days SET completeness=$1 WHERE user_id=$2 AND day=$3
         AND EXISTS (SELECT 1 FROM nutrition.entries WHERE user_id=$2 AND day=$3)
     `, [complete ? "Vollständig" : "Unvollständig", user, day]);
     if (!result.rowCount) throw new HttpError(422, "Log food before changing the completion status.");
+    if(complete && prior?.completeness !== "Vollständig") await journalEvent(client,user,"nutrition_complete",day,day);
   });
 }
 

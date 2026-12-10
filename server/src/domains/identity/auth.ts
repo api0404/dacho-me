@@ -36,7 +36,7 @@ function createAuth(pool: Pool) {
         const { rows: [modules] } = await postgresConnection(pool).query<ModuleGrants>(`
           UPDATE identity.invites SET use_count=use_count+1
           WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP AND use_count<max_uses
-          RETURNING files,atlas,boostcamp,nutrition,weight,places,digital_activity
+          RETURNING files,atlas,boostcamp,nutrition,weight,places,digital_activity,journal
         `, [hash]);
         if (!modules) throw new APIError("FORBIDDEN", { message: "This invite is invalid, expired, revoked, or fully used." });
         request.invite = { hash,email,at:new Date(),modules };
@@ -59,9 +59,9 @@ async function settleInvite(pool: Pool) {
     if (created) {
       const grants = reservation.modules;
       await client.query(`
-        INSERT INTO identity.user_modules (user_id,files,atlas,boostcamp,nutrition,weight,places,digital_activity)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (user_id) DO NOTHING
-      `, [created.id,grants.files,grants.atlas,grants.boostcamp,grants.nutrition,grants.weight,grants.places,grants.digital_activity]);
+        INSERT INTO identity.user_modules (user_id,files,atlas,boostcamp,nutrition,weight,places,digital_activity,journal)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (user_id) DO NOTHING
+      `, [created.id,grants.files,grants.atlas,grants.boostcamp,grants.nutrition,grants.weight,grants.places,grants.digital_activity,grants.journal]);
     } else {
       await client.query("UPDATE identity.invites SET use_count=greatest(0,use_count-1) WHERE token_hash=$1",[reservation.hash]);
     }

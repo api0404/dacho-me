@@ -51,7 +51,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
           invites: (await postgresConnection().query(`
             SELECT id,(extract(epoch from created_at)*1000)::float8 AS created_at,
               (extract(epoch from expires_at)*1000)::float8 AS expires_at,max_uses,use_count,
-              (extract(epoch from revoked_at)*1000)::float8 AS revoked_at,files,atlas,boostcamp,nutrition,weight,places,digital_activity
+              (extract(epoch from revoked_at)*1000)::float8 AS revoked_at,files,atlas,boostcamp,nutrition,weight,places,digital_activity,journal
             FROM identity.invites ORDER BY created_at DESC
           `)).rows,
         });
@@ -92,10 +92,10 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       const createdAt = now();
       const expiresAt = createdAt + expiresIn * 1000;
       await postgresConnection().query(`
-        INSERT INTO identity.invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight,places,digital_activity)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        INSERT INTO identity.invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight,places,digital_activity,journal)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       `, [inviteId,tokenHash(token),adminSession.user.id,new Date(createdAt),new Date(expiresAt),maxUses,
-        modules.files,modules.atlas,modules.boostcamp,modules.nutrition,modules.weight,modules.places,modules.digital_activity]);
+        modules.files,modules.atlas,modules.boostcamp,modules.nutrition,modules.weight,modules.places,modules.digital_activity,modules.journal]);
       response.code(201).send({
         invite: {
           id: inviteId,
@@ -111,6 +111,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
           weight: modules.weight,
           places: modules.places,
           digital_activity: modules.digital_activity,
+          journal: modules.journal,
         },
       });
       return;

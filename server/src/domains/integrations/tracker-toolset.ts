@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Scope } from "./oauth.js";
 import type { RunTool } from "./tool-contract.js";
+import { registerJournalTools } from "../journal/mcp-tools.js";
 import { registerNutritionTools } from "../nutrition/mcp-tools.js";
 import { registerBodyTools } from "../weight/mcp-tools.js";
 import { registerTrainingTools } from "../training/mcp-tools.js";
@@ -21,4 +22,5 @@ export function registerTrackerToolset(server: McpServer, user: string, run: Run
   if ((["nutrition:read", "body:read", "activity:read", "training:read", "goals:read"] as const).some(has))
     registerTrackerTools(server, user, run, has, has);
   registerSupplementalTrackerTools(server, user, run, has);
+  registerJournalTools(server, user, run, has);
 }

@@ -1,6 +1,6 @@
 # 09 — Journal: context, reminders and MCP
 
-**Status:** Planned  
+**Status:** Implemented candidate; validation and release gate pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 08; settled reference, metric and authorization contracts.
@@ -41,7 +41,7 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Planned
-- Implementation commit: —
-- Verification evidence: —
-- Decisions / remaining work: —
+- Status: Implemented candidate; no production activation
+- Implementation commit: Journal implementation commit containing this checkpoint
+- Verification evidence: Added named PostgreSQL and browser tests; see hosted CI for execution results.
+- Decisions / remaining work: Daily and weekly rules (IANA timezone, one key per period), synchronous durable events in canonical source transactions, first explicit nutrition transition only, fully verified newly imported workouts within 24 hours, no bulk backfill. Prompts expire after 30 days or on rule disable. Journal MCP uses read/write/settings scopes; Notion requires a separately bound private source. Physical device and live client acceptance remain open.

@@ -13,6 +13,7 @@ import HomeCardGallery from "./HomeCardGallery.vue";
 import { useHomeLayoutGestures } from "./useHomeLayoutGestures";
 import DailyIntake from "../nutrition/DailyIntake.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
+import JournalPrompts from "../journal/JournalPrompts.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
@@ -197,6 +198,7 @@ onUnmounted(() => { window.removeEventListener("focus", activityShortcutReturned
     :data-disable-pull-refresh="editingLayout ? '' : undefined" @keydown.esc="onEditorEscape">
     <PageHeader title="Home" />
     <div class="page-body dashboard-stack">
+      <JournalPrompts v-if="permitted('journal') && !editingLayout" />
       <PageToolbar :title="editingLayout ? 'Edit Home' : day === today() ? 'Today' : 'Daily overview'">
         <template v-if="editingLayout">
           <button type="button" class="home-add-card" aria-haspopup="dialog" @click="galleryOpen = true"><AppIcon name="add" :size="17" />Add card</button>
