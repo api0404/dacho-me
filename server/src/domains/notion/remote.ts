@@ -24,10 +24,14 @@ type Fetch = typeof fetch;
 export class NotionClient {
   private lastRequest = 0;
   constructor(private token: string, private fetcher: Fetch = fetch,
-    private onThrottle?: (seconds: number) => Promise<void>) {}
+    private onThrottle?: (seconds: number) => Promise<void>,
+    private waitForRequestSlot?: () => Promise<void>) {}
   async request(method: string, path: string, body?: unknown): Promise<ObjectValue> {
-    await delay(Math.max(0, 350 - (Date.now() - this.lastRequest)));
-    this.lastRequest = Date.now();
+    if (this.waitForRequestSlot) await this.waitForRequestSlot();
+    else {
+      await delay(Math.max(0, 350 - (Date.now() - this.lastRequest)));
+      this.lastRequest = Date.now();
+    }
     let response: Response;
     try {
       response = await this.fetcher("https://api.notion.com/v1" + path, {
@@ -71,6 +75,7 @@ export class NotionClient {
     const data = await this.request("GET", "/databases/" + database);
     if (data.object !== "database" || data.id !== database || record(data.parent).page_id !== parent || data.in_trash === true || data.archived === true)
       throw new HttpError(409, "The managed database is no longer under the authorized parent.");
+    return data;
   }
   async assertSchema(source: string, database: string, kind: Kind, parent?:string) {
     const fields=schema(kind), additions=schemaAdditions[kind];

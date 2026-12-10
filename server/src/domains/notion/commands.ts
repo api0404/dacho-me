@@ -11,6 +11,7 @@ import { postgresConnection } from "../../shared/postgres.js";
 import { unseal } from "../../shared/credential-seal.js";
 import { notionClientFor } from "./locks.js";
 import { notionId, record, textValue, richText } from "./remote.js";
+import { notionCommandTiming } from "./timing.js";
 
 const day = z.iso.date(), id = z.uuid(), revision = z.string().min(1).max(100);
 const quantity = z.number().min(.01).max(100000);
@@ -202,27 +203,53 @@ type CommandConnection={token_sealed:string;parent_id:string;command_source_id:s
 export async function commandConnection(user:string){
   return (await postgresConnection().query<CommandConnection>("SELECT token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_namespace,command_error FROM core.notion_connections WHERE user_id=$1",[user])).rows[0];
 }
-export async function commandPoll(user:string){
+export async function commandPoll(user:string, hints?: { pages: string[]; received: number }){
   const c=await commandConnection(user);
   if(!c?.command_enabled||!c.command_source_id||!c.command_database_id)return;
   if(process.env.DACHO_NOTION_ADAPTER_ENABLED!=="true"||process.env.DACHO_NOTION_COMMANDS_ENABLED!=="true")return;
   await assertNotionAccount(user);
   const client=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
-  await client.assertDatabaseParent(c.command_database_id,c.parent_id);
-  await client.assertProperties(c.command_source_id,c.command_database_id,commandSchema);
-  const data=await client.request("POST","/data_sources/"+c.command_source_id+"/query",{
-    page_size:10,filter:{property:"Submitted",checkbox:{equals:true}}
-  });
-  if(!Array.isArray(data.results)||data.results.length>10)throw new HttpError(502,"Invalid command inbox response.");
-  for(const raw of data.results){
+  const prepare = performance.now();
+  if (hints) for (const page of hints.pages) notionCommandTiming("dispatch", hints.received, page);
+  const database = await client.assertDatabaseParent(c.command_database_id,c.parent_id);
+  const direct = !!hints && Array.isArray(database.data_sources) && database.data_sources.some(
+    source => record(source).id === c.command_source_id);
+  let pageIds: string[], backlog = false;
+  if (direct) {
+    pageIds = hints.pages;
+  } else {
+    await client.assertProperties(c.command_source_id,c.command_database_id,commandSchema);
+    const data=await client.request("POST","/data_sources/"+c.command_source_id+"/query",{
+      page_size:10,filter:{property:"Submitted",checkbox:{equals:true}}
+    });
+    if(!Array.isArray(data.results)||data.results.length>10)throw new HttpError(502,"Invalid command inbox response.");
+    pageIds = data.results.map(raw => {
+      const page = record(raw);
+      if(page.object!=="page"||notionId(record(page.parent).data_source_id)!==c.command_source_id)
+        throw new HttpError(409,"Unexpected command page parent.");
+      return notionId(page.id);
+    });
+    backlog = data.has_more === true || pageIds.length === 10;
+  }
+  for(const pageId of pageIds){
     if(!(await commandConnection(user))?.command_enabled)break;
-    const p=record(raw);
-    if(p.object!=="page"||notionId(record(p.parent).data_source_id)!==c.command_source_id)throw new HttpError(409,"Unexpected command page parent.");
-    const pageId=notionId(p.id);
-    const latest=await client.pageInSource(pageId,c.command_source_id);
-    if(latest.in_trash===true||latest.archived===true)continue;
+    const read = performance.now();
+    const latest=await client.pageInSource(pageId,c.command_source_id).catch(error => {
+      // A stale event can refer to an already moved or deleted page. Resolve
+      // uncertain identity with a full inbox scan on the next scheduled pass.
+      if (direct && error instanceof HttpError && error.status === 409) {
+        backlog = true;
+        return undefined;
+      }
+      throw error;
+    });
+    if(!latest||latest.in_trash===true||latest.archived===true)continue;
     const props=record(latest.properties);
     if(record(props.Submitted).checkbox!==true)continue;
+    if (direct && Object.entries(commandSchema).some(([name,type]) => (!props[name] || record(props[name]).type !== type)))
+      throw new HttpError(409,"Notion schema changed. Restore the managed properties before syncing.");
+    notionCommandTiming("read", read, pageId, { direct, prepareMs: Math.round(read - prepare) });
+    const handle = performance.now();
     let message:string;
     const args=textValue(record(props.Arguments).rich_text);
     try{
@@ -234,12 +261,15 @@ export async function commandPoll(user:string){
       if(!(error instanceof HttpError)||error.status>=500)throw error;
       message=JSON.stringify({status:"error",message:error.message});
     }
+    notionCommandTiming("execute", handle, pageId);
     await assertNotionAccount(user);
+    const acknowledge = performance.now();
     const beforeAck=await client.pageInSource(pageId,c.command_source_id);
     if(beforeAck.in_trash===true||beforeAck.archived===true)continue;
     const current=record(beforeAck.properties);
     if(record(current.Submitted).checkbox!==true||textValue(record(current.Arguments).rich_text)!==args)continue;
     await client.request("PATCH","/pages/"+pageId,{properties:{Submitted:{checkbox:false},Result:{rich_text:resultRichText(message)}}});
+    notionCommandTiming("acknowledge", acknowledge, pageId);
   }
-  return data.has_more === true || data.results.length === 10;
+  return backlog;
 }

@@ -405,7 +405,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       if (!(await commandConnection(user))?.command_enabled) throw new HttpError(409,"Enable the command inbox first.");
       await runCommandPoll(user);
       return {ok:true};
-    });
+    }, "command");
   });
 }
 
@@ -426,13 +426,17 @@ async function runProjection(user:string,kind:Kind){
   }
 }
 
-async function runCommandPoll(user: string) {
+type CommandHint = { pages: Set<string>; scan: boolean; received: number };
+
+async function runCommandPoll(user: string, takeHint?: () => CommandHint | undefined) {
   const db = postgresConnection();
   try {
     // Clear before remote I/O, not after: an event arriving during a poll
     // remains pending and causes another pass.
     await db.query("UPDATE core.notion_connections SET command_webhook_pending=false WHERE user_id=$1", [user]);
-    const backlog = await commandPoll(user);
+    const hint = takeHint?.();
+    const backlog = await commandPoll(user, hint && !hint.scan && hint.pages.size
+      ? { pages: [...hint.pages], received: hint.received } : undefined);
     await db.query(`UPDATE core.notion_connections SET
       command_next_at=now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 THEN 600 ELSE 60 END),
       command_error=NULL WHERE user_id=$1 AND command_enabled`, [user, webhookSource() ?? null, backlog === true]);
@@ -465,54 +469,92 @@ async function dueProjections() {
           WHERE p.user_id=$1 AND p.kind=$2 AND p.automatic AND p.source_id IS NOT NULL AND NOT p.cleanup_pending
           AND p.next_sync_at<=now() AND coalesce(c.retry_not_before,'-infinity')<=now()`, [user,kind]);
         if (rowCount) await runProjection(user,kind);
-      });
+      }, "projection");
     } catch { /* Persisted job status or another operation holds the account lock. */ }
   }
 }
 
-async function dueCommands() {
+async function dueCommands(hints: Map<string, CommandHint>) {
   if (process.env.DACHO_NOTION_COMMANDS_ENABLED !== "true") return;
   const db = postgresConnection();
-  const due = "command_enabled AND command_source_id IS NOT NULL AND (command_next_at<=now() OR (command_webhook_pending AND command_error IS NULL)) AND coalesce(retry_not_before,'-infinity')<=now()";
+  const due = `command_enabled AND command_source_id IS NOT NULL AND
+    (command_next_at<=now() OR ((command_webhook_pending OR user_id=ANY($1::text[])) AND command_error IS NULL))
+    AND coalesce(retry_not_before,'-infinity')<=now()`;
+  const queue = [...hints.keys()];
   const { rows } = await db.query<{ user_id: string }>(
-    `SELECT user_id FROM core.notion_connections WHERE ${due} ORDER BY command_next_at,user_id LIMIT 4`);
+    `SELECT user_id FROM core.notion_connections WHERE ${due}
+      ORDER BY (user_id=ANY($1::text[])) DESC,command_next_at,user_id LIMIT 4`, [queue]);
   for (const { user_id:user } of rows) {
     if (!enabled() || process.env.DACHO_NOTION_COMMANDS_ENABLED !== "true") break;
     try {
       await notionLock(user, async () => {
-        const { rowCount } = await db.query(`SELECT 1 FROM core.notion_connections WHERE user_id=$1 AND ${due}`, [user]);
-        if (rowCount) await runCommandPoll(user);
-      });
+        const { rows: [job] } = await db.query<{ scheduled: boolean }>(
+          `SELECT command_next_at<=now() AS scheduled FROM core.notion_connections WHERE ${due} AND user_id=$2`,
+          [[...hints.keys()],user]);
+        if (job) await runCommandPoll(user, () => {
+          const hint = hints.get(user);
+          hints.delete(user);
+          // When fallback is due, scan the entire inbox even with page hints.
+          return job.scheduled ? undefined : hint;
+        });
+      }, "command");
     } catch { /* Persisted job status or another operation holds the account lock. */ }
   }
 }
 
-let schedulerWake: (() => void) | undefined;
-export function wakeNotionScheduler() { schedulerWake?.(); }
+let schedulerWake: ((users: string[], page?: string) => void) | undefined;
+export function wakeNotionScheduler(users: string[], page?: string) { schedulerWake?.(users, page); }
 
 export function startNotionScheduler() {
-  let running: Promise<void> | undefined;
-  let startup = true;
-  const tick = () => {
-    if (!enabled() || running) return;
-    running = (async () => {
+  let commands: Promise<void> | undefined, projections: Promise<void> | undefined;
+  let startup = true, rerun = false, stopped = false;
+  const hints = new Map<string, CommandHint>();
+  function commandTick() {
+    if (!enabled() || commands || stopped) return;
+    rerun = false;
+    commands = (async () => {
       const source = webhookSource();
       if (startup && source && process.env.DACHO_NOTION_COMMANDS_ENABLED === "true") {
         await postgresConnection().query(`UPDATE core.notion_connections SET command_webhook_pending=true
           WHERE command_enabled AND command_source_id=$1`, [source]);
       }
       startup = false;
-      const results = await Promise.allSettled([dueCommands(),dueProjections()]);
-      if (results.some(result => result.status === "rejected")) console.error("Notion scheduler failed.");
-    })().catch(() => { console.error("Notion scheduler failed."); }).finally(() => { running=undefined; });
-  };
-  schedulerWake = tick;
+      await dueCommands(hints);
+    })().catch(() => { console.error("Notion command scheduler failed."); }).finally(() => {
+      commands = undefined;
+      if (rerun) commandTick();
+    });
+  }
+  function tick() {
+    commandTick();
+    if (!enabled() || projections || stopped) return;
+    projections = dueProjections().catch(() => { console.error("Notion projection scheduler failed."); })
+      .finally(() => { projections = undefined; });
+  }
+  function wake(users: string[], page?: string) {
+    if (stopped) return;
+    for (const user of users) {
+      let hint = hints.get(user);
+      if (!hint) {
+        if (hints.size >= 32) continue; // Its persisted flag still prompts a full scan.
+        hints.set(user, hint = { pages: new Set<string>(), scan: false, received: performance.now() });
+      }
+      if (!page || hint.pages.size >= 10) {
+        hint.scan = true;
+        hint.pages.clear();
+      } else if (!hint.scan) hint.pages.add(page);
+    }
+    rerun = true;
+    commandTick();
+  }
+  schedulerWake = wake;
   const timer = setInterval(tick,20000);
   timer.unref();
   tick();
   return async () => {
+    stopped = true;
     clearInterval(timer);
-    if (schedulerWake === tick) schedulerWake = undefined;
-    await running;
+    if (schedulerWake === wake) schedulerWake = undefined;
+    await Promise.all([commands, projections]);
   };
 }

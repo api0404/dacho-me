@@ -24,7 +24,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const parent = randomUUID();
   const token = "synthetic-notion-adapter-key";
   const databases = new Map(), sources = new Map(), pages = new Map(), calls = [];
-  let throttleCreate = false, loseAck = false;
+  let throttleCreate = false, loseAck = false, blockedProjection;
   const respond = (data, options) => Response.json(data, options);
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const { pathname, host: upstream } = new URL(url);
@@ -48,6 +48,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
     const [group, id, operation] = path.slice(1).split("/");
     if (group === "databases") return respond(databases.get(id));
     if (group === "data_sources" && operation === "query") {
+      if (body.filter.property !== "Submitted" && blockedProjection) await blockedProjection();
       const results = [...pages.values()].filter(page => page.parent.data_source_id === id && !page.in_trash)
         .filter(page => body.filter.property === "Submitted" ? page.properties.Submitted.checkbox :
           page.properties["Record key"].rich_text[0].text.content.startsWith(body.filter.rich_text.starts_with));
@@ -221,6 +222,41 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(webhookRow.properties.Submitted.checkbox,false);
   assert.equal(await pending(),false);
   assert.equal((await pool.query("SELECT 1 FROM core.notion_connections WHERE command_next_at>now()+interval '9 minutes'")).rowCount,1);
+  await t.test("a signed page wakeup bypasses a stalled projection and scans only on fallback", async () => {
+    let entered, resume;
+    const projectionStarted = new Promise(resolve => { entered=resolve; });
+    const resumeProjection = new Promise(resolve => { resume=resolve; });
+    blockedProjection = () => { entered(); return resumeProjection; };
+    await pool.query("UPDATE core.notion_projections SET next_sync_at=now()");
+    await pool.query("UPDATE core.notion_connections SET command_next_at=now()+interval '8 minutes'");
+    const stop = startNotionScheduler();
+    async function waitFor(check) {
+      for (let i=0; i<350; i++) {
+        if (await check()) return;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      assert.fail("Scheduler did not finish in time");
+    }
+    try {
+      await projectionStarted;
+      await waitFor(async () => (await pool.query("SELECT command_next_at>now()+interval '9 minutes' AS ready FROM core.notion_connections")).rows[0].ready);
+      const directPage = {object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
+        Name:{type:"title",title:[]}, Submitted:{type:"checkbox",checkbox:true},
+        Arguments:{type:"rich_text",rich_text:[{plain_text:JSON.stringify({action:"log_weight",requestId:randomUUID(),day:"2026-01-09",kg:78})}]},
+        Result:{type:"rich_text",rich_text:[]}
+      }};
+      pages.set(directPage.id,directPage);
+      const before = calls.length;
+      assert.equal((await notify({...event,entity:{id:directPage.id,type:"page"}})).statusCode,204);
+      await waitFor(() => directPage.properties.Submitted.checkbox === false);
+      assert.equal(JSON.parse(directPage.properties.Result.rich_text[0].text.content).status,"success");
+      assert.ok(!calls.slice(before).some(([method,path])=>method==="POST"&&path===`/data_sources/${inbox}/query`));
+    } finally {
+      resume();
+      await stop();
+      blockedProjection = undefined;
+    }
+  });
   delete process.env.DACHO_NOTION_WEBHOOK_TOKEN;
   delete process.env.DACHO_NOTION_WEBHOOK_SOURCE_ID;
 
@@ -245,5 +281,5 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const disconnected=await app.inject({method:"DELETE",url:path+"/connect",headers:owner});
   assert.equal(disconnected.statusCode,200,disconnected.body);
   assert.equal((await pool.query("SELECT 1 FROM core.notion_objects")).rowCount,0);
-  assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,3);
+  assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,4);
 });

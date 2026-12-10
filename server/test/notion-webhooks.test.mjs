@@ -18,8 +18,8 @@ test("Notion signature uses exact bytes and rejects malformed signatures", () =>
 test("Notion wakeups recognize only supported inbox parent/entity types", () => {
   const source = randomUUID(), database = randomUUID(), page = randomUUID();
   const event = { type:"page.created", entity:{type:"page",id:page},data:{parent:{type:"data_source",id:source}} };
-  assert.deepEqual(webhookInboxHint(event), {source});
-  assert.deepEqual(webhookInboxHint({...event,type:"page.properties_updated",data:{parent:{type:"database",id:database}}}), {database});
+  assert.deepEqual(webhookInboxHint(event), {source,page});
+  assert.deepEqual(webhookInboxHint({...event,type:"page.properties_updated",data:{parent:{type:"database",id:database}}}), {database,page});
   assert.deepEqual(webhookInboxHint({type:"data_source.content_updated",entity:{type:"data_source",id:source}}), {source});
   assert.equal(webhookInboxHint({...event,type:"page.content_updated"}), undefined);
   assert.equal(webhookInboxHint({...event,data:{parent:{type:"page",id:source}}}), undefined);

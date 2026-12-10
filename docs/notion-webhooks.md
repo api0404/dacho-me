@@ -14,9 +14,14 @@ Optional server-side acceleration for one explicitly configured Command Inbox pe
 ## Runtime behavior
 
 - Raw-body HMAC-SHA256 with constant-time comparison; invalid signatures receive 401. Only supported page/data-source events matching the provisioned inbox are used. Legacy database parent IDs must match the configured connection's database.
-- A successful HTTP 204 acknowledges a persisted wake-up flag, not a completed command. Wake-ups coalesce; events arriving during processing remain pending. The scheduler starts immediately when idle, otherwise checks within its normal 20-second cadence when available. Rate limits and existing locks can delay processing.
+- An HTTP 204 acknowledges a durable wake-up flag. A signed page event for the configured inbox can also identify the exact row. PostgreSQL determines the account, and the worker checks the managed database parent, source, page and command properties before execution. Generic data-source events, stale hints and startup use the full inbox scan.
+- The command worker and automatic projections have separate execution locks. Connection and provisioning changes still exclude both workers. Concurrent calls share the per-account Notion request budget and persisted Retry-After state. Events arriving during a command pass schedule an immediate follow-up.
 - Ten-minute fallback for the configured source, startup reconciliation, normal one-minute polling elsewhere, and 20-second continuation for full batches. Existing error backoff remains active.
-- Acknowledgement property changes can cause one redundant empty query; empty queries make no Notion mutations, so they cannot create a write loop. No webhook payload is executed directly.
+- Acknowledgement property changes can cause one redundant page read. The worker rechecks the submitted arguments before writing Result and clears Submitted with the acknowledgement. No webhook payload is executed directly.
 - A lost webhook, downtime, unsupported payload or temporary setup failure cannot disable fallback polling. The signing token and source are server-configured; this is not yet a multi-tenant subscription management UI.
+
+## Timing instrumentation
+
+Set `DACHO_NOTION_COMMAND_TIMING=true` to log webhook handling, command dispatch, page read, handler completion and acknowledgement timing. Logs contain durations and a hashed page correlation ID. They omit credentials, command arguments, record contents and result bodies. Connector creation and visibility must be measured by the calling client.
 
 Reference: https://developers.notion.com/reference/webhooks and https://developers.notion.com/reference/webhooks-events-delivery
