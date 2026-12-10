@@ -8,13 +8,14 @@ import { apiJson } from "../../shared/api";
 import { appUser,appGrants,loadAccess } from "../../shared/mobile/access";
 import { signInUrl } from "../../shared/session";
 import { locationUrl } from "../../shared/navigation";
-type Device={id:string;label:string;browserEnabled:boolean;createdAt:string;revokedAt:string|null;lastContactAt:string|null;lastSuccessAt:string|null};
+type Device={id:string;label:string;browserEnabled:boolean;createdAt:string;revokedAt:string|null;lastContactAt:string|null;lastSuccessAt:string|null;agentVersion:string|null;sourceVersion:string|null};
 type Settings={timezone:string;retentionDays:number};
-type Config={settings:Settings;devices:Device[]};
+type Rule={kind:"app"|"domain"|"domain_suffix";pattern:string;category:string};
+type Config={settings:Settings;devices:Device[];rules:Rule[]};
 type Ranked={name:string;milliseconds:number};
-type Day={day:string;start:number;end:number;unique:number;deviceTime:number;afk:number;unknown:number;sessions:number;switches:number};
+type Day={day:string;start:number;end:number;calendarEnd:number;unique:number;deviceTime:number;afk:number;unknown:number;sessions:number;switches:number};
 type Span={device:string;start:number;end:number;state:"active"|"afk"|"unknown";app:string|null;domain:string|null};
-type Report=Day&{from:string;to:string;timezone:string;apps:Ranked[];domains:Ranked[];categories:Ranked[];daily:Day[];lanes:Span[];lanesTruncated:boolean;hasObservations:boolean};
+type Report=Day&{from:string;to:string;timezone:string;apps:Ranked[];domains:Ranked[];categories:Ranked[];daily:Day[];lanes:Span[];lanesTruncated:boolean;hasObservations:boolean;deviceStats:{id:string;label:string;active:number;afk:number;ambiguous:number;unobserved:number;coverage:number}[]};
 const config=ref<Config>(),report=ref<Report>(),busy=ref(false),loading=ref(false),error=ref(""),notice=ref("");
 const access=ref(false),tab=ref<"overview"|"devices">("overview");
 const zone=ref("Europe/Vienna"),retention=ref(365),device=ref(""),period=ref<"day"|"week">("day");
@@ -24,6 +25,7 @@ const shift=(day:string,n:number)=>new Date(Date.parse(day+"T00:00:00Z")+n*86400
 const from=computed(()=>period.value==="week"?shift(selectedDay.value,-6):selectedDay.value);
 const query=computed(()=>new URLSearchParams({from:from.value,to:selectedDay.value,...(device.value?{device:device.value}:{})}).toString());
 const exportHref=computed(()=>"/api/digital-activity/export?"+new URLSearchParams({from:from.value,to:selectedDay.value}));
+const ruleDraft=ref<Rule[]>([]);
 const label=ref(""),browser=ref(false),consent=ref(false),issued=ref<{id:string;token:string}>(),selectedSpan=ref<Span>();
 let requestVersion=0,controller:AbortController|undefined;
 const visibleDevices=computed(()=>config.value?.devices.filter(d=>!device.value||d.id===device.value)??[]);
@@ -33,10 +35,10 @@ const date=(v:string|null)=>v?new Date(v).toLocaleString(undefined,{dateStyle:"s
 const clock=(value:number)=>new Intl.DateTimeFormat(undefined,{timeZone:zone.value,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(value);
 const spanLabel=(s:Span)=>[clock(s.start)+"–"+clock(s.end),s.state,s.app,s.domain].filter(Boolean).join(" · ");
 const percent=(n:number,d:number)=>d>0?Math.max(0,Math.min(100,n/d*100)):0;
-function position(s:Span) {const r=report.value;if(!r)return {};const full=r.daily[0]?.end-r.daily[0]?.start||1;return {left:percent(s.start-r.start,full)+"%",width:percent(s.end-s.start,full)+"%"};}
+function position(s:Span) {const r=report.value;if(!r)return {};const full=r.calendarEnd-r.start||1;return {left:percent(s.start-r.start,full)+"%",width:percent(s.end-s.start,full)+"%"};}
 async function loadConfig(){
   const data=await apiJson<Config>("/digital-activity/config",{cache:"no-store"});
-  config.value=data;zone.value=data.settings.timezone;retention.value=data.settings.retentionDays;
+  config.value=data;zone.value=data.settings.timezone;retention.value=data.settings.retentionDays;ruleDraft.value=(data.rules??[]).map(r=>({...r}));
 }
 async function loadReport(){
   if(!access.value||!config.value)return;
@@ -59,10 +61,15 @@ async function enroll(){await action(async()=>{
   issued.value=await apiJson("/digital-activity/devices",{method:"POST",body:JSON.stringify({label:label.value,browserEnabled:browser.value,consent:consent.value})});
   label.value="";browser.value=false;consent.value=false;await loadConfig();
 });}
-async function rotate(d:Device){if(!confirm("Rotate this device credential? Re-enroll with the new token and preserve its existing revision state. If state is lost, create a new device."))return;
+async function rotate(d:Device){if(!confirm("Pause the bridge first. Rotate this credential, then run rotate-token locally and resume. If local revision state is lost, create a new device instead."))return;
   await action(async()=>{issued.value=await apiJson("/digital-activity/devices/"+d.id+"/rotate",{method:"POST"});await loadConfig();});}
 async function revoke(d:Device){if(!confirm("Revoke this device? Existing history is retained."))return;
   await action(async()=>{await apiJson("/digital-activity/devices/"+d.id,{method:"DELETE"});await loadConfig();notice.value="Device revoked.";});}
+async function browserPolicy(d:Device){if(!d.browserEnabled&&!confirm("Allow public hostname uploads from this device? The local bridge must also opt in."))return;
+  await action(async()=>{await apiJson("/digital-activity/devices/"+d.id+"/privacy",{method:"PUT",body:JSON.stringify({browserEnabled:!d.browserEnabled})});await loadConfig();notice.value="Browser policy saved; existing history is unchanged.";});}
+function addRule(){if(ruleDraft.value.length<100)ruleDraft.value.push({kind:"app",pattern:"",category:""});}
+function moveRule(i:number,step:number){const j=i+step;if(j<0||j>=ruleDraft.value.length)return;const next=[...ruleDraft.value];[next[i],next[j]]=[next[j],next[i]];ruleDraft.value=next;}
+async function saveRules(){await action(async()=>{await apiJson("/digital-activity/rules",{method:"PUT",body:JSON.stringify(ruleDraft.value)});await loadConfig();await loadReport();notice.value="Category rules saved.";});}
 async function save(){await action(async()=>{
   if(retention.value<(config.value?.settings.retentionDays??365)&&!confirm("Shorten retention and permanently delete older remote history?"))return;
   await apiJson("/digital-activity/settings",{method:"PUT",body:JSON.stringify({timezone:zone.value,retentionDays:retention.value})});await loadConfig();selectedDay.value=nowDay();await loadReport();notice.value="Settings saved.";
@@ -112,20 +119,29 @@ onMounted(initialize);onUnmounted(()=>{requestVersion++;controller?.abort();issu
             </section>
             <section v-if="period==='day'" class="dashboard-panel dashboard-inset">
               <h2>Device timeline</h2>
-              <div class="digital-axis"><span>{{clock(report.start)}}</span><span>{{clock(report.start+(report.end-report.start)/2)}}</span><span>{{clock(report.end)}}</span></div>
+              <div class="digital-axis"><span>{{clock(report.start)}}</span><span>{{clock(report.start+(report.calendarEnd-report.start)/2)}}</span><span>{{clock(report.calendarEnd)}}</span></div>
               <div v-for="lane in lanes" :key="lane.device.id" class="digital-lane">
-                <strong>{{lane.device.label}}</strong><div class="digital-track">
+                <strong>{{lane.device.label}}</strong><div class="digital-track"><div class="digital-future" :style="{left:percent(report.end-report.start,report.calendarEnd-report.start)+'%'}" aria-hidden="true"></div>
                   <button v-for="(span,i) in lane.spans" :key="i" type="button" class="digital-segment" :data-state="span.state" :style="position(span)" :title="spanLabel(span)" :aria-label="spanLabel(span)" @click="selectedSpan=span"></button>
                 </div>
                 <small v-if="!lane.spans.length" class="muted">No observations</small>
               </div>
-              <p class="muted">Active · AFK · ambiguous. Empty track = unknown. {{report.timezone}}</p>
+              <p class="muted">Active · AFK · ambiguous. Empty past track = unknown. Hatched track = future. {{report.timezone}}</p>
               <p v-if="report.lanesTruncated" role="status">Timeline display is capped; totals use the full bounded result.</p>
               <p v-if="selectedSpan" class="digital-detail">{{spanLabel(selectedSpan)}} · {{duration(selectedSpan.end-selectedSpan.start)}}</p>
             </section>
             <section v-else class="dashboard-panel dashboard-inset">
               <h2>Daily active time</h2>
-              <div v-for="d in report.daily" :key="d.day" class="digital-ranking"><span>{{d.day}}</span><div class="digital-bar"><i :style="{width:percent(d.unique,d.end-d.start)+'%'}"/></div><span>{{d.deviceTime||d.afk||d.unknown?duration(d.unique):'Unknown'}}</span></div>
+              <div v-for="d in report.daily" :key="d.day" class="digital-ranking"><span>{{d.day}}</span><div class="digital-bar"><i :style="{width:percent(d.unique,d.calendarEnd-d.start)+'%'}"/></div><span>{{d.deviceTime||d.afk||d.unknown?duration(d.unique):'Unknown'}}</span></div>
+            </section>
+            <section class="dashboard-panel dashboard-inset">
+              <h2>Device comparison &amp; coverage</h2>
+              <p v-if="!report.deviceStats?.length" class="muted">No devices in this selection.</p>
+              <div v-for="d in report.deviceStats" :key="d.id" class="digital-coverage">
+                <strong>{{d.label}}</strong><div class="digital-bar"><i :style="{width:(d.coverage*100)+'%'}"/></div>
+                <small>{{Math.round(d.coverage*100)}}% observed · {{duration(d.active)}} active · {{duration(d.afk)}} AFK · {{duration(d.ambiguous)}} ambiguous · {{duration(d.unobserved)}} unobserved</small>
+              </div>
+              <p class="muted">Coverage is relative to elapsed selected calendar time; time before enrollment and while the computer is off is unknown, not zero.</p>
             </section>
             <div class="digital-rankings">
               <section v-for="group in [{title:'Applications',items:report.apps},{title:'Browser domains',items:report.domains},{title:'Categories (inferred)',items:report.categories}]" :key="group.title" class="dashboard-panel dashboard-inset">
@@ -153,9 +169,21 @@ onMounted(initialize);onUnmounted(()=>{requestVersion++;controller?.abort();issu
           <section class="dashboard-panel dashboard-inset">
             <h2>Devices</h2><p v-if="!config.devices.length" class="muted">No devices enrolled.</p>
             <div v-for="d in config.devices" :key="d.id" class="digital-device">
-              <div><strong>{{d.label}}</strong><small>{{d.revokedAt?'Revoked':d.lastSuccessAt?'Last sync · '+date(d.lastSuccessAt):'Awaiting first sync'}} · {{d.browserEnabled?'Domains allowed':'Apps only'}}</small><small>Last contact · {{date(d.lastContactAt)}}</small></div>
-              <div v-if="!d.revokedAt" class="actions"><button :disabled="busy" @click="rotate(d)">Rotate</button><button :disabled="busy" class="danger" @click="revoke(d)">Revoke</button></div>
+              <div><strong>{{d.label}}</strong><small>{{d.revokedAt?'Revoked':d.lastSuccessAt?'Last sync · '+date(d.lastSuccessAt):'Awaiting first sync'}} · {{d.browserEnabled?'Domains allowed':'Apps only'}}</small><small>Last contact · {{date(d.lastContactAt)}}</small><small v-if="d.agentVersion">Bridge {{d.agentVersion}}<template v-if="d.sourceVersion"> · ActivityWatch {{d.sourceVersion}}</template></small></div>
+              <div v-if="!d.revokedAt" class="actions"><button :disabled="busy" @click="browserPolicy(d)">{{d.browserEnabled?'Disable domains':'Allow domains'}}</button><button :disabled="busy" @click="rotate(d)">Rotate</button><button :disabled="busy" class="danger" @click="revoke(d)">Revoke</button></div>
             </div>
+          </section>
+          <section class="dashboard-panel dashboard-inset">
+            <h2>Category rules</h2><p class="muted">First matching rule wins. Rules change inferred labels only; original sanitized events are unchanged.</p>
+            <form class="digital-form digital-rules" @submit.prevent="saveRules">
+              <div v-for="(rule,i) in ruleDraft" :key="i" class="digital-rule">
+                <label>Match<select v-model="rule.kind"><option value="app">Application</option><option value="domain">Exact domain</option><option value="domain_suffix">Domain and subdomains</option></select></label>
+                <label>Pattern<input v-model.trim="rule.pattern" maxlength="253" required></label>
+                <label>Category<input v-model.trim="rule.category" maxlength="50" required></label>
+                <div class="actions"><button type="button" :disabled="i===0" @click="moveRule(i,-1)" :aria-label="'Move rule '+(i+1)+' up'">Up</button><button type="button" :disabled="i===ruleDraft.length-1" @click="moveRule(i,1)" :aria-label="'Move rule '+(i+1)+' down'">Down</button><button type="button" @click="ruleDraft.splice(i,1)" :aria-label="'Remove rule '+(i+1)">Remove</button></div>
+              </div>
+              <div class="actions"><button type="button" :disabled="ruleDraft.length>=100" @click="addRule">Add rule</button><button type="submit" :disabled="busy">Save rules</button></div>
+            </form>
           </section>
           <section class="dashboard-panel dashboard-inset">
             <h2>Data &amp; privacy</h2><form class="digital-form" @submit.prevent="save">
@@ -188,6 +216,9 @@ onMounted(initialize);onUnmounted(()=>{requestVersion++;controller?.abort();issu
 .digital-segment{position:absolute;height:100%;min-width:1px;min-height:0;padding:0;border:0;border-radius:0;background:#79a98f}
 .digital-segment[data-state=afk]{background:#88919f}.digital-segment[data-state=unknown]{background:#a18d67}
 .digital-segment:focus-visible{outline:2px solid var(--text);outline-offset:-2px;z-index:2}
+.digital-future{position:absolute;inset-block:0;right:0;background:repeating-linear-gradient(135deg,transparent 0 4px,var(--muted) 4px 5px,transparent 5px 8px);opacity:.28;pointer-events:none}
+.digital-coverage{display:grid;gap:6px;padding:8px 0}.digital-coverage small{color:var(--muted);overflow-wrap:anywhere}
+.digital-rules{max-width:none!important}.digital-rule{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;border-top:1px solid var(--line);padding:10px 0}.digital-rule input,.digital-rule select{width:100%;min-width:0}
 .digital-detail,.digital-issued{padding:12px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .digital-form{display:grid;gap:12px;max-width:480px}.digital-form button{justify-self:start}
 .digital-device{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:12px 0;flex-wrap:wrap}

@@ -96,10 +96,11 @@ try {
   const inviteModal = page.getByRole("dialog", { name: "Invite a user" });
   const invite = inviteModal.getByRole("group", { name: "Module access", exact: true });
   await invite.getByRole("checkbox", { name: "Nutrition" }).check();
-  await invite.getByRole("checkbox", { name: "Activity" }).check();
+  await invite.getByRole("checkbox", { name: "Activity", exact: true }).check();
+  await invite.getByRole("checkbox", { name: "Digital Activity", exact: true }).check();
   await inviteModal.getByRole("button", { name: "Create invite" }).click();
   await page.getByText("Invite created. Copy the link now").waitFor();
-  assert.deepEqual(savedInvite.modules, { files: true, boostcamp: true, nutrition: true, weight: false, places: false, digital_activity: false });
+  assert.deepEqual(savedInvite.modules, { files: true, boostcamp: true, nutrition: true, weight: false, places: false, digital_activity: true });
 
   await page.getByRole("dialog", { name: "Invite ready" }).getByRole("button", { name: "Done" }).click();
   const manage = page.getByRole("button", { name: "Manage Member" });
@@ -111,7 +112,7 @@ try {
   await manage.click();
   assert.equal(await editor.getByRole("checkbox", { name: "Nutrition" }).isChecked(), false);
   await editor.getByRole("checkbox", { name: "Nutrition" }).check();
-  await editor.getByRole("checkbox", { name: "Activity" }).check();
+  await editor.getByRole("checkbox", { name: "Activity", exact: true }).check();
   await editor.getByRole("checkbox", { name: "Places" }).check();
   await editor.getByRole("button", { name: "Save access" }).click();
   await page.getByText("Access updated for Member.").waitFor();

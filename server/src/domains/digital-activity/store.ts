@@ -20,7 +20,8 @@ export async function createDevice(user:string,label:string,browserEnabled:boole
   const secret=token(),id=randomUUID();
   await inTransaction(postgresPool(),async db=>{
     await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE',[user]);
-    const {rows:[count]}=await db.query<{n:number}>("SELECT count(*)::int AS n FROM digital_activity.devices WHERE user_id=$1 AND revoked_at IS NULL",[user]);
+    const {rows:[count]}=await db.query<{n:number;total:number}>("SELECT count(*) FILTER(WHERE revoked_at IS NULL)::int AS n,count(*)::int AS total FROM digital_activity.devices WHERE user_id=$1",[user]);
+    if(count.total>=100)throw new HttpError(409,"Device history limit reached.");
     if(count.n>=10)throw new HttpError(409,"Revoke an existing device first.");
     await db.query("INSERT INTO digital_activity.devices(user_id,id,label,token_hash,browser_enabled) VALUES($1,$2,$3,$4,$5)",[user,id,label,hash(secret),browserEnabled]);
   });
@@ -137,10 +138,12 @@ export async function pruneDigitalActivity() {
   });
 }
 export async function exportDigital(user:string,first:number,last:number) {
-  const db=postgresConnection();
+  return inTransaction(postgresPool(),async db=>{
+  await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const args=[user,new Date(first),new Date(last)];
   const {rows}=await db.query("SELECT device_id,stream,hour_start,revision,observed_through,received_at FROM digital_activity.partitions WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 ORDER BY hour_start,device_id,stream LIMIT 20001",args);
   const intervals=(await db.query("SELECT device_id,stream,start_at,end_at,app,domain,afk FROM digital_activity.intervals WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 ORDER BY start_at,device_id,stream LIMIT 150001",args)).rows;
   if(rows.length>20000||intervals.length>150000)throw new HttpError(409,"Choose a smaller export range.");
   return {devices:await devices(user),settings:await settings(user),rules:await rules(user),partitions:rows,intervals};
+  });
 }

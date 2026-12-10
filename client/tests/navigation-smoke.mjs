@@ -56,7 +56,7 @@ try {
   await page.getByRole("button",{name:"Account menu",exact:true}).click();
   const moreMenu = page.getByRole("dialog",{name:"More",exact:true});
   await moreMenu.getByRole("link",{name:"Admin",exact:true}).waitFor();
-  assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Places","Files","Pages","Account","Settings","Integrations","Admin"]);
+  assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Places","Digital Activity","Files","Pages","Account","Settings","Integrations","Admin"]);
   assert.equal(await moreMenu.getByRole("group").count(),4);
   assert.equal(await moreMenu.getByRole("button",{name:"Sign out",exact:true}).isVisible(),true);
   await moreMenu.getByRole("link",{name:"Settings",exact:true}).click();

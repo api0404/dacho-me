@@ -22,6 +22,7 @@ VERSION = "1.0.0"
 ROOT = pathlib.Path(os.environ.get("LOCALAPPDATA", pathlib.Path.home())) / "dacho-me" / "digital-activity"
 AW = "http://127.0.0.1:5600/api/0"
 INGEST = "https://app.dacho.me/api/digital-activity/ingest"
+STATUS = "https://app.dacho.me/api/digital-activity/device-status"
 HOUR = 3600000
 MAX_EVENTS = 2000
 MAX_QUEUE = 64 * 1024 * 1024
@@ -40,9 +41,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
 def request(url, data=None, token=None):
-    if not (url.startswith(AW + "/") or url == INGEST):
+    if not (url.startswith(AW + "/") or url in (INGEST, STATUS)):
         raise BridgeError("Unexpected destination.")
-    if token and url != INGEST:
+    if token and url not in (INGEST, STATUS):
         raise BridgeError("Credential destination mismatch.")
     headers = {"Accept": "application/json"}
     if data is not None:
@@ -251,7 +252,11 @@ def flush(db, credential, send=request):
             size += len(row[3].encode()) + 1
         if not selected:
             return
-        result = send(INGEST, {"schemaVersion": 1, "partitions": [json.loads(row[3]) for row in selected]}, credential)
+        metadata = {"schemaVersion": 1, "agentVersion": VERSION}
+        source_version = get(db, "sourceInfo")
+        if isinstance(source_version, str) and re.fullmatch(r"[A-Za-z0-9._+ -]{1,80}", source_version):
+            metadata["sourceVersion"] = source_version
+        result = send(INGEST, {**metadata, "partitions": [json.loads(row[3]) for row in selected]}, credential)
         acks = result.get("results")
         if not isinstance(acks, list) or len(acks) != len(selected):
             raise BridgeError("Incomplete acknowledgement; retaining queue.")
@@ -339,18 +344,22 @@ def enroll():
     credential = getpass.getpass("One-time device token from dacho.me: ").strip()
     if not TOKEN.fullmatch(credential):
         raise BridgeError("Invalid device token.")
+    remote = request(STATUS, {}, credential)
+    if not isinstance(remote.get("id"), str) or ("browser" in sources and remote.get("browserEnabled") is not True):
+        raise BridgeError("Device enrollment or browser consent mismatch.")
+    info = request(AW + "/info").get("version")
     encrypted = dpapi(credential.encode())
     ROOT.mkdir(parents=True, exist_ok=True)
     # Restrict the directory to the current Windows user using the installer.
     (ROOT / "credential.bin").write_bytes(encrypted)
-    (ROOT / "config.json").write_text(json.dumps({"sources": sources, "policy": policy, "version": VERSION}, indent=2), encoding="utf-8")
+    (ROOT / "config.json").write_text(json.dumps({"sources": sources, "policy": policy, "version": VERSION, "deviceId": remote["id"]}, indent=2), encoding="utf-8")
     with database() as db:
         initial = hour(now) - int(days)*24*HOUR
         put(db, "initial", initial)
         put(db, "cursor", initial)
         put(db, "paused", False)
         put(db, "reconcileCursor", initial)
-        put(db, "sourceInfo", request(AW + "/info").get("version"))
+        put(db, "sourceInfo", info)
     print("Enrolled. Run sync-now or install the per-user scheduled task.")
 
 def collect(db, cfg):
@@ -379,6 +388,8 @@ def collect(db, cfg):
         if get(db, "paused", True):
             return
         through = min(now, start+HOUR)
+        if through <= start:
+            continue
         for stream, source in cfg["sources"].items():
             events = read_events(source["id"], start, through)
             intervals = sanitize(stream, events, start, through, cfg["policy"], source.get("browserApp"))
@@ -395,9 +406,20 @@ def cycle(db):
     if get(db, "paused", True):
         return
     credential = dpapi((ROOT / "credential.bin").read_bytes(), True).decode()
-    # Send old queued data even when the local watcher is unavailable.
-    flush(db, credential)
+    # Retain transport failures, but continue local collection during an outage.
+    # An authorization rejection stops collection until the owner intervenes.
+    failure = None
+    try:
+        flush(db, credential)
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403):
+            raise
+        failure = error
+    except OSError as error:
+        failure = error
     collect(db, config())
+    if failure:
+        raise failure
     flush(db, credential)
 
 def run(once=False):
@@ -449,7 +471,7 @@ def run(once=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["enroll", "run", "sync-now", "status", "pause", "resume", "purge-pending"])
+    parser.add_argument("command", choices=["enroll", "run", "sync-now", "status", "pause", "resume", "purge-pending", "rotate-token"])
     args = parser.parse_args()
     if args.command == "enroll":
         enroll()
@@ -467,6 +489,19 @@ def main():
             put(db,"paused",args.command=="pause")
             if args.command=="resume":
                 put(db,"syncNow",True)
+        elif args.command == "rotate-token":
+            if not get(db,"paused",True):
+                raise BridgeError("Pause before rotating the device token.")
+            credential = getpass.getpass("New token for the existing device: ").strip()
+            if not TOKEN.fullmatch(credential):
+                raise BridgeError("Invalid credential.")
+            remote = request(STATUS, {}, credential)
+            if remote.get("id") != config().get("deviceId"):
+                raise BridgeError("Token belongs to another device; keep existing revision state.")
+            tmp = ROOT / "credential.new"
+            tmp.write_bytes(dpapi(credential.encode()))
+            os.replace(tmp, ROOT / "credential.bin")
+            put(db,"diagnostic","Credential rotated; resume explicitly.")
         elif args.command == "purge-pending":
             if not get(db,"paused",True):
                 raise BridgeError("Pause before purging pending uploads.")
