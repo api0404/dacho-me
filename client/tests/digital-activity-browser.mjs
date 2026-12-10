@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const browser=await chromium.launch();
+const context=await browser.newContext({viewport:{width:1280,height:900}});
+const page=await context.newPage();
+const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
+const user={id:"synthetic-digital",name:"Synthetic owner",email:"digital@example.test",role:"user"};
+let granted=true,devices=[],rules=[],token="fixture-token",requests=0;
+const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const start=Date.parse(day+"T00:00:00Z");
+const deviceId="12345678-1234-4234-8234-123456789abc";
+const payload=()=>({from:day,to:day,timezone:"Europe/Vienna",day,start,end:start+12*3600000,calendarEnd:start+24*3600000,
+  unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0,hasObservations:devices.length>0,lanesTruncated:false,
+  daily:[{day,start,end:start+12*3600000,calendarEnd:start+24*3600000,unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0}],
+  apps:[{name:"code",milliseconds:3600000}],domains:[],categories:[{name:"Development",milliseconds:3600000}],
+  deviceStats:devices.map(d=>({id:d.id,label:d.label,active:3600000,afk:1800000,ambiguous:0,unobserved:37800000,coverage:.125})),
+  lanes:devices.map(d=>({device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null}))});
+const errors=[];page.on("pageerror",error=>errors.push(error.message));
+await page.route("**/auth/get-session",route=>route.fulfill({json:{user}}));
+await page.route("**/api/**",route=>{
+  const req=route.request(),url=new URL(req.url()),path=url.pathname,json=value=>route.fulfill({json:value});
+  if(path==="/api/account/access")return json({modules:{files:false,nutrition:false,weight:false,boostcamp:false,places:false,digital_activity:granted}});
+  if(path==="/api/digital-activity/config")return json({settings:{timezone:"Europe/Vienna",retentionDays:365},devices,rules});
+  if(path==="/api/digital-activity/overview"){requests++;return json(payload());}
+  if(path==="/api/digital-activity/devices"&&req.method()==="POST"){
+    const input=req.postDataJSON();assert.equal(input.consent,true);assert.equal(input.browserEnabled,false);
+    devices.push({id:deviceId,label:input.label,browserEnabled:false,createdAt:new Date().toISOString(),revokedAt:null,lastContactAt:null,lastSuccessAt:null,agentVersion:null,sourceVersion:null});
+    return json({id:deviceId,token});
+  }
+  if(path==="/api/digital-activity/devices/"+deviceId+"/privacy"){
+    devices[0].browserEnabled=req.postDataJSON().browserEnabled;return json({browserEnabled:devices[0].browserEnabled});
+  }
+  if(path==="/api/digital-activity/devices/"+deviceId+"/rotate"){token="rotated-fixture-token";return json({id:deviceId,token});}
+  if(path==="/api/digital-activity/devices/"+deviceId&&req.method()==="DELETE"){devices[0].revokedAt=new Date().toISOString();return json({revoked:true});}
+  if(path==="/api/digital-activity/rules"&&req.method()==="PUT"){rules=req.postDataJSON();return json(rules);}
+  if(path==="/api/digital-activity/settings")return json({timezone:"Europe/Vienna",retentionDays:365});
+  return json({});
+});
+try {
+  await page.goto(base+"/more?view=digital-activity");
+  await page.getByRole("heading",{name:"No enrolled devices",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Set up a device",exact:true}).click();
+  const create=page.getByRole("button",{name:"Create device",exact:true});
+  assert.equal(await create.isDisabled(),true);
+  await page.getByLabel("Device name",{exact:true}).fill("Desktop");
+  await page.getByLabel("I own this device and authorize sanitized usage uploads.",{exact:true}).check();
+  await create.click();
+  const secret=page.getByLabel("Device token",{exact:true});
+  await secret.waitFor();assert.equal(await secret.inputValue(),"fixture-token");
+  await page.getByRole("button",{name:"Hide token",exact:true}).click();
+  assert.equal(await secret.count(),0);
+  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Allow domains",exact:true}).click();
+  await page.getByRole("button",{name:"Disable domains",exact:true}).waitFor();
+  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Rotate",exact:true}).click();
+  await secret.waitFor();assert.equal(await secret.inputValue(),"rotated-fixture-token");
+  await page.getByRole("button",{name:"Hide token",exact:true}).click();
+  await page.getByRole("button",{name:"Add rule",exact:true}).click();
+  await page.getByLabel("Pattern",{exact:true}).fill("code");
+  await page.getByLabel("Category",{exact:true}).fill("Development");
+  await page.getByRole("button",{name:"Save rules",exact:true}).click();
+  await page.getByText("Category rules saved.",{exact:true}).waitFor();
+  assert.deepEqual(rules,[{kind:"app",pattern:"code",category:"Development"}]);
+  await page.getByRole("button",{name:"Overview",exact:true}).click();
+  await page.getByRole("button",{name:"Refresh",exact:true}).click();
+  await page.getByText("Unique active time",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
+  const segment=page.locator(".digital-segment").first();await segment.click();
+  await page.locator(".digital-detail").waitFor();
+  assert.match(await page.locator(".digital-detail").innerText(),/code/);
+  await page.getByLabel("Activity period",{exact:true}).selectOption("week");
+  await page.getByRole("heading",{name:"Daily active time",exact:true}).waitFor();
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:900});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  await page.getByRole("button",{name:"Devices & settings",exact:true}).click();
+  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Revoke",exact:true}).click();
+  await page.getByText("Device revoked.",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Rotate",exact:true}).count(),0);
+  granted=false;const before=requests;await page.reload();
+  await page.getByText("Digital Activity is available to enabled accounts only.",{exact:true}).waitFor();
+  assert.equal(requests,before);
+  assert.deepEqual(errors,[]);
+  console.log("Digital Activity enrollment, privacy controls, categories, overview, responsive layout and grant isolation passed.");
+} finally {await browser.close();}

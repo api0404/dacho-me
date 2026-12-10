@@ -29,6 +29,7 @@ dacho.me brings together tools that would otherwise live in separate fitness app
 | **Body** | Weight history, trends and progress toward body-weight targets. |
 | **Goals** | Personal milestones and strength or body-weight targets, linked to recorded progress. |
 | **Places** | Private location history, maps, saved zones, visit timelines and mobility analysis. |
+| **Digital Activity** | Opt-in ActivityWatch bridge, private device timelines, AFK-aware application/domain summaries and category rules. |
 | **Gym occupancy** | Live studio utilization, historical patterns, predictive training-time recommendations and model evaluation. |
 | **Library** | File uploads, collections, controlled sharing, short links and upload API keys. |
 | **Public pages** | Personal profiles and published pages, separate from the authenticated workspace. |

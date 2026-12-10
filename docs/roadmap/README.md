@@ -15,11 +15,11 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 | 01 | [PostgreSQL regressions: core identity and authorization](01-postgres-regressions-core.md) | P0 | Implemented and verified locally |
 | 02 | [PostgreSQL regressions: privacy and recovery](02-postgres-regressions-recovery.md) | P0 | Locally verified, off-host recovery pending |
 | 02A | [Recurring encrypted off-host backups](02a-off-host-backups.md) | P0 | Planned; destination approval required |
-| 03 | [Notion adapter: read-only MVP](03-notion-read-mvp.md) | P1 | Locally verified; external pilot pending |
-| 04 | [Notion adapter: expanded projections and conditional commands](04-notion-expansion-commands.md) | P1 | Locally verified; external command pilot pending |
-| 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Planned |
-| 06 | [Digital Activity: PostgreSQL ingestion and device lifecycle](06-digital-activity-ingestion.md) | P1 | Planned |
-| 07 | [Digital Activity: interval analytics and dashboard](07-digital-activity-analytics-ui.md) | P1 | Planned |
+| 03 | [Notion adapter: read-only MVP](03-notion-read-mvp.md) | P1 | Productive read pilot verified; remaining coverage checks |
+| 04 | [Notion adapter: expanded projections and conditional commands](04-notion-expansion-commands.md) | P1 | Productive create-food/log pilot verified; remaining command checks |
+| 05 | [Digital Activity: local collection and Windows bridge](05-digital-activity-bridge.md) | P1 | Implemented candidate; validation / pilot pending |
+| 06 | [Digital Activity: PostgreSQL ingestion and device lifecycle](06-digital-activity-ingestion.md) | P1 | Implemented candidate; validation / pilot pending |
+| 07 | [Digital Activity: interval analytics and dashboard](07-digital-activity-analytics-ui.md) | P1 | Implemented candidate; validation / pilot pending |
 | 08 | [Journal: core entries and reusable metrics](08-journal-core.md) | P1 | Planned |
 | 09 | [Journal: context, reminders and MCP](09-journal-context-reminders-mcp.md) | P1 | Planned |
 | 10 | [iOS widgets: Scriptable MVP](10-ios-widgets-mvp.md) | P2 | Planned |
@@ -64,3 +64,7 @@ The [technical debt backlog](../technical-debt-backlog.md) predates the cutover.
 ## Checkpoints
 
 [Package 01](01-postgres-regressions-core.md#checkpoint) passed local PostgreSQL, backend, client, browser and Python checks on 2026-12-10. [Package 02](02-postgres-regressions-recovery.md#checkpoint) passed the local privacy and isolated restore checks on 2026-12-10. Hosted [CI run 48502695394](https://github.com/api0404/dacho-me/actions/runs/48502695394) passed for `8e0da4c8`. The remaining operational P0 gate is tracked explicitly in [package 02A](02a-off-host-backups.md). Existing IDs 03–12 are unchanged.
+
+## Digital Activity candidate (2026-12-10)
+
+Packages 05–07 now have a committed vertical slice. The Windows build pipeline, account-scoped schema, ingestion, privacy controls and dashboard are implemented. Physical Windows/AW validation, a real two-device pilot, final hosted CI, migrations and backup gate 02A remain separate; no deployment or device enrollment was performed. The prior Notion read and atomic create-food/log workflows were verified against production; this is not evidence that every command or export range has been exercised.

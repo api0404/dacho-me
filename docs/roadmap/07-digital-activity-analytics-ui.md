@@ -1,6 +1,6 @@
 # 07 — Digital Activity: interval analytics and dashboard
 
-**Status:** Planned  
+**Status:** Implemented candidate; verification and pilot pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 06; verified representative ingestion fixtures.
@@ -39,9 +39,11 @@ Unified Timeline and generic analytics, productivity scoring, inferred autonomou
 
 Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [08-journal-core](08-journal-core.md).
 
-## Checkpoint
+## Checkpoint — 2026-12-10
 
-- Status: Planned
-- Implementation commit: —
-- Verification evidence: —
-- Decisions / remaining work: —
+- Implemented AFK/window intersection, conflict-aware and browser-app-matched enrichment, efficient interval sweep, unique active wall-clock union and separate device sums, local-day/DST aggregation, inferred editable category rules, context switches, active stretches, rankings, day lanes and seven-day view, explicit unobserved device coverage.
+- UI is accessible from More → Digital Activity (existing /more workspace route; no Nginx page-route change), with separate grant, device setup/rotation/revocation, browser consent, timezone/retention, category rules and selected-range export/delete.
+- Added synthetic overlap/DST tests in `server/test/digital-activity.test.mjs`, real-PG ingestion/authorization/analytics fixtures and browser smoke `client/tests/digital-activity-browser.mjs`. Latest CI and physical-device verification pending.
+- Ranking totals use summed active device-time (not union); browser domain time enriches app time, never added on top. Active stretches are contiguous observed active time; context switches are normalized app/domain changes within stretches. No inferred productivity score. Category default classifier is intentionally small. Timeline display bounded; raw history/export range bounded. MCP read tools are optional and deferred until actual pilot evidence. No live account has been enrolled.
+
+Implementation: `445bb2b9`, `c7382fb1`, `7a559b40`, `d6e14d26`, `fa85fcbe` and current follow-up. Acceptance checkboxes remain open until evidence is recorded.

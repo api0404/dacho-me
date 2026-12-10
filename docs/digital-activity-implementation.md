@@ -1,6 +1,6 @@
 # Digital Activity — ActivityWatch integration
 
-**Status:** Proposed implementation handoff for Codex, researched 2026-12-09. No production feature or deployed agent yet.
+**Status:** Implementation candidate on main (2026-12-10); no production deployment or real device enrollment yet. Sections below retain the original requirements and proposal; see implementation checkpoint for actual contracts and deviations.
 
 ## 1. Scope and decisions
 
@@ -168,3 +168,12 @@ Run repo-standard server/client check and tests for implemented phases (see pack
 ## 10. Codex handoff
 
 Start with phase 0, not full UI. Read this spec, migration roadmap, Places device auth and existing movement Activity contracts. Inspect the current repository again (paths and DB infrastructure may have changed). Write a short evidence note with verified API behavior and fixture schema; implement a thin vertical slice with mock ingestion before committing to packaging and storage. Treat all endpoint names, cadence, retention and module flag names in this document as proposed defaults, not existing contracts. Keep phases independently testable and commits small. Do not deploy or enable data collection without owner enrollment. The production integration remains blocked on PostgreSQL readiness and Windows validation; the upstream app can collect locally independently in the meantime.
+
+
+## 11. Implementation checkpoint — 2026-12-10
+
+- Bridge: [Windows agent](../agents/digital-activity/README.md), separate build workflow; runtime requires no Python installation when using the packaged executable. Actual ActivityWatch/Windows source probe and real pilot remain open.
+- API: private host `/api/digital-activity/{ingest,device-status,config,devices,overview,rules,settings,export,history}`; `POST /devices/:id/rotate`, `PUT /devices/:id/privacy`, `DELETE /devices/:id`. Overview is bounded to 31 local days (UI day/7 days); export uses bounded dates and row limits; deletion accepts at most 365 days. All auth, consent and retry boundaries remain in native server code. The optional module is false by default for ordinary accounts; administrators still require explicit device enrollment.
+- Migrations 0018/0019 create the new schema and flags. On the VPS, apply the checked migration runner with the migration role and grant the application role USAGE on the new schema and SELECT/INSERT/UPDATE/DELETE on its tables before deploying the release. Preserve checksums and use a verified backup before applying. No additional proxy site config is needed because UI uses /more?view=digital-activity and API uses the existing /api/ proxy.
+- Analytics and UI: day/week, application/domain/category rankings, per-device coverage, unique vs summed time, privacy controls, rule editing. See [05](roadmap/05-digital-activity-bridge.md), [06](roadmap/06-digital-activity-ingestion.md) and [07](roadmap/07-digital-activity-analytics-ui.md) for precise acceptance gaps. No general-purpose MCP, editor labels, project tracking or Home card in this candidate.
+- External gates remain: package 02A, full CI, real Windows installation, source correctness and representative two-device data. Do not equate packaging success with verified collection.

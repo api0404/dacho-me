@@ -14,18 +14,36 @@ export function sweep(rows:Interval[],first:number,last:number):Span[] {
     const events=new Map<number,{add:Interval[];remove:Interval[]}>();
     const event=(n:number)=>{let e=events.get(n);if(!e){e={add:[],remove:[]};events.set(n,e);}return e;};
     for(const i of items){const start=Math.max(first,i.start),end=Math.min(last,i.end);if(start>=end)continue;event(start).add.push(i);event(end).remove.push(i);}
-    const times=[...events.keys()].sort((a,b)=>a-b),active=new Set<Interval>();
+    const times=[...events.keys()].sort((a,b)=>a-b);
+    // Maintain multiplicities, not a repeatedly scanned active set. This
+    // remains O(n log n) for adversarially overlapping observations.
+    const windows=new Map<string,number>(),afks=new Map<string,number>();
+    const browsers=new Map<string,Map<string,number>>();
+    let activeCount=0;
+    const adjust=(map:Map<string,number>,key:string,delta:number)=>{
+      const count=(map.get(key)??0)+delta;
+      if(count<=0)map.delete(key);else map.set(key,count);
+    };
+    const update=(row:Interval,delta:number)=>{
+      activeCount+=delta;
+      if(row.stream==="window"&&row.app)adjust(windows,normalized(row.app),delta);
+      else if(row.stream==="afk"&&row.afk)adjust(afks,row.afk,delta);
+      else if(row.stream==="browser"&&row.app&&row.domain){
+        const app=normalized(row.app),domains=browsers.get(app)??new Map<string,number>();
+        adjust(domains,row.domain,delta);
+        if(domains.size)browsers.set(app,domains);else browsers.delete(app);
+      }
+    };
+    const only=(map:Map<string,number>|undefined)=>map?.size===1?map.keys().next().value??null:null;
     let prior:Span|undefined;
     for(let i=0;i<times.length-1;i++){
       const start=times[i],end=times[i+1],e=events.get(start)!;
-      for(const row of e.remove)active.delete(row);for(const row of e.add)active.add(row);
-      if(!active.size)continue;
-      const windows=[...new Set([...active].filter(r=>r.stream==="window"&&r.app).map(r=>normalized(r.app!)))];
-      const afk=[...new Set([...active].filter(r=>r.stream==="afk").map(r=>r.afk))];
-      const app=windows.length===1?windows[0]:null;
-      const state=afk.length===1&&afk[0]==="afk"?"afk":afk.length===1&&afk[0]==="not-afk"&&app?"active":"unknown";
-      const domains=app?[...new Set([...active].filter(r=>r.stream==="browser"&&r.app&&normalized(r.app)===app&&r.domain).map(r=>r.domain!))]:[];
-      const domain=state==="active"&&domains.length===1?domains[0]:null;
+      for(const row of e.remove)update(row,-1);
+      for(const row of e.add)update(row,1);
+      if(!activeCount)continue;
+      const app=only(windows),afk=only(afks);
+      const state=afk==="afk"?"afk":afk==="not-afk"&&app?"active":"unknown";
+      const domain=state==="active"&&app?only(browsers.get(app)):null;
       if(prior&&prior.end===start&&prior.state===state&&prior.app===app&&prior.domain===domain)prior.end=end;
       else{prior={device,start,end,state,app,domain};result.push(prior);}
     }

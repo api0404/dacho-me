@@ -1,6 +1,6 @@
 # 06 — Digital Activity: PostgreSQL ingestion and device lifecycle
 
-**Status:** Planned  
+**Status:** Implemented candidate; verification and pilot pending  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 02, 05 validated protocol and privacy boundary.
@@ -40,9 +40,11 @@ UI, cross-domain correlations, generic semantic engine and new server-side SQLit
 
 Follow the repository test and release guide. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Recommended next package: [07-digital-activity-analytics-ui](07-digital-activity-analytics-ui.md).
 
-## Checkpoint
+## Checkpoint — 2026-12-10
 
-- Status: Planned
-- Implementation commit: —
-- Verification evidence: —
-- Decisions / remaining work: —
+- Implemented migrations `0018-digital-activity.sql` and `0019-digital-activity-privacy.sql`, separate `digital_activity` grant, hashed device credentials, rotation/revocation, configurable browser consent, UTC-hour replaceable snapshots with revision/digest, typed validation, bounded ingestion, monotonic retention watermark and deletion tombstones, bounded export, account cascade and retention housekeeping.
+- Browser access uses the existing private host and origin guards. Device API uses dedicated bearer credentials, TLS proxy boundary and explicit grant checks. No token hashes exported. Account export contains a device/settings/rules manifest; actual sanitized history uses the separate bounded range export, not an unbounded account payload.
+- Deliberate limit: range deletion removes intersecting whole UTC-hour partitions up to the current hour and blocks their replay, disclosed in UI. Sub-hour delete is not supported. Re-enrollment after lost local state uses a new device rather than an implicit generation reset. Per-partition invalid input is rejected without replacing the prior snapshot.
+- Real-PG tests: `server/test/postgres/digital-activity.pg.test.mjs`; synthetic unit tests and final CI pending. Production deployment requires both migrations, runtime role privileges for the new schema, and operational gate 02A.
+
+Implementation: `445bb2b9`, `c7382fb1`, `7a559b40`, `d6e14d26`, `fa85fcbe` and current follow-up. Acceptance checkboxes remain open until evidence is recorded.

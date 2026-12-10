@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, onUnmounted, ref, watch } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import DatePicker from "../../shared/DatePicker.vue";
@@ -78,8 +78,8 @@ async function erase(){if(!confirm("Permanently delete remote activity for all d
   await action(async()=>{await apiJson("/digital-activity/history",{method:"DELETE",body:JSON.stringify({from:from.value,to:selectedDay.value,confirm:true})});await loadReport();notice.value="Remote history deleted.";});}
 async function copy(){if(!issued.value)return;try{await navigator.clipboard.writeText(issued.value.token);notice.value="Token copied.";}catch{notice.value="Select and copy the token manually.";}}
 watch([selectedDay,period,device],()=>{if(config.value)void loadReport();});
-watch(locationUrl,()=>{if(locationUrl.value.searchParams.get("view")!=="digital-activity"){issued.value=undefined;controller?.abort();}});
-onMounted(initialize);onUnmounted(()=>{requestVersion++;controller?.abort();issued.value=undefined;});
+watch(locationUrl,()=>{if(locationUrl.value.searchParams.get("view")!=="digital-activity"){issued.value=undefined;requestVersion++;controller?.abort();}});
+onMounted(initialize);onActivated(()=>{if(config.value&&locationUrl.value.searchParams.get("view")==="digital-activity")void loadReport();});onUnmounted(()=>{requestVersion++;controller?.abort();issued.value=undefined;});
 </script>
 <template>
   <main class="digital-page page-grid site-frame dashboard-page">
