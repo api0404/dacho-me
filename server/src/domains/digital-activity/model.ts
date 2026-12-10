@@ -27,7 +27,10 @@ export const partitionSchema=z.discriminatedUnion("stream",[
   z.strictObject({...partitionBase,stream:z.literal("browser"),intervals:z.array(browserInterval).max(2000)})
 ]);
 export type Partition=z.infer<typeof partitionSchema>;
-export const batchSchema=z.strictObject({schemaVersion:z.literal(1),partitions:z.array(z.unknown()).min(1).max(24)});
+const version=z.string().max(80).regex(/^[A-Za-z0-9._+ -]+$/);
+export const batchSchema=z.strictObject({schemaVersion:z.literal(1),agentVersion:version.optional(),sourceVersion:version.optional(),partitions:z.array(z.unknown()).min(1).max(24)});
+export const rulesSchema=z.array(z.strictObject({kind:z.enum(["app","domain","domain_suffix"]),pattern:z.string().trim().min(1).max(253),category:z.string().trim().min(1).max(50)}).refine(r=>r.kind==="app"?app.safeParse(r.pattern).success:publicHostname(r.pattern))).max(100);
+export type Rule=z.infer<typeof rulesSchema>[number];
 export const deviceInput=z.strictObject({label:z.string().trim().min(1).max(80),browserEnabled:z.boolean().default(false),consent:z.literal(true)});
 export const settingsInput=z.strictObject({timezone:z.string(),retentionDays:z.number().int().min(7).max(365)});
 export function validPartition(p:Partition,now:number,retentionDays:number) {

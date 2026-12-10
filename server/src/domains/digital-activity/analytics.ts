@@ -1,7 +1,8 @@
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { shiftDay,HOUR } from "../activity/model.js";
-import { range,type Stream } from "./model.js";
+import { range,type Stream,type Rule } from "./model.js";
+import { rules,devices } from "./store.js";
 export type Interval={device:string;stream:Stream;start:number;end:number;app:string|null;domain:string|null;afk:string|null};
 export type Span={device:string;start:number;end:number;state:"active"|"afk"|"unknown";app:string|null;domain:string|null};
 const normalized=(value:string)=>value.toLowerCase().replace(/\.exe$/,"");
@@ -31,7 +32,7 @@ export function sweep(rows:Interval[],first:number,last:number):Span[] {
   }
   return result.sort((a,b)=>a.start-b.start||a.device.localeCompare(b.device));
 }
-export function summarize(spans:Span[],first:number,last:number) {
+export function summarize(spans:Span[],first:number,last:number,categoryRules:Rule[]=[]) {
   const apps=new Map<string,number>(),domains=new Map<string,number>(),categories=new Map<string,number>();
   const points=new Map<number,number>();let deviceTime=0,afk=0,unknown=0,switches=0,sessions=0;
   const lastActive=new Map<string,Span>();
@@ -40,7 +41,9 @@ export function summarize(spans:Span[],first:number,last:number) {
     if(s.state==="afk"){afk+=n;continue;}if(s.state==="unknown"){unknown+=n;continue;}
     deviceTime+=n;points.set(start,(points.get(start)??0)+1);points.set(end,(points.get(end)??0)-1);
     add(apps,s.app??"Unknown",n);if(s.domain)add(domains,s.domain,n);
-    add(categories,/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app??"")?"Development":/^(chrome|msedge|firefox|brave|opera)$/.test(s.app??"")?"Browser":"Uncategorized",n);
+    const match=categoryRules.find(rule=>rule.kind==="app"?s.app===normalized(rule.pattern):
+      rule.kind==="domain"?s.domain===rule.pattern:!!s.domain&&(s.domain===rule.pattern||s.domain.endsWith("."+rule.pattern)));
+    add(categories,match?.category??(/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app??"")?"Development":/^(chrome|msedge|firefox|brave|opera)$/.test(s.app??"")?"Browser":"Uncategorized"),n);
     const previous=lastActive.get(s.device);
     if(!previous||previous.end!==start)sessions++;
     else if(previous.app!==s.app||previous.domain!==s.domain)switches++;
@@ -57,12 +60,19 @@ export async function overview(user:string,input:unknown,zone:string) {
     WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 AND ($4::uuid IS NULL OR device_id=$4) ORDER BY start_at LIMIT 150001`,[user,new Date(Math.floor(r.first/HOUR)*HOUR),new Date(r.last),r.device??null]);
   if(rows.length>150000)throw new HttpError(409,"Choose a smaller range.");
   const spans=sweep(rows.map(s=>({...s,start:s.start.getTime(),end:s.end.getTime()})),r.first,last);
+  const categoryRules=await rules(user);
+  const owned=(await devices(user)) as {id:string;label:string;revokedAt:string|null;createdAt:Date|string}[];
+  const deviceStats=owned.filter(d=>!r.device||d.id===r.device).map(d=>{
+    const observed=spans.filter(s=>s.device===d.id),start=r.first,end=last;
+    const summary=summarize(observed,start,end,categoryRules),covered=summary.deviceTime+summary.afk+summary.unknown;
+    return {id:d.id,label:d.label,active:summary.unique,afk:summary.afk,ambiguous:summary.unknown,unobserved:Math.max(0,end-start-covered),coverage:Math.max(0,Math.min(1,covered/Math.max(1,end-start)))};
+  });
   const daily=[];
   for(let day=r.from;day<=r.to;day=shiftDay(day,1)){
     const start=r.calendar.startOfDay(day),end=Math.min(last,r.calendar.startOfDay(shiftDay(day,1)));
-    const s=summarize(spans,start,end);
+    const s=summarize(spans,start,end,categoryRules);
     daily.push({day,start,end,unique:s.unique,deviceTime:s.deviceTime,afk:s.afk,unknown:s.unknown,sessions:s.sessions,switches:s.switches});
   }
-  return {from:r.from,to:r.to,timezone:zone,start:r.first,end:last,...summarize(spans,r.first,last),daily,
+  return {from:r.from,to:r.to,timezone:zone,start:r.first,end:last,...summarize(spans,r.first,last,categoryRules),daily,deviceStats,
     lanes:r.from===r.to?spans.slice(0,10000):[],lanesTruncated:r.from===r.to&&spans.length>10000,hasObservations:rows.length>0};
 }
