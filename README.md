@@ -95,7 +95,7 @@ docs/     Architecture and development documentation
 | [Architecture & integrations](docs/architecture-and-integrations.md) | Detailed module behavior, forecast evaluation, data storage and configuration. |
 | [Development](docs/development.md) | Local setup, testing and development workflows. |
 | [MCP connector](docs/mcp-connector.md) | Supported tools, OAuth scopes and data limits. |
-| [Notion Command Inbox](docs/notion-command-reference.md) | Alternative transport for typed reads and writes, with optional projections. |
+| [Notion Command Inbox](docs/notion-command-reference.md) | Command-only Notion transport for the shared typed MCP tools; PostgreSQL remains authoritative. |
 | [Notion webhooks](docs/notion-webhooks.md) | Production configuration and latency measurements. |
 | [Boostcamp integration](infra/boostcamp-runbook.md) | Import setup and synchronization behavior. |
 | [Deployment](infra/release/README.md) | VPS release workflow, health checks and recovery. |
