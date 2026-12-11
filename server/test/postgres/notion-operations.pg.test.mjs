@@ -308,7 +308,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
     const submitted = page => page.properties.Submitted.checkbox;
     const state = async () => (await pool.query(`
       SELECT command_error,command_next_at,
-        command_next_at<now()+interval '25 seconds' AS retry_soon,
+        command_next_at>now() AND command_next_at<now()+interval '25 seconds' AS retry_soon,
         retry_not_before>now()+interval '100 seconds' AS limited
       FROM core.notion_connections`)).rows[0];
     rejectAck = {id:failed.id,code:"conflict_error",options:{status:409}};
@@ -317,7 +317,9 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
       const stop = startNotionScheduler();
       let scheduled;
       try {
-        for(let i=0; i<200 && (submitted(healthy) || !(await state()).retry_soon); i++)
+        // The initial due timestamp is not the scheduled retry. Wait for the
+        // poll to persist its future deadline after acknowledging healthy rows.
+        for(let i=0; i<400 && (submitted(healthy) || !(await state()).retry_soon); i++)
           await new Promise(resolve=>setTimeout(resolve,30));
         assert.equal(submitted(healthy),false);
         assert.equal(submitted(failed),true);
