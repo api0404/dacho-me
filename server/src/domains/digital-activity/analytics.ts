@@ -192,7 +192,12 @@ export function summarize(
     categories: ranking(categories),
   };
 }
-export async function overview(user: string, input: unknown, zone: string) {
+export async function overview(
+  user: string,
+  input: unknown,
+  zone: string,
+  inspectSpans?: (spans: Span[]) => void,
+) {
   // Revoked credentials retain history but are excluded from normal analytics.
   const { includeRevoked, ...rangeInput } = input as Record<string, unknown>;
   if (
@@ -238,6 +243,8 @@ export async function overview(user: string, input: unknown, zone: string) {
     r.first,
     last,
   );
+  // Internal analytics consumers may aggregate intervals; never add them to the summary response.
+  inspectSpans?.(spans);
   const categoryRules = await rules(user);
   const deviceStats = selected.map((d) => {
     const observed = spans.filter((s) => s.device === d.id),

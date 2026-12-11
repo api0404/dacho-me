@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Scope } from "./oauth.js";
 import type { RunTool } from "./tool-contract.js";
+import { registerAnalyticsTools } from "../analytics/mcp-tools.js";
 import { registerPublicPageTools } from "../identity/public-page-tools.js";
 import { registerJournalTools } from "../journal/mcp-tools.js";
 import { registerNutritionTools } from "../nutrition/mcp-tools.js";
@@ -42,6 +43,7 @@ export function registerTrackerToolset(
   )
     registerTrackerTools(server, user, run, has, has);
   registerSupplementalTrackerTools(server, user, run, has);
+  registerAnalyticsTools(server, user, run, has);
   registerJournalTools(server, user, run, has);
   registerPublicPageTools(server, user, run, has);
 }
