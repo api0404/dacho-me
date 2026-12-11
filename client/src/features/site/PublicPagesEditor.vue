@@ -9,7 +9,7 @@ import CopyProfileLink from "../../shared/CopyProfileLink.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageBlocksEditor from "./PageBlocksEditor.vue";
 import "./public-profile.css";
-import { pageTypes, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
+import { pageTypes, newBlock, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
 
 type Link = { label: string; url: string; pinned: boolean };
 type Featured = {
@@ -220,6 +220,12 @@ async function previewPage() {
   } catch(cause) { error.value=errorMessage(cause,"Could not preview page."); }
   finally { busy.value=false; }
 }
+function starterSections() {
+  const page=draft.value;
+  if (!page?.blocks || page.blocks.length) return;
+  const titles = page.pageType==="project" ? ["Overview","Features","Architecture","Resources"] : page.pageType==="article" ? ["Introduction","Details","Getting started"] : [];
+  page.blocks.push(...titles.map(title=>({...newBlock("text"),title})));
+}
 function preventPreviewNavigation(event: MouseEvent) {
   if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
 }
@@ -327,7 +333,7 @@ async function remove(page: Page) {
   error.value = "";
   message.value = "";
   try {
-    await apiJson(endpoint + "/" + encodeURIComponent(page.id), {
+    await apiJson(endpoint + "/" + encodeURIComponent(page.id) + (page.revision ? "?expectedRevision="+encodeURIComponent(page.revision) : ""), {
       method: "DELETE",
     });
     pages.value = pages.value.filter((item) => item.id !== page.id);
@@ -452,6 +458,7 @@ onBeforeUnmount(() => {
                 <strong>{{type.name}}</strong><small>{{type.description}}</small>
               </button>
             </div>
+            <button v-if="!draft.blocks?.length && (draft.pageType==='project' || draft.pageType==='article')" type="button" @click="starterSections">Add starter sections</button>
             <label v-if="draft.pageType!=='profile' || draft.blocks?.length">Page width<select v-model="draft.layoutWidth"><option value="compact">Compact</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
             <label
               >Page name<input

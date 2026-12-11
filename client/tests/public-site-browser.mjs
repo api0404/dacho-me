@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { documentShell, profileHtml, profileStructuredData, publicMetadata, informationPages } from "../../server/dist/src/domains/identity/public-html.js";
+import { renderTypedPage } from "../../server/dist/src/domains/identity/public-page-blocks.js";
 const base = process.env.FRONTEND_TEST_URL;
 const shell = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
 const copy = JSON.parse(await readFile(new URL("../../server/templates/public-homepage.json", import.meta.url), "utf8"));
 const profile = { ...copy, name: "Nikolas Dacho", bio: "technology, metabolism & enjoying life", seoTitle: copy.seoTitle.replace("{name}", "Nikolas Dacho"), indexable: true, root: true, slug: "", path: "/", image: null, instagram: "", github: "", website: "", links: [{ label: "instagram", url: "https://www.instagram.com/n.dacho/", pinned: false }, { label: "github", url: "https://github.com/api0404", pinned: false }] };
+const project = {...profile, name:"Fixture project", root:false, slug:"fixture-project", path:"/fixture-project", pageType:"project",layoutWidth:"wide",image:null,blocks:[
+  {id:"overview",kind:"text",title:"Overview",text:"## A typed section\n**Example content**"},
+  {id:"faq",kind:"accordion",title:"FAQ",items:[{title:"How does it work?",text:"An accessible answer."}]},
+  {id:"code",kind:"code",title:"Example",language:"json",code:"{\"action\":\"describe_tools\"}"}
+]};
+project.renderedHtml=renderTypedPage(project,id=>"/api/profile/asset?id="+id);
 let saved;
 let profileRequests = 0;
 const user = { id: "owner", name: "Private account name", email: "private@example.test", role: "admin" };
@@ -20,6 +27,7 @@ try {
     await page.route("https://dacho.me/**", async route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: documentShell(shell, profile.seoTitle, publicMetadata(profile.seoTitle, profile.seoDescription, "/", true) + profileStructuredData(profile), profileHtml(profile), profile) });
+      if (url.pathname === "/fixture-project") return route.fulfill({ contentType:"text/html", body:documentShell(shell,project.name,publicMetadata(project.name,project.bio,project.path,false)+profileStructuredData(project),profileHtml(project),project) });
       if (url.pathname === "/api/profile") { profileRequests++; return route.fulfill({ json: profile }); }
       if (["/privacy", "/support"].includes(url.pathname)) {
         const info = informationPages[url.pathname.slice(1)];
@@ -39,6 +47,16 @@ try {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.screenshot({ path: `${screenshots}/home-${width}-${theme}-${javascript ? "js" : "html"}.png`, fullPage: true });
       }
+    }
+    for (const width of [320,1280]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto("https://dacho.me/fixture-project");
+      await page.getByRole("heading",{name:"Fixture project",exact:true}).waitFor();
+      await page.getByRole("heading",{name:"A typed section",exact:true}).waitFor();
+      await page.getByText("How does it work?",{exact:true}).click();
+      await page.getByText("An accessible answer.",{exact:true}).waitFor({state:"visible"});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.equal(await page.locator("main").count(),1);
     }
     for (const path of ["/privacy", "/support"]) {
       await page.setViewportSize({ width: 390, height: 900 });

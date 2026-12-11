@@ -433,9 +433,7 @@ async function save(
 ) {
   try {
     return await inTransaction(postgresPool(), async (db) => {
-      await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [
-        user,
-      ]);
+      admin = await lockPageAccount(user);
       const existing = id
         ? (
             await db.query<PageRow>(
@@ -638,7 +636,8 @@ async function removePage(user: string, id: string) {
 
 export async function registerPublicPageEditor(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
-  app.get("/account/public-pages", async (request) => {
+  app.get("/account/public-pages", async (request, reply) => {
+    reply.header("Cache-Control","private, no-store");
     const user = request.principal!.id;
     return {
       pages: (await ownedPublicPages(user)).map(pageSnapshot),
@@ -750,10 +749,16 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { expectedRevision: string } }>("/account/public-pages/:id/unpublish", {
     schema: { body: { type: "object", required: ["expectedRevision"], additionalProperties: false, properties: { expectedRevision: { type: "string", minLength: 43, maxLength: 43 } } } },
   }, async request => inTransaction(postgresPool(), () => setPagePublication(request.principal!.id, request.params.id, request.body.expectedRevision, null)));
-  app.delete<{ Params: { id: string } }>(
+  app.delete<{ Params: { id: string }; Querystring: { expectedRevision?: string } }>(
     "/account/public-pages/:id",
     async (request, reply) => {
-      await removePage(request.principal!.id, request.params.id);
+      const expected = request.query.expectedRevision;
+      if (typeof expected !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(expected)) throw new HttpError(409,"Reload the page before deleting.");
+      await inTransaction(postgresPool(),async()=>{
+        await lockPageAccount(request.principal!.id);
+        await checkedPage(request.principal!.id,request.params.id,expected);
+        await removePage(request.principal!.id, request.params.id);
+      });
       return reply.code(204).send();
     },
   );

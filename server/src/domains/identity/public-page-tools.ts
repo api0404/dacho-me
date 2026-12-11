@@ -4,7 +4,7 @@ import { HttpError } from "../../shared/errors.js";
 import { pageTypeSchema, pageWidthSchema, pageBlocksSchema, pageBlockSchema } from "./public-page-blocks.js";
 import { withAccountWrite } from "./account-deletion.js";
 import { checkedPage, createPageDraft, editOwnedPage, lockPageAccount, ownedPage, ownedPublicPages, pageSnapshot, setPagePublication } from "./public-pages.js";
-import { inTransaction, postgresPool } from "../../shared/postgres.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
 import type { Scope } from "../integrations/oauth.js";
@@ -53,6 +53,14 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
       const { id, name, slug, published, url, revision, pageType, hasUnpublishedChanges } = pageSnapshot(page);
       return { id, name, slug, published, url, revision, pageType, hasUnpublishedChanges };
     }), input)));
+    server.registerTool("list_page_assets", {
+      description:"List image assets uploaded to a page you own. Use asset IDs in image and gallery blocks. No image bytes or public sharing URLs are returned.",
+      inputSchema:{pageId},annotations:readHints,_meta:security("pages:read"),
+    },({pageId})=>run("pages:read",async()=>{
+      await ownedPage(user,pageId);
+      const {rows}=await postgresConnection().query("SELECT id,mime,octet_length(bytes) AS size,created_at AS \"createdAt\" FROM identity.public_page_assets WHERE page_id=$1 ORDER BY created_at",[pageId]);
+      return {items:rows};
+    }));
     server.registerTool("get_public_page", {
       description: "Read a page you own, including its private draft content and current revision. Never publish without reviewing the content.",
       inputSchema: { pageId }, outputSchema: output, annotations: readHints, _meta: security("pages:read"),

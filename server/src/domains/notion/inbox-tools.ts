@@ -194,7 +194,7 @@ export async function executeInboxTool(
     );
   if (observation) observation.readOnly = tool.readOnly;
   const pageWrite = ["create_public_page", "update_public_page", "publish_public_page", "unpublish_public_page", "edit_page_blocks"].includes(item.action);
-  const pageTool = pageWrite || ["list_public_pages", "get_public_page"].includes(item.action);
+  const pageTool = pageWrite || ["list_public_pages", "get_public_page", "list_page_assets"].includes(item.action);
   const usesRequestId = pageWrite || item.action === "start_boostcamp_sync";
   const supplied = usesRequestId ? { ...item.input, requestId: item.requestId } : item.input;
   if (
