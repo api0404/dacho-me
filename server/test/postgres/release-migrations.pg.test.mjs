@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
@@ -14,17 +15,38 @@ test("runtime preflight rejects absent and nonlocal configuration", async () => 
 test("production migration verifies target, preserves ledger, takes backup and grants runtime access", {
   skip: !process.env.DACHO_TEST_RELEASE_RUNTIME_ROLE,
 }, async t=>{
-  const fixture=await disposablePostgres();
+  const fixture=await disposablePostgres({ migrate:false });
   t.after(()=>fixture.close());
   const {pool,url,directory}=fixture;
   const role=process.env.DACHO_TEST_RELEASE_RUNTIME_ROLE;
   assert.match(role,/^[a-z_][a-z0-9_]*$/);
+  // Build the historical production state directly instead of undoing the
+  // latest migrations. Future migrations must remain pending as well.
+  const migrationsDir = new URL("../../migrations/", import.meta.url);
+  const names = (await readdir(migrationsDir)).filter(name => /^\d{4}-[a-z0-9-]+\.sql$/.test(name)).sort();
+  const baseline = names.filter(name => name.slice(0,4) <= "0024");
+  const pending = names.filter(name => name.slice(0,4) > "0024");
+  assert.equal(pending[0],"0025-notion-diagnostic-detail.sql");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("CREATE SCHEMA IF NOT EXISTS identity");
+    await client.query("CREATE TABLE identity.schema_migrations (version text PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    await client.query("SET LOCAL search_path TO identity");
+    for (const name of baseline) {
+      const sql = await readFile(new URL(name,migrationsDir),"utf8");
+      await client.query(sql);
+      await client.query("INSERT INTO identity.schema_migrations(version,name,checksum) VALUES($1,$2,$3)",[name.slice(0,4),name,createHash("sha256").update(sql).digest("hex")]);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
   await pool.query('GRANT USAGE ON SCHEMA identity TO "'+role+'"');
   await pool.query('GRANT SELECT ON identity.schema_migrations TO "'+role+'"');
-  // Recreate the actual production transition from 0024 to 0025.
-  await pool.query("DROP TABLE core.notion_native_attempts");
-  await pool.query("ALTER TABLE core.notion_command_attempts DROP COLUMN server_version, DROP COLUMN cleanup_checked_at");
-  await pool.query("DELETE FROM identity.schema_migrations WHERE version='0025'");
   const backupRoot=join(directory,"release-backups");
   await mkdir(backupRoot,{mode:0o700});
   const password=process.env.DACHO_TEST_RELEASE_RUNTIME_PASSWORD;
@@ -50,10 +72,11 @@ test("production migration verifies target, preserves ledger, takes backup and g
     // ledger are rolled back, with the pre-migration archive retained.
     await pool.query("CREATE TABLE core.notion_native_attempts (placeholder int)");
     await assert.rejects(releaseMigrations(url.href,role,backupRoot,target),/0025-notion-diagnostic-detail\.sql failed \(SQLSTATE 42P07\)/);
-    assert.equal((await pool.query("SELECT count(*)::int AS count FROM identity.schema_migrations WHERE version='0025'")).rows[0].count,0);
+    assert.equal((await pool.query("SELECT count(*)::int AS count FROM identity.schema_migrations WHERE version>'0024'")).rows[0].count,0);
     assert.equal((await pool.query("SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema='core' AND table_name='notion_command_attempts' AND column_name='server_version'")).rows[0].count,0);
     await pool.query("DROP TABLE core.notion_native_attempts");
-    assert.deepEqual(await releaseMigrations(url.href,role,backupRoot,target),["0025-notion-diagnostic-detail.sql"]);
+    assert.deepEqual(await releaseMigrations(url.href,role,backupRoot,target),pending);
+    assert.deepEqual((await pool.query("SELECT name FROM identity.schema_migrations ORDER BY version")).rows.map(row=>row.name),names);
     const backups=await readdir(backupRoot);
     assert.equal(backups.length,2);
     for(const backup of backups) assert.deepEqual(await readdir(join(backupRoot,backup)),["database.dump"]);
