@@ -92,6 +92,8 @@ async function accountData(user: string) {
     fitnessMedia,
     fitnessLiftShares,
     publicPages,
+    publicPageAssets: (await db.query("SELECT a.id,a.page_id AS \"pageId\",a.mime,octet_length(a.bytes) AS size,a.created_at AS \"createdAt\" FROM identity.public_page_assets a JOIN identity.public_pages p ON p.id=a.page_id WHERE p.user_id=$1 ORDER BY a.created_at",[user])).rows,
+    publicPagePublishedContent: (await db.query("SELECT id,published_content AS content FROM identity.public_pages WHERE user_id=$1 AND published_content IS NOT NULL",[user])).rows,
     modules,
     files: files.map(publicRecord),
     collections,

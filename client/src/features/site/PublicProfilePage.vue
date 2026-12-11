@@ -19,6 +19,28 @@ const profile = ref<PublicProfile | null>(published);
 const state = ref<"loading" | "ready" | "missing" | "error">("loading");
 const imagePending = ref(!published);
 const imageFailed = ref(false);
+const typedPage = computed(() => profile.value?.renderedHtml);
+const lightbox = ref<HTMLDialogElement>();
+const lightboxImage = ref<{src:string;alt:string}>();
+async function closeImage() { lightbox.value?.close(); lightboxImage.value=undefined; }
+async function pageAction(event: MouseEvent) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const imageLink = target.closest<HTMLAnchorElement>(".typed-image a,.typed-hero-image a");
+  const img = imageLink?.querySelector("img");
+  if (imageLink && img && lightbox.value && typeof lightbox.value.showModal === "function") {
+    event.preventDefault();
+    lightboxImage.value={src:imageLink.href,alt:img.alt};
+    lightbox.value.showModal();
+    return;
+  }
+  const button = target.closest<HTMLButtonElement>("[data-page-copy]");
+  if (!button) return;
+  const code = button.closest(".typed-code")?.querySelector("pre code")?.textContent;
+  if (code === undefined || code === null) return;
+  try { await navigator.clipboard.writeText(code); button.textContent = "Copied"; }
+  catch { button.textContent = "Copy failed"; }
+}
 const hasPortrait = computed(
   () => !imageFailed.value && !!(profile.value?.image || profile.value?.root),
 );
@@ -78,7 +100,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="public-profile-page">
+  <template v-if="typedPage">
+    <div class="typed-page-surface typed-page-interactive" @click="pageAction" v-html="typedPage"></div>
+    <dialog ref="lightbox" class="typed-lightbox" aria-label="Full-size page image" @close="lightboxImage=undefined" @click="event=>{if(event.target===lightbox) closeImage()}">
+      <button type="button" class="typed-lightbox-close" @click="closeImage" autofocus>Close</button>
+      <img v-if="lightboxImage" :src="lightboxImage.src" :alt="lightboxImage.alt">
+    </dialog>
+  </template>
+  <div v-else class="public-profile-page">
     <main v-if="profile" class="profile-main profile-layout">
       <div
         class="portrait"

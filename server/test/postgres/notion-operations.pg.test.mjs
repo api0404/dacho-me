@@ -150,7 +150,11 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const draftPage = draftReceipt.data.page;
   assert.equal(draftPage.published,false);
   assert.deepEqual(await executeNotionCommand("notion-owner",pageCommand),draftReceipt);
-  const publication = cmd("publish_public_page",{pageId:draftPage.id,expectedRevision:draftPage.revision,slug:"notion-fixture",confirm:true});
+  const blockCommand = cmd("edit_page_blocks",{pageId:draftPage.id,expectedRevision:draftPage.revision,operations:[{kind:"add",block:{id:"section",kind:"text",text:"From Notion"}}]});
+  const blockReceipt = await executeNotionCommand("notion-owner",blockCommand);
+  assert.equal(blockReceipt.data.page.blocks[0].text,"From Notion");
+  assert.deepEqual(await executeNotionCommand("notion-owner",blockCommand),blockReceipt);
+  const publication = cmd("publish_public_page",{pageId:draftPage.id,expectedRevision:blockReceipt.data.page.revision,slug:"notion-fixture",confirm:true});
   await assert.rejects(executeNotionCommand("notion-owner",publication),/Unsupported tool/);
   assert.equal((await savePolicy([...draftScopes,"pages:publish"])).statusCode,200);
   const livePage = (await executeNotionCommand("notion-owner",publication)).data.page;

@@ -1,13 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { HttpError } from "../../shared/errors.js";
+import { pageTypeSchema, pageWidthSchema, pageBlocksSchema, pageBlockSchema } from "./public-page-blocks.js";
 import { withAccountWrite } from "./account-deletion.js";
-import { createPageDraft, editOwnedPage, lockPageAccount, ownedPage, ownedPublicPages, pageSnapshot, setPagePublication } from "./public-pages.js";
-import { inTransaction, postgresPool } from "../../shared/postgres.js";
+import { checkedPage, createPageDraft, editOwnedPage, lockPageAccount, ownedPage, ownedPublicPages, pageSnapshot, setPagePublication } from "./public-pages.js";
+import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
 import type { Scope } from "../integrations/oauth.js";
 
 const fields = z.strictObject({
+  pageType: pageTypeSchema.optional(),
+  layoutWidth: pageWidthSchema.optional(),
+  blocks: pageBlocksSchema.optional(),
   name: z.string().trim().min(1).max(80),
   bio: z.string().max(500),
   instagram: z.string().max(30).optional(),
@@ -45,9 +50,17 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
       inputSchema: { limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).max(1000000).default(0) },
       annotations: readHints, _meta: security("pages:read"),
     }, input => run("pages:read", async () => pageOf((await ownedPublicPages(user)).map(page => {
-      const { id, name, slug, published, url, revision } = pageSnapshot(page);
-      return { id, name, slug, published, url, revision };
+      const { id, name, slug, published, url, revision, pageType, hasUnpublishedChanges } = pageSnapshot(page);
+      return { id, name, slug, published, url, revision, pageType, hasUnpublishedChanges };
     }), input)));
+    server.registerTool("list_page_assets", {
+      description:"List image assets uploaded to a page you own. Use asset IDs in image and gallery blocks. No image bytes or public sharing URLs are returned.",
+      inputSchema:{pageId},annotations:readHints,_meta:security("pages:read"),
+    },({pageId})=>run("pages:read",async()=>{
+      await ownedPage(user,pageId);
+      const {rows}=await postgresConnection().query("SELECT id,mime,octet_length(bytes) AS size,created_at AS \"createdAt\" FROM identity.public_page_assets WHERE page_id=$1 ORDER BY created_at",[pageId]);
+      return {items:rows};
+    }));
     server.registerTool("get_public_page", {
       description: "Read a page you own, including its private draft content and current revision. Never publish without reviewing the content.",
       inputSchema: { pageId }, outputSchema: output, annotations: readHints, _meta: security("pages:read"),
@@ -59,16 +72,53 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
       inputSchema: { requestId, page: fields }, outputSchema: output, annotations: draftHints, _meta: security("pages:write"),
     }, ({ requestId, page }) => run("pages:write", () => write("public-page-create", requestId, page, () => createPageDraft(user, page))));
     server.registerTool("update_public_page", {
-      description: "Edit an owned page using its current revision. Omitted fields are preserved. Editing a published page takes effect immediately and also requires pages:publish and confirmLive=true after explicit user approval.",
-      inputSchema: { requestId, pageId, expectedRevision: revision, changes: fields.partial(), confirmLive: z.boolean().default(false) },
+      description: "Edit an owned page using its current revision. Omitted fields are preserved. Set saveAsDraft=true to save private working changes without altering the live page. Direct live edits require pages:publish and confirmLive=true after explicit user approval of the complete working content.",
+      inputSchema: { requestId, pageId, expectedRevision: revision, changes: fields.partial(), saveAsDraft: z.boolean().optional(), confirmLive: z.boolean().default(false) },
       outputSchema: output, annotations: publicHints, _meta: security("pages:write"),
     }, ({ requestId, ...input }) => run("pages:write", () => write("public-page-update", requestId, input, () =>
-      editOwnedPage(user, input.pageId, input.expectedRevision, input.changes, has("pages:publish") && input.confirmLive))));
+      editOwnedPage(user, input.pageId, input.expectedRevision, input.changes, has("pages:publish") && input.confirmLive, input.saveAsDraft === true))));
+  }
+  if (has("pages:write")) {
+    const blockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+    const index = z.number().int().min(0).max(40);
+    const operations = z.array(z.discriminatedUnion("kind", [
+      z.strictObject({ kind:z.literal("add"), block:pageBlockSchema, index:index.optional() }),
+      z.strictObject({ kind:z.literal("replace"), block:pageBlockSchema }),
+      z.strictObject({ kind:z.literal("move"), blockId, index }),
+      z.strictObject({ kind:z.literal("remove"), blockId }),
+    ])).min(1).max(20);
+    server.registerTool("edit_page_blocks", {
+      description:"Atomically add, replace, move or remove page blocks. Reads the current working revision; always saves privately even for published pages. Indices are zero-based. Publish separately.",
+      inputSchema:{requestId,pageId,expectedRevision:revision,operations},outputSchema:output,annotations:draftHints,_meta:security("pages:write"),
+    },({requestId,...input})=>run("pages:write",()=>write("public-page-blocks",requestId,input,async()=>{
+      const page = await checkedPage(user,input.pageId,input.expectedRevision);
+      const blocks = [...page.blocks];
+      for(const op of input.operations){
+        const id = op.kind==="add" || op.kind==="replace" ? op.block.id : op.blockId;
+        const old = blocks.findIndex(b=>b.id===id);
+        if(op.kind==="add"){
+          if(old!==-1) throw new HttpError(409,"Block ID already exists.");
+          const at=op.index ?? blocks.length;
+          if(at>blocks.length) throw new HttpError(400,"Block index out of range.");
+          blocks.splice(at,0,op.block);
+        } else {
+          if(old===-1) throw new HttpError(404,"Block not found.");
+          if(op.kind==="replace") blocks[old]=op.block;
+          else if(op.kind==="remove") blocks.splice(old,1);
+          else {
+            if(op.index>=blocks.length) throw new HttpError(400,"Block index out of range.");
+            const [block]=blocks.splice(old,1);
+            blocks.splice(op.index,0,block);
+          }
+        }
+      }
+      return editOwnedPage(user,input.pageId,input.expectedRevision,{blocks},false,true);
+    })));
   }
   if (has("pages:publish")) {
     server.registerTool("publish_public_page", {
-      description: "Publish a reviewed draft at a specified dacho.me address. Confirm the exact content and address with the user first.",
-      inputSchema: { requestId, pageId, expectedRevision: revision, slug: z.string().min(1).max(30), confirm },
+      description: "Publish a reviewed draft at a specified dacho.me address, or publish working changes at its current address. Use an empty slug only for publishing homepage working changes. Confirm the exact content and address with the user first.",
+      inputSchema: { requestId, pageId, expectedRevision: revision, slug: z.string().max(30), confirm },
       outputSchema: output, annotations: publicHints, _meta: security("pages:publish"),
     }, ({ requestId, ...input }) => run("pages:publish", () => write("public-page-publish", requestId, input, () =>
       setPagePublication(user, input.pageId, input.expectedRevision, input.slug))));

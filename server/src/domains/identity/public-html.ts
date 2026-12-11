@@ -40,6 +40,7 @@ export function publicMetadata(
 }
 
 export function profileHtml(profile: Profile) {
+  if (profile.renderedHtml) return profile.renderedHtml;
   const links = [
     ...(profile.instagram
       ? [
@@ -86,6 +87,14 @@ export function profileHtml(profile: Profile) {
 
 export function profileStructuredData(profile: Profile) {
   const url = origin + profile.path;
+  if (profile.pageType && profile.pageType !== "profile") {
+    const type = profile.pageType === "article" ? "Article" : profile.pageType === "project" ? "SoftwareApplication" : "WebPage";
+    return '<script type="application/ld+json">' + jsonScript({
+      "@context": "https://schema.org", "@type": type, url, name: profile.name,
+      description: profile.seoDescription || profile.bio || profile.introduction,
+      ...(profile.image && { image: origin + profile.image }),
+    }) + '</script>';
+  }
   const sameAs = [
     profile.instagram &&
       `https://www.instagram.com/${encodeURIComponent(profile.instagram)}/`,

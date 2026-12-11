@@ -158,7 +158,7 @@ try {
   await page.getByLabel("Link label").fill("Source");
   await page.getByLabel("Link URL").fill("https://example.com/source");
   await page.getByLabel("Pin link").check();
-  await page.getByRole("button", { name: "Create page", exact: true }).click();
+  await page.getByRole("button", { name: "Publish page", exact: true }).click();
   await page.getByText("Page created and live.").waitFor();
   assert.equal(pages[0].links[0].pinned, true);
   assert.match(pages[0].image, /^data:image\/png;base64,/);
