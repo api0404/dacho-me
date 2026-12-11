@@ -103,7 +103,8 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const weight = (day,kg)=>cmd("log_body_measurements",{items:[{type:"weight",requestId:randomUUID(),day,kg}]});
   const submitted=weight("2026-01-06",76);
   const row={ object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
-    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(submitted)}]},Result:{rich_text:[]}
+    Submitted:{checkbox:true},Arguments:{rich_text:[{plain_text:JSON.stringify(submitted)}]},Result:{rich_text:[]},
+    Status:{type:"select",select:null},Kind:{type:"select",select:null},Replay:{type:"checkbox",checkbox:false},Attempts:{type:"number",number:null}
   }};
   pages.set(row.id,row);
   loseAck=true;
@@ -120,6 +121,10 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(diagnostics.json().summary.replays,1);
   assert.equal(diagnostics.json().summary.success,1);
   assert.equal(diagnostics.json().summary.errors,1);
+  assert.equal(row.properties.Status.select.name,"Success");
+  assert.equal(row.properties.Kind.select.name,"Write");
+  assert.equal(row.properties.Replay.checkbox,true);
+  assert.equal(row.properties.Attempts.number,2);
   assert.equal((await app.inject({method:"GET",url:path+"/diagnostics",headers:other})).statusCode,409);
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
 
@@ -182,6 +187,18 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal(rejected.data.results[0].ok,false);
   assert.match(rejected.data.results[0].error,/consumedAt/);
   assert.equal((await pool.query("SELECT 1 FROM nutrition.foods WHERE user_id='notion-owner'")).rowCount,2);
+
+  // Automatic cleanup is opt-in and only trashes verified acknowledged rows.
+  assert.equal((await post("/diagnostics/retention",{enabled:true,readDays:1,writeDays:1,errorDays:1})).statusCode,400);
+  const receiptsBefore=(await pool.query("SELECT count(*)::int AS n FROM core.write_receipts WHERE user_id='notion-owner'")).rows[0].n;
+  await pool.query("UPDATE core.notion_command_attempts SET acknowledged_at=now()-interval '2 days' WHERE page_id=ANY($1::text[]) AND acknowledged_at IS NOT NULL",[[row.id,foodRow.id]]);
+  foodRow.properties.Arguments.rich_text[0].plain_text+=" ";
+  assert.equal((await post("/diagnostics/retention",{enabled:true,confirm:true,readDays:1,writeDays:1,errorDays:1})).statusCode,200);
+  assert.equal((await post("/commands/poll")).statusCode,200);
+  assert.equal(row.in_trash,true);
+  assert.notEqual(foodRow.in_trash,true);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM core.write_receipts WHERE user_id='notion-owner'")).rows[0].n,receiptsBefore);
+  assert.equal((await post("/diagnostics/retention",{enabled:false})).statusCode,200);
 
   // A signed event wakes only the configured inbox without an authenticated browser.
   const webhookToken = "synthetic-webhook-verification-token";

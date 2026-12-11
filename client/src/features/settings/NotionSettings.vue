@@ -7,7 +7,7 @@ const token=ref(""), parentId=ref(""), consent=ref(false);
 const guidePage=ref<string|null>(null), guideWarning=ref("");
 const commandConsent=ref(false), repairDatabase=ref(""), repairSource=ref("");
 type Metrics={attempts:number;success:number;partial:number;errors:number;replays:number;webhooks:number;p50:number|null;p95:number|null;p99:number|null;ackP50:number|null};
-type Diagnostics={connection:{lastPoll:string|null;lastWebhook:string|null;nextPoll:string|null;retryNotBefore:string|null;rateLimits:number;readDays:number|null;writeDays:number|null;errorDays:number|null};summary:Metrics;tools:(Metrics&{action:string})[];daily:(Metrics&{day:string})[]};
+type Diagnostics={connection:{lastPoll:string|null;lastWebhook:string|null;nextPoll:string|null;retryNotBefore:string|null;rateLimits:number;readDays:number|null;writeDays:number|null;errorDays:number|null};summary:Metrics;tools:(Metrics&{action:string})[];daily:(Metrics&{day:string})[];hourly:(Metrics&{hour:string})[];errors:{code:number|null;status:string;count:number}[];native:{action:string;attempts:number;success:number;p50:number|null;p95:number|null;p99:number|null}[]};
 const diagnostics=ref<Diagnostics|null>(null),retentionEnabled=ref(false),readDays=ref(1),writeDays=ref(7),errorDays=ref(30);
 async function loadDiagnostics(){diagnostics.value=await apiJson<Diagnostics>("/notion-adapter/diagnostics",{cache:"no-store"});
   const c=diagnostics.value.connection;retentionEnabled.value=c.readDays!==null;readDays.value=c.readDays??1;writeDays.value=c.writeDays??7;errorDays.value=c.errorDays??30;}
@@ -83,6 +83,16 @@ onMounted(()=>{void run(load);});
             <p>Last webhook dispatch: {{stamp(diagnostics.connection.lastWebhook)}} · Retry after: {{stamp(diagnostics.connection.retryNotBefore)}}</p>
             <div class="diagnostic-table"><table><thead><tr><th>Tool</th><th>Attempts</th><th>Errors</th><th>P95</th></tr></thead><tbody><tr v-for="tool in diagnostics.tools" :key="tool.action"><td>{{tool.action}}</td><td>{{tool.attempts}}</td><td>{{tool.errors}}</td><td>{{ms(tool.p95)}}</td></tr></tbody></table></div>
             <div class="diagnostic-table"><table><thead><tr><th>Day (UTC)</th><th>Attempts</th><th>Errors</th><th>P95</th></tr></thead><tbody><tr v-for="day in diagnostics.daily" :key="day.day"><td>{{day.day}}</td><td>{{day.attempts}}</td><td>{{day.errors}}</td><td>{{ms(day.p95)}}</td></tr></tbody></table></div>
+            <details><summary>Hourly activity (last 24 hours, UTC)</summary>
+              <div class="diagnostic-table"><table><thead><tr><th>Hour</th><th>Attempts</th><th>Errors</th><th>P95</th></tr></thead><tbody><tr v-for="hour in diagnostics.hourly" :key="hour.hour"><td>{{hour.hour}}</td><td>{{hour.attempts}}</td><td>{{hour.errors}}</td><td>{{ms(hour.p95)}}</td></tr></tbody></table></div>
+            </details>
+            <details><summary>Error breakdown</summary>
+              <div class="diagnostic-table"><table><thead><tr><th>Status</th><th>Code</th><th>Attempts</th></tr></thead><tbody><tr v-for="entry in diagnostics.errors" :key="entry.status+entry.code"><td>{{entry.status}}</td><td>{{entry.code??"—"}}</td><td>{{entry.count}}</td></tr></tbody></table></div>
+            </details>
+            <details><summary>Native MCP comparison (last 7 days)</summary>
+              <p>Server execution by tool only. Native callback excludes SDK validation; Notion includes receipt handling. Neither includes client or network time.</p>
+              <div class="diagnostic-table"><table><thead><tr><th>Tool</th><th>Native calls</th><th>Native P50</th><th>Notion P50</th><th>Native P95</th><th>Notion P95</th></tr></thead><tbody><tr v-for="entry in diagnostics.native" :key="entry.action"><td>{{entry.action}}</td><td>{{entry.attempts}}</td><td>{{ms(entry.p50)}}</td><td>{{ms(diagnostics.tools.find(tool=>tool.action===entry.action)?.p50??null)}}</td><td>{{ms(entry.p95)}}</td><td>{{ms(diagnostics.tools.find(tool=>tool.action===entry.action)?.p95??null)}}</td></tr></tbody></table></div>
+            </details>
             <h3>Command retention</h3><p>Only completed commands observed by this release with unchanged arguments and result are eligible. PostgreSQL receipts are retained separately.</p>
             <form @submit.prevent="setRetention">
               <p><label class="check"><input v-model="retentionEnabled" type="checkbox"/> Automatically move eligible commands to Notion Trash</label></p>

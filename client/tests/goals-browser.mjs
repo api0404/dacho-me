@@ -52,6 +52,7 @@ try{
  });
  await page.goto(base+'/goals');
  const tabs=page.getByRole('navigation',{name:'Application tabs'});
+ await tabs.getByRole('link',{name:'Goals',exact:true}).waitFor({state:'visible'});
  assert.deepEqual(await tabs.getByRole('link').allTextContents(),['Home','Nutrition','Body','Activity','Goals']);
  await page.getByRole('heading',{name:'Winter milestone',exact:true}).waitFor();
  assert.equal(await tabs.getByRole('link',{name:'Goals',exact:true}).getAttribute('aria-current'),'page');

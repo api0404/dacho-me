@@ -3,6 +3,8 @@ import { HttpError } from "../../shared/errors.js";
 
 export const notionVersion = "2025-09-03";
 type ObjectValue = Record<string, unknown>;
+const propertyOptions:Record<string,string[]>={Status:["Success","Partial","Error"],Kind:["Read","Write","Unknown"],Trigger:["Webhook","Polling","Manual"]};
+function propertyDefinition(name:string,type:string){return {[type]:type==="select"?{options:(propertyOptions[name]??[]).map(name=>({name}))}:{}};}
 export function record(value: unknown): ObjectValue {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(502, "Unexpected Notion response.");
   return value as ObjectValue;
@@ -60,7 +62,7 @@ export class NotionClient {
     const result = await this.request("POST", "/databases", {
       parent: { type: "page_id", page_id: parent },
       title: richText(title),
-      initial_data_source: { properties: Object.fromEntries(Object.entries(fields).map(([name,type]) => [name,{ [type]: {} }])) },
+      initial_data_source: { properties: Object.fromEntries(Object.entries(fields).map(([name,type]) => [name,propertyDefinition(name,type)])) },
     });
     const sources = result.data_sources;
     if (result.object !== "database" || record(result.parent).page_id !== parent || !Array.isArray(sources) || sources.length !== 1)
@@ -83,7 +85,7 @@ export class NotionClient {
     const existing=await this.sourceProperties(source,database),missing:Record<string,unknown>={};
     for(const [name,type] of Object.entries(fields)){
       if(existing[name]){if(record(existing[name]).type!==type)throw new HttpError(409,"A diagnostics property has an incompatible type.");}
-      else missing[name]={[type]:{}};
+      else missing[name]=propertyDefinition(name,type);
     }
     if(Object.keys(missing).length)await this.request("PATCH","/data_sources/"+source,{properties:missing});
   }

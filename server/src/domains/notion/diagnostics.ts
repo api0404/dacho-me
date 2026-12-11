@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { assertNotionAccount } from "./authorization.js";
@@ -7,11 +10,43 @@ import { NotionClient, record, richText, textValue } from "./remote.js";
 export type Trigger = "Webhook" | "Polling" | "Manual";
 export type Observation = { readOnly?:boolean; replay?:boolean };
 export const diagnosticSchema = {
-  Status:"select",Action:"rich_text","Request ID":"rich_text","Created at":"created_time",
+  Status:"select",Kind:"select",Action:"rich_text","Request ID":"rich_text","Created at":"created_time",
   "Processed at":"date","Execution ms":"number",Trigger:"select",Attempts:"number",
-  "Result bytes":"number","Error code":"number",Replay:"checkbox"
+  "Result bytes":"number","Error code":"number",Replay:"checkbox","Server version":"rich_text"
 } as const;
 const hash=(value:string)=>createHash("sha256").update(value).digest("hex");
+function releaseVersion(){
+  // The production release switch uses /srv/dacho-releases/<commit>-<suffix>/server.
+  // Local and test builds must not invent a revision.
+  try{return /\/srv\/dacho-releases\/([a-f0-9]{40})-[a-z0-9_]{8}\//.exec(realpathSync(fileURLToPath(import.meta.url)))?.[1]??null;}
+  catch{return null;}
+}
+const serverVersion=releaseVersion();
+function partial(data:unknown){
+  const results=data&&typeof data==="object"?(data as {results?:unknown}).results:undefined;
+  return Array.isArray(results)&&results.some((item:unknown)=>!!item&&typeof item==="object"&&(item as {ok?:boolean}).ok===false);
+}
+// Native tracker callbacks only, with the original SDK registration and scopes.
+export function measuredNativeTracker(server:McpServer,user:string):McpServer{
+  return {registerTool(name:string,config:unknown,callback:(...args:unknown[])=>unknown){
+    return Reflect.apply(server.registerTool,server,[name,config,async(...args:unknown[])=>{
+      const startedAt=new Date(),start=performance.now();
+      let status="Error";
+      try{
+        const result=await callback(...args);
+        const value=result as {isError?:boolean;structuredContent?:unknown};
+        if(value&&!value.isError)status=partial(value.structuredContent)?"Partial":"Success";
+        return result;
+      }finally{
+        const duration=Math.round(performance.now()-start);
+        try{
+          await postgresConnection().query(`INSERT INTO core.notion_native_attempts(user_id,action,started_at,execution_ms,status,server_version)
+            SELECT user_id,$2,$3,$4,$5,$6 FROM core.notion_connections WHERE user_id=$1`,[user,name,startedAt,duration,status,serverVersion]);
+        }catch{console.warn("Native tracker diagnostics could not be recorded.");}
+      }
+    }]);
+  }} as unknown as McpServer;
+}
 export function commandMetadata(args:string){
   try{
     const v=JSON.parse(args);
@@ -22,7 +57,7 @@ export function commandMetadata(args:string){
 export function outcome(message:string){
   const v=JSON.parse(message);
   if(v.status!=="success")return "Error";
-  return Array.isArray(v.data?.results)&&v.data.results.some((item:unknown)=>!!item&&typeof item==="object"&&(item as {ok?:boolean}).ok===false)?"Partial":"Success";
+  return partial(v.data)?"Partial":"Success";
 }
 type Attempt={user:string;sourceId:string;pageId:string;args:string;trigger:Trigger;startedAt:Date;executionMs:number;observation:Observation;message?:string;errorCode?:number};
 export async function recordAttempt(a:Attempt){
@@ -32,21 +67,21 @@ export async function recordAttempt(a:Attempt){
   try{
     const db=postgresConnection();
     const result=await db.query<{id:string}>(`INSERT INTO core.notion_command_attempts
-      (user_id,source_id,page_id,request_id,action,args_hash,result_hash,trigger,started_at,execution_ms,read_only,replay,status,error_code,result_bytes)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-      [a.user,a.sourceId,a.pageId,requestId,action,argsHash,a.message===undefined?null:hash(a.message),a.trigger,a.startedAt,a.executionMs,a.observation.readOnly??null,a.observation.replay===true,status,a.errorCode??null,bytes]);
+      (user_id,source_id,page_id,request_id,action,args_hash,result_hash,trigger,started_at,execution_ms,read_only,replay,status,error_code,result_bytes,server_version)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+      [a.user,a.sourceId,a.pageId,requestId,action,argsHash,a.message===undefined?null:hash(a.message),a.trigger,a.startedAt,a.executionMs,a.observation.readOnly??null,a.observation.replay===true,status,a.errorCode??null,bytes,serverVersion]);
     id=result.rows[0].id;
     const count=await db.query<{count:number}>(`SELECT count(*)::integer AS count FROM core.notion_command_attempts
       WHERE user_id=$1 AND source_id=$2 AND page_id=$3 AND args_hash=$4`,[a.user,a.sourceId,a.pageId,argsHash]);
     attempts=count.rows[0].count;
   }catch{console.warn("Notion command diagnostics could not be recorded.");}
-  return {id,attempts,action,requestId,status,bytes,processedAt:new Date(),executionMs:a.executionMs,trigger:a.trigger,replay:a.observation.replay===true,errorCode:a.errorCode??null};
+  return {id,attempts,action,requestId,status,bytes,kind:a.observation.readOnly===true?"Read":a.observation.readOnly===false?"Write":"Unknown",processedAt:new Date(),executionMs:a.executionMs,trigger:a.trigger,replay:a.observation.replay===true,errorCode:a.errorCode??null};
 }
 export function diagnosticProperties(props:Record<string,unknown>,a:Awaited<ReturnType<typeof recordAttempt>>){
-  const values:Record<string,unknown>={Status:{select:{name:a.status}},Action:{rich_text:richText(a.action??"")},
+  const values:Record<string,unknown>={Status:{select:{name:a.status}},Kind:{select:{name:a.kind}},Action:{rich_text:richText(a.action??"")},
     "Request ID":{rich_text:richText(a.requestId??"")},"Processed at":{date:{start:a.processedAt.toISOString()}},
     "Execution ms":{number:a.executionMs},Trigger:{select:{name:a.trigger}},Attempts:{number:a.attempts},
-    "Result bytes":{number:a.bytes},"Error code":{number:a.errorCode},Replay:{checkbox:a.replay}};
+    "Result bytes":{number:a.bytes},"Error code":{number:a.errorCode},Replay:{checkbox:a.replay},"Server version":{rich_text:richText(serverVersion??"")}};
   return Object.fromEntries(Object.entries(values).filter(([name])=>props[name]&&record(props[name]).type===diagnosticSchema[name as keyof typeof diagnosticSchema]));
 }
 export async function acknowledgeAttempt(user:string,id:string|null,ms:number){
@@ -73,7 +108,17 @@ export async function diagnostics(user:string){
   const {rows:[summary]}=await db.query("SELECT "+metrics+" FROM core.notion_command_attempts"+where,[user]);
   const {rows:tools}=await db.query("SELECT coalesce(action,'Invalid command') AS action,"+metrics+" FROM core.notion_command_attempts"+where+" GROUP BY core.notion_command_attempts.action ORDER BY attempts DESC,action LIMIT 40",[user]);
   const {rows:daily}=await db.query("SELECT to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,"+metrics+" FROM core.notion_command_attempts"+where+" GROUP BY day ORDER BY day",[user]);
-  return {connection,summary,tools,daily};
+  const {rows:hourly}=await db.query("SELECT to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:00') AS hour,"+metrics+
+    " FROM core.notion_command_attempts WHERE user_id=$1 AND started_at>=now()-interval '24 hours' GROUP BY hour ORDER BY hour",[user]);
+  const {rows:errors}=await db.query(`SELECT error_code AS code,status,count(*)::integer AS count FROM core.notion_command_attempts`+
+    where+" AND (status<>'Success' OR acknowledged_at IS NULL) GROUP BY error_code,status ORDER BY count DESC",[user]);
+  const {rows:native}=await db.query(`SELECT action,count(*)::integer AS attempts,
+    count(*) FILTER(WHERE status='Success')::integer AS success,
+    percentile_cont(0.5) WITHIN GROUP(ORDER BY execution_ms) AS p50,
+    percentile_cont(0.95) WITHIN GROUP(ORDER BY execution_ms) AS p95,
+    percentile_cont(0.99) WITHIN GROUP(ORDER BY execution_ms) AS p99
+    FROM core.notion_native_attempts WHERE user_id=$1 AND started_at>=now()-interval '7 days' GROUP BY action ORDER BY attempts DESC,action LIMIT 40`,[user]);
+  return {connection,summary,tools,daily,hourly,errors,native};
 }
 export async function saveRetention(user:string,body:Record<string,unknown>){
   const days=(key:string)=>{const v=body[key];if(typeof v!=="number"||!Number.isInteger(v)||v<1||v>365)throw new HttpError(400,"Retention must be 1–365 days.");return v;};
@@ -91,17 +136,22 @@ export async function cleanupCommands(user:string,client:NotionClient,source:str
     command_retention_write_days AS w,command_retention_error_days AS e,command_cleanup_next_at<=now() AS due
     FROM core.notion_connections WHERE user_id=$1 AND command_source_id=$2 AND command_enabled`,[user,source]);
   if(!p?.due)return;
+  let more=false;
   if(p.r!==null&&p.w!==null&&p.e!==null){
     await client.assertDatabaseParent(database,parent);
     const {rows}=await db.query<{id:string;page_id:string;args_hash:string;result_hash:string}>(`SELECT id,page_id,args_hash,result_hash FROM (
       SELECT DISTINCT ON(page_id) * FROM core.notion_command_attempts WHERE user_id=$1 AND source_id=$2 ORDER BY page_id,id DESC
       ) latest WHERE acknowledged_at IS NOT NULL AND trashed_at IS NULL AND result_hash IS NOT NULL
+      AND (cleanup_checked_at IS NULL OR cleanup_checked_at<now()-interval '1 day')
       AND acknowledged_at < now()-make_interval(days=>CASE WHEN status<>'Success' THEN $5 WHEN read_only IS TRUE THEN $3 ELSE $4 END)
       ORDER BY acknowledged_at LIMIT 10`,[user,source,p.r,p.w,p.e]);
+    more=rows.length===10;
     for(const row of rows){
       await assertNotionAccount(user);
       const page=await client.pageInSource(row.page_id,source).catch(error=>{if(error instanceof HttpError&&error.status===409)return null;throw error;});
-      if(!page||page.in_trash===true||page.archived===true){
+      await db.query("UPDATE core.notion_command_attempts SET cleanup_checked_at=now() WHERE user_id=$1 AND id=$2",[user,row.id]);
+      if(!page)continue;
+      if(page.in_trash===true||page.archived===true){
         await db.query("UPDATE core.notion_command_attempts SET trashed_at=now() WHERE user_id=$1 AND id=$2",[user,row.id]);continue;
       }
       const props=record(page.properties);
@@ -111,6 +161,9 @@ export async function cleanupCommands(user:string,client:NotionClient,source:str
       await db.query("UPDATE core.notion_command_attempts SET trashed_at=now() WHERE user_id=$1 AND id=$2",[user,row.id]);
     }
   }
-  await db.query("DELETE FROM core.notion_command_attempts WHERE user_id=$1 AND started_at<now()-interval '365 days'",[user]);
-  await db.query("UPDATE core.notion_connections SET command_cleanup_next_at=now()+interval '1 day' WHERE user_id=$1",[user]);
+  // Keep a short grace period for the longest remote-retention policy.
+  await db.query(`DELETE FROM core.notion_command_attempts WHERE user_id=$1 AND started_at<now()-interval '365 days'
+    AND ($2::boolean OR acknowledged_at IS NULL OR trashed_at IS NOT NULL OR started_at<now()-interval '395 days')`,[user,p.r===null]);
+  await db.query("DELETE FROM core.notion_native_attempts WHERE user_id=$1 AND started_at<now()-interval '365 days'",[user]);
+  await db.query("UPDATE core.notion_connections SET command_cleanup_next_at=now()+make_interval(mins=>$2) WHERE user_id=$1",[user,more?15:1440]);
 }

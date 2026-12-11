@@ -9,6 +9,7 @@ import { postgresWriteReceipt } from "./postgres-receipt.js";
 import { createLink } from "../library/link-service.js";
 import { security, toolFailure } from "./tool-contract.js";
 import { registerTrackerToolset } from "./tracker-toolset.js";
+import { measuredNativeTracker } from "../notion/diagnostics.js";
 import { activeMcpUser, issuer, scopeEnabled, type McpAuthorization, type Scope } from "./oauth.js";
 
 const visibility = z.enum(["public", "private", "protected"]);
@@ -107,7 +108,7 @@ export function createMcpServer(authorization: McpAuthorization) {
     : createLink(authorization.principal, input))));
   const user = authorization.principal.id;
   const has = permitted;
-  registerTrackerToolset(server, user, run, has);
+  registerTrackerToolset(measuredNativeTracker(server,user), user, run, has);
   registerFitnessMediaTools(server, user, run, has);
   if (has("files:content") || has("collections:write") || has("links:read") || has("sharing:write"))
     registerLibraryTools(server, authorization.principal, run, has);
