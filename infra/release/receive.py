@@ -75,7 +75,9 @@ def main():
             extract_bundle(sys.stdin.buffer, release)
             prepare(release)
             release.chmod(0o755)
-            subprocess.run(["/usr/bin/sudo", "-n", PROMOTE], input=release.name + "\n", text=True, check=True)
+            result = subprocess.run(["/usr/bin/sudo", "-n", PROMOTE], input=release.name + "\n", text=True)
+            if result.returncode:
+                raise SystemExit("VPS promotion failed. See the promoter diagnostic above.")
         except BaseException:
             # Once promotion begins, keep its candidate available for recovery and inspection.
             if release.stat().st_mode & 0o077 == 0:

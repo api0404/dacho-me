@@ -1,4 +1,4 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const serverRoot = new URL("../", import.meta.url);
@@ -29,6 +29,7 @@ await mkdir(new URL("scripts/", output), { recursive: true });
 for (const script of ["postgres-migrations.mjs", "release-migrations.mjs"]) {
   await cp(new URL("scripts/" + script, serverRoot), new URL("scripts/" + script, output));
 }
+await writeFile(new URL("scripts/release-migration-protocol", output), "2\n");
 const workerFiles = [
   "boostcamp_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
   "syncworkouts/models.py", "syncworkouts/normalize.py", "syncworkouts/plan.py",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time root installation; the ordinary deploy key cannot modify these helpers.
+# Root installation and upgrades; the ordinary deploy key cannot modify these helpers.
 set -euo pipefail
 [[ $EUID == 0 ]] || { echo "Run with sudo." >&2; exit 1; }
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
@@ -27,7 +27,15 @@ if [[ ! -e $config && ! -L $config ]]; then
 fi
 [[ -f $config && ! -L $config && $(stat -c '%u:%a' "$config") == 0:600 ]] ||
   { echo "Migration environment must be a root-owned regular file with mode 0600." >&2; exit 1; }
-install -o root -g root -m 0755 "$here/receive.py" /usr/local/libexec/dacho-receive-release
-install -o root -g root -m 0755 "$here/promote.py" /usr/local/sbin/dacho-promote-release
-printf 'probe-migrations\n' | /usr/local/sbin/dacho-promote-release
+install -d -o root -g root -m 0755 /usr/local/libexec
+install_helper() (
+  local source=$1 target=$2 temp
+  temp=$(mktemp "${target}.XXXXXX")
+  trap 'rm -f -- "$temp"' EXIT
+  install -o root -g root -m 0755 "$source" "$temp"
+  mv -fT -- "$temp" "$target"
+)
+install_helper "$here/receive.py" /usr/local/libexec/dacho-receive-release
+install_helper "$here/promote.py" /usr/local/sbin/dacho-promote-release
+printf 'probe-migrations 2\n' | /usr/local/sbin/dacho-promote-release
 echo "Migration deployment helper installed; the live service was not changed."

@@ -22,8 +22,9 @@ if [[ -z "${DACHO_TEST_POSTGRES_URL:-}" && "${GITHUB_ACTIONS:-}" == true ]]; the
   sudo pg_ctlcluster "$pg_version" "$pg_cluster" status >/dev/null ||
     sudo pg_ctlcluster "$pg_version" "$pg_cluster" start
   sudo -u postgres createuser --createdb "$(id -un)"
-  sudo -u postgres psql --no-psqlrc --set ON_ERROR_STOP=1 -c "CREATE ROLE dacho_release_test_runtime NOLOGIN"
+  sudo -u postgres psql --no-psqlrc --set ON_ERROR_STOP=1 -c "CREATE ROLE dacho_release_test_runtime LOGIN PASSWORD 'disposable-release-test'"
   export DACHO_TEST_RELEASE_RUNTIME_ROLE=dacho_release_test_runtime
+  export DACHO_TEST_RELEASE_RUNTIME_PASSWORD=disposable-release-test
   export DACHO_TEST_POSTGRES_URL="postgresql://$(id -un)@localhost/postgres?host=%2Fvar%2Frun%2Fpostgresql&port=$pg_port"
 fi
 

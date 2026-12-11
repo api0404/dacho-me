@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
 import stat
 import subprocess
 import sys
@@ -18,8 +19,12 @@ SERVICE = "dacho-me.service"
 POSTGRES_AUTHORITY = Path("/etc/dacho-me-postgres-authoritative")
 MIGRATION_ENV = Path("/etc/dacho-me-migrate.env")
 MIGRATION_USER = "dacho-migrate"
-RUNTIME_ENV = Path("/etc/dacho-me.env")
-RUNTIME_USER = "dacho"
+PROTOCOL = "2"
+RUNTIME_ENV_KEYS = {
+    "DATABASE_URL", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD",
+    "PGBINARY", "PGOPTIONS", "PGSSLMODE", "PGSSLNEGOTIATION",
+    "PGCLIENT_ENCODING", "PGREPLICATION", "PGAPPNAME",
+}
 
 
 def point(link, target):
@@ -88,22 +93,63 @@ def assert_migration_setup():
     subprocess.run(["/usr/bin/id", "-u", MIGRATION_USER], stdout=subprocess.DEVNULL, check=True)
 
 
-def isolated_unit(user, env, release):
+def live_service():
+    try:
+        result = subprocess.run(
+            ["/usr/bin/systemctl", "show", SERVICE, "-p", "MainPID", "-p", "InvocationID"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise RuntimeError(f"Cannot query {SERVICE}. Check systemctl and the system service manager.") from None
+    fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    if not fields.get("MainPID", "").isdigit() or int(fields["MainPID"]) < 1:
+        raise RuntimeError(f"{SERVICE} has no running main process. Check systemctl status before deploying.")
+    return fields
+
+
+def runtime_environment():
+    try:
+        service = live_service()
+        proc = Path("/proc") / service["MainPID"]
+        raw = (proc / "environ").read_bytes()
+        ids = dict(line.split(":", 1) for line in (proc / "status").read_text().splitlines()
+                   if line.startswith(("Uid:", "Gid:")))
+        user, group = (ids[field].split()[1] for field in ("Uid", "Gid"))
+        if service != live_service():
+            raise RuntimeError(f"{SERVICE} changed during the PostgreSQL preflight. Retry the deployment.")
+        values = dict(item.split(b"=", 1) for item in raw.split(b"\0") if b"=" in item)
+        env = {key: values[key.encode()].decode() for key in RUNTIME_ENV_KEYS if key.encode() in values}
+    except (OSError, UnicodeError, KeyError, IndexError):
+        raise RuntimeError(f"Cannot read the live environment of {SERVICE}. Check the service and root /proc access.") from None
+    if not env.get("DATABASE_URL", "").strip():
+        raise RuntimeError(f"DATABASE_URL is missing in the running {SERVICE}. Check its EnvironmentFiles and drop-ins.")
+    if not user.isdecimal() or user == "0" or not group.isdecimal():
+        raise RuntimeError(f"{SERVICE} needs a non-root runtime user.")
+    return service, user, group, env
+
+
+def isolated_unit(user, release):
     return [
         "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
         "--property=User=" + user,
-        "--property=EnvironmentFile=" + str(env),
         "--property=UMask=0077",
         "--property=NoNewPrivileges=yes",
         "--property=ProtectSystem=strict",
         "--property=ProtectHome=yes",
         "--property=PrivateTmp=yes",
         "--property=PrivateDevices=yes",
-        "--property=RestrictAddressFamilies=AF_UNIX",
         "--property=CapabilityBoundingSet=",
         "--property=RuntimeMaxSec=600",
         "--working-directory=" + str(release / "server"),
     ]
+
+
+def valid_target(target):
+    return (isinstance(target, dict) and set(target) == {"database", "role", "pid", "keys"}
+            and all(isinstance(target[k], str) and target[k] for k in ("database", "role"))
+            and type(target["pid"]) is int and 0 < target["pid"] < 2**31
+            and isinstance(target["keys"], list) and len(target["keys"]) == 2
+            and all(type(key) is int and 0 <= key < 2**31 for key in target["keys"]))
 
 
 def migrate(release):
@@ -111,31 +157,51 @@ def migrate(release):
     script = release / "server/dist/scripts/release-migrations.mjs"
     if not script.is_file():
         raise RuntimeError("Release is missing the production PostgreSQL migration runner.")
+    manifest = script.with_name("release-migration-protocol")
+    if not manifest.is_file() or manifest.stat().st_size != len(PROTOCOL) + 1 or manifest.read_text() != PROTOCOL + "\n":
+        raise RuntimeError(f"Release requires a different migration helper protocol. Expected protocol {PROTOCOL}.")
     print("Checking PostgreSQL migration history; applying pending migrations before promotion.", flush=True)
-    # The candidate is never executed as root. The root-owned environment is
-    # loaded by systemd, not by the deployment SSH account or the app service.
-    # Probe using the real service account/environment, not a second copy of
-    # its database settings. Only the non-secret target identity crosses units.
-    try:
-        probe = subprocess.run(
-            isolated_unit(RUNTIME_USER, RUNTIME_ENV, release) +
-            ["/usr/local/bin/node", str(script), "--runtime-target"],
-            stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True,
-        )
-        target = json.loads(probe.stdout)
-        if (set(target) != {"database", "role", "socket", "port"}
-                or any(not isinstance(value, str) or not value for value in target.values())):
-            raise ValueError("Invalid runtime identity.")
-    except (subprocess.CalledProcessError, ValueError, TypeError):
-        raise RuntimeError("Could not verify the live runtime PostgreSQL target; migration not attempted.") from None
-    subprocess.run(
-        isolated_unit(MIGRATION_USER, MIGRATION_ENV, release) + [
-            "--property=StateDirectory=dacho-release-backups",
-            "--property=StateDirectoryMode=0700",
+    service, user, group, env = runtime_environment()
+    runtime = isolated_unit(user, release) + [
+        "--property=Group=" + group,
+        "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+        "--property=IPAddressDeny=any", "--property=IPAddressAllow=localhost",
+    ]
+    # Send credentials through a private pipe and keep it open while the
+    # runtime connection holds its database-scoped verification lock.
+    with subprocess.Popen(runtime + ["/usr/local/bin/node", str(script), "--runtime-target-v" + PROTOCOL],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as probe:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(probe.stdout, selectors.EVENT_READ)
+                probe.stdin.write(json.dumps(env).encode() + b"\n")
+                probe.stdin.flush()
+                if not selector.select(timeout=15):
+                    raise RuntimeError("Runtime PostgreSQL probe timed out. Check the service database connection and journal.")
+                target = json.loads(probe.stdout.readline(8192))
+        except (OSError, ValueError):
+            raise RuntimeError("Runtime PostgreSQL probe did not start or returned an incompatible response. "
+                               "Check the transient unit journal and install matching release helpers.") from None
+        if not valid_target(target):
+            reason = target.get("error") if isinstance(target, dict) else None
+            messages = {
+                "config": "Check the live DATABASE_URL and its PostgreSQL connection options.",
+                "transport": "Use a local PostgreSQL socket or loopback TCP in the live DATABASE_URL.",
+                "auth": "PostgreSQL rejected the runtime login. Check the live credentials and pg_hba.conf.",
+                "connect": "Check the live PostgreSQL listener, socket permissions and connectivity.",
+            }
+            raise RuntimeError("Runtime PostgreSQL probe failed. " + messages.get(reason, "Check the helper protocol version."))
+        if service != live_service():
+            raise RuntimeError(f"{SERVICE} changed during the PostgreSQL preflight. Retry the deployment.")
+        result = subprocess.run(isolated_unit(MIGRATION_USER, release) + [
+            "--property=EnvironmentFile=" + str(MIGRATION_ENV),
+            "--property=RestrictAddressFamilies=AF_UNIX", "--property=PrivateNetwork=yes",
+            "--property=StateDirectory=dacho-release-backups", "--property=StateDirectoryMode=0700",
             "--setenv=DACHO_MIGRATION_EXPECTED_TARGET=" + json.dumps(target, separators=(",", ":")),
-            "/usr/local/bin/node", str(script),
-        ], stdin=subprocess.DEVNULL, check=True,
-    )
+            "/usr/local/bin/node", str(script), "--migrate-v" + PROTOCOL,
+        ], stdin=subprocess.DEVNULL)
+        if result.returncode:
+            raise RuntimeError("PostgreSQL migration preflight or execution failed. See the migration diagnostic above.")
 
 
 def promote(release):
@@ -167,9 +233,9 @@ def promote(release):
 
 def main():
     name = sys.stdin.readline(100).strip()
-    if os.geteuid() == 0 and name == "probe-migrations":
+    if os.geteuid() == 0 and name in {"probe-migrations", "probe-migrations " + PROTOCOL}:
         assert_migration_setup()
-        print("PostgreSQL migration deployment helper ready.")
+        print("PostgreSQL migration deployment helper protocol " + PROTOCOL + " ready.")
         return
     if os.geteuid() != 0 or not re.fullmatch(r"[0-9a-f]{40}-[a-z0-9_]{8}", name):
         raise SystemExit("Expected a valid staged release name.")
@@ -183,4 +249,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from None

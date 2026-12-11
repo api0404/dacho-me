@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 import tarfile
 import tempfile
@@ -24,6 +25,24 @@ def bundle(name, kind=tarfile.REGTYPE):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_runtime_environment_uses_effective_values_after_systemd_overrides(self):
+        service = {"MainPID": "42", "InvocationID": "live"}
+        # Snapshot after systemd loaded the base file and drop-in files and
+        # applied UnsetEnvironment. The base file may omit DATABASE_URL.
+        raw = (b"APP_SETTING=base\0PGPORT=5434\0DATABASE_URL=postgresql://runtime@localhost/live\0"
+               b"BETTER_AUTH_SECRET=private\0")
+        status = "Uid:\t112\t112\t112\t112\nGid:\t113\t113\t113\t113\n"
+        with (patch.object(promote, "live_service", return_value=service),
+              patch.object(Path, "read_bytes", return_value=raw) as read,
+              patch.object(Path, "read_text", return_value=status)):
+            self.assertEqual(promote.runtime_environment(), (
+                service, "112", "113", {"PGPORT": "5434", "DATABASE_URL": "postgresql://runtime@localhost/live"},
+            ))
+            read.assert_called_once_with()
+            read.return_value = b"PGHOST=localhost\0PGDATABASE=defaults\0"
+            with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is missing"):
+                promote.runtime_environment()
+
     def test_archive_restricts_paths_and_rejects_links(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -57,16 +76,47 @@ class ReleaseTests(unittest.TestCase):
             script = release / "server/dist/scripts/release-migrations.mjs"
             script.parent.mkdir(parents=True)
             script.touch()
+            script.with_name("release-migration-protocol").write_text(promote.PROTOCOL + "\n")
+            service = {"MainPID": "42", "InvocationID": "live"}
+            env = {"DATABASE_URL": "postgresql://runtime:private@localhost/live"}
+            target = {"database": "live", "role": "runtime", "pid": 42, "keys": [7, 8]}
             with (patch.object(promote, "assert_migration_setup"),
+                  patch.object(promote, "runtime_environment", return_value=(service, "112", "113", env)),
+                  patch.object(promote, "live_service", return_value=service),
+                  patch.object(promote.selectors, "DefaultSelector") as selector,
+                  patch.object(promote.subprocess, "Popen") as popen,
                   patch.object(promote.subprocess, "run") as run):
-                run.return_value.stdout = '{"database":"dacho","role":"runtime","socket":"/run/postgresql","port":"5432"}'
+                selector.return_value.__enter__.return_value.select.return_value = [object()]
+                process = popen.return_value.__enter__.return_value
+                process.stdout.readline.return_value = json.dumps(target).encode()
+                run.return_value.returncode = 0
                 promote.migrate(release)
-                probe, migrate = [call.args[0] for call in run.call_args_list]
-                self.assertIn("--property=User=dacho", probe)
-                self.assertIn("--runtime-target", probe)
+                probe, migrate = popen.call_args.args[0], run.call_args.args[0]
+                self.assertIn("--property=User=112", probe)
+                self.assertIn("--property=Group=113", probe)
+                self.assertIn("--runtime-target-v2", probe)
+                self.assertIn("--property=IPAddressDeny=any", probe)
+                self.assertIn("--property=IPAddressAllow=localhost", probe)
+                self.assertNotIn("private", " ".join(probe + migrate))
+                self.assertEqual(json.loads(process.stdin.write.call_args.args[0]), env)
                 self.assertIn("--property=User=dacho-migrate", migrate)
+                self.assertIn("--property=PrivateNetwork=yes", migrate)
                 self.assertIn("--property=StateDirectory=dacho-release-backups", migrate)
-                self.assertTrue(any(arg.startswith("--setenv=DACHO_MIGRATION_EXPECTED_TARGET=") for arg in migrate))
+                expected = next(arg for arg in migrate if arg.startswith("--setenv=DACHO_MIGRATION_EXPECTED_TARGET="))
+                self.assertEqual(json.loads(expected.split("=", 2)[2]), target)
+                run.return_value.returncode = 1
+                with self.assertRaisesRegex(RuntimeError, "migration preflight or execution failed"):
+                    promote.migrate(release)
+                with patch.object(promote, "live_service", return_value={**service, "MainPID": "43"}):
+                    run.reset_mock()
+                    with self.assertRaisesRegex(RuntimeError, "changed during"):
+                        promote.migrate(release)
+                    run.assert_not_called()
+                process.stdout.readline.return_value = b'{"error":"auth","detail":"private"}'
+                with self.assertRaisesRegex(RuntimeError, "rejected the runtime login") as error:
+                    promote.migrate(release)
+                self.assertNotIn("private", str(error.exception))
+                run.assert_not_called()
 
     def test_migrations_run_before_switch_and_abort_without_restart(self):
         with tempfile.TemporaryDirectory() as directory:
