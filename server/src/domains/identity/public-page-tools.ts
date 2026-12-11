@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { pageTypeSchema, pageWidthSchema, pageBlocksSchema } from "./public-page-blocks.js";
 import { withAccountWrite } from "./account-deletion.js";
 import { createPageDraft, editOwnedPage, lockPageAccount, ownedPage, ownedPublicPages, pageSnapshot, setPagePublication } from "./public-pages.js";
 import { inTransaction, postgresPool } from "../../shared/postgres.js";
@@ -8,6 +9,9 @@ import { pageOf, readHints, security, type RunTool } from "../integrations/tool-
 import type { Scope } from "../integrations/oauth.js";
 
 const fields = z.strictObject({
+  pageType: pageTypeSchema.optional(),
+  layoutWidth: pageWidthSchema.optional(),
+  blocks: pageBlocksSchema.optional(),
   name: z.string().trim().min(1).max(80),
   bio: z.string().max(500),
   instagram: z.string().max(30).optional(),
@@ -45,8 +49,8 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
       inputSchema: { limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).max(1000000).default(0) },
       annotations: readHints, _meta: security("pages:read"),
     }, input => run("pages:read", async () => pageOf((await ownedPublicPages(user)).map(page => {
-      const { id, name, slug, published, url, revision } = pageSnapshot(page);
-      return { id, name, slug, published, url, revision };
+      const { id, name, slug, published, url, revision, pageType } = pageSnapshot(page);
+      return { id, name, slug, published, url, revision, pageType };
     }), input)));
     server.registerTool("get_public_page", {
       description: "Read a page you own, including its private draft content and current revision. Never publish without reviewing the content.",

@@ -31,6 +31,8 @@ export interface AccountProfile {
   canChangeEmail?: boolean;
 }
 export interface PublicProfile {
+  pageType?: "profile" | "project" | "article" | "blank";
+  renderedHtml?: string;
   seoTitle?: string;
   seoDescription?: string;
   introduction?: string;
