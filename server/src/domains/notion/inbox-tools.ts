@@ -47,13 +47,18 @@ async function access(user: string, lock = false) {
     source === account.command_source_id.replace(/-/g, "").toLowerCase();
   const journalSource = process.env.DACHO_NOTION_JOURNAL_SOURCE_ID?.replace(/-/g, "").toLowerCase();
   const journal = !!journalSource && !!account.command_source_id && journalSource === account.command_source_id.replace(/-/g, "").toLowerCase();
-  return { grants, admin: account?.role === "admin", sensitive, journal };
+  const sourceMatches = (value: string | undefined) => !!value && !!account.command_source_id &&
+    value.replace(/-/g, "").toLowerCase() === account.command_source_id.replace(/-/g, "").toLowerCase();
+  const pages = sourceMatches(process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID);
+  const pagePublish = pages && sourceMatches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
+  return { grants, admin: account?.role === "admin", sensitive, journal, pages, pagePublish };
 }
 type Access = Awaited<ReturnType<typeof access>>;
 
 function buildTools(user: string, auth: Access) {
   const tools = new Map<string, Tool>();
-  const permitted = (scope: Scope) => scopeEnabled(auth.grants, scope) && (!["places:summary", "digital:summary"].includes(scope) || auth.sensitive) && (!scope.startsWith("journal:") || auth.journal);
+  const permitted = (scope: Scope) => scopeEnabled(auth.grants, scope) && (!["places:summary", "digital:summary"].includes(scope) || auth.sensitive) && (!scope.startsWith("journal:") || auth.journal) &&
+    (!scope.startsWith("pages:") || auth.pages) && (scope !== "pages:publish" || auth.pagePublish);
   const run: RunTool = async (required, operation) => {
     const scopes = Array.isArray(required) ? required : [required];
     if (!scopes.some(permitted)) throw new HttpError(403, "The required module or consent is not enabled.");
@@ -103,9 +108,11 @@ export async function executeInboxTool(user: string, raw: unknown) {
   }
   const tool = tools.get(item.action);
   if (!tool) throw new HttpError(403, "Unsupported tool or required module or explicit sensitive read consent is not enabled.");
-  const supplied = item.action === "start_boostcamp_sync" ? { ...item.input, requestId: item.requestId } : item.input;
-  if (item.action === "start_boostcamp_sync" && item.input.requestId !== undefined && item.input.requestId !== item.requestId)
-    throw new HttpError(400, "Use the command requestId for the import.");
+  const pageWrite = ["create_public_page", "update_public_page", "publish_public_page", "unpublish_public_page"].includes(item.action);
+  const usesRequestId = pageWrite || item.action === "start_boostcamp_sync";
+  const supplied = usesRequestId ? { ...item.input, requestId: item.requestId } : item.input;
+  if (usesRequestId && item.input.requestId !== undefined && item.input.requestId !== item.requestId)
+    throw new HttpError(400, "Use the command requestId for this operation.");
   const validated = await tool.schema.safeParseAsync(supplied);
   if (!validated.success) throw new HttpError(400, "Invalid tool input. Call describe_tools with the tool name for its schema.");
   const invoke = async () => {
@@ -125,6 +132,7 @@ export async function executeInboxTool(user: string, raw: unknown) {
   // native write items. All canonical handlers remain in the shared toolset.
   const result = await inTransaction(postgresPool(), async () => {
     // Check under the account and module locks before both execution and replay.
+    if (pageWrite) await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth)) throw new HttpError(409, "Access changed; use a new request ID.");
     return postgresWriteReceipt(user, "notion-tool", item.requestId, { ...item, authorization: auth }, invoke);
