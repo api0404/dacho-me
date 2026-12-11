@@ -4,11 +4,11 @@
 
 The shared MCP Command Inbox replaces all synchronized tracker projections. There is no projection worker, provisioning endpoint, settings UI or per-record mapping in the active application. PostgreSQL remains canonical. Native MCP and inbox tool execution, existing command receipts, webhook routing and rate limits are unchanged.
 
-Migration 0023 transfers only the old database/source identities into core.notion_retired_databases and drops core.notion_projections and core.notion_objects. This is additive migration history: older applied migrations are not edited. The manifest is not a synchronization system.
+Migration 0023 copies the old database and source identities into `core.notion_retired_databases`. The two projection tables stay in PostgreSQL for application rollback. Drop them in a follow-up migration once the previous release has been retired as a rollback target.
 
 ## One-time operator cleanup
 
-After validating and backing up the database, deploy the migration and new code. Do not run an old application version against the new schema. Stop the app before applying the cleanup (avoid concurrent connection or Notion edits). Use the same DATABASE_URL and BETTER_AUTH_SECRET as the deployed app, with the matching compiled server.
+After validating and backing up the database, deploy the migration and new code. Run remote cleanup after the rollback window has closed. Stop the app before applying the cleanup to avoid concurrent connection or Notion edits. Use the same DATABASE_URL and BETTER_AUTH_SECRET as the deployed app, with the matching compiled server.
 
 From server/:
 ```sh

@@ -59,3 +59,9 @@ release workflow for future app releases.
 Run releases serially through the workflow. Before deleting old release
 directories, check that they are neither active nor needed for rollback.
 Release rollback restores application files. Apply checksummed database migrations with the migration role before promotion. The server verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).
+
+For releases that add migrations, compare the live `identity.schema_migrations`
+history with the candidate before dispatching production promotion. Take and
+verify the appropriate backup, apply the migrations, and verify any new
+runtime grants. Migration 0022 needs schema `USAGE` and table
+`SELECT, INSERT, UPDATE, DELETE` for the runtime role in `journal`.

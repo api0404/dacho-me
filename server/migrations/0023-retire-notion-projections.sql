@@ -9,5 +9,6 @@ CREATE TABLE core.notion_retired_databases (
 );
 INSERT INTO core.notion_retired_databases(user_id,kind,namespace,database_id,source_id)
 SELECT user_id,kind,namespace,database_id,source_id FROM core.notion_projections;
-DROP TABLE core.notion_objects;
-DROP TABLE core.notion_projections;
+-- Keep both tables through this release's rollback window. The new
+-- application has no projection runtime. Drop the tables in a later migration
+-- once the previous release is no longer a rollback target.
