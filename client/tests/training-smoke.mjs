@@ -24,6 +24,7 @@ await page.route("**/api/training/analytics", route => route.fulfill({
 }));
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
 let savedStudio, savedBedtime, sparse = false, quieter = false;
+let display = { unit: "percent", capacity: 25 };
 const occupied = { studios: [studio], studio, state: "valid",
   latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
   observed: [{ start: Date.parse("2026-11-24T11:00:00Z"), percentage: 18 }],
@@ -36,8 +37,8 @@ const occupied = { studios: [studio], studio, state: "valid",
   ] };
 function occupancyView() {
   const bedtime = savedBedtime ?? null;
-  if (!savedStudio) return { studios: [studio], studio: null, bedtime };
-  return { ...occupied, bedtime, recommendation: sparse ? { kind: "bedtime" } : quieter
+  if (!savedStudio) return { studios: [studio], studio: null, bedtime, display };
+  return { ...occupied, bedtime, display, recommendation: sparse ? { kind: "bedtime" } : quieter
     ? { kind: "wait", start: Date.parse("2026-11-24T13:00:00Z"), percentage: 35 } : { kind: "now" },
     ...(quieter ? { latest: { ...occupied.latest, percentage: 70 } } : {}),
     ...(sparse ? { observed: [], forecasts: occupied.forecasts.slice(0, 2) } : {}),
@@ -46,7 +47,7 @@ function occupancyView() {
 await page.route("**/api/training/occupancy", route => route.fulfill({ json: occupancyView() }));
 const score = { hours: 2, mae: 10, bias: -5, rmse: 11.2 };
 await page.route("**/api/training/occupancy?studioId=1", route => route.fulfill({
-  json: { ...occupied, accuracy: [{ leadMinutes: 55, model: score, pairedModel: null, provider: null }] },
+  json: { ...occupied, display, accuracy: [{ leadMinutes: 55, model: score, pairedModel: null, provider: null }] },
 }));
 await page.route("**/api/training/occupancy/history?*", route => {
   const params = new URL(route.request().url()).searchParams;
@@ -77,6 +78,10 @@ await page.route("**/api/training/occupancy/preference", route => {
 await page.route("**/api/training/occupancy/bedtime", route => {
   savedBedtime = route.request().postDataJSON().bedtime;
   return route.fulfill({ json: occupancyView() });
+});
+await page.route("**/api/training/occupancy/display", route => {
+  if (route.request().method() === "PUT") display = route.request().postDataJSON();
+  return route.fulfill({ json: display });
 });
 let saved;
 await page.route("**/api/training/settings", route => {
@@ -167,13 +172,21 @@ try {
   await settings.getByLabel("Bedtime").fill("14:00");
   await settings.getByRole("button", { name: "Save bedtime" }).click();
   await settings.getByText("Bedtime saved.", { exact: true }).waitFor();
+  const occupancySettings = page.getByRole("region", { name: "Gym occupancy display" });
+  await occupancySettings.getByLabel("Display unit").selectOption("people");
+  await occupancySettings.getByLabel("People at 100% occupancy").fill("50");
+  await occupancySettings.getByRole("button", { name: "Save occupancy display" }).click();
+  await occupancySettings.getByText("Occupancy display saved.").waitFor();
+  assert.deepEqual(display, { unit: "people", capacity: 50 });
   sparse = true;
   await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Home", exact: true }).click();
   await gym.getByText("Too close to bedtime · 14:00", { exact: true }).waitFor();
+  await gym.getByText("12 people", { exact: true }).waitFor();
   assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 6);
   assert.equal(await gym.locator(".gym-occupancy-meter").count(), 3);
   sparse = false;
   quieter = true;
+  display = { unit: "percent", capacity: 25 };
   savedBedtime = "23:00";
   await page.reload();
   await gym.getByText("Quieter at 14:00 · ~35%", { exact: true }).waitFor();

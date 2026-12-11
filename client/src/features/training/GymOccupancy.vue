@@ -14,7 +14,12 @@ import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import "./gym-occupancy.css";
-import type { ForecastAccuracy } from "./occupancy-model";
+import {
+  legacyOccupancyDisplay,
+  occupancyLabel,
+  type ForecastAccuracy,
+  type OccupancyDisplay,
+} from "./occupancy-model";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ standalone?: boolean }>();
@@ -34,6 +39,7 @@ type Bar = {
 };
 type Occupancy = {
   bedtime?: string | null;
+  display?: OccupancyDisplay;
   recommendation?:
     | { kind: "now" | "busy" | "bedtime" }
     | { kind: "wait" | "forecast"; start: number; percentage: number }
@@ -54,6 +60,9 @@ type Occupancy = {
 
 const hour = 3_600_000;
 const data = ref<Occupancy>();
+const display = computed(() => data.value?.display ?? legacyOccupancyDisplay);
+const formatOccupancy = (value: number, kind: "live" | "aggregate" = "live") =>
+  occupancyLabel(value, display.value, kind);
 const error = ref("");
 const saving = ref(false);
 const clock = ref(Date.now());
@@ -200,7 +209,7 @@ const gymAdvice = computed(() => {
       const tomorrow =
         dayFormatter.value.format(advice.start) !==
         dayFormatter.value.format(clock.value);
-      return `${advice.kind === "wait" ? "Quieter at" : "Quiet forecast at"} ${localTime(advice.start)}${tomorrow ? " tomorrow" : ""} · ~${Math.round(advice.percentage)}%`;
+      return `${advice.kind === "wait" ? "Quieter at" : "Quiet forecast at"} ${localTime(advice.start)}${tomorrow ? " tomorrow" : ""} · ~${formatOccupancy(advice.percentage)}`;
     }
   }
 });
@@ -213,7 +222,7 @@ function showTick(index: number) {
   );
 }
 function barLabel(bar: Bar) {
-  return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${Math.round(bar.percentage)}%`}`;
+  return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${formatOccupancy(bar.percentage)}`}`;
 }
 
 const chartPoints = computed(() =>
@@ -224,12 +233,7 @@ const chartPoints = computed(() =>
     values: [
       bar.percentage === null
         ? "No data"
-        : bar.label +
-          " · " +
-          bar.percentage.toLocaleString(undefined, {
-            maximumFractionDigits: 2,
-          }) +
-          "%",
+        : bar.label + " · " + formatOccupancy(bar.percentage, bar.kind === "live" ? "live" : "aggregate"),
     ],
   })),
 );
@@ -353,8 +357,8 @@ onUnmounted(stopPolling);
       <div>
         <template v-if="live && level">
           <div class="gym-occupancy-reading">
-            <strong class="home-number">{{ live.percentage }}%</strong>
-            <span class="home-note">{{ levelLabels[level] }}</span>
+            <strong class="home-number">{{ formatOccupancy(live.percentage) }}</strong>
+            <span class="home-note">{{ levelLabels[level] }}<template v-if="display.unit === 'people'"> · Estimated</template></span>
           </div>
         </template>
         <p
@@ -363,7 +367,7 @@ onUnmounted(stopPolling);
           "
           class="home-note gym-occupancy-status"
         >
-          Live data is stale. Last reading {{ latest.percentage }}%.
+          Live data is stale. Last reading {{ formatOccupancy(latest.percentage) }}.
         </p>
         <p v-else class="home-note gym-occupancy-status">
           No current occupancy reading.
@@ -433,6 +437,7 @@ onUnmounted(stopPolling);
     v-if="standalone && data?.studio"
     :studio="data.studio"
     :accuracy="data.accuracy ?? []"
+    :display="display"
   />
   <template v-else-if="standalone && !data?.studios.length">
     <InlineNotice v-if="error" tone="error"

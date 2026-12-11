@@ -23,6 +23,8 @@ import {
   modelForecastSnapshots,
   needsProviderForecast,
   occupancyHistory,
+  occupancyDisplay,
+  saveOccupancyDisplay,
   occupancyRange,
   occupancyRawExport,
   overview,
@@ -372,6 +374,21 @@ const historyExportInput = historyInput.omit({ date: true }).extend({
 export async function registerOccupancyRoutes(app: FastifyInstance) {
   const training = { onRequest: requireAnyModule("boostcamp") };
   const admin = { onRequest: requireAdmin };
+  app.get("/training/occupancy/display", training, async (request, reply) => {
+    return reply.header("Cache-Control", "private, no-store").send(
+      await occupancyDisplay(request.principal!.id),
+    );
+  });
+  app.put("/training/occupancy/display", training, async (request, reply) => {
+    const parsed = z.object({
+      unit: z.enum(["people", "percent"]),
+      capacity: z.number().int().min(1).max(10000),
+    }).safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, "Choose an occupancy unit and a capacity of 1–10000 people.");
+    return reply.header("Cache-Control", "private, no-store").send(
+      await saveOccupancyDisplay(request.principal!.id, parsed.data),
+    );
+  });
   app.get("/training/occupancy", training, async (request) => {
     const parsed = z
       .object({ studioId: historyInput.shape.studioId.optional() })

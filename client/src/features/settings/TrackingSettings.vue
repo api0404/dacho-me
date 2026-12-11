@@ -7,6 +7,7 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import SettingsRow from "./SettingsRow.vue";
 import PreferredSleepTime from "./PreferredSleepTime.vue";
+import OccupancyDisplaySettings from "./OccupancyDisplaySettings.vue";
 const props = defineProps<{ area: string }>();
 const weight = ref<WeightSettings>();
 const program = ref<Analytics>();
@@ -91,6 +92,7 @@ onMounted(load);
       <a href="/training#program">View split and exercise targets</a>
     </section>
     <PreferredSleepTime v-if="area === 'activity'" />
+    <OccupancyDisplaySettings v-if="area === 'activity'" />
     <div class="settings-group">
       <SettingsRow
         v-if="area === 'body'"

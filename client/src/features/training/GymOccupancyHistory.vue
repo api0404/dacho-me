@@ -9,15 +9,19 @@ import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
-import type {
-  ForecastAccuracy,
-  ForecastScore,
-  OccupancyHistory,
+import {
+  legacyOccupancyDisplay,
+  occupancyLabel,
+  type ForecastAccuracy,
+  type ForecastScore,
+  type OccupancyHistory,
+  type OccupancyDisplay,
 } from "./occupancy-model";
 
 const props = defineProps<{
   studio: { id: number; name: string; timeZone: string };
   accuracy: ForecastAccuracy[];
+  display?: OccupancyDisplay;
 }>();
 const timeZone = props.studio.timeZone;
 const calendar = new Intl.DateTimeFormat("sv-SE", {
@@ -238,10 +242,15 @@ const signed = new Intl.NumberFormat("en", {
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
-const percent = (value: number | null) =>
-  value === null ? "—" : oneDecimal.format(value) + "%";
-const points = (value: number, withSign = false) =>
-  (withSign ? signed : oneDecimal).format(value) + " pp";
+const display = computed(() => props.display ?? legacyOccupancyDisplay);
+const percent = (value: number | null) => occupancyLabel(value, display.value);
+const axisLabel = (value: number) => occupancyLabel(value, display.value, "axis");
+const points = (value: number, withSign = false) => {
+  const people = display.value.unit === "people";
+  return (withSign ? signed : oneDecimal).format(
+    people ? value * display.value.capacity / 100 : value,
+  ) + (people ? " people" : " pp");
+};
 
 function chooseDate(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -388,7 +397,7 @@ watch(
         <div class="occupancy-history-graph">
           <div class="occupancy-history-scale" aria-hidden="true">
             <span v-for="tick in [100, 75, 50, 25, 0]" :key="tick"
-              >{{ tick }}%</span
+              >{{ axisLabel(tick) }}</span
             >
           </div>
           <ChartInspection
@@ -416,7 +425,7 @@ watch(
           </ChartInspection>
         </div>
         <figcaption class="muted occupancy-history-caption">
-          <span>Recorded occupancy · Hourly averages</span
+          <span>{{ display.unit === 'people' ? 'Estimated people' : 'Recorded occupancy' }} · Hourly averages</span
           ><span>{{ sampleCount }} readings</span>
         </figcaption>
       </figure>
@@ -593,7 +602,7 @@ watch(
         <div class="occupancy-history-graph">
           <div class="occupancy-history-scale" aria-hidden="true">
             <span v-for="tick in [100, 75, 50, 25, 0]" :key="tick"
-              >{{ tick }}%</span
+              >{{ axisLabel(tick) }}</span
             >
           </div>
           <ChartInspection
@@ -735,6 +744,7 @@ watch(
         Reconstructed forecasts replay the current algorithm using information
         available at the time. Archived forecasts are original saved
         predictions. Errors use completed hours with at least eight readings.
+        <template v-if="display.unit === 'people'"> Person estimates and errors are scaled from percentages using the configured reference capacity. At the 5% floor, the actual count is unknown.</template>
         Lower MAE is better; positive bias means overestimation. RMSE gives
         larger misses more weight. Times in {{ timeZone.replaceAll("_", " ") }}.
       </p>

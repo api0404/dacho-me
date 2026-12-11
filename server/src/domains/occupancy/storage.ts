@@ -535,13 +535,33 @@ export async function occupancyHistory(
   };
 }
 
+export type OccupancyDisplay = { unit: "people" | "percent"; capacity: number };
+
+export async function occupancyDisplay(userId: string): Promise<OccupancyDisplay> {
+  const result = await postgresConnection().query<OccupancyDisplay>(
+    "SELECT unit, capacity FROM occupancy.display_preferences WHERE user_id=$1",
+    [userId],
+  );
+  return result.rows[0] ?? { unit: "people", capacity: 25 };
+}
+
+export async function saveOccupancyDisplay(userId: string, display: OccupancyDisplay) {
+  await postgresConnection().query(
+    `INSERT INTO occupancy.display_preferences (user_id,unit,capacity)
+     VALUES ($1,$2,$3)
+     ON CONFLICT (user_id) DO UPDATE SET unit=excluded.unit, capacity=excluded.capacity`,
+    [userId, display.unit, display.capacity],
+  );
+  return display;
+}
+
 export async function overview(
   userId: string,
   admin: boolean,
   now = Date.now(),
   requestedStudio?: number,
 ) {
-  const [available, preference, bedtimes] = await Promise.all([
+  const [available, preference, bedtimes, display] = await Promise.all([
     studios(),
     postgresConnection().query<{ studio_id: number }>(
       "SELECT studio_id::float8 FROM occupancy.preferences WHERE user_id=$1",
@@ -551,6 +571,7 @@ export async function overview(
       "SELECT bedtime FROM occupancy.bedtimes WHERE user_id=$1",
       [userId],
     ),
+    occupancyDisplay(userId),
   ]);
   const allowed = available.filter(
     (studio) => studio.enabled && (admin || studio.shared),
@@ -564,7 +585,7 @@ export async function overview(
     (row) => row.id === (requestedStudio ?? preference.rows[0]?.studio_id),
   );
   const bedtime = bedtimes.rows[0]?.bedtime ?? null;
-  if (!studio) return { studios: choices, studio: null, bedtime };
+  if (!studio) return { studios: choices, studio: null, bedtime, display };
   const [latest, history] = await Promise.all([
     latestReading(studio.id, now),
     observations(studio.id, now - profileHistory - accuracyHistory, now),
@@ -636,6 +657,7 @@ export async function overview(
       .filter((slot) => slot.today)
       .map((slot) => slot.prediction),
     bedtime,
+    display,
     recommendation,
     accuracy: await forecastAccuracy(studio, history, now, start, profile),
   };
