@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { shift, today } from "../../shared/calendar.js";
-import type { Scope } from "../integrations/oauth.js";
+import { activeMcpUser, scopeEnabled, type Scope } from "../integrations/oauth.js";
 import { dates, localDays, pageInput, pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
 import { analyticsScopes, catalog, publicDefinition, type Definition } from "./catalog.js";
 import { lazyTraining, readSeries, type Series, type Sample } from "./sources.js";
@@ -26,7 +26,8 @@ const range = z.union([
 ]);
 const grain = z.enum(["day", "week", "month", "training_session"]);
 type Grain = z.infer<typeof grain>;
-const common = { range, grain: grain.default("day"), ...pageInput };
+const pagination = { ...pageInput, limit: z.number().int().min(1).max(50).default(25) };
+const common = { range, grain: grain.default("day"), ...pagination };
 type Anchor = { day: string; key: string; days: string[] };
 type Point = { value: number | null; observed: number; expected: number; incomplete: number; unknownCompleteness: number };
 function resolveRange(input: z.infer<typeof range>) {
@@ -49,7 +50,7 @@ function findDefinition(definitions: Definition[], expr: Expression) {
 function dayOffset(expr: Expression) {
   return -expr.lagDays - (expr.window?.excludeCurrent ? 1 : 0);
 }
-function makePoint(expr: Expression, m: Definition, series: Series, anchor: Anchor, session: boolean): Point {
+function makePoint(expr: Expression, m: Definition, index: Map<string, Sample[]>, anchor: Anchor, session: boolean): Point {
   const direct = session && (m.nativeGrain === "training_session" || m.source === "journal" && !expr.window && !expr.lagDays);
   const operation = expr.aggregation ?? m.defaultAggregation;
   const usable = (s: Sample) => s.complete !== false && Number.isFinite(s.value);
@@ -57,7 +58,7 @@ function makePoint(expr: Expression, m: Definition, series: Series, anchor: Anch
   const values: number[] = [];
   if (direct) {
     expected = 1;
-    const samples = series.samples.filter(s => s.key === anchor.key);
+    const samples = index.get(anchor.key) ?? [];
     const valid = samples.filter(usable);
     incomplete = samples.filter(s => s.complete === false).length;
     unknownCompleteness = valid.filter(s => s.complete === null).length;
@@ -71,7 +72,7 @@ function makePoint(expr: Expression, m: Definition, series: Series, anchor: Anch
       expected += days.length;
       const window: number[] = [];
       for (const date of days) {
-        const samples = series.samples.filter(s => s.day === date);
+        const samples = index.get(date) ?? [];
         const valid = samples.filter(usable);
         if (samples.some(s => s.complete === false)) incomplete++;
         if (valid.some(s => s.complete === null)) unknownCompleteness++;
@@ -91,17 +92,18 @@ function periodKey(day: string, grain: Grain) {
   if (grain === "month") return day.slice(0,7) + "-01";
   return day;
 }
-async function plan(user: string, has: (s: Scope)=>boolean, expressions: Expression[], input: { range: z.infer<typeof range>; grain: Grain }) {
+async function plan(user: string, has: (s: Scope)=>boolean, expressions: Expression[], input: { range: z.infer<typeof range>; grain: Grain; groupBy?: "weekday" }) {
   const { start, end } = resolveRange(input.range);
   const definitions = await catalog(user, has);
   const resolved = expressions.map(expr => ({ expr, metric: findDefinition(definitions, expr) }));
   const session = input.grain === "training_session";
+  if (input.groupBy && input.grain !== "day") throw new HttpError(400, "Weekday grouping requires day grain.");
   if (session && !has("training:read")) throw new HttpError(403, "Training read permission is required for session grain.");
   if (session && resolved.some(({expr,metric}) => metric.nativeGrain === "day" && metric.source !== "journal" && !expr.window && !expr.lagDays))
     throw new HttpError(400, "Session alignment of daily metrics requires an explicit window or lag.");
   if (input.grain !== "day" && !session && expressions.some(e => e.window || e.lagDays))
     throw new HttpError(400, "Calendar windows and lags currently require day or training-session grain.");
-  const getTraining = lazyTraining(user);
+  const getTraining = lazyTraining(user, start, end);
   const anchors: Anchor[] = [];
   if (session) {
     const ids = [...new Set(expressions.flatMap(e => e.filters?.exerciseVariantId ? [e.filters.exerciseVariantId] : []))];
@@ -114,63 +116,76 @@ async function plan(user: string, has: (s: Scope)=>boolean, expressions: Express
   } else {
     const groups = new Map<string, string[]>();
     for (const day of localDays(start,end)) {
-      const key = periodKey(day,input.grain), days = groups.get(key) ?? [];
+      const key = input.groupBy === "weekday" ? String(((new Date(day + "T12:00Z").getUTCDay()+6)%7)+1) : periodKey(day,input.grain), days = groups.get(key) ?? [];
       days.push(day); groups.set(key,days);
     }
-    for (const [key,days] of groups) anchors.push({ key, day:days[0], days });
+    for (const [key,days] of [...groups].sort(([a],[b])=>a.localeCompare(b))) anchors.push({ key, day:days[0], days });
   }
   // Read only authorized providers and bounded date ranges. Sequential reads also
   // avoid overlapping queries on the transaction-bound PostgreSQL client.
-  const loaded: { expr: Expression; metric: Definition; series: Series }[] = [];
+  const loaded: { expr: Expression; metric: Definition; series: Series; index: Map<string, Sample[]>; sourceStart: string; sourceEnd: string }[] = [];
   for (const { expr, metric } of resolved) {
     const first = shift(start, dayOffset(expr)+1-(expr.window?.days??1));
     const last = shift(end, dayOffset(expr));
     const journalSession = session && metric.source === "journal" && !expr.window && !expr.lagDays;
-    const series = await readSeries(user, metric, expr.filters ?? {}, first, last > today() ? today() : last, journalSession, getTraining);
+    const sourceEnd = last > today() ? today() : last;
+    if (first > sourceEnd) throw new HttpError(400, "Requested alignment has no elapsed source dates.");
+    const series = await readSeries(user, metric, expr.filters ?? {}, first, sourceEnd, journalSession, getTraining);
     if (series.samples.length > 5000) throw new HttpError(400,"Too many observations; narrow the range.");
-    loaded.push({expr,metric,series});
+    const direct = session && (metric.nativeGrain === "training_session" || journalSession);
+    const index = new Map<string, Sample[]>();
+    for (const sample of series.samples) {
+      const key = direct ? sample.key : sample.day, values = index.get(key) ?? [];
+      values.push(sample); index.set(key, values);
+    }
+    loaded.push({expr,metric,series,index,sourceStart:first,sourceEnd});
   }
   const timezones = [...new Set(loaded.map(x=>x.series.timezone))];
   if (session) timezones.push("Europe/Vienna");
   if (new Set(timezones).size > 1) throw new HttpError(400, "Metric calendar timezones differ; no implicit timezone conversion.");
-  const rows = anchors.map(a=>({ key:a.key, day:a.day, end:a.days.at(-1), points:loaded.map(({expr,metric,series})=>makePoint(expr,metric,series,a,session)) }));
+  const rows = anchors.map(a=>({ key:a.key, day:a.day, end:a.days.at(-1), points:loaded.map(({expr,metric,index})=>makePoint(expr,metric,index,a,session)) }));
   return {
-    start,end,grain:input.grain,timezone:timezones[0] ?? "Europe/Vienna",rows,
-    metrics:loaded.map(({expr,metric,series})=>({ expression:expr, definition:publicDefinition(metric), unit:series.unit, warnings:series.warnings })),
+    start,end,grain:input.grain,...(input.groupBy&&{groupBy:input.groupBy}),timezone:timezones[0] ?? "Europe/Vienna",rows,
+    metrics:loaded.map(({expr,metric,series,sourceStart,sourceEnd},i)=>({ expression:expr, definition:publicDefinition(metric), unit:series.unit, warnings:series.warnings, sourceRange:{start:sourceStart,end:sourceEnd}, lastObservationDay:series.samples.reduce<string|null>((latest,s)=>latest===null||s.day>latest?s.day:latest,null), coverage:{observedAnchors:rows.filter(r=>r.points[i].value!==null).length,eligibleAnchors:rows.length} })),
   };
 }
 export function registerAnalyticsTools(server: McpServer,user: string,run: RunTool,has: (s: Scope)=>boolean) {
   const allowed = analyticsScopes.filter(has);
   if (!allowed.length) return;
   const meta = { annotations:readHints, _meta:security(...allowed) };
+  const currentHas = async () => {
+    const account = await activeMcpUser(user);
+    if (!account) throw new HttpError(403, "Account is unavailable.");
+    return (scope: Scope) => has(scope) && scopeEnabled(account.grants, scope);
+  };
   server.registerTool("describe_metrics",{
     ...meta, description:"Discover authorized analytics metrics, units, versions, filters and supported grains. Use search_training_exercises and list_zones for filter values.",
-    inputSchema:{ ...pageInput, search:z.string().max(120).optional() },
+    inputSchema:{ ...pagination, search:z.string().max(120).optional() },
   },input=>run(allowed,async()=>{
     const search=input.search?.toLowerCase();
-    const items=(await catalog(user,has)).map(publicDefinition).filter(m=>!search||m.id.toLowerCase().includes(search)||m.label.toLowerCase().includes(search));
+    const items=(await catalog(user,await currentHas())).map(publicDefinition).filter(m=>!search||m.id.toLowerCase().includes(search)||m.label.toLowerCase().includes(search));
     return pageOf(items,input);
   }));
   server.registerTool("explain_metric",{
     ...meta, description:"Explain one authorized analytics metric and its definition.",
     inputSchema:{ metric:z.string().min(1).max(200) },
   },({metric})=>run(allowed,async()=>{
-    const found=(await catalog(user,has)).find(m=>m.id===metric);
+    const found=(await catalog(user,await currentHas())).find(m=>m.id===metric);
     if(!found) throw new HttpError(404,"Metric is unavailable or not authorized.");
     return { metric:publicDefinition(found) };
   }));
   server.registerTool("query_metrics",{
     ...meta,description:"Query bounded calendar or workout observations with authorized metrics, typed filters, aggregation, windows and lag. Missing or incomplete observations are excluded.",
-    inputSchema:{ ...common, metrics:z.array(expression).min(1).max(8) },
+    inputSchema:{ ...common, groupBy:z.literal("weekday").optional(), metrics:z.array(expression).min(1).max(8) },
   },input=>run(allowed,async()=>{
-    const {rows,...metadata}=await plan(user,has,input.metrics,input);
+    const {rows,...metadata}=await plan(user,await currentHas(),input.metrics,input);
     return {...metadata,...pageOf(rows,input)};
   }));
   server.registerTool("correlate_metrics",{
     ...meta, description:"Compute Pearson and/or Spearman association on paired aligned observations. Positive lagDays uses earlier source days. No causal inference; small samples are exploratory.",
     inputSchema:{ ...common,x:expression,y:expression,method:z.array(z.enum(["pearson","spearman"])).min(1).max(2).default(["pearson","spearman"]),includePairs:z.boolean().default(false) },
   },input=>run(allowed,async()=>{
-    const {rows,...metadata}=await plan(user,has,[input.x,input.y],input);
+    const {rows,...metadata}=await plan(user,await currentHas(),[input.x,input.y],input);
     const pairs=rows.flatMap(row=>row.points[0].value!==null&&row.points[1].value!==null?[{key:row.key,day:row.day,x:row.points[0].value,y:row.points[1].value}]:[]);
     const statistics=Object.fromEntries([...new Set(input.method)].map(method=>{
       const coefficient=method==="pearson"?pearson(pairs):spearman(pairs);

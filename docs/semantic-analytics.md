@@ -8,10 +8,10 @@ Use the shared native MCP toolset or the Notion Command Inbox. Discover the live
 
 - `describe_metrics`: paginated, permission-filtered catalog with optional search.
 - `explain_metric`: one definition by ID.
-- `query_metrics`: up to eight metric expressions, inclusive date range, day/week/month or training-session grain, paginated rows.
+- `query_metrics`: up to eight metric expressions, inclusive date range, day/week/month or training-session grain, optional weekday grouping on day grain, paginated rows (maximum 50 per page).
 - `correlate_metrics`: two expressions, Pearson and/or tie-aware Spearman; sample/exclusion counts, optional paginated pairs.
 
-Each expression accepts metric, supported aggregation, typed filters, optional window (days and excludeCurrent), and lagDays (positive is earlier). A window is complete only if all expected daily observations are usable. Week/month grouping cannot currently use windows or lags. Session grain requires training read and explicit window/lag for ordinary daily metrics. Journal session alignment uses exactly one explicit workout reference. Different source calendar timezones are rejected rather than silently joined.
+Each expression accepts metric, supported aggregation, typed filters, optional window (days and excludeCurrent), and lagDays (positive is earlier). A window is complete only if all expected daily observations are usable. Week/month grouping cannot currently use windows or lags. Session grain requires training read and explicit window/lag for ordinary daily metrics. Journal session alignment uses exactly one explicit workout reference. Different source calendar timezones are rejected rather than silently joined. Every result includes the resolved source range, latest observed date and usable anchor counts.
 
 Example Notion envelope (replace exercise variant ID with one returned by `search_training_exercises`):
 

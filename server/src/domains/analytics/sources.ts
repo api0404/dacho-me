@@ -24,11 +24,10 @@ const mean = (a: number[]) => aggregate(a, "avg");
 const requireShortRange = (start: string, end: string) => {
   if (end > shift(start, 30)) throw new HttpError(400, "This source allows at most 31 days including lookback.");
 };
-export function trainingSeries(sessions: Session[], id: string, metric: string, start: string, end: string): Series {
-  const exercise = sessions.flatMap(s => s.exercises).find(e => e.series === id);
+export function trainingSeries(sessions: Session[], id: string, mode: string, metric: string, start: string, end: string): Series {
   const units: Record<string, string> = { barbell: "kg", dumbbell: "kg_per_dumbbell", equipment: "kg_equipment", weighted: "kg_added" };
-  if (!exercise || !units[exercise.mode]) throw new HttpError(400, "Choose a discovered exercise variant with a comparable external load.");
-  const unit = units[exercise.mode] + (metric === "training.volume" ? " × reps" : "");
+  if (!units[mode]) throw new HttpError(400, "Choose a discovered exercise variant with a comparable external load.");
+  const unit = units[mode] + (metric === "training.volume" ? " × reps" : "");
   const samples: Sample[] = [];
   for (const s of sessions) {
     if (!s.day || s.day < start || s.day > end) continue;
@@ -55,8 +54,11 @@ export async function readSeries(user: string, m: Definition, filters: Filters, 
     if (m.legacy === "steps") result.timezone = (await activitySettings(user)).timezone ?? defaultActivityZone;
     return result;
   }
-  if (m.id === "training.estimated_1rm" || m.id === "training.volume")
-    return trainingSeries(await getTraining(), filters.exerciseVariantId!, m.id, start, end);
+  if (m.id === "training.estimated_1rm" || m.id === "training.volume") {
+    const { rows } = await db.query<{ mode: string }>("SELECT mode FROM training.exercise_variants WHERE user_id=$1 AND series=$2", [user, filters.exerciseVariantId]);
+    if (!rows.length) throw new HttpError(404, "Exercise variant is unavailable.");
+    return trainingSeries(await getTraining(), filters.exerciseVariantId!, rows[0].mode, m.id, start, end);
+  }
   if (m.source === "body") {
     const { rows } = await db.query<{ day: string; value: number }>(
       `SELECT s.day::text,avg(v.value)::float8 AS value FROM body.measurement_values v
@@ -156,7 +158,7 @@ export async function readSeries(user: string, m: Definition, filters: Filters, 
   }
   throw new HttpError(400, "Unsupported analytics source.");
 }
-export function lazyTraining(user: string) {
+export function lazyTraining(user: string, start: string, end: string) {
   let promise: Promise<Session[]> | undefined;
-  return () => promise ??= trainingHistory(user).then(r => r.sessions);
+  return () => promise ??= trainingHistory(user, { start, end }).then(r => r.sessions);
 }

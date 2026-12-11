@@ -86,7 +86,7 @@ export async function observations(
       );
     },
     "training:read": async () => {
-      const { sessions } = await trainingHistory(user);
+      const { sessions } = await trainingHistory(user, { start, end });
       for (const metric of sessionMetrics) values[metric] = new Map();
       for (const session of sessions) {
         const date = session.day;

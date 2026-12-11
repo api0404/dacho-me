@@ -17,7 +17,7 @@ type SetRow = Omit<TrainingSet, "startedAt" | "completedAt"> & {
   completed_at: Date | null;
 };
 
-export async function trainingAnalytics(user: string) {
+export async function trainingAnalytics(user: string, range?: { start: string; end: string }) {
   const db = postgresConnection();
   const [plan, log] = await Promise.all([
     db.query<PlanRow>(
@@ -37,9 +37,10 @@ export async function trainingAnalytics(user: string) {
         s.set_type AS "setType",s.note,x.mode,x.per_side AS "perSide"
       FROM training.sets s JOIN training.sessions w ON (w.user_id,w.id)=(s.user_id,s.session_id)
       JOIN training.exercise_variants x ON (x.user_id,x.series)=(s.user_id,s.series)
-      WHERE s.user_id=$1 ORDER BY w.day,s.exercise_position,s.set_position,s.id
+      WHERE s.user_id=$1 AND ($2::date IS NULL OR w.day >= $2) AND ($3::date IS NULL OR w.day <= $3)
+      ORDER BY w.day,s.exercise_position,s.set_position,s.id
     `,
-      [user],
+      [user, range?.start ?? null, range?.end ?? null],
     ),
   ]);
   const program = programFrom(

@@ -26,7 +26,7 @@ const legacyIds: Record<Metric, string> = {
   fat: "nutrition.fat", steps: "movement.steps", weight: "body.weight",
   training_sessions: "training.sessions", training_sets: "training.sets", training_minutes: "training.minutes",
 };
-export const staticDefinitions: Definition[] = Object.entries(metrics).map(([name, meta]) => {
+export const staticDefinitions: Definition[] = Object.entries(metrics).map<Definition>(([name, meta]) => {
   const legacy = name as Metric;
   return {
     id: legacyIds[legacy], label: name, unit: meta.unit, version: "1",
@@ -70,7 +70,7 @@ export async function catalog(user: string, has: (scope: Scope) => boolean): Pro
       'SELECT id::text,original_field_name AS name,unit FROM body.measurement_fields WHERE user_id=$1 ORDER BY id LIMIT 500', [user]);
     for (const row of rows) result.push(definition("body.measurement." + row.id, row.name, row.unit ?? "unspecified", "body", ["body:read"],
       "Mean of recorded values per day for one measurement field; no interpolation.",
-      { fieldId: row.id, allowedAggregations: nonAdditive, defaultAggregation: "avg" }));
+      { fieldId: row.id, version: "1:" + (row.unit ?? "unspecified"), allowedAggregations: nonAdditive, defaultAggregation: "avg" }));
   }
   if (has("journal:read")) {
     const { rows } = await db.query<{ id: string; name: string; unit: string; revision: string; minimum: number; maximum: number }>(
@@ -84,5 +84,5 @@ export async function catalog(user: string, has: (scope: Scope) => boolean): Pro
 export function publicDefinition(m: Definition) {
   const { legacy: _legacy, fieldId: _fieldId, ...rest } = m;
   return { ...rest, allowedGrains: ["day", "week", "month", ...(m.nativeGrain === "training_session" || m.source === "journal" ? ["training_session"] : ["training_session via explicit day window"])],
-    dimensions: ["date", "weekday", ...m.filters], missingPolicy: "exclude", supportsRolling: m.nativeGrain === "day", supportsLag: m.nativeGrain === "day" };
+    dimensions: ["date", "weekday"], filterDimensions: m.filters, missingPolicy: "exclude", supportsRolling: m.nativeGrain === "day", supportsLag: m.nativeGrain === "day" };
 }
