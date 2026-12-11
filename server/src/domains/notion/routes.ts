@@ -88,6 +88,9 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       const selected = notionScopes.filter(scope => requested.includes(scope));
       if (selected.some(scope => !scopeEnabled(grants, scope)))
         throw new HttpError(403, "A requested module is not enabled.");
+      if (current.command_permission_source_id === current.command_source_id &&
+          JSON.stringify(current.command_scopes) === JSON.stringify(selected))
+        return state(user);
       await postgresConnection().query(
         "UPDATE core.notion_connections SET command_scopes=$2,command_permission_source_id=command_source_id,command_permission_revision=$3 WHERE user_id=$1",
         [user, selected, randomUUID()],

@@ -11,6 +11,11 @@ test("Notion and native MCP share tracker registrations, canonical writes and tr
   const user="notion-writer", other="notion-reader";
   const owner=(await signIn(app,await seedAccount(pool,user,{weight:true,nutrition:true}))).headers;
   await seedAccount(pool,other,{nutrition:true});
+  // Exercise the real transport authorization with provisioned fixture inboxes.
+  for (const id of [user, other]) {
+    const source = randomUUID();
+    await pool.query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_scopes,command_permission_source_id,command_permission_revision) VALUES($1,$2,$3,$4,$5,true,$6,$4,$7)",[id,"fixture-token",randomUUID(),source,randomUUID(),["nutrition:read","nutrition:write","body:read","body:write","goals:read","goals:write"],randomUUID()]);
+  }
   const {executeNotionCommand:execute}=await import("../../dist/src/domains/notion/commands.js");
   const {boundedInboxResult}=await import("../../dist/src/domains/notion/inbox-tools.js");
   const {saveFood,findEntry}=await import("../../dist/src/domains/nutrition/data.js");

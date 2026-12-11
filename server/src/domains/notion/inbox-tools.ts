@@ -66,9 +66,8 @@ async function access(user: string, lock = false) {
     rows: [account],
   } = await postgresConnection().query<{
     role: string | null;
-    command_source_id: string | null;
   }>(
-    'SELECT u.role,c.command_source_id FROM identity."user" u LEFT JOIN core.notion_connections c ON c.user_id=u.id WHERE u.id=$1 AND u."emailVerified"',
+    'SELECT u.role FROM identity."user" u WHERE u.id=$1 AND u."emailVerified"',
     [user],
   );
   if (!account)

@@ -15,7 +15,7 @@ export const permissionGroups = [
   { name: "Public Pages", permissions: [{ scope: "pages:read", label: "Read pages and drafts" }, { scope: "pages:write", label: "Create and edit drafts" }, { scope: "pages:publish", label: "Publish, unpublish and edit live pages" }] },
 ] as const satisfies readonly { name: string; permissions: readonly { scope: Scope; label: string }[] }[];
 
-export const notionScopes: Scope[] = permissionGroups.flatMap(group => group.permissions.map(permission => permission.scope));
+export const notionScopes: Scope[] = permissionGroups.flatMap<Scope>(group => group.permissions.map(permission => permission.scope));
 const restricted = (scope: Scope) => scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
 export const defaultNotionScopes = notionScopes.filter(scope => !restricted(scope));
 
@@ -47,7 +47,7 @@ export function connectionPermissions(connection: PermissionConnection | undefin
       (scope === "places:summary" || scope === "digital:summary" ? sensitive :
         scope.startsWith("journal:") ? journal : scope === "pages:publish" ? pagePublish : pages))
     : connection?.command_permission_source_id === source
-      ? notionScopes.filter(scope => connection.command_scopes?.includes(scope))
+      ? notionScopes.filter(scope => connection?.command_scopes?.includes(scope))
       : [];
   const effective = selected.filter(scope => scopeEnabled(grants, scope));
   return { sourceId: source, revision: connection?.command_permission_revision ?? null, legacy, sensitive, journal, pages, pagePublish, selected, effective };
