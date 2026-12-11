@@ -113,7 +113,7 @@ function renderBlock(block: PageBlock, assetUrl: (id: string) => string) {
     case "gallery": content = '<div class="typed-gallery">' + block.images.map(i => imageHtml(i, assetUrl)).join("") + '</div>'; break;
     case "features": content = '<div class="typed-feature-grid">' + block.items.map(i => '<article><h3>' + e(i.title) + '</h3><p>' + e(i.description) + '</p></article>').join("") + '</div>'; break;
     case "resources": content = '<div class="typed-resources">' + block.items.map(i => '<article>' + linkHtml(i) + (i.description ? '<p>' + e(i.description) + '</p>' : '') + '</article>').join("") + '</div>'; break;
-    case "code": content = '<div class="typed-code"><div class="typed-code-header"><span>' + e(block.language || "Text") + '</span><button type="button" data-page-copy hidden>Copy</button></div><pre><code>' + e(block.code) + '</code></pre></div>'; break;
+    case "code": content = '<div class="typed-code"><div class="typed-code-header"><span>' + e(block.language || "Text") + '</span><button type="button" data-page-copy>Copy</button></div><pre><code>' + e(block.code) + '</code></pre></div>'; break;
     case "accordion": content = block.items.map(i => '<details><summary>' + e(i.title) + '</summary>' + renderPageText(i.text) + '</details>').join(""); break;
     case "tabs": content = '<div class="typed-tabs">' + block.items.map((i,n) => '<details name="page-tabs-' + e(block.id) + '"' + (n === 0 ? ' open' : '') + '><summary>' + e(i.title) + '</summary>' + renderPageText(i.text) + '</details>').join("") + '</div>'; break;
     case "statistics": {

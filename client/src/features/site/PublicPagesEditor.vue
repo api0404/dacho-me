@@ -7,6 +7,8 @@ import { usePageItemOrder } from "./usePageItemOrder";
 import LivePageLink from "./LivePageLink.vue";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+import PageBlocksEditor from "./PageBlocksEditor.vue";
+import { pageTypes, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
 
 type Link = { label: string; url: string; pinned: boolean };
 type Featured = {
@@ -17,6 +19,10 @@ type Featured = {
   collectionId?: string;
 };
 type Page = {
+  pageType?: PageType;
+  layoutWidth?: PageWidth;
+  blocks?: PageBlock[];
+  revision?: string;
   seoTitle?: string;
   seoDescription?: string;
   introduction?: string;
@@ -96,7 +102,7 @@ function existingLinks(page: Page) {
     )
   )
     links.push({ label: "Website", url: page.website, pinned: false });
-  return [...links, ...page.links];
+  return [...page.links, ...links.filter(link => !page.links.some(item => item.url === link.url))];
 }
 
 async function focusHeading() {
@@ -107,12 +113,15 @@ async function focusHeading() {
 function edit(page?: Page) {
   draft.value = page
     ? (JSON.parse(
-        JSON.stringify({ ...page, links: existingLinks(page) }),
+        JSON.stringify({ ...page, pageType: page.pageType ?? "profile", layoutWidth: page.layoutWidth ?? "standard", blocks: page.blocks ?? [], links: existingLinks(page) }),
       ) as Page)
     : {
         introduction: "",
         featuredTitle: "Selected projects",
-        indexable: true,
+        indexable: false,
+        pageType: "profile",
+        layoutWidth: "standard",
+        blocks: [],
         id: "",
         slug: null,
         name: props.name,
@@ -193,8 +202,10 @@ async function chooseImage(event: Event) {
   reader.readAsDataURL(file);
 }
 
-async function save() {
+async function save(draftOnly = false) {
   if (!draft.value || busy.value || imageReading.value) return;
+  if (!draftOnly && !root.value && !draft.value.slug?.trim()) { error.value = "Choose a public address before publishing."; return; }
+  if (!draftOnly && saved.value?.slug !== null && saved.value && draft.value.pageType !== "profile" && !confirm("Publish these changes immediately?")) return;
   busy.value = true;
   error.value = "";
   const {
@@ -209,10 +220,10 @@ async function save() {
     indexable,
     links,
     featured,
-    pageImage,
+    pageImage, pageType, layoutWidth, blocks, revision,
   } = draft.value;
   try {
-    const result = await apiJson<{ id: string; pageImage?: string | null }>(
+    const result = await apiJson<{ id: string; pageImage?: string | null; page?: Page }>(
       endpoint + (id ? "/" + encodeURIComponent(id) : ""),
       {
         method: id ? "PUT" : "POST",
@@ -226,6 +237,7 @@ async function save() {
           indexable,
           links,
           featured,
+          pageType, layoutWidth, blocks, expectedRevision: revision, draftOnly,
           instagram: "",
           github: "",
           website: "",
@@ -234,9 +246,10 @@ async function save() {
         }),
       },
     );
-    const page = {
+    const page = result.page ?? {
       id: result.id,
-      slug: slug?.trim().toLowerCase() ?? null,
+      slug: draftOnly ? null : slug?.trim().toLowerCase() ?? null,
+      pageType, layoutWidth, blocks, revision,
       name,
       bio,
       seoTitle,
@@ -254,6 +267,11 @@ async function save() {
     pages.value = id
       ? pages.value.map((item) => (item.id === id ? page : item))
       : [...pages.value, page];
+    if (draftOnly) {
+      edit(page);
+      message.value = "Draft saved.";
+      return;
+    }
     draft.value = undefined;
     message.value = id ? "Changes are live." : "Page created and live.";
     await focusHeading();
@@ -264,6 +282,16 @@ async function save() {
   }
 }
 
+async function unpublish(page: Page) {
+  if (!page.revision || page.slug === null || page.slug === "" || busy.value || !confirm("Unpublish this page? Its public address will stop working.")) return;
+  busy.value = true; error.value = "";
+  try {
+    const result = await apiJson<Page>(endpoint + "/" + encodeURIComponent(page.id) + "/unpublish", {method:"POST",body:JSON.stringify({expectedRevision:page.revision})});
+    pages.value = pages.value.map(item=>item.id===page.id?result:item);
+    edit(result); message.value = "Page unpublished.";
+  } catch(cause) { error.value = errorMessage(cause,"Could not unpublish page."); }
+  finally { busy.value=false; }
+}
 async function remove(page: Page) {
   if (
     busy.value ||
@@ -355,7 +383,7 @@ onBeforeUnmount(() => {
             <img v-if="page.pageImage" :src="page.pageImage" alt="" />
             <div>
               <h3>{{ page.name }}</h3>
-              <p>{{ addressFor(page) || "Draft · not published" }}</p>
+              <p>{{ pageTypes.find(t=>t.id===(page.pageType ?? "profile"))?.name }} · {{ addressFor(page) || "Draft · not published" }}</p>
             </div>
           </div>
           <div
@@ -393,10 +421,16 @@ onBeforeUnmount(() => {
         </div>
         <LivePageLink v-if="saved && urlFor(saved)" :href="urlFor(saved)" />
       </div>
-      <form class="public-page-form" @submit.prevent="save">
+      <form class="public-page-form" @submit.prevent="save(false)">
         <div class="dashboard-panel pages-card pages-details">
           <fieldset :disabled="busy" class="public-page-fields">
             <legend>Page details</legend>
+            <div class="page-type-picker" role="group" aria-label="Page type">
+              <button v-for="type in pageTypes" :key="type.id" type="button" :aria-pressed="draft.pageType===type.id" @click="draft.pageType=type.id; draft.layoutWidth=type.id==='project'?'wide':type.id==='article'?'compact':'standard'">
+                <strong>{{type.name}}</strong><small>{{type.description}}</small>
+              </button>
+            </div>
+            <label v-if="draft.pageType!=='profile' || draft.blocks?.length">Page width<select v-model="draft.layoutWidth"><option value="compact">Compact</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
             <label
               >Page name<input
                 v-model.trim="draft.name"
@@ -413,12 +447,11 @@ onBeforeUnmount(() => {
                   maxlength="30"
                   pattern="[A-Za-z0-9](?:[A-Za-z0-9\-]{0,28}[A-Za-z0-9])?"
                   placeholder="your-name"
-                  required
                 />
               </span>
               <small id="page-address-hint">{{
                 saved?.slug === null
-                  ? "Saving with an address publishes this page."
+                  ? "Save privately or publish at this address."
                   : saved
                     ? "Changing this address breaks links to the previous one."
                     : "Use letters, numbers, and hyphens."
@@ -754,26 +787,29 @@ onBeforeUnmount(() => {
             </button>
           </fieldset>
         </div>
+        <PageBlocksEditor v-if="draft.blocks" :blocks="draft.blocks" :page-id="draft.id" :disabled="busy" />
         <div class="pages-save">
           <p class="muted">
             {{
               saved
-                ? "Changes go live when you save."
-                : "Your page goes live when you create it."
+                ? saved.slug === null ? "Save a private draft or publish explicitly." : "Changes go live when you save."
+                : "Save privately first, or publish with an address."
             }}
           </p>
           <div class="pages-row-actions">
             <button type="button" :disabled="busy" @click="back">Cancel</button>
+            <button v-if="!saved || saved.slug===null" type="button" :disabled="busy || imageReading || (!!saved && !dirty)" @click="save(true)">Save draft</button>
             <button
               class="dashboard-primary"
               type="submit"
               :disabled="busy || imageReading || (!!saved && !dirty)"
             >
-              {{ busy ? "Saving…" : saved?.slug === null ? "Publish page" : saved ? "Save changes" : "Create page" }}
+              {{ busy ? "Saving…" : !saved || saved.slug === null ? "Publish page" : "Save changes" }}
             </button>
           </div>
         </div>
       </form>
+      <div v-if="saved && !root && saved.slug!==null" class="pages-delete"><div><h3>Unpublish page</h3><p class="muted">Keep your content privately and release the public address.</p></div><button type="button" :disabled="busy || dirty" @click="unpublish(saved)">Unpublish</button></div>
       <div v-if="saved && !root" class="pages-delete">
         <div>
           <h3>Delete page</h3>
@@ -1173,4 +1209,12 @@ onBeforeUnmount(() => {
 .public-page-fields .pages-indexing input {
   width: auto;
 }
+</style>
+
+<style scoped>
+.page-type-picker { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px; }
+.page-type-picker button { display:grid;gap:4px;text-align:left;white-space:normal;min-width:0;padding:10px; }
+.page-type-picker button[aria-pressed=true] { border-color:var(--text); }
+.page-type-picker small { font-size:.75rem;color:var(--muted); }
+.page-block-editor { grid-column:1/-1; }
 </style>

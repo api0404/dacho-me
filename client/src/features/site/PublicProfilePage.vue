@@ -19,6 +19,17 @@ const profile = ref<PublicProfile | null>(published);
 const state = ref<"loading" | "ready" | "missing" | "error">("loading");
 const imagePending = ref(!published);
 const imageFailed = ref(false);
+const typedPage = computed(() => profile.value?.renderedHtml);
+async function pageAction(event: MouseEvent) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const button = target.closest<HTMLButtonElement>("[data-page-copy]");
+  if (!button) return;
+  const code = button.closest(".typed-code")?.querySelector("pre code")?.textContent;
+  if (code === undefined || code === null) return;
+  try { await navigator.clipboard.writeText(code); button.textContent = "Copied"; }
+  catch { button.textContent = "Copy failed"; }
+}
 const hasPortrait = computed(
   () => !imageFailed.value && !!(profile.value?.image || profile.value?.root),
 );
@@ -78,7 +89,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="public-profile-page">
+  <div v-if="typedPage" class="typed-page-surface typed-page-interactive" @click="pageAction" v-html="typedPage"></div>
+  <div v-else class="public-profile-page">
     <main v-if="profile" class="profile-main profile-layout">
       <div
         class="portrait"
