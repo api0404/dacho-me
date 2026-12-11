@@ -53,7 +53,8 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
   let priorStamp: number | undefined;
   const aliases = new Map<string, string>();
   const lastTransition = new Map<string, { at: number; direction: Event["transition"] }>();
-  let inferred: { zone: Zone; start: number; last: number; gaps: Interval[]; weak?: boolean } | undefined;
+  let inferred: { zone: Zone; start: number; last: number; gaps: Interval[]; weak?: boolean; shortcutDerived?: boolean } | undefined;
+  let shortcutCandidate: { zoneId: string; start: number; last: number } | undefined;
   function flush(open = false) {
     if (inferred && inferred.last - inferred.start >= dwell)
       visits.push({ start: inferred.start, end: inferred.last, zoneId: inferred.zone.id, deviceId: ordered[0].device_id,
@@ -69,6 +70,7 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
       flush();
       for (const [zoneId, state] of active) closeActive(zoneId, state, event.device_id);
       active.clear();
+      shortcutCandidate = undefined;
       lastTransition.clear();
     }
     priorStamp = event.stamp;
@@ -86,6 +88,7 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
       // Keep the first boundary, unless an opposite transition has intervened.
       if (last?.direction === event.transition && at - last.at <= duplicateTransitionGap) continue;
       lastTransition.set(zone.id, { at, direction: event.transition });
+      shortcutCandidate = undefined;
       const previous = active.get(zone.id);
       // Even without a matching enter, a real exit can close an existing GPS stay.
       // Do not infer a long unobserved stay from a lone exit: use the shorter of the
@@ -119,25 +122,44 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
     }
     const fix = reliable(event);
     if (!fix) {
-      // A shortcut without accuracy is only supporting evidence for an existing stay.
-      // Require a uniquely matching inner half of a zone; never fabricate accuracy or a new arrival.
       if (event.kind !== "location" || event.sourceKind !== "shortcut" || event.accuracy !== null ||
           event.lat === null || event.lon === null) continue;
       const position = { lat: event.lat, lon: event.lon };
       const matches = zones.filter(zone => distance(zone, position) <= zone.radius / 2);
-      if (matches.length !== 1) continue;
-      const target = matches[0];
-      if (inferred && inferred.zone.id === target.id && at - inferred.last <= bridge) {
-        extendEvidence(inferred.gaps, inferred.last, at, true);
-        inferred.last = at; inferred.weak = true;
+      const target = matches.length === 1 ? matches[0] : undefined;
+      if (inferred?.shortcutDerived && distance(inferred.zone, position) > inferred.zone.radius * 1.18) flush();
+      const boundary = target && lastTransition.get(target.id);
+      if (!target || (boundary?.direction === "leave" && at - boundary.at <= duplicateTransitionGap)) {
+        shortcutCandidate = undefined;
+        continue;
       }
       const state = active.get(target.id);
-      if (state && state.outside === null && at - state.start <= geofence && at - state.evidence <= bridge) {
+      const supportsGeofence = state && state.outside === null && at - state.start <= geofence && at - state.evidence <= bridge;
+      const supportsVisit = inferred && inferred.zone.id === target.id && at - inferred.last <= bridge ? inferred : undefined;
+      if (supportsVisit) {
+        extendEvidence(supportsVisit.gaps, supportsVisit.last, at, true);
+        supportsVisit.last = at; supportsVisit.weak = true;
+      }
+      if (supportsGeofence) {
         extendEvidence(state.gaps, state.evidence, at, true);
         state.evidence = at; state.weak = true;
       }
+      if (supportsVisit || supportsGeofence) shortcutCandidate = undefined;
+      else {
+        // Repeated fixes in the unique inner half establish only reconstructed time.
+        if (shortcutCandidate?.zoneId !== target.id || at - shortcutCandidate.last > bridge)
+          shortcutCandidate = { zoneId: target.id, start: at, last: at };
+        shortcutCandidate.last = at;
+        if (at - shortcutCandidate.start >= dwell) {
+          flush();
+          inferred = { zone: target, start: shortcutCandidate.start, last: at,
+            gaps: [{ start: shortcutCandidate.start, end: at }], weak: true, shortcutDerived: true };
+          shortcutCandidate = undefined;
+        }
+      }
       continue;
     }
+    shortcutCandidate = undefined;
     const candidate = geographicZone(event, zones, inferred?.zone.id);
     const boundary = candidate && lastTransition.get(candidate.id);
     // A companion GPS report at an exit can still contain the old in-zone
@@ -146,7 +168,7 @@ export function deriveDevice(events: Event[], zones: Zone[], now: number, config
     if (inferred && (at - inferred.last > bridge || zone?.id !== inferred.zone.id)) flush();
     if (zone) {
       if (!inferred) inferred = { zone, start: at, last: at, gaps: [] };
-      else { extendEvidence(inferred.gaps, inferred.last, at, inferred.weak); inferred.last = at; inferred.weak = false; }
+      else { extendEvidence(inferred.gaps, inferred.last, at, inferred.weak); inferred.last = at; inferred.weak = false; inferred.shortcutDerived = false; }
     }
     for (const target of zones) {
       const state = active.get(target.id);

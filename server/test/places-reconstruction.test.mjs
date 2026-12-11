@@ -100,3 +100,31 @@ test("duplicate exit and its stale companion fix cannot reopen a closed stay", (
   assert.equal(visits[0].end, 15*minute);
   assert.equal(visits[0].open, false);
 });
+
+test("repeat Shortcut points reconstruct an overnight visit from the first inner fix", () => {
+  const home = { ...zone, radius: 50 };
+  const shortcut = (m, lat = 48) => fix(m, lat, { sourceKind: "shortcut", accuracy: null });
+  const points = [shortcut(-40, 48.00027), shortcut(0), shortcut(120), shortcut(240), shortcut(490)];
+  const visit = deriveDevice(points, [home], 495 * minute, config)[0];
+  assert.deepEqual(visit, {
+    start: 0, end: 490 * minute, zoneId: home.id, deviceId: "phone", method: "inferred", open: true,
+    reconstructed: [{ start: 0, end: 120 * minute }, { start: 120 * minute, end: 240 * minute },
+      { start: 240 * minute, end: 490 * minute }],
+  });
+  const closed = deriveDevice([...points, shortcut(510, 48.001)], [home], 515 * minute, config)[0];
+  assert.equal(closed.open, false);
+  assert.equal(closed.end, 490 * minute);
+});
+
+test("Shortcut points cannot establish a stay across ambiguous evidence or boundaries", () => {
+  const shortcut = (m, lat = 48) => fix(m, lat, { sourceKind: "shortcut", accuracy: null });
+  for (const [events, zones, settings, deleted] of [
+    [[shortcut(0), shortcut(2)], [zone], config, []],
+    [[shortcut(0), shortcut(60)], [zone], { ...config, bridgeMinutes: 30 }, []],
+    [[shortcut(0), shortcut(60)], [zone, { ...zone, id: "overlap" }], config, []],
+    [[shortcut(0), shortcut(10, 48.02), shortcut(20)], [zone], config, []],
+    [[shortcut(0), fix(10, 48.02), shortcut(20)], [zone], config, []],
+    [[shortcut(0), transition(10, "leave"), shortcut(20)], [zone], config, []],
+    [[shortcut(0), shortcut(20)], [zone], config, [{ start: 5 * minute, end: 15 * minute }]],
+  ]) assert.deepEqual(deriveDevice(events, zones, 70 * minute, settings, deleted), []);
+});
