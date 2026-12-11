@@ -11,7 +11,7 @@ import {
   displayPublicPage,
   getPublicPage,
   readPublishedPageImage,
-  readPublicPageAsset,
+  readVisiblePageAsset,
   indexablePublicPaths,
 } from "./public-pages.js";
 
@@ -160,7 +160,7 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
     const id = request.query.id;
     if (typeof id !== "string" || !blockAssetIds(page.blocks, true).includes(id))
       throw new HttpError(404, "Image not found.");
-    const asset = await readPublicPageAsset(page.id, id);
+    const asset = await readVisiblePageAsset(page.id, page.slug!, id);
     if (!asset) throw new HttpError(404, "Image not found.");
     return reply.type(asset.mime).header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff").send(asset.bytes);
   });

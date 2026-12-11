@@ -123,6 +123,20 @@ const pageImageUrl = (
       version
     : null;
 
+export async function readVisiblePageAsset(pageId: string, slug: string, assetId: string) {
+  return (await postgresConnection().query<{mime:string;bytes:Buffer}>(
+    `SELECT a.mime,a.bytes FROM identity.public_page_assets a JOIN identity.public_pages p ON p.id=a.page_id
+      WHERE p.id=$1 AND p.slug=$2 AND a.id::text=$3 AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(coalesce(p.published_content->'blocks',p.blocks)) AS b(block)
+        WHERE NOT coalesce((block->>'hidden')::boolean,false)
+          AND ((block->>'kind'='image' AND block->>'assetId'=$3)
+            OR (block->>'kind'='gallery' AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(block->'images')='array' THEN block->'images' ELSE '[]'::jsonb END) AS i(image)
+              WHERE image->>'assetId'=$3)))
+      )`,[pageId,slug,assetId]
+  )).rows[0];
+}
+
 export async function readPublicPageAsset(pageId: string, assetId: string) {
   return (await postgresConnection().query<{ mime: string; bytes: Buffer }>(
     "SELECT mime,bytes FROM identity.public_page_assets WHERE page_id=$1 AND id::text=$2", [pageId, assetId]
@@ -314,7 +328,7 @@ const formSchema = {
     blocks: { type: "array", maxItems: 40, items: { type: "object", additionalProperties: true } },
     draftOnly: { type: "boolean" },
     previewPageId: limited(128),
-    expectedRevision: { type: "string", maxLength: 43 },
+    expectedRevision: { type: "string", minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{43}$" },
     seoTitle: limited(120),
     seoDescription: limited(300),
     introduction: limited(1500),
@@ -407,6 +421,8 @@ function cleanForm(
   };
 }
 
+const pageLimit = (admin: boolean) => admin ? 50 : 10;
+
 async function save(
   user: string,
   admin: boolean,
@@ -431,8 +447,10 @@ async function save(
       if (id && !existing) throw new HttpError(404, "Page not found.");
       if (id && expectedRevision) await checkedPage(user, id, expectedRevision);
 
-      if (!existing && !admin && (await readOwned(user)).length)
-        throw new HttpError(409, "Edit your existing public page.");
+      if (!existing) {
+        const { rows } = await db.query<{ count: number }>("SELECT count(*)::int AS count FROM identity.public_pages WHERE user_id=$1", [user]);
+        if (rows[0].count >= pageLimit(admin)) throw new HttpError(409, "Your public page limit has been reached.");
+      }
       const slug = keepUnpublished
         ? existing?.slug ?? null
         : existing?.slug === "" || (admin && !existing && input.slug === "")
@@ -625,7 +643,8 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
     return {
       pages: (await ownedPublicPages(user)).map(pageSnapshot),
       collections: await publicCollections(user),
-      canCreateMultiple: request.current!.user.role === "admin",
+      canCreateMultiple: true,
+      pageLimit: pageLimit(request.current!.user.role === "admin"),
     };
   });
   app.post<{ Body: PageInput & { draftOnly?: boolean } }>(
@@ -652,6 +671,7 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
       bodyLimit: 3 * 1024 * 1024,
     },
     async (request) => {
+      if (!request.body.expectedRevision) throw new HttpError(409, "Reload the page before saving.");
       const result = await save(
         request.principal!.id,
         request.current!.user.role === "admin",
