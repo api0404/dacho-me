@@ -7,7 +7,7 @@
 .analytics-page button,.analytics-page select,.analytics-page input:not([type=checkbox]){max-width:100%;min-width:0;font:inherit;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .analytics-page button{cursor:pointer}
 .analytics-page button:disabled{opacity:.5;cursor:default}
-.analytics-tabs button[aria-pressed=true],.analytics-page button.analytics-primary{background:var(--text);color:var(--surface, #fff);border-color:var(--text)}
+.analytics-tabs button[aria-pressed=true],.analytics-page button.analytics-primary{background:var(--text);color:var(--panel);border-color:var(--text)}
 .analytics-builder,.analytics-result,.analytics-saved{display:grid;gap:16px;min-width:0}
 .analytics-panel-heading{display:flex;align-items:baseline;gap:8px;justify-content:space-between;flex-wrap:wrap}
 .analytics-page label:not(.analytics-check){display:grid;gap:5px;font-size:.88rem;min-width:0}

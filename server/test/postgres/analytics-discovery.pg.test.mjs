@@ -40,6 +40,10 @@ test("discovery browser/MCP parity, bounded family, corrections and permissions"
  const catalog=await app.inject({method:"GET",url:"/analytics/catalog",headers:owner});
  assert.equal(catalog.statusCode,200);
  assert.ok(catalog.json().metrics.some(m=>m.id==="body.weight"));
+ const targeted=await web("correlate",{range:input.range,x:{metric:"body.weight"},y:{metric:"nutrition.calories"},includePairs:true});
+ assert.equal(targeted.statusCode,200,targeted.body);
+ assert.equal(targeted.json().pairedSamples,60);
+ assert.ok(Math.abs(targeted.json().statistics.spearman.coefficient-result.matrix.find(m=>m.x==="body.weight"&&m.y==="nutrition.calories").spearman)<1e-12);
  assert.equal((await web("discover",input,{host:"app.dacho.me",origin:"https://app.dacho.me"})).statusCode,401);
  assert.equal((await web("discover",{...input,userId:other})).statusCode,400);
  await pool.query("UPDATE identity.user_modules SET nutrition=false WHERE user_id=$1",[user]);

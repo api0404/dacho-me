@@ -98,6 +98,7 @@ onMounted(()=>{void load();window.addEventListener("dacho:clear-records",clearPr
 onBeforeUnmount(()=>{active?.abort();serial++;window.removeEventListener("dacho:clear-records",clearPrivate);});
 watch(()=>appUser.value?.id,(id,prior)=>{if(prior&&id!==prior)clearPrivate();});
 function status(value:string){return value.replaceAll("_"," ");}
+const canRun=computed(()=>draft.value.mode==='discover'?(draft.value.discoveryMetrics.length!==1):!!draft.value.x.metric&&(draft.value.mode==='query'&&!draft.value.second||!!draft.value.y.metric));
 </script>
 <template>
  <main class="dashboard-page page-grid site-frame analytics-page">
@@ -144,7 +145,7 @@ function status(value:string){return value.replaceAll("_"," ");}
        <select v-model="draft.exerciseVariantId"><option value="">None</option><option v-for="e in exercises" :key="e.value" :value="String(e.value)">{{e.label}}</option></select>
       </label>
      </template>
-     <div class="analytics-actions"><button type="button" class="analytics-primary" :disabled="busy" @click="run()">{{busy?'Analyzing…':draft.mode==='discover'?'Discover insights':'Run analysis'}}</button><span v-if="dirty" class="muted">Settings changed — run again to update.</span></div>
+     <div class="analytics-actions"><button type="button" class="analytics-primary" :disabled="busy||!canRun" @click="run()">{{busy?'Analyzing…':draft.mode==='discover'?'Discover insights':'Run analysis'}}</button><span v-if="dirty" class="muted">Settings changed — run again to update.</span><span v-if="draft.mode==='discover'&&draft.discoveryMetrics.length===1" class="muted">Select at least two metrics, or use automatic selection.</span></div>
     </section>
     <details class="dashboard-panel dashboard-inset analytics-saved">
      <summary>Saved queries <span class="muted">{{saved.length}} · This browser</span></summary>

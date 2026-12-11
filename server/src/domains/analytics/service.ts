@@ -130,7 +130,21 @@ export async function plan(user: string, has: (s: Scope)=>boolean, expressions: 
     const journalSession = session && metric.source === "journal" && !expr.window && !expr.lagDays;
     const sourceEnd = last > today() ? today() : last;
     if (first > sourceEnd) throw new HttpError(400, "Requested alignment has no elapsed source dates.");
-    const series = await readSeries(user, metric, expr.filters ?? {}, first, sourceEnd, journalSession, getTraining);
+    const chunked = metric.source.includes("places") || metric.source.includes("digital_activity");
+    if (chunked && sourceEnd > shift(first, 89)) throw new HttpError(400, "Place and digital sources allow at most 90 days including lookback.");
+    let series: Series | undefined;
+    for (let cursor = first; cursor <= sourceEnd;) {
+      const bound = chunked && shift(cursor, 29) < sourceEnd ? shift(cursor, 29) : sourceEnd;
+      const part = await readSeries(user, metric, expr.filters ?? {}, cursor, bound, journalSession, getTraining);
+      if (!series) series = { ...part, samples: [...part.samples] };
+      else {
+        if (series.timezone !== part.timezone || series.unit !== part.unit) throw new HttpError(400, "Inconsistent source semantics across query windows.");
+        series.samples.push(...part.samples);
+        series.warnings = [...new Set([...series.warnings, ...part.warnings])];
+      }
+      cursor = shift(bound, 1);
+    }
+    if (!series) throw new HttpError(400, "No source range.");
     if (series.samples.length > 5000) throw new HttpError(400,"Too many observations; narrow the range.");
     const direct = session && (metric.nativeGrain === "training_session" || journalSession);
     const index = new Map<string, Sample[]>();

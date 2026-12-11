@@ -99,19 +99,11 @@ export async function discoverInsights(user:string,has:(s:Scope)=>boolean,input:
   for(const metric of selected){
     try{
       const data=await inSavepoint(async()=>{
+        // Use the identical bounded planner for the matrix and subsequent drill-down.
+        const part=await plan(user,has,[exp(metric.id)],{range:{start,end},grain:"day"});
         const points=new Map<string,number>();
-        let timezone="",unit=metric.unit;
-        // Reuse planner/provider limits. Expensive domains use at most three 30-day chunks.
-        const chunks=metric.source.includes("places")||metric.source.includes("digital_activity");
-        for(let first=start;first<=end;){
-          const bound=chunks&&shift(first,29)<end?shift(first,29):end;
-          const part=await plan(user,has,[exp(metric.id)],{range:{start:first,end:bound},grain:"day"});
-          if(timezone&&timezone!==part.timezone)throw new HttpError(400,"Inconsistent source timezone.");
-          timezone=part.timezone;unit=part.metrics[0].unit;
-          for(const row of part.rows)if(row.points[0].value!==null)points.set(row.day,row.points[0].value);
-          first=shift(bound,1);
-        }
-        return {timezone,points,version:metric.version,unit};
+        for(const row of part.rows)if(row.points[0].value!==null)points.set(row.day,row.points[0].value);
+        return {timezone:part.timezone,points,version:metric.version,unit:part.metrics[0].unit};
       });
       loaded.set(metric.id,data);
     }catch(error){failures.push({id:metric.id,reason:error instanceof HttpError?error.message:"Source unavailable."});}
@@ -133,8 +125,7 @@ export async function discoverInsights(user:string,has:(s:Scope)=>boolean,input:
   for(const item of templates){
     try{
       const pairs=await inSavepoint(async()=>{
-        // Digital lag template has a narrower, explicitly reported range to keep provider reads bounded.
-        const first=item.x.metric==="digital.active_minutes"&&end>shift(start,30)?shift(end,-30):start;
+        const first=start;
         const result=await plan(user,has,[item.x,item.y],{range:{start:first,end},grain:item.grain});
         const observations=result.rows.flatMap(row=>row.points[0].value!==null&&row.points[1].value!==null?[{day:row.day,x:row.points[0].value,y:row.points[1].value}]:[]);
         return {...assess(observations,result.rows.length,first,end,item.grain==="day"),start:first,end};
@@ -149,5 +140,5 @@ export async function discoverInsights(user:string,has:(s:Scope)=>boolean,input:
     family:{selectedMetrics:selected.length,possiblePairs:selected.length*(selected.length-1)/2,dailyTested:tested,curatedSelected:templates.length,curatedTested,rankedCandidates:insights.filter(i=>i.score!==null).length},
     metrics:selected.map(m=>({...publicDefinition(m),timezone:loaded.get(m.id)?.timezone??null,observedDays:loaded.get(m.id)?.points.size??0})),
     matrix,insights:insights.slice(0,input.limit),failures,
-    warnings:["Exploratory descriptive associations, not causal findings. Multiple comparisons increase false discoveries; no p-values or significance claims are reported.","Temporal halves and first differences are sensitivity checks, not independent replication. Missing-not-at-random data and serial dependence can still distort results.","No results are persisted. Every scan uses currently authorized source data; source windows may be narrower for expensive curated templates."]};
+    warnings:["Exploratory descriptive associations, not causal findings. Multiple comparisons increase false discoveries; no p-values or significance claims are reported.","Temporal halves and first differences are sensitivity checks, not independent replication. Missing-not-at-random data and serial dependence can still distort results.","No results are persisted. Every scan uses currently authorized source data; source-specific limits still apply."]};
 }
