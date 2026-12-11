@@ -1,0 +1,50 @@
+.analytics-page{--analytics-accent:#218d85}
+.analytics-page .page-body{min-width:0}
+.analytics-page h2,.analytics-page h3,.analytics-page p{margin:0}
+.analytics-page h2{font-size:1.05rem}
+.analytics-page h3{font-size:.98rem}
+.analytics-tabs,.analytics-actions,.analytics-presets{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.analytics-page button,.analytics-page select,.analytics-page input:not([type=checkbox]){max-width:100%;min-width:0;font:inherit;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.analytics-page button{cursor:pointer}
+.analytics-page button:disabled{opacity:.5;cursor:default}
+.analytics-tabs button[aria-pressed=true],.analytics-page button.analytics-primary{background:var(--text);color:var(--panel);border-color:var(--text)}
+.analytics-builder,.analytics-result,.analytics-saved{display:grid;gap:16px;min-width:0}
+.analytics-panel-heading{display:flex;align-items:baseline;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.analytics-page label:not(.analytics-check){display:grid;gap:5px;font-size:.88rem;min-width:0}
+.analytics-dates,.analytics-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.analytics-presets{grid-column:1/-1}
+.analytics-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.analytics-metric{display:grid;align-content:start;gap:12px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.analytics-metric legend{font-weight:600;padding:0 6px}
+.analytics-metric select{width:100%}
+.analytics-description,.analytics-page .muted{font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+.analytics-filter-search{display:flex;gap:8px}
+.analytics-filter-search input,.analytics-actions input,.analytics-actions select{flex:1;min-width:0}
+.analytics-check{display:flex;align-items:center;gap:8px;font-size:.88rem}
+.analytics-check input{flex-shrink:0}
+.analytics-check-list{max-height:230px;overflow:auto;display:grid;gap:10px;margin-top:12px}
+.analytics-discovery-picker,.analytics-saved,.analytics-result details{min-width:0}
+.analytics-page summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.analytics-page details[open]>summary{margin-bottom:10px}
+.analytics-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.analytics-kpis>div{display:grid;gap:6px;border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.analytics-kpis span,.analytics-kpis small{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+.analytics-kpis strong{font-size:clamp(1rem,2vw,1.45rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.analytics-chart{margin:0;min-width:0;border-bottom:1px solid var(--line)}
+.analytics-chart figcaption{font-weight:600;font-size:.9rem}
+.analytics-chart svg{width:100%;height:auto;max-height:340px;overflow:visible}
+.analytics-table-scroll{max-width:100%;overflow:auto}
+.analytics-table-scroll table{border-collapse:collapse;font-size:.84rem;width:100%;text-align:left}
+.analytics-table-scroll th,.analytics-table-scroll td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.analytics-table-scroll td:not(:first-child){font-variant-numeric:tabular-nums}
+.analytics-matrix table{width:max-content;min-width:100%}
+.analytics-matrix th{max-width:110px;overflow-wrap:anywhere}
+.analytics-matrix td{text-align:center}
+.analytics-page button.analytics-cell{min-width:54px;font-variant-numeric:tabular-nums;padding:6px}
+.analytics-page button.analytics-cell.is-candidate{border-color:var(--analytics-accent);color:var(--analytics-accent);font-weight:600}
+.analytics-provenance,.analytics-insight{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.analytics-provenance dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px;margin:0;font-size:.84rem}
+.analytics-provenance dd{margin:0;text-align:right}
+.analytics-pagination{justify-content:space-between}
+.analytics-error{border:1px solid var(--line);padding:10px;border-radius:8px}
+@media(max-width:640px){.analytics-editor-grid{grid-template-columns:minmax(0,1fr)}.analytics-dates{grid-template-columns:minmax(0,1fr)}.analytics-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-page .analytics-chart svg{min-height:145px}.analytics-page .analytics-actions{gap:6px}}

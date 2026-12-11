@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
+const browser=await chromium.launch();
+const metric=(id,label,source,unit)=>({id,label,source,unit,version:"1",description:"Synthetic "+label,nativeGrain:"day",allowedAggregations:["avg","sum"],defaultAggregation:"avg",filters:[],supportsRolling:true,supportsLag:true});
+const metrics=[metric("body.weight","Weight","body","kg"),metric("nutrition.calories","Calories","nutrition","kcal")];
+const meta=metrics.map(m=>({definition:m,expression:{metric:m.id},unit:m.unit,warnings:[],sourceRange:{start:"2026-01-01",end:"2026-01-31"},lastObservationDay:"2026-01-31",coverage:{observedAnchors:2,eligibleAnchors:3,observedSourceSamples:2,expectedSourceSamples:3,incompleteSourceSamples:0,unknownCompletenessSamples:2}}));
+const point=value=>({value,observed:value===null?0:1,expected:1,incomplete:0,unknownCompleteness:value===null?0:1});
+const range={start:"2026-01-01",end:"2026-01-31",grain:"day",timezone:"Europe/Vienna"};
+try{
+ for(const width of [320,390,1280]){
+  const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:"block"});let sent;
+  await page.route("**/*",route=>{
+   const req=route.request(),path=new URL(req.url()).pathname;
+   switch(path){
+    case "/auth/get-session":return route.fulfill({json:{user:{id:"owner",role:"user",name:"Owner"}}});
+    case "/api/account/access":return route.fulfill({json:{modules:{weight:true,nutrition:true}}});
+    case "/api/analytics/catalog":return route.fulfill({json:{metrics}});
+    case "/api/analytics/query":
+      sent=req.postDataJSON();return route.fulfill({json:{...range,metrics:meta.slice(0,1),items:[{key:"1",day:"2026-01-01",points:[point(75)]},{key:"2",day:"2026-01-02",points:[point(null)]},{key:"3",day:"2026-01-03",points:[point(76)]}],total:3,nextOffset:null}});
+    case "/api/analytics/correlate":return route.fulfill({json:{...range,metrics:meta,statistics:{pearson:{coefficient:.8,reason:null},spearman:{coefficient:.9,reason:null}},pairedSamples:2,eligibleSamples:3,excludedSamples:1,missingX:1,missingY:0,warnings:["Synthetic association"],pairs:{items:[{key:"1",day:"2026-01-01",x:75,y:3000},{key:"2",day:"2026-01-02",x:76,y:3200}],total:2,nextOffset:null}}});
+    case "/api/analytics/discover":return route.fulfill({json:{start:range.start,end:range.end,policy:{version:"1",minPairs:30,minCoverage:.6,minHalfPairs:12},family:{selectedMetrics:2,possiblePairs:1,dailyTested:1,curatedSelected:0,curatedTested:0,rankedCandidates:0},metrics:metrics.map(m=>({...m,observedDays:2,timezone:"Europe/Vienna"})),matrix:[{x:metrics[0].id,y:metrics[1].id,pearson:.8,spearman:.9,pairedSamples:2,coverage:.2,status:"insufficient_pairs"}],insights:[],failures:[],warnings:["No causal claims."]}});
+    default:return route.continue();
+   }
+  });
+  await page.goto(base+"/more?view=analytics");
+  await page.getByRole("button",{name:"Run analysis",exact:true}).click();
+  await page.getByRole("img",{name:"Weight time series"}).waitFor();
+  assert.equal(sent.metrics[0].metric,"body.weight");
+  await page.getByText("Saved queries",{exact:false}).first().click();
+  await page.getByLabel("Query name",{exact:true}).fill("Weight query");
+  await page.getByRole("button",{name:"Save query",exact:true}).click();
+  await page.getByRole("button",{name:"Correlation",exact:true}).click();
+  await page.getByRole("button",{name:"Run analysis",exact:true}).click();
+  await page.getByRole("img",{name:"Paired observations scatterplot"}).waitFor();
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  await page.getByRole("button",{name:"Discover insights",exact:true}).click();
+  await page.getByRole("heading",{name:"Correlation matrix"}).waitFor();
+  await page.getByRole("button",{name:"Weight and Calories",exact:true}).click();
+  await page.getByRole("button",{name:"Inspect pairs",exact:true}).click();
+  await page.getByRole("img",{name:"Paired observations scatterplot"}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:process.env.ANALYTICS_SCREENSHOT?process.env.ANALYTICS_SCREENSHOT+"-"+width+".png":undefined});
+  await page.close();
+ }
+}finally{await browser.close();}

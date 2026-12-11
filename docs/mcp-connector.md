@@ -70,3 +70,5 @@ Optional scopes: `pages:read` for owned drafts and published page content, `page
 ## Semantic Analytics (candidate)
 
 See [Semantic Analytics](semantic-analytics.md) for the shared native MCP and Notion metric catalog, bounded query and correlation contracts. Confirm availability through tool discovery after release verification.
+
+The 12D candidate adds `discover_insights` to the shared analytics tool catalog. See [Semantic Analytics](semantic-analytics.md).

@@ -76,3 +76,5 @@ See the [typed page and publication guide](public-pages-v2.md). Use `describe_to
 ## Semantic Analytics (candidate)
 
 See [Semantic Analytics](semantic-analytics.md) for the initial cross-domain query and correlation contracts. Discover live support with `describe_tools`; do not assume the candidate has been deployed.
+
+The `discover_insights` read tool is included in the 12D candidate. Discover its current schema and supported metrics through tool discovery; see [Semantic Analytics](semantic-analytics.md).

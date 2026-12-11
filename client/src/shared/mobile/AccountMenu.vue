@@ -6,6 +6,9 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
 <template>
   <div class="app-account-menu">
     <div class="app-account-group" role="group" aria-label="Modules">
+      <a v-if="appUser?.role === 'admin' || appGrants?.nutrition || appGrants?.weight || appGrants?.boostcamp || appGrants?.places || appGrants?.digital_activity || appGrants?.journal" href="/more?view=analytics">
+        <AppIcon name="activity" :size="20" /><span>Analytics</span><AppIcon name="right" :size="16" class="app-menu-chevron" />
+      </a>
       <a
         v-if="appUser?.role === 'admin' || appGrants?.places === true"
         href="/places"

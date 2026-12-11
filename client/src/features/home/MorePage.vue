@@ -5,6 +5,8 @@ import AccountMenu from "../../shared/mobile/AccountMenu.vue";
 import { appUser, loadAccess } from "../../shared/mobile/access";
 import { locationUrl } from "../../shared/navigation";
 import { signInUrl } from "../../shared/session";
+const Analytics = defineAsyncComponent(() => import("../analytics/AnalyticsPage.vue"));
+const analytics = computed(() => locationUrl.value.searchParams.get("view") === "analytics" && !locationUrl.value.searchParams.has("settings"));
 const Journal = defineAsyncComponent(
   () => import("../journal/JournalPage.vue"),
 );
@@ -40,6 +42,7 @@ onMounted(load);
 </script>
 <template>
   <Settings v-if="area" />
+  <Analytics v-else-if="analytics" />
   <DigitalActivity v-else-if="digital" />
   <Journal v-else-if="journal" />
   <main v-else class="account-page dashboard-page page-grid site-frame">
