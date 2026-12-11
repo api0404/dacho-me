@@ -54,3 +54,9 @@ See [native MCP reference](mcp-connector.md) and [webhook setup](notion-webhooks
 ```json
 {"action":"correct_nutrition_entries","requestId":"b3891e75-bfb0-453b-8c11-2b6474783f37","input":{"items":[{"action":"update","requestId":"b2891e75-bfb0-453b-8c11-2b6474783f37","entryId":"a2891e75-bfb0-453b-8c11-2b6474783f37","revision":"<current revision>","refreshMacros":true}]}}
 ```
+
+## Public Pages
+
+The shared native MCP toolset exposes `list_public_pages`, `get_public_page`, `create_public_page`, `update_public_page`, `publish_public_page` and `unpublish_public_page`. For the private Notion inbox, an operator must bind `DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID` to that exact command source. Publication and live edits additionally require the separate `DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID` binding. Neither is enabled implicitly by tracker access. Native MCP uses optional `pages:read`, `pages:write`, `pages:publish` OAuth scopes; reconnect to grant them.
+
+Discover each tool with `describe_tools` before calling it. Create a draft with input `{"page":{"name":"Example","bio":"","links":[],"featured":[]}}`. The outer command requestId is injected into the write tool. Drafts have no public URL and indexing defaults to false. Read the exact page and current revision before editing or publishing. Use `expectedRevision` from the last read. Publishing requires `slug` and `confirm:true`; unpublishing requires `confirm:true`; a live edit requires `confirmLive:true` and publication permission. Obtain explicit user approval of the exact public change first. Unpublishing preserves content and releases its address; the homepage cannot be unpublished. Browser saving with an address publishes the page. Page image editing remains in the browser. Do not copy private tracker data into a public page without explicit approval.

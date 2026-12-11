@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { imageType } from "../../shared/image-type.js";
+import { fingerprint } from "../../shared/intent.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireBrowser } from "./authorization.js";
 import { normalizeProfileSlug } from "./profile-slugs.js";
@@ -10,7 +11,7 @@ type Link = { label: string; url: string; pinned: boolean };
 type Feature = { kind: "link"; label: string; description: string; url: string } |
   { kind: "collection"; label: string; description: string; collectionId: string };
 type Details = { name: string; bio: string; instagram: string; github: string; website: string };
-type PageInput = Pick<Details, "name" | "bio"> & Partial<Pick<Details, "instagram" | "github" | "website">> & {
+export type PageInput = Pick<Details, "name" | "bio"> & Partial<Pick<Details, "instagram" | "github" | "website">> & {
   seoTitle?: string;
   seoDescription?: string;
   introduction?: string;
@@ -187,7 +188,7 @@ function cleanForm(input: PageInput, knownCollections: Set<string>, existing: Pa
   };
 }
 
-async function save(user: string, admin: boolean, input: PageInput, id?: string) {
+async function save(user: string, admin: boolean, input: PageInput, id?: string, keepUnpublished = false) {
   try {
     return await inTransaction(postgresPool(), async db => {
       await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
@@ -196,9 +197,9 @@ async function save(user: string, admin: boolean, input: PageInput, id?: string)
       if (id && !existing) throw new HttpError(404, "Page not found.");
       if (!existing && !admin && (await readOwned(user)).length)
         throw new HttpError(409, "Edit your existing public page.");
-      const slug = existing?.slug === "" || (admin && !existing && input.slug === "")
+      const slug = keepUnpublished ? null : existing?.slug === "" || (admin && !existing && input.slug === "")
         ? "" : normalizeProfileSlug(input.slug ?? "");
-      if (slug === null) throw new HttpError(400, "Choose an available address using letters, numbers, and hyphens.");
+      if (slug === null && !keepUnpublished) throw new HttpError(400, "Choose an available address using letters, numbers, and hyphens.");
       const allowed = new Set((await publicCollections(user)).map(item => item.id));
       for (const item of existing ? readFeatured(existing) : []) {
         if (item.kind === "collection") allowed.add(item.collectionId);
@@ -233,6 +234,66 @@ async function save(user: string, admin: boolean, input: PageInput, id?: string)
       throw new HttpError(409, "That address is already taken.");
     throw error;
   }
+}
+
+export type OwnedPublicPage = Awaited<ReturnType<typeof ownedPublicPages>>[number];
+
+export function pageSnapshot(page: OwnedPublicPage) {
+  return { ...page, revision: fingerprint(page), published: page.slug !== null,
+    url: page.slug === null ? null : "https://dacho.me/" + page.slug };
+}
+
+export async function ownedPage(user: string, id: string) {
+  const page = (await ownedPublicPages(user)).find(item => item.id === id);
+  if (!page) throw new HttpError(404, "Page not found.");
+  return pageSnapshot(page);
+}
+
+// Caller holds the account row lock for the entire mutation and receipt.
+export async function lockPageAccount(user: string) {
+  const { rows: [account] } = await postgresConnection().query<{ role: string | null }>(
+    'SELECT role FROM identity."user" WHERE id=$1 AND "emailVerified" AND (NOT coalesce(banned,false) OR "banExpires"<=CURRENT_TIMESTAMP) FOR UPDATE', [user]);
+  if (!account) throw new HttpError(403, "Account access is no longer enabled.");
+  return account.role === "admin";
+}
+
+export async function createPageDraft(user: string, input: PageInput) {
+  const admin = await lockPageAccount(user);
+  const result = await save(user, admin, { ...input, indexable: input.indexable ?? false }, undefined, true);
+  return ownedPage(user, result.id);
+}
+
+export async function checkedPage(user: string, id: string, revision: string) {
+  const page = await ownedPage(user, id);
+  if (page.revision !== revision) throw new HttpError(409, "Page changed. Read the current page before retrying.");
+  return page;
+}
+
+export async function editOwnedPage(user: string, id: string, revision: string, changes: Partial<PageInput>, allowLive: boolean) {
+  const admin = await lockPageAccount(user);
+  const page = await checkedPage(user, id, revision);
+  if (page.published && !allowLive) throw new HttpError(403, "Editing a live page requires publication permission and explicit confirmation.");
+  const { name, bio, instagram, github, website, seoTitle, seoDescription, introduction, featuredTitle, indexable, links, featured } = page;
+  await save(user, admin, { name, bio, instagram, github, website, seoTitle, seoDescription, introduction,
+    featuredTitle, indexable, links, featured, ...changes, slug: page.slug ?? undefined }, id, !page.published);
+  return ownedPage(user, id);
+}
+
+export async function setPagePublication(user: string, id: string, revision: string, address: string | null) {
+  await lockPageAccount(user);
+  const page = await checkedPage(user, id, revision);
+  if (page.slug === "") throw new HttpError(409, "The homepage address cannot be changed or unpublished.");
+  if (address !== null && page.published) throw new HttpError(409, "This page is already published.");
+  if (address === null && !page.published) throw new HttpError(409, "This page is already a draft.");
+  const slug = address === null ? null : normalizeProfileSlug(address);
+  if (address !== null && slug === null) throw new HttpError(400, "Choose an available address using letters, numbers, and hyphens.");
+  try {
+    await postgresConnection().query("UPDATE identity.public_pages SET slug=$1 WHERE id=$2 AND user_id=$3", [slug, id, user]);
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") throw new HttpError(409, "That address is already taken.");
+    throw error;
+  }
+  return ownedPage(user, id);
 }
 
 async function removePage(user: string, id: string) {

@@ -44,3 +44,5 @@ Migration 0023 replaces the historical mapping tables with a minimal retirement 
 [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
 
 Full release, backup gate, tool-level field/filter parity, post-release live discovery/read/write tests, guide updates in the actual Notion workspace and explicit cleanup remain open.
+
+Public Pages are also registered in the shared toolset. Draft access is independently bound to `DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID`; publishing and live edits require the additional `DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID` binding. See the command reference for the draft, revision and explicit confirmation protocol. No migration or projection is required.

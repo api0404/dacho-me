@@ -17,11 +17,14 @@ export const claudeClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata
 const libraryScopes = ["files:read", "collections:read", "links:write"] as const;
 const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
 const additionalScopes = ["body:read", "body:write", "body:media-write", "training:media-write", "training:read", "training:sync", "activity:read",
-  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary", "occupancy:read", "digital:summary", "journal:read", "journal:write", "journal:settings"] as const;
+  "goals:read", "goals:write", "files:content", "collections:write", "links:read", "sharing:write", "places:summary", "occupancy:read", "digital:summary", "journal:read", "journal:write", "journal:settings", "pages:read", "pages:write", "pages:publish"] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = typeof scopes[number];
 const scopeLabels: Record<Scope, string> = {
+  "pages:read": "Read your public pages and private page drafts",
+  "pages:write": "Create and edit private page drafts",
+  "pages:publish": "Publish, unpublish and approve live edits to your pages",
   "occupancy:read": "Read accessible gym occupancy observations, forecasts and model accuracy",
   "journal:read": "Read private journal entries and subjective observations",
   "journal:write": "Write and delete private journal entries and resolve prompts",
@@ -48,6 +51,7 @@ const scopeLabels: Record<Scope, string> = {
   "sharing:write": "Change file and collection sharing and disable short links",
 };
 const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
+  { name: "Public pages", scopes: ["pages:read", "pages:write", "pages:publish"] },
   { name: "Nutrition", scopes: ["nutrition:read", "nutrition:write"] },
   { name: "Body & measurements", scopes: ["body:read", "body:write", "body:media-write"] },
   { name: "Training & activity", scopes: ["training:read", "training:sync", "training:media-write", "activity:read"] },
@@ -162,6 +166,7 @@ async function browserSession(request: FastifyRequest): Promise<Session | null> 
   return sessionFor(request);
 }
 export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
+  if (scope.startsWith("pages:")) return scopes.includes(scope);
   if (scope === "places:summary") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
   if (scope.startsWith("journal:")) return grants.journal;

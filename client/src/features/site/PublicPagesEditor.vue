@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
             <img v-if="page.pageImage" :src="page.pageImage" alt="">
             <div>
               <h3>{{ page.name }}</h3>
-              <p>{{ addressFor(page) || 'Address needed' }}</p>
+              <p>{{ addressFor(page) || 'Draft · not published' }}</p>
             </div>
           </div>
           <div class="pages-list-actions" role="group" :aria-label="'Actions for ' + page.name">
@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
                 <input v-model.trim="draft.slug" aria-describedby="page-address-hint" maxlength="30"
                   pattern="[A-Za-z0-9](?:[A-Za-z0-9\-]{0,28}[A-Za-z0-9])?" placeholder="your-name" required>
               </span>
-              <small id="page-address-hint">{{ saved ? 'Changing this address breaks links to the previous one.' : 'Use letters, numbers, and hyphens.' }}</small>
+              <small id="page-address-hint">{{ saved?.slug == null ? 'Saving with an address publishes this page.' : 'Changing this address breaks links to the previous one.' }}</small>
             </label>
             <label>Search title<input v-model.trim="draft.seoTitle" maxlength="120" :placeholder="draft.name + ' · dacho.me'"></label>
             <label>Search description<textarea v-model.trim="draft.seoDescription" rows="2" maxlength="300"></textarea></label>
@@ -332,7 +332,7 @@ onBeforeUnmount(() => {
           <div class="pages-row-actions">
             <button type="button" :disabled="busy" @click="back">Cancel</button>
             <button class="dashboard-primary" type="submit" :disabled="busy || imageReading || (!!saved && !dirty)">
-              {{ busy ? 'Saving…' : saved ? 'Save changes' : 'Create page' }}
+              {{ busy ? 'Saving…' : saved?.slug === null ? 'Publish page' : saved ? 'Save changes' : 'Create page' }}
             </button>
           </div>
         </div>
