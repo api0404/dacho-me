@@ -114,6 +114,13 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal((await post("/commands/poll")).statusCode,200);
   assert.deepEqual(JSON.parse(row.properties.Result.rich_text[0].text.content).status,"success");
   assert.equal(row.properties.Submitted.checkbox,false);
+  const diagnostics=await app.inject({method:"GET",url:path+"/diagnostics",headers:owner});
+  assert.equal(diagnostics.statusCode,200,diagnostics.body);
+  assert.equal(diagnostics.json().summary.attempts,2);
+  assert.equal(diagnostics.json().summary.replays,1);
+  assert.equal(diagnostics.json().summary.success,1);
+  assert.equal(diagnostics.json().summary.errors,1);
+  assert.equal((await app.inject({method:"GET",url:path+"/diagnostics",headers:other})).statusCode,409);
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
 
   const { executeNotionCommand } = await import("../../dist/src/domains/notion/commands.js");

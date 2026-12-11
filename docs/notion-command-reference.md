@@ -54,3 +54,11 @@ See [native MCP reference](mcp-connector.md) and [webhook setup](notion-webhooks
 ```json
 {"action":"correct_nutrition_entries","requestId":"b3891e75-bfb0-453b-8c11-2b6474783f37","input":{"items":[{"action":"update","requestId":"b2891e75-bfb0-453b-8c11-2b6474783f37","entryId":"a2891e75-bfb0-453b-8c11-2b6474783f37","revision":"<current revision>","refreshMacros":true}]}}
 ```
+
+## Command diagnostics and retention
+
+New inboxes include optional operational properties. Existing inboxes can be upgraded additively in Settings → Notion adapter → Command diagnostics → Upgrade inbox properties. Core Name, Arguments, Submitted and Result remain unchanged. The backend sets Status (Success, Partial, Error), Action, Request ID, Processed at, Execution ms, Trigger, Attempts, Result bytes, Error code and Replay in the normal result acknowledgement. Created at is Notion-managed. Submitted=true always denotes a pending submission regardless of a previous Status; a blank Result with Submitted=false is a draft. Partial means an item returned ok=false. Execution time excludes Notion I/O. Replay denotes an actual outer receipt replay.
+
+The account-scoped diagnostics view reports seven-day attempt totals, execution percentiles, acknowledgement median, tool/day breakdown, webhook dispatches, replays, scheduler state and rate-limit failures. It does not record payload bodies or credentials. Remote acknowledgement failure counts as an unacknowledged attempt, not a canonical write failure. No native MCP latency comparison is inferred.
+
+Automatic Notion Trash is opt-in. Suggested retention: successful reads 1 day, writes 7 days, errors/partial 30 days. Only commands acknowledged by this release whose current Submitted flag is false and exact Arguments/Result hashes still match are eligible. Existing rows without recorded acknowledgements are not touched. Cleanup is bounded to ten rows per daily pass; never reuse an old page for a new command while cleanup is running (Notion has no compare-and-swap for page trash). PostgreSQL receipts and tracker data are not removed. Diagnostic attempts are retained for 365 days while the connection processes commands. Disconnecting removes local connection diagnostics but not Notion pages or canonical receipts.

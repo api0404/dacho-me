@@ -6,6 +6,17 @@ const state=ref<State|null>(null), busy=ref(false), error=ref(""), message=ref("
 const token=ref(""), parentId=ref(""), consent=ref(false);
 const guidePage=ref<string|null>(null), guideWarning=ref("");
 const commandConsent=ref(false), repairDatabase=ref(""), repairSource=ref("");
+type Metrics={attempts:number;success:number;partial:number;errors:number;replays:number;webhooks:number;p50:number|null;p95:number|null;p99:number|null;ackP50:number|null};
+type Diagnostics={connection:{lastPoll:string|null;lastWebhook:string|null;nextPoll:string|null;retryNotBefore:string|null;rateLimits:number;readDays:number|null;writeDays:number|null;errorDays:number|null};summary:Metrics;tools:(Metrics&{action:string})[];daily:(Metrics&{day:string})[]};
+const diagnostics=ref<Diagnostics|null>(null),retentionEnabled=ref(false),readDays=ref(1),writeDays=ref(7),errorDays=ref(30);
+async function loadDiagnostics(){diagnostics.value=await apiJson<Diagnostics>("/notion-adapter/diagnostics",{cache:"no-store"});
+  const c=diagnostics.value.connection;retentionEnabled.value=c.readDays!==null;readDays.value=c.readDays??1;writeDays.value=c.writeDays??7;errorDays.value=c.errorDays??30;}
+async function ensureDiagnostics(){await run(async()=>{await post("/diagnostics/schema",{});await loadDiagnostics();message.value="Inbox diagnostics properties are ready.";});}
+async function setRetention(){if(retentionEnabled.value&&!window.confirm("Automatically move completed, unchanged command pages to Notion Trash after the selected periods?"))return;
+  await run(async()=>{await post("/diagnostics/retention",{enabled:retentionEnabled.value,confirm:true,readDays:readDays.value,writeDays:writeDays.value,errorDays:errorDays.value});await loadDiagnostics();message.value="Retention settings saved.";});}
+function toggleDiagnostics(event:Event){if((event.target as HTMLDetailsElement).open&&!diagnostics.value)void run(loadDiagnostics);}
+const ms=(value:number|null)=>value===null?"—":Math.round(value)+" ms";
+const stamp=(value:string|null)=>value?new Date(value).toLocaleString():"—";
 async function load(){state.value=await apiJson<State>("/notion-adapter",{cache:"no-store"});}
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value="";message.value="";
   try{await action();}catch(e){
@@ -55,6 +66,34 @@ onMounted(()=>{void run(load);});
         <p v-if="state.commands.error" role="alert">{{state.commands.error}}</p><template v-if="state.commands.pending"><p><label>Inbox database ID <input v-model="repairDatabase"/></label></p><p><label>Inbox source ID <input v-model="repairSource"/></label></p><button :disabled="busy" type="button" @click="repairCommands">Repair inbox</button></template>
         <p v-if="!state.commands.enabled"><label class="check"><input v-model="commandConsent" type="checkbox"/> I authorize permitted reads and writes from this private inbox.</label></p>
         <button :disabled="busy || (!state.commands.enabled && !commandConsent)" type="button" @click="commandToggle">{{state.commands.enabled?"Disable commands":"Enable commands"}}</button>
+        <details v-if="state.commands.ready" class="settings-disclosure notion-advanced" @toggle="toggleDiagnostics">
+          <summary>Command diagnostics</summary>
+          <div class="actions"><button type="button" :disabled="busy" @click="run(loadDiagnostics)">Refresh diagnostics</button><button type="button" :disabled="busy" @click="ensureDiagnostics">Upgrade inbox properties</button></div>
+          <template v-if="diagnostics">
+            <p>Last 7 days · processing attempts, not unique requests. Execution excludes Notion network and acknowledgement.</p>
+            <div class="diagnostic-grid">
+              <div><small>Attempts</small><strong>{{diagnostics.summary.attempts}}</strong></div>
+              <div><small>Success / partial / errors</small><strong>{{diagnostics.summary.success}} / {{diagnostics.summary.partial}} / {{diagnostics.summary.errors}}</strong></div>
+              <div><small>Execution P50 / P95 / P99</small><strong>{{ms(diagnostics.summary.p50)}} / {{ms(diagnostics.summary.p95)}} / {{ms(diagnostics.summary.p99)}}</strong></div>
+              <div><small>Acknowledgement P50</small><strong>{{ms(diagnostics.summary.ackP50)}}</strong></div>
+              <div><small>Webhook / replay attempts</small><strong>{{diagnostics.summary.webhooks}} / {{diagnostics.summary.replays}}</strong></div>
+              <div><small>Rate limits (connection lifetime)</small><strong>{{diagnostics.connection.rateLimits}}</strong></div>
+            </div>
+            <p>Last successful poll: {{stamp(diagnostics.connection.lastPoll)}} · Next poll: {{stamp(diagnostics.connection.nextPoll)}}</p>
+            <p>Last webhook dispatch: {{stamp(diagnostics.connection.lastWebhook)}} · Retry after: {{stamp(diagnostics.connection.retryNotBefore)}}</p>
+            <div class="diagnostic-table"><table><thead><tr><th>Tool</th><th>Attempts</th><th>Errors</th><th>P95</th></tr></thead><tbody><tr v-for="tool in diagnostics.tools" :key="tool.action"><td>{{tool.action}}</td><td>{{tool.attempts}}</td><td>{{tool.errors}}</td><td>{{ms(tool.p95)}}</td></tr></tbody></table></div>
+            <div class="diagnostic-table"><table><thead><tr><th>Day (UTC)</th><th>Attempts</th><th>Errors</th><th>P95</th></tr></thead><tbody><tr v-for="day in diagnostics.daily" :key="day.day"><td>{{day.day}}</td><td>{{day.attempts}}</td><td>{{day.errors}}</td><td>{{ms(day.p95)}}</td></tr></tbody></table></div>
+            <h3>Command retention</h3><p>Only completed commands observed by this release with unchanged arguments and result are eligible. PostgreSQL receipts are retained separately.</p>
+            <form @submit.prevent="setRetention">
+              <p><label class="check"><input v-model="retentionEnabled" type="checkbox"/> Automatically move eligible commands to Notion Trash</label></p>
+              <div v-if="retentionEnabled" class="diagnostic-grid">
+                <label>Read days<input v-model.number="readDays" type="number" min="1" max="365" required/></label>
+                <label>Write days<input v-model.number="writeDays" type="number" min="1" max="365" required/></label>
+                <label>Error / partial days<input v-model.number="errorDays" type="number" min="1" max="365" required/></label>
+              </div><button type="submit" :disabled="busy">Save retention</button>
+            </form>
+          </template>
+        </details>
       </template>
     </template>
     <div v-if="state?.connected" class="notion-footer">
@@ -85,4 +124,11 @@ onMounted(()=>{void run(load);});
 .notion-settings form > p { display: grid; gap: 6px; }
 .notion-settings form > p > label:not(.check) { display: grid; gap: 6px; }
 .notion-settings :where(details > summary) { margin-bottom: 8px; }
+.diagnostic-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0;}
+.diagnostic-grid > div,.diagnostic-grid > label {display:grid;gap:4px;padding:8px;border:1px solid var(--line);border-radius:var(--control-radius);min-width:0;}
+.diagnostic-grid small {color:var(--muted);}
+.diagnostic-grid strong {font-size:.92rem;overflow-wrap:anywhere;}
+.diagnostic-table {overflow-x:auto;margin:10px 0;}
+.diagnostic-table table {width:100%;border-collapse:collapse;font-size:.8rem;}
+.diagnostic-table th,.diagnostic-table td {text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap;}
 </style>

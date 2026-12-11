@@ -3,7 +3,7 @@ import { fingerprint } from "../../shared/intent.js";
 import { inTransaction, postgresPool } from "../../shared/postgres.js";
 
 export function postgresWriteReceipt<T>(user: string, operation: string, requestId: string,
-  intent: unknown, save: () => T | Promise<T>): Promise<T> {
+  intent: unknown, save: () => T | Promise<T>, onReplay?: () => void): Promise<T> {
   const request = requestId.toLowerCase();
   const hash = fingerprint(intent);
   return inTransaction(postgresPool(), async client => {
@@ -16,6 +16,7 @@ export function postgresWriteReceipt<T>(user: string, operation: string, request
       const { rows: [prior] } = await client.query<{ fingerprint: string; result: T }>(
         "SELECT fingerprint,result FROM core.write_receipts WHERE user_id=$1 AND operation=$2 AND request_id=$3", key);
       if (prior.fingerprint !== hash) throw new HttpError(409, "This request ID was already used with different details.");
+      onReplay?.();
       return prior.result;
     }
     // Canonical writes must use postgresConnection() or inTransaction() on the runtime pool.

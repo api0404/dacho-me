@@ -6,6 +6,7 @@ import { notionClientFor } from "./locks.js";
 import { notionId, record, textValue, richText } from "./remote.js";
 import { notionCommandTiming } from "./timing.js";
 import { executeInboxTool } from "./inbox-tools.js";
+import { acknowledgeAttempt,cleanupCommands,diagnosticProperties,recordAttempt,type Observation,type Trigger } from "./diagnostics.js";
 
 export const executeNotionCommand = executeInboxTool;
 
@@ -26,7 +27,7 @@ type CommandConnection={token_sealed:string;parent_id:string;command_source_id:s
 export async function commandConnection(user:string){
   return (await postgresConnection().query<CommandConnection>("SELECT token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_namespace,command_error FROM core.notion_connections WHERE user_id=$1",[user])).rows[0];
 }
-export async function commandPoll(user:string, hints?: { pages: string[]; received: number }){
+export async function commandPoll(user:string, hints?: { pages: string[]; received: number }, trigger:Trigger="Polling"){
   const c=await commandConnection(user);
   if(!c?.command_enabled||!c.command_source_id||!c.command_database_id)return;
   if(process.env.DACHO_NOTION_ADAPTER_ENABLED!=="true"||process.env.DACHO_NOTION_COMMANDS_ENABLED!=="true")return;
@@ -73,26 +74,36 @@ export async function commandPoll(user:string, hints?: { pages: string[]; receiv
       throw new HttpError(409,"Notion schema changed. Restore the managed properties before syncing.");
     notionCommandTiming("read", read, pageId, { direct, prepareMs: Math.round(read - prepare) });
     const handle = performance.now();
-    let message:string;
+    const startedAt=new Date(),observation:Observation={};
+    let message:string,errorCode:number|undefined;
     const args=textValue(record(props.Arguments).rich_text);
     try{
       if(args.length>12000)throw new HttpError(400,"Command too large.");
       let value:unknown;try{value=JSON.parse(args);}catch{throw new HttpError(400,"Arguments must contain JSON.");}
-      const result=await executeNotionCommand(user,value);
+      const result=await executeNotionCommand(user,value,observation);
       message=JSON.stringify({status:"success",...result});
     }catch(error){
-      if(!(error instanceof HttpError)||error.status>=500)throw error;
+      if(!(error instanceof HttpError)||error.status>=500){
+        await recordAttempt({user,pageId,sourceId:c.command_source_id,args,trigger,startedAt,
+          executionMs:Math.round(performance.now()-handle),observation,errorCode:error instanceof HttpError?error.status:500});
+        throw error;
+      }
+      errorCode=error.status;
       message=JSON.stringify({status:"error",message:error.message});
     }
+    const executionMs=Math.round(performance.now()-handle);
     notionCommandTiming("execute", handle, pageId);
+    const attempt=await recordAttempt({user,pageId,sourceId:c.command_source_id,args,trigger,startedAt,executionMs,observation,message,errorCode});
     await assertNotionAccount(user);
     const acknowledge = performance.now();
     const beforeAck=await client.pageInSource(pageId,c.command_source_id);
     if(beforeAck.in_trash===true||beforeAck.archived===true)continue;
     const current=record(beforeAck.properties);
     if(record(current.Submitted).checkbox!==true||textValue(record(current.Arguments).rich_text)!==args)continue;
-    await client.request("PATCH","/pages/"+pageId,{properties:{Submitted:{checkbox:false},Result:{rich_text:resultRichText(message)}}});
+    await client.request("PATCH","/pages/"+pageId,{properties:{Submitted:{checkbox:false},Result:{rich_text:resultRichText(message)},...diagnosticProperties(current,attempt)}});
     notionCommandTiming("acknowledge", acknowledge, pageId);
+    await acknowledgeAttempt(user,attempt.id,Math.round(performance.now()-acknowledge));
   }
+  if(!direct)await cleanupCommands(user,client,c.command_source_id,c.command_database_id,c.parent_id).catch(()=>console.warn("Notion command retention cleanup failed."));
   return backlog;
 }

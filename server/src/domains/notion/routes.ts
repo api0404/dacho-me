@@ -8,6 +8,7 @@ import { notionClientFor, notionLock } from "./locks.js";
 import { commandConnection, commandPoll, commandSchema } from "./commands.js";
 import { ensureNotionGuide } from "./guide.js";
 import { webhookSource } from "./webhooks.js";
+import { diagnosticSchema,diagnostics,saveRetention,type Trigger } from "./diagnostics.js";
 import { HttpError } from "../../shared/errors.js";
 import { object } from "../../shared/calendar.js";
 import { NotionClient, NotionThrottle, notionId, textValue } from "./remote.js";
@@ -37,6 +38,25 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     await assertNotionAccount(request.principal!.id);
   });
   app.get("/notion-adapter", request => state(request.principal!.id));
+  app.get("/notion-adapter/diagnostics",request=>diagnostics(request.principal!.id));
+  app.post("/notion-adapter/diagnostics/schema",async request=>{
+    requireEnabled();
+    const user=request.principal!.id;
+    return notionLock(user,async()=>{
+      const c=await commandConnection(user);
+      if(!c?.command_source_id||!c.command_database_id)throw new HttpError(409,"Provision the command inbox first.");
+      const remote=await notionClientFor(user,unseal(user,"notion-adapter",c.token_sealed));
+      await remote.assertDatabaseParent(c.command_database_id,c.parent_id);
+      await remote.assertProperties(c.command_source_id,c.command_database_id,commandSchema);
+      await remote.ensureProperties(c.command_source_id,c.command_database_id,diagnosticSchema);
+      return {ok:true};
+    });
+  });
+  app.post("/notion-adapter/diagnostics/retention",async request=>{
+    requireEnabled();
+    const user=request.principal!.id;
+    return notionLock(user,()=>saveRetention(user,object(request.body)));
+  });
   app.post("/notion-adapter/connect", async request => {
     requireEnabled();
     const user = request.principal!.id, body = object(request.body);
@@ -131,7 +151,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         if(!claimed.rowCount)throw new HttpError(409,"Command inbox provisioning requires manual review.");
         let result;
         try {
-          result=await remote.provisionProperties(c.parent_id,"dacho.me — Command Inbox ("+namespace.slice(0,8)+")",commandSchema);
+          result=await remote.provisionProperties(c.parent_id,"dacho.me — Command Inbox ("+namespace.slice(0,8)+")",{...commandSchema,...diagnosticSchema});
         } catch (error) {
           if (error instanceof NotionThrottle)
             await db.query("UPDATE core.notion_connections SET command_pending=false,command_namespace=NULL WHERE user_id=$1", [user]);
@@ -149,7 +169,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     const user = request.principal!.id;
     return notionLock(user, async () => {
       if (!(await commandConnection(user))?.command_enabled) throw new HttpError(409,"Enable the command inbox first.");
-      await runCommandPoll(user);
+      await runCommandPoll(user,undefined,"Manual");
       return {ok:true};
     }, "command");
   });
@@ -157,21 +177,23 @@ export async function registerNotionRoutes(app: FastifyInstance) {
 
 type CommandHint = { pages: Set<string>; scan: boolean; received: number };
 
-async function runCommandPoll(user: string, takeHint?: () => CommandHint | undefined) {
+async function runCommandPoll(user: string, takeHint?: () => CommandHint | undefined, origin:Trigger="Polling") {
   const db = postgresConnection();
   try {
     // Clear before remote I/O, not after: an event arriving during a poll
     // remains pending and causes another pass.
     await db.query("UPDATE core.notion_connections SET command_webhook_pending=false WHERE user_id=$1", [user]);
     const hint = takeHint?.();
+    if(hint)await db.query("UPDATE core.notion_connections SET command_last_webhook_at=now() WHERE user_id=$1",[user]);
     const backlog = await commandPoll(user, hint && !hint.scan && hint.pages.size
-      ? { pages: [...hint.pages], received: hint.received } : undefined);
+      ? { pages: [...hint.pages], received: hint.received } : undefined,hint?"Webhook":origin);
     await db.query(`UPDATE core.notion_connections SET
       command_next_at=now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 THEN 600 ELSE 60 END),
-      command_error=NULL WHERE user_id=$1 AND command_enabled`, [user, webhookSource() ?? null, backlog === true]);
+      command_error=NULL,command_last_poll_at=now() WHERE user_id=$1 AND command_enabled`, [user, webhookSource() ?? null, backlog === true]);
   } catch (error) {
     const paused = error instanceof HttpError && [403,409].includes(error.status);
     const wait = error instanceof NotionThrottle ? error.retryAfterSeconds : 300;
+    if(error instanceof NotionThrottle)await db.query("UPDATE core.notion_connections SET command_rate_limits=command_rate_limits+1 WHERE user_id=$1",[user]);
     await db.query(`UPDATE core.notion_connections SET command_enabled=command_enabled AND NOT $2,
       command_next_at=now()+make_interval(secs=>$3),command_error='Command poll failed; review inbox' WHERE user_id=$1`,
     [user,paused,wait]);

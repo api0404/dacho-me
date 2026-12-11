@@ -79,6 +79,14 @@ export class NotionClient {
       throw new HttpError(409, "Notion data source ownership changed.");
     return record(data.properties);
   }
+  async ensureProperties(source:string,database:string,fields:Record<string,string>) {
+    const existing=await this.sourceProperties(source,database),missing:Record<string,unknown>={};
+    for(const [name,type] of Object.entries(fields)){
+      if(existing[name]){if(record(existing[name]).type!==type)throw new HttpError(409,"A diagnostics property has an incompatible type.");}
+      else missing[name]={[type]:{}};
+    }
+    if(Object.keys(missing).length)await this.request("PATCH","/data_sources/"+source,{properties:missing});
+  }
   async assertProperties(source:string,database:string,fields:Record<string,string>) {
     const properties=await this.sourceProperties(source,database);
     for (const [name, type] of Object.entries(fields)) {

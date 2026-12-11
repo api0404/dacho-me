@@ -8,6 +8,7 @@ import { registerTrackerToolset } from "../integrations/tracker-toolset.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { notionGrants } from "./authorization.js";
+import type { Observation } from "./diagnostics.js";
 
 const toolName = z.string().regex(/^[a-z][a-z0-9_]{0,80}$/);
 const envelope = z.strictObject({
@@ -87,13 +88,14 @@ function buildTools(user: string, auth: Access) {
 
 const discovery = z.strictObject({ names: z.array(toolName).max(50).optional() });
 
-export async function executeInboxTool(user: string, raw: unknown) {
+export async function executeInboxTool(user: string, raw: unknown, observation?: Observation) {
   const parsed = envelope.safeParse(raw);
   if (!parsed.success) throw new HttpError(400, "Invalid tool command envelope. Use action, requestId and input.");
   const item = parsed.data;
   const auth = await access(user);
   const tools = buildTools(user, auth);
   if (item.action === "describe_tools") {
+    if(observation) observation.readOnly=true;
     const query = discovery.safeParse(item.input);
     if (!query.success) throw new HttpError(400, "Invalid discovery arguments.");
     return boundedInboxResult({ tool: item.action, data: { tools: [...tools.entries()]
@@ -103,6 +105,7 @@ export async function executeInboxTool(user: string, raw: unknown) {
   }
   const tool = tools.get(item.action);
   if (!tool) throw new HttpError(403, "Unsupported tool or required module or explicit sensitive read consent is not enabled.");
+  if(observation) observation.readOnly=tool.readOnly;
   const supplied = item.action === "start_boostcamp_sync" ? { ...item.input, requestId: item.requestId } : item.input;
   if (item.action === "start_boostcamp_sync" && item.input.requestId !== undefined && item.input.requestId !== item.requestId)
     throw new HttpError(400, "Use the command requestId for the import.");
@@ -127,7 +130,7 @@ export async function executeInboxTool(user: string, raw: unknown) {
     // Check under the account and module locks before both execution and replay.
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth)) throw new HttpError(409, "Access changed; use a new request ID.");
-    return postgresWriteReceipt(user, "notion-tool", item.requestId, { ...item, authorization: auth }, invoke);
+    return postgresWriteReceipt(user, "notion-tool", item.requestId, { ...item, authorization: auth }, invoke, () => { if(observation) observation.replay=true; });
   });
   if (!tool.readOnly) recordsChanged(user);
   return result;
