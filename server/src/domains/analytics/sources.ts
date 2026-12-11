@@ -11,11 +11,13 @@ import { overview as digitalOverview, type Span } from "../digital-activity/anal
 import { settings as digitalSettings } from "../digital-activity/store.js";
 import { occupancyRange } from "../occupancy/storage.js";
 import { observations } from "./daily.js";
+import { nutritionDays } from "../nutrition/queries.js";
+import { nutritionDayComplete } from "../nutrition/data.js";
 import type { Definition } from "./catalog.js";
 import { aggregate, duration, intersection, unionIntervals } from "./statistics.js";
 import { localDays } from "../integrations/tool-contract.js";
 
-export type Filters = { exerciseVariantId?: string; category?: string; studioId?: number };
+export type Filters = { exerciseVariantId?: string; category?: string; studioId?: number; foodId?: string };
 export type Sample = { day: string; key: string; value: number; complete: boolean | null };
 export type Series = { samples: Sample[]; timezone: string; unit: string; warnings: string[] };
 const vienna = "Europe/Vienna";
@@ -52,6 +54,28 @@ export async function readSeries(user: string, m: Definition, filters: Filters, 
     if (Object.keys(failures).length) throw new HttpError(502, "Analytics source could not be loaded.");
     result.samples = [...(values[m.legacy] ?? [])].map(([day, p]) => sample(day, p.value, p.complete));
     if (m.legacy === "steps") result.timezone = (await activitySettings(user)).timezone ?? defaultActivityZone;
+    return result;
+  }
+  if (m.id === "nutrition.food_energy") {
+    const { rows } = await db.query("SELECT 1 FROM nutrition.foods WHERE user_id=$1 AND id=$2", [user, filters.foodId]);
+    if (!rows.length) throw new HttpError(404, "Food is unavailable.");
+    for (const day of await nutritionDays(user,start,end)) {
+      if (!day.entries.length) continue;
+      const selected = day.entries.filter(entry => entry.foodId === filters.foodId);
+      if (selected.some(entry => entry.macros.kcal === null)) continue;
+      const energy = selected.reduce((sum,entry)=>sum+(entry.macros.kcal ?? 0),0);
+      result.samples.push(sample(day.day,energy,nutritionDayComplete(day.completeness)));
+    }
+    result.warnings.push("Zero means no recorded matching food on a logged day, not proof of no consumption.");
+    return result;
+  }
+  if (m.id === "goals.recorded_completions") {
+    const { rows } = await db.query<{ day: string; value: number }>(
+      "SELECT achieved_day::text AS day,count(*)::float8 AS value FROM goals.goals WHERE user_id=$1 AND achieved_day BETWEEN $2 AND $3 GROUP BY achieved_day",
+      [user,start,end]);
+    const days = new Map(rows.map(row=>[row.day,row.value]));
+    result.samples=localDays(start,end).map(day=>sample(day,days.get(day)??0));
+    result.warnings.push("Counts current retained goal records only; deleted goals and historical progress are not reconstructed.");
     return result;
   }
   if (m.id === "training.estimated_1rm" || m.id === "training.volume") {

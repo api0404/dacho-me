@@ -293,5 +293,5 @@ Follow the [repository test and release guide](../development.md). Use disposabl
 - Status: 12A–12C candidate; do not mark accepted until CI and reference fixtures pass
 - Source baseline: `64eaf03` (2026-12-11)
 - Implementation: shared daily providers, permission-filtered catalog, bounded query/correlation tools, initial session/day/window alignment and cross-domain providers.
-- Verification evidence: statistical and PostgreSQL parity fixtures added; full CI, production validation and benchmarks pending.
-- Decisions / remaining work: PostgreSQL-first; no new migrations. Initial contracts use day/week/month/session grains, typed filters, complete relative windows, bounded output and explicit timezones. Advanced grouping, broader nutrition/goal/occupancy metrics, multi-domain reference fixtures, benchmarking, automated discovery and UI remain open.
+- Verification evidence: statistical and PostgreSQL parity fixtures added; first implementation commit passed full PR CI (run 48790006790). Follow-up commits add all three reference fixtures; their final CI, production validation and benchmarks remain pending.
+- Decisions / remaining work: PostgreSQL-first; no new migrations. Initial contracts use day/week/month/session grains, typed filters, complete relative windows, bounded output and explicit timezones. Advanced grouping, broader nutrition/goal/occupancy metrics, CI verification of the three cross-domain reference fixtures, benchmarking, automated discovery and UI remain open.

@@ -86,3 +86,42 @@ test("prior-seven-day nutrition and explicit Journal references align with compa
   const corrected=await call("correlate_metrics",{...common,x:{metric:"journal.metric."+metric},y});
   assert.equal(corrected.pairedSamples,2);
 });
+
+test("digital active time at a place uses interval intersection, device union and both scopes", async t => {
+  const fixture=await disposablePostgres(); t.after(()=>fixture.close());
+  const app=await fixture.startApp(), {pool}=fixture;
+  const user="analytics-place-digital";
+  const email=await seedAccount(pool,user,{places:true});
+  await pool.query("UPDATE identity.user_modules SET digital_activity=true WHERE user_id=$1",[user]);
+  const owner=(await signIn(app,email)).headers;
+  await pool.query("INSERT INTO places.settings(user_id,timezone) VALUES($1,'Europe/Vienna')",[user]);
+  await pool.query("INSERT INTO places.devices(id,user_id,name,credential_hash,tracker,created_at) VALUES('analytics-phone',$1,'Phone','fixture','PH',now())",[user]);
+  await pool.query("INSERT INTO places.zones(id,user_id,name,category,lat,lon,radius,color,icon,notes,enabled,sync,commute,waypoint_stamp,waypoint_name) VALUES('analytics-zone',$1,'Fixture home','Home',48,14,150,'#aaaaaa','home','',true,false,false,42,'Home [Fixture]')",[user]);
+  for(const [stamp,transition] of [["2026-01-03T10:00:00Z","enter"],["2026-01-03T10:40:00Z","leave"]])
+    await pool.query("INSERT INTO places.events(user_id,device_id,fingerprint,kind,stamp,received,lat,lon,accuracy,region,waypoint_stamp,transition) VALUES($1,'analytics-phone',$2,'transition',$3,$3,48,14,10,'Home [Fixture]',42,$2)",[user,transition,stamp]);
+  // One confirming fix between the transitions.
+  await pool.query("INSERT INTO places.events(user_id,device_id,fingerprint,kind,stamp,received,lat,lon,accuracy) VALUES($1,'analytics-phone','fix','location','2026-01-03T10:10:00Z','2026-01-03T10:10:00Z',48,14,10)",[user]);
+  for(const [i,from,to] of [[0,"10:10","10:30"],[1,"10:20","10:50"]]){
+    const id=randomUUID(), hour="2026-01-03T10:00:00Z", start="2026-01-03T"+from+":00Z",end="2026-01-03T"+to+":00Z";
+    await pool.query("INSERT INTO digital_activity.devices(user_id,id,label,token_hash) VALUES($1,$2,$3,$4)",[user,id,"Device "+i,"fixture-"+id]);
+    for(const stream of ["window","afk"]){
+      await pool.query("INSERT INTO digital_activity.partitions(user_id,device_id,stream,hour_start,revision,payload_hash,observed_through) VALUES($1,$2,$3,$4,1,'fixture',$5)",[user,id,stream,hour,end]);
+      await pool.query("INSERT INTO digital_activity.intervals(user_id,device_id,stream,hour_start,ordinal,start_at,end_at,app,afk) VALUES($1,$2,$3,$4,0,$5,$6,$7,$8)",[user,id,stream,hour,start,end,stream==="window"?"fixture-app":null,stream==="afk"?"not-afk":null]);
+    }
+  }
+  const both=(await oauth(app).connect(owner,"digital:summary places:summary")).access_token;
+  const digitalOnly=(await oauth(app).connect(owner,"digital:summary")).access_token;
+  const call=async(token,name,args)=>{
+    const response=await rpc(app,token,"tools/call",{name,arguments:args});
+    assert.equal(response.statusCode,200,response.body);
+    return response.json().result;
+  };
+  const input={range:{start:"2026-01-03",end:"2026-01-04"},metrics:[{metric:"digital.active_at_place_minutes",filters:{category:"Home"}},{metric:"digital.active_minutes"},{metric:"places.dwell_minutes",filters:{category:"Home"}}]};
+  const result=await call(both,"query_metrics",input);
+  assert.ok(!result.isError && result.structuredContent,JSON.stringify(result));
+  assert.deepEqual(result.structuredContent.items.map(r=>r.points.map(p=>p.value)),[[30,40,40],[null,null,null]]);
+  const hidden=await call(digitalOnly,"describe_metrics",{});
+  assert.ok(!hidden.structuredContent.items.some(m=>m.id==="digital.active_at_place_minutes"));
+  const denied=await call(digitalOnly,"query_metrics",{range:input.range,metrics:[input.metrics[0]]});
+  assert.equal(denied.isError,true);
+});

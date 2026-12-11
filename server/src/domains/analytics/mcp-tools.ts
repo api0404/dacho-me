@@ -15,6 +15,7 @@ const expression = z.strictObject({
     exerciseVariantId: z.string().min(1).max(1000).optional(),
     category: z.string().min(1).max(120).optional(),
     studioId: z.number().int().positive().optional(),
+    foodId: z.string().min(1).max(200).optional(),
   }).optional(),
   window: z.strictObject({ days: z.number().int().min(1).max(90), excludeCurrent: z.boolean().default(true) }).optional(),
   lagDays: z.number().int().min(-90).max(90).default(0).describe("Positive uses earlier days; negative uses later days."),
@@ -42,7 +43,7 @@ function findDefinition(definitions: Definition[], expr: Expression) {
   const filters = expr.filters ?? {};
   for (const key of Object.keys(filters))
     if (!m.filters.includes(key)) throw new HttpError(400, "Filter is incompatible with metric: " + key);
-  for (const key of ["exerciseVariantId", "studioId"] as const)
+  for (const key of ["exerciseVariantId", "studioId", "foodId"] as const)
     if (m.filters.includes(key) && filters[key] === undefined) throw new HttpError(400, "Required filter: " + key);
   if (m.nativeGrain === "training_session" && (expr.window || expr.lagDays)) throw new HttpError(400, "Session metric cannot use a calendar window or lag.");
   return m;
@@ -146,7 +147,11 @@ async function plan(user: string, has: (s: Scope)=>boolean, expressions: Express
   const rows = anchors.map(a=>({ key:a.key, day:a.day, end:a.days.at(-1), points:loaded.map(({expr,metric,index})=>makePoint(expr,metric,index,a,session)) }));
   return {
     start,end,grain:input.grain,...(input.groupBy&&{groupBy:input.groupBy}),timezone:timezones[0] ?? "Europe/Vienna",rows,
-    metrics:loaded.map(({expr,metric,series,sourceStart,sourceEnd},i)=>({ expression:expr, definition:publicDefinition(metric), unit:series.unit, warnings:series.warnings, sourceRange:{start:sourceStart,end:sourceEnd}, lastObservationDay:series.samples.reduce<string|null>((latest,s)=>latest===null||s.day>latest?s.day:latest,null), coverage:{observedAnchors:rows.filter(r=>r.points[i].value!==null).length,eligibleAnchors:rows.length} })),
+    metrics:loaded.map(({expr,metric,series,sourceStart,sourceEnd},i)=>({ expression:expr, definition:publicDefinition(metric), unit:series.unit, warnings:series.warnings, sourceRange:{start:sourceStart,end:sourceEnd}, lastObservationDay:series.samples.reduce<string|null>((latest,s)=>latest===null||s.day>latest?s.day:latest,null), coverage:{observedAnchors:rows.filter(r=>r.points[i].value!==null).length,eligibleAnchors:rows.length,
+      observedSourceSamples:rows.reduce((sum,r)=>sum+r.points[i].observed,0),
+      expectedSourceSamples:rows.reduce((sum,r)=>sum+r.points[i].expected,0),
+      incompleteSourceSamples:rows.reduce((sum,r)=>sum+r.points[i].incomplete,0),
+      unknownCompletenessSamples:rows.reduce((sum,r)=>sum+r.points[i].unknownCompleteness,0)} })),
   };
 }
 export function registerAnalyticsTools(server: McpServer,user: string,run: RunTool,has: (s: Scope)=>boolean) {
@@ -159,7 +164,7 @@ export function registerAnalyticsTools(server: McpServer,user: string,run: RunTo
     return (scope: Scope) => has(scope) && scopeEnabled(account.grants, scope);
   };
   server.registerTool("describe_metrics",{
-    ...meta, description:"Discover authorized analytics metrics, units, versions, filters and supported grains. Use search_training_exercises and list_zones for filter values.",
+    ...meta, description:"Discover authorized analytics metrics, units, versions, filters and supported grains. Use search_training_exercises, search_nutrition_foods and list_zones for filter values.",
     inputSchema:{ ...pagination, search:z.string().max(120).optional() },
   },input=>run(allowed,async()=>{
     const search=input.search?.toLowerCase();

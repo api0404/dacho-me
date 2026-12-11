@@ -41,6 +41,10 @@ function definition(id: string, label: string, unit: string, source: string, req
     allowedAggregations: ops, defaultAggregation: "sum", filters: [], description, ...options };
 }
 staticDefinitions.push(
+  definition("nutrition.food_energy", "Energy from a selected food", "kcal", "nutrition", ["nutrition:read"],
+    "Recorded energy for one catalog food on comparable logged days; requires a food ID. Zero means no matching recorded entry, not proof of no consumption.", { filters: ["foodId"] }),
+  definition("goals.recorded_completions", "Recorded goal completions", "goals", "goals", ["goals:read"],
+    "Count of currently retained goals with an achieved day. A zero is no retained record, not proof of no historical achievement."),
   definition("training.estimated_1rm", "Estimated 1RM", "exercise-specific", "training", ["training:read"],
     "Best Epley estimate per session, excluding warmups, unsupported load modes and non-integer reps outside 1–30. Requires a single exercise variant.",
     { nativeGrain: "training_session", allowedAggregations: nonAdditive, defaultAggregation: "max", filters: ["exerciseVariantId"] }),
@@ -83,6 +87,7 @@ export async function catalog(user: string, has: (scope: Scope) => boolean): Pro
 }
 export function publicDefinition(m: Definition) {
   const { legacy: _legacy, fieldId: _fieldId, ...rest } = m;
-  return { ...rest, allowedGrains: ["day", "week", "month", ...(m.nativeGrain === "training_session" || m.source === "journal" ? ["training_session"] : ["training_session via explicit day window"])],
+  return { ...rest, allowedGrains: ["day", "week", "month", "training_session"],
+    sessionAlignment: m.nativeGrain === "training_session" ? "direct" : m.source === "journal" ? "single_workout_reference_or_explicit_window" : "explicit_calendar_window_or_lag",
     dimensions: ["date", "weekday"], filterDimensions: m.filters, missingPolicy: "exclude", supportsRolling: m.nativeGrain === "day", supportsLag: m.nativeGrain === "day" };
 }

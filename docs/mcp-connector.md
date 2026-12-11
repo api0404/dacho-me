@@ -66,3 +66,7 @@ The `journal` module exposes private user-authored text and optional subjective 
 ## Public Pages
 
 Optional scopes: `pages:read` for owned drafts and published page content, `pages:write` for draft creation and edits, `pages:publish` for publishing, unpublishing and explicitly confirmed live edits (which also require write access). Reconnect to grant new scopes. Create a draft using `create_public_page`; read it using `get_public_page` and use the returned revision for every subsequent change. The published URL is null until publishing. Indexing defaults to disabled for new MCP drafts. All writes require a stable request UUID and use durable receipts. The homepage address cannot be unpublished or changed through these tools. Browser editing, existing page limits and image handling remain intact. Notion uses the same registry but requires independently bound sources; see the [Notion command reference](notion-command-reference.md).
+
+## Semantic Analytics (candidate)
+
+See [Semantic Analytics](semantic-analytics.md) for the shared native MCP and Notion metric catalog, bounded query and correlation contracts. Confirm availability through tool discovery after release verification.
