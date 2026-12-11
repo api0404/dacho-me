@@ -114,8 +114,8 @@ function sessionView(
   };
 }
 
-export async function trainingHistory(user: string) {
-  return trainingAnalytics(user);
+export async function trainingHistory(user: string, range?: { start: string; end: string }) {
+  return trainingAnalytics(user, range);
 }
 
 function filterSessions(

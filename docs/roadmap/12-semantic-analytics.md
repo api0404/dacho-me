@@ -1,6 +1,6 @@
 # 12 — Semantic Analytics: generic queries and cross-domain insights
 
-**Status:** Planned — design expanded 2026-12-11  
+**Status:** 12A–12C implementation candidate — CI verification pending; 12D–12E planned  
 **Priority:** P2 (strategic)  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** Stable PostgreSQL and domain contracts. Digital Activity and Journal are required for their respective metrics, not for the initial analytics MVP. The Unified Timeline is complementary, not a blocking dependency.
@@ -290,8 +290,8 @@ Follow the [repository test and release guide](../development.md). Use disposabl
 
 ## Checkpoint
 
-- Status: Planned — design expanded
+- Status: 12A–12C candidate; do not mark accepted until CI and reference fixtures pass
 - Source baseline: `64eaf03` (2026-12-11)
-- Implementation commit: —
-- Verification evidence: source review only; no implementation, tests, production validation or benchmark run for this design update
-- Decisions / remaining work: PostgreSQL-first; reuse current daily analytics and shared MCP transport; Unified Timeline not required for MVP; finalize metric definitions, query schemas, statistical policy and limits during 12A–12B.
+- Implementation: shared daily providers, permission-filtered catalog, bounded query/correlation tools, initial session/day/window alignment and cross-domain providers.
+- Verification evidence: statistical and PostgreSQL parity fixtures added; first implementation commit passed full PR CI (run 48790006790). Follow-up commits add all three reference fixtures; their final CI, production validation and benchmarks remain pending.
+- Decisions / remaining work: PostgreSQL-first; no new migrations. Initial contracts use day/week/month/session grains, typed filters, complete relative windows, bounded output and explicit timezones. Advanced grouping, broader nutrition/goal/occupancy metrics, CI verification of the three cross-domain reference fixtures, benchmarking, automated discovery and UI remain open.
