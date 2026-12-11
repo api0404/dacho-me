@@ -245,3 +245,9 @@ body.public-profile-surface {
 .typed-statistics meter { width:100%; }
 .typed-public-page hr { border:0; border-top:1px solid var(--line); }
 @media(max-width:620px){.typed-public-page {width:calc(100% - 32px);padding-top:42px;} .typed-hero-image img {max-height:50svh;} }
+
+.typed-lightbox { background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:95vw;max-height:95svh; }
+.typed-lightbox::backdrop { background:rgba(0,0,0,.8); }
+.typed-lightbox img {display:block;max-width:90vw;max-height:82svh;object-fit:contain;margin:auto;}
+.typed-lightbox-close {display:block;margin:0 0 10px auto;}
+@container (max-width:620px) {.typed-public-page {width:calc(100% - 32px);padding-top:36px;} .typed-hero h1{font-size:2.5rem;} }

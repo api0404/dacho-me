@@ -313,6 +313,7 @@ const formSchema = {
     layoutWidth: { type: "string", enum: ["compact","standard","wide"] },
     blocks: { type: "array", maxItems: 40, items: { type: "object", additionalProperties: true } },
     draftOnly: { type: "boolean" },
+    previewPageId: limited(128),
     expectedRevision: { type: "string", maxLength: 43 },
     seoTitle: limited(120),
     seoDescription: limited(300),
@@ -662,6 +663,26 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
       return { ...result, page: await ownedPage(request.principal!.id, result.id) };
     },
   );
+  app.post<{ Body: PageInput & { previewPageId?: string } }>("/account/public-pages/preview", {
+    schema: { body: formSchema }, bodyLimit: 3 * 1024 * 1024,
+  }, async (request, reply) => {
+    const user = request.principal!.id;
+    const input = request.body;
+    const existing = input.previewPageId ? (await readOwned(user)).find(row=>row.id===input.previewPageId) : undefined;
+    if (input.previewPageId && !existing) throw new HttpError(404, "Page not found.");
+    const collections = new Map((await publicCollections(user)).map(item=>[item.id,item.name]));
+    const allowed = new Set(collections.keys());
+    for (const item of existing ? readFeatured(existing) : []) if (item.kind==="collection") allowed.add(item.collectionId);
+    const clean = cleanForm(input, allowed, existing);
+    const blocks = parsePageBlocks(input.blocks ?? existing?.blocks ?? []);
+    const featured = clean.featured.flatMap(item => item.kind==="link" ? [{label:item.label,description:item.description,url:item.url}] : collections.has(item.collectionId) ? [{label:item.label || collections.get(item.collectionId)!,description:item.description,url:"https://f.dacho.me/collection/"+encodeURIComponent(item.collectionId)}] : []);
+    const image = typeof input.image==="string" ? (decodePageImage(input.image), input.image) : input.image===null ? null : existing?.imageVersion ? "/api/account/public-pages/"+encodeURIComponent(existing.id)+"/image?v="+existing.imageVersion : null;
+    const html = renderTypedPage({
+      ...clean, featured, image, introduction:input.introduction, featuredTitle:input.featuredTitle,
+      pageType:pageTypeSchema.parse(input.pageType ?? existing?.page_type ?? "profile"), layoutWidth:pageWidthSchema.parse(input.layoutWidth ?? existing?.layout_width ?? "standard"), blocks,
+    }, id=>"/api/account/public-pages/"+encodeURIComponent(existing?.id ?? "")+"/assets/"+encodeURIComponent(id));
+    return reply.header("Cache-Control","private, no-store").send({html});
+  });
   app.get<{ Params: { id: string } }>("/account/public-pages/:id/image", async (request, reply) => {
     await ownedPage(request.principal!.id, request.params.id);
     const image = await readPageImage(request.params.id);

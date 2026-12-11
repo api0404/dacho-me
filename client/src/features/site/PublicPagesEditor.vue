@@ -8,6 +8,7 @@ import LivePageLink from "./LivePageLink.vue";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageBlocksEditor from "./PageBlocksEditor.vue";
+import "./public-profile.css";
 import { pageTypes, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
 
 type Link = { label: string; url: string; pinned: boolean };
@@ -23,6 +24,7 @@ type Page = {
   layoutWidth?: PageWidth;
   blocks?: PageBlock[];
   revision?: string;
+  hasUnpublishedChanges?: boolean;
   seoTitle?: string;
   seoDescription?: string;
   introduction?: string;
@@ -59,6 +61,8 @@ const imageError = ref("");
 const message = ref("");
 const imageChange = ref<string | null>();
 const imageReading = ref(false);
+const previewHtml = ref("");
+const previewDevice = ref<"desktop"|"mobile">("desktop");
 let imageSelection = 0;
 let original = "";
 const dirty = computed(
@@ -132,6 +136,7 @@ function edit(page?: Page) {
         links: [],
         featured: [],
       };
+  previewHtml.value = "";
   original = JSON.stringify(draft.value);
   imageChange.value = undefined;
   imageError.value = error.value = message.value = "";
@@ -202,10 +207,23 @@ async function chooseImage(event: Event) {
   reader.readAsDataURL(file);
 }
 
+async function previewPage() {
+  if (!draft.value || busy.value || imageReading.value) return;
+  busy.value=true; error.value="";
+  try {
+    const {name,bio,seoTitle,seoDescription,introduction,featuredTitle,indexable,links,featured,pageType,layoutWidth,blocks,id} = draft.value;
+    const result = await apiJson<{html:string}>(endpoint+"/preview",{method:"POST",body:JSON.stringify({name,bio,seoTitle,seoDescription,introduction,featuredTitle,indexable,links,featured,pageType,layoutWidth,blocks,previewPageId:id||undefined,image:imageChange.value})});
+    previewHtml.value=result.html;
+  } catch(cause) { error.value=errorMessage(cause,"Could not preview page."); }
+  finally { busy.value=false; }
+}
+function preventPreviewNavigation(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
+}
 async function save(draftOnly = false) {
   if (!draft.value || busy.value || imageReading.value) return;
   if (!draftOnly && !root.value && !draft.value.slug?.trim()) { error.value = "Choose a public address before publishing."; return; }
-  if (!draftOnly && saved.value?.slug !== null && saved.value && draft.value.pageType !== "profile" && !confirm("Publish these changes immediately?")) return;
+  if (!draftOnly && saved.value?.slug !== null && saved.value && (saved.value.hasUnpublishedChanges || draft.value.pageType !== "profile") && !confirm("Publish the complete working page now?")) return;
   busy.value = true;
   error.value = "";
   const {
@@ -248,7 +266,7 @@ async function save(draftOnly = false) {
     );
     const page = result.page ?? {
       id: result.id,
-      slug: draftOnly ? null : slug?.trim().toLowerCase() ?? null,
+      slug: draftOnly ? saved.value?.slug ?? null : slug?.trim().toLowerCase() ?? null,
       pageType, layoutWidth, blocks, revision,
       name,
       bio,
@@ -269,6 +287,7 @@ async function save(draftOnly = false) {
       : [...pages.value, page];
     if (draftOnly) {
       edit(page);
+      if (slug && !root.value) draft.value!.slug=slug;
       message.value = "Draft saved.";
       return;
     }
@@ -383,7 +402,7 @@ onBeforeUnmount(() => {
             <img v-if="page.pageImage" :src="page.pageImage" alt="" />
             <div>
               <h3>{{ page.name }}</h3>
-              <p>{{ pageTypes.find(t=>t.id===(page.pageType ?? "profile"))?.name }} · {{ addressFor(page) || "Draft · not published" }}</p>
+              <p>{{ pageTypes.find(t=>t.id===(page.pageType ?? "profile"))?.name }} · {{ addressFor(page) || "Draft · not published" }}{{ page.hasUnpublishedChanges ? " · Unpublished changes" : "" }}</p>
             </div>
           </div>
           <div
@@ -788,23 +807,27 @@ onBeforeUnmount(() => {
           </fieldset>
         </div>
         <PageBlocksEditor v-if="draft.blocks" :blocks="draft.blocks" :page-id="draft.id" :disabled="busy" />
+        <div v-if="draft.pageType!=='profile' || draft.blocks?.length" class="page-preview-editor">
+          <div class="pages-row-actions"><button type="button" :disabled="busy || imageReading" @click="previewPage">{{ previewHtml ? "Refresh preview" : "Preview page" }}</button><button v-if="previewHtml" type="button" @click="previewHtml=''">Close preview</button><select v-if="previewHtml" v-model="previewDevice" aria-label="Preview device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></div>
+          <div v-if="previewHtml" class="page-preview-frame" :class="{ 'page-preview-mobile':previewDevice==='mobile' }" v-html="previewHtml" @click="preventPreviewNavigation"></div>
+        </div>
         <div class="pages-save">
           <p class="muted">
             {{
               saved
-                ? saved.slug === null ? "Save a private draft or publish explicitly." : "Changes go live when you save."
+                ? saved.slug === null ? "Save a private draft or publish explicitly." : "Save working changes privately, or publish them now."
                 : "Save privately first, or publish with an address."
             }}
           </p>
           <div class="pages-row-actions">
             <button type="button" :disabled="busy" @click="back">Cancel</button>
-            <button v-if="!saved || saved.slug===null" type="button" :disabled="busy || imageReading || (!!saved && !dirty)" @click="save(true)">Save draft</button>
+            <button type="button" :disabled="busy || imageReading || (!!saved && !dirty)" @click="save(true)">Save draft</button>
             <button
               class="dashboard-primary"
               type="submit"
-              :disabled="busy || imageReading || (!!saved && !dirty)"
+              :disabled="busy || imageReading || (!!saved && !dirty && !saved.hasUnpublishedChanges)"
             >
-              {{ busy ? "Saving…" : !saved || saved.slug === null ? "Publish page" : "Save changes" }}
+              {{ busy ? "Saving…" : !saved || saved.slug === null || saved.hasUnpublishedChanges || draft.pageType!=="profile" ? "Publish page" : "Save changes" }}
             </button>
           </div>
         </div>
@@ -1217,4 +1240,10 @@ onBeforeUnmount(() => {
 .page-type-picker button[aria-pressed=true] { border-color:var(--text); }
 .page-type-picker small { font-size:.75rem;color:var(--muted); }
 .page-block-editor { grid-column:1/-1; }
+</style>
+
+<style scoped>
+.page-preview-editor {grid-column:1/-1;min-width:0;display:grid;gap:12px;}
+.page-preview-frame {border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:850px;container-type:inline-size;}
+.page-preview-mobile {width:min(390px,100%);margin:auto;}
 </style>

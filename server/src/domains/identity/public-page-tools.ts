@@ -1,8 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { pageTypeSchema, pageWidthSchema, pageBlocksSchema } from "./public-page-blocks.js";
+import { HttpError } from "../../shared/errors.js";
+import { pageTypeSchema, pageWidthSchema, pageBlocksSchema, pageBlockSchema } from "./public-page-blocks.js";
 import { withAccountWrite } from "./account-deletion.js";
-import { createPageDraft, editOwnedPage, lockPageAccount, ownedPage, ownedPublicPages, pageSnapshot, setPagePublication } from "./public-pages.js";
+import { checkedPage, createPageDraft, editOwnedPage, lockPageAccount, ownedPage, ownedPublicPages, pageSnapshot, setPagePublication } from "./public-pages.js";
 import { inTransaction, postgresPool } from "../../shared/postgres.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { pageOf, readHints, security, type RunTool } from "../integrations/tool-contract.js";
@@ -64,10 +65,47 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
     }, ({ requestId, page }) => run("pages:write", () => write("public-page-create", requestId, page, () => createPageDraft(user, page))));
     server.registerTool("update_public_page", {
       description: "Edit an owned page using its current revision. Omitted fields are preserved. Set saveAsDraft=true to save private working changes without altering the live page. Direct live edits require pages:publish and confirmLive=true after explicit user approval of the complete working content.",
-      inputSchema: { requestId, pageId, expectedRevision: revision, changes: fields.partial(), saveAsDraft: z.boolean().default(false), confirmLive: z.boolean().default(false) },
+      inputSchema: { requestId, pageId, expectedRevision: revision, changes: fields.partial(), saveAsDraft: z.boolean().optional(), confirmLive: z.boolean().default(false) },
       outputSchema: output, annotations: publicHints, _meta: security("pages:write"),
     }, ({ requestId, ...input }) => run("pages:write", () => write("public-page-update", requestId, input, () =>
-      editOwnedPage(user, input.pageId, input.expectedRevision, input.changes, has("pages:publish") && input.confirmLive, input.saveAsDraft))));
+      editOwnedPage(user, input.pageId, input.expectedRevision, input.changes, has("pages:publish") && input.confirmLive, input.saveAsDraft === true))));
+  }
+  if (has("pages:write")) {
+    const blockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+    const index = z.number().int().min(0).max(40);
+    const operations = z.array(z.discriminatedUnion("kind", [
+      z.strictObject({ kind:z.literal("add"), block:pageBlockSchema, index:index.optional() }),
+      z.strictObject({ kind:z.literal("replace"), block:pageBlockSchema }),
+      z.strictObject({ kind:z.literal("move"), blockId, index }),
+      z.strictObject({ kind:z.literal("remove"), blockId }),
+    ])).min(1).max(20);
+    server.registerTool("edit_page_blocks", {
+      description:"Atomically add, replace, move or remove page blocks. Reads the current working revision; always saves privately even for published pages. Indices are zero-based. Publish separately.",
+      inputSchema:{requestId,pageId,expectedRevision:revision,operations},outputSchema:output,annotations:draftHints,_meta:security("pages:write"),
+    },({requestId,...input})=>run("pages:write",()=>write("public-page-blocks",requestId,input,async()=>{
+      const page = await checkedPage(user,input.pageId,input.expectedRevision);
+      const blocks = [...page.blocks];
+      for(const op of input.operations){
+        const id = op.kind==="add" || op.kind==="replace" ? op.block.id : op.blockId;
+        const old = blocks.findIndex(b=>b.id===id);
+        if(op.kind==="add"){
+          if(old!==-1) throw new HttpError(409,"Block ID already exists.");
+          const at=op.index ?? blocks.length;
+          if(at>blocks.length) throw new HttpError(400,"Block index out of range.");
+          blocks.splice(at,0,op.block);
+        } else {
+          if(old===-1) throw new HttpError(404,"Block not found.");
+          if(op.kind==="replace") blocks[old]=op.block;
+          else if(op.kind==="remove") blocks.splice(old,1);
+          else {
+            if(op.index>=blocks.length) throw new HttpError(400,"Block index out of range.");
+            const [block]=blocks.splice(old,1);
+            blocks.splice(op.index,0,block);
+          }
+        }
+      }
+      return editOwnedPage(user,input.pageId,input.expectedRevision,{blocks},false,true);
+    })));
   }
   if (has("pages:publish")) {
     server.registerTool("publish_public_page", {
