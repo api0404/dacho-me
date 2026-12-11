@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 type State = {
   guide?: { pageId: string; created: boolean } | null;
@@ -113,10 +113,41 @@ async function setRetention() {
     message.value = "Retention settings saved.";
   });
 }
-function toggleDiagnostics(event: Event) {
-  if ((event.target as HTMLDetailsElement).open && !diagnostics.value)
+type Panel = "overview" | "permissions" | "diagnostics" | "advanced";
+const activePanel = ref<Panel>("overview");
+const inboxReady = computed(() => Boolean(state.value?.enabled && state.value.connected && state.value.commandsAvailable && state.value.commands.ready));
+const panels = computed<{ id: Panel; label: string }[]>(() => [
+  { id: "overview", label: "Overview" },
+  ...(inboxReady.value && state.value?.permissions ? [{ id: "permissions" as const, label: "Permissions" }] : []),
+  ...(inboxReady.value ? [{ id: "diagnostics" as const, label: "Diagnostics" }] : []),
+  { id: "advanced", label: "Advanced" },
+]);
+const commandStatus = computed(() => {
+  const current = state.value;
+  if (!current?.commandsAvailable) return "Unavailable";
+  if (current.commands.error || current.commands.pending) return "Needs attention";
+  if (!current.commands.enabled) return "Disabled";
+  return current.commands.ready ? "Enabled" : "Setting up";
+});
+const enabledModules = computed(() => {
+  const policy = state.value?.permissions;
+  return policy?.groups.filter(group => group.permissions.some(permission =>
+    permission.available && policy.selected.includes(permission.scope),
+  )).length ?? 0;
+});
+let attemptedDiagnostics = false;
+watch([inboxReady, busy], ([ready, isBusy]) => {
+  if (!ready) {
+    attemptedDiagnostics = false;
+    diagnostics.value = null;
+  } else if (!isBusy && !attemptedDiagnostics) {
+    attemptedDiagnostics = true;
     void run(loadDiagnostics);
-}
+  }
+});
+watch(panels, available => {
+  if (!available.some(panel => panel.id === activePanel.value)) activePanel.value = "overview";
+});
 const ms = (value: number | null) =>
   value === null ? "—" : Math.round(value) + " ms";
 const stamp = (value: string | null) =>
@@ -235,10 +266,9 @@ onMounted(() => {
   <section class="dashboard-panel dashboard-inset notion-settings">
     <div class="notion-header">
       <div>
-        <h2>Notion adapter</h2>
+        <h2>Notion integration</h2>
         <p>
-          Use the private Command Inbox to read and write live tracker data.
-          PostgreSQL remains authoritative.
+          Manage Notion access to dacho.me and monitor command processing.
         </p>
       </div>
       <span
@@ -252,10 +282,12 @@ onMounted(() => {
       {{ error }}
     </p>
     <p v-if="message" class="inline-notice" role="status">{{ message }}</p>
-    <p v-if="!state">Loading…</p>
-    <p v-else-if="!state.enabled">
-      Notion adapter is not enabled on this server.
-    </p>
+    <p v-if="!state && !error" role="status">Loading…</p>
+    <button v-else-if="!state" type="button" :disabled="busy" @click="run(load)">Retry connection status</button>
+    <div v-else-if="!state.enabled" class="notion-pane">
+      <p>Notion adapter is not enabled on this server.</p>
+      <button v-if="state.connected" type="button" class="danger" :disabled="busy" @click="disconnect">Disconnect</button>
+    </div>
     <template v-else-if="!state.connected">
       <form @submit.prevent="connect">
         <p>
@@ -280,12 +312,30 @@ onMounted(() => {
       </form>
     </template>
     <template v-else>
+      <nav class="notion-navigation" aria-label="Notion integration settings">
+        <button v-for="panel in panels" :key="panel.id" type="button"
+          :aria-pressed="activePanel === panel.id" :class="{ active: activePanel === panel.id }"
+          @click="activePanel = panel.id">{{ panel.label }}</button>
+      </nav>
+      <div v-show="activePanel === 'overview'" class="notion-pane">
+        <div class="notion-overview-grid">
+          <div class="notion-stat"><small>Command Inbox</small><strong>{{ commandStatus }}</strong></div>
+          <div class="notion-stat"><small>Last successful poll</small><strong>{{ stamp(diagnostics?.connection.lastPoll ?? null) }}</strong></div>
+          <div class="notion-stat"><small>Successful attempts · 7 days</small><strong>{{ diagnostics?.summary.success ?? "—" }}</strong><small v-if="diagnostics">{{ diagnostics.summary.errors }} failed · {{ diagnostics.summary.partial }} partial</small></div>
+          <div class="notion-stat"><small>Tool access</small><strong>{{ inboxReady && state.permissions ? enabledModules + " active modules" : "—" }}</strong><button v-if="inboxReady && state.permissions" type="button" class="notion-text-action" @click="activePanel = 'permissions'">Manage permissions</button></div>
+        </div>
+        <div v-if="inboxReady && !diagnostics" class="notion-section-head">
+          <p v-if="busy" role="status">Loading integration activity…</p>
+          <p v-else>Integration activity is not available yet.</p>
+          <button type="button" :disabled="busy" @click="run(loadDiagnostics)">Refresh activity</button>
+        </div>
+        <section class="notion-panel">
+          <h3 class="notion-eyebrow">Workspace resources</h3>
       <div class="notion-section-head">
         <div>
           <h3>LLM documentation</h3>
           <p>
-            Setup creates a START HERE guide in the dedicated Notion parent.
-            Existing guides are preserved.
+            Find the START HERE guide for AI assistants and available tools. Existing guides are preserved.
           </p>
           <p v-if="guideWarning" role="status">{{ guideWarning }}</p>
           <p v-if="guidePage">
@@ -298,23 +348,12 @@ onMounted(() => {
           </p>
         </div>
         <button type="button" :disabled="busy" @click="ensureGuide">
-          Ensure LLM guide
+          Find or create guide
         </button>
       </div>
-      <details class="settings-disclosure notion-advanced">
-        <summary>Rotate integration token</summary>
-        <form @submit.prevent="rotate">
-          <input
-            v-model="token"
-            type="password"
-            autocomplete="off"
-            required
-            aria-label="New integration token"
-          /><button :disabled="busy" type="submit">Rotate token</button>
-        </form>
-      </details>
-      <template v-if="state.commandsAvailable">
-        <h3>Command Inbox</h3>
+
+          <div v-if="state.commandsAvailable" class="notion-inbox">
+        <div class="notion-section-head"><h3>Command Inbox</h3><span class="notion-status" :class="{ paused: commandStatus !== 'Enabled' }">{{ commandStatus }}</span></div>
         <p>
           Anyone with edit access to the inbox can submit permitted commands as
           this account. Use a private page. Only explicit submitted JSON
@@ -347,8 +386,13 @@ onMounted(() => {
         >
           {{ state.commands.enabled ? "Disable commands" : "Enable commands" }}
         </button>
-        <form v-if="state.commands.ready && state.permissions" class="notion-permissions" @submit.prevent="savePermissions">
-          <h3>Tool permissions</h3>
+
+          </div>
+          <p v-else>Command access is not available on this server.</p>
+        </section>
+      </div>
+        <form v-if="inboxReady && state.permissions" v-show="activePanel === 'permissions'" class="notion-permissions" @submit.prevent="savePermissions">
+          <div class="notion-panel-heading"><h3>Tool permissions</h3><span>{{ enabledModules }} active modules</span></div>
           <p>Choose which actions the connected Notion workspace may perform. Module access and these permissions are checked on every command.</p>
           <p v-if="state.permissions.legacy">Existing permissions are preserved until you save your own configuration.</p>
           <div class="permission-group" v-for="group in state.permissions.groups" :key="group.name">
@@ -360,26 +404,16 @@ onMounted(() => {
               </label>
             </div>
           </div>
-          <p>Private journal, location and digital activity data can leave dacho.me when requested. Publishing and live edits require separate permission and explicit approval.</p>
-          <button type="submit" :disabled="busy">Save tool permissions</button>
+          <p class="notion-security-note">Private journal, location and digital activity data can leave dacho.me when requested. Publishing and live edits require separate permission and explicit approval.</p>
+          <div class="actions"><button type="submit" :disabled="busy || !state.permissions.sourceId">Save permissions</button><button type="button" :disabled="busy" @click="selectedScopes = [...(state.permissions?.selected ?? [])]">Reset changes</button></div>
         </form>
-        <details
-          v-if="state.commands.ready"
-          class="settings-disclosure notion-advanced"
-          @toggle="toggleDiagnostics"
-        >
-          <summary>Command diagnostics</summary>
-          <div class="actions">
-            <button
-              type="button"
-              :disabled="busy"
-              @click="run(loadDiagnostics)"
-            >
-              Refresh diagnostics</button
-            ><button type="button" :disabled="busy" @click="ensureDiagnostics">
-              Upgrade inbox properties
-            </button>
-          </div>
+
+      <section v-if="inboxReady" v-show="activePanel === 'diagnostics'" class="notion-pane">
+        <div class="notion-section-head">
+          <div><h3>Command diagnostics</h3><p>Processing activity, latency and connection health.</p></div>
+          <button type="button" :disabled="busy" @click="run(loadDiagnostics)">Refresh diagnostics</button>
+        </div>
+        <p v-if="!diagnostics">{{ busy ? "Loading diagnostics…" : "No diagnostics loaded." }}</p>
           <template v-if="diagnostics">
             <p>
               Last 7 days · processing attempts, not unique requests. Execution
@@ -432,6 +466,7 @@ onMounted(() => {
               {{ stamp(diagnostics.connection.lastWebhook) }} · Retry after:
               {{ stamp(diagnostics.connection.retryNotBefore) }}
             </p>
+            <h3>Activity by tool</h3>
             <div class="diagnostic-table">
               <table>
                 <thead>
@@ -452,6 +487,7 @@ onMounted(() => {
                 </tbody>
               </table>
             </div>
+            <h3>Daily activity</h3>
             <div class="diagnostic-table">
               <table>
                 <thead>
@@ -567,6 +603,33 @@ onMounted(() => {
                 </table>
               </div>
             </details>
+
+          </template>
+      </section>
+      <section v-show="activePanel === 'advanced'" class="notion-pane">
+        <div class="notion-panel">
+          <h3>Connection maintenance</h3>
+      <details class="notion-maintenance">
+        <summary>Replace integration token</summary>
+        <p>Update the credential without disconnecting the workspace.</p>
+        <form @submit.prevent="rotate">
+          <input
+            v-model="token"
+            type="password"
+            autocomplete="off"
+            required
+            aria-label="New integration token"
+          /><button :disabled="busy" type="submit">Replace token</button>
+        </form>
+      </details>
+
+          <div v-if="inboxReady" class="notion-section-head">
+            <div><h3>Inbox schema</h3><p>Add missing operational properties without removing existing properties.</p></div>
+            <button type="button" :disabled="busy" @click="ensureDiagnostics">Update inbox properties</button>
+          </div>
+        </div>
+        <div v-if="inboxReady" class="notion-panel">
+          <template v-if="diagnostics">
             <h3>Command retention</h3>
             <p>
               Only completed commands observed by this release with unchanged
@@ -608,11 +671,15 @@ onMounted(() => {
               </div>
               <button type="submit" :disabled="busy">Save retention</button>
             </form>
+
           </template>
-        </details>
-      </template>
-    </template>
-    <div v-if="state?.connected" class="notion-footer">
+          <template v-else>
+            <h3>Command retention</h3>
+            <button type="button" :disabled="busy" @click="run(loadDiagnostics)">Load retention settings</button>
+          </template>
+        </div>
+    <div class="notion-panel notion-disconnect">
+      <h3>Disconnect workspace</h3>
       <p>
         Disconnecting stops command processing and removes the local connection.
         Existing Notion pages remain.
@@ -621,6 +688,9 @@ onMounted(() => {
         Disconnect
       </button>
     </div>
+
+      </section>
+    </template>
   </section>
 </template>
 
@@ -770,5 +840,100 @@ onMounted(() => {
   padding: 6px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
+}
+
+.notion-navigation {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.notion-navigation button {
+  min-height: 40px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.notion-navigation button.active {
+  border-color: var(--line);
+  color: var(--text);
+  background: var(--line);
+  font-weight: 600;
+}
+.notion-pane, .notion-panel, .notion-inbox, .notion-permissions {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.notion-panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.notion-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.notion-stat {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.notion-stat small, .notion-panel-heading span {
+  color: var(--muted);
+  font-size: .78rem;
+}
+.notion-stat strong {
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.notion-stat .notion-text-action {
+  justify-self: start;
+  padding: 0;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+}
+.notion-settings .notion-eyebrow {
+  color: var(--muted);
+  font-size: .78rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.notion-inbox {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.notion-inbox > button, .notion-pane > button, .notion-panel > button { justify-self: start; }
+.notion-panel-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.notion-permissions { border: 0; padding: 0; }
+.permission-group {
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.permission-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 10px 16px;
+}
+.notion-security-note { padding: 12px; border-left: 2px solid var(--muted); }
+.notion-maintenance form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.notion-maintenance form input { flex: 1 1 180px; }
+@media (max-width: 520px) {
+  .notion-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .notion-stat, .notion-panel { padding: 12px; }
+}
+@media (max-width: 340px) {
+  .notion-overview-grid { grid-template-columns: 1fr; }
 }
 </style>
