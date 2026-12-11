@@ -243,7 +243,13 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   await pool.query("UPDATE identity.\"user\" SET banned=false WHERE id='notion-owner'");
   const disconnected=await app.inject({method:"DELETE",url:path+"/connect",headers:owner});
   assert.equal(disconnected.statusCode,200,disconnected.body);
-  assert.equal((await pool.query("SELECT to_regclass('core.notion_projections') AS old")).rows[0].old,null);
-  assert.equal((await pool.query("SELECT to_regclass('core.notion_objects') AS old")).rows[0].old,null);
+  // Projection routes are retired, but the prior release needs these tables on rollback.
+  const rollbackTables = await pool.query(`
+    SELECT to_regclass('core.notion_projections')::text AS projections,
+           to_regclass('core.notion_objects')::text AS objects
+  `);
+  assert.deepEqual(rollbackTables.rows[0], {
+    projections: "core.notion_projections", objects: "core.notion_objects",
+  });
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,4);
 });
