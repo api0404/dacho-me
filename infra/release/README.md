@@ -48,6 +48,19 @@ receiver installs Node and Python dependencies as `dacho-deploy`. On a server th
 the deploy account, keeps all existing entries, validates the config, and
 reloads SSH. Bootstrap leaves the live application running.
 
+## One-time migration deployment upgrade (existing VPS)
+
+The production deploy key is restricted to package upload. It cannot replace root-owned helpers, and migration credentials must never be added to GitHub secrets or the app runtime. From the trusted, updated repository checkout on the VPS:
+
+```sh
+git pull --ff-only origin main
+sudo bash infra/release/install-migrations.sh
+```
+
+The installer creates the non-login OS account `dacho-migrate`, installs the upgraded receiver/promoter, and creates `/etc/dacho-me-migrate.env` (root:root, 0600) if missing. Supply the **existing non-superuser PostgreSQL migration role's** socket URL and the existing runtime database role name. The URL must use the same local cluster/database as the app and support authentication for the dedicated migration process; use an appropriately configured password or peer mapping, never a superuser or the runtime role. Percent-encode special characters in the URL. If the file exists, review it with sudoedit; it must contain DATABASE_URL and DACHO_MIGRATION_RUNTIME_ROLE. Do not paste credentials into chat or logs. The installer does not change the live service or PostgreSQL grants.
+
+Every production workflow now probes the upgraded helper before uploading. The promoter runs the packaged migration runner as the dedicated OS user in a restricted transient systemd service, before changing either live symlink. It validates the existing ledger and checksums, refuses a missing or empty production ledger, takes and list-verifies a private local PostgreSQL dump before pending migrations, applies pending SQL in a transaction under the existing advisory lock, and grants standard runtime access only to newly created application relations plus the named Journal/Notion rollout tables. The migration ledger remains read-only and the runtime cannot create in affected schemas. Backups are retained in `/var/lib/dacho-release-backups`; monitor disk space and arrange independent off-host backups. This database-only pre-migration dump is not a full coordinated application recovery point or restore rehearsal. Migration failures leave the running release unchanged. After a successful migration, an application health failure rolls back only application files; keep schema changes backward-compatible.
+
 ## Release and recovery
 
 The first release preserves the original directories as
@@ -58,10 +71,6 @@ release workflow for future app releases.
 
 Run releases serially through the workflow. Before deleting old release
 directories, check that they are neither active nor needed for rollback.
-Release rollback restores application files. Apply checksummed database migrations with the migration role before promotion. The server verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).
+Release rollback restores application files. The upgraded promoter applies checksummed database migrations with the separate migration role before switching application files. The server independently verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).
 
-For releases that add migrations, compare the live `identity.schema_migrations`
-history with the candidate before dispatching production promotion. Take and
-verify the appropriate backup, apply the migrations, and verify any new
-runtime grants. Migration 0022 needs schema `USAGE` and table
-`SELECT, INSERT, UPDATE, DELETE` for the runtime role in `journal`.
+For releases that add migrations, review backward compatibility and any special privilege or recovery requirements before dispatch. Ordinary migrations and runtime grants are automated; do not bypass the startup ledger guard. Destructive schema changes require a separate reviewed recovery plan.

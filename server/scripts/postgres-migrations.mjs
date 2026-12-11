@@ -20,13 +20,17 @@ async function migrationFiles() {
 
 export const migrationLock = "dacho-me-migrations";
 
-export async function migratePostgres(pool) {
+export async function migratePostgres(pool, { requireExisting = false, beforePending, afterPending } = {}) {
   const migrations = await migrationFiles();
   const client = await pool.connect();
   let releaseError;
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [migrationLock]);
+    if (requireExisting) {
+      const { rows } = await client.query("SELECT to_regclass('identity.schema_migrations') IS NOT NULL AS ready");
+      if (!rows[0].ready) throw new Error("Production migration ledger is missing; refusing to initialize a database.");
+    }
     await client.query("CREATE SCHEMA IF NOT EXISTS identity");
     await client.query("SET LOCAL search_path TO identity");
     await client.query(`
@@ -44,12 +48,15 @@ export async function migratePostgres(pool) {
         throw new Error(`Applied PostgreSQL migration differs from repository history at version ${row.version}.`);
       }
     }
+    if (requireExisting && !rows.length) throw new Error("Production migration ledger is empty.");
     const pending = migrations.slice(rows.length);
+    if (beforePending) await beforePending(client, pending);
     for (const migration of pending) {
       await client.query(migration.sql);
       await client.query("INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)",
         [migration.version, migration.name, migration.checksum]);
     }
+    if (afterPending) await afterPending(client, pending);
     await client.query("COMMIT");
     return pending.map(migration => migration.name);
   } catch (error) {

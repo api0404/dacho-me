@@ -51,6 +51,38 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(Path(command[-1]).name, "boostcamp-requirements.txt")
             self.assertIsInstance(env["PATH"], str)
 
+    def test_migrations_run_before_switch_and_abort_without_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / "postgres-authoritative"
+            marker.touch()
+            runtime, web = root / "runtime", root / "web"
+            runtime.mkdir()
+            web.mkdir()
+            release = root / "release"
+            (release / "server/dist/migrations").mkdir(parents=True)
+            (release / "web").mkdir()
+            events = []
+            with (patch.object(promote, "SERVER", runtime),
+                  patch.object(promote, "WEB", web),
+                  patch.object(promote, "POSTGRES_AUTHORITY", marker),
+                  patch.object(promote, "restart", side_effect=lambda: events.append("restart")),
+                  patch.object(promote.subprocess, "run")):
+                with patch.object(promote, "migrate", side_effect=RuntimeError("migration failed")):
+                    with self.assertRaisesRegex(RuntimeError, "migration failed"):
+                        promote.promote(release)
+                self.assertFalse(runtime.is_symlink())
+                self.assertFalse(web.is_symlink())
+                self.assertEqual(events, [])
+                def migrate(candidate):
+                    self.assertEqual(candidate, release)
+                    self.assertFalse(runtime.is_symlink())
+                    events.append("migrate")
+                with patch.object(promote, "migrate", side_effect=migrate):
+                    promote.promote(release)
+                self.assertEqual(events, ["migrate", "restart"])
+                self.assertEqual(runtime.resolve(), release / "server")
+
     def test_first_release_and_following_release_restore_on_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

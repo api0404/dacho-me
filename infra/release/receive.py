@@ -61,6 +61,9 @@ def main():
     if command == "probe":
         print("dacho-deploy is ready")
         return
+    if command == "probe-migrations":
+        subprocess.run(["/usr/bin/sudo", "-n", PROMOTE], input="probe-migrations\n", text=True, check=True)
+        return
     match = re.fullmatch(r"deploy ([0-9a-f]{40})", command)
     if not match:
         raise SystemExit("This key can only upload a dacho.me release.")

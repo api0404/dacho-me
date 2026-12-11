@@ -26,7 +26,9 @@ await cp(new URL("templates/", serverRoot), new URL("templates/", output), {
 });
 await cp(new URL("migrations/", serverRoot), new URL("migrations/", output), { recursive: true });
 await mkdir(new URL("scripts/", output), { recursive: true });
-await cp(new URL("scripts/postgres-migrations.mjs", serverRoot), new URL("scripts/postgres-migrations.mjs", output));
+for (const script of ["postgres-migrations.mjs", "release-migrations.mjs"]) {
+  await cp(new URL("scripts/" + script, serverRoot), new URL("scripts/" + script, output));
+}
 const workerFiles = [
   "boostcamp_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
   "syncworkouts/models.py", "syncworkouts/normalize.py", "syncworkouts/plan.py",

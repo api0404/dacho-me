@@ -50,7 +50,7 @@ gh workflow run release.yml --ref main -f deploy=true
 gh run watch
 ```
 
-The workflow promotes the verified package for the selected commit. The VPS prepares a versioned release, restarts dacho.me, and checks the API and HTTPS site. A failed health check may restore a database-compatible previous application release, not a database snapshot. SQLite-era releases are rejected after the PostgreSQL authority switch. Apply migrations with the migration role before promotion; the server verifies its packaged migration history at startup.
+The workflow promotes the verified package for the selected commit. The VPS prepares a versioned release, restarts dacho.me, and checks the API and HTTPS site. A failed health check may restore a database-compatible previous application release, not a database snapshot. SQLite-era releases are rejected after the PostgreSQL authority switch. The upgraded VPS promoter automatically applies pending migrations with the separate migration role before promotion; the server independently verifies its packaged migration history at startup.
 
 Secrets live in `/etc/dacho-me.env`. The production PostgreSQL cluster uses a Unix socket without a TCP listener. Uploads and filesystem state live under `/var/lib/dacho-me`; Boostcamp state is in PostgreSQL. The runtime role is separate from the migration role. Legacy snapshots are kept in protected backups, not read by the application. See the [release runbook](../infra/release/README.md) for the one-time sudo bootstrap and recovery paths.
 
