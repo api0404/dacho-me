@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { requireBrowser } from "../identity/authorization.js";
 import { assertNotionAccount, notionGrants } from "./authorization.js";
+import { defaultNotionScopes, notionScopes, permissionConnection, permissionState } from "./permissions.js";
+import { scopeEnabled, type Scope } from "../integrations/oauth.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { notionClientFor, notionLock } from "./locks.js";
@@ -47,6 +49,7 @@ async function state(user: string) {
     connected,
     commandsAvailable:
       enabled() && process.env.DACHO_NOTION_COMMANDS_ENABLED === "true",
+    permissions: permissionState(await permissionConnection(user), await notionGrants(user)),
     commands: {
       enabled: commands?.command_enabled ?? false,
       ready: !!commands?.command_source_id,
@@ -64,6 +67,34 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     await assertNotionAccount(request.principal!.id);
   });
   app.get("/notion-adapter", (request) => state(request.principal!.id));
+  app.post("/notion-adapter/permissions", async (request) => {
+    requireEnabled();
+    const user = request.principal!.id;
+    const body = object(request.body);
+    const requested = body.scopes;
+    if (body.consent !== true || !Array.isArray(requested) ||
+        requested.length > notionScopes.length ||
+        requested.some(scope => typeof scope !== "string" || !notionScopes.includes(scope as Scope)) ||
+        new Set(requested).size !== requested.length)
+      throw new HttpError(400, "Confirm a valid set of Notion permissions.");
+    return notionLock(user, async () => {
+      const current = await permissionConnection(user);
+      if (!current?.command_source_id)
+        throw new HttpError(409, "Provision the command inbox first.");
+      if (body.sourceId !== current.command_source_id ||
+          body.expectedRevision !== current.command_permission_revision)
+        throw new HttpError(409, "Inbox permissions changed. Reload settings.");
+      const grants = await notionGrants(user);
+      const selected = notionScopes.filter(scope => requested.includes(scope));
+      if (selected.some(scope => !scopeEnabled(grants, scope)))
+        throw new HttpError(403, "A requested module is not enabled.");
+      await postgresConnection().query(
+        "UPDATE core.notion_connections SET command_scopes=$2,command_permission_source_id=command_source_id,command_permission_revision=$3 WHERE user_id=$1",
+        [user, selected, randomUUID()],
+      );
+      return state(user);
+    });
+  });
   app.get("/notion-adapter/diagnostics", (request) =>
     diagnostics(request.principal!.id),
   );
@@ -126,8 +157,8 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         throw new HttpError(400, "Notion parent page is unavailable.");
       await assertNotionAccount(user);
       await postgresConnection().query(
-        "INSERT INTO core.notion_connections(user_id,token_sealed,parent_id) VALUES($1,$2,$3)",
-        [user, seal(user, "notion-adapter", token), parent],
+        "INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_scopes,command_permission_revision) VALUES($1,$2,$3,$4,$5)",
+        [user, seal(user, "notion-adapter", token), parent, defaultNotionScopes, randomUUID()],
       );
       // Documentation is useful but must not prevent connecting.
       // An uncertain outcome is reconciled only on an explicit guide retry.
@@ -226,8 +257,8 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         throw new HttpError(409, "Inbox title does not match.");
       await client.assertProperties(source, database, commandSchema);
       await postgresConnection().query(
-        "UPDATE core.notion_connections SET command_database_id=$2,command_source_id=$3,command_pending=false,command_enabled=false WHERE user_id=$1",
-        [user, database, source],
+        "UPDATE core.notion_connections SET command_database_id=$2,command_source_id=$3,command_pending=false,command_enabled=false,command_scopes=$4,command_permission_source_id=$3,command_permission_revision=$5 WHERE user_id=$1",
+        [user, database, source, defaultNotionScopes, randomUUID()],
       );
       return state(user);
     });
@@ -255,17 +286,7 @@ export async function registerNotionRoutes(app: FastifyInstance) {
           403,
           "Command processing requires separate server and account consent.",
         );
-      const c = await connection(user),
-        grants = await notionGrants(user);
-      if (
-        !grants.nutrition &&
-        !grants.weight &&
-        !grants.boostcamp &&
-        !grants.places &&
-        !grants.digital_activity &&
-        !grants.journal
-      )
-        throw new HttpError(403, "Tracking access is required.");
+      const c = await connection(user);
       const prior = await commandConnection(user);
       if (!prior?.command_source_id) {
         const namespace = randomUUID();
@@ -298,8 +319,8 @@ export async function registerNotionRoutes(app: FastifyInstance) {
           throw error;
         }
         await db.query(
-          "UPDATE core.notion_connections SET command_database_id=$2,command_source_id=$3,command_pending=false WHERE user_id=$1",
-          [user, result.database, result.source],
+          "UPDATE core.notion_connections SET command_database_id=$2,command_source_id=$3,command_pending=false,command_scopes=$4,command_permission_source_id=$3,command_permission_revision=$5 WHERE user_id=$1",
+          [user, result.database, result.source, defaultNotionScopes, randomUUID()],
         );
       }
       await db.query(

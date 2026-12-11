@@ -6,7 +6,8 @@ import {
   postgresConnection,
   postgresPool,
 } from "../../shared/postgres.js";
-import { scopeEnabled, type Scope } from "../integrations/oauth.js";
+import type { Scope } from "../integrations/oauth.js";
+import { connectionPermissions, permissionConnection } from "./permissions.js";
 import type { RunTool } from "../integrations/tool-contract.js";
 import { registerTrackerToolset } from "../integrations/tracker-toolset.js";
 import { recordsChanged } from "../../shared/record-events.js";
@@ -75,42 +76,14 @@ async function access(user: string, lock = false) {
       403,
       "Sign in with a verified account before using tracker tools.",
     );
-  // Explicit deployment opt-in to a single provisioned inbox, independently of
-  // projections. Never grant sensitive reads simply because a module exists.
-  const source = process.env.DACHO_NOTION_SENSITIVE_READ_SOURCE_ID?.replace(
-    /-/g,
-    "",
-  ).toLowerCase();
-  const sensitive =
-    !!source &&
-    !!account?.command_source_id &&
-    source === account.command_source_id.replace(/-/g, "").toLowerCase();
-  const journalSource = process.env.DACHO_NOTION_JOURNAL_SOURCE_ID?.replace(
-    /-/g,
-    "",
-  ).toLowerCase();
-  const journal =
-    !!journalSource &&
-    !!account.command_source_id &&
-    journalSource === account.command_source_id.replace(/-/g, "").toLowerCase();
-  const sourceMatches = (value: string | undefined) =>
-    !!value && !!account.command_source_id &&
-    value.replace(/-/g, "").toLowerCase() === account.command_source_id.replace(/-/g, "").toLowerCase();
-  const pages = sourceMatches(process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID);
-  const pagePublish = pages && sourceMatches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
-  return { grants, admin: account?.role === "admin", sensitive, journal, pages, pagePublish };
+  const policy = connectionPermissions(await permissionConnection(user, lock), grants);
+  return { grants, admin: account.role === "admin", ...policy };
 }
 type Access = Awaited<ReturnType<typeof access>>;
 
 function buildTools(user: string, auth: Access) {
   const tools = new Map<string, Tool>();
-  const permitted = (scope: Scope) =>
-    scopeEnabled(auth.grants, scope) &&
-    (!["places:summary", "digital:summary"].includes(scope) ||
-      auth.sensitive) &&
-    (!scope.startsWith("journal:") || auth.journal) &&
-    (!scope.startsWith("pages:") || auth.pages) &&
-    (scope !== "pages:publish" || auth.pagePublish);
+  const permitted = (scope: Scope) => auth.effective.includes(scope);
   const run: RunTool = async (required, operation) => {
     const scopes = Array.isArray(required) ? required : [required];
     if (!scopes.some(permitted))
@@ -268,8 +241,12 @@ export async function executeInboxTool(
       "notion-tool",
       item.requestId,
       // Preserve the exact historical receipt fingerprint for existing tracker tools.
-      { ...item, authorization: pageTool ? auth : {
+      { ...item, authorization: auth.legacy ? {
         grants: auth.grants, admin: auth.admin, sensitive: auth.sensitive, journal: auth.journal,
+        ...(pageTool ? { pages: auth.pages, pagePublish: auth.pagePublish } : {}),
+      } : {
+        grants: auth.grants, admin: auth.admin, sourceId: auth.sourceId,
+        revision: auth.revision, scopes: auth.effective,
       } },
       invoke,
       () => {

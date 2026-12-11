@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 type State = {
   guide?: { pageId: string; created: boolean } | null;
@@ -7,6 +7,13 @@ type State = {
   enabled: boolean;
   connected: boolean;
   commandsAvailable: boolean;
+  permissions?: {
+    sourceId: string | null;
+    revision: string | null;
+    legacy: boolean;
+    selected: string[];
+    groups: { name: string; permissions: { scope: string; label: string; available: boolean }[] }[];
+  };
   commands: {
     enabled: boolean;
     ready: boolean;
@@ -114,6 +121,24 @@ const ms = (value: number | null) =>
   value === null ? "—" : Math.round(value) + " ms";
 const stamp = (value: string | null) =>
   value ? new Date(value).toLocaleString() : "—";
+const selectedScopes = ref<string[]>([]);
+watch(() => state.value?.permissions, policy => {
+  selectedScopes.value = [...(policy?.selected ?? [])];
+}, { immediate: true });
+async function savePermissions() {
+  const policy = state.value?.permissions;
+  if (!policy?.sourceId) return;
+  if (!window.confirm("Apply these permissions? Anyone who can edit the private inbox can use the enabled tools. Publishing still requires explicit approval for each change.")) return;
+  await run(async () => {
+    state.value = await post<State>("/permissions", {
+      sourceId: policy.sourceId,
+      expectedRevision: policy.revision,
+      scopes: selectedScopes.value,
+      consent: true,
+    });
+    message.value = "Tool permissions saved.";
+  });
+}
 async function load() {
   state.value = await apiJson<State>("/notion-adapter", { cache: "no-store" });
 }
@@ -322,6 +347,22 @@ onMounted(() => {
         >
           {{ state.commands.enabled ? "Disable commands" : "Enable commands" }}
         </button>
+        <form v-if="state.commands.ready && state.permissions" class="notion-permissions" @submit.prevent="savePermissions">
+          <h3>Tool permissions</h3>
+          <p>Choose which actions the connected Notion workspace may perform. Module access and these permissions are checked on every command.</p>
+          <p v-if="state.permissions.legacy">Existing permissions are preserved until you save your own configuration.</p>
+          <div class="permission-group" v-for="group in state.permissions.groups" :key="group.name">
+            <strong>{{ group.name }}</strong>
+            <div class="permission-options">
+              <label v-for="permission in group.permissions" :key="permission.scope" class="check">
+                <input v-model="selectedScopes" type="checkbox" :value="permission.scope" :disabled="busy || !permission.available" />
+                <span>{{ permission.label }}<small v-if="!permission.available"> (module unavailable)</small></span>
+              </label>
+            </div>
+          </div>
+          <p>Private journal, location and digital activity data can leave dacho.me when requested. Publishing and live edits require separate permission and explicit approval.</p>
+          <button type="submit" :disabled="busy">Save tool permissions</button>
+        </form>
         <details
           v-if="state.commands.ready"
           class="settings-disclosure notion-advanced"
@@ -685,6 +726,13 @@ onMounted(() => {
 .notion-settings :where(details > summary) {
   margin-bottom: 8px;
 }
+.notion-permissions { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+.permission-group { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.permission-group strong { font-size: .88rem; font-weight: 600; }
+.permission-options { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .85rem; }
+.permission-options small { color: var(--muted); }
+.notion-permissions button { justify-self: start; }
+@media (max-width: 520px) { .permission-group { grid-template-columns: 1fr; gap: 6px; } }
 .diagnostic-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));

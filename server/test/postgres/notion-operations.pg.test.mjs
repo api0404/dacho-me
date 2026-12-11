@@ -129,11 +129,22 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
 
   const { executeNotionCommand } = await import("../../dist/src/domains/notion/commands.js");
-  delete process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID;
-  delete process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID;
   const pageCommand = cmd("create_public_page", {page:{name:"Notion draft",bio:"",links:[],featured:[]}});
+  const discovery = () => executeNotionCommand("notion-owner",cmd("describe_tools",{}));
+  const readPolicy = async () => (await get(owner)).json().permissions;
+  const savePolicy = async (scopes, headers=owner) => {
+    const policy = await readPolicy();
+    return post("/permissions",{sourceId:policy.sourceId,expectedRevision:policy.revision,scopes,consent:true},headers);
+  };
+  const initialPolicy = await readPolicy();
+  assert.ok(!initialPolicy.selected.includes("pages:write"));
+  assert.ok(!(await discovery()).data.tools.some(tool=>tool.name==="create_public_page"));
   await assert.rejects(executeNotionCommand("notion-owner",pageCommand),/Unsupported tool/);
-  process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID = inbox;
+  assert.equal((await savePolicy([...initialPolicy.selected,"journal:read"])).statusCode,403);
+  assert.equal((await savePolicy([...initialPolicy.selected,"pages:read","pages:write"],other)).statusCode,409);
+  const draftScopes=[...initialPolicy.selected,"pages:read","pages:write"];
+  assert.equal((await savePolicy(draftScopes)).statusCode,200);
+  assert.ok((await discovery()).data.tools.some(tool=>tool.name==="create_public_page"));
   await assert.rejects(executeNotionCommand("notion-other",pageCommand),/Unsupported tool/);
   const draftReceipt = await executeNotionCommand("notion-owner",pageCommand);
   const draftPage = draftReceipt.data.page;
@@ -141,13 +152,16 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.deepEqual(await executeNotionCommand("notion-owner",pageCommand),draftReceipt);
   const publication = cmd("publish_public_page",{pageId:draftPage.id,expectedRevision:draftPage.revision,slug:"notion-fixture",confirm:true});
   await assert.rejects(executeNotionCommand("notion-owner",publication),/Unsupported tool/);
-  process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID = inbox;
+  assert.equal((await savePolicy([...draftScopes,"pages:publish"])).statusCode,200);
   const livePage = (await executeNotionCommand("notion-owner",publication)).data.page;
   assert.equal(livePage.url,"https://dacho.me/notion-fixture");
   const unpublished = await executeNotionCommand("notion-owner",cmd("unpublish_public_page",{pageId:livePage.id,expectedRevision:livePage.revision,confirm:true}));
   assert.equal(unpublished.data.page.url,null);
-  delete process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID;
-  delete process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID;
+  assert.equal((await savePolicy(initialPolicy.selected)).statusCode,200);
+  await assert.rejects(executeNotionCommand("notion-owner",pageCommand),/Unsupported tool/);
+  assert.equal((await savePolicy(draftScopes)).statusCode,200);
+  await assert.rejects(executeNotionCommand("notion-owner",pageCommand),/different details/);
+  assert.equal((await savePolicy(initialPolicy.selected)).statusCode,200);
   const food = {name:"Fixture coffee",unit:"ml",source:"estimate",macros:{kcal:2,protein:0.1,carbs:0.2,fat:0},amountPerPiece:100};
   const create = cmd("save_nutrition_food",{change:{action:"create",requestId:randomUUID(),profile:food}});
   await assert.rejects(executeNotionCommand("notion-other",create),/module/);

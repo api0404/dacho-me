@@ -45,4 +45,4 @@ Migration 0023 replaces the historical mapping tables with a minimal retirement 
 
 Full release, backup gate, tool-level field/filter parity, post-release live discovery/read/write tests, guide updates in the actual Notion workspace and explicit cleanup remain open.
 
-Public Pages are also registered in the shared toolset. Draft access is independently bound to `DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID`; publishing and live edits require the additional `DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID` binding. See the command reference for the draft, revision and explicit confirmation protocol. No migration or projection is required.
+Public Pages are also registered in the shared toolset. Read, draft-write and publication rights are selected independently in Settings → Notion adapter → Tool permissions and bound to the provisioned inbox. All supported tracker scopes use the same policy. Legacy environment grants apply only until an existing owner saves their first policy. See the command reference for the draft, revision and explicit confirmation protocol. No migration or projection is required.
