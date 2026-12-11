@@ -51,6 +51,23 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(Path(command[-1]).name, "boostcamp-requirements.txt")
             self.assertIsInstance(env["PATH"], str)
 
+    def test_migration_uses_separate_service_accounts_and_verified_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory)
+            script = release / "server/dist/scripts/release-migrations.mjs"
+            script.parent.mkdir(parents=True)
+            script.touch()
+            with (patch.object(promote, "assert_migration_setup"),
+                  patch.object(promote.subprocess, "run") as run):
+                run.return_value.stdout = '{"database":"dacho","role":"runtime","socket":"/run/postgresql","port":"5432"}'
+                promote.migrate(release)
+                probe, migrate = [call.args[0] for call in run.call_args_list]
+                self.assertIn("--property=User=dacho", probe)
+                self.assertIn("--runtime-target", probe)
+                self.assertIn("--property=User=dacho-migrate", migrate)
+                self.assertIn("--property=StateDirectory=dacho-release-backups", migrate)
+                self.assertTrue(any(arg.startswith("--setenv=DACHO_MIGRATION_EXPECTED_TARGET=") for arg in migrate))
+
     def test_migrations_run_before_switch_and_abort_without_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

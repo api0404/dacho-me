@@ -18,6 +18,8 @@ SERVICE = "dacho-me.service"
 POSTGRES_AUTHORITY = Path("/etc/dacho-me-postgres-authoritative")
 MIGRATION_ENV = Path("/etc/dacho-me-migrate.env")
 MIGRATION_USER = "dacho-migrate"
+RUNTIME_ENV = Path("/etc/dacho-me.env")
+RUNTIME_USER = "dacho"
 
 
 def point(link, target):
@@ -86,20 +88,11 @@ def assert_migration_setup():
     subprocess.run(["/usr/bin/id", "-u", MIGRATION_USER], stdout=subprocess.DEVNULL, check=True)
 
 
-def migrate(release):
-    assert_migration_setup()
-    script = release / "server/dist/scripts/release-migrations.mjs"
-    if not script.is_file():
-        raise RuntimeError("Release is missing the production PostgreSQL migration runner.")
-    print("Checking PostgreSQL migration history; applying pending migrations before promotion.", flush=True)
-    # The candidate is never executed as root. The root-owned environment is
-    # loaded by systemd, not by the deployment SSH account or the app service.
-    subprocess.run([
+def isolated_unit(user, env, release):
+    return [
         "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
-        "--property=User=" + MIGRATION_USER,
-        "--property=EnvironmentFile=" + str(MIGRATION_ENV),
-        "--property=StateDirectory=dacho-release-backups",
-        "--property=StateDirectoryMode=0700",
+        "--property=User=" + user,
+        "--property=EnvironmentFile=" + str(env),
         "--property=UMask=0077",
         "--property=NoNewPrivileges=yes",
         "--property=ProtectSystem=strict",
@@ -110,8 +103,39 @@ def migrate(release):
         "--property=CapabilityBoundingSet=",
         "--property=RuntimeMaxSec=600",
         "--working-directory=" + str(release / "server"),
-        "/usr/local/bin/node", str(script),
-    ], stdin=subprocess.DEVNULL, check=True)
+    ]
+
+
+def migrate(release):
+    assert_migration_setup()
+    script = release / "server/dist/scripts/release-migrations.mjs"
+    if not script.is_file():
+        raise RuntimeError("Release is missing the production PostgreSQL migration runner.")
+    print("Checking PostgreSQL migration history; applying pending migrations before promotion.", flush=True)
+    # The candidate is never executed as root. The root-owned environment is
+    # loaded by systemd, not by the deployment SSH account or the app service.
+    # Probe using the real service account/environment, not a second copy of
+    # its database settings. Only the non-secret target identity crosses units.
+    try:
+        probe = subprocess.run(
+            isolated_unit(RUNTIME_USER, RUNTIME_ENV, release) +
+            ["/usr/local/bin/node", str(script), "--runtime-target"],
+            stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True,
+        )
+        target = json.loads(probe.stdout)
+        if (set(target) != {"database", "role", "socket", "port"}
+                or any(not isinstance(value, str) or not value for value in target.values())):
+            raise ValueError("Invalid runtime identity.")
+    except (subprocess.CalledProcessError, ValueError, TypeError):
+        raise RuntimeError("Could not verify the live runtime PostgreSQL target; migration not attempted.") from None
+    subprocess.run(
+        isolated_unit(MIGRATION_USER, MIGRATION_ENV, release) + [
+            "--property=StateDirectory=dacho-release-backups",
+            "--property=StateDirectoryMode=0700",
+            "--setenv=DACHO_MIGRATION_EXPECTED_TARGET=" + json.dumps(target, separators=(",", ":")),
+            "/usr/local/bin/node", str(script),
+        ], stdin=subprocess.DEVNULL, check=True,
+    )
 
 
 def promote(release):

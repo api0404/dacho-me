@@ -15,15 +15,13 @@ if [[ ! -e $config && ! -L $config ]]; then
   umask 077
   read -r -s -p "Migration role PostgreSQL socket URL (not the runtime URL): " migration_url
   printf '\n'
-  read -r -p "Existing PostgreSQL runtime role: " runtime_role
   [[ $migration_url =~ ^postgres(ql)?:// ]] || { echo "Use a PostgreSQL connection URL." >&2; exit 1; }
-  [[ $runtime_role =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || { echo "Invalid role name." >&2; exit 1; }
   # Require percent encoding of whitespace/quotes/backslashes in the URI.
   [[ $migration_url != *[[:space:]]* && $migration_url != *\"* && $migration_url != *\\* && $migration_url != *\'* ]] ||
     { echo "Percent-encode special characters in the connection URL." >&2; exit 1; }
   temp=$(mktemp /etc/.dacho-migrate.XXXXXX)
   trap 'rm -f -- "$temp"' EXIT
-  printf 'DATABASE_URL="%s"\nDACHO_MIGRATION_RUNTIME_ROLE="%s"\n' "$migration_url" "$runtime_role" > "$temp"
+  printf 'DATABASE_URL="%s"\n' "$migration_url" > "$temp"
   install -o root -g root -m 0600 "$temp" "$config"
   unset migration_url
 fi

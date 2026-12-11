@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -95,10 +95,29 @@ async function backup(connection, database, root) {
   }
   console.log("Verified local pre-migration PostgreSQL dump: " + file);
 }
-export async function releaseMigrations(connection, runtimeRole, backupRoot) {
-  if (!connection || !runtimeRole || !backupRoot) throw new Error("Migration DATABASE_URL, DACHO_MIGRATION_RUNTIME_ROLE and StateDirectory are required.");
+async function socketTarget(connection) {
+  if (!connection) throw new Error("DATABASE_URL is required.");
   const parameters = new pg.Client({connectionString:connection}).connectionParameters;
-  if (!parameters.host.startsWith("/")) throw new Error("Only a local PostgreSQL socket is allowed for production migrations.");
+  if (!parameters.host.startsWith("/")) throw new Error("Only a local PostgreSQL socket is allowed.");
+  return {socket:await realpath(parameters.host),port:String(parameters.port)};
+}
+export async function runtimeTarget(connection) {
+  const target=await socketTarget(connection);
+  const pool=new pg.Pool({connectionString:connection,connectionTimeoutMillis:5000});
+  try {
+    const {rows:[row]}=await pool.query("SELECT current_database() AS database,current_user AS role");
+    return {...target,...row};
+  } finally { await pool.end(); }
+}
+export async function releaseMigrations(connection, runtimeRole, backupRoot, expectedTarget) {
+  if (!connection || !backupRoot || !expectedTarget?.role || !expectedTarget?.database)
+    throw new Error("Migration DATABASE_URL, verified runtime target and StateDirectory are required.");
+  if (runtimeRole && runtimeRole !== expectedTarget.role)
+    throw new Error("Configured runtime role does not match the live service.");
+  runtimeRole=expectedTarget.role;
+  const target=await socketTarget(connection);
+  if (target.socket!==expectedTarget.socket || target.port!==expectedTarget.port)
+    throw new Error("Migration socket or port does not match the live service.");
   const pool = new pg.Pool({connectionString:connection,connectionTimeoutMillis:5000});
   let before;
   try {
@@ -106,6 +125,7 @@ export async function releaseMigrations(connection, runtimeRole, backupRoot) {
       requireExisting:true,
       beforePending:async(client,pending)=>{
         const database=await assertRoles(client,runtimeRole);
+        if(database!==expectedTarget.database)throw new Error("Migration database does not match the live service.");
         await checkLedger(client,runtimeRole);
         before=await relations(client);
         if(pending.length){
@@ -119,8 +139,13 @@ export async function releaseMigrations(connection, runtimeRole, backupRoot) {
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href){
   try{
-    const applied=await releaseMigrations(process.env.DATABASE_URL,process.env.DACHO_MIGRATION_RUNTIME_ROLE,process.env.STATE_DIRECTORY);
-    console.log(applied.length ? "Applied PostgreSQL migrations: "+applied.join(", ") : "PostgreSQL schema is up to date.");
+    if(process.argv[2]==="--runtime-target"){
+      console.log(JSON.stringify(await runtimeTarget(process.env.DATABASE_URL)));
+    }else{
+      const expected=JSON.parse(process.env.DACHO_MIGRATION_EXPECTED_TARGET??"null");
+      const applied=await releaseMigrations(process.env.DATABASE_URL,process.env.DACHO_MIGRATION_RUNTIME_ROLE,process.env.STATE_DIRECTORY,expected);
+      console.log(applied.length ? "Applied PostgreSQL migrations: "+applied.join(", ") : "PostgreSQL schema is up to date.");
+    }
   }catch(error){
     // Avoid logging SQL data, connection strings or credential-bearing errors.
     console.error("Production migration failed:", error?.code ?? (error instanceof Error && !error.message.includes("://") ? error.message : "unknown error"));
