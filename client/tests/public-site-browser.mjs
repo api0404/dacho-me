@@ -77,7 +77,8 @@ try {
   await page.getByLabel("Allow search engines").uncheck();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${screenshots}/editor-mobile.png`, fullPage: true });
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Publish changes", exact: true }).click();
   await page.getByText("Changes are live.", { exact: true }).waitFor();
   assert.equal(saved.introduction, "Edited public introduction.");
   assert.equal(saved.seoTitle, "My public title");

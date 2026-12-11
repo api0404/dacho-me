@@ -197,7 +197,7 @@ body.public-profile-surface {
 }
 
 /* Typed pages share the same server-rendered markup before and after JS loads. */
-.typed-public-page { width:min(100% - 48px,1040px); margin:0 auto; padding:clamp(48px,8vw,100px) 0 80px; overflow-wrap:anywhere; }
+.typed-public-page { width:calc(100% - 48px); max-width:920px; margin:0 auto; padding:clamp(48px,8vw,100px) 0 80px; overflow-wrap:anywhere; }
 .typed-layout-compact { max-width:720px; }
 .typed-layout-standard { max-width:920px; }
 .typed-layout-wide { max-width:1160px; }

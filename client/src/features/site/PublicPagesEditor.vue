@@ -47,12 +47,13 @@ const endpoint = "/account/public-pages";
 const pages = ref<Page[]>([]);
 const collections = ref<{ id: string; name: string }[]>([]);
 const multiple = ref(false);
+const maxPages = ref<number>();
 const draft = ref<Page>();
 const saved = computed(() =>
   pages.value.find((page) => page.id === draft.value?.id),
 );
 const root = computed(() => saved.value?.slug === "");
-const canCreate = computed(() => multiple.value || !pages.value.length);
+const canCreate = computed(() => maxPages.value !== undefined ? pages.value.length < maxPages.value : multiple.value || !pages.value.length);
 const viewHeading = ref<HTMLElement>();
 const loaded = ref(false);
 const busy = ref(false);
@@ -166,10 +167,12 @@ async function load() {
       pages: Page[];
       collections: typeof collections.value;
       canCreateMultiple: boolean;
+      pageLimit?: number;
     }>(endpoint);
     pages.value = result.pages;
     collections.value = result.collections;
     multiple.value = result.canCreateMultiple;
+    maxPages.value = result.pageLimit;
     loaded.value = true;
   } catch (cause) {
     error.value = errorMessage(cause, "Could not load your pages.");
@@ -223,7 +226,7 @@ function preventPreviewNavigation(event: MouseEvent) {
 async function save(draftOnly = false) {
   if (!draft.value || busy.value || imageReading.value) return;
   if (!draftOnly && !root.value && !draft.value.slug?.trim()) { error.value = "Choose a public address before publishing."; return; }
-  if (!draftOnly && saved.value?.slug !== null && saved.value && (saved.value.hasUnpublishedChanges || draft.value.pageType !== "profile") && !confirm("Publish the complete working page now?")) return;
+  if (!draftOnly && saved.value?.slug !== null && saved.value && !confirm("Publish the complete working page now?")) return;
   busy.value = true;
   error.value = "";
   const {
@@ -827,7 +830,7 @@ onBeforeUnmount(() => {
               type="submit"
               :disabled="busy || imageReading || (!!saved && !dirty && !saved.hasUnpublishedChanges)"
             >
-              {{ busy ? "Saving…" : !saved || saved.slug === null || saved.hasUnpublishedChanges || draft.pageType!=="profile" ? "Publish page" : "Save changes" }}
+              {{ busy ? "Saving…" : !saved || saved.slug === null ? "Publish page" : "Publish changes" }}
             </button>
           </div>
         </div>
