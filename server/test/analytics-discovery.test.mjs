@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 const build=process.env.DACHO_TEST_BUILD_DIR||"../dist";
-const {assess}=await import(build+"/src/domains/analytics/discovery.js");
+const {assess}=await import(build+"/src/domains/analytics/discovery-policy.js");
 const day=i=>new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10);
 test("discovery guards low coverage, trends, constant inputs and unstable halves",()=>{
  const pairs=Array.from({length:60},(_,i)=>({day:day(i),x:(i*17)%23,y:2*((i*17)%23)}));

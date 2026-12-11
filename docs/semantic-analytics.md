@@ -31,9 +31,9 @@ Example Notion envelope (replace exercise variant ID with one returned by `searc
 
 The catalog includes the original nine daily metrics, selected-food energy, retained goal completion counts, comparable exercise e1RM and volume, numeric body/Journal definitions, known place and travel time, unique digital active time, place/digital overlap, and observed hourly gym utilization (studio filter). No new storage or migrations. Reference fixtures cover prior-week nutrition, explicit single-workout Journal ratings, simultaneous-device deduplication and interval intersection. Source-specific range limits apply, including 90 days including lookback for digital/place metrics (up to three bounded 30-day reads) and 31 days for occupancy. Missing or explicitly incomplete data are excluded; unknown completeness is reported separately. Digital and Places values represent observed/reconstructed coverage, not full-day totals. Occupancy averages observed hours equally and then observed days equally. Session IDs are returned only with training read permission. No raw GPS/device records, notes or arbitrary SQL.
 
-Coefficients are null for fewer than three pairs or constant inputs. Fewer than 30 pairs are descriptive only. The API reports associations, not causes; no automatic discovery or inferential p-values yet.
+Coefficients are null for fewer than three pairs or constant inputs. Fewer than 30 pairs are descriptive only. The API reports associations, not causes; no inferential p-values; automatic discovery is described below.
 
-Remaining work: additional grouping dimensions/filters and wider metric coverage (including historical goal progress, not reconstructed from current snapshots), representative query-cost benchmarks, automatic insight discovery and Explorer UI. See [roadmap 12](roadmap/12-semantic-analytics.md).
+Remaining work: additional grouping dimensions/filters and wider metric coverage (including historical goal progress, not reconstructed from current snapshots), representative query-cost benchmarks, broader workload benchmarks and production verification. See [roadmap 12](roadmap/12-semantic-analytics.md).
 
 ## Discovery and Explorer
 
