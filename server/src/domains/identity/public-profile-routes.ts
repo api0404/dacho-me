@@ -10,7 +10,7 @@ import {
   avatarMime,
   displayPublicPage,
   getPublicPage,
-  readPageImage,
+  readPublishedPageImage,
   readPublicPageAsset,
   indexablePublicPaths,
 } from "./public-pages.js";
@@ -169,7 +169,7 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const profile = await getPublicPage(request.query.slug);
       if (profile.imageVersion) {
-        const image = await readPageImage(profile.id);
+        const image = await readPublishedPageImage(profile.id, profile.imageVersion);
         if (image)
           return reply
             .type(image.mime)

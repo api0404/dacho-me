@@ -64,11 +64,13 @@ type PageRow = Details & {
   page_type: PageType;
   layout_width: PageWidth;
   blocks: PageBlock[];
+  published_content: PublishedContent | null;
 };
+type PublishedContent = Pick<PageRow, "name"|"bio"|"instagram"|"github"|"website"|"links"|"featured"|"seo_title"|"seo_description"|"introduction"|"featured_title"|"indexable"|"page_type"|"layout_width"|"blocks">;
 
 export async function indexablePublicPaths() {
   const { rows } = await postgresConnection().query<{ slug: string }>(
-    "SELECT slug FROM identity.public_pages WHERE slug IS NOT NULL AND indexable ORDER BY slug",
+    "SELECT slug FROM identity.public_pages WHERE slug IS NOT NULL AND coalesce((published_content->>'indexable')::boolean,indexable) ORDER BY slug",
   );
   return rows.map(({ slug }) => (slug ? "/" + slug : "/"));
 }
@@ -127,6 +129,16 @@ export async function readPublicPageAsset(pageId: string, assetId: string) {
   )).rows[0];
 }
 
+export async function readPublishedPageImage(pageId: string, version: string) {
+  return (await postgresConnection().query<{ mime: string; bytes: Buffer }>(
+    `SELECT i.mime,i.bytes FROM identity.public_page_images i JOIN identity.public_pages p ON p.id=i.page_id
+     WHERE p.id=$1 AND p.slug IS NOT NULL AND p.published_content IS NULL AND i.version=$2
+     UNION ALL SELECT i.mime,i.bytes FROM identity.public_page_published_images i JOIN identity.public_pages p ON p.id=i.page_id
+     WHERE p.id=$1 AND p.slug IS NOT NULL AND p.published_content IS NOT NULL AND i.version=$2`,
+    [pageId, version],
+  )).rows[0];
+}
+
 export async function readPageImage(pageId: string) {
   return (
     await postgresConnection().query<{ mime: string; bytes: Buffer }>(
@@ -157,9 +169,8 @@ export async function ownedPublicPages(user: string) {
       pageType: row.page_type,
       layoutWidth: row.layout_width,
       blocks: row.blocks,
-      pageImage: slug === null && row.imageVersion
-        ? "/api/account/public-pages/" + encodeURIComponent(id) + "/image?v=" + row.imageVersion
-        : pageImageUrl(slug, row.imageVersion),
+      hasUnpublishedChanges: row.published_content !== null,
+      pageImage: row.imageVersion ? "/api/account/public-pages/" + encodeURIComponent(id) + "/image?v=" + row.imageVersion : null,
     };
   });
 }
@@ -178,14 +189,15 @@ export async function getPublicPage(raw: unknown) {
     PageRow & { image: string | null; updatedAt: Date }
   >(
     `
-    SELECT p.*,u.image,u."updatedAt",i.version AS "imageVersion" FROM identity.public_pages p
+    SELECT p.*,u.image,u."updatedAt",CASE WHEN p.published_content IS NULL THEN i.version ELSE pi.version END AS "imageVersion" FROM identity.public_pages p
     JOIN identity."user" u ON u.id=p.user_id
-    LEFT JOIN identity.public_page_images i ON i.page_id=p.id WHERE lower(p.slug)=$1
+    LEFT JOIN identity.public_page_images i ON i.page_id=p.id
+    LEFT JOIN identity.public_page_published_images pi ON pi.page_id=p.id WHERE lower(p.slug)=$1
   `,
     [slug],
   );
   if (!row) throw new HttpError(404, "Profile not found.");
-  return row;
+  return { ...row, ...(row.published_content ?? {}) };
 }
 
 export const avatarMime = (image: string | null) =>
@@ -417,12 +429,11 @@ async function save(
         : undefined;
       if (id && !existing) throw new HttpError(404, "Page not found.");
       if (id && expectedRevision) await checkedPage(user, id, expectedRevision);
-      if (keepUnpublished && existing?.slug !== null && existing)
-        throw new HttpError(409, "Unpublish the page before saving it as a private draft.");
+
       if (!existing && !admin && (await readOwned(user)).length)
         throw new HttpError(409, "Edit your existing public page.");
       const slug = keepUnpublished
-        ? null
+        ? existing?.slug ?? null
         : existing?.slug === "" || (admin && !existing && input.slug === "")
           ? ""
           : normalizeProfileSlug(input.slug ?? "");
@@ -451,6 +462,13 @@ async function save(
       if (assets.length) {
         const { rows } = await db.query("SELECT id FROM identity.public_page_assets WHERE page_id=$1 AND id=ANY($2::uuid[])", [pageId, assets]);
         if (rows.length !== assets.length) throw new HttpError(400, "Choose images uploaded to this page.");
+      }
+      // Freeze the current public version only on the first private edit.
+      if (keepUnpublished && existing && existing.slug !== null && existing.published_content === null) {
+        const { name, bio, instagram, github, website, links, featured, seo_title, seo_description, introduction, featured_title, indexable, page_type, layout_width, blocks } = existing;
+        const snapshot: PublishedContent = { name,bio,instagram,github,website,links,featured,seo_title,seo_description,introduction,featured_title,indexable,page_type,layout_width,blocks };
+        await db.query("UPDATE identity.public_pages SET published_content=$2::jsonb WHERE id=$1", [pageId, JSON.stringify(snapshot)]);
+        await db.query("INSERT INTO identity.public_page_published_images(page_id,version,mime,bytes) SELECT page_id,version,mime,bytes FROM identity.public_page_images WHERE page_id=$1 ON CONFLICT(page_id) DO NOTHING", [pageId]);
       }
       await db.query(
         `
@@ -497,6 +515,10 @@ async function save(
       `,
           [pageId, randomUUID(), image.mime, image.bytes],
         );
+      if (!keepUnpublished && existing?.published_content) {
+        await db.query("UPDATE identity.public_pages SET published_content=NULL WHERE id=$1", [pageId]);
+        await db.query("DELETE FROM identity.public_page_published_images WHERE page_id=$1", [pageId]);
+      }
       const {
         rows: [storedImage],
       } = await db.query<{ version: string }>(
@@ -505,7 +527,7 @@ async function save(
       );
       return {
         id: pageId,
-        pageImage: slug === null && storedImage?.version ? "/api/account/public-pages/" + encodeURIComponent(pageId) + "/image?v=" + storedImage.version : pageImageUrl(slug, storedImage?.version),
+        pageImage: storedImage?.version ? "/api/account/public-pages/" + encodeURIComponent(pageId) + "/image?v=" + storedImage.version : null,
       };
     });
   } catch (error) {
@@ -548,26 +570,28 @@ export async function checkedPage(user: string, id: string, revision: string) {
   return page;
 }
 
-export async function editOwnedPage(user: string, id: string, revision: string, changes: Partial<PageInput>, allowLive: boolean) {
+export async function editOwnedPage(user: string, id: string, revision: string, changes: Partial<PageInput>, allowLive: boolean, saveAsDraft = false) {
   const admin = await lockPageAccount(user);
   const page = await checkedPage(user, id, revision);
-  if (page.published && !allowLive) throw new HttpError(403, "Editing a live page requires publication permission and explicit confirmation.");
+  if (page.published && !saveAsDraft && !allowLive) throw new HttpError(403, "Editing a live page requires publication permission and explicit confirmation.");
   const { name, bio, instagram, github, website, seoTitle, seoDescription, introduction, featuredTitle, indexable, links, featured, pageType, layoutWidth, blocks } = page;
   await save(user, admin, { name, bio, instagram, github, website, seoTitle, seoDescription, introduction,
-    featuredTitle, indexable, links, featured, pageType, layoutWidth, blocks, ...changes, slug: page.slug ?? undefined }, id, !page.published);
+    featuredTitle, indexable, links, featured, pageType, layoutWidth, blocks, ...changes, slug: page.slug ?? undefined }, id, !page.published || saveAsDraft);
   return ownedPage(user, id);
 }
 
 export async function setPagePublication(user: string, id: string, revision: string, address: string | null) {
   await lockPageAccount(user);
   const page = await checkedPage(user, id, revision);
-  if (page.slug === "") throw new HttpError(409, "The homepage address cannot be changed or unpublished.");
-  if (address !== null && page.published) throw new HttpError(409, "This page is already published.");
+  if (page.slug === "" && address !== "") throw new HttpError(409, "The homepage address cannot be changed or unpublished.");
+  if (address !== null && page.published && !page.hasUnpublishedChanges) throw new HttpError(409, "This page is already published.");
+  if (address !== null && page.published && address !== page.slug) throw new HttpError(409, "Publish the working draft at its current address.");
   if (address === null && !page.published) throw new HttpError(409, "This page is already a draft.");
-  const slug = address === null ? null : normalizeProfileSlug(address);
+  const slug = address === null ? null : page.slug === "" && address === "" ? "" : normalizeProfileSlug(address);
   if (address !== null && slug === null) throw new HttpError(400, "Choose an available address using letters, numbers, and hyphens.");
   try {
-    await postgresConnection().query("UPDATE identity.public_pages SET slug=$1 WHERE id=$2 AND user_id=$3", [slug, id, user]);
+    await postgresConnection().query("UPDATE identity.public_pages SET slug=$1,published_content=NULL WHERE id=$2 AND user_id=$3", [slug, id, user]);
+    await postgresConnection().query("DELETE FROM identity.public_page_published_images WHERE page_id=$1", [id]);
   } catch (error) {
     if ((error as { code?: string }).code === "23505") throw new HttpError(409, "That address is already taken.");
     throw error;
@@ -676,7 +700,8 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
     return inTransaction(postgresPool(), async db => {
       await lockPageAccount(request.principal!.id);
       const page = await ownedPage(request.principal!.id, request.params.id);
-      if (blockAssetIds(page.blocks).includes(request.params.assetId)) throw new HttpError(409, "Remove the image from the page before deleting it.");
+      const row = (await readOwned(request.principal!.id)).find(item=>item.id===page.id);
+      if (blockAssetIds([...page.blocks, ...(row?.published_content?.blocks ?? [])]).includes(request.params.assetId)) throw new HttpError(409, "Remove the image from both draft and published content before deleting it.");
       await db.query("DELETE FROM identity.public_page_assets WHERE page_id=$1 AND id::text=$2", [page.id, request.params.assetId]);
       return reply.code(204).send();
     });

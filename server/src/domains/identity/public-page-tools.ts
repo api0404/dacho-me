@@ -49,8 +49,8 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
       inputSchema: { limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).max(1000000).default(0) },
       annotations: readHints, _meta: security("pages:read"),
     }, input => run("pages:read", async () => pageOf((await ownedPublicPages(user)).map(page => {
-      const { id, name, slug, published, url, revision, pageType } = pageSnapshot(page);
-      return { id, name, slug, published, url, revision, pageType };
+      const { id, name, slug, published, url, revision, pageType, hasUnpublishedChanges } = pageSnapshot(page);
+      return { id, name, slug, published, url, revision, pageType, hasUnpublishedChanges };
     }), input)));
     server.registerTool("get_public_page", {
       description: "Read a page you own, including its private draft content and current revision. Never publish without reviewing the content.",
@@ -63,16 +63,16 @@ export function registerPublicPageTools(server: McpServer, user: string, run: Ru
       inputSchema: { requestId, page: fields }, outputSchema: output, annotations: draftHints, _meta: security("pages:write"),
     }, ({ requestId, page }) => run("pages:write", () => write("public-page-create", requestId, page, () => createPageDraft(user, page))));
     server.registerTool("update_public_page", {
-      description: "Edit an owned page using its current revision. Omitted fields are preserved. Editing a published page takes effect immediately and also requires pages:publish and confirmLive=true after explicit user approval.",
-      inputSchema: { requestId, pageId, expectedRevision: revision, changes: fields.partial(), confirmLive: z.boolean().default(false) },
+      description: "Edit an owned page using its current revision. Omitted fields are preserved. Set saveAsDraft=true to save private working changes without altering the live page. Direct live edits require pages:publish and confirmLive=true after explicit user approval of the complete working content.",
+      inputSchema: { requestId, pageId, expectedRevision: revision, changes: fields.partial(), saveAsDraft: z.boolean().default(false), confirmLive: z.boolean().default(false) },
       outputSchema: output, annotations: publicHints, _meta: security("pages:write"),
     }, ({ requestId, ...input }) => run("pages:write", () => write("public-page-update", requestId, input, () =>
-      editOwnedPage(user, input.pageId, input.expectedRevision, input.changes, has("pages:publish") && input.confirmLive))));
+      editOwnedPage(user, input.pageId, input.expectedRevision, input.changes, has("pages:publish") && input.confirmLive, input.saveAsDraft))));
   }
   if (has("pages:publish")) {
     server.registerTool("publish_public_page", {
-      description: "Publish a reviewed draft at a specified dacho.me address. Confirm the exact content and address with the user first.",
-      inputSchema: { requestId, pageId, expectedRevision: revision, slug: z.string().min(1).max(30), confirm },
+      description: "Publish a reviewed draft at a specified dacho.me address, or publish working changes at its current address. Use an empty slug only for publishing homepage working changes. Confirm the exact content and address with the user first.",
+      inputSchema: { requestId, pageId, expectedRevision: revision, slug: z.string().max(30), confirm },
       outputSchema: output, annotations: publicHints, _meta: security("pages:publish"),
     }, ({ requestId, ...input }) => run("pages:publish", () => write("public-page-publish", requestId, input, () =>
       setPagePublication(user, input.pageId, input.expectedRevision, input.slug))));
