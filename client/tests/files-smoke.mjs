@@ -16,6 +16,21 @@ const chunks = [];
 const notion = {
   enabled: true, connected: true, commandsAvailable: true,
   commands: { enabled: false, ready: false, pending: false, error: null },
+  permissions: {
+    sourceId: "fixture-source",
+    revision: "fixture-revision",
+    legacy: false,
+    selected: ["nutrition:read"],
+    groups: [{ name: "Nutrition", permissions: [
+      { scope: "nutrition:read", label: "Read", available: true },
+      { scope: "nutrition:write", label: "Write", available: true },
+    ] }],
+  },
+};
+const notionDiagnostics = {
+  connection: { lastPoll: "2026-12-11T09:00:00Z", lastWebhook: null, nextPoll: null, retryNotBefore: null, rateLimits: 0, readDays: null, writeDays: null, errorDays: null },
+  summary: { attempts: 2, success: 2, partial: 0, errors: 0, replays: 0, webhooks: 2, p50: 12, p95: 16, p99: 16, ackP50: 787 },
+  tools: [], daily: [], hourly: [], errors: [], native: [],
 };
 let uploadCreates=0;
 let resumeReads=0;
@@ -35,6 +50,7 @@ await page.route("**/*", async (route) => {
     case "/auth/get-session": return route.fulfill({ json: { user } });
     case "/api/account/profile": return route.fulfill({ json: { ...user, modules: { files: true } } });
     case "/api/notion-adapter": return route.fulfill({ json: notion });
+    case "/api/notion-adapter/diagnostics": return route.fulfill({ json: notionDiagnostics });
     case "/api/notion-adapter/commands": {
       const body=request.postDataJSON();
       assert.equal(body.enabled,true);
@@ -212,6 +228,28 @@ try {
   await page.getByRole("checkbox",{name:"I authorize permitted reads and writes from this private inbox."}).check();
   await enable.click();
   await page.getByRole("button",{name:"Disable commands",exact:true}).waitFor();
+  const notionSettings = page.locator(".notion-settings");
+  const notionNav = notionSettings.getByRole("navigation", { name: "Notion integration settings" });
+  await notionSettings.getByText("0 failed · 0 partial", { exact: true }).waitFor();
+  assert.equal(await notionSettings.getByRole("heading", { name: "Tool permissions" }).isVisible(), false);
+  assert.equal(await notionSettings.getByRole("heading", { name: "Command diagnostics" }).isVisible(), false);
+  assert.equal(await notionSettings.getByRole("button", { name: "Disconnect", exact: true }).isVisible(), false);
+  await notionNav.getByRole("button", { name: "Permissions", exact: true }).click();
+  const writePermission = notionSettings.getByRole("checkbox", { name: "Write", exact: true });
+  await writePermission.check();
+  assert.equal(await notionSettings.getByRole("heading", { name: "Tool permissions" }).isVisible(), true);
+  await notionNav.getByRole("button", { name: "Diagnostics", exact: true }).click();
+  await notionSettings.getByRole("heading", { name: "Command diagnostics" }).waitFor();
+  assert.equal(await notionSettings.getByRole("heading", { name: "Tool permissions" }).isVisible(), false);
+  assert.equal(await notionSettings.getByRole("heading", { name: "Command retention" }).isVisible(), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  await notionNav.getByRole("button", { name: "Permissions", exact: true }).click();
+  assert.equal(await writePermission.isChecked(), true);
+  await notionSettings.getByRole("button", { name: "Reset changes" }).click();
+  assert.equal(await writePermission.isChecked(), false);
+  await notionNav.getByRole("button", { name: "Advanced", exact: true }).click();
+  await notionSettings.getByRole("heading", { name: "Command retention" }).waitFor();
+  assert.equal(await notionSettings.getByRole("button", { name: "Update inbox properties" }).isVisible(), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   page.once("dialog", dialog => dialog.accept());
   const disconnect = page.getByRole("button",{name:"Disconnect",exact:true});
