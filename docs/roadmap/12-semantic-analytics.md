@@ -1,6 +1,6 @@
 # 12 — Semantic Analytics: generic queries and cross-domain insights
 
-**Status:** 12A–12C implementation candidate — CI verification pending; 12D–12E planned  
+**Status:** 12A–12C merged; 12D–12E implementation candidate — final CI pending  
 **Priority:** P2 (strategic)  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** Stable PostgreSQL and domain contracts. Digital Activity and Journal are required for their respective metrics, not for the initial analytics MVP. The Unified Timeline is complementary, not a blocking dependency.
@@ -240,17 +240,17 @@ Do not assume incremental updates to a correlation are valid when a correction, 
 
 ### 12D — Insight discovery
 
-- [ ] Add curated compatibility templates and a bounded exploratory planner.
-- [ ] Implement sample/coverage requirements, uncertainty, temporal stability, multiple-testing safeguards and interpretable ranking.
+- [x] Add curated compatibility templates and a bounded exploratory planner.
+- [x] Implement sample/coverage requirements, temporal stability, trend sensitivity and interpretable descriptive ranking. No inferential p-values or significance claims.
 - [ ] Benchmark representative synthetic accounts; establish scan limits and only then decide on cached/materialized aggregates or persisted insights.
 - [ ] If persistence or background jobs are introduced, document dependency invalidation, permission changes, account deletion and recovery behavior.
 
 ### 12E — Analytics Explorer
 
-- [ ] Expose the same validated service through an authenticated web API, not a separate query engine.
-- [ ] Provide metric discovery, filter controls, time series, scatterplots, correlation matrix, sample details and saved query definitions.
-- [ ] Prefer a compact responsive matrix/detail layout on mobile; no unsupported causal labels or productivity scoring.
-- [ ] Show excluded data, coverage, grain, freshness and metric versions alongside results. Reuse current workspace date controls and UI components.
+- [x] Expose the same validated service through an authenticated web API, not a separate query engine.
+- [x] Provide metric discovery, filter controls, time series, scatterplots, correlation matrix, sample details and browser-local saved query definitions.
+- [x] Prefer a compact responsive matrix/detail layout on mobile; no unsupported causal labels or productivity scoring.
+- [x] Show excluded data, coverage, grain, freshness and metric versions alongside results. Reuse current workspace date controls and UI components.
 
 ### Indicative engineering effort
 
@@ -290,8 +290,13 @@ Follow the [repository test and release guide](../development.md). Use disposabl
 
 ## Checkpoint
 
-- Status: 12A–12C candidate; do not mark accepted until CI and reference fixtures pass
+- Status: 12A–12C merged in fc3bf5a; 12D–12E candidate pending CI
 - Source baseline: `64eaf03` (2026-12-11)
 - Implementation: shared daily providers, permission-filtered catalog, bounded query/correlation tools, initial session/day/window alignment and cross-domain providers.
 - Verification evidence: statistical and PostgreSQL parity fixtures added; first implementation commit passed full PR CI (run 48790006790). Follow-up commits add all three reference fixtures; their final CI, production validation and benchmarks remain pending.
 - Decisions / remaining work: PostgreSQL-first; no new migrations. Initial contracts use day/week/month/session grains, typed filters, complete relative windows, bounded output and explicit timezones. Advanced grouping, broader nutrition/goal/occupancy metrics, CI verification of the three cross-domain reference fixtures, benchmarking, automated discovery and UI remain open.
+
+### 12D–12E implementation checkpoint
+
+- Shared query service, bounded `discover_insights` (maximum 12 daily metrics, 66 pairs, four curated templates, 30–90 elapsed days), authenticated browser API and responsive Explorer under More → Analytics.
+- No background jobs or cached results: all scans re-read currently authorized sources. Account-keyed saved browser query definitions only; no server synchronization. No new migrations. Synthetic benchmark fixture records elapsed time; broader representative workload and production measurements remain open. No causal or statistical significance claims. Final CI and browser layout checks pending.

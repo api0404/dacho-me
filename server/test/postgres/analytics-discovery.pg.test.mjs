@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {randomUUID} from "node:crypto";
+import {performance} from "node:perf_hooks";
+import {disposablePostgres} from "../../scripts/fixtures/disposable-postgres.mjs";
+import {seedAccount,signIn} from "./accounts.mjs";
+import {oauth,rpc} from "./oauth.mjs";
+
+test("discovery browser/MCP parity, bounded family, corrections and permissions",async t=>{
+ const fixture=await disposablePostgres();t.after(()=>fixture.close());
+ const app=await fixture.startApp(),{pool}=fixture;
+ const user="discovery-owner",other="discovery-other";
+ const owner=(await signIn(app,await seedAccount(pool,user,{weight:true,nutrition:true}))).headers;
+ await seedAccount(pool,other,{weight:true});
+ const source=randomUUID();
+ await pool.query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_scopes,command_permission_source_id,command_permission_revision) VALUES($1,$2,$3,$4,$5,true,$6,$4,$7)",[user,"fixture-token",randomUUID(),source,randomUUID(),["body:read","nutrition:read"],randomUUID()]);
+ for(let i=0;i<60;i++){
+  const day=new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10), n=(i*17)%23;
+  await pool.query("INSERT INTO body.weight_entries(user_id,id,day,recorded_at,updated_at,kg,revision) VALUES($1,$2,$3,now(),now(),$4,$5)",[user,"weight-"+i,day,70+n/10,randomUUID()]);
+  await pool.query("INSERT INTO nutrition.days(user_id,day,completeness) VALUES($1,$2,'Vollständig')",[user,day]);
+  await pool.query("INSERT INTO nutrition.entries(user_id,id,day,name,kcal,protein,carbs,fat,revision) VALUES($1,$2,$3,'Fixture',$4,$5,200,50,$6)",[user,"food-"+i,day,2200+n*20,100+n,randomUUID()]);
+ }
+ await pool.query("INSERT INTO body.weight_entries(user_id,id,day,recorded_at,updated_at,kg,revision) VALUES($1,'foreign','2026-01-01',now(),now(),500,$2)",[other,randomUUID()]);
+ const input={range:{start:"2026-01-01",end:"2026-03-01"},metrics:["body.weight","nutrition.calories","nutrition.protein"]};
+ const web=async(path,payload,headers=owner)=>app.inject({method:"POST",url:"/analytics/"+path,headers,payload});
+ const start=performance.now(),response=await web("discover",input);
+ assert.equal(response.statusCode,200,response.body);
+ const result=response.json();
+ t.diagnostic("60-day synthetic account discovery: "+Math.round(performance.now()-start)+" ms; "+result.family.dailyTested+" daily pairs");
+ assert.equal(result.family.possiblePairs,3);assert.equal(result.family.dailyTested,2);
+ assert.equal(result.matrix.find(m=>m.status==="structurally_related").spearman,null);
+ assert.equal(result.insights.filter(i=>i.score!==null).length,2);
+ assert.ok(result.matrix.some(m=>m.pairedSamples===60&&m.pearson>0.99));
+ const token=(await oauth(app).connect(owner,"body:read nutrition:read")).access_token;
+ const call=await rpc(app,token,"tools/call",{name:"discover_insights",arguments:input});
+ assert.equal(call.statusCode,200,call.body);
+ assert.deepEqual(call.json().result.structuredContent,result);
+ const {executeNotionCommand}=await import("../../dist/src/domains/notion/commands.js");
+ assert.deepEqual((await executeNotionCommand(user,{action:"discover_insights",requestId:randomUUID(),input})).data,result);
+ const catalog=await app.inject({method:"GET",url:"/analytics/catalog",headers:owner});
+ assert.equal(catalog.statusCode,200);
+ assert.ok(catalog.json().metrics.some(m=>m.id==="body.weight"));
+ assert.equal((await web("discover",input,{host:"app.dacho.me",origin:"https://app.dacho.me"})).statusCode,401);
+ assert.equal((await web("discover",{...input,userId:other})).statusCode,400);
+ await pool.query("UPDATE identity.user_modules SET nutrition=false WHERE user_id=$1",[user]);
+ assert.equal((await web("discover",input)).statusCode,400);
+ await pool.query("UPDATE identity.user_modules SET nutrition=true WHERE user_id=$1",[user]);
+ await pool.query("DELETE FROM nutrition.entries WHERE user_id=$1 AND day='2026-01-01'",[user]);
+ const corrected=(await web("discover",input)).json();
+ assert.ok(corrected.matrix.some(m=>m.pairedSamples===59));
+});

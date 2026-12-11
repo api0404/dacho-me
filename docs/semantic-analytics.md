@@ -1,6 +1,6 @@
 # Semantic analytics — initial backend contracts
 
-Status: implementation candidate, pending CI and release verification.
+Status: 12A–12C merged; 12D–12E implementation candidate pending verification.
 
 Use the shared native MCP toolset or the Notion Command Inbox. Discover the live schemas using `describe_tools`; discover authorized metric IDs using `describe_metrics`. Existing `get_timeseries` and `compare_periods` remain unchanged.
 
@@ -34,3 +34,9 @@ The catalog includes the original nine daily metrics, selected-food energy, reta
 Coefficients are null for fewer than three pairs or constant inputs. Fewer than 30 pairs are descriptive only. The API reports associations, not causes; no automatic discovery or inferential p-values yet.
 
 Remaining work: additional grouping dimensions/filters and wider metric coverage (including historical goal progress, not reconstructed from current snapshots), representative query-cost benchmarks, automatic insight discovery and Explorer UI. See [roadmap 12](roadmap/12-semantic-analytics.md).
+
+## Discovery and Explorer
+
+`discover_insights` accepts a 30–90 elapsed-day range (default last 60 days excluding today), optional list of 2–12 daily metric IDs, optional exerciseVariantId for curated workout templates, and result limit (max 12). It loads at most 12 daily series and four curated templates, evaluates at most 66 daily pairs, suppresses same-source structural coupling and incompatible calendars, and returns a descriptive matrix, family counts, failed sources and ranked candidates. Ranking requires 30 paired observations, at least 60% coverage, at least 12 observations in each chronological half, consistent effect direction, minimum effect and first-difference sensitivity. No p-values or causal claims; split stability and first differences are not independent replication. Curated examples use actual previous-day or seven-day windows, or explicit Journal workout references. No cached/persisted findings: a scan is recomputed on demand, so edits, deletes and revoked permissions take effect without invalidation infrastructure. Cost limits are fixed pending broader workload benchmarks.
+
+The authenticated browser Explorer is available at /more?view=analytics. GET /api/analytics/catalog and /api/analytics/options discover authorized metrics/filter values; POST /api/analytics/query, /correlate and /discover accept the same contracts as MCP. Results and query definitions use no server-side persistence; saved definitions are local to the account and browser. Private result rows are never saved locally. Browser API requires app-host session and live module grants. Unsupported filters and scopes fail closed.
