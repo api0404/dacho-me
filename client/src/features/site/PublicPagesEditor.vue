@@ -332,7 +332,7 @@ onBeforeUnmount(() => {
           <div class="pages-row-actions">
             <button type="button" :disabled="busy" @click="back">Cancel</button>
             <button class="dashboard-primary" type="submit" :disabled="busy || imageReading || (!!saved && !dirty)">
-              {{ busy ? 'Saving…' : saved ? 'Save changes' : 'Create page' }}
+              {{ busy ? 'Saving…' : saved?.slug === null ? 'Publish page' : saved ? 'Save changes' : 'Create page' }}
             </button>
           </div>
         </div>
