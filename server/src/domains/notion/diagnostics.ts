@@ -370,7 +370,7 @@ export async function cleanupCommands(
       SELECT DISTINCT ON(page_id) * FROM core.notion_command_attempts WHERE user_id=$1 AND source_id=$2 ORDER BY page_id,id DESC
       ) latest WHERE acknowledged_at IS NOT NULL AND trashed_at IS NULL AND result_hash IS NOT NULL
       AND (cleanup_checked_at IS NULL OR cleanup_checked_at<now()-interval '1 day')
-      AND acknowledged_at < now()-make_interval(days=>CASE WHEN status<>'Success' THEN $5 WHEN read_only IS TRUE THEN $3 ELSE $4 END)
+      AND acknowledged_at < now()-make_interval(days=>CASE WHEN status<>'Success' THEN $5::integer WHEN read_only IS TRUE THEN $3::integer ELSE $4::integer END)
       ORDER BY acknowledged_at LIMIT 10`,
       [user, source, p.r, p.w, p.e],
     );
