@@ -3,8 +3,8 @@ import { assertNotionAccount } from "./authorization.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { unseal } from "../../shared/credential-seal.js";
 import { notionClientFor } from "./locks.js";
-import { notionId, record, textValue, richText } from "./remote.js";
-import { notionCommandTiming } from "./timing.js";
+import { NotionPageIdentityError, NotionRequestError, notionId, record, textValue, richText } from "./remote.js";
+import { notionCommandFailure, notionCommandTiming } from "./timing.js";
 import { executeInboxTool } from "./inbox-tools.js";
 import {
   acknowledgeAttempt,
@@ -118,18 +118,16 @@ export async function commandPoll(
   for (const pageId of pageIds) {
     if (!(await commandConnection(user))?.command_enabled) break;
     const read = performance.now();
-    const latest = await client
-      .pageInSource(pageId, c.command_source_id)
-      .catch((error) => {
-        // A stale event can refer to an already moved or deleted page. Resolve
-        // uncertain identity with a full inbox scan on the next scheduled pass.
-        if (direct && error instanceof HttpError && error.status === 409) {
-          backlog = true;
-          return undefined;
-        }
-        throw error;
-      });
-    if (!latest || latest.in_trash === true || latest.archived === true)
+    let latest;
+    try {
+      latest = await client.pageInSource(pageId, c.command_source_id);
+    } catch (error) {
+      notionCommandFailure("read-page", error, pageId);
+      if (!isPageFailure(error)) throw error;
+      backlog ||= shouldRetryPageSoon(error) || direct;
+      continue;
+    }
+    if (latest.in_trash === true || latest.archived === true)
       continue;
     const props = record(latest.properties);
     if (record(props.Submitted).checkbox !== true) continue;
@@ -164,6 +162,7 @@ export async function commandPoll(
       message = JSON.stringify({ status: "success", ...result });
     } catch (error) {
       if (!(error instanceof HttpError) || error.status >= 500) {
+        notionCommandFailure("execute-command", error, pageId);
         await recordAttempt({
           user,
           pageId,
@@ -196,21 +195,32 @@ export async function commandPoll(
     });
     await assertNotionAccount(user);
     const acknowledge = performance.now();
-    const beforeAck = await client.pageInSource(pageId, c.command_source_id);
-    if (beforeAck.in_trash === true || beforeAck.archived === true) continue;
-    const current = record(beforeAck.properties);
-    if (
-      record(current.Submitted).checkbox !== true ||
-      textValue(record(current.Arguments).rich_text) !== args
-    )
+    let stage: "verify-before-writeback" | "write-result" = "verify-before-writeback";
+    try {
+      const beforeAck = await client.pageInSource(pageId, c.command_source_id);
+      if (beforeAck.in_trash === true || beforeAck.archived === true) continue;
+      const current = record(beforeAck.properties);
+      if (
+        record(current.Submitted).checkbox !== true ||
+        textValue(record(current.Arguments).rich_text) !== args
+      )
+        continue;
+      stage = "write-result";
+      await client.request("PATCH", "/pages/" + pageId, {
+        properties: {
+          Submitted: { checkbox: false },
+          Result: { rich_text: resultRichText(message) },
+          ...diagnosticProperties(current, attempt),
+        },
+      });
+    } catch (error) {
+      notionCommandFailure(stage, error, pageId);
+      if (!isPageFailure(error)) throw error;
+      // The command receipt is already committed. A later pass may replay it
+      // while the remaining rows can still complete in this pass.
+      backlog ||= shouldRetryPageSoon(error);
       continue;
-    await client.request("PATCH", "/pages/" + pageId, {
-      properties: {
-        Submitted: { checkbox: false },
-        Result: { rich_text: resultRichText(message) },
-        ...diagnosticProperties(current, attempt),
-      },
-    });
+    }
     notionCommandTiming("acknowledge", acknowledge, pageId);
     await acknowledgeAttempt(
       user,
@@ -227,4 +237,16 @@ export async function commandPoll(
       c.parent_id,
     ).catch(() => console.warn("Notion command retention cleanup failed."));
   return backlog;
+}
+
+function isPageFailure(error: unknown) {
+  return error instanceof NotionPageIdentityError ||
+    (error instanceof NotionRequestError ? error.upstreamStatus !== 401 :
+      error instanceof HttpError && error.status === 502);
+}
+
+function shouldRetryPageSoon(error: unknown) {
+  return error instanceof NotionRequestError &&
+    (error.upstreamStatus === undefined || error.upstreamStatus >= 500 ||
+      [408, 409].includes(error.upstreamStatus));
 }

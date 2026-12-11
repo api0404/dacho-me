@@ -24,7 +24,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   const parent = randomUUID();
   const token = "synthetic-notion-adapter-key";
   const databases = new Map(), sources = new Map(), pages = new Map(), calls = [];
-  let loseAck = false;
+  let loseAck = false, rejectAck;
   const respond = (data, options) => Response.json(data, options);
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const { pathname, host: upstream } = new URL(url);
@@ -61,6 +61,8 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
     if (group === "pages" && pages.has(id)) {
       const page = pages.get(id);
       if (init.method === "PATCH") {
+        if (body.properties?.Submitted && rejectAck?.id === id)
+          return respond({code:rejectAck.code,message:"sensitive upstream message"},rejectAck.options);
         if (loseAck && body.properties?.Submitted) throw new Error("lost acknowledgement");
         if (body.properties) Object.assign(page.properties,body.properties);
         if (body.in_trash) page.in_trash=true;
@@ -108,7 +110,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   }};
   pages.set(row.id,row);
   loseAck=true;
-  assert.equal((await post("/commands/poll")).statusCode,502);
+  assert.equal((await post("/commands/poll")).statusCode,200);
   assert.equal(row.properties.Submitted.checkbox,true);
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
   loseAck=false;
@@ -180,7 +182,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   }};
   pages.set(foodRow.id,foodRow);
   loseAck=true;
-  assert.equal((await post("/commands/poll")).statusCode,502);
+  assert.equal((await post("/commands/poll")).statusCode,200);
   assert.equal(foodRow.properties.Submitted.checkbox,true);
   loseAck=false;
   assert.equal((await post("/commands/poll")).statusCode,200);
@@ -203,7 +205,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   }};
   pages.set(longRow.id,longRow);
   loseAck=true;
-  assert.equal((await post("/commands/poll")).statusCode,502);
+  assert.equal((await post("/commands/poll")).statusCode,200);
   assert.equal(longRow.properties.Submitted.checkbox,true);
   loseAck=false;
   assert.equal((await post("/commands/poll")).statusCode,200);
@@ -289,6 +291,69 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
       assert.ok(!calls.slice(before).some(([method,path])=>method==="POST"&&path===`/data_sources/${inbox}/query`));
     } finally {
       await stop();
+    }
+  });
+  await t.test("a failed row does not block the batch or postpone the scheduled retry", async t => {
+    const warn = t.mock.method(console, "warn", () => {});
+    const makePage = () => {
+      const page = {object:"page",id:randomUUID(),parent:{data_source_id:inbox},properties:{
+        Name:{type:"title",title:[]}, Submitted:{type:"checkbox",checkbox:true},
+        Arguments:{type:"rich_text",rich_text:[{plain_text:JSON.stringify(cmd("describe_tools",{}))}]},
+        Result:{type:"rich_text",rich_text:[]}
+      }};
+      pages.set(page.id,page);
+      return page;
+    };
+    const failed = makePage(), healthy = makePage();
+    const submitted = page => page.properties.Submitted.checkbox;
+    const state = async () => (await pool.query(`
+      SELECT command_error,command_next_at,
+        command_next_at<now()+interval '25 seconds' AS retry_soon,
+        retry_not_before>now()+interval '100 seconds' AS limited
+      FROM core.notion_connections`)).rows[0];
+    rejectAck = {id:failed.id,code:"conflict_error",options:{status:409}};
+    try {
+      await pool.query("UPDATE core.notion_connections SET command_next_at=now()");
+      const stop = startNotionScheduler();
+      let scheduled;
+      try {
+        for(let i=0; i<200 && (submitted(healthy) || !(await state()).retry_soon); i++)
+          await new Promise(resolve=>setTimeout(resolve,30));
+        assert.equal(submitted(healthy),false);
+        assert.equal(submitted(failed),true);
+        scheduled = await state();
+        assert.equal(scheduled.command_error,null);
+        assert.equal(scheduled.retry_soon,true);
+        const next = makePage();
+        assert.equal((await notify({...event,entity:{id:next.id,type:"page"}})).statusCode,204);
+        for(let i=0; i<200 && submitted(next); i++) await new Promise(resolve=>setTimeout(resolve,30));
+        assert.equal(submitted(next),false);
+      } finally {
+        await stop();
+      }
+      assert.equal((await state()).command_next_at.getTime(),scheduled.command_next_at.getTime());
+
+      const failure = warn.mock.calls.map(call=>JSON.parse(call.arguments[0])).find(event=>event.stage==="write-result");
+      assert.equal(failure.reason,"conflict_error");
+      assert.equal(failure.upstreamStatus,409);
+      assert.match(failure.trace,/^[0-9a-f]{12}$/);
+      assert.doesNotMatch(JSON.stringify(failure),/sensitive upstream message|synthetic-notion-adapter-key|describe_tools/);
+
+      const limited = makePage();
+      rejectAck = {id:failed.id,code:"rate_limited",options:{status:429,headers:{"Retry-After":"120"}}};
+      assert.equal((await post("/commands/poll")).statusCode,503);
+      assert.equal(submitted(limited),true);
+      assert.equal((await state()).limited,true);
+      const before = calls.length;
+      assert.equal((await post("/commands/poll")).statusCode,503);
+      assert.equal(calls.length,before);
+      await pool.query("UPDATE core.notion_connections SET retry_not_before=NULL");
+      rejectAck = undefined;
+      assert.equal((await post("/commands/poll")).statusCode,200);
+      assert.equal(submitted(failed),false);
+      assert.equal(submitted(limited),false);
+    } finally {
+      rejectAck = undefined;
     }
   });
   delete process.env.DACHO_NOTION_WEBHOOK_TOKEN;

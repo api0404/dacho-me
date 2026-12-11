@@ -44,6 +44,36 @@ export class NotionThrottle extends HttpError {
   }
 }
 
+export class NotionRequestError extends HttpError {
+  constructor(
+    status: number,
+    message: string,
+    readonly reason: string,
+    readonly upstreamStatus?: number,
+  ) {
+    super(status, message);
+  }
+}
+
+export class NotionPageIdentityError extends HttpError {
+  constructor() {
+    super(409, "A managed page moved or its identity changed.");
+  }
+}
+
+const notionErrorCodes = new Set([
+  "invalid_json", "invalid_request_url", "invalid_request", "invalid_grant",
+  "validation_error", "missing_version", "unauthorized", "restricted_resource",
+  "object_not_found", "conflict_error", "internal_server_error",
+  "bad_gateway", "service_unavailable", "database_connection_unavailable",
+  "gateway_timeout",
+]);
+const networkErrorCodes = new Set([
+  "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "CERT_HAS_EXPIRED",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
 type Fetch = typeof fetch;
 export class NotionClient {
   private lastRequest = 0;
@@ -76,16 +106,21 @@ export class NotionClient {
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
-    } catch {
-      throw new HttpError(
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      const code = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
+      const reason = error instanceof Error && error.name === "TimeoutError" ? "request_timeout" :
+        typeof code === "string" && networkErrorCodes.has(code) ? code : "request_failed";
+      throw new NotionRequestError(
         502,
         "Notion request failed; remote outcome may be unknown.",
+        reason,
       );
     }
     if (!response.ok) {
       // Never include upstream messages or payloads (they can contain personal data).
-      await response.body?.cancel().catch(() => undefined);
       if (response.status === 429) {
+        await response.body?.cancel().catch(() => undefined);
         const retryAfter = response.headers.get("Retry-After");
         const seconds =
           retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 30;
@@ -96,17 +131,21 @@ export class NotionClient {
         await this.onThrottle?.(wait);
         throw new NotionThrottle(wait);
       }
+      const upstream = await response.json().catch(() => null);
+      const reason = notionErrorCodes.has(upstream?.code) ? upstream.code : "upstream_http_error";
       if ([401, 403, 404].includes(response.status))
-        throw new HttpError(
+        throw new NotionRequestError(
           409,
           "Check the Notion token and managed destination permissions.",
+          reason,
+          response.status,
         );
-      throw new HttpError(502, "Notion returned HTTP " + response.status + ".");
+      throw new NotionRequestError(502, "Notion returned HTTP " + response.status + ".", reason, response.status);
     }
     try {
       return record(await response.json());
     } catch {
-      throw new HttpError(502, "Unexpected Notion response.");
+      throw new NotionRequestError(502, "Unexpected Notion response.", "invalid_response", response.status);
     }
   }
   async provisionProperties(
@@ -211,7 +250,7 @@ export class NotionClient {
       page.id !== id ||
       record(page.parent).data_source_id !== source
     )
-      throw new HttpError(409, "A managed page moved or its identity changed.");
+      throw new NotionPageIdentityError();
     return page;
   }
 }

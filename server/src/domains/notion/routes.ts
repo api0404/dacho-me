@@ -19,6 +19,7 @@ import {
 import { HttpError } from "../../shared/errors.js";
 import { object } from "../../shared/calendar.js";
 import { NotionClient, NotionThrottle, notionId, textValue } from "./remote.js";
+import { notionCommandFailure } from "./timing.js";
 
 type Connection = { token_sealed: string; parent_id: string };
 const enabled = () => process.env.DACHO_NOTION_ADAPTER_ENABLED === "true";
@@ -372,20 +373,19 @@ async function runCommandPoll(
         "UPDATE core.notion_connections SET command_last_webhook_at=now() WHERE user_id=$1",
         [user],
       );
-    const backlog = await commandPoll(
-      user,
-      hint && !hint.scan && hint.pages.size
-        ? { pages: [...hint.pages], received: hint.received }
-        : undefined,
-      hint ? "Webhook" : origin,
-    );
+    const target = hint && !hint.scan && hint.pages.size
+      ? { pages: [...hint.pages], received: hint.received }
+      : undefined;
+    const backlog = await commandPoll(user, target, hint ? "Webhook" : origin);
     await db.query(
-      `UPDATE core.notion_connections SET
-      command_next_at=now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 THEN 600 ELSE 60 END),
+      `UPDATE core.notion_connections SET command_next_at=least(
+        CASE WHEN $4 THEN command_next_at END,
+        now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 THEN 600 ELSE 60 END)),
       command_error=NULL,command_last_poll_at=now() WHERE user_id=$1 AND command_enabled`,
-      [user, webhookSource() ?? null, backlog === true],
+      [user, webhookSource() ?? null, backlog === true, target !== undefined],
     );
   } catch (error) {
+    notionCommandFailure("poll", error);
     const paused =
       error instanceof HttpError && [403, 409].includes(error.status);
     const wait =
@@ -419,6 +419,7 @@ async function dueCommands(hints: Map<string, CommandHint>) {
   for (const { user_id: user } of rows) {
     if (!enabled() || process.env.DACHO_NOTION_COMMANDS_ENABLED !== "true")
       break;
+    let polling = false;
     try {
       await notionLock(
         user,
@@ -429,18 +430,22 @@ async function dueCommands(hints: Map<string, CommandHint>) {
             `SELECT command_next_at<=now() AS scheduled FROM core.notion_connections WHERE ${due} AND user_id=$2`,
             [[...hints.keys()], user],
           );
-          if (job)
+          if (job) {
+            polling = true;
             await runCommandPoll(user, () => {
               const hint = hints.get(user);
               hints.delete(user);
               // When fallback is due, scan the entire inbox even with page hints.
               return job.scheduled ? undefined : hint;
             });
+          }
         },
         "command",
       );
-    } catch {
-      /* Persisted job status or another operation holds the account lock. */
+    } catch (error) {
+      // The poll logs its own failures. A busy account retries at the next tick.
+      if (!polling && !(error instanceof HttpError && error.status === 409))
+        notionCommandFailure("scheduler", error);
     }
   }
 }
@@ -475,8 +480,8 @@ export function startNotionScheduler() {
       startup = false;
       await dueCommands(hints);
     })()
-      .catch(() => {
-        console.error("Notion command scheduler failed.");
+      .catch((error) => {
+        notionCommandFailure("scheduler", error);
       })
       .finally(() => {
         commands = undefined;
