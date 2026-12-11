@@ -1,9 +1,12 @@
 <script setup lang="ts">
-withDefaults(defineProps<{
-  label: string;
-  layout?: "list" | "cards" | "form" | "chart" | "profile";
-  count?: number;
-}>(), { layout: "list", count: 3 });
+withDefaults(
+  defineProps<{
+    label: string;
+    layout?: "list" | "cards" | "form" | "chart" | "profile";
+    count?: number;
+  }>(),
+  { layout: "list", count: 3 },
+);
 </script>
 
 <template>
@@ -29,7 +32,11 @@ withDefaults(defineProps<{
           <span class="skeleton-block skeleton-input"></span>
         </div>
       </template>
-      <div v-for="item in layout === 'list' || layout === 'cards' ? count : 0" :key="item" class="skeleton-item">
+      <div
+        v-for="item in layout === 'list' || layout === 'cards' ? count : 0"
+        :key="item"
+        class="skeleton-item"
+      >
         <span class="skeleton-block skeleton-item-title"></span>
         <span class="skeleton-block skeleton-item-detail"></span>
       </div>

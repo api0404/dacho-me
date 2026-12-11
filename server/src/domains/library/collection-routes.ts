@@ -22,12 +22,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     async (request, reply) =>
       reply
         .code(201)
-        .send(
-          await createCollection(
-            request.principal!,
-            request.body,
-          ),
-        ),
+        .send(await createCollection(request.principal!, request.body)),
   );
   app.post<ApiRoute>(
     "/bundles/:id/files",

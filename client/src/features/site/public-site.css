@@ -1,8 +1,29 @@
 /* Public information and account forms share the restrained profile vocabulary. */
-body.public-entry { font-size: 15px; line-height: 1.6; }
-.public-entry .account-page { max-width: 880px; padding-block: clamp(32px, 6vw, 64px); }
-.public-entry .account-page h1 { font-weight: 600; letter-spacing: -.035em; }
-.public-entry .site-information { max-width: 46rem; }
-.public-entry .site-information h2 { font-size: 1.05rem; font-weight: 500; margin: 0 0 .5rem; }
-.public-entry .site-information p { margin: .5rem 0; color: var(--muted); }
-.public-entry .site-information a { color: var(--text); text-underline-offset: 3px; }
+body.public-entry {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.public-entry .account-page {
+  max-width: 880px;
+  padding-block: clamp(32px, 6vw, 64px);
+}
+.public-entry .account-page h1 {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.public-entry .site-information {
+  max-width: 46rem;
+}
+.public-entry .site-information h2 {
+  font-size: 1.05rem;
+  font-weight: 500;
+  margin: 0 0 0.5rem;
+}
+.public-entry .site-information p {
+  margin: 0.5rem 0;
+  color: var(--muted);
+}
+.public-entry .site-information a {
+  color: var(--text);
+  text-underline-offset: 3px;
+}

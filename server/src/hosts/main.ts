@@ -1,16 +1,35 @@
 import { registerJournalRoutes } from "../domains/journal/routes.js";
-import { registerDigitalActivity, registerDigitalIntake, digitalIntakePath, digitalStatusPath, digitalPairingStartPath } from "../domains/digital-activity/routes.js";
+import {
+  registerDigitalActivity,
+  registerDigitalIntake,
+  digitalIntakePath,
+  digitalStatusPath,
+  digitalPairingStartPath,
+} from "../domains/digital-activity/routes.js";
 import { registerNotionRoutes } from "../domains/notion/routes.js";
-import { registerPlacesRoutes, registerOwnTracks } from "../domains/places/routes.js";
+import {
+  registerPlacesRoutes,
+  registerOwnTracks,
+} from "../domains/places/routes.js";
 import { intakePath } from "../domains/places/model.js";
 import { registerFitnessMediaRoutes } from "../domains/fitness-media/routes.js";
 import { recordsChanged } from "../shared/record-events.js";
 import type { FastifyInstance } from "fastify";
-import { handleAuthRequest, requestHeaders, sessionFor } from "../domains/identity/auth.js";
-import { selfDeletePath, withAccountWrite } from "../domains/identity/account-deletion.js";
+import {
+  handleAuthRequest,
+  requestHeaders,
+  sessionFor,
+} from "../domains/identity/auth.js";
+import {
+  selfDeletePath,
+  withAccountWrite,
+} from "../domains/identity/account-deletion.js";
 import { sessionPrincipal } from "../domains/identity/authorization.js";
 import { registerShortcutDownload } from "../domains/activity/shortcut-download.js";
-import { activitySyncPath, registerActivityRoutes } from "../domains/activity/routes.js";
+import {
+  activitySyncPath,
+  registerActivityRoutes,
+} from "../domains/activity/routes.js";
 import { registerBoostcampRoutes } from "../domains/boostcamp/routes.js";
 import { registerIdentityRoutes } from "../domains/identity/routes.js";
 import { registerLibraryRoutes } from "../domains/library/routes.js";
@@ -25,13 +44,22 @@ const retiredPaths = ["/landmark-api", "/landmark-api/*"];
 
 export async function registerMainHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
-    route.constraints = { ...route.constraints, host: /^(?:app\.)?dacho\.me(?::\d+)?$/i };
+    route.constraints = {
+      ...route.constraints,
+      host: /^(?:app\.)?dacho\.me(?::\d+)?$/i,
+    };
     if (route.url === selfDeletePath) return;
     const handler = route.handler;
     route.handler = function (request, reply) {
-      if (!request.principal || request.method === "GET" || request.method === "HEAD")
+      if (
+        !request.principal ||
+        request.method === "GET" ||
+        request.method === "HEAD"
+      )
         return handler.call(this, request, reply);
-      return withAccountWrite(request.principal.id, () => handler.call(this, request, reply));
+      return withAccountWrite(request.principal.id, () =>
+        handler.call(this, request, reply),
+      );
     };
   });
   app.addHook("onRequest", async (request, reply) => {
@@ -40,19 +68,41 @@ export async function registerMainHost(app: FastifyInstance) {
       return reply.code(410).send({ error: "Atlas has been retired." });
     }
     if (request.url.startsWith("/auth/")) return;
-    if (request.method === "POST" && [activitySyncPath, intakePath, digitalIntakePath, digitalStatusPath, digitalPairingStartPath].includes(request.routeOptions.url ?? "")) return;
+    if (
+      request.method === "POST" &&
+      [
+        activitySyncPath,
+        intakePath,
+        digitalIntakePath,
+        digitalStatusPath,
+        digitalPairingStartPath,
+      ].includes(request.routeOptions.url ?? "")
+    )
+      return;
     if (
       !["GET", "HEAD"].includes(request.method) &&
-      !(request.headers["x-api-key"] && !request.headers.origin && !request.headers.cookie) &&
-      !["https://dacho.me", "https://app.dacho.me"].includes(request.headers.origin || "")
+      !(
+        request.headers["x-api-key"] &&
+        !request.headers.origin &&
+        !request.headers.cookie
+      ) &&
+      !["https://dacho.me", "https://app.dacho.me"].includes(
+        request.headers.origin || "",
+      )
     )
       throw new HttpError(403, "Invalid request origin.");
     request.current = await sessionFor(request);
     request.principal = sessionPrincipal(request.current);
   });
   app.addHook("onResponse", async (request, reply) => {
-    if (reply.statusCode < 400 && request.principal && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-      /^\/(?:api\/)?(?:goals|weight|training|nutrition|activity|journal)(?:\/|$)/.test(request.url))
+    if (
+      reply.statusCode < 400 &&
+      request.principal &&
+      !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+      /^\/(?:api\/)?(?:goals|weight|training|nutrition|activity|journal)(?:\/|$)/.test(
+        request.url,
+      )
+    )
       recordsChanged(request.principal.id);
   });
   app.route({
@@ -63,13 +113,21 @@ export async function registerMainHost(app: FastifyInstance) {
       const headers = requestHeaders(request);
       headers.delete("content-length");
       const result = await handleAuthRequest(
-        new Request(new URL(request.url, request.hostname === "app.dacho.me" ? "https://app.dacho.me" : "https://dacho.me"), {
-          method: request.method,
-          headers,
-          ...(request.method !== "GET" && request.body !== undefined
-            ? { body: JSON.stringify(request.body) }
-            : {}),
-        }),
+        new Request(
+          new URL(
+            request.url,
+            request.hostname === "app.dacho.me"
+              ? "https://app.dacho.me"
+              : "https://dacho.me",
+          ),
+          {
+            method: request.method,
+            headers,
+            ...(request.method !== "GET" && request.body !== undefined
+              ? { body: JSON.stringify(request.body) }
+              : {}),
+          },
+        ),
       );
       result.headers.forEach((value, key) => {
         if (key !== "set-cookie") reply.header(key, value);
@@ -79,7 +137,8 @@ export async function registerMainHost(app: FastifyInstance) {
       return reply.code(result.status).send(result.body);
     },
   });
-  for (const url of retiredPaths) app.all(url, async (_request, reply) => reply.code(410).send());
+  for (const url of retiredPaths)
+    app.all(url, async (_request, reply) => reply.code(410).send());
   await app.register(registerIdentityRoutes);
   await app.register(registerBoostcampRoutes);
   await app.register(registerLibraryRoutes);

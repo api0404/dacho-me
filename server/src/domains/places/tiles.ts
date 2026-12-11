@@ -3,11 +3,22 @@ import { z } from "zod";
 import { authSecret } from "../../shared/config.js";
 import { HttpError } from "../../shared/errors.js";
 
-export const tileInput = z.strictObject({
-  z: z.number().int().min(0).max(19), x: z.number().int().min(0), y: z.number().int().min(0),
-}).refine(tile => tile.x < 2 ** tile.z && tile.y < 2 ** tile.z);
+export const tileInput = z
+  .strictObject({
+    z: z.number().int().min(0).max(19),
+    x: z.number().int().min(0),
+    y: z.number().int().min(0),
+  })
+  .refine((tile) => tile.x < 2 ** tile.z && tile.y < 2 ** tile.z);
 type Tile = z.output<typeof tileInput>;
-type Entry = { image: Buffer; expires: number; ttl: number; staleUntil: number; etag: string | null; modified: string | null };
+type Entry = {
+  image: Buffer;
+  expires: number;
+  ttl: number;
+  staleUntil: number;
+  etag: string | null;
+  modified: string | null;
+};
 type TileResult = { image: Buffer; expires: number };
 const images = new Map<string, Entry>();
 const pending = new Map<string, Promise<TileResult>>();
@@ -15,12 +26,18 @@ const tileLimit = 512 * 1024;
 const memoryLimit = 128 * 1024 * 1024;
 const day = 86400_000;
 let bytes = 0;
-const unavailable = () => new HttpError(502, "Street tiles are temporarily unavailable.");
+const unavailable = () =>
+  new HttpError(502, "Street tiles are temporarily unavailable.");
 export class TileBusy extends HttpError {
-  constructor(readonly retryAfter: number) { super(429, "Street tiles are temporarily busy."); }
+  constructor(readonly retryAfter: number) {
+    super(429, "Street tiles are temporarily busy.");
+  }
 }
-let tokens = 24, refillAt = Date.now(), pausedUntil = 0;
-const retrySeconds = (until: number) => Math.max(1, Math.ceil((until - Date.now()) / 1000));
+let tokens = 24,
+  refillAt = Date.now(),
+  pausedUntil = 0;
+const retrySeconds = (until: number) =>
+  Math.max(1, Math.ceil((until - Date.now()) / 1000));
 function upstreamSlot() {
   const now = Date.now();
   if (pausedUntil > now) throw new TileBusy(retrySeconds(pausedUntil));
@@ -32,8 +49,16 @@ function upstreamSlot() {
 }
 function pauseUpstream(response: Response) {
   const value = response.headers.get("retry-after");
-  const seconds = value && /^\d+$/.test(value) ? Number(value) : value ? (Date.parse(value) - Date.now()) / 1000 : NaN;
-  pausedUntil = Math.max(pausedUntil, Date.now() + Math.max(5, Number.isFinite(seconds) ? seconds : 60) * 1000);
+  const seconds =
+    value && /^\d+$/.test(value)
+      ? Number(value)
+      : value
+        ? (Date.parse(value) - Date.now()) / 1000
+        : NaN;
+  pausedUntil = Math.max(
+    pausedUntil,
+    Date.now() + Math.max(5, Number.isFinite(seconds) ? seconds : 60) * 1000,
+  );
 }
 function freshness(headers: Headers, prior?: Entry) {
   const now = Date.now();
@@ -42,12 +67,23 @@ function freshness(headers: Headers, prior?: Entry) {
   const maxAge = /(?:^|,)\s*max-age=(\d+)/i.exec(control ?? "");
   const age = Math.max(0, Number(headers.get("age")) || 0) * 1000;
   const noCache = /\bno-cache\b/i.test(control ?? "");
-  const ttl = noCache ? 0 : maxAge ? Number(maxAge[1]) * 1000 :
-    Number.isFinite(expiresHeader) ? Math.max(0, expiresHeader - now) : prior?.ttl ?? 7 * day;
+  const ttl = noCache
+    ? 0
+    : maxAge
+      ? Number(maxAge[1]) * 1000
+      : Number.isFinite(expiresHeader)
+        ? Math.max(0, expiresHeader - now)
+        : (prior?.ttl ?? 7 * day);
   const expires = now + Math.max(0, ttl - age);
   const stale = /(?:^|,)\s*stale-if-error=(\d+)/i.exec(control ?? "");
-  const allowance = noCache || /\b(?:must-revalidate|proxy-revalidate)\b/i.test(control ?? "") ? 0 :
-    stale ? Number(stale[1]) * 1000 : control === null && prior ? Math.max(0, prior.staleUntil - prior.expires) : 0;
+  const allowance =
+    noCache || /\b(?:must-revalidate|proxy-revalidate)\b/i.test(control ?? "")
+      ? 0
+      : stale
+        ? Number(stale[1]) * 1000
+        : control === null && prior
+          ? Math.max(0, prior.staleUntil - prior.expires)
+          : 0;
   return { ttl, expires, staleUntil: expires + allowance };
 }
 function forget(key: string) {
@@ -58,7 +94,8 @@ function remember(key: string, entry: Entry) {
   forget(key);
   bytes += entry.image.length;
   images.set(key, entry);
-  while (bytes > memoryLimit || images.size > 8000) forget(images.keys().next().value!);
+  while (bytes > memoryLimit || images.size > 8000)
+    forget(images.keys().next().value!);
 }
 
 function cached(key: string) {
@@ -70,30 +107,62 @@ function cached(key: string) {
   return entry;
 }
 
-async function download(key: string, tilePath: string, referer: string, existing?: Entry): Promise<TileResult> {
+async function download(
+  key: string,
+  tilePath: string,
+  referer: string,
+  existing?: Entry,
+): Promise<TileResult> {
   try {
-    const headers = new Headers({ Accept: "image/png", Referer: referer, "User-Agent": "dacho.me Places/1.0 (+https://dacho.me/support)" });
-    if (existing?.etag) headers.set("If-None-Match", existing.etag);
-    else if (existing?.modified) headers.set("If-Modified-Since", existing.modified);
-    const response = await fetch(`https://tile.openstreetmap.org/${tilePath}.png`, {
-      headers, redirect: "error", signal: AbortSignal.timeout(6000),
+    const headers = new Headers({
+      Accept: "image/png",
+      Referer: referer,
+      "User-Agent": "dacho.me Places/1.0 (+https://dacho.me/support)",
     });
-    const noStore = /\bno-store\b/i.test(response.headers.get("cache-control") ?? "");
+    if (existing?.etag) headers.set("If-None-Match", existing.etag);
+    else if (existing?.modified)
+      headers.set("If-Modified-Since", existing.modified);
+    const response = await fetch(
+      `https://tile.openstreetmap.org/${tilePath}.png`,
+      {
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(6000),
+      },
+    );
+    const noStore = /\bno-store\b/i.test(
+      response.headers.get("cache-control") ?? "",
+    );
     if (response.status === 304 && existing) {
-      const next = { ...existing, ...freshness(response.headers, existing),
-        etag: response.headers.get("etag") ?? existing.etag, modified: response.headers.get("last-modified") ?? existing.modified };
-      if (noStore) { forget(key); return { image: next.image, expires: 0 }; }
+      const next = {
+        ...existing,
+        ...freshness(response.headers, existing),
+        etag: response.headers.get("etag") ?? existing.etag,
+        modified: response.headers.get("last-modified") ?? existing.modified,
+      };
+      if (noStore) {
+        forget(key);
+        return { image: next.image, expires: 0 };
+      }
       remember(key, next);
       return next;
     }
-    if (response.status === 429 || response.status === 503 || response.status === 403) {
+    if (
+      response.status === 429 ||
+      response.status === 503 ||
+      response.status === 403
+    ) {
       pauseUpstream(response);
       await response.body?.cancel();
       throw new TileBusy(retrySeconds(pausedUntil));
     }
     const reader = response.body?.getReader();
-    if (!reader || !response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/png" ||
-        Number(response.headers.get("content-length")) > tileLimit) {
+    if (
+      !reader ||
+      !response.ok ||
+      response.headers.get("content-type")?.split(";")[0] !== "image/png" ||
+      Number(response.headers.get("content-length")) > tileLimit
+    ) {
       await reader?.cancel();
       throw unavailable();
     }
@@ -103,37 +172,68 @@ async function download(key: string, tilePath: string, referer: string, existing
       const result = await reader.read();
       if (result.done) break;
       length += result.value.byteLength;
-      if (length > tileLimit) { await reader.cancel(); throw unavailable(); }
+      if (length > tileLimit) {
+        await reader.cancel();
+        throw unavailable();
+      }
       chunks.push(result.value);
     }
     const image = Buffer.concat(chunks, length);
-    if (!image.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw unavailable();
-    const entry = { image, ...freshness(response.headers), etag: response.headers.get("etag"), modified: response.headers.get("last-modified") };
-    if (noStore) { forget(key); return { image, expires: 0 }; }
+    if (
+      !image
+        .subarray(0, 8)
+        .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    )
+      throw unavailable();
+    const entry = {
+      image,
+      ...freshness(response.headers),
+      etag: response.headers.get("etag"),
+      modified: response.headers.get("last-modified"),
+    };
+    if (noStore) {
+      forget(key);
+      return { image, expires: 0 };
+    }
     remember(key, entry);
     return entry;
   } catch (error) {
     // Serve stale tiles only where the provider explicitly allows stale-if-error.
-    if (existing && existing.staleUntil > Date.now()) return { image: existing.image, expires: 0 };
+    if (existing && existing.staleUntil > Date.now())
+      return { image: existing.image, expires: 0 };
     if (error instanceof TileBusy) throw error;
     // Network errors may include the tile path; keep errors generic.
     throw unavailable();
   }
 }
-export function readTile(user: string, tile: Tile, referer: string): Promise<TileResult> {
+export function readTile(
+  user: string,
+  tile: Tile,
+  referer: string,
+): Promise<TileResult> {
   const tilePath = `${tile.z}/${tile.x}/${tile.y}`;
   // Account-scoped keys prevent shared cache timing from exposing another user's viewports.
-  const key = createHmac("sha256", authSecret).update("places-tile-v1\0").update(user).update("\0").update(tilePath).digest("hex");
+  const key = createHmac("sha256", authSecret)
+    .update("places-tile-v1\0")
+    .update(user)
+    .update("\0")
+    .update(tilePath)
+    .digest("hex");
   const existing = cached(key);
-  if (existing && existing.expires > Date.now()) return Promise.resolve(existing);
+  if (existing && existing.expires > Date.now())
+    return Promise.resolve(existing);
   const inFlight = pending.get(key);
   if (inFlight) return inFlight;
-  try { upstreamSlot(); }
-  catch (error) {
-    if (existing && existing.staleUntil > Date.now()) return Promise.resolve({ image: existing.image, expires: 0 });
+  try {
+    upstreamSlot();
+  } catch (error) {
+    if (existing && existing.staleUntil > Date.now())
+      return Promise.resolve({ image: existing.image, expires: 0 });
     throw error;
   }
-  const fetchTile = download(key, tilePath, referer, existing).finally(() => pending.delete(key));
+  const fetchTile = download(key, tilePath, referer, existing).finally(() =>
+    pending.delete(key),
+  );
   pending.set(key, fetchTile);
   return fetchTile;
 }

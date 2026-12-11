@@ -18,14 +18,14 @@ import { activeCollection, activeFileByName, bundleFiles } from "./records.js";
 import { ensureFinalHash } from "./storage.js";
 import { serveBundleZip } from "./zip.js";
 import { modulesFor } from "../identity/modules.js";
-const fileUserId = async (request: { current: { user: { id: string } } | null }) => {
+const fileUserId = async (request: {
+  current: { user: { id: string } } | null;
+}) => {
   const id = request.current?.user.id;
   return id && (await modulesFor(id)).files ? id : undefined;
 };
 const deliveryCachePolicy = (file: Models.FileRecord) =>
-  file.fitness_media
-    ? { ...file, visibility: "private" as const }
-    : file;
+  file.fitness_media ? { ...file, visibility: "private" as const } : file;
 export async function registerDeliveryRoutes(app: FastifyInstance) {
   app.route<ApiRoute>({
     method: ["GET", "HEAD"],
@@ -34,9 +34,8 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
       const userId = await fileUserId(request);
       const mediaName = request.params.name;
       const record = await activeFileByName("stored_name", mediaName);
-      if (!record)
-        return response.code(404).send({ error: "File not found." });
-      if (!await mayReadFile(request, record, userId))
+      if (!record) return response.code(404).send({ error: "File not found." });
+      if (!(await mayReadFile(request, record, userId)))
         return response.code(403).send({ error: "This file is private." });
       return serveFile(
         request,
@@ -53,10 +52,12 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     handler: async (request, response) => {
       const userId = await fileUserId(request);
       const downloadName = request.params.name;
-      const record = await activeFileByName("stored_name", path.basename(downloadName));
-      if (!record)
-        return response.code(404).send({ error: "File not found." });
-      if (!await mayReadFile(request, record, userId))
+      const record = await activeFileByName(
+        "stored_name",
+        path.basename(downloadName),
+      );
+      if (!record) return response.code(404).send({ error: "File not found." });
+      if (!(await mayReadFile(request, record, userId)))
         return response.code(403).send({ error: "This file is private." });
       return serveFile(
         request,
@@ -74,10 +75,12 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
     handler: async (request, response) => {
       const userId = await fileUserId(request);
       const downloadName = request.params.name;
-      const record = await activeFileByName("stored_name", path.basename(downloadName));
-      if (!record)
-        return response.code(404).send({ error: "File not found." });
-      if (!await mayReadFile(request, record, userId))
+      const record = await activeFileByName(
+        "stored_name",
+        path.basename(downloadName),
+      );
+      if (!record) return response.code(404).send({ error: "File not found." });
+      if (!(await mayReadFile(request, record, userId)))
         return response.code(403).send({ error: "This file is private." });
       return serveFile(
         request,
@@ -96,10 +99,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
       const userId = await fileUserId(request);
       const thumbName = request.params.name;
       const record = await activeFileByName("poster_name", thumbName);
-      if (
-        !record ||
-        !await mayReadFile(request, record, userId)
-      )
+      if (!record || !(await mayReadFile(request, record, userId)))
         return response.code(404).send({ error: "Poster not found." });
       return serveFile(
         request,
@@ -121,14 +121,13 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
       const userId = await fileUserId(request);
       const viewedName = request.params.name;
       const record = await activeFileByName("stored_name", viewedName);
-      if (!record)
-        return response.code(404).send({ error: "File not found." });
+      if (!record) return response.code(404).send({ error: "File not found." });
       if (["GET", "HEAD"].includes(request.method)) {
         if (record.visibility === "private" && record.user_id !== userId)
           return response.code(403).send({ error: "This file is private." });
         const locked =
           record.visibility === "protected" &&
-          !await mayReadFile(request, record, userId);
+          !(await mayReadFile(request, record, userId));
         if (!locked) await ensureFinalHash(record);
         response.code(200).headers({
           "Content-Type": "text/html; charset=utf-8",

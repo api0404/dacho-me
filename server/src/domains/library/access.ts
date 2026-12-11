@@ -7,8 +7,12 @@ import { now, parseCookies, secureEqual } from "../../shared/security.js";
 import type * as Models from "../../shared/types.js";
 
 export const uploadPolicy = async (userId: string) => {
-  const { rows: [user] } = await postgresConnection().query<{ role: string | null }>(
-    'SELECT role FROM identity."user" WHERE id=$1', [userId]);
+  const {
+    rows: [user],
+  } = await postgresConnection().query<{ role: string | null }>(
+    'SELECT role FROM identity."user" WHERE id=$1',
+    [userId],
+  );
   return user?.role === "admin"
     ? { maxBytes: adminMaxBytes, defaultExpiry: "2d" }
     : { maxBytes, defaultExpiry: "permanent" };
@@ -81,10 +85,14 @@ export const mayReadFile = async (
     hasGrant(request, "dacho_media", record.id)
   )
     return true;
-  const { rows: bundles } = await postgresConnection().query<Models.BundleRecord>(`
+  const { rows: bundles } =
+    await postgresConnection().query<Models.BundleRecord>(
+      `
     SELECT ${collectionColumns} FROM library.collections b JOIN library.collection_files cf
       ON (cf.user_id,cf.collection_id)=(b.user_id,b.id)
     WHERE cf.user_id=$1 AND cf.file_id=$2 AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP)
-  `, [record.user_id, record.id]);
+  `,
+      [record.user_id, record.id],
+    );
   return bundles.some((bundle) => mayReadBundle(request, bundle, userId));
 };

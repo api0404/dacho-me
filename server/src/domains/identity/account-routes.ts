@@ -13,7 +13,8 @@ import { modulesFor } from "./modules.js";
 import { avatarMime } from "./public-pages.js";
 
 const avatarDir = path.join(dataDir, "avatars");
-const avatarPath = (userId: string) => path.join(avatarDir, avatarFileName(userId));
+const avatarPath = (userId: string) =>
+  path.join(avatarDir, avatarFileName(userId));
 const profileSchema = {
   body: {
     type: "object",
@@ -25,50 +26,81 @@ const profileSchema = {
   },
 } as const;
 
-interface ProfileInput { name: string }
+interface ProfileInput {
+  name: string;
+}
 
 async function profileFor(userId: string) {
-  const { rows: [user] } = await postgresConnection().query<{
-    id: string; name: string; email: string; image: string | null; role: string | null;
-  }>('SELECT id,name,email,image,role FROM identity."user" WHERE id=$1', [userId]);
+  const {
+    rows: [user],
+  } = await postgresConnection().query<{
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+    role: string | null;
+  }>('SELECT id,name,email,image,role FROM identity."user" WHERE id=$1', [
+    userId,
+  ]);
   if (!user) throw new HttpError(404, "Account not found.");
   return {
-    id: user.id, name: user.name, email: user.email,
+    id: user.id,
+    name: user.name,
+    email: user.email,
     image: user.image,
-    modules: await modulesFor(userId), canDelete: !await isProtectedAccount(user), canChangeEmail: user.email.toLowerCase() !== adminEmail,
+    modules: await modulesFor(userId),
+    canDelete: !(await isProtectedAccount(user)),
+    canChangeEmail: user.email.toLowerCase() !== adminEmail,
   };
 }
 
 export async function registerAccountRoutes(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
-  app.get("/account/access", async request => ({
+  app.get("/account/access", async (request) => ({
     modules: await modulesFor(request.principal!.id),
   }));
   app.addContentTypeParser(/^image\/(jpeg|png|webp)$/, streamParser);
 
-  app.get("/account/profile", async (request) => profileFor(request.principal!.id));
+  app.get("/account/profile", async (request) =>
+    profileFor(request.principal!.id),
+  );
 
-  app.patch<{ Body: ProfileInput }>("/account/profile", { schema: profileSchema }, async (request) => {
-    const userId = request.principal!.id;
-    const input = request.body;
-    const name = input.name.trim();
-    if (!name) throw new HttpError(400, "Enter an account name.");
-    await postgresConnection().query('UPDATE identity."user" SET name=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2',
-      [name, userId]);
-    return profileFor(userId);
-  });
+  app.patch<{ Body: ProfileInput }>(
+    "/account/profile",
+    { schema: profileSchema },
+    async (request) => {
+      const userId = request.principal!.id;
+      const input = request.body;
+      const name = input.name.trim();
+      if (!name) throw new HttpError(400, "Enter an account name.");
+      await postgresConnection().query(
+        'UPDATE identity."user" SET name=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2',
+        [name, userId],
+      );
+      return profileFor(userId);
+    },
+  );
 
   app.get("/account/avatar", async (request, reply) => {
-    const { rows: [user] } = await postgresConnection().query<{ image: string | null }>(
-      'SELECT image FROM identity."user" WHERE id=$1', [request.principal!.id]);
+    const {
+      rows: [user],
+    } = await postgresConnection().query<{ image: string | null }>(
+      'SELECT image FROM identity."user" WHERE id=$1',
+      [request.principal!.id],
+    );
     const mime = avatarMime(user?.image ?? null);
-    if (!mime)
-      throw new HttpError(404, "Profile image not found.");
+    if (!mime) throw new HttpError(404, "Profile image not found.");
     let bytes: Buffer;
-    try { bytes = await readFile(avatarPath(request.principal!.id)); }
-    catch { throw new HttpError(404, "Profile image not found."); }
-    return reply.header("Content-Type", mime).header("Cache-Control", "private, no-store")
-      .header("X-Content-Type-Options", "nosniff").send(bytes);
+    try {
+      bytes = await readFile(avatarPath(request.principal!.id));
+    } catch {
+      throw new HttpError(404, "Profile image not found.");
+    }
+    return reply
+      .header("Content-Type", mime)
+      .header("Cache-Control", "private, no-store")
+      .header("X-Content-Type-Options", "nosniff")
+      .send(bytes);
   });
 
   app.put("/account/avatar", async (request) => {
@@ -79,7 +111,8 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     let size = 0;
     for await (const chunk of stream) {
       size += chunk.length;
-      if (size > 2 * 1024 * 1024) throw new HttpError(413, "Profile image must be at most 2 MB.");
+      if (size > 2 * 1024 * 1024)
+        throw new HttpError(413, "Profile image must be at most 2 MB.");
       chunks.push(chunk);
     }
     const bytes = Buffer.concat(chunks);
@@ -96,16 +129,23 @@ export async function registerAccountRoutes(app: FastifyInstance) {
         if (error.code !== "ENOENT") throw error;
       });
     }
-    await postgresConnection().query('UPDATE identity."user" SET image=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2',
-      [`/api/account/avatar?type=${mime}`, request.principal!.id]);
+    await postgresConnection().query(
+      'UPDATE identity."user" SET image=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$2',
+      [`/api/account/avatar?type=${mime}`, request.principal!.id],
+    );
     return { image: `/api/account/avatar?type=${mime}` };
   });
 
   app.delete("/account/avatar", async (request) => {
-    await postgresConnection().query('UPDATE identity."user" SET image=NULL,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$1', [request.principal!.id]);
-    await unlink(avatarPath(request.principal!.id)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    });
+    await postgresConnection().query(
+      'UPDATE identity."user" SET image=NULL,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$1',
+      [request.principal!.id],
+    );
+    await unlink(avatarPath(request.principal!.id)).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      },
+    );
     return { image: null };
   });
 }

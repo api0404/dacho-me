@@ -4,8 +4,14 @@ defineProps<{ href: string }>();
 </script>
 
 <template>
-  <a class="live-page-link" :href="href" target="_blank" rel="noopener noreferrer"
-    aria-label="View live page" title="Open live page in a new tab">
+  <a
+    class="live-page-link"
+    :href="href"
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="View live page"
+    title="Open live page in a new tab"
+  >
     <AppIcon name="external" :size="18" />
   </a>
 </template>
@@ -20,5 +26,7 @@ defineProps<{ href: string }>();
   border: 1px solid var(--control);
   border-radius: var(--dashboard-control-radius, 9px);
 }
-.live-page-link:hover { background: var(--panel-hover); }
+.live-page-link:hover {
+  background: var(--panel-hover);
+}
 </style>

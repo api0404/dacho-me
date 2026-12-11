@@ -12,22 +12,43 @@ const minimumSamples = 8;
 const freshness = 10 * minute;
 
 export type HourlyObservation = {
-  start: number; end: number; lastSampledAt: number; percentage: number; samples: number;
+  start: number;
+  end: number;
+  lastSampledAt: number;
+  percentage: number;
+  samples: number;
 };
-export type LiveReading = { percentage: number; sampledAt: number; hourStart: number; hourEnd: number };
+export type LiveReading = {
+  percentage: number;
+  sampledAt: number;
+  hourStart: number;
+  hourEnd: number;
+};
 
 export function freshReading(reading: LiveReading | null, issuedAt: number) {
-  return reading && reading.sampledAt <= issuedAt && reading.hourStart <= issuedAt && issuedAt < reading.hourEnd &&
-    issuedAt - reading.sampledAt < freshness ? reading : null;
+  return reading &&
+    reading.sampledAt <= issuedAt &&
+    reading.hourStart <= issuedAt &&
+    issuedAt < reading.hourEnd &&
+    issuedAt - reading.sampledAt < freshness
+    ? reading
+    : null;
 }
 
 export function complete(row: HourlyObservation, issuedAt: number) {
-  return row.samples >= minimumSamples && row.end <= issuedAt && row.lastSampledAt <= issuedAt;
+  return (
+    row.samples >= minimumSamples &&
+    row.end <= issuedAt &&
+    row.lastSampledAt <= issuedAt
+  );
 }
 
 function keys(local: ReturnType<typeof localHour>) {
   const weekend = local.weekday === "SATURDAY" || local.weekday === "SUNDAY";
-  return [`${local.weekday}:${local.hour}`, `${weekend ? "weekend" : "weekday"}:${local.hour}`] as const;
+  return [
+    `${local.weekday}:${local.hour}`,
+    `${weekend ? "weekend" : "weekday"}:${local.hour}`,
+  ] as const;
 }
 
 export function historicalProfile(history: HourlyObservation[], zone: string) {
@@ -49,7 +70,12 @@ export function historicalProfile(history: HourlyObservation[], zone: string) {
       // The repeated wall-clock hour at the end of DST counts as one day.
       const byDay = new Map<string, { total: number; count: number }>();
       for (const row of buckets.get(key) ?? []) {
-        if (row.date >= local.date || row.start < issuedAt - profileHistory || !complete(row, issuedAt)) continue;
+        if (
+          row.date >= local.date ||
+          row.start < issuedAt - profileHistory ||
+          !complete(row, issuedAt)
+        )
+          continue;
         const entry = byDay.get(row.date) ?? { total: 0, count: 0 };
         entry.total += row.percentage;
         entry.count++;
@@ -61,7 +87,7 @@ export function historicalProfile(history: HourlyObservation[], zone: string) {
       for (const [date, amounts] of byDay) {
         const age = Date.parse(local.date) - Date.parse(date);
         const weight = weeklyRetention ** (age / week);
-        total += weight * amounts.total / amounts.count;
+        total += (weight * amounts.total) / amounts.count;
         weightSum += weight;
       }
       return total / weightSum;
@@ -70,11 +96,16 @@ export function historicalProfile(history: HourlyObservation[], zone: string) {
   };
 }
 
-export function hasWeekOfCoverage(history: HourlyObservation[], issuedAt: number, zone: string) {
+export function hasWeekOfCoverage(
+  history: HourlyObservation[],
+  issuedAt: number,
+  zone: string,
+) {
   const today = localHour(issuedAt, zone).date;
   const hoursByDay = new Map<number, Set<number>>();
   for (const row of history) {
-    if (row.start < issuedAt - profileHistory || !complete(row, issuedAt)) continue;
+    if (row.start < issuedAt - profileHistory || !complete(row, issuedAt))
+      continue;
     const local = localHour(row.start, zone);
     if (local.date >= today) continue;
     const date = Date.parse(local.date);
@@ -84,30 +115,44 @@ export function hasWeekOfCoverage(history: HourlyObservation[], issuedAt: number
   }
   const dates = [...hoursByDay.keys()].sort((a, b) => a - b);
   return dates.slice(0, -5).some((date, index) => {
-    const coverage = dates.slice(index, index + 7).filter(value => value - date < week)
-      .map(value => hoursByDay.get(value)!.size);
+    const coverage = dates
+      .slice(index, index + 7)
+      .filter((value) => value - date < week)
+      .map((value) => hoursByDay.get(value)!.size);
     const minimumHours = Math.max(4, Math.ceil(0.75 * Math.max(...coverage)));
-    return coverage.filter(hours => hours >= minimumHours).length >= 6;
+    return coverage.filter((hours) => hours >= minimumHours).length >= 6;
   });
 }
 
 type Profile = ReturnType<typeof historicalProfile>;
 
-export function forecastAt(profile: Profile, target: number, issuedAt: number, live: LiveReading | null) {
+export function forecastAt(
+  profile: Profile,
+  target: number,
+  issuedAt: number,
+  live: LiveReading | null,
+) {
   const expected = profile(target, issuedAt);
   if (expected === null) return null;
   const reading = freshReading(live, issuedAt);
   const expectedNow = reading && profile(reading.hourStart, issuedAt);
   if (!reading || expectedNow === null) return expected;
-  const correction = (reading.percentage - expectedNow) * 0.5 ** ((target - reading.sampledAt) / liveHalfLife);
+  const correction =
+    (reading.percentage - expectedNow) *
+    0.5 ** ((target - reading.sampledAt) / liveHalfLife);
   return Math.max(0, Math.min(100, expected + correction));
 }
 
 export function metrics(errors: number[]) {
   if (!errors.length) return null;
-  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / errors.length;
-  return { hours: errors.length, mae: mean(errors.map(Math.abs)),
-    rmse: Math.sqrt(mean(errors.map(error => error ** 2))), bias: mean(errors) };
+  const mean = (values: number[]) =>
+    values.reduce((sum, value) => sum + value, 0) / errors.length;
+  return {
+    hours: errors.length,
+    mae: mean(errors.map(Math.abs)),
+    rmse: Math.sqrt(mean(errors.map((error) => error ** 2))),
+    bias: mean(errors),
+  };
 }
 
 export const forecastLeads = [55, 175] as const;
@@ -116,16 +161,28 @@ export function forecastCutoff(target: number, leadMinutes: number) {
   return target - leadMinutes * minute;
 }
 
-export function evaluateForecasts(history: HourlyObservation[], profile: Profile, now: number,
-  liveAt: (issuedAt: number) => LiveReading | null, providerAt: (target: number, issuedAt: number) => number | null) {
-  const actuals = history.filter(row => row.start >= now - accuracyHistory && complete(row, now));
-  return forecastLeads.map(leadMinutes => {
+export function evaluateForecasts(
+  history: HourlyObservation[],
+  profile: Profile,
+  now: number,
+  liveAt: (issuedAt: number) => LiveReading | null,
+  providerAt: (target: number, issuedAt: number) => number | null,
+) {
+  const actuals = history.filter(
+    (row) => row.start >= now - accuracyHistory && complete(row, now),
+  );
+  return forecastLeads.map((leadMinutes) => {
     const errors: number[] = [];
     const pairedOwn: number[] = [];
     const pairedProvider: number[] = [];
     for (const actual of actuals) {
       const issuedAt = forecastCutoff(actual.start, leadMinutes);
-      const expected = forecastAt(profile, actual.start, issuedAt, liveAt(issuedAt));
+      const expected = forecastAt(
+        profile,
+        actual.start,
+        issuedAt,
+        liveAt(issuedAt),
+      );
       if (expected === null) continue;
       const error = expected - actual.percentage;
       errors.push(error);
@@ -135,6 +192,11 @@ export function evaluateForecasts(history: HourlyObservation[], profile: Profile
         pairedProvider.push(provider - actual.percentage);
       }
     }
-    return { leadMinutes, model: metrics(errors), pairedModel: metrics(pairedOwn), provider: metrics(pairedProvider) };
+    return {
+      leadMinutes,
+      model: metrics(errors),
+      pairedModel: metrics(pairedOwn),
+      provider: metrics(pairedProvider),
+    };
   });
 }

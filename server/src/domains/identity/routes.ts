@@ -25,15 +25,21 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     "/page-session",
     { bodyLimit: 16 * 1024 },
     async (request, response) => {
-
-
       const module = request.query.module;
       response
-        .code(!request.current ? 401 : module === "admin"
-          ? request.current.user.role === "admin" ? 204 : 403
-          : isModule(module)
-            ? (await modulesFor(request.current.user.id))[module] ? 204 : 403
-            : 204)
+        .code(
+          !request.current
+            ? 401
+            : module === "admin"
+              ? request.current.user.role === "admin"
+                ? 204
+                : 403
+              : isModule(module)
+                ? (await modulesFor(request.current.user.id))[module]
+                  ? 204
+                  : 403
+                : 204,
+        )
         .headers({ "Cache-Control": "no-store" });
       response.send();
       return;
@@ -43,17 +49,17 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     "/admin/invites",
     { bodyLimit: 16 * 1024 },
     async (request, response) => {
-
-
       const adminSession = request.current!;
       if (adminSession)
         response.code(200).send({
-          invites: (await postgresConnection().query(`
+          invites: (
+            await postgresConnection().query(`
             SELECT id,(extract(epoch from created_at)*1000)::float8 AS created_at,
               (extract(epoch from expires_at)*1000)::float8 AS expires_at,max_uses,use_count,
               (extract(epoch from revoked_at)*1000)::float8 AS revoked_at,files,atlas,boostcamp,nutrition,weight,places,digital_activity,journal
             FROM identity.invites ORDER BY created_at DESC
-          `)).rows,
+          `)
+          ).rows,
         });
       return;
     },
@@ -62,14 +68,13 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     "/admin/invites",
     { bodyLimit: 16 * 1024, schema: { body: mutationBodySchema } },
     async (request, response) => {
-
-
       const adminSession = request.current!;
       if (!adminSession) return;
       const body = request.body;
-      const modules = body.modules === undefined
-        ? { ...noModules, files: true, atlas: true }
-        : parseModules(body.modules, noModules);
+      const modules =
+        body.modules === undefined
+          ? { ...noModules, files: true, atlas: true }
+          : parseModules(body.modules, noModules);
       if (!modules) {
         response.code(400).send({ error: "Select valid module permissions." });
         return;
@@ -91,11 +96,28 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       const inviteId = id();
       const createdAt = now();
       const expiresAt = createdAt + expiresIn * 1000;
-      await postgresConnection().query(`
+      await postgresConnection().query(
+        `
         INSERT INTO identity.invites (id,token_hash,created_by_user_id,created_at,expires_at,max_uses,files,atlas,boostcamp,nutrition,weight,places,digital_activity,journal)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-      `, [inviteId,tokenHash(token),adminSession.user.id,new Date(createdAt),new Date(expiresAt),maxUses,
-        modules.files,modules.atlas,modules.boostcamp,modules.nutrition,modules.weight,modules.places,modules.digital_activity,modules.journal]);
+      `,
+        [
+          inviteId,
+          tokenHash(token),
+          adminSession.user.id,
+          new Date(createdAt),
+          new Date(expiresAt),
+          maxUses,
+          modules.files,
+          modules.atlas,
+          modules.boostcamp,
+          modules.nutrition,
+          modules.weight,
+          modules.places,
+          modules.digital_activity,
+          modules.journal,
+        ],
+      );
       response.code(201).send({
         invite: {
           id: inviteId,
@@ -121,12 +143,12 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     "/admin/invites/:id",
     { bodyLimit: 16 * 1024 },
     async (request, response) => {
-
       const adminSession = request.current!;
       if (!adminSession) return;
       const result = await postgresConnection().query(
         "UPDATE identity.invites SET revoked_at=CURRENT_TIMESTAMP WHERE id=$1 AND revoked_at IS NULL",
-        [request.params.id]);
+        [request.params.id],
+      );
       response
         .code(result.rowCount ? 200 : 404)
         .send(
@@ -141,9 +163,16 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     async (request, response) => {
       const user = request.principal!;
 
-      const { rows: keys } = await postgresConnection().query<{ id:string; name:string; createdAt:Date; lastRequest:Date|null; enabled:boolean }>(
+      const { rows: keys } = await postgresConnection().query<{
+        id: string;
+        name: string;
+        createdAt: Date;
+        lastRequest: Date | null;
+        enabled: boolean;
+      }>(
         'SELECT id,name,"createdAt","lastRequest",enabled FROM identity.apikey WHERE "referenceId"=$1 ORDER BY "createdAt" DESC',
-        [user.id]);
+        [user.id],
+      );
       response.code(200).send({
         apiKeys: keys.map((key) => ({
           id: key.id,
@@ -162,7 +191,9 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
     async (request, response) => {
       const user = request.principal!;
       if (!(await modulesFor(user.id)).files) {
-        response.code(403).send({ error: "Files access is not enabled for this account." });
+        response
+          .code(403)
+          .send({ error: "Files access is not enabled for this account." });
         return;
       }
 
@@ -186,7 +217,8 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
 
       const result = await postgresConnection().query(
         'UPDATE identity.apikey SET enabled=false,"updatedAt"=CURRENT_TIMESTAMP WHERE id=$1 AND "referenceId"=$2',
-        [request.params.id,user.id]);
+        [request.params.id, user.id],
+      );
       response
         .code(result.rowCount ? 200 : 404)
         .send(

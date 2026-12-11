@@ -20,7 +20,9 @@ const viewTemplate = await readFile(
 );
 
 const renderTemplate = (template: string, values: Record<string, string>) =>
-  template.replace(/\{\{([A-Z_]+)\}\}/g, (_match, key) => key === "STANDALONE_STYLE" ? standaloneStyle : values[key] ?? "");
+  template.replace(/\{\{([A-Z_]+)\}\}/g, (_match, key) =>
+    key === "STANDALONE_STYLE" ? standaloneStyle : (values[key] ?? ""),
+  );
 const formatBytes = (bytes: number) =>
   bytes < 1024
     ? `${bytes} B`
@@ -38,7 +40,9 @@ export const accessPage = (
   renderTemplate(accessTemplate, {
     TITLE: escapeHtml(title),
     DESCRIPTION: escapeHtml(description),
-    ERROR: incorrect ? '<p class="error" role="alert">Incorrect password.</p>' : "",
+    ERROR: incorrect
+      ? '<p class="error" role="alert">Incorrect password.</p>'
+      : "",
   });
 
 export const bundlePage = async (bundle: Models.BundleRecord) => {

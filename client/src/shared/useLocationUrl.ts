@@ -20,7 +20,15 @@ export function useLocationUrl() {
     window.removeEventListener("popstate", update);
   });
   function follow(event: MouseEvent) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
     event.preventDefault();
     navigate((event.currentTarget as HTMLAnchorElement).href);
     update();

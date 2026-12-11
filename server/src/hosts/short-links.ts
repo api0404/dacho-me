@@ -21,12 +21,14 @@ export async function registerShortLinkHost(app: FastifyInstance) {
   );
   app.get<ApiRoute>("/:slug", async (request, reply) => {
     const slug = request.params.slug;
-    const sql = request.method === "GET"
-      ? "UPDATE library.short_links SET access_count=access_count+1,last_accessed_at=CURRENT_TIMESTAMP"
-        + " WHERE slug=$1 AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP) RETURNING target"
-      : "SELECT target FROM library.short_links WHERE slug=$1 AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)";
+    const sql =
+      request.method === "GET"
+        ? "UPDATE library.short_links SET access_count=access_count+1,last_accessed_at=CURRENT_TIMESTAMP" +
+          " WHERE slug=$1 AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP) RETURNING target"
+        : "SELECT target FROM library.short_links WHERE slug=$1 AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)";
     const link = /^[A-Za-z0-9_-]{3,64}$/.test(slug)
-      ? (await postgresConnection().query<{ target: string }>(sql, [slug])).rows[0]
+      ? (await postgresConnection().query<{ target: string }>(sql, [slug]))
+          .rows[0]
       : undefined;
     if (!link)
       return reply

@@ -2,9 +2,16 @@ import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { chunkSize, resolveMime, tempDir } from "../../shared/config.js";
 import { areaFor, category, validated } from "../fitness-media/contracts.js";
-import { authorizeMedia, permitsFitnessMime } from "../fitness-media/file-policy.js";
+import {
+  authorizeMedia,
+  permitsFitnessMime,
+} from "../fitness-media/file-policy.js";
 import { HttpError } from "../../shared/errors.js";
-import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
+import {
+  inTransaction,
+  postgresConnection,
+  postgresPool,
+} from "../../shared/postgres.js";
 import type * as Models from "../../shared/types.js";
 import { mutationBodySchema } from "../../shared/validation.js";
 
@@ -24,37 +31,71 @@ async function fitnessUpload(user: string, value: string | null | undefined) {
 }
 
 async function pendingFor(uploadId: string, user: string, lock = false) {
-  const { rows: [pending] } = await postgresConnection().query<Models.PendingUpload>(`
+  const {
+    rows: [pending],
+  } = await postgresConnection().query<Models.PendingUpload>(
+    `
     SELECT id,user_id,temp_name,original_name,mime,expected_size::float8 AS expected_size,received_size::float8 AS received_size,
       ${epochMillis("created_at")} AS created_at,${epochMillis("expires_at")} AS expires_at,visibility,password_hash,
       transcode::int AS transcode,keep_location::int AS keep_location,mute_audio::int AS mute_audio,fitness_category
     FROM library.pending_uploads WHERE id=$1 AND user_id=$2 ${lock ? "FOR UPDATE" : ""}
-  `, [uploadId, user]);
+  `,
+    [uploadId, user],
+  );
   return pending;
 }
-const completeResponse = (uploadId: string, offset: number, record: Models.FileRecord) =>
-  ({ uploadId, offset, complete: true, file: publicRecord(record) });
+const completeResponse = (
+  uploadId: string,
+  offset: number,
+  record: Models.FileRecord,
+) => ({ uploadId, offset, complete: true, file: publicRecord(record) });
 
 async function completedUpload(uploadId: string, user: string) {
-  const { rows: [record] } = await postgresConnection().query<Models.FileRecord & { upload_size: number; fitness_category: string | null }>(`
+  const {
+    rows: [record],
+  } = await postgresConnection().query<
+    Models.FileRecord & { upload_size: number; fitness_category: string | null }
+  >(
+    `
     SELECT ${fileColumns}, c.size::float8 AS upload_size,c.fitness_category,c.duplicate FROM library.completed_uploads c
     JOIN library.files f ON (f.user_id,f.id)=(c.user_id,c.file_id)
     WHERE c.id=$1 AND c.user_id=$2 AND c.created_at>CURRENT_TIMESTAMP-interval '24 hours'
       AND f.status='ready' AND (f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP)
-  `, [uploadId, user]);
+  `,
+    [uploadId, user],
+  );
   if (!record) return;
   await fitnessUpload(user, record.fitness_category);
   return completeResponse(uploadId, record.upload_size, record);
 }
 
-const processing = new Map<string, Promise<ReturnType<typeof completeResponse>>>();
-function recordCompletion(pending: Models.PendingUpload, file: Models.FileRecord) {
-  return inTransaction(postgresPool(), async db => {
-    await db.query(`
+const processing = new Map<
+  string,
+  Promise<ReturnType<typeof completeResponse>>
+>();
+function recordCompletion(
+  pending: Models.PendingUpload,
+  file: Models.FileRecord,
+) {
+  return inTransaction(postgresPool(), async (db) => {
+    await db.query(
+      `
       INSERT INTO library.completed_uploads (id,user_id,file_id,fitness_category,size,created_at,duplicate)
       VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP,$6)
-    `, [pending.id, pending.user_id, file.id, pending.fitness_category, pending.expected_size, file.duplicate === true]);
-    await db.query("DELETE FROM library.pending_uploads WHERE id=$1 AND user_id=$2", [pending.id, pending.user_id]);
+    `,
+      [
+        pending.id,
+        pending.user_id,
+        file.id,
+        pending.fitness_category,
+        pending.expected_size,
+        file.duplicate === true,
+      ],
+    );
+    await db.query(
+      "DELETE FROM library.pending_uploads WHERE id=$1 AND user_id=$2",
+      [pending.id, pending.user_id],
+    );
   });
 }
 
@@ -67,17 +108,33 @@ function finishUpload(pending: Models.PendingUpload) {
       if ((await stat(temporary)).size !== pending.expected_size)
         throw new HttpError(409, "The staged upload size does not match.");
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT"
+      ) {
         await postgresConnection().query(
-          "DELETE FROM library.pending_uploads WHERE id=$1 AND user_id=$2", [pending.id, pending.user_id]);
-        throw new HttpError(410, "The staged upload expired. Select the file again or retry.");
+          "DELETE FROM library.pending_uploads WHERE id=$1 AND user_id=$2",
+          [pending.id, pending.user_id],
+        );
+        throw new HttpError(
+          410,
+          "The staged upload expired. Select the file again or retry.",
+        );
       }
       throw error;
     }
     const record = await finalize({
-      temporary, originalName: pending.original_name, mime: pending.mime, size: pending.expected_size,
-      visibility: pending.visibility, expiresAt: pending.expires_at, passwordHash: pending.password_hash,
-      userId: pending.user_id, transcode: Boolean(pending.transcode), keepLocation: Boolean(pending.keep_location),
+      temporary,
+      originalName: pending.original_name,
+      mime: pending.mime,
+      size: pending.expected_size,
+      visibility: pending.visibility,
+      expiresAt: pending.expires_at,
+      passwordHash: pending.password_hash,
+      userId: pending.user_id,
+      transcode: Boolean(pending.transcode),
+      keepLocation: Boolean(pending.keep_location),
       muteAudio: Boolean(pending.mute_audio),
     });
     await recordCompletion(pending, record);
@@ -126,13 +183,16 @@ export async function registerUploadRoutes(app: FastifyInstance) {
         response.code(400).send({ error: "The file is empty or invalid." });
         return;
       }
-      if (fitness && !permitsFitnessMime(mime, fitness, body.transcode === true))
-        throw new HttpError(422, "Choose a supported fitness media file.");
-      const visibility = !fitness && ["public", "private", "protected"].includes(
-        body.visibility || "",
+      if (
+        fitness &&
+        !permitsFitnessMime(mime, fitness, body.transcode === true)
       )
-        ? body.visibility!
-        : "private";
+        throw new HttpError(422, "Choose a supported fitness media file.");
+      const visibility =
+        !fitness &&
+        ["public", "private", "protected"].includes(body.visibility || "")
+          ? body.visibility!
+          : "private";
       if (
         visibility === "protected" &&
         String(body.password || "").length < 10
@@ -149,19 +209,44 @@ export async function registerUploadRoutes(app: FastifyInstance) {
         visibility === "protected"
           ? await hashPassword(String(body.password))
           : null;
-      const expiry = fitness ? null : expiryFrom(body.expiry ?? policy.defaultExpiry);
-      await reserveCapacity(size, () => postgresConnection().query(`
+      const expiry = fitness
+        ? null
+        : expiryFrom(body.expiry ?? policy.defaultExpiry);
+      await reserveCapacity(
+        size,
+        () =>
+          postgresConnection().query(
+            `
         INSERT INTO library.pending_uploads (id,temp_name,original_name,mime,expected_size,created_at,visibility,expires_at,
           password_hash,user_id,transcode,keep_location,mute_audio,fitness_category)
         VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP,$6,$7,$8,$9,$10,$11,$12,$13)
-      `, [uploadId, tempName, path.basename(String(body.name || "upload")).slice(0, 240), mime, size, visibility,
-        expiry === null ? null : new Date(expiry), pendingPasswordHash, principal.id, body.transcode === true,
-        !fitness && body.keepLocation === true, body.muteAudio === true, fitness]), policy.maxBytes);
+      `,
+            [
+              uploadId,
+              tempName,
+              path.basename(String(body.name || "upload")).slice(0, 240),
+              mime,
+              size,
+              visibility,
+              expiry === null ? null : new Date(expiry),
+              pendingPasswordHash,
+              principal.id,
+              body.transcode === true,
+              !fitness && body.keepLocation === true,
+              body.muteAudio === true,
+              fitness,
+            ],
+          ),
+        policy.maxBytes,
+      );
       try {
         const handle = await open(pendingPath, "wx", 0o600);
         await handle.close();
       } catch (error) {
-        await postgresConnection().query("DELETE FROM library.pending_uploads WHERE id=$1 AND user_id=$2", [uploadId, principal.id]);
+        await postgresConnection().query(
+          "DELETE FROM library.pending_uploads WHERE id=$1 AND user_id=$2",
+          [uploadId, principal.id],
+        );
         throw error;
       }
       response.code(201).send({ uploadId, offset: 0, chunkSize });
@@ -175,19 +260,25 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       const principal = request.principal!;
       const pending = await pendingFor(request.params.id, principal.id);
       if (!pending) {
-        const completed = await completedUpload(request.params.id, principal.id);
+        const completed = await completedUpload(
+          request.params.id,
+          principal.id,
+        );
         if (!completed) throw new HttpError(404, "Upload not found.");
         return completed;
       }
       await fitnessUpload(principal.id, pending.fitness_category);
       return {
-        uploadId: pending.id, offset: pending.received_size, size: pending.expected_size, chunkSize,
+        uploadId: pending.id,
+        offset: pending.received_size,
+        size: pending.expected_size,
+        chunkSize,
         processing: processing.has(pending.id),
       };
     },
   );
 
-  app.post<ApiRoute>("/uploads/:id/complete", async request => {
+  app.post<ApiRoute>("/uploads/:id/complete", async (request) => {
     const user = request.principal!.id;
     const pending = await pendingFor(request.params.id, user);
     if (!pending) {
@@ -207,17 +298,23 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     async (request, response) => {
       const principal = request.principal!;
       const uploadId = request.params.id;
-      const appended = await inTransaction(postgresPool(), async db => {
+      const appended = await inTransaction(postgresPool(), async (db) => {
         const pending = await pendingFor(uploadId, principal.id, true);
         if (!pending) return { state: "missing" } as const;
         await fitnessUpload(principal.id, pending.fitness_category);
         const offset = Number(request.headers["upload-offset"]);
-        if (offset !== pending.received_size || pending.received_size === pending.expected_size)
+        if (
+          offset !== pending.received_size ||
+          pending.received_size === pending.expected_size
+        )
           return { state: "conflict", offset: pending.received_size } as const;
         const received = await appendUploadChunk(request, pending, offset);
-        await db.query(`
+        await db.query(
+          `
           UPDATE library.pending_uploads SET received_size=$1,created_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3
-        `, [received, uploadId, principal.id]);
+        `,
+          [received, uploadId, principal.id],
+        );
         return { state: "appended", pending, received } as const;
       });
       if (appended.state === "missing") {
@@ -226,7 +323,9 @@ export async function registerUploadRoutes(app: FastifyInstance) {
         return completed;
       }
       if (appended.state === "conflict")
-        return response.code(409).send({ error: "Upload offset mismatch.", offset: appended.offset });
+        return response
+          .code(409)
+          .send({ error: "Upload offset mismatch.", offset: appended.offset });
       if (appended.received < appended.pending.expected_size)
         return { uploadId, offset: appended.received, complete: false };
       return response.code(201).send(await finishUpload(appended.pending));

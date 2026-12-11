@@ -23,8 +23,11 @@ const root = ref<HTMLElement>();
 const signedIn = ref(false);
 const sessionPending = ref(true);
 const hash = useLocationHash();
-const view = computed(() => hash.value === "upload" ? "upload"
-  : tabs.find(tab => tab.id === hash.value)?.id ?? "library");
+const view = computed(() =>
+  hash.value === "upload"
+    ? "upload"
+    : (tabs.find((tab) => tab.id === hash.value)?.id ?? "library"),
+);
 let controller: ReturnType<typeof mountLibrary> | undefined;
 
 function openView(focus = false) {
@@ -38,7 +41,9 @@ function openView(focus = false) {
     requestAnimationFrame(() => {
       if (location.pathname.replace(/\/$/, "") !== "/files") return;
       window.scrollTo(0, 0);
-      root.value?.querySelector<HTMLElement>(`#${view.value} h2`)?.focus({ preventScroll: true });
+      root.value
+        ?.querySelector<HTMLElement>(`#${view.value} h2`)
+        ?.focus({ preventScroll: true });
     });
   }
 }
@@ -46,7 +51,7 @@ function openView(focus = false) {
 watch(hash, () => openView(true), { flush: "post" });
 onMounted(async () => {
   document.title = "Files";
-  const mounted = controller = mountLibrary(root.value!);
+  const mounted = (controller = mountLibrary(root.value!));
   try {
     const session = await browserSession();
     if (controller !== mounted) return;
@@ -58,12 +63,20 @@ onMounted(async () => {
     mounted.start(session.user.role === "admin", session.user.id);
     openView();
   } catch (error) {
-    if (controller === mounted) mounted.toast(error instanceof Error ? error.message : "Could not check your session.");
+    if (controller === mounted)
+      mounted.toast(
+        error instanceof Error
+          ? error.message
+          : "Could not check your session.",
+      );
   } finally {
     sessionPending.value = false;
   }
 });
-usePageRefresh(() => controller?.refresh(view.value), () => signedIn.value && location.pathname.replace(/\/$/, "") === "/files");
+usePageRefresh(
+  () => controller?.refresh(view.value),
+  () => signedIn.value && location.pathname.replace(/\/$/, "") === "/files",
+);
 onBeforeUnmount(() => {
   controller?.dispose();
   controller = undefined;
@@ -74,24 +87,56 @@ onBeforeUnmount(() => {
   <div ref="root" class="library-page dashboard-page">
     <main class="dashboard-page page-grid site-frame">
       <PageHeader title="Files" />
-      <a v-if="!mobile" class="files-upload-action dashboard-primary module-link" href="#upload" :hidden="!signedIn">Upload</a>
-      <PageTabs id="files-section-nav" label="Files sections" :hidden="!signedIn">
-        <a v-for="tab in tabs" :key="tab.id" :href="'#' + tab.id"
-          :aria-current="(view === 'upload' ? 'library' : view) === tab.id ? 'location' : undefined">{{ tab.label }}</a>
+      <a
+        v-if="!mobile"
+        class="files-upload-action dashboard-primary module-link"
+        href="#upload"
+        :hidden="!signedIn"
+        >Upload</a
+      >
+      <PageTabs
+        id="files-section-nav"
+        label="Files sections"
+        :hidden="!signedIn"
+      >
+        <a
+          v-for="tab in tabs"
+          :key="tab.id"
+          :href="'#' + tab.id"
+          :aria-current="
+            (view === 'upload' ? 'library' : view) === tab.id
+              ? 'location'
+              : undefined
+          "
+          >{{ tab.label }}</a
+        >
       </PageTabs>
       <div v-if="sessionPending" class="page-body">
-        <LoadingSkeleton :layout="view === 'upload' ? 'form' : view === 'library' ? 'cards' : 'list'" label="Loading Files…" />
+        <LoadingSkeleton
+          :layout="
+            view === 'upload' ? 'form' : view === 'library' ? 'cards' : 'list'
+          "
+          label="Loading Files…"
+        />
       </div>
       <div id="library-app" class="page-body" :hidden="!signedIn">
         <section class="section" id="library" :hidden="view !== 'library'">
           <h2 class="files-visually-hidden" tabindex="-1">Library</h2>
-          <p id="storage-warning" class="storage-warning" role="status" hidden>Storage is nearly full. New uploads may fail.</p>
+          <p id="storage-warning" class="storage-warning" role="status" hidden>
+            Storage is nearly full. New uploads may fail.
+          </p>
           <div class="file-search-row page-toolbar">
-            <input id="library-search" type="search" placeholder="Search filenames" aria-label="Search filenames" />
+            <input
+              id="library-search"
+              type="search"
+              placeholder="Search filenames"
+              aria-label="Search filenames"
+            />
             <details id="library-filters">
               <summary class="filter-toggle">Filters</summary>
               <div class="filter-panel">
-                <label class="field"><span>Type</span>
+                <label class="field"
+                  ><span>Type</span>
                   <select id="library-type">
                     <option value="all">All types</option>
                     <option value="image">Images</option>
@@ -99,7 +144,8 @@ onBeforeUnmount(() => {
                     <option value="other">Other files</option>
                   </select>
                 </label>
-                <label class="field"><span>Visibility</span>
+                <label class="field"
+                  ><span>Visibility</span>
                   <select id="library-visibility">
                     <option value="all">All visibility settings</option>
                     <option value="public">Public</option>
@@ -107,7 +153,8 @@ onBeforeUnmount(() => {
                     <option value="protected">Password protected</option>
                   </select>
                 </label>
-                <label class="field"><span>Sort by</span>
+                <label class="field"
+                  ><span>Sort by</span>
                   <select id="library-sort">
                     <option value="newest">Newest first</option>
                     <option value="oldest">Oldest first</option>
@@ -121,7 +168,15 @@ onBeforeUnmount(() => {
           <div id="active-filters" class="active-filters"></div>
           <div class="listing-tools">
             <span class="status" id="library-count" aria-live="polite"></span>
-            <button class="link-button" type="button" id="toggle-selection" aria-pressed="false" hidden>Select</button>
+            <button
+              class="link-button"
+              type="button"
+              id="toggle-selection"
+              aria-pressed="false"
+              hidden
+            >
+              Select
+            </button>
           </div>
           <div class="bulk-bar hidden" id="bulk-bar">
             <span class="bulk-count" id="bulk-count"></span
@@ -141,10 +196,19 @@ onBeforeUnmount(() => {
             ><button id="bulk-set-expiry">Set expiry</button
             ><button id="bulk-add-collection">Add to collection</button
             ><button class="danger" id="bulk-delete">Delete</button
-            ><button class="link-button" id="bulk-clear">Clear selection</button>
+            ><button class="link-button" id="bulk-clear">
+              Clear selection
+            </button>
           </div>
-          <div class="files-index dashboard-panel dashboard-popovers" id="file-list">
-            <LoadingSkeleton class="library-list-skeleton" layout="cards" label="Loading files…" />
+          <div
+            class="files-index dashboard-panel dashboard-popovers"
+            id="file-list"
+          >
+            <LoadingSkeleton
+              class="library-list-skeleton"
+              layout="cards"
+              label="Loading files…"
+            />
           </div>
           <div class="load-more">
             <button class="link-button hidden" id="load-more">Show more</button>
@@ -154,7 +218,11 @@ onBeforeUnmount(() => {
             <button class="link-button" id="refresh">Refresh</button>
           </footer>
         </section>
-        <section class="section dashboard-panel dashboard-inset dashboard-popovers" id="upload" :hidden="view !== 'upload'">
+        <section
+          class="section dashboard-panel dashboard-inset dashboard-popovers"
+          id="upload"
+          :hidden="view !== 'upload'"
+        >
           <div class="section-head">
             <h2 tabindex="-1">Upload</h2>
             <p>HEIC and HEIF are converted to JPEG</p>
@@ -162,7 +230,10 @@ onBeforeUnmount(() => {
           <label class="drop" id="drop-zone">
             <input id="file" type="file" multiple />
             <strong>Choose or drop files</strong>
-            <span>Paste from clipboard or browse · Up to <span id="upload-limit">2 GB</span> per file</span>
+            <span
+              >Paste from clipboard or browse · Up to
+              <span id="upload-limit">2 GB</span> per file</span
+            >
           </label>
           <div class="selection hidden" id="selection">
             <div class="selection-head">
@@ -233,7 +304,8 @@ onBeforeUnmount(() => {
             <p>GPS coordinates and place names are removed by default.</p>
           </details>
           <div class="actions">
-            <button class="dashboard-primary" id="upload-button" disabled>Upload selected</button
+            <button class="dashboard-primary" id="upload-button" disabled>
+              Upload selected</button
             ><button id="cancel-button" class="hidden">Cancel</button
             ><span class="status" id="upload-status" aria-live="polite"
               >No files selected</span
@@ -243,7 +315,11 @@ onBeforeUnmount(() => {
           <div class="result hidden" id="result"></div>
         </section>
 
-        <section class="section dashboard-panel dashboard-inset dashboard-popovers" id="collections" :hidden="view !== 'collections'">
+        <section
+          class="section dashboard-panel dashboard-inset dashboard-popovers"
+          id="collections"
+          :hidden="view !== 'collections'"
+        >
           <div class="section-head">
             <h2 tabindex="-1">Collections</h2>
             <p>Add or remove items without deleting files</p>
@@ -259,11 +335,18 @@ onBeforeUnmount(() => {
             ><button>Create collection</button>
           </form>
           <div class="bundles" id="bundle-list">
-            <LoadingSkeleton class="library-list-skeleton" label="Loading collections…" />
+            <LoadingSkeleton
+              class="library-list-skeleton"
+              label="Loading collections…"
+            />
           </div>
         </section>
 
-        <section class="section dashboard-panel dashboard-inset dashboard-popovers" id="links" :hidden="view !== 'links'">
+        <section
+          class="section dashboard-panel dashboard-inset dashboard-popovers"
+          id="links"
+          :hidden="view !== 'links'"
+        >
           <div class="section-head">
             <h2 tabindex="-1">Short links</h2>
             <p>Public redirects owned by your account</p>
@@ -297,17 +380,25 @@ onBeforeUnmount(() => {
           </form>
           <p class="status" id="short-status" aria-live="polite"></p>
           <div class="short-links" id="short-list">
-            <LoadingSkeleton class="library-list-skeleton" label="Loading short links…" />
+            <LoadingSkeleton
+              class="library-list-skeleton"
+              label="Loading short links…"
+            />
           </div>
         </section>
-
       </div>
     </main>
     <div class="toast hidden" id="toast" role="status"></div>
-    <dialog class="site-dialog qr-dialog" id="qr-dialog" aria-labelledby="qr-title">
+    <dialog
+      class="site-dialog qr-dialog"
+      id="qr-dialog"
+      aria-labelledby="qr-title"
+    >
       <div class="qr-head">
         <h2 id="qr-title">QR code</h2>
-        <button id="qr-close" aria-label="Close"><AppIcon name="close" /></button>
+        <button id="qr-close" aria-label="Close">
+          <AppIcon name="close" />
+        </button>
       </div>
       <img class="qr-image" id="qr-image" alt="" /><strong id="qr-name"></strong
       ><a class="result-url" id="qr-url" target="_blank" rel="noopener"></a>

@@ -21,11 +21,24 @@ export interface BoostcampStatus {
   intervalMinutes: number;
   nextRun: string | null;
   error: string | null;
-  result: (ReviewDetails & {
-    workouts: number; create: number; update: number; unchanged: number; attention: boolean;
-  }) | null;
-  recentWorkouts: { id: string; title: string; startedAt: string; sets: number }[];
+  result:
+    | (ReviewDetails & {
+        workouts: number;
+        create: number;
+        update: number;
+        unchanged: number;
+        attention: boolean;
+      })
+    | null;
+  recentWorkouts: {
+    id: string;
+    title: string;
+    startedAt: string;
+    sets: number;
+  }[];
   syncHistory: (ReviewDetails & {
-    finishedAt: string; trigger: "manual" | "scheduled" | null; outcome: "success" | "review" | "failed";
+    finishedAt: string;
+    trigger: "manual" | "scheduled" | null;
+    outcome: "success" | "review" | "failed";
   })[];
 }

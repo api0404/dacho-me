@@ -1,45 +1,113 @@
 .places-page .private-map-surface {
-  position: relative; z-index: 0; width: 100%; min-width: 0;
-  height: clamp(245px, 58vw, 390px); border: 1px solid var(--line); border-radius: 12px;
-  overflow: hidden; background-color: var(--panel);
-  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  min-width: 0;
+  height: clamp(245px, 58vw, 390px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 32px 32px;
   font: inherit;
 }
-.places-page .private-map-surface .private-street-layer { filter: var(--places-map-filter, none); }
-.places-page .private-map-surface .leaflet-bar { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: none; }
+.places-page .private-map-surface .private-street-layer {
+  filter: var(--places-map-filter, none);
+}
+.places-page .private-map-surface .leaflet-bar {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: none;
+}
 .places-page .private-map-surface .leaflet-bar a {
-  display: grid; place-items: center; width: 38px; height: 38px; line-height: 1;
-  background: var(--panel); color: var(--text); border-color: var(--line); text-decoration: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  line-height: 1;
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+  text-decoration: none;
 }
-.places-page .private-map-surface .leaflet-bar a.leaflet-disabled { color: var(--muted); opacity: .6; }
+.places-page .private-map-surface .leaflet-bar a.leaflet-disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
 .places-page .private-map-surface .leaflet-control-attribution {
-  max-width: 100%; background: var(--panel); color: var(--muted);
-  padding: 2px 5px; font-size: 10px; line-height: 1.25;
+  max-width: 100%;
+  background: var(--panel);
+  color: var(--muted);
+  padding: 2px 5px;
+  font-size: 10px;
+  line-height: 1.25;
 }
-.places-page .private-map-surface .leaflet-control-attribution a { font: inherit; color: var(--muted); }
+.places-page .private-map-surface .leaflet-control-attribution a {
+  font: inherit;
+  color: var(--muted);
+}
 .places-page .private-map-surface .leaflet-control-scale-line {
-  background: var(--panel); color: var(--text); border-color: var(--muted); font-size: 10px;
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--muted);
+  font-size: 10px;
 }
 .places-page .private-map-surface .leaflet-tooltip {
-  background: var(--panel); color: var(--text); border: 1px solid var(--line);
-  box-shadow: none; border-radius: 7px; padding: 5px 8px; font: inherit; font-size: .78rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 0.78rem;
 }
-.places-page .private-map-surface .leaflet-tooltip::before { display: none; }
-.places-page .private-map-surface:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-.places-page .private-map-surface .leaflet-marker-icon:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.places-page .private-map-surface .leaflet-tooltip::before {
+  display: none;
+}
+.places-page .private-map-surface:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.places-page .private-map-surface .leaflet-marker-icon:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
 .places-page .private-map-surface .places-fix {
-  border-radius: 50%; background: #769bc9; border: 1px solid var(--panel); cursor: pointer;
+  border-radius: 50%;
+  background: #769bc9;
+  border: 1px solid var(--panel);
+  cursor: pointer;
 }
 .places-page .private-map-surface .places-fix-active {
-  border: 2px solid var(--text); box-shadow: 0 0 0 3px #769bc955;
+  border: 2px solid var(--text);
+  box-shadow: 0 0 0 3px #769bc955;
 }
 .places-page .private-map-surface .places-zone-pin {
-  border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line);
-  box-sizing: border-box; padding: 0; display: grid; place-items: center;
-  color: white; cursor: pointer; line-height: 0;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+  box-sizing: border-box;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  cursor: pointer;
+  line-height: 0;
 }
 .places-page .private-map-surface .places-zone-glyph {
-  display: grid; place-items: center; width: 16px; height: 16px; line-height: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
 }
-.places-page .private-map-surface .places-zone-glyph svg { display: block; width: 16px; height: 16px; }
+.places-page .private-map-surface .places-zone-glyph svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}

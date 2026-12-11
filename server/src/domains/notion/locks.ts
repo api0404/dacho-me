@@ -6,7 +6,11 @@ import { NotionClient, NotionThrottle } from "./remote.js";
 type Lane = "management" | "command";
 const active = { management: 0, command: 0 };
 
-export async function notionLock<T>(user: string, action: () => Promise<T>, lane: Lane = "management"): Promise<T> {
+export async function notionLock<T>(
+  user: string,
+  action: () => Promise<T>,
+  lane: Lane = "management",
+): Promise<T> {
   const ordinary = active.management;
   if (lane === "command" ? active.command >= 2 : ordinary >= 2)
     throw new HttpError(409, "Notion operations are busy. Retry shortly.");
@@ -19,8 +23,14 @@ export async function notionLock<T>(user: string, action: () => Promise<T>, lane
     async function acquire(key: string, shared: boolean) {
       const mode = shared ? "_shared" : "";
       const result = await client.query<{ locked: boolean }>(
-        `SELECT pg_try_advisory_lock${mode}(hashtextextended($1,0)) AS locked`, [key]);
-      if (!result.rows[0].locked) throw new HttpError(409, "A Notion operation is running. Retry shortly.");
+        `SELECT pg_try_advisory_lock${mode}(hashtextextended($1,0)) AS locked`,
+        [key],
+      );
+      if (!result.rows[0].locked)
+        throw new HttpError(
+          409,
+          "A Notion operation is running. Retry shortly.",
+        );
       locks.push({ key, shared });
     }
     try {
@@ -30,12 +40,18 @@ export async function notionLock<T>(user: string, action: () => Promise<T>, lane
       return await withAccountWrite(user, action);
     } finally {
       try {
-        for (const {key, shared} of locks.reverse()) {
+        for (const { key, shared } of locks.reverse()) {
           const mode = shared ? "_shared" : "";
-          await client.query(`SELECT pg_advisory_unlock${mode}(hashtextextended($1,0))`, [key]);
+          await client.query(
+            `SELECT pg_advisory_unlock${mode}(hashtextextended($1,0))`,
+            [key],
+          );
         }
       } catch (error) {
-        releaseError = error instanceof Error ? error : new Error("Notion lock release failed.");
+        releaseError =
+          error instanceof Error
+            ? error
+            : new Error("Notion lock release failed.");
       } finally {
         client.release(releaseError);
       }
@@ -55,28 +71,43 @@ function requestBudget(user: string) {
     if (key !== user && value.next < now - 60_000) budgets.delete(key);
   }
   let budget = budgets.get(user);
-  if (!budget) budgets.set(user, budget = { next: 0 });
+  if (!budget) budgets.set(user, (budget = { next: 0 }));
   return budget;
 }
 
 export async function notionClientFor(user: string, token: string) {
   const db = postgresConnection();
   async function checkCooldown() {
-    const { rows: [state] } = await db.query<{ wait: number | null }>(`
+    const {
+      rows: [state],
+    } = await db.query<{ wait: number | null }>(
+      `
       SELECT ceil(extract(epoch FROM retry_not_before-now()))::integer AS wait
       FROM core.notion_connections WHERE user_id=$1
-    `, [user]);
+    `,
+      [user],
+    );
     if (state?.wait && state.wait > 0) throw new NotionThrottle(state.wait);
   }
   await checkCooldown();
   const budget = requestBudget(user);
-  return new NotionClient(token, fetch, async seconds => {
-    await db.query(`UPDATE core.notion_connections SET retry_not_before=greatest(retry_not_before, now()+make_interval(secs=>$2))
-      WHERE user_id=$1`, [user, seconds]);
-  }, async () => {
-    const now = Date.now(), next = Math.max(now, budget.next);
-    budget.next = next + 350;
-    if (next > now) await new Promise(resolve => setTimeout(resolve, next - now));
-    await checkCooldown();
-  });
+  return new NotionClient(
+    token,
+    fetch,
+    async (seconds) => {
+      await db.query(
+        `UPDATE core.notion_connections SET retry_not_before=greatest(retry_not_before, now()+make_interval(secs=>$2))
+      WHERE user_id=$1`,
+        [user, seconds],
+      );
+    },
+    async () => {
+      const now = Date.now(),
+        next = Math.max(now, budget.next);
+      budget.next = next + 350;
+      if (next > now)
+        await new Promise((resolve) => setTimeout(resolve, next - now));
+      await checkCooldown();
+    },
+  );
 }

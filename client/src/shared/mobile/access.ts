@@ -12,15 +12,24 @@ export function loadAccess(refresh = false) {
   pending ??= (async () => {
     try {
       const session = await browserSession(refresh);
-      if (appUser.value && appUser.value.id !== session?.user?.id) clearNavigationState();
+      if (appUser.value && appUser.value.id !== session?.user?.id)
+        clearNavigationState();
       appUser.value = session?.user || null;
       if (appUser.value) {
-        try { appGrants.value = (await apiJson<{ modules: ModuleGrants }>("/account/access", { cache: "no-store" })).modules; }
-        catch { /* Keep the last known grants until the server can revalidate them. */ }
-      }
-      else appGrants.value = undefined;
+        try {
+          appGrants.value = (
+            await apiJson<{ modules: ModuleGrants }>("/account/access", {
+              cache: "no-store",
+            })
+          ).modules;
+        } catch {
+          /* Keep the last known grants until the server can revalidate them. */
+        }
+      } else appGrants.value = undefined;
       accessReady.value = true;
-    } finally { pending = undefined; }
+    } finally {
+      pending = undefined;
+    }
   })();
   return pending;
 }

@@ -9,14 +9,19 @@ const cards = [
 ] as const;
 
 export type HomeCard = {
-  id: typeof cards[number]["id"];
+  id: (typeof cards)[number]["id"];
   label: string;
   width: "full" | "half";
   visible: boolean;
 };
 
-const byId = new Map<string, typeof cards[number]>(cards.map(card => [card.id, card]));
-export const defaultHomeLayout: HomeCard[] = cards.map(card => ({ ...card, visible: true }));
+const byId = new Map<string, (typeof cards)[number]>(
+  cards.map((card) => [card.id, card]),
+);
+export const defaultHomeLayout: HomeCard[] = cards.map((card) => ({
+  ...card,
+  visible: true,
+}));
 
 export function restoreHomeLayout(value: unknown): HomeCard[] {
   if (!Array.isArray(value)) return defaultHomeLayout;
@@ -29,15 +34,22 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
     seen.add(card.id);
     layout.push({
       ...card,
-      width: item.width === "half" || item.width === "full" ? item.width : card.width,
+      width:
+        item.width === "half" || item.width === "full"
+          ? item.width
+          : card.width,
       visible: item.visible !== false,
     });
   }
-  return [...layout, ...defaultHomeLayout.filter(card => !seen.has(card.id))];
+  return [...layout, ...defaultHomeLayout.filter((card) => !seen.has(card.id))];
 }
 
-export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "visible">[], available: { nutrition: boolean; weight: boolean; training: boolean }) {
-  const shown = (id: HomeCard["id"]) => cards.some(card => card.id === id && card.visible);
+export function homeReadNeeds(
+  cards: readonly Pick<HomeCard, "id" | "visible">[],
+  available: { nutrition: boolean; weight: boolean; training: boolean },
+) {
+  const shown = (id: HomeCard["id"]) =>
+    cards.some((card) => card.id === id && card.visible);
   const weeks = shown("weeks");
   return {
     nutritionSettings: available.nutrition && (shown("nutrition") || weeks),

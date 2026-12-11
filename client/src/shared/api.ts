@@ -32,7 +32,7 @@ async function fetchJson<T>(
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
-    if (!response.ok && await recoverBrowserSession(path, response.status))
+    if (!response.ok && (await recoverBrowserSession(path, response.status)))
       throw new ApiError("Sign in again to continue.", response.status);
     throw new ApiError(
       `Server unavailable (${response.status})`,
@@ -40,8 +40,16 @@ async function fetchJson<T>(
     );
   }
   if (!response.ok) {
-    const error: ApiErrorBody = data && typeof data === "object" ? data as ApiErrorBody : {};
-    if (await recoverBrowserSession(path, response.status, error.code, error.message || error.error))
+    const error: ApiErrorBody =
+      data && typeof data === "object" ? (data as ApiErrorBody) : {};
+    if (
+      await recoverBrowserSession(
+        path,
+        response.status,
+        error.code,
+        error.message || error.error,
+      )
+    )
       throw new ApiError("Sign in again to continue.", response.status);
     throw new ApiError(
       error.message || error.error || `Request failed (${response.status})`,
@@ -54,53 +62,80 @@ async function fetchJson<T>(
 export const apiJson = <T>(path: string, options: RequestInit = {}) =>
   requestJson<T>(`/api${path}`, options);
 
-
 // Tracker responses are shared briefly in memory between Home and the detail
 // views. Never cache auth, account credentials, files, or any server data on disk.
 const reads = new Map<string, Promise<unknown>>();
-const snapshots = new Map<string, { path: string; value: unknown; at: number }>();
+const snapshots = new Map<
+  string,
+  { path: string; value: unknown; at: number }
+>();
 const generations = new Map<string, number>();
 const domain = recordDomain;
 function invalidate(area?: string) {
-  for (const [key, value] of snapshots) if (!area || domain(value.path) === area) snapshots.delete(key);
-  for (const key of reads.keys()) if (!area || domain(JSON.parse(key)[0]) === area) reads.delete(key);
+  for (const [key, value] of snapshots)
+    if (!area || domain(value.path) === area) snapshots.delete(key);
+  for (const key of reads.keys())
+    if (!area || domain(JSON.parse(key)[0]) === area) reads.delete(key);
   for (const name of area ? [area] : recordDomains)
     generations.set(name, (generations.get(name) || 0) + 1);
 }
-export function invalidateRecordReads() { invalidate(); }
+export function invalidateRecordReads() {
+  invalidate();
+}
 window.addEventListener("dacho:clear-records", () => invalidate());
 window.addEventListener("dacho:resume", () => invalidate());
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 function notifyChanged(path: string) {
   for (const changed of affectedDomains(path)) invalidate(changed);
-  window.dispatchEvent(new CustomEvent("dacho:data-changed", { detail: { path } }));
+  window.dispatchEvent(
+    new CustomEvent("dacho:data-changed", { detail: { path } }),
+  );
 }
 
-export function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+export function requestJson<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
   const read = !options.method || options.method.toUpperCase() === "GET";
   const area = domain(path);
   const generation = area ? generations.get(area) || 0 : 0;
-  const key = JSON.stringify([path, [...new Headers(options.headers)], options.credentials, options.cache]);
-  const cacheable = read && !!area && !options.signal && options.cache !== "no-store";
+  const key = JSON.stringify([
+    path,
+    [...new Headers(options.headers)],
+    options.credentials,
+    options.cache,
+  ]);
+  const cacheable =
+    read && !!area && !options.signal && options.cache !== "no-store";
   const snapshot = cacheable ? snapshots.get(key) : undefined;
-  if (snapshot && Date.now() - snapshot.at < 15_000) return Promise.resolve(copy(snapshot.value) as T);
-  if (read && !options.signal && reads.has(key)) return reads.get(key) as Promise<T>;
+  if (snapshot && Date.now() - snapshot.at < 15_000)
+    return Promise.resolve(copy(snapshot.value) as T);
+  if (read && !options.signal && reads.has(key))
+    return reads.get(key) as Promise<T>;
   if (!read) pendingMutations.value++;
-  const request = fetchJson<T>(path, options).then(result => {
-    if (cacheable && generation === (generations.get(area!) || 0)) {
-      if (snapshots.size >= 80) snapshots.delete(snapshots.keys().next().value!);
-      snapshots.set(key, { path, value: copy(result), at: Date.now() });
-    }
-    if (!read) notifyChanged(path);
-    return result;
-  }).catch(error => {
-    // Archiving or repairing links may have succeeded before a later step failed.
-    if ((options.method?.toUpperCase() === "DELETE" && path.startsWith("/api/nutrition/entries/"))) notifyChanged(path);
-    throw error;
-  }).finally(() => {
-    if (!read) pendingMutations.value--;
-    else if (!options.signal && reads.get(key) === request) reads.delete(key);
-  });
+  const request = fetchJson<T>(path, options)
+    .then((result) => {
+      if (cacheable && generation === (generations.get(area!) || 0)) {
+        if (snapshots.size >= 80)
+          snapshots.delete(snapshots.keys().next().value!);
+        snapshots.set(key, { path, value: copy(result), at: Date.now() });
+      }
+      if (!read) notifyChanged(path);
+      return result;
+    })
+    .catch((error) => {
+      // Archiving or repairing links may have succeeded before a later step failed.
+      if (
+        options.method?.toUpperCase() === "DELETE" &&
+        path.startsWith("/api/nutrition/entries/")
+      )
+        notifyChanged(path);
+      throw error;
+    })
+    .finally(() => {
+      if (!read) pendingMutations.value--;
+      else if (!options.signal && reads.get(key) === request) reads.delete(key);
+    });
   if (read && !options.signal) reads.set(key, request);
   return request;
 }

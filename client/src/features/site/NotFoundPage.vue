@@ -30,9 +30,27 @@ onBeforeUnmount(() => robots?.remove());
   text-align: center;
   line-height: 1.6;
 }
-h1 { margin: 0 0 8px; font-size: var(--page-title-size); font-weight: 600; line-height: var(--page-title-leading); letter-spacing: -0.02em; }
-p { margin: 0; color: var(--muted); }
-.code { margin-bottom: 30px; color: var(--faint); font-size: .98rem; }
-a { color: var(--muted); text-decoration: none; }
-a:is(:hover, :focus-visible) { color: var(--text); }
+h1 {
+  margin: 0 0 8px;
+  font-size: var(--page-title-size);
+  font-weight: 600;
+  line-height: var(--page-title-leading);
+  letter-spacing: -0.02em;
+}
+p {
+  margin: 0;
+  color: var(--muted);
+}
+.code {
+  margin-bottom: 30px;
+  color: var(--faint);
+  font-size: 0.98rem;
+}
+a {
+  color: var(--muted);
+  text-decoration: none;
+}
+a:is(:hover, :focus-visible) {
+  color: var(--text);
+}
 </style>

@@ -3,58 +3,101 @@ import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
 import { foodUsage, nutritionDays, rankFoods } from "./queries.js";
 import {
-  catalog, createEntry, deleteEntry, editEntry, object, range, readGoals, saveFood, setDayComplete, setGoals, shift, today, validDay,
+  catalog,
+  createEntry,
+  deleteEntry,
+  editEntry,
+  object,
+  range,
+  readGoals,
+  saveFood,
+  setDayComplete,
+  setGoals,
+  shift,
+  today,
+  validDay,
 } from "./data.js";
 
 export async function registerNutritionRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
-    reply.header("X-Robots-Tag", "noindex, nofollow").header("Cache-Control", "no-store");
+    reply
+      .header("X-Robots-Tag", "noindex, nofollow")
+      .header("Cache-Control", "no-store");
     await requireAnyModule("nutrition")(request);
   });
 
   const user = (request: FastifyRequest) => request.principal!.id;
 
-  app.get("/nutrition/foods", async request => {
+  app.get("/nutrition/foods", async (request) => {
     const end = today();
-    const [foods, recent] = await Promise.all([catalog(user(request)), range(user(request), shift(end, -29), end)]);
+    const [foods, recent] = await Promise.all([
+      catalog(user(request)),
+      range(user(request), shift(end, -29), end),
+    ]);
     return { foods: rankFoods(foods, foodUsage(recent)) };
   });
-  app.post("/nutrition/foods", request => saveFood(user(request), object(request.body)));
-  app.patch<{ Params: { id: string } }>("/nutrition/foods/:id", request => {
+  app.post("/nutrition/foods", (request) =>
+    saveFood(user(request), object(request.body)),
+  );
+  app.patch<{ Params: { id: string } }>("/nutrition/foods/:id", (request) => {
     const input = object(request.body);
-    return saveFood(user(request), input, request.params.id, typeof input.revision === "string" ? input.revision : undefined);
+    return saveFood(
+      user(request),
+      input,
+      request.params.id,
+      typeof input.revision === "string" ? input.revision : undefined,
+    );
   });
 
-  app.get<{ Querystring: { date?: string } }>("/nutrition/day", async request => {
-    const day = request.query.date ? validDay(request.query.date) : today();
-    const [result] = await nutritionDays(user(request), day, day);
-    return result;
-  });
+  app.get<{ Querystring: { date?: string } }>(
+    "/nutrition/day",
+    async (request) => {
+      const day = request.query.date ? validDay(request.query.date) : today();
+      const [result] = await nutritionDays(user(request), day, day);
+      return result;
+    },
+  );
   app.put("/nutrition/day/completion", async (request, reply) => {
     const input = object(request.body);
     const day = validDay(input.day);
-    if (typeof input.complete !== "boolean") throw new HttpError(400, "Choose a completion status.");
+    if (typeof input.complete !== "boolean")
+      throw new HttpError(400, "Choose a completion status.");
     await setDayComplete(user(request), day, input.complete);
     return reply.code(204).send();
   });
-  app.get<{ Querystring: { days?: string } }>("/nutrition/history", async request => {
-    const days = request.query.days === "7" ? 7 : request.query.days === "98" ? 98 : 30;
-    const end = today(), start = shift(end, 1 - days);
-    const history = await nutritionDays(user(request), start, end);
-    return { days: history.map(({ entries: _entries, ...summary }) => summary) };
-  });
+  app.get<{ Querystring: { days?: string } }>(
+    "/nutrition/history",
+    async (request) => {
+      const days =
+        request.query.days === "7" ? 7 : request.query.days === "98" ? 98 : 30;
+      const end = today(),
+        start = shift(end, 1 - days);
+      const history = await nutritionDays(user(request), start, end);
+      return {
+        days: history.map(({ entries: _entries, ...summary }) => summary),
+      };
+    },
+  );
 
-  app.post("/nutrition/entries", request => createEntry(user(request), object(request.body)));
-  app.patch<{ Params: { id: string } }>("/nutrition/entries/:id", request =>
-    editEntry(user(request), request.params.id, object(request.body)));
+  app.post("/nutrition/entries", (request) =>
+    createEntry(user(request), object(request.body)),
+  );
+  app.patch<{ Params: { id: string } }>("/nutrition/entries/:id", (request) =>
+    editEntry(user(request), request.params.id, object(request.body)),
+  );
   app.delete<{ Params: { id: string }; Querystring: { revision?: string } }>(
-    "/nutrition/entries/:id", async (request, reply) => {
-      await deleteEntry(user(request), request.params.id, request.query.revision);
+    "/nutrition/entries/:id",
+    async (request, reply) => {
+      await deleteEntry(
+        user(request),
+        request.params.id,
+        request.query.revision,
+      );
       return reply.code(204).send();
     },
   );
-  app.get("/nutrition/goals", request => readGoals(user(request)));
-  app.put("/nutrition/goals", async request => {
+  app.get("/nutrition/goals", (request) => readGoals(user(request)));
+  app.put("/nutrition/goals", async (request) => {
     const { goals } = await setGoals(user(request), object(request.body));
     return { goals };
   });

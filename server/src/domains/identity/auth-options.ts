@@ -2,7 +2,11 @@ import { apiKey } from "@better-auth/api-key";
 import type { BetterAuthOptions } from "better-auth";
 import { authSecret } from "../../shared/config.js";
 import { hashPassword, verifyPassword } from "../../shared/security.js";
-import { sendChangeEmailConfirmation, sendPasswordReset, sendVerification } from "./email.js";
+import {
+  sendChangeEmailConfirmation,
+  sendPasswordReset,
+  sendVerification,
+} from "./email.js";
 
 export const authOptions = {
   appName: "dacho.me",
@@ -10,7 +14,11 @@ export const authOptions = {
   basePath: "/auth",
   secret: authSecret,
   user: {
-    changeEmail: { enabled: true, sendChangeEmailConfirmation, updateEmailWithoutVerification: false },
+    changeEmail: {
+      enabled: true,
+      sendChangeEmailConfirmation,
+      updateEmailWithoutVerification: false,
+    },
     additionalFields: {
       role: {
         type: "string",
@@ -20,7 +28,11 @@ export const authOptions = {
       },
     },
   },
-  trustedOrigins: ["https://app.dacho.me", "https://dacho.me", "https://f.dacho.me"],
+  trustedOrigins: [
+    "https://app.dacho.me",
+    "https://dacho.me",
+    "https://f.dacho.me",
+  ],
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

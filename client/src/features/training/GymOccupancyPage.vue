@@ -6,7 +6,11 @@ import GymOccupancyHistory from "./GymOccupancyHistory.vue";
 <template>
   <div class="dashboard-stack">
     <GymOccupancy standalone v-slot="{ studio, accuracy }">
-      <GymOccupancyHistory :key="studio.id" :studio="studio" :accuracy="accuracy" />
+      <GymOccupancyHistory
+        :key="studio.id"
+        :studio="studio"
+        :accuracy="accuracy"
+      />
     </GymOccupancy>
   </div>
 </template>

@@ -1,5 +1,8 @@
-export function requireElement<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T {
-  const element=root.querySelector<T>(selector);
+export function requireElement<T extends HTMLElement = HTMLElement>(
+  root: ParentNode,
+  selector: string,
+): T {
+  const element = root.querySelector<T>(selector);
   if (!element) throw new Error(`Missing Files element: ${selector}`);
   return element;
 }
@@ -75,5 +78,7 @@ interface LibraryElements {
   "#upload-status": HTMLElement;
   "#visibility": HTMLSelectElement;
 }
-export const bindLibraryElements = (root: HTMLElement) =>
-  <S extends keyof LibraryElements>(selector: S): LibraryElements[S] => requireElement<LibraryElements[S]>(root,selector);
+export const bindLibraryElements =
+  (root: HTMLElement) =>
+  <S extends keyof LibraryElements>(selector: S): LibraryElements[S] =>
+    requireElement<LibraryElements[S]>(root, selector);

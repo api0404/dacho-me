@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, KeepAlive, ref, watch, watchEffect } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  KeepAlive,
+  ref,
+  watch,
+  watchEffect,
+} from "vue";
 import { publicSite } from "./shared/hosts";
 import { normalizePath, pageForPath, routeForPath } from "./shared/page";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
@@ -13,14 +20,20 @@ const pathname = computed(() => locationUrl.value.pathname);
 const pages = {
   home: defineAsyncComponent(() => import("./features/home/HomePage.vue")),
   goals: defineAsyncComponent(() => import("./features/goals/GoalsPage.vue")),
-  places: defineAsyncComponent(() => import("./features/places/PlacesPage.vue")),
+  places: defineAsyncComponent(
+    () => import("./features/places/PlacesPage.vue"),
+  ),
   more: defineAsyncComponent(() => import("./features/home/MorePage.vue")),
   profile: PublicProfilePage,
   nutrition: defineAsyncComponent(
     () => import("./features/nutrition/NutritionTracker.vue"),
   ),
-  weight: defineAsyncComponent(() => import("./features/weight/WeightPage.vue")),
-  boostcamp: defineAsyncComponent(() => import("./features/training/TrainingPage.vue")),
+  weight: defineAsyncComponent(
+    () => import("./features/weight/WeightPage.vue"),
+  ),
+  boostcamp: defineAsyncComponent(
+    () => import("./features/training/TrainingPage.vue"),
+  ),
   account: defineAsyncComponent(
     () => import("./features/account/AccountPage.vue"),
   ),
@@ -29,46 +42,98 @@ const pages = {
   library: defineAsyncComponent(
     () => import("./features/library/LibraryPage.vue"),
   ),
-  information: defineAsyncComponent(() => import("./features/site/SiteInformation.vue")),
+  information: defineAsyncComponent(
+    () => import("./features/site/SiteInformation.vue"),
+  ),
   "not-found": defineAsyncComponent(
     () => import("./features/site/NotFoundPage.vue"),
   ),
 };
 // /places is a workspace route on the app host and can still be a public profile slug.
-const publicPlacesSlug = computed(() => publicSite && normalizePath(pathname.value) === "/places");
-const page = computed(() => publicPlacesSlug.value ? "profile" : pageForPath(pathname.value));
+const publicPlacesSlug = computed(
+  () => publicSite && normalizePath(pathname.value) === "/places",
+);
+const page = computed(() =>
+  publicPlacesSlug.value ? "profile" : pageForPath(pathname.value),
+);
 const accessKey = ref(0);
-watch([() => appUser.value?.id, () => JSON.stringify(appGrants.value)], ([id, grants], [previousId, previousGrants]) => {
-  if (previousId && (id !== previousId || (previousGrants && grants !== previousGrants))) accessKey.value++;
-});
+watch(
+  [() => appUser.value?.id, () => JSON.stringify(appGrants.value)],
+  ([id, grants], [previousId, previousGrants]) => {
+    if (
+      previousId &&
+      (id !== previousId || (previousGrants && grants !== previousGrants))
+    )
+      accessKey.value++;
+  },
+);
 const blocked = computed(() => {
   if (!accessReady.value || !appUser.value) return false;
   const route = routeForPath(pathname.value);
   if (route?.admin) return appUser.value.role !== "admin";
   const module = route?.module;
-  return !!module && appUser.value.role !== "admin" && appGrants.value?.[module] === false;
+  return (
+    !!module &&
+    appUser.value.role !== "admin" &&
+    appGrants.value?.[module] === false
+  );
 });
 const activePage = computed(() => pages[page.value]);
 const routeSkeleton = computed(() => {
-  if ((page.value === "account" && pathname.value !== "/account") || pathname.value.startsWith("/support")) return "form";
+  if (
+    (page.value === "account" && pathname.value !== "/account") ||
+    pathname.value.startsWith("/support")
+  )
+    return "form";
   if (page.value === "weight") return "chart";
-  return page.value === "library" || page.value === "boostcamp" || page.value === "nutrition" ? "cards" : "list";
+  return page.value === "library" ||
+    page.value === "boostcamp" ||
+    page.value === "nutrition"
+    ? "cards"
+    : "list";
 });
-const wideApp = computed(() => !publicPlacesSlug.value && isWorkspace(pathname.value));
+const wideApp = computed(
+  () => !publicPlacesSlug.value && isWorkspace(pathname.value),
+);
 watchEffect(() => {
-  document.body.classList.toggle("app-surface", wideApp.value || page.value === "account");
-  document.body.classList.toggle("public-profile-surface", page.value === "profile");
-  document.body.classList.toggle("public-entry", page.value === "profile" || page.value === "information" || (page.value === "account" && pathname.value !== "/account"));
+  document.body.classList.toggle(
+    "app-surface",
+    wideApp.value || page.value === "account",
+  );
+  document.body.classList.toggle(
+    "public-profile-surface",
+    page.value === "profile",
+  );
+  document.body.classList.toggle(
+    "public-entry",
+    page.value === "profile" ||
+      page.value === "information" ||
+      (page.value === "account" && pathname.value !== "/account"),
+  );
 });
 </script>
 <template>
   <div class="site-layout" :class="{ 'site-layout-app': wideApp }">
     <SiteHeader :pathname="pathname" />
     <MobileAppShell v-if="!publicSite" />
-    <main v-if="mobile && isWorkspace(pathname) && !appReady" class="page-grid site-frame"><LoadingSkeleton layout="cards" label="Opening your workspace…" /></main>
-    <main v-else-if="blocked" class="page-grid site-frame"><h1>Access unavailable</h1><p>This section is not enabled for your account.</p><a href="/account">Open Account</a></main>
+    <main
+      v-if="mobile && isWorkspace(pathname) && !appReady"
+      class="page-grid site-frame"
+    >
+      <LoadingSkeleton layout="cards" label="Opening your workspace…" />
+    </main>
+    <main v-else-if="blocked" class="page-grid site-frame">
+      <h1>Access unavailable</h1>
+      <p>This section is not enabled for your account.</p>
+      <a href="/account">Open Account</a>
+    </main>
     <Suspense v-else>
-      <KeepAlive :key="accessKey" :max="10"><component :is="activePage" :key="page === 'account' ? pathname : page" v-bind="page === 'information' ? { pathname } : {}" /></KeepAlive>
+      <KeepAlive :key="accessKey" :max="10"
+        ><component
+          :is="activePage"
+          :key="page === 'account' ? pathname : page"
+          v-bind="page === 'information' ? { pathname } : {}"
+      /></KeepAlive>
       <template #fallback>
         <main v-if="page === 'profile'" class="route-profile-skeleton">
           <LoadingSkeleton layout="profile" label="Loading profile…" />
@@ -89,7 +154,18 @@ watchEffect(() => {
 </template>
 
 <style>
-.site-footer { display: flex; gap: 18px; padding-block: 18px; margin-top: clamp(14px, 3vw, 32px); border-top: 1px solid var(--line); }
-.site-footer a { color: var(--muted); font-size: .875rem; }
-.site-footer a:is(:hover, :focus-visible) { color: var(--text); }
+.site-footer {
+  display: flex;
+  gap: 18px;
+  padding-block: 18px;
+  margin-top: clamp(14px, 3vw, 32px);
+  border-top: 1px solid var(--line);
+}
+.site-footer a {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.site-footer a:is(:hover, :focus-visible) {
+  color: var(--text);
+}
 </style>

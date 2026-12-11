@@ -11,12 +11,19 @@ import { registerPwa } from "./shared/mobile/pwa";
 import { installDialogLifecycle } from "./shared/mobile/dialogs";
 import { appSite, publicSite } from "./shared/hosts";
 installNavigation();
-if (appSite && location.pathname === "/") navigate("/home" + location.search + location.hash, { replace: true });
+if (appSite && location.pathname === "/")
+  navigate("/home" + location.search + location.hash, { replace: true });
 installDialogLifecycle();
 if (publicSite) {
   document.body.classList.add("public-site");
-  document.head.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", "/favicon-sun.png");
+  document.head
+    .querySelector<HTMLLinkElement>('link[rel="icon"]')
+    ?.setAttribute("href", "/favicon-sun.png");
 }
 if (!publicSite) registerPwa();
-else if ("serviceWorker" in navigator) void navigator.serviceWorker.getRegistrations().then(items => Promise.all(items.map(item => item.unregister()))).catch(() => {});
+else if ("serviceWorker" in navigator)
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then((items) => Promise.all(items.map((item) => item.unregister())))
+    .catch(() => {});
 createApp(App).mount("#app");

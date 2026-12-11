@@ -1,7 +1,11 @@
 import rateLimit from "@fastify/rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
-import { authenticateMcp, issuer, registerOAuth } from "../domains/integrations/oauth.js";
+import {
+  authenticateMcp,
+  issuer,
+  registerOAuth,
+} from "../domains/integrations/oauth.js";
 import { createMcpServer } from "../domains/integrations/tools.js";
 import { HttpError } from "../shared/errors.js";
 
@@ -9,7 +13,10 @@ import { HttpError } from "../shared/errors.js";
 // session/origin checks and browser cookies never authorize MCP calls.
 export async function registerIntegrationHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
-    route.constraints = { ...route.constraints, host: /^app\.dacho\.me(?::\d+)?$/i };
+    route.constraints = {
+      ...route.constraints,
+      host: /^app\.dacho\.me(?::\d+)?$/i,
+    };
   });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store").header("Pragma", "no-cache");
@@ -17,19 +24,30 @@ export async function registerIntegrationHost(app: FastifyInstance) {
       throw new HttpError(403, "Invalid request origin.");
   });
   await app.register(rateLimit, {
-    max: 120, timeWindow: "1 minute",
-    keyGenerator: (request) => String(request.headers["x-real-ip"] || request.ip),
+    max: 120,
+    timeWindow: "1 minute",
+    keyGenerator: (request) =>
+      String(request.headers["x-real-ip"] || request.ip),
   });
   await app.register(registerOAuth);
   app.route({
-    method: ["POST", "GET", "DELETE"], url: "/mcp", bodyLimit: 64 * 1024,
+    method: ["POST", "GET", "DELETE"],
+    url: "/mcp",
+    bodyLimit: 64 * 1024,
     handler: async (request, reply) => {
       const authorization = await authenticateMcp(request, reply);
       if (!authorization) return;
       // Stateless JSON responses: no persistent session or SSE stream required.
-      if (request.method !== "POST") return reply.header("Allow", "POST").code(405).send({ error: "Method not allowed." });
+      if (request.method !== "POST")
+        return reply
+          .header("Allow", "POST")
+          .code(405)
+          .send({ error: "Method not allowed." });
       const server = createMcpServer(authorization);
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
       await server.connect(transport);
       reply.hijack();
       reply.raw.setHeader("Cache-Control", "no-store");

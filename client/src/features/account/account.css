@@ -1,4 +1,6 @@
-.account-page .account-sessions { margin-block-start: var(--dashboard-section-space); }
+.account-page .account-sessions {
+  margin-block-start: var(--dashboard-section-space);
+}
 
 .account-page .account-profile.dashboard-inset {
   display: grid;
@@ -6,21 +8,72 @@
   gap: 14px 24px;
   padding: var(--dashboard-panel-padding);
 }
-.profile-photo-controls { display: grid; gap: 7px; }
-.profile-photo-controls p { margin: 0; font-size: .85rem; }
-
-@media (min-width: 760px) {
-  .account-page .account-profile { grid-template-columns: minmax(0, 1fr) auto; }
-  .profile-photo-controls { justify-items: end; }
-  .profile-photo-controls p { text-align: end; }
-  .account-full-field { grid-column: 1 / -1; }
+.profile-photo-controls {
+  display: grid;
+  gap: 7px;
+}
+.profile-photo-controls p {
+  margin: 0;
+  font-size: 0.85rem;
 }
 
-.account-page .profile-heading { display: flex; align-items: center; gap: 12px; }
-.account-page .profile-heading > div { min-width: 0; overflow-wrap: anywhere; }
-.account-page .profile-heading h2 { margin: 0; color: var(--text); font-size: 1.12rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.account-page .profile-heading p { margin: 0; font-size: .85rem; }
-.account-page .avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
-.account-page .avatar-placeholder { display: grid; place-items: center; background: var(--panel); font-size: 1.8rem; }
-@media (max-width: 739px) { .account-page .avatar { width: 56px; height: 56px; } }
-@media (max-width: 560px) { .account-page .row { align-items: flex-start; } }
+@media (min-width: 760px) {
+  .account-page .account-profile {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .profile-photo-controls {
+    justify-items: end;
+  }
+  .profile-photo-controls p {
+    text-align: end;
+  }
+  .account-full-field {
+    grid-column: 1 / -1;
+  }
+}
+
+.account-page .profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-page .profile-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account-page .profile-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.account-page .profile-heading p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.account-page .avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+.account-page .avatar-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  font-size: 1.8rem;
+}
+@media (max-width: 739px) {
+  .account-page .avatar {
+    width: 56px;
+    height: 56px;
+  }
+}
+@media (max-width: 560px) {
+  .account-page .row {
+    align-items: flex-start;
+  }
+}

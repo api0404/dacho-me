@@ -26,7 +26,11 @@ export async function listFiles(
   const offset = Number.isSafeInteger(requestedOffset)
     ? Math.min(1000000, Math.max(0, requestedOffset))
     : 0;
-  const conditions = ["f.user_id=$1", "f.status='ready'", "(f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP)"];
+  const conditions = [
+    "f.user_id=$1",
+    "f.status='ready'",
+    "(f.expires_at IS NULL OR f.expires_at>CURRENT_TIMESTAMP)",
+  ];
   const parameters = [user.id];
   const query = String(filters.get("q") || "")
     .trim()
@@ -35,7 +39,9 @@ export async function listFiles(
   const visibility = String(filters.get("visibility") || "all");
   if (query) {
     parameters.push(query);
-    conditions.push(`strpos(lower(f.original_name),lower($${parameters.length}))>0`);
+    conditions.push(
+      `strpos(lower(f.original_name),lower($${parameters.length}))>0`,
+    );
   }
   if (["image", "video"].includes(type)) {
     parameters.push(`${type}/%`);
@@ -46,17 +52,30 @@ export async function listFiles(
     parameters.push(visibility);
     conditions.push(`visibility=$${parameters.length}`);
   }
-  const orderBy = fileSorts.get(filters.get("sort") || "") ?? fileSorts.get("newest");
+  const orderBy =
+    fileSorts.get(filters.get("sort") || "") ?? fileSorts.get("newest");
   const where = ` WHERE ${conditions.join(" AND ")}`;
   const db = postgresConnection();
-  const [{ rows: [size] }, { rows }] = await Promise.all([
-    db.query<{ count: string }>(`SELECT COUNT(*) AS count FROM library.files f${where}`, parameters),
-    db.query<Models.FileRecord>(`
+  const [
+    {
+      rows: [size],
+    },
+    { rows },
+  ] = await Promise.all([
+    db.query<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM library.files f${where}`,
+      parameters,
+    ),
+    db.query<Models.FileRecord>(
+      `
       SELECT ${fileColumns} FROM library.files f${where} ORDER BY ${orderBy}, f.id
       LIMIT $${parameters.length + 1} OFFSET $${parameters.length + 2}
-    `, [...parameters, limit, offset]),
+    `,
+      [...parameters, limit, offset],
+    ),
   ]);
-  const total = Number(size!.count), files = rows.map(publicRecord);
+  const total = Number(size!.count),
+    files = rows.map(publicRecord);
   return {
     files,
     total,
@@ -98,23 +117,36 @@ export async function updateFiles(
   if (!set.length) {
     throw new HttpError(400, "No changes requested.");
   }
-  const { rowCount } = await changeLibrarySharing(user.id, () => postgresConnection().query(`
+  const { rowCount } = await changeLibrarySharing(user.id, () =>
+    postgresConnection().query(
+      `
     UPDATE library.files SET ${set.join(",")} WHERE user_id=$${values.length + 1} AND id=ANY($${values.length + 2}::text[])
-  `, [...values, user.id, ids]));
+  `,
+      [...values, user.id, ids],
+    ),
+  );
   return { updated: rowCount };
 }
 
 export async function deleteFile(user: Models.Principal, resourceId: string) {
   await changeLibrarySharing(user.id, async () => {
     const db = postgresConnection();
-    const { rows: [record] } = await db.query<{ stored_name: string; poster_name: string | null }>(`
+    const {
+      rows: [record],
+    } = await db.query<{ stored_name: string; poster_name: string | null }>(
+      `
       DELETE FROM library.files WHERE id=$1 AND user_id=$2 RETURNING stored_name,poster_name
-    `, [resourceId, user.id]);
+    `,
+      [resourceId, user.id],
+    );
     if (!record) throw new HttpError(404, "File not found.");
-    await db.query(`
+    await db.query(
+      `
       INSERT INTO core.account_disk_cleanup (directory,name) SELECT 'upload',name
       FROM unnest($1::text[]) AS names(name) WHERE name IS NOT NULL ON CONFLICT DO NOTHING
-    `, [[record.stored_name, record.poster_name]]);
+    `,
+      [[record.stored_name, record.poster_name]],
+    );
   });
   await cleanupAccountFiles();
   return { deleted: true };

@@ -11,17 +11,36 @@ const emit = defineEmits<{ close: []; add: [card: HomeCard]; reset: [] }>();
   <AppSheet :open="open" title="Add cards" @close="emit('close')">
     <ul v-if="cards.length" class="home-card-gallery">
       <li v-for="card in cards" :key="card.id">
-        <button type="button" @click="emit('add', card)"><AppIcon name="add" :size="18" />{{ card.label }}</button>
+        <button type="button" @click="emit('add', card)">
+          <AppIcon name="add" :size="18" />{{ card.label }}
+        </button>
       </li>
     </ul>
     <p v-else class="home-note">All cards are on Home.</p>
-    <button class="home-layout-reset" type="button" @click="emit('reset')">Restore default layout</button>
+    <button class="home-layout-reset" type="button" @click="emit('reset')">
+      Restore default layout
+    </button>
   </AppSheet>
 </template>
 
 <style scoped>
-.home-card-gallery { margin: 0; padding: 0; list-style: none; }
-.home-card-gallery li + li { margin-top: 6px; }
-.home-card-gallery button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; }
-.home-layout-reset { justify-self: start; min-height: 44px; }
+.home-card-gallery {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-card-gallery li + li {
+  margin-top: 6px;
+}
+.home-card-gallery button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+}
+.home-layout-reset {
+  justify-self: start;
+  min-height: 44px;
+}
 </style>

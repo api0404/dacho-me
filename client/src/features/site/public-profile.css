@@ -32,7 +32,12 @@ body.public-profile-surface {
   aspect-ratio: 1;
   overflow: hidden;
 }
-.public-profile-page .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.public-profile-page .portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .public-profile-page .portrait-uncropped {
   aspect-ratio: auto;
   overflow: visible;
@@ -44,9 +49,27 @@ body.public-profile-surface {
   max-height: min(20rem, 50svh);
   object-fit: contain;
 }
-.public-profile-page .sun-art { object-position: center; mix-blend-mode: screen; opacity: 0.94; transform: scale(1.025); }
-:root[data-theme="light"] .public-profile-page .sun-art { mix-blend-mode: normal; opacity: 1; }
-.public-profile-page .portrait-initial { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 4rem; }
+.public-profile-page .sun-art {
+  object-position: center;
+  mix-blend-mode: screen;
+  opacity: 0.94;
+  transform: scale(1.025);
+}
+:root[data-theme="light"] .public-profile-page .sun-art {
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+.public-profile-page .portrait-initial {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 4rem;
+}
 .public-profile-page h1 {
   margin: 0 0 8px;
   font-size: clamp(2rem, 6vw, 2.75rem);
@@ -54,11 +77,24 @@ body.public-profile-surface {
   line-height: 1.02;
   letter-spacing: -0.02em;
 }
-.public-profile-page a { color: var(--muted); text-decoration: none; }
-.public-profile-page a:hover { color: var(--text); }
-.public-profile-page a:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 4px; }
-.public-profile-page .profile-message p { color: var(--muted); }
-.public-profile-page .profile-message a { display: inline-block; margin-top: 14px; }
+.public-profile-page a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.public-profile-page a:hover {
+  color: var(--text);
+}
+.public-profile-page a:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+.public-profile-page .profile-message p {
+  color: var(--muted);
+}
+.public-profile-page .profile-message a {
+  display: inline-block;
+  margin-top: 14px;
+}
 .public-profile-page .profile-details {
   grid-column: 1;
   grid-row: 1;
@@ -87,7 +123,10 @@ body.public-profile-surface {
   font-size: 0.9rem;
 }
 @media (max-width: 620px) {
-  .public-profile-page .profile-main { width: min(100% - 32px, 680px); padding: 42px 0 56px; }
+  .public-profile-page .profile-main {
+    width: min(100% - 32px, 680px);
+    padding: 42px 0 56px;
+  }
   .public-profile-page .profile-layout {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 26px;
@@ -102,16 +141,57 @@ body.public-profile-surface {
   }
 }
 
-.profile-featured { margin-top: 22px; }
-.profile-custom-links .profile-pinned-link { color: var(--text); font-weight: 700; }
-.profile-featured h2 { margin: 0 0 8px; font-size: 1rem; }
-.profile-feature-list { display: grid; gap: 10px; justify-items: start; }
-.profile-feature-list a { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.profile-feature-list a:is(:hover, :focus-visible) strong { text-decoration: underline; text-underline-offset: 3px; }
-.profile-feature-list span { color: var(--muted); font-size: .875rem; }
+.profile-featured {
+  margin-top: 22px;
+}
+.profile-custom-links .profile-pinned-link {
+  color: var(--text);
+  font-weight: 700;
+}
+.profile-featured h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.profile-feature-list {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.profile-feature-list a {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.profile-feature-list a:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.profile-feature-list span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 
-.public-profile-page .profile-introduction { max-width: 35rem; margin: 0 0 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.public-profile-page .profile-featured { margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--line); }
-.public-profile-page .profile-featured h2 { font-size: .8rem; font-weight: 500; color: var(--muted); margin-bottom: 14px; }
-.public-profile-page .profile-feature-list { gap: 16px; }
-.public-profile-page .profile-feature-list strong { font-weight: 500; color: var(--text); }
+.public-profile-page .profile-introduction {
+  max-width: 35rem;
+  margin: 0 0 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.public-profile-page .profile-featured {
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.public-profile-page .profile-featured h2 {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.public-profile-page .profile-feature-list {
+  gap: 16px;
+}
+.public-profile-page .profile-feature-list strong {
+  font-weight: 500;
+  color: var(--text);
+}

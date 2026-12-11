@@ -39,10 +39,18 @@ export const isVideoFile = (file: File) =>
 export const canConvertVideo = (file: File) =>
   convertibleVideoTypes.has(file.type) ||
   /\.(mov|webm|mkv|avi)$/i.test(file.name);
-export const fileKind = (file: {name:string;mime?:string;type?:string}) => {
+export const fileKind = (file: {
+  name: string;
+  mime?: string;
+  type?: string;
+}) => {
   const dot = file.name.lastIndexOf(".");
   const extension = dot > 0 ? file.name.slice(dot + 1) : "";
-  return (extension || (file.mime || file.type || "").split("/").pop() || "file").slice(0, 12);
+  return (
+    extension ||
+    (file.mime || file.type || "").split("/").pop() ||
+    "file"
+  ).slice(0, 12);
 };
 export const formatBytes = (bytes: number) =>
   bytes < 1024
@@ -56,15 +64,20 @@ export const escapeHtml = (value: unknown) =>
   String(value).replace(
     /[&<>"']/g,
     (character) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      } as Record<string,string>)[character],
+      (
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }) as Record<string, string>
+      )[character],
   );
-export const markupFor = (files: FileRecord[], format: "markdown" | "html" | "bbcode") =>
+export const markupFor = (
+  files: FileRecord[],
+  format: "markdown" | "html" | "bbcode",
+) =>
   files
     .map((file) => {
       const image = file.mime.startsWith("image/") && file.previewable;

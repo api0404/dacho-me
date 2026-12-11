@@ -1,20 +1,35 @@
 import { postgresConnection } from "../../shared/postgres.js";
-import { programFrom, sessionsFrom, type TrainingSet, type TrainingSlot } from "./model.js";
+import {
+  programFrom,
+  sessionsFrom,
+  type TrainingSet,
+  type TrainingSlot,
+} from "./model.js";
 
-type PlanRow = Omit<TrainingSlot,"reps"|"rir"> & {
-  repsMin:number|null; repsMax:number|null; rirMin:number|null; rirMax:number|null;
+type PlanRow = Omit<TrainingSlot, "reps" | "rir"> & {
+  repsMin: number | null;
+  repsMax: number | null;
+  rirMin: number | null;
+  rirMax: number | null;
 };
-type SetRow = Omit<TrainingSet,"startedAt"|"completedAt"> & { started_at:Date|null; completed_at:Date|null };
+type SetRow = Omit<TrainingSet, "startedAt" | "completedAt"> & {
+  started_at: Date | null;
+  completed_at: Date | null;
+};
 
 export async function trainingAnalytics(user: string) {
   const db = postgresConnection();
-  const [plan,log] = await Promise.all([
-    db.query<PlanRow>(`
+  const [plan, log] = await Promise.all([
+    db.query<PlanRow>(
+      `
       SELECT id,name,alias,split AS day,weekday,position AS "order",sets,reps_min AS "repsMin",reps_max AS "repsMax",
         rir_min AS "rirMin",rir_max AS "rirMax",muscle,per_side AS "perSide",technique,note,version
       FROM training.plan_slots WHERE user_id=$1 AND active ORDER BY split,position,id
-    `,[user]),
-    db.query<SetRow>(`
+    `,
+      [user],
+    ),
+    db.query<SetRow>(
+      `
       SELECT s.id,s.source_page_id AS "pageId",w.id AS session,x.name AS exercise,x.series,x.aliases AS names,
         w.provider_anchor AS "workoutAnchor",x.provider_id AS "exerciseSourceId",s.provider_set_id AS "setSourceId",
         s.signature AS "setSignature",w.started_at,w.completed_at,w.day::text,w.duration_seconds AS "durationSeconds",
@@ -23,13 +38,24 @@ export async function trainingAnalytics(user: string) {
       FROM training.sets s JOIN training.sessions w ON (w.user_id,w.id)=(s.user_id,s.session_id)
       JOIN training.exercise_variants x ON (x.user_id,x.series)=(s.user_id,s.series)
       WHERE s.user_id=$1 ORDER BY w.day,s.exercise_position,s.set_position,s.id
-    `,[user]),
+    `,
+      [user],
+    ),
   ]);
-  const program = programFrom(plan.rows.map(({repsMin,repsMax,rirMin,rirMax,...slot})=>(
-    {...slot,reps:[repsMin,repsMax],rir:[rirMin,rirMax]}
-  )));
-  const history = sessionsFrom(log.rows.map(({started_at,completed_at,...row})=>(
-    {...row,startedAt:started_at?.toISOString()??null,completedAt:completed_at?.toISOString()??null}
-  )),program);
-  return { program,...history };
+  const program = programFrom(
+    plan.rows.map(({ repsMin, repsMax, rirMin, rirMax, ...slot }) => ({
+      ...slot,
+      reps: [repsMin, repsMax],
+      rir: [rirMin, rirMax],
+    })),
+  );
+  const history = sessionsFrom(
+    log.rows.map(({ started_at, completed_at, ...row }) => ({
+      ...row,
+      startedAt: started_at?.toISOString() ?? null,
+      completedAt: completed_at?.toISOString() ?? null,
+    })),
+    program,
+  );
+  return { program, ...history };
 }

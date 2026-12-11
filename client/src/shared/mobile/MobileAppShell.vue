@@ -3,7 +3,16 @@ import { pageForPath } from "../page";
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { appUser, appGrants, loadAccess } from "./access";
 import { appReady, mobile, standalone } from "./runtime";
-import { contextualBack, isWorkspace, locationUrl, navigate, rememberUser, sectionFor, switchTab, tabHref } from "../navigation";
+import {
+  contextualBack,
+  isWorkspace,
+  locationUrl,
+  navigate,
+  rememberUser,
+  sectionFor,
+  switchTab,
+  tabHref,
+} from "../navigation";
 import { exportActions } from "./pageActions";
 import { currentToast, toast } from "./toast";
 import { pendingMutations } from "../pending";
@@ -18,60 +27,271 @@ import { fitnessTransfers } from "../../features/fitness-media/transfers";
 const sheet = ref(false);
 const keyboard = ref(false);
 const offline = ref(!navigator.onLine);
-const active = computed(() => mobile.value && isWorkspace(locationUrl.value.pathname));
-const showTransfers = computed(() => !!appUser.value && isWorkspace(locationUrl.value.pathname) && fitnessTransfers.value.length > 0);
-const { pull, refreshing } = usePullToRefresh(() => active.value && standalone.value, () => appReady.value &&
-  !!appUser.value && !offline.value && !keyboard.value && !sheet.value && !pendingMutations.value &&
-  !document.querySelector("dialog[open]") && !document.activeElement?.matches("input,textarea,select,[contenteditable]"));
+const active = computed(
+  () => mobile.value && isWorkspace(locationUrl.value.pathname),
+);
+const showTransfers = computed(
+  () =>
+    !!appUser.value &&
+    isWorkspace(locationUrl.value.pathname) &&
+    fitnessTransfers.value.length > 0,
+);
+const { pull, refreshing } = usePullToRefresh(
+  () => active.value && standalone.value,
+  () =>
+    appReady.value &&
+    !!appUser.value &&
+    !offline.value &&
+    !keyboard.value &&
+    !sheet.value &&
+    !pendingMutations.value &&
+    !document.querySelector("dialog[open]") &&
+    !document.activeElement?.matches("input,textarea,select,[contenteditable]"),
+);
 const section = computed(() => sectionFor(locationUrl.value.pathname));
 const currentPage = computed(() => pageForPath(locationUrl.value.pathname));
-const digitalView = computed(() => locationUrl.value.pathname === "/more" && locationUrl.value.searchParams.get("view") === "digital-activity");
-const label = computed(() => digitalView.value ? "Digital Activity" : ({ goals: "Goals", home: "Home", more: "More", places: "Places", pages: "Pages", admin: "Admin", library: "Files", nutrition: "Nutrition", weight: "Body", boostcamp: "Activity", account: locationUrl.value.pathname === "/pages" ? "Pages" : locationUrl.value.pathname === "/admin" ? "Admin" : "Account" } as Record<string, string>)[currentPage.value] || "dacho.me");
-const roots: Record<string, string> = { goals: "/goals", home: "/home", more: "/more", library: "/files", nutrition: "/nutrition", weight: "/weight", boostcamp: "/training", account: "/account" };
-const settingsArea = computed(() => locationUrl.value.searchParams.get("settings"));
-const root = computed(() => settingsArea.value ? (settingsArea.value === "all" ? "/more" : "/more?settings=all") : locationUrl.value.searchParams.has("session") ? "/training#sessions" : locationUrl.value.searchParams.has("exercise") ? "/training#exercises" : roots[section.value] || "/more");
-const deep = computed(() => digitalView.value || locationUrl.value.searchParams.has("goal") || !!settingsArea.value || ["/files", "/account", "/admin", "/pages", "/places"].includes(locationUrl.value.pathname) || locationUrl.value.pathname === "/training/settings" || !!locationUrl.value.searchParams.get("session") || !!locationUrl.value.searchParams.get("exercise"));
-const title = computed(() => settingsArea.value ? (settingsArea.value === "all" ? "Settings" : ({ goals: "Goals", nutrition: "Nutrition", body: "Body", activity: "Activity", profile: "Profile", appearance: "Appearance", security: "Security", boostcamp: "Boostcamp", "apple-health": "Apple Health", notion: "Notion", integrations: "Integrations & API access", data: "Data & privacy" } as Record<string, string>)[settingsArea.value] || "Settings") : locationUrl.value.searchParams.has("session") ? "Workout session" : locationUrl.value.searchParams.has("exercise") ? "Exercise" : label.value);
-const tabs = computed(() => [
-  { label: "Home", section: "home", path: "/home", grant: true, icon: "home" },
-  { label: "Nutrition", section: "nutrition", path: "/nutrition", grant: appGrants.value?.nutrition, icon: "nutrition" },
-  { label: "Body", section: "weight", path: "/weight", grant: appGrants.value?.weight, icon: "weight" },
-  { label: "Activity", section: "boostcamp", path: "/training", grant: appGrants.value?.boostcamp, icon: "activity" },
-  { label: "Goals", section: "goals", path: "/goals", grant: true, icon: "goals" },
-].filter(tab => tab.grant === true || appUser.value?.role === "admin"));
-const exportScope = computed(() => section.value === "weight" ? ((locationUrl.value.hash === "#body" || locationUrl.value.searchParams.get("view") === "body") ? "body" : "weight") : section.value === "boostcamp" ? ((["#activity", "#movement"].includes(locationUrl.value.hash) || ["activity", "movement"].includes(locationUrl.value.searchParams.get("view") || "")) ? "activity" : "training") : section.value === "nutrition" ? "nutrition" : currentPage.value === "account" ? "account" : undefined);
-const exportAvailable = computed(() => !!exportScope.value && [...exportActions.values()].includes(exportScope.value));
-const settingsLink = computed(() => section.value === "goals" ? "/more?settings=goals" : section.value === "boostcamp" ? "/more?settings=activity" : section.value === "weight" ? "/more?settings=body" : section.value === "nutrition" ? "/more?settings=nutrition" : undefined);
+const digitalView = computed(
+  () =>
+    locationUrl.value.pathname === "/more" &&
+    locationUrl.value.searchParams.get("view") === "digital-activity",
+);
+const label = computed(() =>
+  digitalView.value
+    ? "Digital Activity"
+    : (
+        {
+          goals: "Goals",
+          home: "Home",
+          more: "More",
+          places: "Places",
+          pages: "Pages",
+          admin: "Admin",
+          library: "Files",
+          nutrition: "Nutrition",
+          weight: "Body",
+          boostcamp: "Activity",
+          account:
+            locationUrl.value.pathname === "/pages"
+              ? "Pages"
+              : locationUrl.value.pathname === "/admin"
+                ? "Admin"
+                : "Account",
+        } as Record<string, string>
+      )[currentPage.value] || "dacho.me",
+);
+const roots: Record<string, string> = {
+  goals: "/goals",
+  home: "/home",
+  more: "/more",
+  library: "/files",
+  nutrition: "/nutrition",
+  weight: "/weight",
+  boostcamp: "/training",
+  account: "/account",
+};
+const settingsArea = computed(() =>
+  locationUrl.value.searchParams.get("settings"),
+);
+const root = computed(() =>
+  settingsArea.value
+    ? settingsArea.value === "all"
+      ? "/more"
+      : "/more?settings=all"
+    : locationUrl.value.searchParams.has("session")
+      ? "/training#sessions"
+      : locationUrl.value.searchParams.has("exercise")
+        ? "/training#exercises"
+        : roots[section.value] || "/more",
+);
+const deep = computed(
+  () =>
+    digitalView.value ||
+    locationUrl.value.searchParams.has("goal") ||
+    !!settingsArea.value ||
+    ["/files", "/account", "/admin", "/pages", "/places"].includes(
+      locationUrl.value.pathname,
+    ) ||
+    locationUrl.value.pathname === "/training/settings" ||
+    !!locationUrl.value.searchParams.get("session") ||
+    !!locationUrl.value.searchParams.get("exercise"),
+);
+const title = computed(() =>
+  settingsArea.value
+    ? settingsArea.value === "all"
+      ? "Settings"
+      : (
+          {
+            goals: "Goals",
+            nutrition: "Nutrition",
+            body: "Body",
+            activity: "Activity",
+            profile: "Profile",
+            appearance: "Appearance",
+            security: "Security",
+            boostcamp: "Boostcamp",
+            "apple-health": "Apple Health",
+            notion: "Notion",
+            integrations: "Integrations & API access",
+            data: "Data & privacy",
+          } as Record<string, string>
+        )[settingsArea.value] || "Settings"
+    : locationUrl.value.searchParams.has("session")
+      ? "Workout session"
+      : locationUrl.value.searchParams.has("exercise")
+        ? "Exercise"
+        : label.value,
+);
+const tabs = computed(() =>
+  [
+    {
+      label: "Home",
+      section: "home",
+      path: "/home",
+      grant: true,
+      icon: "home",
+    },
+    {
+      label: "Nutrition",
+      section: "nutrition",
+      path: "/nutrition",
+      grant: appGrants.value?.nutrition,
+      icon: "nutrition",
+    },
+    {
+      label: "Body",
+      section: "weight",
+      path: "/weight",
+      grant: appGrants.value?.weight,
+      icon: "weight",
+    },
+    {
+      label: "Activity",
+      section: "boostcamp",
+      path: "/training",
+      grant: appGrants.value?.boostcamp,
+      icon: "activity",
+    },
+    {
+      label: "Goals",
+      section: "goals",
+      path: "/goals",
+      grant: true,
+      icon: "goals",
+    },
+  ].filter((tab) => tab.grant === true || appUser.value?.role === "admin"),
+);
+const exportScope = computed(() =>
+  section.value === "weight"
+    ? locationUrl.value.hash === "#body" ||
+      locationUrl.value.searchParams.get("view") === "body"
+      ? "body"
+      : "weight"
+    : section.value === "boostcamp"
+      ? ["#activity", "#movement"].includes(locationUrl.value.hash) ||
+        ["activity", "movement"].includes(
+          locationUrl.value.searchParams.get("view") || "",
+        )
+        ? "activity"
+        : "training"
+      : section.value === "nutrition"
+        ? "nutrition"
+        : currentPage.value === "account"
+          ? "account"
+          : undefined,
+);
+const exportAvailable = computed(
+  () =>
+    !!exportScope.value &&
+    [...exportActions.values()].includes(exportScope.value),
+);
+const settingsLink = computed(() =>
+  section.value === "goals"
+    ? "/more?settings=goals"
+    : section.value === "boostcamp"
+      ? "/more?settings=activity"
+      : section.value === "weight"
+        ? "/more?settings=body"
+        : section.value === "nutrition"
+          ? "/more?settings=nutrition"
+          : undefined,
+);
 let lastResume = 0;
-let relaxedHeight = innerHeight, relaxedWidth = innerWidth, viewportFrame = 0;
-function scheduleViewport(){if(!viewportFrame)viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;viewport();});}
+let relaxedHeight = innerHeight,
+  relaxedWidth = innerWidth,
+  viewportFrame = 0;
+function scheduleViewport() {
+  if (!viewportFrame)
+    viewportFrame = requestAnimationFrame(() => {
+      viewportFrame = 0;
+      viewport();
+    });
+}
 function viewport() {
   const focused = document.activeElement;
-  const editing = focused instanceof HTMLElement && (focused.matches("input:not([type=checkbox]):not([type=radio]), textarea, select") || focused.isContentEditable);
+  const editing =
+    focused instanceof HTMLElement &&
+    (focused.matches(
+      "input:not([type=checkbox]):not([type=radio]), textarea, select",
+    ) ||
+      focused.isContentEditable);
   // VisualViewport is optional. Do not use screen.height or lock body height: both
   // produce incorrect geometry with Safari toolbars and the Dynamic Island.
   const visual = window.visualViewport;
-  if (relaxedWidth !== innerWidth) { relaxedHeight = innerHeight; relaxedWidth = innerWidth; }
+  if (relaxedWidth !== innerWidth) {
+    relaxedHeight = innerHeight;
+    relaxedWidth = innerWidth;
+  }
   // Retain the hidden state throughout keyboard dismissal, including the blur/resize gap.
-  keyboard.value = !!(visual && (editing || keyboard.value) && Math.abs(visual.scale-1)<.01 && Math.max(innerHeight, relaxedHeight) - visual.height > 120);
+  keyboard.value = !!(
+    visual &&
+    (editing || keyboard.value) &&
+    Math.abs(visual.scale - 1) < 0.01 &&
+    Math.max(innerHeight, relaxedHeight) - visual.height > 120
+  );
   if (!editing && !keyboard.value) relaxedHeight = innerHeight;
-  document.documentElement.style.setProperty("--app-keyboard-inset", (keyboard.value && visual ? Math.max(0, innerHeight - visual.height - visual.offsetTop) : 0) + "px");
-  document.documentElement.style.setProperty("--visual-height", (visual?.height || innerHeight) + "px");
-  document.documentElement.style.setProperty("--app-visual-top", (visual?.offsetTop || 0) + "px");
+  document.documentElement.style.setProperty(
+    "--app-keyboard-inset",
+    (keyboard.value && visual
+      ? Math.max(0, innerHeight - visual.height - visual.offsetTop)
+      : 0) + "px",
+  );
+  document.documentElement.style.setProperty(
+    "--visual-height",
+    (visual?.height || innerHeight) + "px",
+  );
+  document.documentElement.style.setProperty(
+    "--app-visual-top",
+    (visual?.offsetTop || 0) + "px",
+  );
 }
 function connectivity() {
   offline.value = !navigator.onLine;
-  if (!offline.value) { toast("Back online. Refreshing your current section."); window.dispatchEvent(new Event("dacho:resume")); }
+  if (!offline.value) {
+    toast("Back online. Refreshing your current section.");
+    window.dispatchEvent(new Event("dacho:resume"));
+  }
 }
 async function resume() {
   if (!document.hidden) viewport();
   if (document.hidden || Date.now() - lastResume < 30_000) return;
   lastResume = Date.now();
-  try { await loadAccess(true); } catch { /* Existing content and the offline state stay visible. */ }
+  try {
+    await loadAccess(true);
+  } catch {
+    /* Existing content and the offline state stay visible. */
+  }
   window.dispatchEvent(new Event("dacho:resume"));
 }
-watch(active, enabled => document.documentElement.classList.toggle("has-mobile-shell", enabled), { immediate: true });
-watch(locationUrl, () => { sheet.value = false; if (isWorkspace(location.pathname)) document.title = title.value; });
+watch(
+  active,
+  (enabled) =>
+    document.documentElement.classList.toggle("has-mobile-shell", enabled),
+  { immediate: true },
+);
+watch(locationUrl, () => {
+  sheet.value = false;
+  if (isWorkspace(location.pathname)) document.title = title.value;
+});
 onMounted(async () => {
   viewport();
   if (isWorkspace(location.pathname)) document.title = title.value;
@@ -84,8 +304,14 @@ onMounted(async () => {
   window.addEventListener("offline", connectivity);
   document.addEventListener("visibilitychange", resume);
   window.addEventListener("pageshow", resume);
-  try { await loadAccess(); if (appUser.value) rememberUser(appUser.value.id); } catch { /* The current page renders its own recovery action. */ }
-  finally { appReady.value = true; }
+  try {
+    await loadAccess();
+    if (appUser.value) rememberUser(appUser.value.id);
+  } catch {
+    /* The current page renders its own recovery action. */
+  } finally {
+    appReady.value = true;
+  }
 });
 onBeforeUnmount(() => {
   cancelAnimationFrame(viewportFrame);
@@ -102,43 +328,122 @@ onBeforeUnmount(() => {
 async function runToastAction() {
   const action = currentToast.value?.action;
   currentToast.value = undefined;
-  try { await action?.run(); } catch (cause) { toast(cause instanceof Error ? cause.message : "Could not finish that action.", "error"); }
+  try {
+    await action?.run();
+  } catch (cause) {
+    toast(
+      cause instanceof Error ? cause.message : "Could not finish that action.",
+      "error",
+    );
+  }
 }
 </script>
 <template>
   <template v-if="active">
     <header class="mobile-app-header" :class="{ 'is-standalone': standalone }">
       <AccountButton />
-      <button v-if="deep" type="button" class="app-icon-button" aria-label="Back" @click="contextualBack(root)"><AppIcon name="back" /></button>
+      <button
+        v-if="deep"
+        type="button"
+        class="app-icon-button"
+        aria-label="Back"
+        @click="contextualBack(root)"
+      >
+        <AppIcon name="back" />
+      </button>
       <h1>{{ title }}</h1>
-      <a v-if="currentPage === 'library'" class="app-header-action" href="#upload">Upload</a>
-      <button v-if="settingsLink || exportAvailable" type="button" class="app-icon-button" :aria-label="label + ' actions'" aria-haspopup="dialog" @click="sheet = true"><AppIcon name="more" /></button>
+      <a
+        v-if="currentPage === 'library'"
+        class="app-header-action"
+        href="#upload"
+        >Upload</a
+      >
+      <button
+        v-if="settingsLink || exportAvailable"
+        type="button"
+        class="app-icon-button"
+        :aria-label="label + ' actions'"
+        aria-haspopup="dialog"
+        @click="sheet = true"
+      >
+        <AppIcon name="more" />
+      </button>
     </header>
-    <div class="app-refresh-indicator" :class="{ pulling: pull > 0 }"
+    <div
+      class="app-refresh-indicator"
+      :class="{ pulling: pull > 0 }"
       :style="{ blockSize: (refreshing ? 44 : pull) + 'px' }"
-      :role="refreshing ? 'status' : undefined" :aria-hidden="!refreshing">
+      :role="refreshing ? 'status' : undefined"
+      :aria-hidden="!refreshing"
+    >
       <div v-if="pull || refreshing" class="app-refresh-badge">
         <AppIcon v-if="!refreshing" name="sync" :size="18" />
         <span v-else class="app-refresh-spinner" aria-hidden="true"></span>
       </div>
       <span v-if="refreshing" class="visually-hidden">Refreshing page</span>
     </div>
-    <div v-if="offline" class="app-offline" role="status">Offline · loaded content remains available. Changes need a connection.</div>
-    <Teleport to="body"><div v-if="appUser" class="mobile-tab-dock" :class="{ 'is-standalone': standalone }">
-    <nav class="mobile-tab-bar" :class="{ 'keyboard-hidden': keyboard }" aria-label="Application tabs">
-      <a v-for="tab in tabs" :key="tab.path" data-app-tab :href="tabHref(tab.path)" :aria-current="section === tab.section ? 'page' : undefined" @click.prevent="switchTab(tab.path)">
-        <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>
-      </a>
-    </nav>
-    </div></Teleport>
+    <div v-if="offline" class="app-offline" role="status">
+      Offline · loaded content remains available. Changes need a connection.
+    </div>
+    <Teleport to="body"
+      ><div
+        v-if="appUser"
+        class="mobile-tab-dock"
+        :class="{ 'is-standalone': standalone }"
+      >
+        <nav
+          class="mobile-tab-bar"
+          :class="{ 'keyboard-hidden': keyboard }"
+          aria-label="Application tabs"
+        >
+          <a
+            v-for="tab in tabs"
+            :key="tab.path"
+            data-app-tab
+            :href="tabHref(tab.path)"
+            :aria-current="section === tab.section ? 'page' : undefined"
+            @click.prevent="switchTab(tab.path)"
+          >
+            <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>
+          </a>
+        </nav>
+      </div></Teleport
+    >
     <AppSheet :open="sheet" :title="label + ' actions'" @close="sheet = false">
-      <a v-if="settingsLink" :href="settingsLink" class="app-menu-link">{{ label }} settings</a>
-      <JsonExportButton v-if="exportAvailable && exportScope" :scope="exportScope" :label="exportScope === 'account' ? 'Download account JSON' : undefined" in-menu />
+      <a v-if="settingsLink" :href="settingsLink" class="app-menu-link"
+        >{{ label }} settings</a
+      >
+      <JsonExportButton
+        v-if="exportAvailable && exportScope"
+        :scope="exportScope"
+        :label="exportScope === 'account' ? 'Download account JSON' : undefined"
+        in-menu
+      />
     </AppSheet>
   </template>
-  <div v-if="currentToast || showTransfers" class="app-feedback" :class="{ 'with-tabs': active && appUser && !keyboard }">
-    <div v-if="currentToast" class="app-toast" :role="currentToast.tone === 'error' ? 'alert' : 'status'">
-      <span>{{ currentToast.message }}</span><button v-if="currentToast.action" type="button" @click="runToastAction">{{ currentToast.action.label }}</button><button type="button" aria-label="Dismiss notification" @click="currentToast = undefined"><AppIcon name="close" :size="18" /></button>
+  <div
+    v-if="currentToast || showTransfers"
+    class="app-feedback"
+    :class="{ 'with-tabs': active && appUser && !keyboard }"
+  >
+    <div
+      v-if="currentToast"
+      class="app-toast"
+      :role="currentToast.tone === 'error' ? 'alert' : 'status'"
+    >
+      <span>{{ currentToast.message }}</span><button
+        v-if="currentToast.action"
+        type="button"
+        @click="runToastAction"
+      >
+        {{ currentToast.action.label }}</button
+      ><button
+        type="button"
+        aria-label="Dismiss notification"
+        @click="currentToast = undefined"
+      >
+        <AppIcon name="close" :size="18" />
+      </button>
     </div>
     <FitnessUploadProgress v-if="showTransfers" />
   </div>

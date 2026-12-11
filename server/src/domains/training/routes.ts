@@ -7,5 +7,7 @@ export async function registerTrainingRoutes(app: FastifyInstance) {
     reply.header("X-Robots-Tag", "noindex, nofollow");
     await requireAnyModule("boostcamp")(request);
   });
-  app.get("/training/analytics", request => trainingAnalytics(request.principal!.id));
+  app.get("/training/analytics", (request) =>
+    trainingAnalytics(request.principal!.id),
+  );
 }

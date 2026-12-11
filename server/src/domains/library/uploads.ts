@@ -5,11 +5,7 @@ import { readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import {
-  chunkSize,
-  resolveMime,
-  tempDir,
-} from "../../shared/config.js";
+import { chunkSize, resolveMime, tempDir } from "../../shared/config.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { badRequest, conflict, HttpError } from "../../shared/errors.js";
 import { hashPassword, id } from "../../shared/security.js";
@@ -38,10 +34,18 @@ export const parseMultipart = async (
   const reservationId = id();
   const temporaryName = `${reservationId}.multipart`;
   const temporary = path.join(tempDir, temporaryName);
-  await reserveCapacity(contentLength, () => postgresConnection().query(`
+  await reserveCapacity(
+    contentLength,
+    () =>
+      postgresConnection().query(
+        `
     INSERT INTO library.pending_uploads (id,temp_name,original_name,mime,expected_size,created_at,visibility,user_id)
     VALUES ($1,$2,'multipart upload','application/octet-stream',$3,CURRENT_TIMESTAMP,'private',$4)
-  `, [reservationId, temporaryName, contentLength, principal.id]), maxBytes + 1024 * 1024);
+  `,
+        [reservationId, temporaryName, contentLength, principal.id],
+      ),
+    maxBytes + 1024 * 1024,
+  );
 
   try {
     const parsed = await new Promise<ParsedUpload>((resolve, reject) => {
@@ -138,13 +142,23 @@ export const parseMultipart = async (
         throw new HttpError(413, "HEIC images must be 25 MB or smaller.");
       const source = await readFile(temporary);
       if (!isHeic(source))
-        throw badRequest("The selected file is not a valid HEIC or HEIF image.");
+        throw badRequest(
+          "The selected file is not a valid HEIC or HEIF image.",
+        );
       const jpeg = await convertHeicToJpeg(source);
       if (jpeg.length > maxBytes)
-        throw new HttpError(413, "The converted JPEG exceeds the upload size limit.");
+        throw new HttpError(
+          413,
+          "The converted JPEG exceeds the upload size limit.",
+        );
       if (jpeg.length > contentLength) {
-        await reserveCapacity(jpeg.length - contentLength, () =>
-          postgresConnection().query("UPDATE library.pending_uploads SET expected_size=$1 WHERE id=$2", [jpeg.length, reservationId]),
+        await reserveCapacity(
+          jpeg.length - contentLength,
+          () =>
+            postgresConnection().query(
+              "UPDATE library.pending_uploads SET expected_size=$1 WHERE id=$2",
+              [jpeg.length, reservationId],
+            ),
           maxBytes,
         );
       }
@@ -168,7 +182,10 @@ export const parseMultipart = async (
       muteAudio: parsed.muteAudio,
     });
   } finally {
-    await postgresConnection().query("DELETE FROM library.pending_uploads WHERE id=$1", [reservationId]);
+    await postgresConnection().query(
+      "DELETE FROM library.pending_uploads WHERE id=$1",
+      [reservationId],
+    );
     await rm(temporary, { force: true });
   }
 };

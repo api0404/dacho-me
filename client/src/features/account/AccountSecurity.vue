@@ -21,7 +21,11 @@ async function submit(kind: "password" | "email") {
     if (kind === "password") {
       await requestJson("/auth/change-password", {
         method: "POST",
-        body: JSON.stringify({ currentPassword: currentPassword.value, newPassword: newPassword.value, revokeOtherSessions: true }),
+        body: JSON.stringify({
+          currentPassword: currentPassword.value,
+          newPassword: newPassword.value,
+          revokeOtherSessions: true,
+        }),
       });
       currentPassword.value = "";
       newPassword.value = "";
@@ -29,13 +33,18 @@ async function submit(kind: "password" | "email") {
     } else {
       await requestJson("/auth/change-email", {
         method: "POST",
-        body: JSON.stringify({ newEmail: newEmail.value.trim(), callbackURL: "https://app.dacho.me/account" }),
+        body: JSON.stringify({
+          newEmail: newEmail.value.trim(),
+          callbackURL: "https://app.dacho.me/account",
+        }),
       });
       newEmail.value = "";
-      message.value = "Check your current inbox to approve the change, then verify the new address.";
+      message.value =
+        "Check your current inbox to approve the change, then verify the new address.";
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not update your account.";
+    error.value =
+      cause instanceof Error ? cause.message : "Could not update your account.";
   } finally {
     saving.value = undefined;
   }
@@ -48,8 +57,23 @@ async function submit(kind: "password" | "email") {
     <details class="settings-disclosure">
       <summary>Change password</summary>
       <form @submit.prevent="submit('password')">
-        <label>Current password<input v-model="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
-        <label>New password (12+ characters)<input v-model="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+        <label
+          >Current password<input
+            v-model="currentPassword"
+            type="password"
+            autocomplete="current-password"
+            maxlength="128"
+            required
+        /></label>
+        <label
+          >New password (12+ characters)<input
+            v-model="newPassword"
+            type="password"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="128"
+            required
+        /></label>
         <button type="submit" :disabled="!!saving">Update password</button>
       </form>
     </details>
@@ -57,7 +81,14 @@ async function submit(kind: "password" | "email") {
       <summary>Change email address</summary>
       <form @submit.prevent="submit('email')">
         <p>Current email: {{ email }}. Confirm the change in both inboxes.</p>
-        <label>New email address<input v-model.trim="newEmail" type="email" autocomplete="email" maxlength="254" required></label>
+        <label
+          >New email address<input
+            v-model.trim="newEmail"
+            type="email"
+            autocomplete="email"
+            maxlength="254"
+            required
+        /></label>
         <button type="submit" :disabled="!!saving">Request email change</button>
       </form>
     </details>
@@ -65,4 +96,3 @@ async function submit(kind: "password" | "email") {
     <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
   </section>
 </template>
-

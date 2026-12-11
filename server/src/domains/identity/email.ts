@@ -1,7 +1,12 @@
 import { adminEmail, emailTransport, mailgun } from "../../shared/config.js";
 
 export const sentEmails: { to: string; subject: string; text: string }[] = [];
-const send = async (to: string, subject: string, text: string, replyTo?: string) => {
+const send = async (
+  to: string,
+  subject: string,
+  text: string,
+  replyTo?: string,
+) => {
   if (emailTransport === "test") {
     sentEmails.push({ to, subject, text });
     return;
@@ -57,15 +62,31 @@ export const sendPasswordReset = ({
     `Reset your password by opening this link:\n\n${url}\n\nThis link expires in one hour. If you did not request this, ignore this email.`,
   );
 
-export const sendChangeEmailConfirmation = ({ user, newEmail, url }: {
+export const sendChangeEmailConfirmation = ({
+  user,
+  newEmail,
+  url,
+}: {
   user: { email: string };
   newEmail: string;
   url: string;
-}) => send(user.email, "Approve your dacho.me email change",
-  `You requested to change your dacho.me email address to ${newEmail}. Approve the change using this link:\n\n${url}\n\nIf you did not request this, ignore this email.`,
-);
+}) =>
+  send(
+    user.email,
+    "Approve your dacho.me email change",
+    `You requested to change your dacho.me email address to ${newEmail}. Approve the change using this link:\n\n${url}\n\nIf you did not request this, ignore this email.`,
+  );
 
-export const sendSupportRequest = (replyTo: string, topic: string, message: string) => {
+export const sendSupportRequest = (
+  replyTo: string,
+  topic: string,
+  message: string,
+) => {
   if (!adminEmail) throw new Error("Support email is not configured.");
-  return send(adminEmail, "dacho.me support · " + topic, "Reply address: " + replyTo + "\n\n" + message, replyTo);
+  return send(
+    adminEmail,
+    "dacho.me support · " + topic,
+    "Reply address: " + replyTo + "\n\n" + message,
+    replyTo,
+  );
 };

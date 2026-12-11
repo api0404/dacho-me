@@ -12,7 +12,9 @@
   border-radius: var(--control-radius);
   color: var(--text);
 }
-.page-toolbar .date-filter-toolbar { inline-size: var(--toolbar-control-width, 10.25rem); }
+.page-toolbar .date-filter-toolbar {
+  inline-size: var(--toolbar-control-width, 10.25rem);
+}
 .date-filter > .app-icon {
   position: absolute;
   inset-inline-start: 7px;
@@ -66,5 +68,11 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-:is(.dashboard-page, .account-page) .date-filter > .date-control-input:focus-visible { outline: none; }
-.date-filter:has(.date-control-input:disabled) { opacity: .5; }
+:is(.dashboard-page, .account-page)
+  .date-filter
+  > .date-control-input:focus-visible {
+  outline: none;
+}
+.date-filter:has(.date-control-input:disabled) {
+  opacity: 0.5;
+}

@@ -16,7 +16,14 @@ export async function convertHeic(file: File, signal?: AbortSignal) {
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     const message = data?.error || data?.message;
-    if (await recoverBrowserSession(endpoint, response.status, data?.code, message))
+    if (
+      await recoverBrowserSession(
+        endpoint,
+        response.status,
+        data?.code,
+        message,
+      )
+    )
       throw new Error("Sign in again to continue.");
     throw new Error(message || "HEIC conversion failed.");
   }
@@ -27,32 +34,49 @@ export async function convertHeic(file: File, signal?: AbortSignal) {
   });
 }
 
-type ChunkResult = { offset: number; complete?: false } | { offset: number; complete: true; file: FileRecord };
+type ChunkResult =
+  | { offset: number; complete?: false }
+  | { offset: number; complete: true; file: FileRecord };
 
 export function sendUploadChunk(
-  request: XMLHttpRequest, uploadId: string, chunk: ArrayBuffer, offset: number,
+  request: XMLHttpRequest,
+  uploadId: string,
+  chunk: ArrayBuffer,
+  offset: number,
   onProgress: (loaded: number) => void,
 ) {
   return new Promise<ChunkResult>((resolve, reject) => {
     request.open("PUT", `/api/uploads/${uploadId}`);
     request.setRequestHeader("Upload-Offset", String(offset));
     request.setRequestHeader("Content-Type", "application/octet-stream");
-    request.upload.onprogress = event => onProgress(event.loaded);
+    request.upload.onprogress = (event) => onProgress(event.loaded);
     request.onload = async () => {
       let data;
       try {
         data = JSON.parse(request.responseText);
       } catch {}
       if (request.status >= 200 && request.status < 300) {
-        if (data && Number.isFinite(Number(data.offset))) resolve(data as ChunkResult);
-        else reject(new ApiError("Upload response did not include an offset.", 0));
+        if (data && Number.isFinite(Number(data.offset)))
+          resolve(data as ChunkResult);
+        else
+          reject(new ApiError("Upload response did not include an offset.", 0));
         return;
       }
       try {
         const recovered = await recoverBrowserSession(
-          "/api/uploads", request.status, data?.code, data?.message || data?.error,
+          "/api/uploads",
+          request.status,
+          data?.code,
+          data?.message || data?.error,
         );
-        reject(new ApiError(recovered ? "Sign in again to continue." : data?.error || `Upload failed (${request.status})`, request.status));
+        reject(
+          new ApiError(
+            recovered
+              ? "Sign in again to continue."
+              : data?.error || `Upload failed (${request.status})`,
+            request.status,
+          ),
+        );
       } catch (error) {
         reject(error);
       }

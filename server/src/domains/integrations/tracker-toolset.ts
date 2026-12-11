@@ -12,14 +12,33 @@ import { registerTrackerTools } from "./tracker-tools.js";
 import { registerSupplementalTrackerTools } from "./supplemental-tracker-tools.js";
 
 // One tracker tool catalog for native MCP and the private Notion transport.
-export function registerTrackerToolset(server: McpServer, user: string, run: RunTool, has: (scope: Scope) => boolean) {
-  if (has("nutrition:read") || has("nutrition:write")) registerNutritionTools(server, user, run, has);
-  if (has("body:read") || has("body:write")) registerBodyTools(server, user, run, has);
+export function registerTrackerToolset(
+  server: McpServer,
+  user: string,
+  run: RunTool,
+  has: (scope: Scope) => boolean,
+) {
+  if (has("nutrition:read") || has("nutrition:write"))
+    registerNutritionTools(server, user, run, has);
+  if (has("body:read") || has("body:write"))
+    registerBodyTools(server, user, run, has);
   if (has("training:read")) registerTrainingTools(server, user, run);
-  if (has("training:read") || has("training:sync")) registerBoostcampTools(server, user, run, has);
-  if (has("goals:read") || has("goals:write")) registerGoalTools(server, user, run, has);
+  if (has("training:read") || has("training:sync"))
+    registerBoostcampTools(server, user, run, has);
+  if (has("goals:read") || has("goals:write"))
+    registerGoalTools(server, user, run, has);
   if (has("places:summary")) registerPlacesTools(server, user, run);
-  if ((["nutrition:read", "body:read", "activity:read", "training:read", "goals:read"] as const).some(has))
+  if (
+    (
+      [
+        "nutrition:read",
+        "body:read",
+        "activity:read",
+        "training:read",
+        "goals:read",
+      ] as const
+    ).some(has)
+  )
     registerTrackerTools(server, user, run, has, has);
   registerSupplementalTrackerTools(server, user, run, has);
   registerJournalTools(server, user, run, has);

@@ -17,24 +17,43 @@ export function useRecordRefresh(options: Options) {
     if (disposed || document.hidden || !options.isActive()) return;
     options.beforeRefresh?.();
     if (pending) return pending;
-    if (options.canRefresh?.() === false || !freshness.stale(options.maxAge ?? 30_000)) return;
+    if (
+      options.canRefresh?.() === false ||
+      !freshness.stale(options.maxAge ?? 30_000)
+    )
+      return;
     pending = Promise.resolve().then(options.load);
-    try { await pending; }
-    finally { pending = undefined; }
+    try {
+      await pending;
+    } finally {
+      pending = undefined;
+    }
   }
   function changed(event: Event) {
-    const path = (event as CustomEvent<{path?:string}>).detail?.path;
-    if (affectedDomains(path).some(domain => options.domains.includes(domain))) {
+    const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+    if (
+      affectedDomains(path).some((domain) => options.domains.includes(domain))
+    ) {
       freshness.invalidate();
       void refresh();
     }
   }
-  function cleared() { freshness.invalidate(); void refresh(); }
-  usePageRefresh(() => { freshness.invalidate(); return refresh(); }, options.isActive);
+  function cleared() {
+    freshness.invalidate();
+    void refresh();
+  }
+  usePageRefresh(() => {
+    freshness.invalidate();
+    return refresh();
+  }, options.isActive);
   let timer: ReturnType<typeof setInterval>;
-  onActivated(() => { void refresh(); });
+  onActivated(() => {
+    void refresh();
+  });
   onMounted(() => {
-    timer = setInterval(() => { void refresh(); }, 35_000);
+    timer = setInterval(() => {
+      void refresh();
+    }, 35_000);
     window.addEventListener("dacho:data-changed", changed);
     window.addEventListener("dacho:clear-records", cleared);
     window.addEventListener("dacho:resume", cleared);

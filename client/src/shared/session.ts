@@ -12,7 +12,10 @@ let signOutRequest: Promise<void> | undefined;
 
 export function signInUrl(reauthenticate = false) {
   if (!reauthenticate) return "/sign-in";
-  if (location.pathname === "/more" && /^#pair:[A-Za-z0-9_-]{43}$/.test(location.hash))
+  if (
+    location.pathname === "/more" &&
+    /^#pair:[A-Za-z0-9_-]{43}$/.test(location.hash)
+  )
     return "/sign-in" + location.hash;
   const next = location.pathname + location.search + location.hash;
   const query = new URLSearchParams({ reason: "session", next });
@@ -31,21 +34,32 @@ export function signOutBrowser(reauthenticate = false): Promise<void> {
     if (!response.ok) throw new Error("Could not sign out. Please try again.");
     clearNavigationState();
     location.replace(signInUrl(reauthenticate));
-  })().finally(() => { pendingMutations.value--; }).catch(() => {
-    signOutRequest = undefined;
-    throw new Error("Could not sign out. Please try again.");
-  });
+  })()
+    .finally(() => {
+      pendingMutations.value--;
+    })
+    .catch(() => {
+      signOutRequest = undefined;
+      throw new Error("Could not sign out. Please try again.");
+    });
   return signOutRequest;
 }
 
 export async function recoverBrowserSession(
-  path: string, status: number, code?: string, message?: string,
+  path: string,
+  status: number,
+  code?: string,
+  message?: string,
 ): Promise<boolean> {
   if (!isWorkspace(location.pathname)) return false;
   const pathname = path.split("?")[0];
-  const protectedRequest = pathname.startsWith("/api/") || sessionEndpoints.has(pathname);
+  const protectedRequest =
+    pathname.startsWith("/api/") || sessionEndpoints.has(pathname);
   if (!protectedRequest) return false;
-  const stale = status === 403 && (code === "SESSION_NOT_FRESH" || /^session is not (?:fresh|new)[.!]?$/i.test(message?.trim() || ""));
+  const stale =
+    status === 403 &&
+    (code === "SESSION_NOT_FRESH" ||
+      /^session is not (?:fresh|new)[.!]?$/i.test(message?.trim() || ""));
   if (status !== 401 && !stale) return false;
   await signOutBrowser(true);
   return true;

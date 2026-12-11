@@ -16,7 +16,9 @@
 }
 
 .dashboard-page .dashboard-heading h2,
-.dashboard-page .dashboard-heading p { margin: 0; }
+.dashboard-page .dashboard-heading p {
+  margin: 0;
+}
 .dashboard-page .dashboard-heading h2 {
   color: var(--text);
   font-size: 1.08rem;
@@ -44,7 +46,10 @@
 }
 
 .site-dialog {
-  width: min(var(--dialog-width, 390px), calc(100% - var(--site-gutter) - var(--site-gutter)));
+  width: min(
+    var(--dialog-width, 390px),
+    calc(100% - var(--site-gutter) - var(--site-gutter))
+  );
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: var(--dialog-padding, 20px);
@@ -53,13 +58,17 @@
   background: var(--panel);
   color: var(--text);
 }
-.site-dialog::backdrop { background: rgb(0 0 0 / .65); }
+.site-dialog::backdrop {
+  background: rgb(0 0 0 / 0.65);
+}
 
 .dashboard-panel-header {
   padding: 11px var(--dashboard-panel-padding) 9px;
   border-bottom: 0;
 }
-.dashboard-panel-header .dashboard-heading:last-child { margin-bottom: 0; }
+.dashboard-panel-header .dashboard-heading:last-child {
+  margin-bottom: 0;
+}
 
 .dashboard-stat {
   border: 1px solid var(--line);
@@ -68,7 +77,9 @@
 }
 
 @media (max-width: 700px) {
-  .dashboard-panels { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 body.app-surface {
@@ -81,7 +92,8 @@ body.app-surface {
   text-underline-offset: 3px;
 }
 
-:is(.dashboard-page, .account-page) :where(input, select, textarea, button, .module-link, .file-button) {
+:is(.dashboard-page, .account-page)
+  :where(input, select, textarea, button, .module-link, .file-button) {
   border-radius: var(--control-radius);
 }
 
@@ -94,22 +106,37 @@ body.app-surface {
   background: var(--bg);
   padding: 8px 10px;
 }
-:is(.dashboard-page, .account-page) :where(button, input, select) { min-height: var(--control-height); }
-:is(.dashboard-page, .account-page) textarea { resize: vertical; }
+:is(.dashboard-page, .account-page) :where(button, input, select) {
+  min-height: var(--control-height);
+}
+:is(.dashboard-page, .account-page) textarea {
+  resize: vertical;
+}
 :is(.dashboard-page, .account-page) button {
   background: transparent;
   cursor: pointer;
   padding: 8px 10px;
 }
-:is(.dashboard-page, .account-page) :where(button, .module-link, .file-button):hover { background: var(--panel-hover); }
-:is(.dashboard-page, .account-page) :where(a, button, input, select, textarea, summary, canvas):focus-visible,
+:is(.dashboard-page, .account-page)
+  :where(button, .module-link, .file-button):hover {
+  background: var(--panel-hover);
+}
+:is(.dashboard-page, .account-page)
+  :where(a, button, input, select, textarea, summary, canvas):focus-visible,
 .dashboard-page .file-button:focus-within {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
-:is(.dashboard-page, .account-page) button:disabled { cursor: not-allowed; opacity: 0.5; }
-:is(.dashboard-page, .account-page) .danger { color: var(--danger); }
-.account-page button { width: max-content; }
+:is(.dashboard-page, .account-page) button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+:is(.dashboard-page, .account-page) .danger {
+  color: var(--danger);
+}
+.account-page button {
+  width: max-content;
+}
 
 .dashboard-page h2 {
   color: var(--text);
@@ -125,27 +152,51 @@ body.app-surface {
   border-color: var(--line);
   font-weight: 550;
 }
-.dashboard-page .dashboard-primary:not(:disabled):hover { background: var(--app-nav-active, var(--line)); border-color: var(--control); }
+.dashboard-page .dashboard-primary:not(:disabled):hover {
+  background: var(--app-nav-active, var(--line));
+  border-color: var(--control);
+}
 
-.dashboard-stack { display: grid; align-content: start; gap: var(--dashboard-gap); min-width: 0; }
-.dashboard-page .dashboard-inset { padding: var(--dashboard-panel-padding); }
-.dashboard-page .dashboard-popovers { overflow: visible; }
+.dashboard-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--dashboard-gap);
+  min-width: 0;
+}
+.dashboard-page .dashboard-inset {
+  padding: var(--dashboard-panel-padding);
+}
+.dashboard-page .dashboard-popovers {
+  overflow: visible;
+}
 
 .account-page section:where(:not(.dashboard-panel, .page-section-flush)) {
   border-top: 1px solid var(--line);
   margin-top: var(--page-section-gap);
   padding-top: var(--page-section-inset);
 }
-.account-page p:not(.inline-notice, .connection-status) { color: var(--muted); }
-.settings-disclosure { padding-block: 10px; }
-.settings-disclosure > summary { cursor: pointer; min-height: 36px; }
+.account-page p:not(.inline-notice, .connection-status) {
+  color: var(--muted);
+}
+.settings-disclosure {
+  padding-block: 10px;
+}
+.settings-disclosure > summary {
+  cursor: pointer;
+  min-height: 36px;
+}
 .account-page form {
   display: grid;
   gap: 16px;
   max-width: 430px;
 }
-.account-page section > p + form { margin-top: 18px; }
-.account-page label small { color: var(--faint); font-size: 0.85rem; }
+.account-page section > p + form {
+  margin-top: 18px;
+}
+.account-page label small {
+  color: var(--faint);
+  font-size: 0.85rem;
+}
 .account-page label {
   color: var(--muted);
   display: grid;
@@ -168,15 +219,62 @@ body.app-surface {
   flex-wrap: wrap;
   gap: 8px;
 }
-.account-page .muted, .account-page .module-off { color: var(--muted); }
-.account-page :is(.file-button, .module-link) { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 8px 13px; border: 1px solid var(--control); background: transparent; color: var(--text); cursor: pointer; font-size: inherit; text-decoration: none; }
-.account-page .file-button input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; overflow: hidden; padding: 0; }
-.account-page .row small { display: block; color: var(--muted); }
-.account-page fieldset { border: 1px solid var(--line); margin: 0; padding: 12px; }
-.account-page legend { color: var(--muted); padding: 0 5px; }
-.account-page .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: inherit; }
-.account-page .check input { width: 17px; height: 17px; min-height: 0; margin: 0; accent-color: var(--check-accent); }
-.account-page fieldset .check { display: flex; margin: 8px 0; }
+.account-page .muted,
+.account-page .module-off {
+  color: var(--muted);
+}
+.account-page :is(.file-button, .module-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 8px 13px;
+  border: 1px solid var(--control);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: inherit;
+  text-decoration: none;
+}
+.account-page .file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.account-page .row small {
+  display: block;
+  color: var(--muted);
+}
+.account-page fieldset {
+  border: 1px solid var(--line);
+  margin: 0;
+  padding: 12px;
+}
+.account-page legend {
+  color: var(--muted);
+  padding: 0 5px;
+}
+.account-page .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: inherit;
+}
+.account-page .check input {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--check-accent);
+}
+.account-page fieldset .check {
+  display: flex;
+  margin: 8px 0;
+}
 
 /* Home's quiet hierarchy, applied to the existing workspace components. */
 .dashboard-page:not(.home-page) {
@@ -186,29 +284,72 @@ body.app-surface {
   --page-section-gap: 20px;
   --page-section-inset: 16px;
 }
-.dashboard-page:not(.home-page) h2 { font-size: 1rem; font-weight: 550; letter-spacing: -.015em; }
-.dashboard-page:not(.home-page) h3 { font-size: .95rem; font-weight: 550; }
-.dashboard-page:not(.home-page) :where(button, .module-link, .file-button) { border-color: var(--line); }
-.dashboard-page:not(.home-page) form { gap: 12px; }
-.dashboard-page:not(.home-page) label { font-size: .85rem; }
-.dashboard-page:not(.home-page) :is(.dashboard-heading, .training-section-title, .pages-heading) > a {
-  color: var(--muted); font-size: .82rem; text-decoration: none;
+.dashboard-page:not(.home-page) h2 {
+  font-size: 1rem;
+  font-weight: 550;
+  letter-spacing: -0.015em;
 }
-.dashboard-page:not(.home-page) :is(.dashboard-heading, .training-section-title, .pages-heading) > a:hover { color: var(--text); text-decoration: underline; }
-@media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
-  .dashboard-page:not(.home-page) { --dashboard-panel-padding: 14px; --dashboard-gap: 10px; }
+.dashboard-page:not(.home-page) h3 {
+  font-size: 0.95rem;
+  font-weight: 550;
+}
+.dashboard-page:not(.home-page) :where(button, .module-link, .file-button) {
+  border-color: var(--line);
+}
+.dashboard-page:not(.home-page) form {
+  gap: 12px;
+}
+.dashboard-page:not(.home-page) label {
+  font-size: 0.85rem;
+}
+.dashboard-page:not(.home-page)
+  :is(.dashboard-heading, .training-section-title, .pages-heading)
+  > a {
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+.dashboard-page:not(.home-page)
+  :is(.dashboard-heading, .training-section-title, .pages-heading)
+  > a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+@media (max-width: 739px),
+  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+  .dashboard-page:not(.home-page) {
+    --dashboard-panel-padding: 14px;
+    --dashboard-gap: 10px;
+  }
 }
 
 /* A primary reading and two compact secondary statistics. */
-@media(max-width:600px){
- .dashboard-page .dashboard-stat-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
- .dashboard-page .dashboard-stat-grid > .dashboard-stat-primary {grid-column:1/-1;}
- .dashboard-page .dashboard-stat-grid > .dashboard-stat-primary :is(dd,strong) {font-size:1.75rem;}
+@media (max-width: 600px) {
+  .dashboard-page .dashboard-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-page .dashboard-stat-grid > .dashboard-stat-primary {
+    grid-column: 1/-1;
+  }
+  .dashboard-page
+    .dashboard-stat-grid
+    > .dashboard-stat-primary
+    :is(dd, strong) {
+    font-size: 1.75rem;
+  }
 }
 
 /* Shared page actions and filters stay available while their content scrolls. */
-.dashboard-page {--page-toolbar-top:var(--page-tabs-height,0px);}
-.dashboard-page > .page-tabs {position:sticky;top:0;align-self:end;z-index:20;background:var(--bg);}
+.dashboard-page {
+  --page-toolbar-top: var(--page-tabs-height, 0px);
+}
+.dashboard-page > .page-tabs {
+  position: sticky;
+  top: 0;
+  align-self: end;
+  z-index: 20;
+  background: var(--bg);
+}
 .page-toolbar {
   --toolbar-control-height: 44px;
   --toolbar-control-width: 10.25rem;
@@ -223,9 +364,18 @@ body.app-surface {
   padding-block: 7px;
   background: var(--bg);
 }
-.page-toolbar-title { flex: 1 1 0; min-inline-size: min(100%, 8ch); }
-.dashboard-page .page-toolbar-title :is(h2, p) { margin: 0; }
-.dashboard-page .page-toolbar-title h2 { font-size: 1rem; font-weight: 550; line-height: 1.25; }
+.page-toolbar-title {
+  flex: 1 1 0;
+  min-inline-size: min(100%, 8ch);
+}
+.dashboard-page .page-toolbar-title :is(h2, p) {
+  margin: 0;
+}
+.dashboard-page .page-toolbar-title h2 {
+  font-size: 1rem;
+  font-weight: 550;
+  line-height: 1.25;
+}
 .page-toolbar-controls {
   display: flex;
   align-items: center;
@@ -249,10 +399,25 @@ body.app-surface {
   display: grid;
   place-items: center;
 }
-.dashboard-stack > .page-toolbar {margin-bottom:0;}
-.dashboard-page .page-body .page-toolbar {position:sticky;top:var(--page-toolbar-top,0px);z-index:19;align-self:start;border-bottom:1px solid var(--line);}
-@media (max-width:739px), (max-width:1100px) and (hover:none) and (pointer:coarse) {
- .has-mobile-shell main {--page-toolbar-top:calc(var(--app-bar-height) + var(--app-safe-top) + var(--page-tabs-height,0px));}
+.dashboard-stack > .page-toolbar {
+  margin-bottom: 0;
+}
+.dashboard-page .page-body .page-toolbar {
+  position: sticky;
+  top: var(--page-toolbar-top, 0px);
+  z-index: 19;
+  align-self: start;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 739px),
+  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+  .has-mobile-shell main {
+    --page-toolbar-top: calc(
+      var(--app-bar-height) + var(--app-safe-top) + var(--page-tabs-height, 0px)
+    );
+  }
 }
 
-.dashboard-page .dashboard-panel:has(> .page-toolbar) {overflow:clip;}
+.dashboard-page .dashboard-panel:has(> .page-toolbar) {
+  overflow: clip;
+}

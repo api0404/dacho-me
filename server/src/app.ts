@@ -13,9 +13,13 @@ export async function buildApp() {
   app.decorateRequest("principal", null);
   app.addHook("onSend", async (request, reply, payload) => {
     // Only the explicit public HTML routes can opt into indexing.
-    const publicHtml = request.hostname === "dacho.me" &&
-      /^\/public-(?:profile|page)-shell(?:\/|$)/.test(request.routeOptions.url ?? "");
-    if (!publicHtml || !reply.getHeader("X-Robots-Tag")) reply.header("X-Robots-Tag", "noindex, nofollow");
+    const publicHtml =
+      request.hostname === "dacho.me" &&
+      /^\/public-(?:profile|page)-shell(?:\/|$)/.test(
+        request.routeOptions.url ?? "",
+      );
+    if (!publicHtml || !reply.getHeader("X-Robots-Tag"))
+      reply.header("X-Robots-Tag", "noindex, nofollow");
     // A rejected streaming upload may still have unread bytes. Do not let the
     // client reuse that connection for its next request.
     if (!request.raw.complete) reply.header("Connection", "close");
@@ -53,7 +57,9 @@ export async function buildApp() {
   app.get("/health", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     try {
-      await postgresConnection().query("SELECT 1 FROM identity.schema_migrations LIMIT 1");
+      await postgresConnection().query(
+        "SELECT 1 FROM identity.schema_migrations LIMIT 1",
+      );
       return { ok: true };
     } catch {
       return reply.code(503).send({ ok: false });
@@ -61,7 +67,9 @@ export async function buildApp() {
   });
   await app.register(registerMainHost);
   await app.register(registerIntegrationHost);
-  await app.register(async scope => registerNotionWebhooks(scope, wakeNotionScheduler));
+  await app.register(async (scope) =>
+    registerNotionWebhooks(scope, wakeNotionScheduler),
+  );
   await app.register(registerFileDeliveryHost);
   await app.register(registerShortLinkHost);
   return app;

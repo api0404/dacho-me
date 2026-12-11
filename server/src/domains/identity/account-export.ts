@@ -1,5 +1,9 @@
 import { exportJournal } from "../journal/store.js";
-import { devices as digitalDevices, settings as digitalSettings, rules as digitalRules } from "../digital-activity/store.js";
+import {
+  devices as digitalDevices,
+  settings as digitalSettings,
+  rules as digitalRules,
+} from "../digital-activity/store.js";
 import { exportLiftShares } from "../fitness-media/lift-shares.js";
 import { exportFitnessMedia } from "../fitness-media/service.js";
 import type { FastifyInstance } from "fastify";
@@ -20,29 +24,81 @@ import { modulesFor } from "./modules.js";
 
 async function accountData(user: string) {
   const db = postgresConnection();
-  const { rows: [profile] } = await db.query(`
+  const {
+    rows: [profile],
+  } = await db.query(
+    `
     SELECT id,name,email,"emailVerified",image,${epochMillis('"createdAt"')} AS "createdAt"
     FROM identity."user" WHERE id=$1
-  `, [user]);
+  `,
+    [user],
+  );
   if (!profile) throw new HttpError(404, "Account not found.");
-  const [fitnessMedia, fitnessLiftShares, publicPages, modules, { rows: files }, { rows: collections },
-    { rows: collectionMemberships }, { rows: shortLinks }, atlasProjects] = await Promise.all([
-    exportFitnessMedia(user), exportLiftShares(user), ownedPublicPages(user), modulesFor(user),
-    db.query<FileRecord>(`SELECT ${fileColumns} FROM library.files f WHERE f.user_id=$1 ORDER BY f.created_at`, [user]),
-    db.query(`
+  const [
+    fitnessMedia,
+    fitnessLiftShares,
+    publicPages,
+    modules,
+    { rows: files },
+    { rows: collections },
+    { rows: collectionMemberships },
+    { rows: shortLinks },
+    atlasProjects,
+  ] = await Promise.all([
+    exportFitnessMedia(user),
+    exportLiftShares(user),
+    ownedPublicPages(user),
+    modulesFor(user),
+    db.query<FileRecord>(
+      `SELECT ${fileColumns} FROM library.files f WHERE f.user_id=$1 ORDER BY f.created_at`,
+      [user],
+    ),
+    db.query(
+      `
       SELECT id,name,visibility,${epochMillis("created_at")} AS "createdAt",${epochMillis("expires_at")} AS "expiresAt"
       FROM library.collections WHERE user_id=$1 ORDER BY created_at
-    `, [user]),
-    db.query(`
+    `,
+      [user],
+    ),
+    db.query(
+      `
       SELECT collection_id AS "collectionId",file_id AS "fileId",position
       FROM library.collection_files WHERE user_id=$1 ORDER BY collection_id,position
-    `, [user]),
-    db.query<LinkRecord>("SELECT * FROM library.short_links WHERE user_id=$1 ORDER BY created_at", [user]),
+    `,
+      [user],
+    ),
+    db.query<LinkRecord>(
+      "SELECT * FROM library.short_links WHERE user_id=$1 ORDER BY created_at",
+      [user],
+    ),
     archivedProjects(user),
   ]);
-  const notion = (await db.query("SELECT command_enabled,command_source_id IS NOT NULL AS ready,command_error FROM core.notion_connections WHERE user_id=$1",[user])).rows;
-  return { profile, notion, journal: await exportJournal(user), digitalActivity: { devices: await digitalDevices(user), settings: await digitalSettings(user), rules: await digitalRules(user), exportPath: "/api/digital-activity/export" }, fitnessMedia, fitnessLiftShares, publicPages, modules, files: files.map(publicRecord), collections,
-    collectionMemberships, shortLinks: shortLinks.map(publicLink), atlasProjects };
+  const notion = (
+    await db.query(
+      "SELECT command_enabled,command_source_id IS NOT NULL AS ready,command_error FROM core.notion_connections WHERE user_id=$1",
+      [user],
+    )
+  ).rows;
+  return {
+    profile,
+    notion,
+    journal: await exportJournal(user),
+    digitalActivity: {
+      devices: await digitalDevices(user),
+      settings: await digitalSettings(user),
+      rules: await digitalRules(user),
+      exportPath: "/api/digital-activity/export",
+    },
+    fitnessMedia,
+    fitnessLiftShares,
+    publicPages,
+    modules,
+    files: files.map(publicRecord),
+    collections,
+    collectionMemberships,
+    shortLinks: shortLinks.map(publicLink),
+    atlasProjects,
+  };
 }
 
 const trackers = [
@@ -52,46 +108,79 @@ const trackers = [
   { key: "training", grant: "boostcamp" },
   { key: "activity", grant: "boostcamp" },
 ] as const;
-type Tracker = typeof trackers[number]["key"];
+type Tracker = (typeof trackers)[number]["key"];
 
 async function trackerData(user: string, tracker: Tracker) {
   if (tracker === "training") return trainingAnalytics(user);
-  if (tracker === "activity") return { days:await readActivityDays(user,"1900-01-01","9999-12-31") };
+  if (tracker === "activity")
+    return { days: await readActivityDays(user, "1900-01-01", "9999-12-31") };
   if (tracker === "body") return readBodyRows(user);
   if (tracker === "weight") {
-    const [targetKg, weights] = await Promise.all([readWeightTarget(user), readWeights(user)]);
+    const [targetKg, weights] = await Promise.all([
+      readWeightTarget(user),
+      readWeights(user),
+    ]);
     return { targetKg, ...weights };
   }
   const [foods, entries, targets, history, reports] = await Promise.all([
-    catalog(user), range(user,"1900-01-01","9999-12-31"), readGoals(user), targetHistory(user),
-    postgresConnection().query(`
+    catalog(user),
+    range(user, "1900-01-01", "9999-12-31"),
+    readGoals(user),
+    targetHistory(user),
+    postgresConnection().query(
+      `
       SELECT day::text,name,kcal,protein,carbs,fat,min_kcal,max_kcal,weight_kg,completeness,confidence,notes,source
       FROM nutrition.reported_days WHERE user_id=$1 ORDER BY day,id
-    `, [user]),
+    `,
+      [user],
+    ),
   ]);
-  return { foods, entries, targets, targetHistory: history, reportedDays: reports.rows };
+  return {
+    foods,
+    entries,
+    targets,
+    targetHistory: history,
+    reportedDays: reports.rows,
+  };
 }
 
 export async function registerDataExport(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
-  await app.register(rateLimit, { global: false, keyGenerator: request => request.principal?.id || request.ip });
-  app.get<{ Params: { scope: string } }>("/account/export/:scope", {
-    config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
-  }, async (request, reply) => {
-    const user = request.principal!.id;
-    const scope = request.params.scope;
-    let data;
-    if (scope === "account") {
-      data = await accountData(user);
-    } else {
-      const tracker = trackers.find(item => item.key === scope);
-      if (!tracker) throw new HttpError(404, "Export type not found.");
-      if (!(await modulesFor(user))[tracker.grant]) throw new HttpError(403, "This tracker is not enabled for your account.");
-      data = await trackerData(user, tracker.key);
-    }
-    const exportedAt = new Date().toISOString();
-    reply.header("Content-Disposition", 'attachment; filename="dacho-' + scope + "-" + exportedAt.slice(0, 10) + '.json"');
-    return { schemaVersion: 1, scope, exportedAt, data };
+  await app.register(rateLimit, {
+    global: false,
+    keyGenerator: (request) => request.principal?.id || request.ip,
   });
+  app.get<{ Params: { scope: string } }>(
+    "/account/export/:scope",
+    {
+      config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
+    },
+    async (request, reply) => {
+      const user = request.principal!.id;
+      const scope = request.params.scope;
+      let data;
+      if (scope === "account") {
+        data = await accountData(user);
+      } else {
+        const tracker = trackers.find((item) => item.key === scope);
+        if (!tracker) throw new HttpError(404, "Export type not found.");
+        if (!(await modulesFor(user))[tracker.grant])
+          throw new HttpError(
+            403,
+            "This tracker is not enabled for your account.",
+          );
+        data = await trackerData(user, tracker.key);
+      }
+      const exportedAt = new Date().toISOString();
+      reply.header(
+        "Content-Disposition",
+        'attachment; filename="dacho-' +
+          scope +
+          "-" +
+          exportedAt.slice(0, 10) +
+          '.json"',
+      );
+      return { schemaVersion: 1, scope, exportedAt, data };
+    },
+  );
 }
-

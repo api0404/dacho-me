@@ -8,10 +8,26 @@ const failedUrl = ref<string>();
 
 <template>
   <span class="library-thumbnail" aria-hidden="true">
-    <img v-if="thumbnailUrl && thumbnailUrl !== failedUrl" :src="thumbnailUrl" alt=""
-      loading="lazy" decoding="async" @error="failedUrl = thumbnailUrl!" />
-    <component v-else :is="mime.startsWith('video/') ? Video : mime.startsWith('image/') ? Image : FileText"
-      :size="20" :stroke-width="1.6" />
+    <img
+      v-if="thumbnailUrl && thumbnailUrl !== failedUrl"
+      :src="thumbnailUrl"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      @error="failedUrl = thumbnailUrl!"
+    />
+    <component
+      v-else
+      :is="
+        mime.startsWith('video/')
+          ? Video
+          : mime.startsWith('image/')
+            ? Image
+            : FileText
+      "
+      :size="20"
+      :stroke-width="1.6"
+    />
   </span>
 </template>
 
@@ -28,5 +44,11 @@ const failedUrl = ref<string>();
   background: var(--bg);
   color: var(--muted);
 }
-img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
 </style>

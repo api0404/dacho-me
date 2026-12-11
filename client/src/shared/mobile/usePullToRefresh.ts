@@ -7,14 +7,30 @@ const scrollTop = () => window.scrollY <= 1;
 
 function allowsPull(target: EventTarget | null) {
   if (!(target instanceof Element) || !target.closest("main")) return false;
-  if (target.closest("input, textarea, select, button, [contenteditable], [role=slider], [data-disable-pull-refresh]")) return false;
-  for (let node: Element | null = target; node && node !== document.body; node = node.parentElement) {
-    if (node.scrollHeight > node.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) return false;
+  if (
+    target.closest(
+      "input, textarea, select, button, [contenteditable], [role=slider], [data-disable-pull-refresh]",
+    )
+  )
+    return false;
+  for (
+    let node: Element | null = target;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    if (
+      node.scrollHeight > node.clientHeight + 1 &&
+      /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)
+    )
+      return false;
   }
   return true;
 }
 
-export function usePullToRefresh(available: () => boolean, enabled: () => boolean) {
+export function usePullToRefresh(
+  available: () => boolean,
+  enabled: () => boolean,
+) {
   const pull = ref(0);
   const refreshing = ref(false);
   let start: { x: number; y: number; id: number; href: string } | undefined;
@@ -26,14 +42,31 @@ export function usePullToRefresh(available: () => boolean, enabled: () => boolea
 
   function begin(event: TouchEvent) {
     reset();
-    if (!enabled() || refreshing.value || !scrollTop() || event.touches.length !== 1 || !allowsPull(event.target)) return;
+    if (
+      !enabled() ||
+      refreshing.value ||
+      !scrollTop() ||
+      event.touches.length !== 1 ||
+      !allowsPull(event.target)
+    )
+      return;
     const touch = event.touches[0];
-    start = { x: touch.clientX, y: touch.clientY, id: touch.identifier, href: location.href };
+    start = {
+      x: touch.clientX,
+      y: touch.clientY,
+      id: touch.identifier,
+      href: location.href,
+    };
   }
 
   function move(event: TouchEvent) {
     if (!start) return;
-    if (!enabled() || !scrollTop() || start.href !== location.href || event.touches.length !== 1) {
+    if (
+      !enabled() ||
+      !scrollTop() ||
+      start.href !== location.href ||
+      event.touches.length !== 1
+    ) {
       reset();
       return;
     }
@@ -41,7 +74,12 @@ export function usePullToRefresh(available: () => boolean, enabled: () => boolea
     const y = touch.clientY - start.y;
     const x = Math.abs(touch.clientX - start.x);
     if (!pull.value && Math.max(x, Math.abs(y)) < 6) return;
-    if (touch.identifier !== start.id || y <= 0 || x >= y || !event.cancelable) {
+    if (
+      touch.identifier !== start.id ||
+      y <= 0 ||
+      x >= y ||
+      !event.cancelable
+    ) {
       reset();
       return;
     }
@@ -50,19 +88,32 @@ export function usePullToRefresh(available: () => boolean, enabled: () => boolea
   }
 
   async function end() {
-    const shouldRefresh = !!start && start.href === location.href && enabled() && scrollTop() && pull.value >= releaseDistance;
+    const shouldRefresh =
+      !!start &&
+      start.href === location.href &&
+      enabled() &&
+      scrollTop() &&
+      pull.value >= releaseDistance;
     reset();
     if (!shouldRefresh || refreshing.value) return;
     refreshing.value = true;
     const tasks = refreshCurrentPage();
     if (tasks) {
-      try { await Promise.all([tasks, new Promise(resolve => setTimeout(resolve, 300))]); }
-      finally { refreshing.value = false; }
+      try {
+        await Promise.all([
+          tasks,
+          new Promise((resolve) => setTimeout(resolve, 300)),
+        ]);
+      } finally {
+        refreshing.value = false;
+      }
       return;
     }
     // Give the indicator a chance to paint before a document reload.
     const href = location.href;
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
     if (location.href === href && enabled()) location.reload();
     else refreshing.value = false;
   }
@@ -80,7 +131,16 @@ export function usePullToRefresh(available: () => boolean, enabled: () => boolea
     window.removeEventListener("touchend", end);
     window.removeEventListener("touchcancel", reset);
   }
-  onMounted(() => watch(available, active => { if (active) listen(); else unlisten(); }, { immediate: true }));
+  onMounted(() =>
+    watch(
+      available,
+      (active) => {
+        if (active) listen();
+        else unlisten();
+      },
+      { immediate: true },
+    ),
+  );
   onUnmounted(unlisten);
 
   return { pull, refreshing };

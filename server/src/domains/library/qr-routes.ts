@@ -1,10 +1,14 @@
-
 import type { FastifyInstance } from "fastify";
 import type { ApiRoute } from "../../shared/types.js";
 import { findOwnedLink } from "./link-service.js";
 import { publicLink } from "./links.js";
 import { serveQr } from "./qr.js";
-import { activeCollection, collectionUrl, fileForAccount, publicRecord } from "./records.js";
+import {
+  activeCollection,
+  collectionUrl,
+  fileForAccount,
+  publicRecord,
+} from "./records.js";
 export async function registerQrRoutes(app: FastifyInstance) {
   app.route<ApiRoute>({
     method: ["GET", "HEAD"],
