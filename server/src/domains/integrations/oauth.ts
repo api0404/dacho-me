@@ -49,11 +49,17 @@ const additionalScopes = [
   "journal:read",
   "journal:write",
   "journal:settings",
+  "pages:read",
+  "pages:write",
+  "pages:publish",
 ] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = (typeof scopes)[number];
 const scopeLabels: Record<Scope, string> = {
+  "pages:read": "Read your public pages and private page drafts",
+  "pages:write": "Create and edit private page drafts",
+  "pages:publish": "Publish, unpublish and approve live edits to your pages",
   "occupancy:read":
     "Read accessible gym occupancy observations, forecasts and model accuracy",
   "journal:read": "Read private journal entries and subjective observations",
@@ -90,6 +96,7 @@ const scopeLabels: Record<Scope, string> = {
   "sharing:write": "Change file and collection sharing and disable short links",
 };
 const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
+  { name: "Public pages", scopes: ["pages:read", "pages:write", "pages:publish"] },
   { name: "Nutrition", scopes: ["nutrition:read", "nutrition:write"] },
   {
     name: "Body & measurements",
@@ -285,6 +292,7 @@ async function browserSession(
   return sessionFor(request);
 }
 export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
+  if (scope.startsWith("pages:")) return scopes.includes(scope);
   if (scope === "places:summary") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
   if (scope.startsWith("journal:")) return grants.journal;

@@ -7,3 +7,5 @@ Submit Name, Arguments (JSON), Submitted=true, and fetch the exact page until Re
 Sensitive tools are available only with the corresponding module and explicit source-bound consent. No Notion SQL queries or periodic tracker copies are needed. Command results may contain private information; keep the inbox private.
 
 See [command reference](notion-command-reference.md) for examples and [retirement instructions](notion-projection-retirement.md) for old databases. Existing custom instruction pages must be reviewed manually; the provisioner preserves them.
+
+Public Pages: create unpublished drafts first. Use the current page revision for edits and publication. Confirm the exact content and destination with the user before publishing, unpublishing or changing a live page. Discovery reports whether the independent source-bound grants are enabled.

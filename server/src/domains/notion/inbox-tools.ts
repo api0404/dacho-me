@@ -93,7 +93,12 @@ async function access(user: string, lock = false) {
     !!journalSource &&
     !!account.command_source_id &&
     journalSource === account.command_source_id.replace(/-/g, "").toLowerCase();
-  return { grants, admin: account?.role === "admin", sensitive, journal };
+  const sourceMatches = (value: string | undefined) =>
+    !!value && !!account.command_source_id &&
+    value.replace(/-/g, "").toLowerCase() === account.command_source_id.replace(/-/g, "").toLowerCase();
+  const pages = sourceMatches(process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID);
+  const pagePublish = pages && sourceMatches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
+  return { grants, admin: account?.role === "admin", sensitive, journal, pages, pagePublish };
 }
 type Access = Awaited<ReturnType<typeof access>>;
 
@@ -103,7 +108,9 @@ function buildTools(user: string, auth: Access) {
     scopeEnabled(auth.grants, scope) &&
     (!["places:summary", "digital:summary"].includes(scope) ||
       auth.sensitive) &&
-    (!scope.startsWith("journal:") || auth.journal);
+    (!scope.startsWith("journal:") || auth.journal) &&
+    (!scope.startsWith("pages:") || auth.pages) &&
+    (scope !== "pages:publish" || auth.pagePublish);
   const run: RunTool = async (required, operation) => {
     const scopes = Array.isArray(required) ? required : [required];
     if (!scopes.some(permitted))
@@ -214,16 +221,16 @@ export async function executeInboxTool(
       "Unsupported tool or required module or explicit sensitive read consent is not enabled.",
     );
   if (observation) observation.readOnly = tool.readOnly;
-  const supplied =
-    item.action === "start_boostcamp_sync"
-      ? { ...item.input, requestId: item.requestId }
-      : item.input;
+  const pageWrite = ["create_public_page", "update_public_page", "publish_public_page", "unpublish_public_page"].includes(item.action);
+  const pageTool = pageWrite || ["list_public_pages", "get_public_page"].includes(item.action);
+  const usesRequestId = pageWrite || item.action === "start_boostcamp_sync";
+  const supplied = usesRequestId ? { ...item.input, requestId: item.requestId } : item.input;
   if (
-    item.action === "start_boostcamp_sync" &&
+    usesRequestId &&
     item.input.requestId !== undefined &&
     item.input.requestId !== item.requestId
   )
-    throw new HttpError(400, "Use the command requestId for the import.");
+    throw new HttpError(400, "Use the command requestId for this operation.");
   const validated = await tool.schema.safeParseAsync(supplied);
   if (!validated.success)
     throw new HttpError(
@@ -251,6 +258,8 @@ export async function executeInboxTool(
   // native write items. All canonical handlers remain in the shared toolset.
   const result = await inTransaction(postgresPool(), async () => {
     // Check under the account and module locks before both execution and replay.
+    // Page mutations need an exclusive account lock before the shared grant lock.
+    if (pageWrite) await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");
@@ -258,7 +267,10 @@ export async function executeInboxTool(
       user,
       "notion-tool",
       item.requestId,
-      { ...item, authorization: auth },
+      // Preserve the exact historical receipt fingerprint for existing tracker tools.
+      { ...item, authorization: pageTool ? auth : {
+        grants: auth.grants, admin: auth.admin, sensitive: auth.sensitive, journal: auth.journal,
+      } },
       invoke,
       () => {
         if (observation) observation.replay = true;

@@ -5,7 +5,7 @@ import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.m
 import { host, seedAccount, signIn } from "./accounts.mjs";
 
 test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay after a lost acknowledgement", async t => {
-  const keys = ["DACHO_NOTION_ADAPTER_ENABLED","DACHO_NOTION_COMMANDS_ENABLED","DACHO_NOTION_WEBHOOK_TOKEN","DACHO_NOTION_WEBHOOK_SOURCE_ID"];
+  const keys = ["DACHO_NOTION_ADAPTER_ENABLED","DACHO_NOTION_COMMANDS_ENABLED","DACHO_NOTION_WEBHOOK_TOKEN","DACHO_NOTION_WEBHOOK_SOURCE_ID","DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID","DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID"];
   const prior = keys.map(key => process.env[key]);
   t.after(() => {
     for (const [index, key] of keys.entries()) {
@@ -129,6 +129,25 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
 
   const { executeNotionCommand } = await import("../../dist/src/domains/notion/commands.js");
+  delete process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID;
+  delete process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID;
+  const pageCommand = cmd("create_public_page", {page:{name:"Notion draft",bio:"",links:[],featured:[]}});
+  await assert.rejects(executeNotionCommand("notion-owner",pageCommand),/Unsupported tool/);
+  process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID = inbox;
+  await assert.rejects(executeNotionCommand("notion-other",pageCommand),/Unsupported tool/);
+  const draftReceipt = await executeNotionCommand("notion-owner",pageCommand);
+  const draftPage = draftReceipt.data.page;
+  assert.equal(draftPage.published,false);
+  assert.deepEqual(await executeNotionCommand("notion-owner",pageCommand),draftReceipt);
+  const publication = cmd("publish_public_page",{pageId:draftPage.id,expectedRevision:draftPage.revision,slug:"notion-fixture",confirm:true});
+  await assert.rejects(executeNotionCommand("notion-owner",publication),/Unsupported tool/);
+  process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID = inbox;
+  const livePage = (await executeNotionCommand("notion-owner",publication)).data.page;
+  assert.equal(livePage.url,"https://dacho.me/notion-fixture");
+  const unpublished = await executeNotionCommand("notion-owner",cmd("unpublish_public_page",{pageId:livePage.id,expectedRevision:livePage.revision,confirm:true}));
+  assert.equal(unpublished.data.page.url,null);
+  delete process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID;
+  delete process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID;
   const food = {name:"Fixture coffee",unit:"ml",source:"estimate",macros:{kcal:2,protein:0.1,carbs:0.2,fat:0},amountPerPiece:100};
   const create = cmd("save_nutrition_food",{change:{action:"create",requestId:randomUUID(),profile:food}});
   await assert.rejects(executeNotionCommand("notion-other",create),/module/);
