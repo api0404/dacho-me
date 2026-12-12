@@ -63,22 +63,28 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
 <template>
   <fieldset class="page-block-editor" :disabled="disabled || busy">
     <legend>Content blocks</legend>
-    <p class="muted">Arrange sections, set their width and choose which ones are visible. Images are private until referenced by a published page.</p>
+    <p class="muted">Select a section to edit it in place. Images are private until referenced by a published page.</p>
     <div class="block-add"><button type="button" :disabled="blocks.length>=40" :aria-expanded="chooseBlock" @click="chooseBlock=!chooseBlock">+ Add section</button></div>
     <div v-if="chooseBlock" class="block-type-grid"><button v-for="type in blockTypes" :key="type.id" type="button" :disabled="!pageId && ['image','gallery'].includes(type.id)" @click="add(type.id)">{{type.name}}</button></div>
     <small v-if="!pageId" class="muted">Save the page as a draft before adding image blocks.</small>
     <div v-if="blocks.length" class="block-workspace">
       <ol class="block-list">
         <li v-for="(block,index) in blocks" :key="block.id" :class="{selected:block.id===selected}">
-          <button type="button" class="block-select" :aria-pressed="block.id===selected" @click="selected=block.id"><strong>{{ name(block) }}</strong><small v-if="excerpt(block)">{{excerpt(block)}}</small><small v-if="block.hidden">Hidden</small></button>
+          <button type="button" class="block-select" :aria-expanded="block.id===selected" @click="selected=selected===block.id?undefined:block.id">
+            <small class="block-kind">{{blockTypes.find(t=>t.id===block.kind)?.name}}</small>
+            <strong>{{ name(block) }}</strong>
+            <template v-if="block.id!==selected">
+              <img v-if="block.kind==='image' && block.assetId" :src="imageUrl(block.assetId)" :alt="block.alt" class="block-thumb" loading="lazy">
+              <small v-else-if="excerpt(block)">{{excerpt(block)}}</small>
+            </template>
+            <small v-if="block.hidden">Hidden</small>
+          </button>
           <div class="block-actions">
             <button type="button" :disabled="index===0" :aria-label="'Move '+name(block)+' up'" @click="move(index,-1)">↑</button>
             <button type="button" :disabled="index===blocks.length-1" :aria-label="'Move '+name(block)+' down'" @click="move(index,1)">↓</button>
             <button type="button" :aria-label="'Remove '+name(block)" @click="remove(index)">×</button>
           </div>
-        </li>
-      </ol>
-      <div v-if="active" :key="active.id" class="block-properties">
+      <div v-if="active && block.id===selected" :key="active.id" class="block-properties">
         <h3>{{ blockTypes.find(t=>t.id===active?.kind)?.name }}</h3>
         <label>Section title<input v-model="active.title" maxlength="120"></label>
         <details class="block-appearance"><summary>Appearance</summary><div class="block-options">
@@ -143,6 +149,8 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
           <button v-if="active.items.length<12" type="button" @click="active.items.push({label:'',value:0,unit:''})">Add value</button>
         </template>
       </div>
+        </li>
+      </ol>
     </div>
     <p v-if="error" role="alert">{{error}}</p>
     <details v-if="assets.length">
@@ -165,11 +173,16 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
 .page-block-editor { display:grid; gap:14px; min-width:0; border:1px solid var(--line); padding:16px; border-radius:var(--control-radius); }
 .page-block-editor legend { font-weight:600; }
 .block-add,.block-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-.block-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:12px; }
+.block-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .block-list { list-style:none; padding:0; margin:0; display:grid; align-content:start; gap:6px; }
 .block-list li { border:1px solid var(--line); border-radius:8px; padding:6px; display:grid; gap:5px; min-width:0; }
 .block-list li.selected { border-color:var(--text); }
-.block-select { text-align:left; overflow-wrap:anywhere; }
+.block-select { display:block;width:100%;text-align:left;overflow-wrap:anywhere;background:transparent;border:0;padding:10px 6px; }
+.block-select .block-kind{font-size:.75rem;letter-spacing:.025em}
+.block-thumb{display:block;max-height:180px;max-width:100%;object-fit:contain;margin-top:8px}
+.block-properties{padding:10px 6px;border-top:1px solid var(--line)}
+.block-list li{padding:10px}
+.block-actions{justify-content:flex-end}
 .block-actions button { padding:4px 8px; min-width:28px; }
 .block-properties,.block-item { display:grid; gap:10px; min-width:0; align-content:start; }
 .block-item { border-top:1px solid var(--line); padding-top:10px; }
