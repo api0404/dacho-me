@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { municipalityIndex } from "../dist/src/domains/places/geography.js";
 import { locationSegments } from "../dist/src/domains/places/location-segments.js";
-import { timeline } from "../dist/src/domains/places/analytics.js";
+import { timeline } from "../dist/src/domains/places/timeline.js";
 const min=60000;
 const polygon=(x,y)=>[[[x,y],[x+0.1,y],[x+0.1,y+0.1],[x,y+0.1],[x,y]]];
 const lookup=municipalityIndex({features:[
