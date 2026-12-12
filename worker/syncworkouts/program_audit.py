@@ -5,6 +5,7 @@ workout values. A successful response proves a shape, not active-plan authority.
 """
 from datetime import datetime, timezone
 import re
+import time
 
 from .transport import APIError, SyncError
 
@@ -113,6 +114,8 @@ def detail_candidates(enrollments):
 def inspect_program_api(http, identity, offset, pull=None):
     """Only read endpoints. No retry loop for the optional probe."""
     sources = []
+    deadline = time.monotonic() + 40
+    probe_blocked = False
     def add(source, data):
         if not isinstance(data, dict) or data.get("success") is False or data.get("error"):
             sources.append({"source": source, "status": "invalid", "fields": []})
@@ -127,12 +130,18 @@ def inspect_program_api(http, identity, offset, pull=None):
                "Referer": "https://www.boostcamp.app/", "User-Agent": "Mozilla/5.0"}
 
     def fetch(source, path, body):
+        nonlocal probe_blocked
+        if probe_blocked or time.monotonic() >= deadline:
+            sources.append({"source": source, "status": "not_available", "fields": []})
+            return {}
         try:
             result = http.send("POST", "https://newapi.boostcamp.app/api/www/" + path,
-                               body, headers=headers, retry=False)
+                               body, headers=headers, retry=False, timeout=8, max_attempts=1)
             add(source, result)
             return result
-        except (APIError, SyncError):
+        except (APIError, SyncError) as error:
+            if isinstance(error, APIError) and error.status == 429:
+                probe_blocked = True
             sources.append({"source": source, "status": "unavailable", "fields": []})
             return {}
 

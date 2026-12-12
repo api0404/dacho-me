@@ -1,6 +1,7 @@
 import asyncio
 from datetime import date, datetime, timedelta, tzinfo
 import random
+import time
 from urllib.parse import urlencode
 
 from aiohttp import ClientConnectionError, ClientPayloadError, ClientResponseError
@@ -36,6 +37,7 @@ class Boostcamp:
         return token
 
     def history(self, refresh_token: str, timezone: tzinfo, save_refresh, probe_program=False) -> dict:
+        started = time.monotonic()
         self._probe_program = probe_program
         self._program_pull = None
         self.program_audit = None
@@ -63,7 +65,7 @@ class Boostcamp:
                     source_id = str(workout.get("id", ""))
                     if source_id in durations:
                         workout["duration_seconds"] = durations[source_id]
-        if probe_program:
+        if probe_program and time.monotonic() - started < 540:
             # Optional discovery must never abort a valid history import.
             try:
                 self.program_audit = inspect_program_api(self.data, identity, int(offset.total_seconds() / 60), self._program_pull)
@@ -71,6 +73,7 @@ class Boostcamp:
                 self.program_audit = None
             finally:
                 self._program_pull = None
+        self._program_pull = None
         return history
 
     def durations(self, identity: str) -> dict[str, int]:

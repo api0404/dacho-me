@@ -44,7 +44,7 @@ export const programAuditSchema = z.object({
   })).max(5),
 });
 const outcomeSchema = z.object({
-  programAudit: programAuditSchema.optional(),
+  programAudit: programAuditSchema.optional().catch(undefined),
   ok: z.boolean(),
   code: z.string().optional(),
   refreshToken: z.string().optional(),
