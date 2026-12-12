@@ -73,6 +73,8 @@ const periodRows = computed(() => {
       known: day.known,
       movement: day.movement,
       unknown: day.unknown,
+      unclassified: day.unclassified ?? 0,
+      uncertain: day.uncertain ?? 0,
     }));
   const groups = days.value.length <= 98 ? data.weeks : data.months;
   return groups.map(([label, known]) => ({
@@ -80,12 +82,14 @@ const periodRows = computed(() => {
     known,
     movement: 0,
     unknown: 0,
+    unclassified: 0,
+    uncertain: 0,
   }));
 });
 const scale = computed(() =>
   Math.max(
     1,
-    ...periodRows.value.map((row) => row.known + row.movement + row.unknown),
+    ...periodRows.value.map((row) => row.known + row.movement + row.unknown + row.unclassified + row.uncertain),
   ),
 );
 function dayLabel(day: string) {
@@ -106,6 +110,10 @@ function dayLabel(day: string) {
 <template>
   <section class="places-section places-panel dashboard-panel dashboard-inset">
     <PlacesDistribution :analysis="analysis" :zones="zones" />
+    <div v-if="analysis.byMunicipality?.length" class="places-section">
+      <h3>Unassigned time by municipality</h3>
+      <div v-for="area in analysis.byMunicipality" :key="area.name" class="places-entry"><span>{{ area.name }}</span><strong>{{ duration(area.duration) }}</strong></div>
+    </div>
   </section>
   <section
     v-if="analysis.from !== analysis.to && periodRows.length"
@@ -137,6 +145,8 @@ function dayLabel(day: string) {
             class="places-time-movement"
             :style="{ width: (row.movement / scale) * 100 + '%' }"
           ></span>
+          <span class="places-time-unclassified" :style="{ width: (row.unclassified / scale) * 100 + '%' }"></span>
+          <span class="places-time-uncertain" :style="{ width: (row.uncertain / scale) * 100 + '%' }"></span>
           <span
             class="places-time-unknown"
             :style="{ width: (row.unknown / scale) * 100 + '%' }"
@@ -145,14 +155,14 @@ function dayLabel(day: string) {
         <strong>{{ duration(row.known) }}</strong>
         <span class="places-period-accessible" v-if="days.length <= 31"
           >{{ duration(row.movement) }} estimated movement,
-          {{ duration(row.unknown) }} unknown</span
+          {{ duration(row.unclassified) }} unclassified, {{ duration(row.uncertain) }} insufficient evidence, {{ duration(row.unknown) }} unknown / filtered</span
         >
       </div>
     </div>
     <div v-if="days.length <= 31" class="places-coverage">
       <small><i class="period-known" /> In zones</small
       ><small><i class="places-time-movement" /> Est. movement</small
-      ><small><i class="places-time-unknown" /> Unknown</small>
+      ><small><i class="places-time-unclassified" /> Unclassified</small><small><i class="places-time-uncertain" /> Insufficient evidence</small><small><i class="places-time-unknown" /> Unknown / filtered</small>
     </div>
     <dl
       v-if="

@@ -1,3 +1,5 @@
+import { locationSegments, type LocationSegment } from "./location-segments.js";
+import type { Area } from "./geography.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
@@ -86,12 +88,16 @@ async function loadEvents(
 
 type Span = { start: number; end: number };
 type Coverage = Span & {
-  type: "known" | "movement" | "unknown";
+  type: "known" | "movement" | "unknown" | "unclassified" | "uncertain";
+  standalone?: boolean;
+  area?: Area;
+  destination?: Area;
+  sampleCount?: number;
   zoneId?: string;
   method?: Visit["method"];
   reconstructed?: boolean;
 };
-function timeline(start: number, end: number, visits: Visit[], trips: Trip[]) {
+export function timeline(start: number, end: number, visits: Visit[], trips: Trip[], additional: LocationSegment[] = [], events: Event[] = []) {
   const items: Coverage[] = [
     ...visits.flatMap((visit) => {
       const blocks: Coverage[] = [];
@@ -133,7 +139,35 @@ function timeline(start: number, end: number, visits: Visit[], trips: Trip[]) {
     cursor = to;
   }
   if (cursor < end) output.push({ start: cursor, end, type: "unknown" });
-  return output;
+  // Overlay additional evidence only where no personal visit or zone trip exists.
+  const enriched: Coverage[] = [];
+  const stamps = events.filter(e => e.kind === "location").map(e => e.stamp).sort((a,b)=>a-b);
+  let index=0, sampleIndex=0;
+  const gap = (from: number, to: number) => {
+    if (to<=from) return;
+    while(sampleIndex<stamps.length && stamps[sampleIndex]<from) sampleIndex++;
+    const first=sampleIndex;
+    while(sampleIndex<stamps.length && stamps[sampleIndex]<to) sampleIndex++;
+    const sampleCount=sampleIndex-first;
+    enriched.push({start:from,end:to,type:sampleCount?"uncertain":"unknown",...(sampleCount&&{sampleCount})});
+  };
+  for (const block of output) {
+    if (block.type !== "unknown") { enriched.push(block); continue; }
+    let at=block.start;
+    while(index<additional.length && additional[index].end<=at) index++;
+    while(index<additional.length && additional[index].start<block.end) {
+      const item=additional[index];
+      const from=Math.max(at,item.start), to=Math.min(block.end,item.end);
+      if (to>from) {
+        gap(at,from);
+        enriched.push({...item,start:from,end:to});
+        at=to;
+      }
+      if(item.end<=block.end) index++; else break;
+    }
+    gap(at,block.end);
+  }
+  return enriched;
 }
 const ms = (span: Span) => span.end - span.start;
 const overlap = (span: Span, start: number, end: number) =>
@@ -225,6 +259,8 @@ function periodStats(
     known: number;
     movement: number;
     unknown: number;
+    unclassified: number;
+    uncertain: number;
   }[] = [];
   let index = 0;
   for (
@@ -235,7 +271,7 @@ function periodStats(
     const start = range.calendar.startOfDay(day),
       end = range.calendar.startOfDay(shiftDay(day, 1));
     while (timeline[index] && timeline[index].end <= start) index++;
-    const sums = { known: 0, movement: 0, unknown: 0 };
+    const sums = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
     for (let i = index; timeline[i] && timeline[i].start < end; i++)
       sums[timeline[i].type] += overlap(timeline[i], start, end);
     daily.push({ day, ...sums });
@@ -499,9 +535,9 @@ export async function readPlaces(
       start: Math.max(trip.start, range.start),
       end: Math.min(trip.end, end),
     }));
-  const spans = timeline(range.start, end, clipped, trips);
+  const spans = timeline(range.start, end, clipped, trips, filtered ? [] : locationSegments(byDevice, deleted), filtered ? [] : events);
   const byZone = visitStats(clipped, map, timezone);
-  const totals = { known: 0, movement: 0, unknown: 0 };
+  const totals = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
   for (const span of spans) totals[span.type] += ms(span);
   const reconstructedDuration = spans.reduce(
     (sum, span) => sum + (span.reconstructed ? ms(span) : 0),
@@ -546,6 +582,7 @@ export async function readPlaces(
     visits: clipped,
     trips,
     spans,
+    byMunicipality: sumBy(spans.filter(span => span.area && !span.destination).map(span => ({ name: span.area!.name, duration: ms(span) }))),
     byZone,
     totals,
     reconstructedDuration,

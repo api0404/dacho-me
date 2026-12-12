@@ -33,6 +33,7 @@ export function registerPlacesTools(
           timezone: data.timezone,
           sampleCount: data.sampleCount,
           totalsMilliseconds: data.totals,
+          unassignedMunicipalities: data.byMunicipality,
           reconstructedMilliseconds: data.reconstructedDuration,
           zones: data.byZone.map(
             ({ name, category, count, duration, average }) => ({
@@ -62,6 +63,7 @@ export function registerPlacesTools(
           to: data.to,
           timezone: data.timezone,
           categories: data.byCategory,
+          unassignedMunicipalities: data.byMunicipality,
           periods: data.periods,
         };
       }),

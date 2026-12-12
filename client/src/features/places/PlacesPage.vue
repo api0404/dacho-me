@@ -46,6 +46,7 @@ import {
 import {
   ongoingVisit,
   isTrailingUnknown,
+  locationSegmentLabel,
   canCreateZoneAt,
   reconstructedTime,
 } from "./model";
@@ -871,6 +872,7 @@ watch(tab, () => {
               v-if="analysis && from === to"
               :analysis="analysis"
               :zones="config.zones"
+              :filtered="!!(zone || category)"
               :pending="pendingVisit"
               :show-legend="false"
               :show-diagnostics="false"
@@ -967,9 +969,9 @@ watch(tab, () => {
                       :name="
                         item.type === 'visit'
                           ? (zoneFor(item.zoneId)?.icon ?? 'pin')
-                          : item.type === 'trip'
+                          : item.type === 'trip' || item.type === 'movement'
                             ? 'travel'
-                            : 'history'
+                            : item.type === 'unclassified' ? 'pin' : 'history'
                       "
                       :size="19"
                     />
@@ -1033,13 +1035,11 @@ watch(tab, () => {
                     >
                     <template v-else
                       ><span class="muted">{{
-                        zone || category
-                          ? "No data or outside filters"
-                          : "No location data"
+                        locationSegmentLabel(item, !!(zone || category))
                       }}</span
                       ><small>{{
                         duration(item.end - item.start)
-                      }}</small></template
+                      }}{{ item.sampleCount ? " · " + item.sampleCount + " recorded fixes" : "" }}</small></template
                     >
                   </div>
                 </li>

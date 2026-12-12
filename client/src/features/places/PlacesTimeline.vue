@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import {
   duration,
+  locationSegmentLabel,
   type Analysis,
   type Span,
   type Visit,
@@ -14,6 +15,7 @@ const props = defineProps<{
   pending?: Visit;
   showLegend?: boolean;
   showDiagnostics?: boolean;
+  filtered?: boolean;
 }>();
 const zone = (id?: string) => props.zones.find((zone) => zone.id === id);
 const span = computed(() =>
@@ -40,10 +42,7 @@ function pendingBlock(block: Span) {
 function label(block: Span) {
   return pendingBlock(block)
     ? "Unconfirmed continuation"
-    : (zone(block.zoneId)?.name ??
-        (block.type === "movement"
-          ? "Estimated movement"
-          : "No location data"));
+    : (zone(block.zoneId)?.name ?? locationSegmentLabel(block, props.filtered));
 }
 function time(value: number) {
   if (value === props.analysis.calendarEnd && day.value) return "24:00";
@@ -106,17 +105,7 @@ const positions = computed(() => {
               block.end === analysis.end,
           },
         ]"
-        :title="
-          (pending &&
-          block.type === 'unknown' &&
-          block.start === pending.end &&
-          block.end === analysis.end
-            ? 'Unconfirmed continuation'
-            : (zone(block.zoneId)?.name ??
-              (block.type === 'movement' ? 'Estimated movement' : 'Unknown'))) +
-          ' · ' +
-          duration(block.end - block.start)
-        "
+        :title="describe(block)"
         :style="{
           width: ((block.end - block.start) * 100) / span + '%',
           '--places-zone': zone(
@@ -173,9 +162,11 @@ const positions = computed(() => {
         ><i class="places-time-movement" />
         {{ duration(analysis.totals.movement) }} estimated movement</small
       >
+      <small v-if="analysis.totals.unclassified"><i class="places-time-unclassified" /> {{ duration(analysis.totals.unclassified) }} unclassified</small>
+      <small v-if="analysis.totals.uncertain"><i class="places-time-uncertain" /> {{ duration(analysis.totals.uncertain) }} insufficient evidence</small>
       <small
         ><i class="places-time-unknown" />
-        {{ duration(analysis.totals.unknown) }} unknown</small
+        {{ duration(analysis.totals.unknown) }} {{ filtered ? "unknown / filtered" : "no data" }}</small
       >
     </div>
   </div>
