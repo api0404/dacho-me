@@ -19,3 +19,22 @@ test("projection keeps explicit targets and does not invent weekdays",()=>{
  assert.deepEqual(slots[0].rir,[1,2]);
  assert.equal(slots[0].weekday,"");
 });
+
+test("projection reads Boostcamp rep and RPE ranges and fixed RPE", () => {
+ const snapshot = structuredClone(plan.snapshot);
+ const fixed = { ...set, target: 8, targetMin: null, targetMax: null, targetType: "reps",
+   targetUnit: "minutes", intensity: [8.5], intensityUnit: "RPE" };
+ const ranged = { ...set, target: 0, targetType: "reps_range", targetUnit: "minutes",
+   intensity: [8, 9], intensityUnit: "RPE_range" };
+ snapshot.workouts[0].exercises = [
+   { ...exercise, sets: [fixed] },
+   { ...exercise, id: "another", sets: [ranged] },
+ ];
+ const [fixedSlot, rangedSlot] = currentProgramSlots({
+   snapshot, current_week: 1, observed_at: new Date("2026-12-12"),
+ });
+ assert.deepEqual(fixedSlot.reps, [8, 8]);
+ assert.deepEqual(fixedSlot.rir, [1.5, 1.5]);
+ assert.deepEqual(rangedSlot.reps, [6, 8]);
+ assert.deepEqual(rangedSlot.rir, [1, 2]);
+});

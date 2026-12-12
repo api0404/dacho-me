@@ -23,6 +23,51 @@ const workout = sets => ({
 });
 const ingest = (user, payload) => inTransaction(postgresPool(), client => saveWorkouts(client, user, [payload]));
 
+test("Boostcamp program versions preserve the complete plan and survive a failed update", async () => {
+  const { saveProgram } = await import("../../dist/src/domains/training/boostcamp-program.js");
+  const { trainingAnalytics } = await import("../../dist/src/domains/training/service.js");
+  const { inSavepoint } = await import("../../dist/src/shared/postgres.js");
+  const user = "program-owner";
+  await seedAccount(fixture.pool, user, { boostcamp: true });
+
+  const set = { target: 0, targetMin: 6, targetMax: 8, targetType: "reps_range",
+    targetUnit: "minutes", intensity: [8, 9], intensityUnit: "RPE_range", source: "", from: "" };
+  const exercise = { id: "press", key: "", name: "Press", type: "", muscles: [],
+    note: "", alternatives: [], sets: [set] };
+  const workouts = [0, 1].map(week => ({
+    id: `week:${week}:day:0`, week, day: 0, name: "Upper", exercises: [exercise],
+  }));
+  const plan = { programId: "first", enrollmentId: "enrolled", week: 0, day: 0,
+    snapshot: { title: "Test plan", variation: "", variationIndex: 0, workouts } };
+  const save = value => inTransaction(postgresPool(), client => saveProgram(client, user, value));
+
+  assert.equal((await save(plan)).version, "v1.0");
+  assert.equal((await save({ ...plan, week: 1 })).changed, false);
+  const { program } = await trainingAnalytics(user);
+  assert.equal(program.versionCount, 1);
+  assert.equal(program.weeks, 2);
+  assert.equal(program.currentWeek, 2);
+  assert.deepEqual(program.days[0].slots[0].reps, [6, 8]);
+  assert.deepEqual(program.days[0].slots[0].rir, [1, 2]);
+
+  const changed = { ...plan, snapshot: { ...plan.snapshot, title: "Updated plan" } };
+  await inTransaction(postgresPool(), async client => {
+    await assert.rejects(inSavepoint(async () => {
+      await saveProgram(client, user, changed);
+      await client.query("SELECT 1/0");
+    }));
+  });
+  assert.equal((await trainingAnalytics(user)).program.version, "v1.0");
+  assert.equal((await save(changed)).version, "v1.1");
+  assert.equal((await save({ ...changed, programId: "second" })).version, "v2.0");
+  const { rows } = await fixture.pool.query(`
+    SELECT major, minor, jsonb_array_length(snapshot->'workouts') AS workouts
+    FROM training.boostcamp_program_versions WHERE user_id=$1 ORDER BY major, minor
+  `, [user]);
+  assert.deepEqual(rows.map(row => [row.major, row.minor, row.workouts]),
+    [[1, 0, 2], [1, 1, 2], [2, 0, 2]]);
+});
+
 async function historical(user, sets) {
   const { pool } = fixture;
   await seedAccount(pool, user, { files: true, boostcamp: true });

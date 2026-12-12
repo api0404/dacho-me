@@ -1,6 +1,6 @@
 # Boostcamp program synchronization audit
 
-**Status: read-only discovery implemented; canonical plan import not enabled.**
+**Status: active account-owned plan import implemented.**
 
 ## Repository findings
 
@@ -27,4 +27,8 @@ The public API is undocumented for these account-specific payloads and can chang
 
 ## Current implementation
 
-The worker decodes the account-owned user_program variations, checks the active program ID against home/programs, requires a complete own-program page, verifies unique workout positions and declared week/day counts, and requires exactly one variation matching the next workout's exercise order and target prescriptions. It imports the full selected variation, projects its current week into the existing Program UI and MCP response, and saves versions in one table. First import is v1.0; a different program ID increments the major version, a changed normalized snapshot increments the minor version. A new enrollment or week alone does not increment the version. Failure preserves the last good version; status exposes a reason. No manual editor. Historical workouts continue to use legacy matching rather than applying a new plan retrospectively. The full-version snapshots are persisted but no historical browsing UI is implemented yet. Only the next workout is independently cross-checked, not all enrollment-specific changes. Test fixtures reflect the observed schema but serialized variations still need live verification.
+The worker decodes the account-owned user_program variations, checks the active program ID against home/programs, requires a complete own-program page, verifies unique workout positions and declared week/day counts, and requires exactly one variation matching the next workout's exercise order and target prescriptions. It imports the full selected variation, projects its current week into the existing Program UI and MCP response, and saves versions in one table. First import is v1.0; a different program ID increments the major version, a changed normalized snapshot increments the minor version. A new enrollment or week alone does not increment the version. Failure preserves the last good version; status exposes a reason. No manual editor. Historical workouts continue to use legacy matching rather than applying a new plan retrospectively. The full-version snapshots are persisted but no historical browsing UI is implemented yet. Only the next workout is independently cross-checked, not all enrollment-specific changes.
+
+## VPS verification of the provider payload
+
+The authenticated sync pull returned a complete account-owned program with 18 weeks, 72 workouts, and 1,422 prescribed sets. Boostcamp uses numeric `intensity` for fixed RPE and a list for `RPE_range`. Rejecting the scalar failed the whole plan even though workout history succeeded. Normalizing the scalar to a single-element list verified the entire payload against the active enrollment's next-workout prescription. The Program projection uses `reps_range` and `RPE_range` for the displayed rep and RIR ranges and presents the current week as a one-based ordinal. The worker also pulls the program when history is empty.

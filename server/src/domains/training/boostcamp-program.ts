@@ -83,15 +83,16 @@ function common(ranges: Range[]): Range {
   return first && ranges.every(r => r[0] === first[0] && r[1] === first[1]) ? first : [null, null];
 }
 function reps(set: SetPrescription): Range {
-  if (!["rep", "reps", "repetition", "repetitions"].some(unit => [set.targetType.toLowerCase(), set.targetUnit.toLowerCase()].includes(unit))) return [null, null];
+  if (!["rep", "reps", "reps_range", "repetition", "repetitions"].some(unit => [set.targetType.toLowerCase(), set.targetUnit.toLowerCase()].includes(unit))) return [null, null];
   const min = set.targetMin ?? set.target, max = set.targetMax ?? set.target;
   return min !== null && max !== null && min > 0 && max >= min ? [min, max] : [null, null];
 }
 function rir(set: SetPrescription): Range {
   const [a,b = a] = set.intensity;
   if (a == null || b == null || a < 0 || b < a || b > 10) return [null, null];
-  if (set.intensityUnit.toLowerCase() === "rir") return [a,b];
-  if (set.intensityUnit.toLowerCase() === "rpe" && a > 0) return [10-b,10-a];
+  const unit = set.intensityUnit.toLowerCase();
+  if (unit === "rir" || unit === "rir_range") return [a,b];
+  if ((unit === "rpe" || unit === "rpe_range") && a > 0) return [10-b,10-a];
   return [null,null];
 }
 export function currentProgramSlots(plan: StoredPlan): TrainingSlot[] {

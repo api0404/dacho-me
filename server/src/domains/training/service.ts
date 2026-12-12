@@ -55,12 +55,14 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
     })),
   );
   const current = imported.rows[0];
+  const weeks = [...new Set(current?.snapshot.workouts.map(w => w.week))]
+    .sort((a, b) => a - b);
   const program = current ? {
     ...programFrom(currentProgramSlots(current)),
     source: "boostcamp" as const, title: current.snapshot.title,
     version: `v${current.major}.${current.minor}`, versionCount: current.version_count,
-    currentWeek: current.current_week, nextDay: current.next_day,
-    weeks: new Set(current.snapshot.workouts.map(w => w.week)).size,
+    currentWeek: weeks.indexOf(current.current_week) + 1, nextDay: current.next_day,
+    weeks: weeks.length,
     checkedAt: current.checked_at.toISOString(),
   } : { ...legacy, source: "legacy" as const };
   const history = sessionsFrom(

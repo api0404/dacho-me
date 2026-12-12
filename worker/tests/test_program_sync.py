@@ -1,7 +1,10 @@
 import json
 import unittest
 from copy import deepcopy
+from datetime import timezone
+from unittest.mock import patch
 
+from syncworkouts.boostcamp import Boostcamp
 from syncworkouts.program_sync import read_program
 
 
@@ -20,6 +23,39 @@ def fixture():
 
 
 class ProgramSyncTests(unittest.TestCase):
+    def test_imports_fixed_rpe_and_rpe_ranges_across_weeks(self):
+        pull, home = fixture()
+        own = pull["data"]["paged"]["user_program"]["updated"][0]
+        variations = json.loads(own["variations"])
+        workouts = variations[0]["workouts"]
+        workouts[0]["exercises"][0]["sets"] = [
+            {"target": 8, "target_type": "reps", "target_unit": "minutes",
+             "intensity": 8.5, "intensity_unit": "RPE"},
+        ]
+        ranged = {"target": 0, "target_min": 6, "target_max": 8, "target_type": "reps_range",
+                  "target_unit": "minutes", "intensity": [8, 9], "intensity_unit": "RPE_range"}
+        workouts[1]["exercises"][0]["sets"] = [ranged]
+        home["data"][0]["nextWorkout"]["exercises"][0]["sets"] = [ranged]
+        own["variations"] = json.dumps(variations)
+
+        result = read_program(pull, home)
+        self.assertEqual(result["state"], "verified")
+        sets = [w["exercises"][0]["sets"][0] for w in result["plan"]["snapshot"]["workouts"]]
+        self.assertEqual([s["intensity"] for s in sets], [[8.5], [8, 9]])
+        self.assertEqual([s["intensityUnit"] for s in sets], ["RPE", "RPE_range"])
+        self.assertEqual([s["targetType"] for s in sets], ["reps", "reps_range"])
+
+    def test_imports_program_even_without_workout_history(self):
+        pull, home = fixture()
+        client = Boostcamp()
+        with patch.object(client.auth, "send", return_value={"id_token": "fresh"}), \
+             patch.object(client, "fetch", return_value={"data": {}}), \
+             patch.object(client.data, "send", side_effect=[pull, home]) as send:
+            self.assertEqual(client.history("saved", timezone.utc, lambda _: None, sync_program=True), {})
+        self.assertEqual(client.program_result["state"], "verified")
+        self.assertEqual([c.kwargs["headers"]["Authorization"] for c in send.call_args_list],
+                         ["Bearer fresh", "FirebaseIdToken:fresh"])
+
     def test_decodes_own_plan_and_verifies_next_workout(self):
         pull, home = fixture()
         result = read_program(pull, home)

@@ -22,8 +22,6 @@ class Boostcamp:
         self.data = HTTP("Boostcamp")
         self.program_audit = None
         self.program_result = None
-        self._program_pull = None
-        self._sync_program = False
 
     def login(self, email: str, password: str) -> str:
         api = BoostcampAPI(timeout=25)
@@ -40,9 +38,8 @@ class Boostcamp:
 
     def history(self, refresh_token: str, timezone: tzinfo, save_refresh, probe_program=False, sync_program=False) -> dict:
         started = time.monotonic()
-        self._sync_program = sync_program or probe_program
+        sync_program = sync_program or probe_program
         self.program_result = None
-        self._program_pull = None
         self.program_audit = None
         try:
             tokens = self.auth.send("POST", BoostcampEndpoints.FIREBASE_REFRESH_URL,
@@ -61,36 +58,33 @@ class Boostcamp:
         offset = datetime.now(timezone).utcoffset() or timedelta()
         api = BoostcampAPI(token=identity, timeout=25)
         history = validate_history(asyncio.run(self.fetch(api, int(offset.total_seconds() / 60))))
+        pull = None
         if any(history.values()):
-            durations = self.durations(identity)
+            pull = self.pull(identity)
+            durations = validate_durations(pull)
             for workouts in history.values():
                 for workout in workouts:
                     source_id = str(workout.get("id", ""))
                     if source_id in durations:
                         workout["duration_seconds"] = durations[source_id]
-        if self._sync_program and time.monotonic() - started < 540:
-            # Optional discovery must never abort a valid history import.
+        if sync_program and time.monotonic() - started < 540:
             try:
-                audit = inspect_program_api(self.data, identity, int(offset.total_seconds() / 60), self._program_pull,
-                    on_home=lambda home: setattr(self, "program_result", read_program(self._program_pull, home)),
+                # An active plan can exist before the first logged workout.
+                if pull is None:
+                    pull = self.pull(identity)
+                audit = inspect_program_api(self.data, identity, int(offset.total_seconds() / 60), pull,
+                    on_home=lambda home: setattr(self, "program_result", read_program(pull, home)),
                     discovery=probe_program)
                 if probe_program:
                     self.program_audit = audit
             except (SyncError, ValueError, TypeError, KeyError, OSError):
                 self.program_audit = None
-            finally:
-                self._program_pull = None
-        self._program_pull = None
         return history
 
-    def durations(self, identity: str) -> dict[str, int]:
-        result = self.data.send("POST", "https://newapi.boostcamp.app/api/data/sync/v3/pull", {},
+    def pull(self, identity: str) -> dict:
+        return self.data.send("POST", "https://newapi.boostcamp.app/api/data/sync/v3/pull", {},
             headers={"Authorization": f"Bearer {identity}", "Origin": "https://www.boostcamp.app",
                      "Referer": "https://www.boostcamp.app/", "User-Agent": "Mozilla/5.0"})
-        durations = validate_durations(result)
-        if self._sync_program:
-            self._program_pull = result
-        return durations
 
     @staticmethod
     async def fetch(api: BoostcampAPI, offset: int) -> dict:

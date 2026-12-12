@@ -139,13 +139,15 @@ def inspect_program_api(http, identity, offset, pull=None, on_home=None, discove
     deadline = time.monotonic() + 40
     probe_blocked = False
     def add(source, data):
+        if not discovery:
+            return
         if not isinstance(data, dict) or data.get("success") is False or data.get("error"):
             sources.append({"source": source, "status": "invalid", "fields": []})
             return
         sources.append({"source": source, "status": "ok", "fields": shape(data)})
-    if pull is not None:
+    if discovery and pull is not None:
         add("sync_pull_program_tables", pull_program_sections(pull))
-    else:
+    elif discovery:
         sources.append({"source": "sync_pull_program_tables", "status": "not_available", "fields": []})
 
     headers = {"Authorization": f"FirebaseIdToken:{identity}", "Origin": "https://www.boostcamp.app",
@@ -167,10 +169,10 @@ def inspect_program_api(http, identity, offset, pull=None, on_home=None, discove
             sources.append({"source": source, "status": "unavailable", "fields": []})
             return {}
 
-    enrolled = fetch("enrolled_programs", "user_programs/list", {}) if discovery else {}
     home = fetch("home_programs", "home/programs", {"timezone_offset": offset})
     if on_home is not None:
         on_home(home)
+    enrolled = fetch("enrolled_programs", "user_programs/list", {}) if discovery else {}
     for index, program_id in enumerate(detail_candidates(enrolled), 1):
         fetch(f"program_details_{index}", "programs/get", {"id": program_id})
     return {"checkedAt": datetime.now(timezone.utc).isoformat(),

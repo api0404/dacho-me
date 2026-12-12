@@ -56,12 +56,12 @@ class ProgramAuditTests(unittest.TestCase):
     def test_probe_uses_read_endpoints_and_contains_failures(self):
         http = Mock()
         http.send.side_effect = [
-            {"data": {"rows": [{"program_id": "private-id", "status": "doing"}]}},
             APIError("Boostcamp", 403),
+            {"data": {"rows": [{"program_id": "private-id", "status": "doing"}]}},
             {"data": {"weeks": [{"days": []}]}},
         ]
         audit = inspect_program_api(http, "secret-token", 60, {"data": {}})
-        self.assertEqual([s["status"] for s in audit["sources"]], ["ok", "ok", "unavailable", "ok"])
+        self.assertEqual([s["status"] for s in audit["sources"]], ["ok", "unavailable", "ok", "ok"])
         self.assertEqual(http.send.call_args_list[-1].args[2], {"id": "private-id"})
         self.assertNotIn("private-id", str(audit))
         self.assertNotIn("secret-token", str(audit))

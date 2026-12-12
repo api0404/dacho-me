@@ -46,6 +46,9 @@ def optional_text(value, limit=240):
 def prescription(raw):
     require(isinstance(raw, dict), "invalid_set")
     intensity = raw.get("intensity")
+    # Boostcamp uses a scalar for a fixed effort and an array for a range.
+    if type(intensity) in (int, float):
+        intensity = [intensity]
     if intensity is not None:
         require(isinstance(intensity, list) and len(intensity) <= 8, "invalid_intensity")
         intensity = [number(value) for value in intensity]
