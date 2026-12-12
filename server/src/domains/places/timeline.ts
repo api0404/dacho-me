@@ -1,6 +1,6 @@
 import type { Event } from "./model.js";
 import type { Area } from "./geography.js";
-import type { LocationSegment } from "./location-segments.js";
+import { clipSegment, type LocationPart, type LocationSegment } from "./location-segments.js";
 import type { Trip, Visit } from "./visits.js";
 
 export type Span = { start: number; end: number };
@@ -10,6 +10,8 @@ export type Coverage = Span & {
   area?: Area;
   destination?: Area;
   sampleCount?: number;
+  parts?: LocationPart[];
+  reconstructedMilliseconds?: number;
   zoneId?: string;
   method?: Visit["method"];
   reconstructed?: boolean;
@@ -77,7 +79,7 @@ export function timeline(start: number, end: number, visits: Visit[], trips: Tri
       const from=Math.max(at,item.start), to=Math.min(block.end,item.end);
       if (to>from) {
         gap(at,from);
-        enriched.push({...item,start:from,end:to});
+        enriched.push(from === item.start && to === item.end ? item : clipSegment(item, from, to));
         at=to;
       }
       if(item.end<=block.end) index++; else break;

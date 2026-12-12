@@ -47,6 +47,8 @@ import {
   ongoingVisit,
   isTrailingUnknown,
   locationSegmentLabel,
+  segmentDuration,
+  segmentEvidence,
   canCreateZoneAt,
   reconstructedTime,
 } from "./model";
@@ -1033,14 +1035,26 @@ watch(tab, () => {
                         {{ duration(item.end - item.start) }} estimated</small
                       ></template
                     >
-                    <template v-else
-                      ><span class="muted">{{
-                        locationSegmentLabel(item, !!(zone || category))
-                      }}</span
-                      ><small>{{
-                        duration(item.end - item.start)
-                      }}{{ item.sampleCount ? " · " + item.sampleCount + " recorded fixes" : "" }}</small></template
-                    >
+                    <template v-else>
+                      <details v-if="item.parts && (item.parts.length > 1 || item.reconstructedMilliseconds)" class="places-segment-details">
+                        <summary>
+                          <span class="places-row-label">
+                            <strong>{{ locationSegmentLabel(item, !!(zone || category)) }}</strong>
+                            <small>{{ segmentDuration(item.end - item.start) }}<template v-if="segmentEvidence(item)"> · {{ segmentEvidence(item) }}</template></small>
+                          </span>
+                          <AppIcon name="right" :size="16" class="places-chevron" />
+                        </summary>
+                        <div class="places-history-detail">
+                          <small v-for="part in item.parts" :key="part.start">
+                            {{ time(part.start) }}–{{ time(part.end) }} · {{ locationSegmentLabel(part) }} · {{ segmentDuration(part.end - part.start) }}<template v-if="part.reconstructed"> · Reconstructed</template>
+                          </small>
+                        </div>
+                      </details>
+                      <template v-else>
+                        <span class="muted">{{ locationSegmentLabel(item, !!(zone || category)) }}</span>
+                        <small>{{ segmentDuration(item.end - item.start) }}{{ item.sampleCount ? " · " + item.sampleCount + (item.sampleCount === 1 ? " recorded fix" : " recorded fixes") : "" }}<template v-if="segmentEvidence(item)"> · {{ segmentEvidence(item) }}</template></small>
+                      </template>
+                    </template>
                   </div>
                 </li>
               </ol>

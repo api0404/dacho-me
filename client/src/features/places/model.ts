@@ -87,6 +87,8 @@ export type Span = {
   area?: { id: string; name: string; country: string; state?: string };
   destination?: { id: string; name: string; country: string; state?: string };
   sampleCount?: number;
+  parts?: Span[];
+  reconstructedMilliseconds?: number;
   zoneId?: string;
   method?: Visit["method"];
   reconstructed?: boolean;
@@ -259,4 +261,13 @@ export function locationSegmentLabel(span: Span, filtered = false) {
   if (span.type === "unclassified") return span.area ? "Unassigned location in " + span.area.name : "Unclassified location";
   if (span.type === "uncertain") return "Insufficient location evidence";
   return filtered ? "No data or outside filters" : "No location data";
+}
+
+export function segmentDuration(ms: number) {
+  return ms > 0 && ms < 60_000 ? "<1 min" : duration(ms);
+}
+export function segmentEvidence(span: Span) {
+  return span.reconstructedMilliseconds
+    ? segmentDuration(span.reconstructedMilliseconds) + " reconstructed"
+    : span.type === "movement" ? "Estimated movement" : "";
 }

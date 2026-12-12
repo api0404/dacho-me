@@ -36,3 +36,40 @@ test("personal zones take precedence and uncovered periods stay unknown",()=>{
  assert.deepEqual(spans.map(s=>s.type),["movement","known","movement","uncertain"]);
  assert.equal(spans.reduce((sum,s)=>sum+s.end-s.start,0),10*min);
 });
+
+test("a plausible long cross-town gap is reconstructed and short intermediate stops are grouped", () => {
+  const points = [fix(0,14.21),fix(3*min,14.22),fix(4*min,14.22),fix(26*min,14.32),fix(31*min,14.33),fix(36*min,14.33)];
+  const segments = locationSegments(new Map([["a",points]]),[],lookup);
+  assert.deepEqual(segments.map(s=>[s.type,s.area?.name,s.destination?.name,s.start,s.end]),[
+    ["movement","Linz","Other",0,26*min],
+    ["movement","Other",undefined,26*min,31*min],
+    ["unclassified","Other",undefined,31*min,36*min],
+  ]);
+  assert.equal(segments[0].reconstructedMilliseconds,22*min);
+  assert.equal(segments[0].parts.length,3);
+  assert.equal(segments[0].parts[1].type,"unclassified");
+  const spans=timeline(10*min,26*min,[],[],segments,points);
+  assert.equal(spans[0].reconstructedMilliseconds,16*min);
+  assert.equal(spans[0].area,undefined);
+});
+test("same-town movement absorbs brief stops but not a five-minute stay", () => {
+  const points=[fix(0,14.21),fix(2*min,14.22),fix(3*min,14.22),fix(6*min,14.23),fix(11*min,14.23),fix(14*min,14.24)];
+  const segments=locationSegments(new Map([["a",points]]),[],lookup);
+  assert.deepEqual(segments.map(s=>[s.type,s.start,s.end]),[["movement",0,6*min],["unclassified",6*min,11*min],["movement",11*min,14*min]]);
+  assert.equal(segments[0].parts.length,3);
+  assert.equal(segments[0].reconstructedMilliseconds,0);
+});
+test("long gaps, impossible speed and deletion are not promoted to travel", () => {
+  for (const [points,deleted] of [
+    [[fix(0,14.21),fix(61*min,14.32)],[]],
+    [[fix(0,14.21),fix(30*min,14.32)],[{start:min,end:2*min}]],
+    [[fix(0,14.21),fix(30*min,17.8)],[]],
+    [[fix(0,14.21),fix(30*min,14.21)],[]],
+  ]) assert.equal(locationSegments(new Map([["a",points]]),deleted,lookup).length,0);
+});
+test("a reliable intermediate fix cannot be skipped to create a longer reconstructed journey",()=>{
+ const points=[fix(0,14.21),fix(25*min,14.21),fix(50*min,14.32)];
+ const segments=locationSegments(new Map([["a",points]]),[],lookup);
+ assert.equal(segments.length,1);
+ assert.equal(segments[0].start,25*min);
+});

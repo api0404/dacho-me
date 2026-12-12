@@ -457,7 +457,7 @@ export async function readPlaces(
   const totals = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
   for (const span of spans) totals[span.type] += ms(span);
   const reconstructedDuration = spans.reduce(
-    (sum, span) => sum + (span.reconstructed ? ms(span) : 0),
+    (sum, span) => sum + (span.reconstructedMilliseconds ?? (span.reconstructed ? ms(span) : 0)),
     0,
   );
   const current =
@@ -499,7 +499,7 @@ export async function readPlaces(
     visits: clipped,
     trips,
     spans,
-    byMunicipality: sumBy(spans.filter(span => span.area && !span.destination).map(span => ({ name: span.area!.name, duration: ms(span) }))),
+    byMunicipality: sumBy(spans.flatMap(span => (span.parts ?? [span]).filter(part => part.area && !part.destination).map(part => ({ name: part.area!.name, duration: ms(part) })))),
     byZone,
     totals,
     reconstructedDuration,
