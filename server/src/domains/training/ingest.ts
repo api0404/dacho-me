@@ -167,11 +167,12 @@ export async function saveWorkouts(
       completed = new Date(workout.completed);
     await client.query(
       `
-      INSERT INTO training.sessions AS previous (user_id,id,provider_anchor,day,started_at,completed_at,duration_seconds,split,title,program)
-      VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9)
+      INSERT INTO training.sessions AS previous (user_id,id,provider_anchor,day,started_at,completed_at,duration_seconds,split,title,program,program_context)
+      VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10)
       ON CONFLICT (user_id,id) DO UPDATE SET completed_at=excluded.completed_at,
         duration_seconds=coalesce(excluded.duration_seconds,previous.duration_seconds),
-        split=coalesce(nullif(excluded.split,''),previous.split),title=excluded.title,program=excluded.program
+        split=coalesce(nullif(excluded.split,''),previous.split),title=excluded.title,program=excluded.program,
+        program_context=coalesce(excluded.program_context,previous.program_context)
     `,
       [
         user,
@@ -183,6 +184,7 @@ export async function saveWorkouts(
         workout.day ?? "",
         workout.title,
         workout.program,
+        workout.program_context ?? null,
       ],
     );
     if (!prior) createdSessionIds.push(id);

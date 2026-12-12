@@ -515,3 +515,130 @@
     grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   }
 }
+
+.workout-history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .75rem;
+}
+.workout-history-list li {
+  border-block-end: 1px solid var(--line);
+}
+.workout-history-list a {
+  display: grid;
+  padding: .8rem 1.4rem .8rem 0;
+  gap: .16rem;
+  color: inherit;
+  text-decoration: none;
+  position: relative;
+}
+.workout-history-list a::after {
+  content: "›";
+  position: absolute;
+  inset-inline-end: .1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 1.3rem;
+}
+.workout-history-list a:hover strong { text-decoration: underline; }
+
+.workout-detail-page {
+  width: min(100%, 48rem);
+  min-width: 0;
+  justify-self: center;
+}
+.workout-detail {
+  padding-block: .4rem 1rem;
+  min-width: 0;
+}
+.workout-detail h1 { margin: .55rem 0 .35rem; font-size: clamp(1.75rem, 5vw, 2.45rem); }
+.workout-back,
+.workout-actions a {
+  min-height: 36px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  text-decoration: none;
+}
+.workout-back:hover,
+.workout-actions a:hover { color: var(--text); }
+.workout-metadata { margin: 0; font-size: .88rem; line-height: 1.45; }
+.workout-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(61px, 1fr));
+  gap: .55rem;
+  margin: .95rem 0 .5rem;
+}
+.workout-kpis dt { color: var(--muted); font-size: .8rem; }
+.workout-kpis dd { margin: .18rem 0 0; font-weight: 650; font-size: clamp(1.05rem, 4vw, 1.45rem); }
+.workout-actions { display: flex; justify-content: space-between; gap: .8rem; }
+.workout-adherence { margin-block: .2rem .55rem; font-size: .82rem; color: var(--muted); }
+.workout-adherence summary { cursor: pointer; }
+.workout-adherence p { margin: .3rem 0; }
+.workout-exercises { border-top: 1px solid var(--line); margin-block-start: .72rem; padding-block-start: .6rem; }
+.workout-pager-navigation { display: flex; align-items: center; justify-content: space-between; }
+.workout-pager-navigation p { margin: 0; color: var(--muted); font-size: .85rem; }
+.workout-pager-navigation button { border: 0; background: transparent; padding: 0; width: 42px; min-height: 42px; }
+.workout-pager-navigation button svg { vertical-align: middle; }
+.workout-pager-navigation button:disabled { opacity: .35; }
+.workout-segments { display: flex; gap: .32rem; margin-block: 0 .55rem; }
+.workout-segments button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  min-height: 25px;
+  border: 0;
+  background: transparent;
+}
+.workout-segments button::before { content: ""; display: block; height: 3px; border-radius: 2px; background: var(--line); }
+.workout-segments button[aria-current="step"]::before { background: var(--text); }
+.workout-pager {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.workout-pager::-webkit-scrollbar { display: none; }
+.workout-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: .25rem 0 .55rem;
+  scroll-snap-align: start;
+}
+.workout-slide h2 { margin: .05rem 0 .28rem; font-size: clamp(1.3rem, 4.5vw, 1.75rem); }
+.workout-slide h2 a { color: inherit; text-decoration: none; }
+.workout-slide h2 a:hover { text-decoration: underline; }
+.exercise-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: .9rem .65rem; }
+.workout-previous, .workout-target { font-size: .8rem; margin: .42rem 0; }
+.workout-previous { display: flex; flex-wrap: wrap; align-items: baseline; gap: .24rem .55rem; }
+.workout-volume { display: flex; justify-content: space-between; margin-block: .62rem 0; font-size: .89rem; }
+.workout-slide .training-sets { table-layout: auto; font-size: .82rem; }
+.workout-slide .training-sets :is(td, th) { padding-inline: 3px; }
+
+.training-page.training-detail-view {
+  grid-template-rows: auto;
+  padding-block-start: clamp(12px, 3vw, 34px);
+}
+.training-page.training-detail-view > .workout-detail-page {
+  grid-row: 1;
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.training-page .workout-detail .workout-slide h2 {
+  font-size: clamp(1.3rem, 4.5vw, 1.65rem);
+  font-weight: 650;
+}
+
+.has-mobile-shell .workout-detail .workout-back { display: none; }
+.workout-detail header .workout-kpis > div:first-child dd {
+  white-space: nowrap;
+  font-size: clamp(.95rem, 4vw, 1.45rem);
+}

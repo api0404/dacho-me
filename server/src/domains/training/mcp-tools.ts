@@ -11,11 +11,11 @@ import {
   security,
   type RunTool,
 } from "../integrations/tool-contract.js";
-import { normalize, type sessionsFrom } from "./model.js";
-import { epley } from "./strength.js";
+import { normalize } from "./model.js";
+import { estimateSet, recordedSetVolume } from "./workout-performance.js";
 import { trainingAnalytics } from "./service.js";
 
-export type Session = ReturnType<typeof sessionsFrom>["sessions"][number];
+export type Session = Awaited<ReturnType<typeof trainingAnalytics>>["sessions"][number];
 type Exercise = Session["exercises"][number];
 const exerciseId = z
   .string()
@@ -55,7 +55,6 @@ const sessionOutput = z.looseObject({
     }),
   ),
 });
-const loadedModes = new Set(["barbell", "dumbbell", "equipment", "weighted"]);
 const loadUnits: Record<Exercise["mode"], string | null> = {
   dumbbell: "kg_per_dumbbell",
   barbell: "kg",
@@ -77,15 +76,9 @@ export function trainingVolume(sessions: Session[]) {
       for (const set of exercise.sets) {
         if (set.setType === "warmup") continue;
         const unit = loadUnits[exercise.mode];
-        if (
-          unit &&
-          loadedModes.has(exercise.mode) &&
-          set.load !== null &&
-          set.load >= 0 &&
-          set.reps !== null &&
-          set.reps > 0
-        ) {
-          volumes[unit] = (volumes[unit] ?? 0) + set.load * set.reps;
+        const volume = recordedSetVolume(exercise.mode, set);
+        if (unit && volume !== null) {
+          volumes[unit] = (volumes[unit] ?? 0) + volume;
           includedSets++;
         } else excludedSets++;
       }
@@ -173,17 +166,7 @@ function exercisesFrom(sessions: Session[]) {
 function progressSets(exercise: Exercise) {
   return exercise.sets.map(({ pageId: _page, ...set }) => ({
     ...set,
-    estimated1RM:
-      set.setType !== "warmup" &&
-      loadedModes.has(exercise.mode) &&
-      set.load !== null &&
-      set.load > 0 &&
-      set.reps !== null &&
-      Number.isInteger(set.reps) &&
-      set.reps >= 1 &&
-      set.reps <= 30
-        ? epley(set.load, set.reps)
-        : null,
+    estimated1RM: estimateSet(exercise.mode, set),
   }));
 }
 
@@ -257,7 +240,8 @@ export function registerTrainingTools(
               .slice(sessions.indexOf(session) + 1)
               .filter((previous) =>
                 session.split
-                  ? previous.split === session.split
+                  ? previous.split === session.split &&
+                      previous.association.programId === session.association.programId
                   : !previous.split &&
                     !!session.title &&
                     previous.title === session.title,

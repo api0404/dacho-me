@@ -28,8 +28,11 @@ class DurationTests(unittest.TestCase):
         with patch.object(client.auth, "send", return_value={"id_token": "fresh"}), \
              patch.object(client, "fetch", return_value=history), \
              patch.object(client.data, "send", return_value=response([
-                 {"id": "one", "status": "done", "duration": 5633}])) as call:
+                 {"id": "one", "status": "done", "duration": 5633,
+                  "program_id": "plan", "program_log_id": "enrollment", "week": 0, "day": 0}])) as call:
             result = client.history("saved", timezone.utc, lambda token: None)
         self.assertEqual(result["2026-11-29"][0]["duration_seconds"], 5633)
         self.assertNotIn("duration_seconds", result["2026-11-29"][1])
+        self.assertEqual(result["2026-11-29"][0]["_program_log"]["program_log_id"], "enrollment")
+        self.assertNotIn("_program_log", result["2026-11-29"][1])
         self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer fresh")

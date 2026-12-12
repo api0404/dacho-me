@@ -1,3 +1,7 @@
+import type { StoredPlan } from "./boostcamp-program.js";
+import { associateProgram, assignPrescriptions, belowPrescription, type ProgramContext } from "./program-association.js";
+
+
 export const normalize = (value: string) =>
   value
     .normalize("NFKD")
@@ -22,6 +26,7 @@ export type TrainingSlot = {
   note: string;
   version: string;
   providerExerciseId?: string;
+  alternatives?: string[];
   prescriptions?: { target: number | null; targetMin: number | null; targetMax: number | null; targetType: string; targetUnit: string; intensity: (number | null)[]; intensityUnit: string; source: string; from: string }[];
 };
 export type Mode =
@@ -59,6 +64,7 @@ export type TrainingSet = {
   note: string;
   mode: Mode;
   perSide: boolean;
+  programContext?: ProgramContext | null;
 };
 
 function groupBy<K, T>(items: Iterable<T>, key: (value: T) => K) {
@@ -127,7 +133,7 @@ function unanimous(values: (string | null)[]) {
   return unique.length === 1 ? unique[0] : null;
 }
 
-export function sessionsFrom(rows: TrainingSet[], program: Program) {
+export function sessionsFrom(rows: TrainingSet[], program: Program, versions: StoredPlan[] = []) {
   const sessions = [...groupBy(rows, (row) => row.session)]
     .map(([id, rows]) => {
       const groups = [...groupBy(rows, (row) => row.series)];
@@ -181,7 +187,9 @@ export function sessionsFrom(rows: TrainingSet[], program: Program) {
           : null;
       const conflicts =
         new Set(rows.map((row) => row.split).filter(Boolean)).size > 1;
-      const split = conflicts ? null : rawDay || titleDay || inferred;
+      const { association, slots } = associateProgram(rows[0], groups.map(([, sets]) => sets[0].exerciseSourceId), versions);
+      const { assignments, used, ambiguous } = assignPrescriptions(slots, groups.map(([, sets]) => sets[0].exerciseSourceId));
+      const split = association.split ?? (versions.length || conflicts ? null : rawDay || titleDay || inferred);
       const day = unanimous(rows.map((row) => row.day));
       const startedAt = unanimous(rows.map((row) => row.startedAt));
       const completedAt = unanimous(rows.map((row) => row.completedAt));
@@ -194,10 +202,10 @@ export function sessionsFrom(rows: TrainingSet[], program: Program) {
       ];
       const durationSeconds = durations.length === 1 ? durations[0] : null;
       const current = program.days.find((planDay) => planDay.name === split);
-      const exercises = groups.map(([series, sets]) => {
+      const exercises = groups.map(([series, sets], index) => {
         const first = sets[0];
         const candidates =
-          current?.slots.filter((slot) => matches(slot, first.names)) ?? [];
+          versions.length ? [] : current?.slots.filter((slot) => matches(slot, first.names)) ?? [];
         const candidate = candidates[0];
         const target =
           candidates.length === 1 &&
@@ -222,7 +230,8 @@ export function sessionsFrom(rows: TrainingSet[], program: Program) {
           name: first.exercise,
           mode: first.mode,
           perSide: first.perSide,
-          target,
+          target: assignments[index]?.slot ?? target,
+          substitution: assignments[index]?.substitution ?? false,
           sets: sets
             .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
             .map((row) => ({
@@ -247,16 +256,26 @@ export function sessionsFrom(rows: TrainingSet[], program: Program) {
           : "alphabetical";
       exercises.sort((a, b) => {
         const rank = (exercise: typeof a) =>
-          orderSource === "boostcamp"
-            ? exercise.recordedOrder
-            : orderSource === "program"
-              ? exercise.planOrder
-              : null;
+          exercise.recordedOrder ?? exercise.planOrder;
         return (
           (rank(a) ?? Infinity) - (rank(b) ?? Infinity) ||
           a.name.localeCompare(b.name)
         );
       });
+      const unmatched = slots.filter(slot => !used.has(slot.id) && !ambiguous.has(slot.id));
+      const adherence = slots.length ? {
+        prescribed: slots.reduce((sum, slot) => sum + (slot.sets ?? 0), 0),
+        matched: exercises.reduce((sum, exercise) => sum + Math.min(exercise.target?.sets ?? 0,
+          exercise.sets.filter(set => set.setType !== "warmup").length), 0),
+        incomplete: exercises.filter(exercise => exercise.target &&
+          belowPrescription(exercise.target, exercise.sets.filter(set => set.setType !== "warmup")))
+          .map(exercise => exercise.target!.name),
+        skipped: unmatched.map(slot => slot.name),
+        additional: exercises.filter(exercise => !exercise.target).map(exercise => exercise.name),
+        substitutions: exercises.filter(exercise => exercise.substitution)
+          .map(exercise => ({ planned: exercise.target!.name, recorded: exercise.name })),
+        ambiguous: ambiguous.size,
+      } : null;
       return {
         id,
         mediaSessionId: unanimous(rows.map((row) => row.workoutAnchor)),
@@ -266,7 +285,9 @@ export function sessionsFrom(rows: TrainingSet[], program: Program) {
         completedAt,
         durationSeconds,
         split,
-        inferred: !!split && !rawDay && !titleDay,
+        inferred: association.identity === "exercise" || (!!split && !versions.length && !rawDay && !titleDay),
+        association,
+        adherence,
         title: unanimous(rows.map((row) => row.title)),
         program: unanimous(rows.map((row) => row.program)),
         count: rows.length,
@@ -274,7 +295,7 @@ export function sessionsFrom(rows: TrainingSet[], program: Program) {
       };
     })
     .sort((a, b) =>
-      (b.startedAt ?? b.day ?? "").localeCompare(a.startedAt ?? a.day ?? ""),
+      (b.startedAt ?? b.completedAt ?? b.day ?? "").localeCompare(a.startedAt ?? a.completedAt ?? a.day ?? ""),
     );
   return { sessions, omitted: 0 };
 }

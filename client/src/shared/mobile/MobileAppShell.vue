@@ -138,7 +138,7 @@ const title = computed(() =>
           } as Record<string, string>
         )[settingsArea.value] || "Settings"
     : locationUrl.value.searchParams.has("session")
-      ? "Workout session"
+      ? "Sessions"
       : locationUrl.value.searchParams.has("exercise")
         ? "Exercise"
         : label.value,

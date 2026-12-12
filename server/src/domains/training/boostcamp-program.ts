@@ -27,6 +27,7 @@ export const snapshotSchema = z.object({
 export const verifiedPlanSchema = z.object({
   programId: id, enrollmentId: id, week: z.number().int().nonnegative(),
   day: z.number().int().nonnegative(), snapshot: snapshotSchema,
+  effectiveAt: z.iso.datetime({ offset: true }).optional(),
 });
 export const programResultSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("verified"), plan: verifiedPlanSchema }),
@@ -38,6 +39,7 @@ type SetPrescription = z.infer<typeof prescription>;
 export type StoredPlan = {
   major: number; minor: number; program_id: string; enrollment_id: string;
   content_hash: string; snapshot: Snapshot; observed_at: Date; checked_at: Date;
+  effective_at?: Date | null;
   current_week: number; next_day: number;
 };
 
@@ -61,9 +63,9 @@ export async function saveProgram(client: PoolClient, user: string, plan: Verifi
   if (version.changed) {
     await client.query(
       `INSERT INTO training.boostcamp_program_versions
-        (user_id,major,minor,program_id,enrollment_id,content_hash,snapshot,current_week,next_day)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [user, version.major, version.minor, plan.programId, plan.enrollmentId, version.hash, plan.snapshot, plan.week, plan.day],
+        (user_id,major,minor,program_id,enrollment_id,content_hash,snapshot,current_week,next_day,effective_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [user, version.major, version.minor, plan.programId, plan.enrollmentId, version.hash, plan.snapshot, plan.week, plan.day, plan.effectiveAt ?? null],
     );
   } else {
     await client.query(
@@ -96,13 +98,15 @@ function rir(set: SetPrescription): Range {
   return [null,null];
 }
 export function currentProgramSlots(plan: StoredPlan): TrainingSlot[] {
-  return plan.snapshot.workouts.filter(w => w.week === plan.current_week).flatMap(w =>
-    w.exercises.map((e, i) => ({
+  return plan.snapshot.workouts.filter(w => w.week === plan.current_week).flatMap(w => workoutSlots(plan, w));
+}
+
+export function workoutSlots(plan: StoredPlan, w: Snapshot["workouts"][number]): TrainingSlot[] {
+  return w.exercises.map((e, i) => ({
       id: JSON.stringify([w.id,e.key || e.id,i]), name:e.name, alias:"", day:w.name,
       weekday:"", order:i+1, sets:e.sets.length, reps:common(e.sets.map(reps)),
       rir:common(e.sets.map(rir)), muscle:e.muscles.length === 1 ? e.muscles[0] : "",
       perSide:false, technique:false, note:e.note, version:plan.observed_at.toISOString().slice(0,10),
-      providerExerciseId:e.id, prescriptions:e.sets,
-    })),
-  );
+      providerExerciseId:e.id, alternatives:e.alternatives, prescriptions:e.sets,
+    }));
 }

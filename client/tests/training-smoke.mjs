@@ -16,6 +16,12 @@ const sessions = [23, 20].map((day, i) => ({
     sets: [{ id: "pull-up" + day, order: 1, reps: i ? 10 : 11, load: null, rir: null, note: "" }] }],
 
 }));
+sessions[0].association = { provenance: "baseline", version: "v1.0", week: 3, day: 4 };
+sessions[0].adherence = { matched: 1, prescribed: 3, skipped: [], incomplete: [slot.name], additional: ["Pull-up"], substitutions: [], ambiguous: 0 };
+const featured = sessions[0].exercises[0];
+featured.performance = { bestSet: featured.sets[0], metric: "estimate", estimate: 117, volume: 810,
+  previous: { id: sessions[1].id, day: sessions[1].day, value: 104 }, change: 13, changePercent: 12.5, personalRecord: true };
+Object.assign(featured.sets[0], { pageId: "page23", mediaIdentity: "set-ref", estimate: 117, previous: { load: 80, reps: 9 }, rir: 2 });
 const source = "421c198e-f614-8155-982a-000b12e74f50";
 const settings = { connected: true, logSource: "log", planSource: source };
 await page.route("**/api/training/analytics", route => route.fulfill({
@@ -92,6 +98,11 @@ await page.route("**/api/boostcamp/status", route => route.fulfill({ json: {
   notionConnected: true, boostcampConnected: true, dataSource: "log", intervalMinutes: 20, running: false,
 } }));
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "test", name: "Test", role: "admin" } } }));
+await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { boostcamp: true, files: true, journal: true } } }));
+await page.route("**/api/fitness-media/training/counts", route => route.fulfill({json: {
+  sets: [{ setId: "set23", pageId: "page23", identity: "set-ref", count: 1 }],
+}}));
+
 try {
   await page.goto(base + "/home");
   const gym = page.getByRole("region", { name: "Gym Occupancy" });
@@ -341,22 +352,62 @@ try {
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
   await workouts.getByRole("link", { name: "Sessions" }).click();
-  await page.getByRole("button", { name: /Limbs B.*Duration 1h 33m 53s/ }).waitFor();
-  await page.getByRole("button", { name: /Limbs A.*Duration —/ }).waitFor();
-  const sessionCards = page.locator(".training-session");
-  await sessionCards.nth(1).waitFor();
-  for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 860 });
-    const gap = await sessionCards.evaluateAll(([first, second]) => (
-      second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
-    ));
-    assert.ok(gap >= 8, `workout cards have at least 8px of space at ${width}px`);
-  }
-  await page.getByRole("button", { name: /Limbs B/ }).first().click();
-  await page.getByText(/Current target/).waitFor();
-  await page.getByText("Program order", { exact: true }).waitFor();
-  await page.getByRole("cell", { name: "90 kg", exact: true }).waitFor();
-  await page.getByRole("link", { name: slot.name }).click();
+  const firstSession = page.locator(".workout-history-list").getByRole("link", { name: /Limbs B.*1h 33m 53s/ });
+  await firstSession.waitFor();
+  await page.locator(".workout-history-list").getByRole("link", { name: /Limbs A.*—/ }).waitFor();
+  await page.setViewportSize({ width: 320, height: 860 });
+  const search = page.getByRole("searchbox", { name: "Filter sessions" });
+  await search.fill("Limbs B");
+  await firstSession.click();
+  const detail = page.locator(".workout-detail");
+  await detail.getByRole("heading", { name: "Limbs B" }).waitFor();
+  assert.equal(await nav.count(), 0);
+  assert.equal(await search.count(), 0);
+  await detail.getByText(/v1.0 baseline/).waitFor();
+  await detail.getByText("1/3", { exact: true }).waitFor();
+  await detail.getByRole("cell", { name: "90 kg", exact: true }).waitFor();
+  await detail.getByText("PR", { exact: true }).waitFor();
+  assert.match(await detail.getByRole("link", { name: "Journal" }).getAttribute("href"), /target=workout%3A23/);
+  assert.match(await detail.getByRole("link", { name: "Recordings" }).getAttribute("href"), /mediaSession=session%3Aworkout%3A23/);
+  assert.match(await detail.getByRole("link", { name: "Set 1: 1 attachment" }).getAttribute("href"), /mediaSet=page23/);
+  const pager = detail.getByRole("region", { name: "Exercise pages" });
+  assert.equal(await pager.evaluate(node => getComputedStyle(node).scrollSnapType), "x mandatory");
+  const before = await pager.evaluate(node => node.clientHeight);
+  await page.screenshot({path: "/tmp/dacho-workout-detail-mobile-dark.png", fullPage: true});
+  await detail.getByRole("button", { name: "Exercise 2: Pull-up" }).click();
+  await detail.getByText("Exercise 2 of 2").waitFor();
+  await page.waitForFunction(height => document.querySelector(".workout-pager").clientHeight < height, before);
+  await pager.press("ArrowLeft");
+  await detail.getByText("Exercise 1 of 2").waitFor();
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await pager.scrollIntoViewIfNeeded();
+  const box = await pager.boundingBox();
+  const point = { x: box.x + box.width - 22, y: box.y + 55 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  for (let step = 1; step <= 8; step++)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: point.x - step * (box.width - 45) / 8, y: point.y }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await detail.getByText("Exercise 2 of 2").waitFor();
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await detail.getByRole("button", { name: "Previous exercise" }).click();
+  await detail.getByText("Exercise 1 of 2").waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => document.documentElement.dataset.theme = "light");
+  await page.waitForFunction(() => {
+    const pager = document.querySelector(".workout-pager");
+    return pager && pager.scrollLeft < 1 && pager.clientHeight >= pager.firstElementChild.offsetHeight;
+  });
+  await page.screenshot({path: "/tmp/dacho-workout-detail-desktop-light.png", fullPage: true});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  await detail.getByRole("link", { name: "Sessions", exact: true }).click();
+  await firstSession.waitFor();
+  assert.equal(await search.inputValue(), "Limbs B");
+  await firstSession.click();
+  await detail.getByRole("heading", { name: "Limbs B" }).waitFor();
+  await detail.getByRole("link", { name: slot.name, exact: true }).click();
   await page.getByRole("heading", { name: "Logged sets" }).waitFor();
   assert.equal(await page.getByRole("table").count(), 2);
 

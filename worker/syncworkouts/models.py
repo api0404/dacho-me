@@ -33,3 +33,4 @@ class Workout:
     sets: tuple[WorkingSet, ...]
     fully_mapped: bool = True
     duration_seconds: int | None = None
+    program_context: dict | None = None

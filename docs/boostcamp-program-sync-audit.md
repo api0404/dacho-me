@@ -32,3 +32,33 @@ The worker decodes the account-owned user_program variations, checks the active 
 ## VPS verification of the provider payload
 
 The authenticated sync pull returned a complete account-owned program with 18 weeks, 72 workouts, and 1,422 prescribed sets. Boostcamp uses numeric `intensity` for fixed RPE and a list for `RPE_range`. Rejecting the scalar failed the whole plan even though workout history succeeded. Normalizing the scalar to a single-element list verified the entire payload against the active enrollment's next-workout prescription. The Program projection uses `reps_range` and `RPE_range` for the displayed rep and RIR ranges and presents the current week as a one-based ordinal. The worker also pulls the program when history is empty.
+
+## Historical session association and workout detail
+
+Activity, MCP, and the existing analytics consumers resolve sessions from the same
+account-scoped Boostcamp program snapshots. New pulls retain the provider program
+and enrollment IDs plus the zero-based workout position when available. Older
+rows can resolve through an unambiguous exact program title and the recorded
+week/day title. Stable exercise IDs provide a fallback when a position is missing.
+Ties do not select a prescription, and recorded sets and their media references
+are left intact.
+
+The first imported version of the identified program is an approximate baseline
+for earlier workouts. Later workouts use the revision effective at the workout
+time. An authoritative provider effective time, when available, takes precedence
+over that revision's observation time. The current Boostcamp import supplies
+observation time. A date-only record on a change day stays unknown. Association
+provenance distinguishes baseline, observed, verified, and unknown, independently
+of how the workout itself was recognized.
+
+The Sessions list links to a standalone view at the existing
+`/training?session=<id>#sessions` deep link. The view links to Journal and
+Recordings, preserves the list filter and scroll on return, and presents one
+exercise per native horizontal scroll page. Plan comparisons allow recorded
+order changes and explicit alternative-exercise IDs. Missing observations,
+ambiguous matches, and estimated strength are distinct. Strength comparisons
+use the same recorded exercise variant and load convention. Personal records
+require a measurable prior comparable history.
+
+Production baseline cross-check on 2026-12-12 found Week 5 Day 4 at the pinned
+v1.0 snapshot's Limbs B position and Week 6 Day 1 at its Torso A position.

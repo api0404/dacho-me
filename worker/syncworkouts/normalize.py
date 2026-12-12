@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from .models import Workout, WorkingSet
 from .boostcamp import duration_seconds
-from .plan import ASSISTED, DAYS, DAY_NAMES, NAMES, PULL_UP, UNILATERAL, normalized
+from .plan import ASSISTED, NAMES, PULL_UP, UNILATERAL, normalized
 from .transport import SyncError
 
 
@@ -219,12 +219,6 @@ def prepare(history: dict, cutoff: date, zone: ZoneInfo, settings: dict, learned
                 options_by_name.setdefault(normalized(option), set()).add(option)
                 mapped.append((option, eid, name, exercise, position))
 
-            present = {item[0] for item in mapped}
-            label = DAY_NAMES.get(normalized(title))
-            if label is None:
-                candidates = [day for day, exercises in DAYS.items() if present <= set(exercises)]
-                label = candidates[0] if len(candidates) == 1 and len(present) >= 2 else None
-
             sets = []
             ordinals = Counter()
             for option, eid, name, exercise, position in mapped:
@@ -244,8 +238,17 @@ def prepare(history: dict, cutoff: date, zone: ZoneInfo, settings: dict, learned
                                number=source_position)
             key = "id-" + digest(source_id) if source_id else "slot-" + slot
             if sets:
-                result.append(Workout(key, source_id, slot, end, label, title, program, tuple(sets), fully_mapped,
-                                      duration_seconds(raw.get("duration_seconds"))))
+                context = raw.get("_program_log", raw)
+                program_id = identity(context.get("user_program_id"), context.get("program_id"))
+                enrollment_id = identity(context.get("program_log_id"))
+                week, day = context.get("week"), context.get("day")
+                program_context = None
+                if program_id or enrollment_id:
+                    program_context = {"programId": program_id or None, "enrollmentId": enrollment_id or None,
+                                       "week": week if type(week) is int and 0 <= week <= 500 else None,
+                                       "day": day if type(day) is int and 0 <= day <= 500 else None}
+                result.append(Workout(key, source_id, slot, end, None, title, program, tuple(sets), fully_mapped,
+                                      duration_seconds(raw.get("duration_seconds")), program_context))
 
     keys = Counter(workout.key for workout in result)
     slots = Counter(workout.slot for workout in result if workout.slot)

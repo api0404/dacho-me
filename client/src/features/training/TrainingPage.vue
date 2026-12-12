@@ -27,7 +27,8 @@ import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
 import { exerciseRef, sessionRef, type Context } from "../fitness-media/model";
-import JournalContext from "../journal/JournalContext.vue";
+import WorkoutDetail from "./WorkoutDetail.vue";
+import { contextualBack } from "../../shared/navigation";
 import { appUser, appGrants } from "../../shared/mobile/access";
 import {
   bestPoint,
@@ -46,6 +47,7 @@ import {
   referenceValues,
   sessionDay,
   sessionLabel,
+  sessionPlanLabel,
   sessionTime,
   setLabel,
   targetLabel,
@@ -168,7 +170,8 @@ const dateRange = useViewPreference(
 );
 const referenceChoice = ref<number>();
 const compareDays = ref(false);
-const openSession = ref("");
+const detailId = computed(() => !props.settingsOnly ? url.value.searchParams.get("session") : null);
+const sessionLimit = useViewState<number>("session-limit", 15);
 const search = useViewState("search", "");
 const limit = ref(15);
 
@@ -401,40 +404,15 @@ function setMetric(event: Event) {
   metric.value = (event.target as HTMLSelectElement).value as Metric;
   referenceChoice.value = undefined;
 }
-const selected = computed(() =>
-  sessions.value.find((item) => item.id === openSession.value),
-);
+const selected = computed(() => sessions.value.find(item => item.id === detailId.value));
 const visibleSessions = computed(() => {
   const q = search.value.trim().toLocaleLowerCase();
-  const filtered = q
-    ? sessions.value.filter((session) =>
-        [
-          sessionLabel(session),
-          session.day,
-          session.title,
-          session.program,
-          ...session.exercises.map((exercise) => exercise.name),
-        ].some((value) => value?.toLocaleLowerCase().includes(q)),
-      )
-    : sessions.value;
-  const page = filtered.slice(0, limit.value);
-  return {
-    more: filtered.length > limit.value,
-    outsideFilter:
-      !!q && !!selected.value && !filtered.includes(selected.value),
-    items:
-      selected.value && !page.includes(selected.value)
-        ? [...page, selected.value]
-        : page,
-  };
+  const filtered = q ? sessions.value.filter(session =>
+    [sessionLabel(session), session.day, session.title, sessionPlanLabel(session),
+      ...session.exercises.map(exercise => exercise.name)]
+      .some(value => value?.toLocaleLowerCase().includes(q))) : sessions.value;
+  return { more: filtered.length > sessionLimit.value, items: filtered.slice(0, sessionLimit.value) };
 });
-function toggleSession(id: string) {
-  openSession.value = openSession.value === id ? "" : id;
-  const target = new URL(location.href);
-  if (openSession.value) target.searchParams.set("session", openSession.value);
-  else target.searchParams.delete("session");
-  navigate(target.href, { restore: true });
-}
 function choose(event: Event) {
   seriesId.value = (event.target as HTMLSelectElement).value;
   navigate(exerciseHref(seriesId.value), { replace: true, restore: true });
@@ -474,10 +452,8 @@ watch(
     () => url.value.searchParams.get("session"),
     () => url.value.searchParams.get("day"),
   ],
-  ([, , exercise, session]) => {
+  ([, , exercise]) => {
     if (exercise) seriesId.value = exercise;
-    if (active.value === "Workouts" && workoutView.value === "Sessions")
-      openSession.value = session ?? "";
     limit.value = 15;
     referenceChoice.value = undefined;
     compareDays.value = false;
@@ -508,11 +484,11 @@ onMounted(() => {
 <template>
   <component
     :is="settingsOnly ? 'div' : 'main'"
-    :class="{ 'settings-embedded': settingsOnly }"
+    :class="{ 'settings-embedded': settingsOnly, 'training-detail-view': detailId }"
     class="training-page account-page dashboard-page page-grid site-frame"
   >
     <PageHeader
-      v-if="!settingsOnly"
+      v-if="!settingsOnly && !detailId"
       :title="settingsOnly ? 'Activity settings' : 'Activity'"
     >
       <template #actions>
@@ -540,7 +516,7 @@ onMounted(() => {
         ></template
       >
     </PageHeader>
-    <PageTabs v-if="!settingsOnly" class="training-tabs" label="Activity">
+    <PageTabs v-if="!settingsOnly && !detailId" class="training-tabs" label="Activity">
       <a
         v-for="tab in tabs"
         :key="tab"
@@ -550,7 +526,20 @@ onMounted(() => {
         >{{ tab }}</a
       >
     </PageTabs>
-    <div class="page-body dashboard-stack">
+    <div v-if="detailId" class="page-body workout-detail-page">
+      <WorkoutDetail v-if="selected" :key="selected.id" :session="selected"
+        :can-use-journal="appUser?.role === 'admin' || appGrants?.journal === true"
+        :can-use-media="canUseMedia" :media-count="setCount"
+        :media-href="(exercise, set) => mediaHref(selected, exercise, set)"
+        :exercise-href="exerciseHref" :session-href="sessionHref" @navigate="follow" />
+      <template v-else>
+        <a href="/training#sessions" data-app-navigation="ignore" @click.prevent="contextualBack('/training#sessions')">Back to sessions</a>
+        <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="load(true)">Retry</button></InlineNotice>
+        <LoadingSkeleton v-else-if="!data" layout="list" label="Loading workout…" />
+        <p v-else class="muted">Workout unavailable.</p>
+      </template>
+    </div>
+    <div v-else class="page-body dashboard-stack">
       <nav
         v-if="active === 'Workouts'"
         class="workout-views"
@@ -883,117 +872,22 @@ onMounted(() => {
               type="search"
               aria-label="Filter sessions"
               placeholder="Filter sessions"
-              @input="limit = 15"
+              @input="sessionLimit = 15"
           /></PageToolbar>
-          <p v-if="visibleSessions.outsideFilter" class="muted">
-            The opened session is shown alongside your filtered results.
-          </p>
           <p v-if="!visibleSessions.items.length" class="muted">
-            {{
-              search
-                ? "No sessions match this filter."
-                : "No workout sessions are available."
-            }}
+            {{ search ? "No sessions match this filter." : "No workout sessions are available." }}
           </p>
-          <article
-            v-for="session in visibleSessions.items"
-            :key="session.id"
-            class="training-session dashboard-panel"
-          >
-            <button
-              type="button"
-              class="training-expand"
-              :aria-expanded="openSession === session.id"
-              @click="toggleSession(session.id)"
-            >
-              <span
-                ><strong>{{ sessionLabel(session) }}</strong
-                ><small
-                  >{{ sessionTime(session) }} · {{ session.count }} sets ·
-                  Duration {{ durationLabel(session.durationSeconds)
-                  }}<span v-if="session.inferred">
-                    · Split inferred</span
-                  ></small
-                ></span
-              ><span aria-hidden="true"
-                ><AppIcon
-                  :name="openSession === session.id ? 'minus' : 'add'"
-                  :size="18"
-              /></span>
-            </button>
-            <div
-              v-if="openSession === session.id"
-              class="training-session-body"
-            >
-              <p
-                v-if="
-                  session.program ||
-                  (session.title && session.title !== session.split)
-                "
-                class="muted"
-              >
-                {{
-                  [session.program, session.title].filter(Boolean).join(" · ")
-                }}
-              </p>
-              <p
-                v-if="session.orderSource === 'program'"
-                class="training-order-note muted"
-              >
-                Program order
-              </p>
-              <p
-                v-else-if="session.orderSource === 'alphabetical'"
-                class="training-order-note muted"
-              >
-                Alphabetical order
-              </p>
-              <JournalContext
-                v-if="appUser?.role === 'admin' || appGrants?.journal"
-                kind="workout"
-                :target="session.id"
-                :day="session.day"
-              />
-              <p v-if="canUseMedia">
-                <a :href="mediaHref(session)" @click="follow"
-                  >Workout recordings</a
-                >
-              </p>
-              <div class="training-session-exercises">
-                <div
-                  v-for="exercise in session.exercises"
-                  :key="exercise.series"
-                  class="training-session-exercise"
-                >
-                  <h3>
-                    <a :href="exerciseHref(exercise.series)" @click="follow">{{
-                      exercise.name
-                    }}</a>
-                  </h3>
-                  <p v-if="exercise.target" class="training-target">
-                    Current target · {{ targetLabel(exercise.target) }}
-                  </p>
-                  <SetTable
-                    :exercise="exercise"
-                    :media-count="canUseMedia ? setCount : undefined"
-                    :media-href="
-                      canUseMedia
-                        ? (set) => mediaHref(session, exercise, set)
-                        : undefined
-                    "
-                    @navigate="follow"
-                  />
-                </div>
-              </div>
-            </div>
-          </article>
-          <button
-            v-if="visibleSessions.more"
-            type="button"
-            @click="limit += 15"
-          >
-            Show older sessions
-          </button>
+          <ul class="workout-history-list">
+            <li v-for="session in visibleSessions.items" :key="session.id">
+              <a :href="sessionHref(session.id)" @click="follow">
+                <strong>{{ sessionLabel(session) }}</strong>
+                <small>{{ [sessionTime(session), sessionPlanLabel(session)].filter(Boolean).join(" · ") }}</small>
+                <small>{{ durationLabel(session.durationSeconds) }} · {{ session.count }} sets<template v-if="session.adherence">
+                  · {{ session.adherence.matched }}/{{ session.adherence.prescribed }} plan sets</template></small>
+              </a>
+            </li>
+          </ul>
+          <button v-if="visibleSessions.more" type="button" @click="sessionLimit += 15">Show older sessions</button>
         </section>
 
         <section v-if="active === 'Exercises' && filteredHistory">

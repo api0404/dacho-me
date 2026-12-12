@@ -1,27 +1,33 @@
 import re
 import unicodedata
 
-DAYS = {
-    "Limbs A": (
-        "High-Bar Squat (Barbell)", "Romanian Deadlift (Barbell)",
-        "Bulgarian Split Squat (Dumbbell)", "Bicep Curl (Dumbbell)",
-        "Tricep Extension (Cable)", "Seated Hamstring Curl", "Standing Calf Raise", "Pallof Press",
-    ),
-    "Torso A": (
-        "Bench Press (Barbell)", "Lat Pulldown", "Overhead Press (Dumbbell)",
-        "Barbell Row", "Lateral Raise (Cable)", "Chest Fly (Machine)",
-    ),
-    "Limbs B": (
-        "High-Bar Squat (Barbell)", "Reverse Lunge (Dumbbell)", "Incline Curl (Dumbbell)",
-        "Overhead Tricep Extension (Cable)", "Leg Extension", "Seated Hamstring Curl",
-        "Single Leg Calf Raise (Weighted)", "Hanging Leg Raise",
-    ),
-    "Torso B": (
-        "Incline Bench Press (Barbell)", "Pull-Up (Neutral Grip)", "Chest Press (Machine)",
-        "Lateral Raise (Cable)", "Seated Row (Machine)", "Face Pull (Cable)",
-    ),
+EXERCISES = {
+    "Barbell Row",
+    "Bench Press (Barbell)",
+    "Bicep Curl (Dumbbell)",
+    "Bulgarian Split Squat (Dumbbell)",
+    "Chest Fly (Machine)",
+    "Chest Press (Machine)",
+    "Face Pull (Cable)",
+    "Hanging Leg Raise",
+    "High-Bar Squat (Barbell)",
+    "Incline Bench Press (Barbell)",
+    "Incline Curl (Dumbbell)",
+    "Lat Pulldown",
+    "Lateral Raise (Cable)",
+    "Leg Extension",
+    "Overhead Press (Dumbbell)",
+    "Overhead Tricep Extension (Cable)",
+    "Pallof Press",
+    "Pull-Up (Neutral Grip)",
+    "Reverse Lunge (Dumbbell)",
+    "Romanian Deadlift (Barbell)",
+    "Seated Hamstring Curl",
+    "Seated Row (Machine)",
+    "Single Leg Calf Raise (Weighted)",
+    "Standing Calf Raise",
+    "Tricep Extension (Cable)",
 }
-EXERCISES = set().union(*DAYS.values())
 PULL_UP = "Pull-Up (Neutral Grip)"
 ASSISTED = ("Assisted Pull-Up (Neutral Grip)", "Pull-Up (Neutral Grip, Assisted)")
 UNILATERAL = {
@@ -49,4 +55,3 @@ def normalized(value: str) -> str:
 
 NAMES = {normalized(name): option for name, option in ALIASES.items()}
 NAMES.update({normalized(name): name for name in EXERCISES})
-DAY_NAMES = {normalized(day): day for day in DAYS}

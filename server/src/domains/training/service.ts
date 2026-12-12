@@ -1,5 +1,6 @@
 import { postgresConnection } from "../../shared/postgres.js";
 import { currentProgramSlots, type StoredPlan } from "./boostcamp-program.js";
+import { withWorkoutPerformance } from "./workout-performance.js";
 import {
   programFrom,
   sessionsFrom,
@@ -34,7 +35,7 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
       SELECT s.id,s.source_page_id AS "pageId",w.id AS session,x.name AS exercise,x.series,x.aliases AS names,
         w.provider_anchor AS "workoutAnchor",x.provider_id AS "exerciseSourceId",s.provider_set_id AS "setSourceId",
         s.signature AS "setSignature",w.started_at,w.completed_at,w.day::text,w.duration_seconds AS "durationSeconds",
-        w.split,w.title,w.program,s.exercise_position AS "exerciseOrder",s.set_position AS "order",s.load,s.reps,s.rir,
+        w.split,w.title,w.program,w.program_context AS "programContext",s.exercise_position AS "exerciseOrder",s.set_position AS "order",s.load,s.reps,s.rir,
         s.set_type AS "setType",s.note,x.mode,x.per_side AS "perSide"
       FROM training.sets s JOIN training.sessions w ON (w.user_id,w.id)=(s.user_id,s.session_id)
       JOIN training.exercise_variants x ON (x.user_id,x.series)=(s.user_id,s.series)
@@ -43,8 +44,8 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
     `,
       [user, range?.start ?? null, range?.end ?? null],
     ),
-    db.query<StoredPlan & { version_count: number }>(
-      "SELECT *, count(*) OVER ()::int AS version_count FROM training.boostcamp_program_versions WHERE user_id=$1 ORDER BY major DESC, minor DESC LIMIT 1", [user],
+    db.query<StoredPlan>(
+      "SELECT * FROM training.boostcamp_program_versions WHERE user_id=$1 ORDER BY major DESC, minor DESC", [user],
     ),
   ]);
   const legacy = programFrom(
@@ -60,7 +61,7 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
   const program = current ? {
     ...programFrom(currentProgramSlots(current)),
     source: "boostcamp" as const, title: current.snapshot.title,
-    version: `v${current.major}.${current.minor}`, versionCount: current.version_count,
+    version: `v${current.major}.${current.minor}`, versionCount: imported.rows.length,
     currentWeek: weeks.indexOf(current.current_week) + 1, nextDay: current.next_day,
     weeks: weeks.length,
     checkedAt: current.checked_at.toISOString(),
@@ -68,11 +69,11 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
   const history = sessionsFrom(
     log.rows.map(({ started_at, completed_at, ...row }) => ({
       ...row,
-      startedAt: started_at?.toISOString() ?? null,
+      startedAt: started_at && started_at.getTime() !== completed_at?.getTime() ? started_at.toISOString() : null,
       completedAt: completed_at?.toISOString() ?? null,
     })),
-    // Do not retrospectively apply the imported current week to earlier sessions.
     legacy,
+    imported.rows,
   );
-  return { program, ...history };
+  return { program, ...history, sessions: withWorkoutPerformance(history.sessions) };
 }

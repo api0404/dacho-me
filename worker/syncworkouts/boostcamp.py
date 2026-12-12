@@ -62,11 +62,15 @@ class Boostcamp:
         if any(history.values()):
             pull = self.pull(identity)
             durations = validate_durations(pull)
+            logs = {row["id"]: row for row in pull["data"]["paged"]["program_workout_log"]["updated"]}
             for workouts in history.values():
                 for workout in workouts:
                     source_id = str(workout.get("id", ""))
                     if source_id in durations:
                         workout["duration_seconds"] = durations[source_id]
+                    log = logs.get(source_id)
+                    if log:
+                        workout["_program_log"] = log
         if sync_program and time.monotonic() - started < 540:
             try:
                 # An active plan can exist before the first logged workout.

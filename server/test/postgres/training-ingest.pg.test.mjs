@@ -193,3 +193,106 @@ test("R1 allocates a new ID when a late set reuses the original position of a mo
   assert.equal((await ingest(user, expanded)).unchangedSets, 2);
   assert.deepEqual(await setsFor(user), result);
 });
+
+test("historical sessions share snapshot recognition, adherence and comparisons with MCP", async () => {
+  const { saveProgram } = await import("../../dist/src/domains/training/boostcamp-program.js");
+  const { trainingAnalytics } = await import("../../dist/src/domains/training/service.js");
+  const { registerTrainingTools } = await import("../../dist/src/domains/training/mcp-tools.js");
+  const user = "history-program-owner";
+  await seedAccount(fixture.pool, user, { boostcamp: true });
+
+  const set = { target: 8, targetMin: null, targetMax: null, targetType: "reps", targetUnit: "minutes",
+    intensity: [8], intensityUnit: "RPE", source: "", from: "" };
+  const slot = (id, alternatives = []) => ({
+    id, key: "", name: id, type: "", muscles: [], note: "", alternatives, sets: [set, set],
+  });
+  const workoutAt = (week, day, name, exercises) => ({
+    id: `week:${week}:day:${day}`, week, day, name, exercises,
+  });
+  const workouts = [
+    ...[0, 1, 2, 3].map(week => workoutAt(week, 0, "Training", [slot("other")])),
+    workoutAt(4, 0, "Limbs B", [slot("first"), slot("second", ["substitute"]), slot("skipped")]),
+    workoutAt(4, 1, "Torso B", [slot("other")]),
+    workoutAt(4, 2, "Limbs A", [slot("first")]),
+    workoutAt(4, 3, "Limbs B", [slot("first"), slot("second", ["substitute"]), slot("skipped")]),
+    workoutAt(5, 0, "Torso A", [slot("first"), slot("second", ["substitute"])]),
+  ];
+  const plan = { programId: "main", enrollmentId: "run", week: 5, day: 0,
+    snapshot: { title: "Test plan", variation: "", variationIndex: 0, workouts } };
+  const save = async (value, observed, effective = null) => {
+    const version = await inTransaction(postgresPool(), client => saveProgram(client, user, value));
+    await fixture.pool.query(`
+      UPDATE training.boostcamp_program_versions SET observed_at=$3,effective_at=$4
+      WHERE user_id=$1 AND 'v'||major||'.'||minor=$2
+    `, [user, version.version, observed, effective]);
+  };
+  await save(plan, "2026-01-05T00:00:00Z");
+  const changed = structuredClone(plan);
+  changed.snapshot.workouts.find(workout => workout.week === 5 && workout.day === 0).name = "Revised upper";
+  await save(changed, "2026-01-08T00:00:00Z");
+  const later = structuredClone(changed);
+  later.snapshot.workouts.find(workout => workout.week === 5 && workout.day === 0).name = "Verified upper";
+  await save(later, "2026-01-12T00:00:00Z", "2026-01-10T00:00:00Z");
+  const different = { ...plan, programId: "second-plan", enrollmentId: "other-run",
+    snapshot: { ...plan.snapshot, title: "Other plan" } };
+  await save(different, "2026-01-14T00:00:00Z");
+
+  const row = (exercise_id, exercise_order, number, weight = 20) => ({
+    ...providerSet(number, exercise_id + number, weight), exercise_id, exercise_order,
+    exercise: exercise_id, source_name: exercise_id, reps: 8, note: "Barbell",
+  });
+  const log = (id, date, title, sets, programContext) => ({
+    ...workout(sets), key: id, source_id: id, completed: `2026-01-${date}T11:00:00Z`,
+    title, day: "Incorrect legacy split", program: "Test plan", program_context: programContext,
+  });
+  const context = { programId: "main", enrollmentId: "run", week: 5, day: 0 };
+  const historical = log("history", "02", "Week 5 · Day 4", [
+    row("substitute", 1, 1), row("substitute", 1, 2), row("first", 2, 1), row("extra", 3, 1),
+  ]);
+  const laterRow = (id, date, context, weight) => log(id, date, "Week 6 · Day 1", [
+    row("first", 1, 1, weight), row("first", 1, 2, weight), row("second", 2, 1), row("second", 2, 2),
+  ], context);
+  await inTransaction(postgresPool(), client => saveWorkouts(client, user, [
+    historical,
+    laterRow("baseline-upper", "03", context, 20),
+    laterRow("observed-first", "06", context, 21),
+    laterRow("observed-revision", "09", context, 22),
+    laterRow("verified-revision", "11", context, 23),
+    laterRow("different", "15", { ...context, programId: "second-plan", enrollmentId: "other-run" }, 24),
+    laterRow("unknown", "16", { ...context, programId: "not-imported" }, 25),
+  ]));
+
+  const { sessions } = await trainingAnalytics(user);
+  const byId = Object.fromEntries(sessions.map(session => [session.id.replace("workout:", ""), session]));
+  assert.deepEqual(Object.values(byId).map(session => [session.split, session.association.version, session.association.provenance]), [
+    [null, null, "unknown"],
+    ["Torso A", "v2.0", "observed"],
+    ["Verified upper", "v1.2", "verified"],
+    ["Revised upper", "v1.1", "observed"],
+    ["Torso A", "v1.0", "observed"],
+    ["Torso A", "v1.0", "baseline"],
+    ["Limbs B", "v1.0", "baseline"],
+  ]);
+  assert.equal(byId.history.association.identity, "position");
+  assert.deepEqual(byId.history.exercises.map(exercise => exercise.name), ["substitute", "first", "extra"]);
+  assert.deepEqual(byId.history.adherence, {
+    prescribed: 6, matched: 3, incomplete: ["first"], skipped: ["skipped"], additional: ["extra"],
+    substitutions: [{ planned: "second", recorded: "substitute" }], ambiguous: 0,
+  });
+  assert.equal(byId["baseline-upper"].adherence.matched, 4);
+  assert.equal(byId["observed-first"].exercises[0].performance.previous.id, "workout:baseline-upper");
+  assert.equal(byId["observed-first"].exercises[0].performance.personalRecord, true);
+  assert.equal(byId.history.exercises[1].performance.personalRecord, false);
+
+  const tools = new Map();
+  registerTrainingTools({ registerTool: (name, _config, execute) => tools.set(name, execute) }, user,
+    (_scope, execute) => execute());
+  const output = await tools.get("get_training_session")({ ids: ["workout:observed-first", "workout:different"],
+    comparePrevious: 2, includePlan: true });
+  assert.deepEqual(output.sessions[0].association, byId["observed-first"].association);
+  assert.deepEqual(output.sessions[0].adherence, byId["observed-first"].adherence);
+  assert.equal(output.sessions[0].comparisons[0].id, "workout:baseline-upper");
+  assert.deepEqual(output.sessions[1].comparisons, []);
+  const listed = await tools.get("list_training_sessions")({ split: "Limbs B", limit: 20, offset: 0, includeSets: false });
+  assert.deepEqual(listed.items.map(session => session.id), ["workout:history"]);
+});

@@ -6,6 +6,7 @@ const props = defineProps<{
   exercise: Pick<Exercise, "sets" | "mode" | "perSide">;
   mediaCount?: (set: SetEntry) => number;
   mediaHref?: (set: SetEntry) => string;
+  compare?: boolean;
 }>();
 const emit = defineEmits<{ navigate: [event: MouseEvent] }>();
 const showMedia = computed(
@@ -35,6 +36,8 @@ const rows = computed(() =>
   })),
 );
 const showRir = computed(() => rows.value.some((set) => set.rir !== null));
+const showEstimate = computed(() => props.compare && rows.value.some(set => set.estimate != null));
+const showPrevious = computed(() => props.compare && rows.value.some(set => set.previous));
 </script>
 <template>
   <table class="training-sets">
@@ -44,6 +47,8 @@ const showRir = computed(() => rows.value.some((set) => set.rir !== null));
         <th scope="col">Load</th>
         <th scope="col">{{ exercise.perSide ? "Reps / side" : "Reps" }}</th>
         <th v-if="showRir" scope="col">RIR</th>
+        <th v-if="showEstimate" scope="col">e1RM</th>
+        <th v-if="showPrevious" scope="col">Previous</th>
         <th v-if="showMedia" scope="col" aria-label="Attachments"></th>
       </tr>
     </thead>
@@ -54,6 +59,8 @@ const showRir = computed(() => rows.value.some((set) => set.rir !== null));
           <td>{{ setLabel(set, exercise.mode) }}</td>
           <td>{{ number(set.reps) }}</td>
           <td v-if="showRir">{{ number(set.rir) }}</td>
+          <td v-if="showEstimate">{{ number(set.estimate ?? null) }}</td>
+          <td v-if="showPrevious">{{ set.previous ? [set.previous.load === null ? null : number(set.previous.load), set.previous.reps === null ? null : number(set.previous.reps)].filter(Boolean).join(" × ") || "—" : "—" }}</td>
           <td v-if="showMedia" class="set-media-cell">
             <a
               v-if="set.pageId && mediaHref"
@@ -74,7 +81,7 @@ const showRir = computed(() => rows.value.some((set) => set.rir !== null));
         </tr>
         <tr v-if="set.note">
           <td
-            :colspan="(showRir ? 4 : 3) + Number(showMedia)"
+            :colspan="3 + Number(showRir) + Number(showMedia) + Number(showEstimate) + Number(showPrevious)"
             class="training-set-note"
           >
             {{ set.note }}

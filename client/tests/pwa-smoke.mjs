@@ -91,6 +91,8 @@ try {
   await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
   assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Body", "Activity", "Goals"]);
   const origin = await page.evaluate(() => performance.timeOrigin);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.locator(".workout-history-list").waitFor();
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForFunction(() => scrollY >= 395);
   await tab("Nutrition").click();
@@ -109,7 +111,7 @@ try {
   assert.equal(bookings[0], bookings[1]);
   assert.equal(await quantity.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 16), true);
   await tab("Activity").click();
-  await page.waitForFunction(() => location.search.includes("session=workout%3A0") && scrollY >= 395);
+  await page.waitForFunction(() => location.hash === "#sessions" && !location.search && scrollY >= 395);
   assert.equal(trainingReads, 1, "returning to a cached tab does not reload its data");
   assert.equal(await page.evaluate(() => performance.timeOrigin), origin);
   await page.getByRole("searchbox", { name: "Filter sessions" }).fill("Session 0");
@@ -117,12 +119,14 @@ try {
   await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76,25");
   await tab("Activity").click();
   assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
+  await page.locator(".workout-history-list").getByRole("link", { name: /Session 0/ }).click();
   await page.getByRole("link", { name: "Squat", exact: true }).click();
   await page.waitForURL("**/training?exercise=squat#exercises");
   await page.goBack();
-  assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
   await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
   await page.goBack();
+  assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
+  await tab("Body").click();
   await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).waitFor();
   assert.equal(await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).inputValue(), "76,25");
   await page.getByRole("button", { name: "Body actions", exact: true }).click();

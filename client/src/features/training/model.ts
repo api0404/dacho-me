@@ -12,6 +12,8 @@ export interface Slot {
   technique: boolean;
   note: string;
   version: string;
+  prescriptions?: { target: number | null; targetMin: number | null; targetMax: number | null;
+    targetType: string; targetUnit: string }[];
 }
 type Mode =
   | "barbell"
@@ -30,6 +32,9 @@ export interface SetEntry {
   reps: number | null;
   rir: number | null;
   note: string;
+  setType?: "working" | "warmup" | null;
+  estimate?: number | null;
+  previous?: { load: number | null; reps: number | null } | null;
 }
 export interface Exercise {
   series: string;
@@ -38,6 +43,17 @@ export interface Exercise {
   mode: Mode;
   perSide: boolean;
   target: Slot | null;
+  substitution?: boolean;
+  performance?: {
+    metric: "estimate" | "reps" | null;
+    bestSet: Pick<SetEntry, "load" | "reps" | "rir"> | null;
+    estimate: number | null;
+    volume: number | null;
+    previous: { id: string; day: string | null; value: number } | null;
+    change: number | null;
+    changePercent: number | null;
+    personalRecord: boolean;
+  };
   sets: SetEntry[];
 }
 export interface Session {
@@ -53,6 +69,21 @@ export interface Session {
   orderSource?: "boostcamp" | "program" | "alphabetical";
   durationSeconds?: number | null;
   count: number;
+  association?: {
+    provenance: "baseline" | "observed" | "verified" | "unknown";
+    version: string | null;
+    week: number | null;
+    day: number | null;
+  };
+  adherence?: {
+    prescribed: number;
+    matched: number;
+    incomplete: string[];
+    skipped: string[];
+    additional: string[];
+    substitutions: { planned: string; recorded: string }[];
+    ambiguous: number;
+  } | null;
   exercises: Exercise[];
 }
 export interface Analytics {
@@ -119,6 +150,13 @@ export const dateLabel = (stamp: string | null) =>
   stamp ? date.format(new Date(stamp)) : "Date unavailable";
 export const sessionLabel = (session: Session) =>
   session.split || session.title || "Unclassified workout";
+
+export function sessionPlanLabel(session: Session) {
+  const { week, day, version, provenance } = session.association ?? {};
+  const position = week ? `Week ${week}${day ? `, Day ${day}` : ""}` : null;
+  return [session.program, position ?? (session.title !== session.split ? session.title : null),
+    version && (provenance === "baseline" ? `${version} baseline` : version)].filter(Boolean).join(" · ");
+}
 export const range = ([min, max]: Range) =>
   min === max
     ? number(min)
@@ -278,7 +316,7 @@ export function latestSetImprovements(
   return { improvements, compared };
 }
 
-export function setLabel(set: SetEntry, mode: Mode) {
+export function setLabel(set: Pick<SetEntry, "load">, mode: Mode) {
   if (mode === "bodyweight" && (set.load === null || set.load === 0))
     return "Bodyweight";
   if (set.load === null) return "—";
