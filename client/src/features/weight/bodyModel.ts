@@ -24,14 +24,21 @@ export const bodyGroups = [
 ];
 export const cm = (name: string) => name + " (cm)";
 export const guidance: Record<string, string> = {
-  Height: "Measure barefoot.",
+  Height: "Measure barefoot, standing upright against a wall with your head level.",
   "Bideltoid width":
-    "Measure straight across the widest points of your shoulders.",
+    "Measure the straight horizontal distance between the outermost points of the deltoids with your shoulders relaxed. Use a straight measuring tool, not a tape following the body.",
   "Shoulder circumference":
-    "Measure around your shoulders with the tape passing over the deltoids.",
-  "Waist circumference": "Measure around your waist at navel level.",
+    "Measure around your shoulders with the tape passing over the widest part of both deltoids. Keep your arms relaxed.",
+  "Chest circumference":
+    "Place the tape horizontally around the chest at a consistent landmark. Keep your arms relaxed and read after a normal exhalation.",
+  "Waist circumference": "Measure around your waist at navel level after a normal exhalation, without pulling your stomach in.",
+  "Hip circumference": "Measure horizontally around the widest part of your buttocks with your feet together.",
   "Upper arm circumference":
-    "Measure flexed, using the same arm and technique each time.",
+    "Measure flexed at the largest part of the upper arm, using the same arm and technique each time.",
+  "Forearm circumference": "Measure around the widest part of the forearm, using the same arm and posture each time.",
+  "Neck circumference": "Measure just below the larynx with your head level and the tape resting lightly against the skin.",
+  "Thigh circumference": "Use a consistent marked location on the same thigh. Stand with your weight evenly distributed and keep your muscles relaxed.",
+  "Calf circumference": "Measure around the widest part of the same calf while standing with your weight evenly distributed.",
 };
 export const ratios = [
   {
