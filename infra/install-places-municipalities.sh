@@ -56,16 +56,26 @@ if source.get("type") != "FeatureCollection":
     raise SystemExit("Expected GeoJSON FeatureCollection")
 features = []
 ids = set()
-for feature in source["features"]:
-    properties = {key.lower(): value for key, value in feature["properties"].items()}
-    code = str(properties.get("id", "")).strip()
-    name = properties.get("name")
-    if not re.fullmatch(r"[1-9]\d{4}", code) or not isinstance(name, str) or not name.strip():
-        raise SystemExit("Invalid municipality ID or name")
-    if code.startswith("9"):
-        if name.strip().casefold() not in ("wien", "vienna"):
-            raise SystemExit("Expected municipality-level Vienna, not districts")
-        code = "90001"
+vienna_parts = {}
+vienna_city = None
+
+def normalized_code(value):
+    # DBF numeric fields may become JSON floats; some GDAL versions emit
+    # a feature-level ID instead of retaining the ID in properties.
+    if value is None or isinstance(value, bool):
+        return None
+    match = re.fullmatch(r"([1-9]\d{4})(?:\.0+)?", str(value).strip())
+    return match.group(1) if match else None
+
+for index, feature in enumerate(source["features"]):
+    properties = {key.strip().lower(): value for key, value in (feature.get("properties") or {}).items()}
+    code = next((code for value in (properties.get("id"), properties.get("g_id"), properties.get("gkz"),
+                  properties.get("gcd"), properties.get("gem_code"), properties.get("gemeindecode"),
+                  feature.get("id")) if (code := normalized_code(value))), None)
+    name = next((value.strip() for key in ("name", "g_name", "gem_name", "gemeindenam", "gemeindename", "gemeinde")
+                 if isinstance(value := properties.get(key), str) and value.strip()), None)
+    if not code or not name:
+        raise SystemExit(f"Invalid municipality ID or name at feature {index + 1}; properties={properties!r}; feature ID={feature.get('id')!r}")
     if code in ids:
         raise SystemExit("Duplicate municipality ID: " + code)
     ids.add(code)
@@ -84,14 +94,34 @@ for feature in source["features"]:
             for x, y, *_ in ring:
                 if not (math.isfinite(x) and math.isfinite(y) and 9 <= x <= 18 and 46 <= y <= 50):
                     raise SystemExit("Coordinates outside expected Austrian WGS84 bounds")
+    # Statistik Austria's Gemeindecode can distinguish Vienna's 23 districts,
+    # whereas the municipality key for the city is 90001.
+    if code == "90001":
+        vienna_city = geometry
+        continue
+    if re.fullmatch(r"9(?:0[1-9]|1[0-9]|2[0-3])01", code):
+        vienna_parts[code] = polygons
+        continue
+    if code.startswith("9"):
+        raise SystemExit("Unexpected Vienna municipality code: " + code)
     features.append({
         "type": "Feature",
-        "properties": {"id": code, "name": name.strip(), "country": "Austria"},
+        "properties": {"id": code, "name": name, "country": "Austria"},
         "geometry": geometry,
     })
 
-if not 2000 <= len(features) <= 2200 or not {"40101", "90001", "40201"}.issubset(ids):
-    raise SystemExit("Incomplete or unexpected Austrian municipality dataset")
+if vienna_city is None:
+    expected_districts = {f"9{district:02d}01" for district in range(1, 24)}
+    if set(vienna_parts) != expected_districts:
+        raise SystemExit(f"Incomplete Vienna districts: {sorted(expected_districts - set(vienna_parts))}")
+    vienna_city = {"type": "MultiPolygon", "coordinates": [
+        polygon for district in sorted(vienna_parts) for polygon in vienna_parts[district]
+    ]}
+features.append({"type": "Feature", "properties": {"id": "90001", "name": "Wien", "country": "Austria"},
+                 "geometry": vienna_city})
+output_ids = {feature["properties"]["id"] for feature in features}
+if not 2000 <= len(features) <= 2200 or not {"40101", "90001", "40201"}.issubset(output_ids):
+    raise SystemExit(f"Incomplete or unexpected Austrian municipality dataset: {len(features)} municipalities")
 
 def inside_ring(ring, lon, lat):
     inside = False
