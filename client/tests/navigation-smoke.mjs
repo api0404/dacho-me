@@ -58,6 +58,10 @@ try {
   const moreMenu = page.getByRole("dialog",{name:"More",exact:true});
   await moreMenu.getByRole("link",{name:"Admin",exact:true}).waitFor();
   assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Analytics","Places","Digital Activity","Journal","Files","Pages","Account","Settings","Integrations","Admin"]);
+  const moduleIcons = await moreMenu.getByRole("link").evaluateAll(links =>
+    links.map(link => link.querySelector("svg")?.innerHTML));
+  assert.ok(moduleIcons.every(Boolean), "Each menu item has an icon");
+  assert.equal(new Set(moduleIcons).size, moduleIcons.length, "Menu modules use visually distinct icons");
   assert.equal(await moreMenu.getByRole("group").count(),4);
   assert.equal(await moreMenu.getByRole("button",{name:"Sign out",exact:true}).isVisible(),true);
   await moreMenu.getByRole("link",{name:"Settings",exact:true}).click();

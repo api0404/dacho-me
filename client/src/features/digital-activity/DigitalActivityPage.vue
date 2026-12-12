@@ -1403,7 +1403,7 @@ onUnmounted(stop);
                       class="tracker-entry"
                     >
                       <div class="tracker-spotted">
-                        <AppIcon name="activity" :size="19" />
+                        <AppIcon name="digitalActivity" :size="19" />
                         <div>
                           <button
                             v-if="span.domain || span.app"
@@ -2059,7 +2059,7 @@ onUnmounted(stop);
                 >
                   <div class="tracker-spotted">
                     <AppIcon
-                      name="activity"
+                      name="digitalActivity"
                       :size="24"
                       class="tracker-place-icon"
                     />
