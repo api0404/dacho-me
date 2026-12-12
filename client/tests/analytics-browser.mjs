@@ -24,16 +24,18 @@ try{
    }
   });
   await page.goto(base+"/more?view=analytics");
+  await page.getByRole("heading",{name:"Quick analyses"}).waitFor();
+  await page.getByRole("link",{name:"Time series",exact:true}).click();
   await page.getByRole("button",{name:"Run analysis",exact:true}).click();
   await page.getByRole("img",{name:"Weight time series"}).waitFor();
   assert.equal(sent.metrics[0].metric,"body.weight");
   await page.getByText("Saved queries",{exact:false}).first().click();
   await page.getByLabel("Query name",{exact:true}).fill("Weight query");
   await page.getByRole("button",{name:"Save query",exact:true}).click();
-  await page.getByRole("button",{name:"Correlation",exact:true}).click();
+  await page.getByRole("link",{name:"Correlation",exact:true}).click();
   await page.getByRole("button",{name:"Run analysis",exact:true}).click();
   await page.getByRole("img",{name:"Paired observations scatterplot"}).waitFor();
-  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  await page.getByRole("link",{name:"Discover",exact:true}).click();
   await page.getByRole("button",{name:"Discover insights",exact:true}).click();
   await page.getByRole("heading",{name:"Correlation matrix"}).waitFor();
   await page.getByRole("button",{name:"Weight and Calories",exact:true}).click();
