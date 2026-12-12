@@ -39,3 +39,25 @@ class ProgramSyncTests(unittest.TestCase):
         pull, home = fixture()
         home["data"][0]["program_id"] = "catalog"
         self.assertEqual(read_program(pull, home)["reason"], "active_program_not_in_own_programs")
+
+    def test_own_program_without_workout_ids_uses_unique_positions(self):
+        pull, home = fixture()
+        own = pull["data"]["paged"]["user_program"]["updated"][0]
+        variations = json.loads(own["variations"])
+        workouts = variations[0]["workouts"]
+        workouts[0].pop("id")
+        workouts[1]["id"] = ""
+        own["variations"] = json.dumps(variations)
+        result = read_program(pull, home)
+        self.assertEqual(result["state"], "verified")
+        self.assertEqual([w["id"] for w in result["plan"]["snapshot"]["workouts"]],
+                         ["week:1:day:1", "week:2:day:1"])
+
+    def test_duplicate_positions_still_rejected(self):
+        pull, home = fixture()
+        own = pull["data"]["paged"]["user_program"]["updated"][0]
+        variations = json.loads(own["variations"])
+        workouts = variations[0]["workouts"]
+        workouts[1]["week"] = workouts[0]["week"]
+        own["variations"] = json.dumps(variations)
+        self.assertEqual(read_program(pull, home)["reason"], "duplicate_workout")

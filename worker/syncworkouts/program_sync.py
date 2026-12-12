@@ -89,10 +89,14 @@ def workout(raw):
     require(isinstance(raw, dict), "invalid_workout")
     exercises = array(raw.get("exercises"), "invalid_exercises", 100)
     require(bool(exercises), "empty_workout")
+    week = integer(raw.get("week"), "invalid_week")
+    day = integer(raw.get("day"), "invalid_day")
+    # Own-program templates need not have workout-log IDs. Week/day is
+    # already validated as unique within the selected variation.
     return {
-        "id": string(raw.get("id"), "invalid_workout_id"),
-        "week": integer(raw.get("week"), "invalid_week"),
-        "day": integer(raw.get("day"), "invalid_day"),
+        "id": f"week:{week}:day:{day}",
+        "week": week,
+        "day": day,
         "name": string(raw.get("name"), "invalid_workout_name"),
         "exercises": [exercise(item) for item in exercises],
     }

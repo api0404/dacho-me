@@ -4,6 +4,7 @@ Never retain raw payloads, user identifiers, credentials, names, notes or
 workout values. A successful response proves a shape, not active-plan authority.
 """
 from datetime import datetime, timezone
+import json
 import re
 import time
 
@@ -83,7 +84,28 @@ def pull_program_sections(payload):
                 lowered = name.lower()
                 if "program" in lowered or "routine" in lowered or "template" in lowered:
                     if "log" not in lowered:
-                        tables[name] = section
+                        if name == "user_program" and isinstance(section, dict):
+                            # Decode the own-program JSON before recording its schema.
+                            # Only the existing bounded shape() output leaves the worker.
+                            decoded = []
+                            rows = section.get("updated")
+                            if isinstance(rows, list):
+                                for row in rows[:8]:
+                                    if not isinstance(row, dict):
+                                        continue
+                                    plan = {}
+                                    for field in ("weeks", "weekdays", "variations"):
+                                        item = row.get(field)
+                                        if isinstance(item, str) and len(item) <= 8_000_000:
+                                            try:
+                                                item = json.loads(item)
+                                            except (ValueError, RecursionError):
+                                                pass
+                                        plan[field] = item
+                                    decoded.append(plan)
+                            tables[name] = {"decoded": decoded, "hasMore": section.get("hasMore")}
+                        else:
+                            tables[name] = section
                 else:
                     tables[name] = None
             result[key] = tables
