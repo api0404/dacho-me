@@ -295,7 +295,7 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     const items = [
       ...history.visits.map((item) => ({ ...item, type: "visit" as const })),
       ...history.trips.map((item) => ({ ...item, type: "trip" as const })),
-      ...history.spans.filter((item) => item.type === "unknown"),
+      ...history.spans.filter((item) => item.type === "unknown" || item.type === "unclassified" || item.type === "uncertain" || item.standalone),
     ].sort((a, b) => b.start - a.start);
     const page = items.slice(input.offset, input.offset + 60);
     return {

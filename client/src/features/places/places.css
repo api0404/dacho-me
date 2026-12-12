@@ -939,3 +939,6 @@
     height: clamp(300px, 32vw, 460px);
   }
 }
+
+.places-page .places-time-unclassified { background: #688f9c; }
+.places-page .places-time-uncertain { background: repeating-linear-gradient(135deg, #85888d 0 3px, #b0b3b7 3px 6px); }

@@ -172,10 +172,10 @@ export async function readSeries(user: string, m: Definition, filters: Filters, 
       const first = calendar.startOfDay(day), last = Math.min(calendar.startOfDay(shift(day, 1)), places.end);
       if (last <= first) continue;
       const observed = places.periods.daily.find(d => d.day === day);
-      if (!observed || observed.known + observed.movement <= 0) continue;
+      if (!observed || observed.known + observed.movement + observed.unclassified <= 0) continue;
       const value = duration(placeIntervals, first, last);
       // A zero in a partially observed day is not evidence that the category was absent.
-      if (value === 0 && observed.unknown > 0) continue;
+      if (value === 0 && (observed.unknown > 0 || observed.uncertain > 0)) continue;
       result.samples.push(sample(day, value / 60000));
     }
     return result;

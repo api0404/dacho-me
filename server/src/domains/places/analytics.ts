@@ -1,3 +1,5 @@
+import { locationSegments } from "./location-segments.js";
+import { timeline, type Span, type Coverage } from "./timeline.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
@@ -84,57 +86,6 @@ async function loadEvents(
   return all;
 }
 
-type Span = { start: number; end: number };
-type Coverage = Span & {
-  type: "known" | "movement" | "unknown";
-  zoneId?: string;
-  method?: Visit["method"];
-  reconstructed?: boolean;
-};
-function timeline(start: number, end: number, visits: Visit[], trips: Trip[]) {
-  const items: Coverage[] = [
-    ...visits.flatMap((visit) => {
-      const blocks: Coverage[] = [];
-      let cursor = visit.start;
-      const add = (start: number, end: number, reconstructed: boolean) => {
-        if (end > start)
-          blocks.push({
-            start,
-            end,
-            type: "known",
-            zoneId: visit.zoneId,
-            method: visit.method,
-            ...(reconstructed && { reconstructed: true }),
-          });
-      };
-      for (const gap of visit.reconstructed) {
-        add(cursor, gap.start, false);
-        add(gap.start, gap.end, true);
-        cursor = gap.end;
-      }
-      add(cursor, visit.end, false);
-      return blocks;
-    }),
-    ...trips.map((trip) => ({
-      start: trip.start,
-      end: trip.end,
-      type: "movement" as const,
-    })),
-  ].sort((a, b) => a.start - b.start);
-  const output: Coverage[] = [];
-  let cursor = start;
-  for (const item of items) {
-    const from = Math.max(cursor, item.start),
-      to = Math.min(end, item.end);
-    if (to <= from) continue;
-    if (from > cursor)
-      output.push({ start: cursor, end: from, type: "unknown" });
-    output.push({ ...item, start: from, end: to });
-    cursor = to;
-  }
-  if (cursor < end) output.push({ start: cursor, end, type: "unknown" });
-  return output;
-}
 const ms = (span: Span) => span.end - span.start;
 const overlap = (span: Span, start: number, end: number) =>
   Math.max(0, Math.min(end, span.end) - Math.max(start, span.start));
@@ -225,6 +176,8 @@ function periodStats(
     known: number;
     movement: number;
     unknown: number;
+    unclassified: number;
+    uncertain: number;
   }[] = [];
   let index = 0;
   for (
@@ -235,7 +188,7 @@ function periodStats(
     const start = range.calendar.startOfDay(day),
       end = range.calendar.startOfDay(shiftDay(day, 1));
     while (timeline[index] && timeline[index].end <= start) index++;
-    const sums = { known: 0, movement: 0, unknown: 0 };
+    const sums = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
     for (let i = index; timeline[i] && timeline[i].start < end; i++)
       sums[timeline[i].type] += overlap(timeline[i], start, end);
     daily.push({ day, ...sums });
@@ -499,9 +452,9 @@ export async function readPlaces(
       start: Math.max(trip.start, range.start),
       end: Math.min(trip.end, end),
     }));
-  const spans = timeline(range.start, end, clipped, trips);
+  const spans = timeline(range.start, end, clipped, trips, filtered ? [] : locationSegments(byDevice, deleted), filtered ? [] : events);
   const byZone = visitStats(clipped, map, timezone);
-  const totals = { known: 0, movement: 0, unknown: 0 };
+  const totals = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
   for (const span of spans) totals[span.type] += ms(span);
   const reconstructedDuration = spans.reduce(
     (sum, span) => sum + (span.reconstructed ? ms(span) : 0),
@@ -546,6 +499,7 @@ export async function readPlaces(
     visits: clipped,
     trips,
     spans,
+    byMunicipality: sumBy(spans.filter(span => span.area && !span.destination).map(span => ({ name: span.area!.name, duration: ms(span) }))),
     byZone,
     totals,
     reconstructedDuration,
