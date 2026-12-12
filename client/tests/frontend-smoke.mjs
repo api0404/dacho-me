@@ -5,7 +5,8 @@ const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const browser = await chromium.launch({ headless: true });
 
 async function open(path, routes = {}) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  // This suite mocks HTTP responses; service-worker behavior is covered by pwa-smoke.mjs.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     const handler = routes[url.pathname];
@@ -110,7 +111,8 @@ try {
   };
   page = await open("/tester", { "/api/profile": testProfile });
   testProfile.image = await testImage(page, 300, 900);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.title === "A Named Tester · dacho.me");
   assert.equal(await page.title(), "A Named Tester · dacho.me");
   await page.locator(".portrait-uncropped img").waitFor();
   assert.equal(await page.getByRole("button", { name: "Copy link" }).count(), 0);
