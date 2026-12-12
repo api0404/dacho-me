@@ -20,7 +20,8 @@ def execute(request, rotation):
     if request["operation"] != "sync":
         raise ValueError("Unknown operation")
     history = provider.history(request["refreshToken"], timezone.utc,
-                               lambda token: rotation.update(refreshToken=token))
+                               lambda token: rotation.update(refreshToken=token),
+                               probe_program=request.get("probeProgram") is True)
     learned = defaultdict(set)
     for item in request.get("exercises", []):
         if item["providerId"]:
@@ -46,7 +47,8 @@ def execute(request, rotation):
                        {"archived_weight_unit": "lb"}, learned, report,
                        [item["name"] for item in request.get("exercises", [])])
     return {"workouts": [{**asdict(workout), "completed": workout.completed.isoformat()} for workout in workouts],
-            "review": review, "reviewCount": sum(counts.values())}
+            "review": review, "reviewCount": sum(counts.values()),
+            **({"programAudit": provider.program_audit} if provider.program_audit else {})}
 
 
 def main():

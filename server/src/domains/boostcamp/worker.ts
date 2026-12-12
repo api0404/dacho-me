@@ -29,7 +29,22 @@ const workout = z.object({
   fully_mapped: z.boolean(),
   duration_seconds: z.number().int().positive().nullable(),
 });
+export const programAuditSchema = z.object({
+  checkedAt: z.iso.datetime({ offset: true }),
+  state: z.literal("discovery_only"),
+  sources: z.array(z.object({
+    source: z.enum(["sync_pull_program_tables", "enrolled_programs", "home_programs", "program_details_1", "program_details_2"]),
+    status: z.enum(["ok", "invalid", "unavailable", "not_available"]),
+    fields: z.array(z.object({
+      path: z.string().max(512),
+      types: z.array(z.enum(["object", "array", "null", "boolean", "number", "string"])).max(6),
+      counts: z.array(z.number().int().nonnegative()).max(8).optional(),
+      states: z.array(z.string().max(32)).max(20).optional(),
+    })).max(90),
+  })).max(5),
+});
 const outcomeSchema = z.object({
+  programAudit: programAuditSchema.optional(),
   ok: z.boolean(),
   code: z.string().optional(),
   refreshToken: z.string().optional(),

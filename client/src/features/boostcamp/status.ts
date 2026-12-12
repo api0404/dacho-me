@@ -7,6 +7,12 @@ export interface ReviewItem {
   page?: string;
 }
 
+export interface ProgramAudit {
+  checkedAt: string;
+  state: "discovery_only";
+  sources: { source: string; status: string; fields: { path: string; types: string[]; counts?: number[]; states?: string[] }[] }[];
+}
+
 interface ReviewDetails {
   review?: ReviewItem[];
   reviewCount?: number;
@@ -28,6 +34,7 @@ export interface BoostcampStatus {
         update: number;
         unchanged: number;
         attention: boolean;
+        programAudit?: ProgramAudit;
       })
     | null;
   recentWorkouts: {

@@ -179,6 +179,22 @@ onUnmounted(() => {
           <span>{{ status.result.update }} updated</span>
           <span>{{ status.result.unchanged }} unchanged</span>
         </p>
+        <details v-if="status.result?.programAudit" class="dashboard-panel">
+          <summary>Program sync · API discovery</summary>
+          <p class="sync-panel-note">
+            Checked {{ timestamp(status.result.programAudit.checkedAt) }}.
+            Read-only discovery; the existing plan is unchanged.
+          </p>
+          <details v-for="source in status.result.programAudit.sources" :key="source.source" class="history-review">
+            <summary>{{ source.source.replaceAll("_", " ") }} · {{ source.status.replaceAll("_", " ") }}</summary>
+            <ul v-if="source.fields.length" class="sync-list">
+              <li v-for="field in source.fields" :key="field.path">
+                <strong style="overflow-wrap: anywhere">{{ field.path }}</strong>
+                <span>{{ field.types.join(" / ") }}<template v-if="field.counts?.length"> · count {{ field.counts.join(", ") }}</template><template v-if="field.states?.length"> · {{ field.states.join(", ") }}</template></span>
+              </li>
+            </ul>
+          </details>
+        </details>
         <InlineNotice v-if="status.error">{{ status.error }}</InlineNotice>
         <details v-else-if="status.result?.attention" class="dashboard-panel">
           <summary>

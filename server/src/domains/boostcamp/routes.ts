@@ -14,7 +14,7 @@ import { requireAnyModule } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
 import { McpToolError } from "../integrations/tool-contract.js";
 import { saveWorkouts } from "../training/ingest.js";
-import { worker } from "./worker.js";
+import { programAuditSchema, worker } from "./worker.js";
 
 const minimumIntervalMinutes = 20;
 const jobs = new Set<Promise<void>>();
@@ -170,7 +170,7 @@ async function finish(
   });
 }
 
-async function launch(config: Connection, runId: string) {
+async function launch(config: Connection, runId: string, trigger: Trigger) {
   const user = config.user_id;
   try {
     const { rows: exercises } = await postgresConnection().query<{
@@ -180,12 +180,17 @@ async function launch(config: Connection, runId: string) {
       'SELECT DISTINCT provider_id AS "providerId",name FROM training.exercise_variants WHERE user_id=$1',
       [user],
     );
+    const priorAudit = programAuditSchema.safeParse((config.summary as { programAudit?: unknown } | null)?.programAudit);
+    // First sync, every manual sync, or at most once per 24 hours for scheduled runs.
+    const probeProgram = trigger === "manual" || !priorAudit.success ||
+      Date.now() - Date.parse(priorAudit.data.checkedAt) >= 86_400_000;
     const response = await worker(
       {
         operation: "sync",
         cutoff: config.cutoff,
         refreshToken: unseal(user, "boostcamp", config.refresh_secret!),
         exercises,
+        probeProgram,
       },
       12 * 60_000,
     );
@@ -220,6 +225,7 @@ async function launch(config: Connection, runId: string) {
           attention: reviewCount > 0,
           reviewCount,
           review: review.slice(0, 30),
+          ...(response.programAudit ? { programAudit: response.programAudit } : priorAudit.success ? { programAudit: priorAudit.data } : {}),
         },
         null,
       );
@@ -296,7 +302,7 @@ export async function startBoostcampRun(
     return { runId, reused: false, config: row };
   });
   if (claim.config) {
-    const running = launch(claim.config, claim.runId);
+    const running = launch(claim.config, claim.runId, trigger);
     jobs.add(running);
     void running
       .catch(() => console.error("Could not save Boostcamp import status."))

@@ -9,6 +9,7 @@ from boostcampapi import (
 )
 
 from .transport import APIError, HTTP, SyncError
+from .program_audit import inspect_program_api
 
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 
@@ -17,6 +18,9 @@ class Boostcamp:
     def __init__(self):
         self.auth = HTTP("Boostcamp authentication")
         self.data = HTTP("Boostcamp")
+        self.program_audit = None
+        self._program_pull = None
+        self._probe_program = False
 
     def login(self, email: str, password: str) -> str:
         api = BoostcampAPI(timeout=25)
@@ -31,7 +35,10 @@ class Boostcamp:
             raise SyncError("Boostcamp sign-in returned no refresh token")
         return token
 
-    def history(self, refresh_token: str, timezone: tzinfo, save_refresh) -> dict:
+    def history(self, refresh_token: str, timezone: tzinfo, save_refresh, probe_program=False) -> dict:
+        self._probe_program = probe_program
+        self._program_pull = None
+        self.program_audit = None
         try:
             tokens = self.auth.send("POST", BoostcampEndpoints.FIREBASE_REFRESH_URL,
                 urlencode({"grant_type": "refresh_token", "refresh_token": refresh_token}).encode(),
@@ -56,13 +63,24 @@ class Boostcamp:
                     source_id = str(workout.get("id", ""))
                     if source_id in durations:
                         workout["duration_seconds"] = durations[source_id]
+        if probe_program:
+            # Optional discovery must never abort a valid history import.
+            try:
+                self.program_audit = inspect_program_api(self.data, identity, int(offset.total_seconds() / 60), self._program_pull)
+            except (SyncError, ValueError, TypeError, KeyError, OSError):
+                self.program_audit = None
+            finally:
+                self._program_pull = None
         return history
 
     def durations(self, identity: str) -> dict[str, int]:
         result = self.data.send("POST", "https://newapi.boostcamp.app/api/data/sync/v3/pull", {},
             headers={"Authorization": f"Bearer {identity}", "Origin": "https://www.boostcamp.app",
                      "Referer": "https://www.boostcamp.app/", "User-Agent": "Mozilla/5.0"})
-        return validate_durations(result)
+        durations = validate_durations(result)
+        if self._probe_program:
+            self._program_pull = result
+        return durations
 
     @staticmethod
     async def fetch(api: BoostcampAPI, offset: int) -> dict:

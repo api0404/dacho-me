@@ -1,0 +1,26 @@
+# Boostcamp program synchronization audit
+
+**Status: read-only discovery implemented; canonical plan import not enabled.**
+
+## Repository findings
+
+- The pinned Python client (17aa647c0c7954054b6b98253d3f8ff0dbc18f0f) exposes enrolled programs (POST /api/www/user_programs/list), home programs (POST /api/www/home/programs, timezone_offset) and program details (POST /api/www/programs/get, id).
+- The existing duration request (POST /api/data/sync/v3/pull) uses Bearer authentication; the web endpoints use FirebaseIdToken. Reuse the already renewed token in memory.
+- Workout ingestion is account-scoped and leased. training.plan_slots is an independent legacy Notion projection read by trainingAnalytics. Current sessionsFrom matching uses the current plan; the date label is not full revision history.
+- Boostcamp supports per-week prescriptions, exercise substitutions and custom plans. A catalog program response is not evidence that an enrolled, modified plan has the same prescription. No authenticated payload was available during this code audit.
+- Public references: https://newapi.boostcamp.app/api ; https://github.com/Alex-Keyes/boostcamp-api/blob/17aa647c0c7954054b6b98253d3f8ff0dbc18f0f/boostcampapi/boostcampapi.py ; https://www.boostcamp.app/features/program-builder .
+
+## Discovery release
+
+The regular sync captures a bounded shape of program-related tables in its existing sync pull, plus enrolled/home program schemas and up to two details queried using explicit program IDs. It never uses enrollment IDs as program IDs or selects an active program automatically. No provider writes. Schema paths, types, array counts and allowlisted lifecycle states only; no raw payload, IDs, names, exercise notes, credentials or set values are stored. Each request is optional and failures do not replace the last valid plan or invalidate an otherwise successful workout import. First sync, manual syncs and scheduled refresh after 24 hours reuse the existing credentials and worker; the last discovery is retained in the existing account-scoped sync summary. See Activity > Boostcamp > Program sync · API discovery or get_boostcamp_sync result.programAudit. No DB migration.
+
+## Activation gate
+
+1. Deploy and run a manual sync. Inspect the discovery output for actual source tables, stable IDs, pagination/deletion markers, active enrollment, nested weeks/days/exercises/sets, and whether source payloads represent effective user overrides.
+2. Verify a known plan change in Boostcamp (e.g. exercise substitution) against the active user prescription, not the public template. Verify pending, completed and restarted programs; repeat a sync with no changes.
+3. Build a strict versioned adapter against sanitized real fixtures. Reject incomplete or ambiguous responses, unsupported target types and partial pagination. Keep the last known good plan, with separate program freshness/error state. Do not infer planned sets from completed sets.
+4. Persist immutable normalized program versions, with stable provider program/enrollment/day/exercise/set identities, ordering, supersets, targets and explicit unknowns. Hash canonical prescription content (exclude sync timestamps and completion counters), retain observed-at and authoritative effective dates separately. Preserve local metadata by stable exercise ID. Never retroactively invent a version.
+5. Build current plan projection from the selected active enrollment; do not overwrite or delete legacy slots until parity has been verified. Distinguish the existing legacy plan from imported data in the UI. Match historic sessions to explicit provider workout/plan identities or version valid at session time, with unknown where not established.
+6. Extend Program UI for week selection, changes and source freshness, then MCP and adherence analytics; keep planned and actual data separate. Multi-week targets must not be collapsed into misleading weekly totals.
+
+The public API is undocumented for these account-specific payloads and can change. No second editor or bidirectional sync is planned. The user should only change the training plan in Boostcamp once import is verified.
