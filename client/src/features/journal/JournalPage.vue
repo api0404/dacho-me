@@ -29,6 +29,7 @@ const allowed = computed(
 );
 const tab = computed(() => locationUrl.value.hash === "#settings" ? "settings" : "entries");
 const filtersOpen = ref(false);
+const filterSheet = ref<InstanceType<typeof AppSheet>>();
 const entries = ref<Entry[]>([]),
   metrics = ref<Metric[]>([]),
   defaults = ref<Default[]>([]),
@@ -545,8 +546,8 @@ onMounted(load);
           </form>
           <section class="dashboard-panel dashboard-inset journal-section">
             <div class="journal-row"><h2>History</h2><button type="button" :aria-expanded="filtersOpen" @click="filtersOpen=true">Filters<span v-if="hasFilters"> · active</span></button></div>
-            <AppSheet :open="filtersOpen" title="History filters" close-text="Close" @close="filtersOpen=false">
-            <form class="journal-grid" @submit.prevent="loadList();filtersOpen=false">
+            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Close" @close="filtersOpen=false">
+            <form class="journal-grid" @submit.prevent="loadList();filterSheet?.dismiss()">
               <label
                 >Search<input
                   v-model="search"
@@ -587,6 +588,7 @@ onMounted(load);
                   start = '';
                   end = '';
                   loadList();
+                  filterSheet?.dismiss();
                 "
               >
                 Clear filters
