@@ -406,6 +406,61 @@ try {
     await page.unroute(endpoint);
   }
 
+  // Guided and quick entry use the same draft and submit one ordinary session.
+  await page.setViewportSize({ width: 390, height: 844 });
+  let measurementWrite;
+  let measurementWrites = 0;
+  const measurementEndpoint = "**/api/weight/body/readings";
+  await page.route(measurementEndpoint, async route => {
+    if (route.request().method() === "POST") {
+      measurementWrites++;
+      measurementWrite = route.request().postDataJSON();
+      await route.fulfill({ json: {
+        id: "wizard-session", day: measurementWrite.day, revision: "1",
+        values: Object.entries(measurementWrite.values).map(([field, value]) => ({ field, value })),
+        notes: measurementWrite.notes,
+      } });
+      return;
+    }
+    await route.fulfill({ json: {
+      fields: ["Height (cm)", "Waist circumference (cm)", "Custom (cm)"],
+      notes: true,
+      rows: [{ id: "previous", day: "2026-12-01", revision: "1", notes: "", values: [{ field: "Waist circumference (cm)", value: 80 }] }],
+    } });
+  });
+  await page.goto(base + "/weight#body");
+  await page.getByRole("button", { name: "Guided session", exact: true }).click();
+  await page.getByRole("heading", { name: "Prepare your session" }).waitFor();
+  await page.getByRole("button", { name: "Start measurements" }).click();
+  const wizard = page.locator(".measurement-wizard");
+  await wizard.getByRole("heading", { name: "Height (cm)", exact: true }).waitFor();
+  await wizard.getByRole("img", { name: "Illustration: Height" }).waitFor();
+  await wizard.getByRole("spinbutton").fill("187");
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("heading", { name: "Waist circumference (cm)", exact: true }).waitFor();
+  await wizard.getByText("Previous reading: 80").waitFor();
+  await wizard.getByRole("spinbutton").fill("82");
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("heading", { name: "Custom (cm)", exact: true }).waitFor();
+  assert.equal(await wizard.getByRole("img").count(), 0);
+  await wizard.getByRole("button", { name: "Skip", exact: true }).click();
+  await wizard.getByRole("heading", { name: "Review measurements" }).waitFor();
+  await wizard.locator(".measurement-review").filter({ hasText: "Waist circumference" }).getByRole("button", { name: "Edit" }).click();
+  assert.equal(await wizard.getByRole("spinbutton").inputValue(), "82");
+  await wizard.getByRole("spinbutton").fill("81.5");
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: "Skip", exact: true }).click();
+  await wizard.getByRole("button", { name: "Switch to quick entry" }).click();
+  await page.getByRole("button", { name: "Guided session", exact: true }).click();
+  await wizard.getByRole("heading", { name: "Review measurements" }).waitFor();
+  assert.equal(measurementWrites, 0);
+  await wizard.getByRole("button", { name: "Save session", exact: true }).click();
+  await page.getByText("Session saved.", { exact: true }).waitFor();
+  assert.equal(measurementWrites, 1);
+  assert.deepEqual(measurementWrite.values, { "Height (cm)": 187, "Waist circumference (cm)": 81.5 });
+  assert.ok(measurementWrite.booking);
+  await page.unroute(measurementEndpoint);
+
   let finishLoading;
   const loadingBarrier = new Promise(resolve => { finishLoading = resolve; });
   await page.route("**/api/training/analytics", async route => {
