@@ -33,7 +33,7 @@ await writeFile(new URL("scripts/release-migration-protocol", output), "2\n");
 const workerFiles = [
   "boostcamp_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
   "syncworkouts/models.py", "syncworkouts/normalize.py", "syncworkouts/plan.py",
-  "syncworkouts/transport.py",
+  "syncworkouts/transport.py", "syncworkouts/program_audit.py",
 ];
 for (const file of workerFiles) {
   const target = new URL("worker/" + file, output);
