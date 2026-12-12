@@ -69,8 +69,16 @@ const currentField = computed(() => wizardFields.value[wizardStep.value]);
 const validValue = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1000000;
 const recorded = computed(() => labels.value.filter((name) => validValue(draft.value[name])));
+const invalidFields = computed(() =>
+  labels.value.filter((name) => {
+    const value = draft.value[name];
+    return value !== undefined && value !== "" && !validValue(value);
+  }),
+);
 const reviewFields = computed(() =>
-  labels.value.filter((name) => selectedFields.value.includes(name) || recorded.value.includes(name)),
+  labels.value.filter((name) =>
+    selectedFields.value.includes(name) || recorded.value.includes(name) || invalidFields.value.includes(name),
+  ),
 );
 const stepHeading = ref<HTMLElement>();
 async function goToStep(index: number) {
@@ -96,8 +104,11 @@ function skipCurrent() {
   void goToStep(wizardStep.value + 1);
 }
 function submitForm() {
-  if (mode.value === "quick" || wizardStep.value === wizardFields.value.length)
-    return save();
+  if (mode.value === "quick") return save();
+  if (wizardStep.value === wizardFields.value.length) {
+    if (recorded.value.length && !invalidFields.value.length) return save();
+    return;
+  }
   if (wizardStep.value === -1 && wizardFields.value.length)
     return goToStep(0);
   if (currentField.value && validValue(draft.value[currentField.value]))
@@ -385,13 +396,13 @@ onMounted(() => {
                       {{ signed(Number(draft[name]) - reference.get(name)!) }} vs. previous
                     </small>
                   </div>
-                  <span>{{ validValue(draft[name]) ? formatValue(Number(draft[name])) : "Skipped" }}</span>
+                  <span>{{ invalidFields.includes(name) ? "Invalid" : validValue(draft[name]) ? formatValue(Number(draft[name])) : "Skipped" }}</span>
                   <button type="button" class="weight-link" @click="reviewEdit(name)" :disabled="busy">Edit</button>
                 </div>
                 <label v-if="hasNotes">Notes<textarea v-model="notes" maxlength="1800" rows="2"></textarea></label>
                 <div class="measurement-actions">
                   <button type="button" :disabled="busy" @click="goToStep(Math.max(-1, wizardFields.length - 1))">Back</button>
-                  <button class="weight-primary" :disabled="busy || !recorded.length">Save session</button>
+                  <button class="weight-primary" :disabled="busy || !recorded.length || !!invalidFields.length">Save session</button>
                 </div>
               </template>
               <button type="button" class="weight-link" :disabled="busy" @click="mode = 'quick'">
