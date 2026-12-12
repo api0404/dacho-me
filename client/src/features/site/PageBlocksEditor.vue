@@ -5,13 +5,14 @@ import { blockTypes, newBlock, type PageBlock, type PageImage } from "./pageBloc
 
 const props = defineProps<{ blocks: PageBlock[]; pageId: string; disabled?: boolean }>();
 const selected = ref<string>();
-const kind = ref<PageBlock["kind"]>("text");
+const chooseBlock = ref(false);
 const assets = ref<string[]>([]);
 const busy = ref(false);
 const error = ref("");
 const active = computed(() => props.blocks.find(b => b.id === selected.value));
 function name(block: PageBlock) { return block.title || blockTypes.find(t => t.id === block.kind)?.name || block.kind; }
-function add() { if (props.blocks.length >= 40) return; const b = newBlock(kind.value); props.blocks.push(b); selected.value = b.id; }
+function add(kind:PageBlock["kind"]) { if (props.blocks.length >= 40) return; const b = newBlock(kind); props.blocks.push(b); selected.value = b.id; chooseBlock.value=false; }
+function excerpt(block:PageBlock){if(block.kind==="text")return block.text.slice(0,140);if(block.kind==="code")return block.code.slice(0,100);if("items" in block)return block.items.length+" items";if(block.kind==="gallery")return block.images.length+" images";return "";}
 function move(index: number, offset: number) {
   const to = index + offset;
   if (to < 0 || to >= props.blocks.length) return;
@@ -63,17 +64,13 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
   <fieldset class="page-block-editor" :disabled="disabled || busy">
     <legend>Content blocks</legend>
     <p class="muted">Arrange sections, set their width and choose which ones are visible. Images are private until referenced by a published page.</p>
-    <div class="block-add">
-      <select v-model="kind" aria-label="Block type">
-        <option v-for="type in blockTypes" :key="type.id" :value="type.id" :disabled="!pageId && ['image','gallery'].includes(type.id)">{{type.name}}</option>
-      </select>
-      <button type="button" :disabled="blocks.length>=40" @click="add">Add block</button>
-    </div>
+    <div class="block-add"><button type="button" :disabled="blocks.length>=40" :aria-expanded="chooseBlock" @click="chooseBlock=!chooseBlock">+ Add section</button></div>
+    <div v-if="chooseBlock" class="block-type-grid"><button v-for="type in blockTypes" :key="type.id" type="button" :disabled="!pageId && ['image','gallery'].includes(type.id)" @click="add(type.id)">{{type.name}}</button></div>
     <small v-if="!pageId" class="muted">Save the page as a draft before adding image blocks.</small>
     <div v-if="blocks.length" class="block-workspace">
       <ol class="block-list">
         <li v-for="(block,index) in blocks" :key="block.id" :class="{selected:block.id===selected}">
-          <button type="button" class="block-select" :aria-pressed="block.id===selected" @click="selected=block.id">{{ name(block) }} <small v-if="block.hidden">Hidden</small></button>
+          <button type="button" class="block-select" :aria-pressed="block.id===selected" @click="selected=block.id"><strong>{{ name(block) }}</strong><small v-if="excerpt(block)">{{excerpt(block)}}</small><small v-if="block.hidden">Hidden</small></button>
           <div class="block-actions">
             <button type="button" :disabled="index===0" :aria-label="'Move '+name(block)+' up'" @click="move(index,-1)">↑</button>
             <button type="button" :disabled="index===blocks.length-1" :aria-label="'Move '+name(block)+' down'" @click="move(index,1)">↓</button>
@@ -84,12 +81,12 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
       <div v-if="active" :key="active.id" class="block-properties">
         <h3>{{ blockTypes.find(t=>t.id===active?.kind)?.name }}</h3>
         <label>Section title<input v-model="active.title" maxlength="120"></label>
-        <div class="block-options">
+        <details class="block-appearance"><summary>Appearance</summary><div class="block-options">
           <label>Width<select v-model="active.width"><option value="narrow">Narrow</option><option value="content">Content</option><option value="wide">Wide</option></select></label>
           <label>Alignment<select v-model="active.alignment"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
           <label>Spacing<select v-model="active.spacing"><option value="compact">Compact</option><option value="normal">Normal</option><option value="spacious">Spacious</option></select></label>
         </div>
-        <label class="block-check"><input v-model="active.hidden" type="checkbox"> Hide on public page</label>
+        <label class="block-check"><input v-model="active.hidden" type="checkbox"> Hide on public page</label></details>
         <template v-if="active.kind==='text'">
           <label>Text<textarea v-model="active.text" rows="8" maxlength="6000"></textarea></label>
           <small class="muted">Supports headings (##), bullet lists, **bold** and inline code. HTML is escaped.</small>
@@ -160,6 +157,11 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
   </fieldset>
 </template>
 <style scoped>
+.block-type-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px}
+.block-select strong,.block-select small{display:block;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.block-select small{color:var(--muted);margin-top:4px}
+.block-appearance[open]>summary{margin-bottom:10px}
+
 .page-block-editor { display:grid; gap:14px; min-width:0; border:1px solid var(--line); padding:16px; border-radius:var(--control-radius); }
 .page-block-editor legend { font-weight:600; }
 .block-add,.block-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
