@@ -64,6 +64,7 @@ const imageChange = ref<string | null>();
 const imageReading = ref(false);
 const previewHtml = ref("");
 const previewDevice = ref<"desktop"|"mobile">("desktop");
+const previewOpen = ref(false);
 let imageSelection = 0;
 let original = "";
 const dirty = computed(
@@ -138,6 +139,7 @@ function edit(page?: Page) {
         featured: [],
       };
   previewHtml.value = "";
+  previewOpen.value = false;
   original = JSON.stringify(draft.value);
   imageChange.value = undefined;
   imageError.value = error.value = message.value = "";
@@ -449,11 +451,38 @@ onBeforeUnmount(() => {
         </div>
         <LivePageLink v-if="saved && urlFor(saved)" :href="urlFor(saved)" />
       </div>
+      <div class="pages-editor-toolbar"><button type="button" :disabled="busy || imageReading" @click="previewOpen=!previewOpen;if(previewOpen)previewPage()">{{previewOpen?'Hide preview':'Preview page'}}</button><span class="muted">{{dirty?'Unsaved changes':saved?.hasUnpublishedChanges?'Unpublished changes':saved?.slug!=null?'Published':'Draft'}}</span></div>
+        <div v-if="previewOpen" class="page-preview-editor">
+          <div class="pages-row-actions"><button type="button" :disabled="busy || imageReading" @click="previewPage">{{ previewHtml ? "Refresh preview" : "Preview page" }}</button><button v-if="previewHtml" type="button" @click="previewOpen=false;previewHtml=''">Close preview</button><select v-if="previewHtml" v-model="previewDevice" aria-label="Preview device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></div>
+          <div v-if="previewHtml" class="page-preview-frame" :class="{ 'page-preview-mobile':previewDevice==='mobile' }" v-html="previewHtml" @click="preventPreviewNavigation"></div>
+        </div>
+
       <form class="public-page-form" @submit.prevent="save(false)">
         <div class="dashboard-panel pages-card pages-details">
           <fieldset :disabled="busy" class="public-page-fields">
-            <legend>Page details</legend>
-            <div class="page-type-picker" role="group" aria-label="Page type">
+            <legend>Content</legend>
+            <label
+              >Page name<input
+                v-model.trim="draft.name"
+                maxlength="80"
+                required
+            /></label>
+            <label
+              >Introduction<textarea
+                v-model="draft.introduction"
+                rows="4"
+                maxlength="1500"
+              ></textarea>
+            </label>
+            <label
+              ><span>Bio <span class="muted">(optional)</span></span
+              ><textarea
+                v-model="draft.bio"
+                rows="3"
+                maxlength="500"
+              ></textarea>
+            </label>
+            <details class="pages-editor-options"><summary>Design &amp; page type</summary>            <div class="page-type-picker" role="group" aria-label="Page type">
               <button v-for="type in pageTypes" :key="type.id" type="button" :aria-pressed="draft.pageType===type.id" @click="draft.pageType=type.id; draft.layoutWidth=type.id==='project'?'wide':type.id==='article'?'compact':'standard'">
                 <strong>{{type.name}}</strong><small>{{type.description}}</small>
               </button>
@@ -461,12 +490,13 @@ onBeforeUnmount(() => {
             <button v-if="!draft.blocks?.length && (draft.pageType==='project' || draft.pageType==='article')" type="button" @click="starterSections">Add starter sections</button>
             <label v-if="draft.pageType!=='profile' || draft.blocks?.length">Page width<select v-model="draft.layoutWidth"><option value="compact">Compact</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
             <label
-              >Page name<input
-                v-model.trim="draft.name"
+              >Project section title<input
+                v-model.trim="draft.featuredTitle"
                 maxlength="80"
-                required
+                placeholder="Selected projects"
             /></label>
-            <label v-if="!root"
+</details>
+            <details class="pages-editor-options" :open="!saved || saved.slug===null"><summary>Address &amp; search settings</summary>            <label v-if="!root"
               >Web address
               <span class="pages-address">
                 <span aria-hidden="true">dacho.me/</span>
@@ -499,31 +529,11 @@ onBeforeUnmount(() => {
                 maxlength="300"
               ></textarea>
             </label>
-            <label
-              >Introduction<textarea
-                v-model="draft.introduction"
-                rows="4"
-                maxlength="1500"
-              ></textarea>
-            </label>
-            <label
-              >Project section title<input
-                v-model.trim="draft.featuredTitle"
-                maxlength="80"
-                placeholder="Selected projects"
-            /></label>
             <label class="pages-indexing"
               ><input v-model="draft.indexable" type="checkbox" /> Allow search
               engines to index this public page</label
             >
-            <label
-              ><span>Bio <span class="muted">(optional)</span></span
-              ><textarea
-                v-model="draft.bio"
-                rows="3"
-                maxlength="500"
-              ></textarea>
-            </label>
+</details>
           </fieldset>
           <div class="pages-image">
             <img
@@ -575,6 +585,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <PageBlocksEditor v-if="draft.blocks" :blocks="draft.blocks" :page-id="draft.id" :disabled="busy" />
         <div class="pages-side">
           <span id="page-item-reorder-help" class="links-sr-only"
             >Use the arrow keys to move the item, or Home and End to move it to
@@ -816,11 +827,7 @@ onBeforeUnmount(() => {
             </button>
           </fieldset>
         </div>
-        <PageBlocksEditor v-if="draft.blocks" :blocks="draft.blocks" :page-id="draft.id" :disabled="busy" />
-        <div v-if="draft.pageType!=='profile' || draft.blocks?.length" class="page-preview-editor">
-          <div class="pages-row-actions"><button type="button" :disabled="busy || imageReading" @click="previewPage">{{ previewHtml ? "Refresh preview" : "Preview page" }}</button><button v-if="previewHtml" type="button" @click="previewHtml=''">Close preview</button><select v-if="previewHtml" v-model="previewDevice" aria-label="Preview device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></div>
-          <div v-if="previewHtml" class="page-preview-frame" :class="{ 'page-preview-mobile':previewDevice==='mobile' }" v-html="previewHtml" @click="preventPreviewNavigation"></div>
-        </div>
+
         <div class="pages-save">
           <p class="muted">
             {{
@@ -862,6 +869,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.pages-editor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.pages-editor-options{border-top:1px solid var(--line);padding-top:12px}
+.pages-editor-options[open]>summary{margin-bottom:10px}
+.pages-editor-options>label,.pages-editor-options>div,.pages-editor-options>button{margin-top:10px}
+.page-preview-editor{margin-bottom:16px}
+
 .pages-workspace p {
   margin: 0;
 }

@@ -22,6 +22,8 @@ try{
       }
     });
     await page.goto(base+"/more?view=journal");
+    await page.getByText("No reflections yet.",{exact:true}).waitFor();
+    assert.equal(await page.getByPlaceholder("Search reflections").isVisible(),false);
     await page.getByRole("button",{name:"New entry",exact:true}).click();
     await page.getByLabel("Reflection",{exact:true}).fill("Synthetic reflection");
     const rating=page.getByRole("spinbutton");assert.equal(await rating.inputValue(),"");

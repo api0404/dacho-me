@@ -56,8 +56,9 @@ const digitalView = computed(
     locationUrl.value.searchParams.get("view") === "digital-activity",
 );
 const analyticsView = computed(() => locationUrl.value.pathname === "/more" && locationUrl.value.searchParams.get("view") === "analytics");
+const journalView = computed(() => locationUrl.value.pathname === "/more" && locationUrl.value.searchParams.get("view") === "journal" && !locationUrl.value.searchParams.has("settings"));
 const label = computed(() =>
-  analyticsView.value ? "Analytics" :
+  journalView.value ? "Journal" : analyticsView.value ? "Analytics" :
   digitalView.value
     ? "Digital Activity"
     : (
@@ -107,7 +108,7 @@ const root = computed(() =>
 );
 const deep = computed(
   () =>
-    analyticsView.value || digitalView.value ||
+    journalView.value || analyticsView.value || digitalView.value ||
     locationUrl.value.searchParams.has("goal") ||
     !!settingsArea.value ||
     ["/files", "/account", "/admin", "/pages", "/places"].includes(

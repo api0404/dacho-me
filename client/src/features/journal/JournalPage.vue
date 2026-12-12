@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
+import PageTabs from "../../shared/PageTabs.vue";
+import AppSheet from "../../shared/mobile/AppSheet.vue";
+import { locationUrl } from "../../shared/navigation";
 import DatePicker from "../../shared/DatePicker.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { apiJson } from "../../shared/api";
@@ -24,7 +27,9 @@ const p = new URLSearchParams(location.search);
 const allowed = computed(
   () => appUser.value?.role === "admin" || appGrants.value?.journal === true,
 );
-const tab = ref<"entries" | "settings">("entries");
+const tab = computed(() => locationUrl.value.hash === "#settings" ? "settings" : "entries");
+const filtersOpen = ref(false);
+const filterSheet = ref<InstanceType<typeof AppSheet>>();
 const entries = ref<Entry[]>([]),
   metrics = ref<Metric[]>([]),
   defaults = ref<Default[]>([]),
@@ -40,6 +45,7 @@ const search = ref(""),
   filterMetric = ref(""),
   start = ref(""),
   end = ref("");
+const hasFilters = computed(() => !!(search.value || filterKind.value || filterTarget.value || filterMetric.value || start.value || end.value));
 const draft = ref<{
   id?: string;
   revision?: string;
@@ -346,28 +352,15 @@ onMounted(load);
         ><a href="/api/account/export/account">Export account</a></template
       ></PageHeader
     >
+    <PageTabs v-if="allowed" label="Journal">
+      <a href="/more?view=journal#entries" :aria-current="tab==='entries'?'page':undefined">Entries</a>
+      <a href="/more?view=journal#settings" :aria-current="tab==='settings'?'page':undefined">Metrics &amp; reminders</a>
+    </PageTabs>
     <div class="page-body dashboard-stack">
       <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
       <p v-if="loading">Loading Journal…</p>
       <p v-else-if="!allowed">Journal is not enabled for this account.</p>
       <template v-else>
-        <div class="journal-toolbar">
-          <button
-            type="button"
-            :aria-pressed="tab === 'entries'"
-            @click="tab = 'entries'"
-          >
-            Entries</button
-          ><button
-            type="button"
-            :aria-pressed="tab === 'settings'"
-            @click="tab = 'settings'"
-          >
-            Metrics & reminders</button
-          ><button v-if="tab === 'entries'" type="button" @click="newEntry">
-            New entry
-          </button>
-        </div>
         <JournalSettings
           v-if="tab === 'settings'"
           :metrics="metrics"
@@ -376,6 +369,10 @@ onMounted(load);
           @changed="loadSettings"
         />
         <template v-else>
+          <section v-if="!draft" class="journal-compose">
+            <div class="journal-row"><div><h2>Today</h2><small class="muted">{{today()}}</small></div><button type="button" class="dashboard-primary" @click="newEntry">New entry</button></div>
+            <button type="button" class="journal-write" @click="newEntry">Write a reflection…</button>
+          </section>
           <section
             v-if="prompts.length && !draft"
             class="dashboard-panel dashboard-inset journal-section"
@@ -415,12 +412,6 @@ onMounted(load);
           >
             <h2>{{ draft.id ? "Edit reflection" : "New reflection" }}</h2>
             <label
-              >Title (optional)<input
-                v-model="draft.title"
-                maxlength="160"
-                placeholder="Give this reflection a title"
-            /></label>
-            <label
               >Reflection<textarea
                 v-model="draft.body"
                 maxlength="12000"
@@ -428,6 +419,13 @@ onMounted(load);
                 placeholder="What stood out?"
               ></textarea>
             </label>
+            <details class="journal-context" :open="!!draft.references.length || !!draft.title"><summary>Title, date and references</summary>
+            <label
+              >Title (optional)<input
+                v-model="draft.title"
+                maxlength="160"
+                placeholder="Give this reflection a title"
+            /></label>
             <div class="journal-grid">
               <DatePicker
                 :model-value="draft.effectiveDay"
@@ -479,6 +477,7 @@ onMounted(load);
               </button>
             </div>
             <button type="button" @click="addRef">Add reference</button>
+            </details>
             <h3>Optional observations</h3>
             <div
               v-for="(_, id) in draft.values"
@@ -546,8 +545,9 @@ onMounted(load);
             </div>
           </form>
           <section class="dashboard-panel dashboard-inset journal-section">
-            <h2>History</h2>
-            <form class="journal-grid" @submit.prevent="loadList()">
+            <div class="journal-row"><h2>History</h2><button type="button" :aria-expanded="filtersOpen" @click="filtersOpen=true">Filters<span v-if="hasFilters"> · active</span></button></div>
+            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Close" @close="filtersOpen=false">
+            <form class="journal-grid" @submit.prevent="loadList();filterSheet?.dismiss()">
               <label
                 >Search<input
                   v-model="search"
@@ -588,12 +588,14 @@ onMounted(load);
                   start = '';
                   end = '';
                   loadList();
+                  filterSheet?.dismiss();
                 "
               >
                 Clear filters
               </button>
             </form>
-            <p v-if="!entries.length" class="muted">No reflections match.</p>
+            </AppSheet>
+            <p v-if="!entries.length" class="muted">{{hasFilters?'No reflections match.':'No reflections yet.'}}</p>
             <article
               v-for="entry in entries"
               :key="entry.id"
@@ -642,3 +644,13 @@ onMounted(load);
   </main>
 </template>
 <style src="./journal.css"></style>
+
+<style scoped>
+.journal-compose{display:grid;gap:10px;padding:4px 0 16px;border-bottom:1px solid var(--line)}
+.journal-compose h2{margin:0;font-size:1.05rem}
+.journal-write{width:100%;min-height:84px;text-align:left;color:var(--muted);background:var(--panel)}
+.journal-context{display:grid;gap:10px}
+.journal-context[open]>summary{margin-bottom:10px}
+.journal-context:not([open]){display:block}
+.journal-context>label,.journal-context>div,.journal-context>button{margin-top:8px}
+</style>

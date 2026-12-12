@@ -90,6 +90,8 @@ try {
   await page.goto("https://app.dacho.me/pages");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Introduction", { exact: true }).fill("Edited public introduction.");
+  assert.equal(await page.getByLabel("Search title", { exact: true }).isVisible(), false);
+  await page.getByText("Address & search settings", { exact: true }).click();
   await page.getByLabel("Search title", { exact: true }).fill("My public title");
   await page.getByLabel("Search description", { exact: true }).fill("My public description.");
   await page.getByLabel("Allow search engines").uncheck();

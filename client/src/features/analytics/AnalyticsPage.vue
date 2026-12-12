@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed,onMounted,onBeforeUnmount,ref,watch} from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
+import PageTabs from "../../shared/PageTabs.vue";
+import { locationUrl, navigate } from "../../shared/navigation";
 import DatePicker from "../../shared/DatePicker.vue";
 import {apiJson} from "../../shared/api";
 import {appUser,loadAccess} from "../../shared/mobile/access";
@@ -8,7 +10,10 @@ import MetricEditor from "./MetricEditor.vue";
 import AnalyticsChart from "./AnalyticsChart.vue";
 import {dateAt,format,percent,payload,matrixCell,storageKey,readSaved,type Draft,type Mode,type Metric,type Saved,type QueryResult,type CorrelationResult,type DiscoveryResult,type Insight,type Cell} from "./model";
 import "./analytics.css";
-const modes: {id:Mode;label:string}[]=[{id:"query",label:"Time series"},{id:"correlate",label:"Correlation"},{id:"discover",label:"Discover"}];
+const tabs = [{id:"overview",label:"Overview"},{id:"query",label:"Time series"},{id:"correlate",label:"Correlation"},{id:"discover",label:"Discover"},{id:"saved",label:"Saved"}] as const;
+type View = typeof tabs[number]["id"];
+const href = (id: View) => "/more?view=analytics#" + id;
+const view = computed<View>(() => tabs.find(t => "#" + t.id === locationUrl.value.hash)?.id ?? "overview");
 const draft=ref<Draft>({mode:"query",start:dateAt(-60),end:dateAt(-1),grain:"day",x:{metric:""},y:{metric:""},second:false,groupBy:"",discoveryMetrics:[],exerciseVariantId:""});
 const metrics=ref<Metric[]>([]),saved=ref<Saved[]>([]),name=ref(""),selectedSaved=ref(""),metricSearch=ref("");
 const loading=ref(true),busy=ref(false),error=ref(""),saveError=ref(""),offset=ref(0);
@@ -44,6 +49,23 @@ async function load(){
  finally{loading.value=false;}
 }
 function switchMode(mode:Mode){if(draft.value.mode===mode)return;reset();draft.value.mode=mode;error.value="";}
+function go(mode:Mode){switchMode(mode);navigate(href(mode));}
+watch(view, value => { if(value==="query"||value==="correlate"||value==="discover")switchMode(value); }, {immediate:true});
+const quickAnalyses = computed(() => [
+ {label:"Calorie intake and weight",description:"Compare daily energy intake with weight.",x:"nutrition.calories",y:"body.weight"},
+ {label:"Training frequency",description:"See recorded training sessions over time.",x:"training.sessions"},
+ {label:"Digital activity",description:"Follow unique active computer time.",x:"digital.active_minutes"},
+ {label:"Movement and travel",description:"Compare daily steps and travel time.",x:"movement.steps",y:"places.travel_minutes"},
+].filter(item => [item.x,item.y].filter(Boolean).every(id => metrics.value.some(m=>m.id===id && m.nativeGrain==="day" && !m.filters.length))));
+function runQuick(item:{x:string;y?:string}){
+ const mode:Mode=item.y?"correlate":"query";
+ go(mode);
+ draft.value={...draft.value,mode,grain:"day",groupBy:"",second:!!item.y,
+  x:{metric:item.x,aggregation:metrics.value.find(m=>m.id===item.x)?.defaultAggregation},
+  y:{metric:item.y??"",aggregation:metrics.value.find(m=>m.id===item.y)?.defaultAggregation}};
+ void run();
+}
+function runDiscovery(){go("discover");draft.value.discoveryMetrics=[];draft.value.exerciseVariantId="";setPeriod(60);void run();}
 function setPeriod(days:number){draft.value.start=dateAt(-days);draft.value.end=dateAt(-1);}
 function toggleMetric(id:string){
  const selected=draft.value.discoveryMetrics;
@@ -68,12 +90,12 @@ async function run(next=0,fromApplied=false){
 }
 function openInsight(item:Insight){
  const range=discovery.value;const x=clone(item.x),y=clone(item.y);
- switchMode("correlate");draft.value={...draft.value,x,y,grain:item.grain,start:item.start??range!.start,end:item.end??range!.end,second:true,groupBy:""};
+ go("correlate");draft.value={...draft.value,x,y,grain:item.grain,start:item.start??range!.start,end:item.end??range!.end,second:true,groupBy:""};
  void run();
 }
 function openCell(cell:Cell){
  const range=discovery.value;if(!range||cell.status==="structurally_related"||cell.status==="timezone_mismatch"||cell.status==="source_unavailable")return;
- switchMode("correlate");draft.value={...draft.value,x:{metric:cell.x},y:{metric:cell.y},grain:"day",start:range.start,end:range.end,second:true,groupBy:""};
+ go("correlate");draft.value={...draft.value,x:{metric:cell.x},y:{metric:cell.y},grain:"day",start:range.start,end:range.end,second:true,groupBy:""};
  void run();
 }
 function save(){
@@ -87,7 +109,7 @@ function save(){
 }
 function restore(){
  const item=saved.value.find(s=>s.id===selectedSaved.value);if(!item)return;
- reset();draft.value=clone(item.draft);
+ reset();draft.value=clone(item.draft);navigate(href(item.draft.mode));void run();
 }
 function remove(){
  if(!appUser.value)return;
@@ -102,15 +124,31 @@ const canRun=computed(()=>draft.value.mode==='discover'?(draft.value.discoveryMe
 </script>
 <template>
  <main class="dashboard-page page-grid site-frame analytics-page">
-  <PageHeader title="Analytics" subtitle="Explore relationships across your recorded data."/>
+  <PageHeader title="Analytics"/>
+  <PageTabs label="Analytics"><a v-for="tab in tabs" :key="tab.id" :href="href(tab.id)" :aria-current="view===tab.id?'page':undefined">{{tab.label}}</a></PageTabs>
   <div class="page-body dashboard-stack">
    <p v-if="loading" role="status">Loading authorized metrics…</p>
    <p v-if="error" class="analytics-error" role="alert">{{error}} <button v-if="!metrics.length" type="button" @click="load">Retry</button></p>
    <template v-if="!loading&&metrics.length">
-    <div class="analytics-tabs" role="group" aria-label="Analysis mode">
-     <button v-for="mode in modes" :key="mode.id" type="button" :aria-pressed="draft.mode===mode.id" @click="switchMode(mode.id)">{{mode.label}}</button>
-    </div>
-    <section class="dashboard-panel dashboard-inset analytics-builder" aria-label="Analysis settings">
+    <template v-if="view==='overview'">
+     <section class="analytics-overview-section">
+      <h2>Discover insights</h2>
+      <p class="muted">Explore associations across your available data. Results depend on recorded coverage and do not establish causation.</p>
+      <button type="button" class="analytics-primary" @click="runDiscovery">Discover insights</button>
+     </section>
+     <section v-if="quickAnalyses.length" class="analytics-overview-section">
+      <h2>Quick analyses</h2>
+      <button v-for="item in quickAnalyses" :key="item.x" type="button" class="analytics-quick-row" @click="runQuick(item)"><span><strong>{{item.label}}</strong><small class="muted">{{item.description}}</small></span><span aria-hidden="true">›</span></button>
+     </section>
+     <section class="analytics-overview-section">
+      <div class="analytics-panel-heading"><h2>Saved queries</h2><a :href="href('saved')">Manage</a></div>
+      <p v-if="!saved.length" class="muted">Save an analysis to run it again later.</p>
+      <button v-for="item in saved" :key="item.id" class="analytics-quick-row" type="button" @click="selectedSaved=item.id;restore()">{{item.name}} <span aria-hidden="true">›</span></button>
+      <a :href="href('query')">Build a custom analysis</a>
+     </section>
+    </template>
+    <template v-else>
+    <details v-if="view!=='saved'" :open="!results" class="dashboard-panel dashboard-inset analytics-builder" aria-label="Analysis settings"><summary>{{results?'Edit analysis':'Analysis settings'}}</summary>
      <div class="analytics-panel-heading"><h2>Query</h2><span class="muted">{{metrics.length}} available metrics</span></div>
      <div class="analytics-dates">
       <label>From <DatePicker v-model="draft.start" label="Start date" :max="draft.end"/></label>
@@ -146,15 +184,15 @@ const canRun=computed(()=>draft.value.mode==='discover'?(draft.value.discoveryMe
       </label>
      </template>
      <div class="analytics-actions"><button type="button" class="analytics-primary" :disabled="busy||!canRun" @click="run()">{{busy?'Analyzing…':draft.mode==='discover'?'Discover insights':'Run analysis'}}</button><span v-if="dirty" class="muted">Settings changed — run again to update.</span><span v-if="draft.mode==='discover'&&draft.discoveryMetrics.length===1" class="muted">Select at least two metrics, or use automatic selection.</span></div>
-    </section>
-    <details class="dashboard-panel dashboard-inset analytics-saved">
+    </details>
+    <details :open="view==='saved'" class="dashboard-panel dashboard-inset analytics-saved">
      <summary>Saved queries <span class="muted">{{saved.length}} · This browser</span></summary>
      <div class="analytics-actions"><input v-model="name" maxlength="80" placeholder="Query name" aria-label="Query name"/><button type="button" :disabled="!name.trim()" @click="save">Save query</button></div>
      <div v-if="saved.length" class="analytics-actions"><select v-model="selectedSaved" aria-label="Saved query"><option value="">Choose saved query</option><option v-for="s in saved" :key="s.id" :value="s.id">{{s.name}}</option></select><button type="button" :disabled="!selectedSaved" @click="restore">Load</button><button type="button" :disabled="!selectedSaved" @click="remove">Remove</button></div>
      <p v-if="saveError" role="alert">{{saveError}}</p>
      <p class="muted">Only query definitions are saved. Results are recomputed from current records.</p>
     </details>
-    <section v-if="results" class="dashboard-panel dashboard-inset analytics-result" aria-label="Analysis results">
+    <section v-if="results && view!=='saved'" class="dashboard-panel dashboard-inset analytics-result" aria-label="Analysis results">
      <div class="analytics-panel-heading"><h2>Results</h2><span class="muted">{{results.start}} – {{results.end}}</span></div>
      <p v-if="query||correlation" class="muted">{{(query??correlation)?.grain.replaceAll('_',' ')}} · {{(query??correlation)?.timezone}}</p>
      <template v-if="query">
@@ -180,15 +218,6 @@ const canRun=computed(()=>draft.value.mode==='discover'?(draft.value.discoveryMe
      <template v-if="discovery">
       <div class="analytics-kpis"><div><span>Tested daily pairs</span><strong>{{discovery.family.dailyTested}} / {{discovery.family.possiblePairs}}</strong></div><div><span>Curated tested</span><strong>{{discovery.family.curatedTested}}</strong></div><div><span>Ranked candidates</span><strong>{{discovery.family.rankedCandidates}}</strong></div></div>
       <p class="muted">Policy v{{discovery.policy.version}} · at least {{discovery.policy.minPairs}} pairs and {{percent(discovery.policy.minCoverage)}} coverage, temporal stability and trend checks.</p>
-      <h3>Correlation matrix</h3>
-      <div class="analytics-table-scroll analytics-matrix"><table><thead><tr><th>Spearman ρ</th><th v-for="m in discovery.metrics" :key="m.id" :title="m.id">{{m.label}}</th></tr></thead><tbody><tr v-for="a in discovery.metrics" :key="a.id"><th>{{a.label}}</th><td v-for="b in discovery.metrics" :key="b.id">
-       <span v-if="a.id===b.id" class="muted">—</span>
-       <button v-else-if="matrixCell(discovery.matrix,a.id,b.id)" type="button" :class="['analytics-cell',matrixCell(discovery.matrix,a.id,b.id)?.status==='candidate'?'is-candidate':'']" :aria-label="a.label+' and '+b.label" @click="selectedCell=matrixCell(discovery.matrix,a.id,b.id)">{{format(matrixCell(discovery.matrix,a.id,b.id)?.spearman,2)}}</button>
-      </td></tr></tbody></table></div>
-      <div v-if="selectedCell" class="analytics-provenance">
-       <strong>{{byId(selectedCell.x)}} / {{byId(selectedCell.y)}}</strong><p>ρ {{format(selectedCell.spearman,3)}} · r {{format(selectedCell.pearson,3)}} · {{selectedCell.pairedSamples}} pairs · {{percent(selectedCell.coverage)}} coverage · {{status(selectedCell.status)}}</p>
-       <button type="button" :disabled="['source_unavailable','structurally_related','timezone_mismatch'].includes(selectedCell.status)" @click="openCell(selectedCell)">Inspect pairs</button>
-      </div>
       <h3>Candidate insights</h3>
       <p v-if="!discovery.insights.length" class="muted">No candidates passed the discovery checks. Try a longer period or inspect the matrix.</p>
       <article v-for="item in discovery.insights" :key="item.id" class="analytics-insight">
@@ -198,12 +227,30 @@ const canRun=computed(()=>draft.value.mode==='discover'?(draft.value.discoveryMe
        <p v-if="item.reasons.length" class="muted">Not ranked: {{item.reasons.map(status).join(', ')}}</p>
        <button type="button" @click="openInsight(item)">Inspect correlation</button>
       </article>
+      <h3>Correlation matrix</h3>
+      <div class="analytics-table-scroll analytics-matrix"><table><thead><tr><th>Spearman ρ</th><th v-for="m in discovery.metrics" :key="m.id" :title="m.id">{{m.label}}</th></tr></thead><tbody><tr v-for="a in discovery.metrics" :key="a.id"><th>{{a.label}}</th><td v-for="b in discovery.metrics" :key="b.id">
+       <span v-if="a.id===b.id" class="muted">—</span>
+       <button v-else-if="matrixCell(discovery.matrix,a.id,b.id)" type="button" :class="['analytics-cell',matrixCell(discovery.matrix,a.id,b.id)?.status==='candidate'?'is-candidate':'']" :aria-label="a.label+' and '+b.label" @click="selectedCell=matrixCell(discovery.matrix,a.id,b.id)">{{format(matrixCell(discovery.matrix,a.id,b.id)?.spearman,2)}}</button>
+      </td></tr></tbody></table></div>
+      <div v-if="selectedCell" class="analytics-provenance">
+       <strong>{{byId(selectedCell.x)}} / {{byId(selectedCell.y)}}</strong><p>ρ {{format(selectedCell.spearman,3)}} · r {{format(selectedCell.pearson,3)}} · {{selectedCell.pairedSamples}} pairs · {{percent(selectedCell.coverage)}} coverage · {{status(selectedCell.status)}}</p>
+       <button type="button" :disabled="['source_unavailable','structurally_related','timezone_mismatch'].includes(selectedCell.status)" @click="openCell(selectedCell)">Inspect pairs</button>
+      </div>
       <details><summary>Source coverage and failures</summary><p v-for="m in discovery.metrics" :key="m.id">{{m.label}} · {{m.observedDays??0}} observed days · v{{m.version}} · {{m.timezone??'Unavailable'}}</p><p v-for="f in discovery.failures" :key="f.id">{{f.id}}: {{f.reason}}</p></details>
       <p v-for="w in discovery.warnings" :key="w" class="muted">{{w}}</p>
      </template>
     </section>
+    </template>
    </template>
    <p v-else-if="!loading&&!error" class="muted">No analytics modules are available.</p>
   </div>
  </main>
 </template>
+
+<style scoped>
+.analytics-overview-section{display:grid;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.analytics-overview-section>button.analytics-primary{justify-self:start}
+.analytics-page button.analytics-quick-row{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;gap:12px}
+.analytics-quick-row>span:first-child{display:grid;gap:4px;min-width:0}
+.analytics-builder:not([open]),.analytics-saved:not([open]){display:block}
+</style>
