@@ -21,6 +21,8 @@ export type TrainingSlot = {
   technique: boolean;
   note: string;
   version: string;
+  providerExerciseId?: string;
+  prescriptions?: { target: number | null; targetMin: number | null; targetMax: number | null; targetType: string; targetUnit: string; intensity: (number | null)[]; intensityUnit: string; source: string; from: string }[];
 };
 export type Mode =
   | "barbell"

@@ -433,7 +433,7 @@ export function registerTrainingTools(
           plannedDays: program.days.length,
           setsByPrimaryMuscle,
           unallocatedSlots,
-          historicalVersionsAvailable: false,
+          historicalVersionsAvailable: program.source === "boostcamp" && program.versionCount > 1,
         };
       }),
   );

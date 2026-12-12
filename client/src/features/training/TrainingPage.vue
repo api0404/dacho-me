@@ -851,12 +851,13 @@ onMounted(() => {
               >Updated {{ dateLabel(updatedPlan) }}</span
             >
           </PageToolbar>
+          <p v-if="data.program.source === 'boostcamp'" class="muted">{{ data.program.title }} · {{ data.program.version }} · Boostcamp · Week {{ data.program.currentWeek }} · {{ data.program.versionCount }} saved versions</p>
           <div v-if="data.program.days.length" class="training-program-grid">
             <template v-for="day in data.program.days" :key="day.name">
               <article :id="day.name" class="dashboard-panel dashboard-inset">
                 <h3>{{ day.name }}</h3>
                 <p class="muted">
-                  {{ day.weekday }} · {{ number(day.sets) }} sets
+                  <template v-if="day.weekday">{{ day.weekday }} · </template>{{ number(day.sets) }} sets
                 </p>
                 <ol class="training-plan-slots">
                   <li v-for="slot in day.slots" :key="slot.id">

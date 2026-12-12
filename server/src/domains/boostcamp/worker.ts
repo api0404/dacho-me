@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { programResultSchema } from "../training/boostcamp-program.js";
 
 const workerRoot = fileURLToPath(new URL("../../../worker/", import.meta.url));
 
@@ -45,6 +46,7 @@ export const programAuditSchema = z.object({
 });
 const outcomeSchema = z.object({
   programAudit: programAuditSchema.optional().catch(undefined),
+  programResult: programResultSchema.optional().catch(undefined),
   ok: z.boolean(),
   code: z.string().optional(),
   refreshToken: z.string().optional(),

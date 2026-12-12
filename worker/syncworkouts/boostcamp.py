@@ -11,6 +11,7 @@ from boostcampapi import (
 
 from .transport import APIError, HTTP, SyncError
 from .program_audit import inspect_program_api
+from .program_sync import read_program
 
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 
@@ -20,8 +21,9 @@ class Boostcamp:
         self.auth = HTTP("Boostcamp authentication")
         self.data = HTTP("Boostcamp")
         self.program_audit = None
+        self.program_result = None
         self._program_pull = None
-        self._probe_program = False
+        self._sync_program = False
 
     def login(self, email: str, password: str) -> str:
         api = BoostcampAPI(timeout=25)
@@ -36,9 +38,10 @@ class Boostcamp:
             raise SyncError("Boostcamp sign-in returned no refresh token")
         return token
 
-    def history(self, refresh_token: str, timezone: tzinfo, save_refresh, probe_program=False) -> dict:
+    def history(self, refresh_token: str, timezone: tzinfo, save_refresh, probe_program=False, sync_program=False) -> dict:
         started = time.monotonic()
-        self._probe_program = probe_program
+        self._sync_program = sync_program or probe_program
+        self.program_result = None
         self._program_pull = None
         self.program_audit = None
         try:
@@ -65,10 +68,14 @@ class Boostcamp:
                     source_id = str(workout.get("id", ""))
                     if source_id in durations:
                         workout["duration_seconds"] = durations[source_id]
-        if probe_program and time.monotonic() - started < 540:
+        if self._sync_program and time.monotonic() - started < 540:
             # Optional discovery must never abort a valid history import.
             try:
-                self.program_audit = inspect_program_api(self.data, identity, int(offset.total_seconds() / 60), self._program_pull)
+                audit = inspect_program_api(self.data, identity, int(offset.total_seconds() / 60), self._program_pull,
+                    on_home=lambda home: setattr(self, "program_result", read_program(self._program_pull, home)),
+                    discovery=probe_program)
+                if probe_program:
+                    self.program_audit = audit
             except (SyncError, ValueError, TypeError, KeyError, OSError):
                 self.program_audit = None
             finally:
@@ -81,7 +88,7 @@ class Boostcamp:
             headers={"Authorization": f"Bearer {identity}", "Origin": "https://www.boostcamp.app",
                      "Referer": "https://www.boostcamp.app/", "User-Agent": "Mozilla/5.0"})
         durations = validate_durations(result)
-        if self._probe_program:
+        if self._sync_program:
             self._program_pull = result
         return durations
 

@@ -35,6 +35,7 @@ export interface BoostcampStatus {
         unchanged: number;
         attention: boolean;
         programAudit?: ProgramAudit;
+        programSync?: { state: "imported" | "unavailable"; version?: string; title?: string; changed?: boolean; reason?: string };
       })
     | null;
   recentWorkouts: {

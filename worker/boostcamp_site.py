@@ -21,7 +21,7 @@ def execute(request, rotation):
         raise ValueError("Unknown operation")
     history = provider.history(request["refreshToken"], timezone.utc,
                                lambda token: rotation.update(refreshToken=token),
-                               probe_program=request.get("probeProgram") is True)
+                               probe_program=request.get("probeProgram") is True, sync_program=True)
     learned = defaultdict(set)
     for item in request.get("exercises", []):
         if item["providerId"]:
@@ -48,7 +48,8 @@ def execute(request, rotation):
                        [item["name"] for item in request.get("exercises", [])])
     return {"workouts": [{**asdict(workout), "completed": workout.completed.isoformat()} for workout in workouts],
             "review": review, "reviewCount": sum(counts.values()),
-            **({"programAudit": provider.program_audit} if provider.program_audit else {})}
+            **({"programAudit": provider.program_audit} if provider.program_audit else {}),
+            "programResult": provider.program_result or {"state": "unavailable", "reason": "probe_not_completed"}}
 
 
 def main():

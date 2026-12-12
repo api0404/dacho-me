@@ -7,6 +7,7 @@ import { HttpError } from "../../shared/errors.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import {
   inTransaction,
+  inSavepoint,
   postgresConnection,
   postgresPool,
 } from "../../shared/postgres.js";
@@ -14,6 +15,7 @@ import { requireAnyModule } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
 import { McpToolError } from "../integrations/tool-contract.js";
 import { saveWorkouts } from "../training/ingest.js";
+import { saveProgram } from "../training/boostcamp-program.js";
 import { programAuditSchema, worker } from "./worker.js";
 
 const minimumIntervalMinutes = 20;
@@ -210,6 +212,15 @@ async function launch(config: Connection, runId: string, trigger: Trigger) {
       );
       if (!lock.rowCount) return;
       const stats = await saveWorkouts(client, user, response.workouts!);
+      let programSync: Record<string, unknown> = { state: "unavailable", reason: "missing_program_result" };
+      if (response.programResult?.state === "verified") {
+        const plan = response.programResult.plan;
+        try {
+          programSync = await inSavepoint(() => saveProgram(client, user, plan));
+        } catch {
+          programSync = { state: "unavailable", reason: "program_storage_failed" };
+        }
+      } else if (response.programResult) programSync = response.programResult;
       const reviewCount = (response.reviewCount ?? 0) + stats.ambiguousSets;
       const review = [...(response.review ?? [])];
       if (stats.ambiguousSets > 0)
@@ -225,6 +236,7 @@ async function launch(config: Connection, runId: string, trigger: Trigger) {
           attention: reviewCount > 0,
           reviewCount,
           review: review.slice(0, 30),
+          programSync,
           ...(response.programAudit ? { programAudit: response.programAudit } : priorAudit.success ? { programAudit: priorAudit.data } : {}),
         },
         null,

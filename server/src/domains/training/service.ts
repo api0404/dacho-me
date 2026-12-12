@@ -1,4 +1,5 @@
 import { postgresConnection } from "../../shared/postgres.js";
+import { currentProgramSlots, type StoredPlan } from "./boostcamp-program.js";
 import {
   programFrom,
   sessionsFrom,
@@ -19,7 +20,7 @@ type SetRow = Omit<TrainingSet, "startedAt" | "completedAt"> & {
 
 export async function trainingAnalytics(user: string, range?: { start: string; end: string }) {
   const db = postgresConnection();
-  const [plan, log] = await Promise.all([
+  const [plan, log, imported] = await Promise.all([
     db.query<PlanRow>(
       `
       SELECT id,name,alias,split AS day,weekday,position AS "order",sets,reps_min AS "repsMin",reps_max AS "repsMax",
@@ -42,21 +43,34 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
     `,
       [user, range?.start ?? null, range?.end ?? null],
     ),
+    db.query<StoredPlan & { version_count: number }>(
+      "SELECT *, count(*) OVER ()::int AS version_count FROM training.boostcamp_program_versions WHERE user_id=$1 ORDER BY major DESC, minor DESC LIMIT 1", [user],
+    ),
   ]);
-  const program = programFrom(
+  const legacy = programFrom(
     plan.rows.map(({ repsMin, repsMax, rirMin, rirMax, ...slot }) => ({
       ...slot,
       reps: [repsMin, repsMax],
       rir: [rirMin, rirMax],
     })),
   );
+  const current = imported.rows[0];
+  const program = current ? {
+    ...programFrom(currentProgramSlots(current)),
+    source: "boostcamp" as const, title: current.snapshot.title,
+    version: `v${current.major}.${current.minor}`, versionCount: current.version_count,
+    currentWeek: current.current_week, nextDay: current.next_day,
+    weeks: new Set(current.snapshot.workouts.map(w => w.week)).size,
+    checkedAt: current.checked_at.toISOString(),
+  } : { ...legacy, source: "legacy" as const };
   const history = sessionsFrom(
     log.rows.map(({ started_at, completed_at, ...row }) => ({
       ...row,
       startedAt: started_at?.toISOString() ?? null,
       completedAt: completed_at?.toISOString() ?? null,
     })),
-    program,
+    // Do not retrospectively apply the imported current week to earlier sessions.
+    legacy,
   );
   return { program, ...history };
 }

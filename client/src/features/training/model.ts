@@ -57,6 +57,14 @@ export interface Session {
 }
 export interface Analytics {
   program: {
+    source?: "boostcamp" | "legacy";
+    title?: string;
+    version?: string;
+    versionCount?: number;
+    currentWeek?: number;
+    nextDay?: number;
+    weeks?: number;
+    checkedAt?: string;
     days: {
       name: string;
       weekday: string;

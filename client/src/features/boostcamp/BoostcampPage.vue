@@ -179,6 +179,10 @@ onUnmounted(() => {
           <span>{{ status.result.update }} updated</span>
           <span>{{ status.result.unchanged }} unchanged</span>
         </p>
+        <p v-if="status.result?.programSync" class="sync-panel-note">
+          <template v-if="status.result.programSync.state === 'imported'">Program: {{ status.result.programSync.title }} · {{ status.result.programSync.version }} · {{ status.result.programSync.changed ? "Updated" : "Unchanged" }}</template>
+          <template v-else>Program not updated · {{ status.result.programSync.reason?.replaceAll("_", " ") }}</template>
+        </p>
         <details v-if="status.result?.programAudit" class="dashboard-panel">
           <summary>Program sync · API discovery</summary>
           <p class="sync-panel-note">

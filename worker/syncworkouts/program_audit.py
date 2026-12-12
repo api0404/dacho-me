@@ -111,7 +111,7 @@ def detail_candidates(enrollments):
     return sorted(found, key=lambda identity: not found[identity])[:2]
 
 
-def inspect_program_api(http, identity, offset, pull=None):
+def inspect_program_api(http, identity, offset, pull=None, on_home=None, discovery=True):
     """Only read endpoints. No retry loop for the optional probe."""
     sources = []
     deadline = time.monotonic() + 40
@@ -145,8 +145,10 @@ def inspect_program_api(http, identity, offset, pull=None):
             sources.append({"source": source, "status": "unavailable", "fields": []})
             return {}
 
-    enrolled = fetch("enrolled_programs", "user_programs/list", {})
-    fetch("home_programs", "home/programs", {"timezone_offset": offset})
+    enrolled = fetch("enrolled_programs", "user_programs/list", {}) if discovery else {}
+    home = fetch("home_programs", "home/programs", {"timezone_offset": offset})
+    if on_home is not None:
+        on_home(home)
     for index, program_id in enumerate(detail_candidates(enrolled), 1):
         fetch(f"program_details_{index}", "programs/get", {"id": program_id})
     return {"checkedAt": datetime.now(timezone.utc).isoformat(),
