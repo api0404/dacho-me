@@ -5,6 +5,7 @@ export type FrontendPage =
   | "places"
   | "goals"
   | "more"
+  | "changelog"
   | "profile"
   | "nutrition"
   | "weight"
@@ -27,6 +28,7 @@ export const routes: readonly RouteDefinition[] = [
   { paths: ["/home"], page: "home", workspace: true },
   { paths: ["/goals"], page: "goals", workspace: true },
   { paths: ["/more"], page: "more", workspace: true },
+  { paths: ["/changelog"], page: "changelog", workspace: true, section: "more" },
   {
     paths: ["/nutrition"],
     page: "nutrition",

@@ -24,6 +24,7 @@ const pages = {
     () => import("./features/places/PlacesPage.vue"),
   ),
   more: defineAsyncComponent(() => import("./features/home/MorePage.vue")),
+  changelog: defineAsyncComponent(() => import("./features/changelog/ChangelogPage.vue")),
   profile: PublicProfilePage,
   nutrition: defineAsyncComponent(
     () => import("./features/nutrition/NutritionTracker.vue"),
@@ -49,12 +50,12 @@ const pages = {
     () => import("./features/site/NotFoundPage.vue"),
   ),
 };
-// /places is a workspace route on the app host and can still be a public profile slug.
-const publicPlacesSlug = computed(
-  () => publicSite && normalizePath(pathname.value) === "/places",
+// These workspace paths can also identify public profiles on the public host.
+const publicWorkspaceSlug = computed(
+  () => publicSite && ["/places", "/changelog"].includes(normalizePath(pathname.value)),
 );
 const page = computed(() =>
-  publicPlacesSlug.value ? "profile" : pageForPath(pathname.value),
+  publicWorkspaceSlug.value ? "profile" : pageForPath(pathname.value),
 );
 const accessKey = ref(0);
 watch(
@@ -93,7 +94,7 @@ const routeSkeleton = computed(() => {
     : "list";
 });
 const wideApp = computed(
-  () => !publicPlacesSlug.value && isWorkspace(pathname.value),
+  () => !publicWorkspaceSlug.value && isWorkspace(pathname.value),
 );
 watchEffect(() => {
   document.body.classList.toggle(
@@ -117,7 +118,7 @@ watchEffect(() => {
     <SiteHeader :pathname="pathname" />
     <MobileAppShell v-if="!publicSite" />
     <main
-      v-if="mobile && isWorkspace(pathname) && !appReady"
+      v-if="mobile && wideApp && !appReady"
       class="page-grid site-frame"
     >
       <LoadingSkeleton layout="cards" label="Opening your workspace…" />

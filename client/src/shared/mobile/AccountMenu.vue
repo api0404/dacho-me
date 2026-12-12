@@ -51,6 +51,10 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
         ><AppIcon name="integrations" :size="20" /><span>Integrations</span
         ><AppIcon name="right" :size="16" class="app-menu-chevron"
       /></a>
+      <a href="/changelog"
+        ><AppIcon name="file" :size="20" /><span>Changelog</span
+        ><AppIcon name="right" :size="16" class="app-menu-chevron"
+      /></a>
     </div>
     <div
       v-if="appUser?.role === 'admin'"

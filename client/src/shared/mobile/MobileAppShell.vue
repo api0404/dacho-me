@@ -66,6 +66,7 @@ const label = computed(() =>
           goals: "Goals",
           home: "Home",
           more: "More",
+          changelog: "Changelog",
           places: "Places",
           pages: "Pages",
           admin: "Admin",
@@ -115,6 +116,7 @@ const deep = computed(
       locationUrl.value.pathname,
     ) ||
     locationUrl.value.pathname === "/training/settings" ||
+    currentPage.value === "changelog" ||
     !!locationUrl.value.searchParams.get("session") ||
     !!locationUrl.value.searchParams.get("exercise"),
 );

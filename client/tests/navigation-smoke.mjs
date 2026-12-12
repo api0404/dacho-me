@@ -57,7 +57,7 @@ try {
   await page.getByRole("button",{name:"Account menu",exact:true}).click();
   const moreMenu = page.getByRole("dialog",{name:"More",exact:true});
   await moreMenu.getByRole("link",{name:"Admin",exact:true}).waitFor();
-  assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Analytics","Places","Digital Activity","Journal","Files","Pages","Account","Settings","Integrations","Admin"]);
+  assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Analytics","Places","Digital Activity","Journal","Files","Pages","Account","Settings","Integrations","Changelog","Admin"]);
   const moduleIcons = await moreMenu.getByRole("link").evaluateAll(links =>
     links.map(link => link.querySelector("svg")?.innerHTML));
   assert.ok(moduleIcons.every(Boolean), "Each menu item has an icon");

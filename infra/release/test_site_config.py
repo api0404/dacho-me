@@ -14,6 +14,14 @@ class SiteConfigReadinessTests(unittest.TestCase):
         self.assertIn("proxy_set_header X-Real-IP $remote_addr;", location)
         self.assertIn("location ^~ /api/digital-activity/ { return 403; }", config)
 
+    def test_changelog_workspace_route_requires_sign_in(self):
+        config = (SCRIPT.parent / "nginx" / "app.dacho.me.conf").read_text()
+        location = config.split("location = /changelog {", 1)[1].split("}", 1)[0]
+        self.assertIn("auth_request /_auth_check;", location)
+        self.assertIn("try_files /index.html =404;", location)
+        self.assertIn("error_page 401 = @changelog_sign_in;", location)
+        self.assertIn("return 302 /sign-in?next=/changelog;", config)
+
     def check(self, scenario):
         return subprocess.run(
             ["bash", "-c", 'source "$1"\n' + scenario, "test", str(SCRIPT)],

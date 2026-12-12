@@ -1,0 +1,112 @@
+// Reviewed summaries of changes on main. Dates describe the Git history.
+type Change = readonly [area: string, title: string, description: string];
+type Period = { from: string; to: string; changes: readonly Change[] };
+
+export const changelog: readonly Period[] = [
+  {
+    from: "2026-12-12", to: "2026-12-12",
+    changes: [
+      ["Activity", "Version-aware workout history", "Activity and MCP associate sessions with the relevant Boostcamp program version. Earlier sessions use the first matching imported version as an approximate baseline. Workout details have an exercise pager, set comparisons, plan adherence, Journal links, and recordings."],
+      ["Activity", "Boostcamp program import", "Import the active multi-week plan and show the current week's workouts and targets. Save a major version for a different program and a minor version for a changed prescription. Keep the last successful import on failure. Fixed and ranged effort targets, plans without workout IDs, and accounts without recorded workouts are supported."],
+      ["Places", "Journeys and geographic context", "Distinguish observed location evidence from reconstructed journeys, preserve evidence intervals, and consolidate travel segments. Austrian municipality and Vienna district data add context to mobility analysis."],
+      ["Nutrition & Body", "Illustrated body measurement wizard", "Follow step-by-step measurement diagrams, select presets, and review readings before saving through the existing measurement workflow."],
+      ["Analytics", "Workflow-first analytics", "Put the overview and discovery workflow ahead of secondary controls."],
+      ["Journal", "Writing-first Journal", "Give writing the primary space, move history filters into a sheet, and preserve the sheet's navigation history when applying filters. The mobile shell shows the Journal title and contextual navigation."],
+      ["Pages & Files", "Content-first page editing", "Put content and preview ahead of technical configuration. Select content sections and edit blocks in document order, with search configuration available when needed."],
+      ["Workspace", "Distinct module icons", "Use recognizable icons for Analytics, Digital Activity, Journal, Pages, Places, Files, and Administration across the workspace."],
+      ["Platform", "Boostcamp sync diagnostics", "Authenticated, bounded API discovery reports response shapes and validation failures separately from workout and program imports."],
+      ["Platform", "Isolated browser reload tests", "Stabilize mocked reloads and isolate service workers in the frontend smoke tests."],
+    ],
+  },
+  {
+    from: "2026-12-11", to: "2026-12-11",
+    changes: [
+      ["Analytics", "Cross-tracker analytics explorer", "Explore a shared metric catalog, compare trackers over aligned time windows, save query definitions, and drill into discovered associations. Browser and MCP queries use the same bounded provider windows and interval alignment."],
+      ["Pages & Files", "Structured public pages and private drafts", "Use typed layouts and blocks, preview working drafts in private, and publish with revision checks. Page-owned images have visibility checks and a lightbox. The shared MCP and Notion tools support block edits and asset discovery."],
+      ["Integrations", "Notion overview, permissions, and diagnostics", "Manage permitted tools for each inbox, monitor command outcomes, and opt into retention. Failed result writebacks are isolated so other commands can continue."],
+      ["Nutrition & Body", "Historical nutrition snapshots", "Refresh a historical nutrition snapshot explicitly when you need updated values."],
+      ["Places", "Visit reconstruction from Shortcut fixes", "Repeated fixes inside a saved zone can establish a visit even when the Shortcut reports are sparse."],
+      ["Activity", "Estimated gym headcount", "Choose whether occupancy displays as a percentage or an estimated number of people using a configured capacity."],
+      ["Platform", "Automatic production database migrations", "Validate the live PostgreSQL target and apply pending migrations before switching releases. Keep retired Notion projection tables available for rollback and verify migration sequencing, retention queries, and historical fixtures."],
+    ],
+  },
+  {
+    from: "2026-12-10", to: "2026-12-10",
+    changes: [
+      ["Journal", "Contextual journal and reminders", "Write reflections with workout, nutrition, and calendar references. Use reusable journal metrics, contextual prompts, durable reminders, and shared MCP tools. Rule edits and expired prompts are handled consistently."],
+      ["Digital Activity", "Private ActivityWatch tracking", "Opt in to account-scoped activity ingestion and interval analytics. Review coverage, edit categories inline, and manage device credentials and historical inclusion. Device controls and retention keep data scoped to the connected account."],
+      ["Digital Activity", "Windows client setup from the app", "Install a versioned Windows client, pair it with the workspace, see background task and pairing status, and recover queued events after interruptions. Releases include checksums and installation checks."],
+      ["Digital Activity", "Timeline and settings", "Align Overview, History, and Settings with the Places layout. Improve timeline categories, date ranges, pairing navigation, and accessibility."],
+      ["Integrations", "Shared MCP tools in the Notion inbox", "Use the same typed tracker commands from native MCP and Notion. The inbox replaces the earlier tracker projections and offers in-app setup and a generated assistant guide."],
+      ["Integrations", "Notion command receipts and signed wakeups", "Record saved nutrition entries and day balances in replayable receipts. Signed page events wake up commands directly, with durable polling as a fallback and independent processing from projection work."],
+      ["Integrations", "Daily tracker commands and account permissions", "Create foods and book them atomically through the inbox. Expand tracker corrections and milestone operations, align validation across transports, and expose connected-app permissions in Settings."],
+      ["Nutrition & Body", "Quantity-adjusted Quick Add", "Preview calories and macros for the quantity you enter before logging a food."],
+      ["Workspace", "Simpler Home and connection settings", "Remove the redundant Home quick-actions card. Rework integration settings and OAuth connection management around the account's active connections."],
+      ["Platform", "PostgreSQL recovery and isolation checks", "Verify access, receipt replay, migration ordering, concurrent replay, and isolated recovery. Document follow-up work for recurring off-host backups."],
+    ],
+  },
+  {
+    from: "2026-12-09", to: "2026-12-09",
+    changes: [
+      ["Platform", "PostgreSQL cutover", "Move the live tracker and account runtime to PostgreSQL, preserve Boostcamp set identities and import history, and remove the SQLite runtime dependency. Verify the migration and refresh the architecture and recovery documentation."],
+      ["Workspace", "Interactive charts and a simpler Home layout", "Inspect individual chart points across dashboards, keep goal charts accessible, center shared toolbars, and separate Home goals, trends, and actions."],
+      ["Activity", "Recorded gym forecast evaluation", "Keep occupancy history and forecast performance separate. Archive forecasts for comparison with observed occupancy and export historical data as JSON."],
+      ["Goals", "Best recorded strength performance", "Calculate strength goal progress from the best relevant recorded result."],
+    ],
+  },
+  {
+    from: "2026-12-07", to: "2026-12-08",
+    changes: [
+      ["Places", "Private location tracking", "Connect OwnTracks devices, manage saved zones and geofences, and view visits and mobility. Add address autocomplete, optional OpenStreetMap streets, suggested zone icons and colors, and a Social category."],
+      ["Places", "Visits, sources, and map usability", "Link reports from the same physical device, use geofence exits and Shortcut stay evidence, and bound gaps in sparse journeys. Add a cached lifetime visit ranking, improved map zoom, and persistent tile caching."],
+      ["Places", "A clearer Places workspace", "Redesign the four tabs, prioritize analytics and recent visits, and move raw reports to diagnostics. Improve mobile layout, accessibility, and device settings."],
+      ["Pages & Files", "Shareable lift recordings and PR cards", "Use revocable recording links with optional performance statistics and thumbnails when choosing media from Files. Uploads can continue after closing the editor and recover after interrupted responses."],
+      ["Workspace", "Shared date controls and simpler navigation", "Unify date, range, period, and time controls. Group the More menu, align the desktop Settings entry, and refine mobile navigation and restored views."],
+      ["Nutrition & Body", "Measurements label", "Rename the Body workspace tab to Measurements."],
+      ["Activity", "Gym occupancy history", "Add gym occupancy history and forecast accuracy to Activity."],
+      ["Platform", "Faster, more reliable release checks", "Parallelize browser validation, overlap build preparation, improve dependency caching and CI logging, and skip automatic builds for documentation-only changes. Record the PostgreSQL migration, Journal, iOS widget, and technical-debt plans."],
+    ],
+  },
+  {
+    from: "2026-12-05", to: "2026-12-06",
+    changes: [
+      ["Workspace", "Customizable Home", "Edit cards directly on Home, resize them to fit the available space, and keep macros and paired cards readable on mobile and desktop. The installed app supports pull-to-refresh and restores tracker preferences across restarts."],
+      ["Pages & Files", "Fitness media in Files", "Manage private progress photos and exercise recordings in the Files library. Compare progress photos and attach a recording to a workout or set."],
+      ["Activity", "Gym forecasts and suggested times", "Use recent and live occupancy observations and account for preferred training times and bedtime when suggesting a gym visit."],
+      ["Integrations", "MCP reporting and booking recovery", "Improve tracker reports, workout review, and recovery after an interrupted booking request."],
+    ],
+  },
+  {
+    from: "2026-12-03", to: "2026-12-04",
+    changes: [
+      ["Integrations", "Expanded MCP connector", "Add scoped Nutrition and tracker access, Library content and PDF extraction, and improved workout and reporting tools. Move MCP to the app host and improve OAuth handoff for ChatGPT and Claude."],
+      ["Activity", "Gym occupancy on Home", "Set up GYMPOD studios from the directory in administration, view occupancy from Home and Activity, and manage preferred training times in Settings."],
+      ["Activity", "Weekly Activity charts and reliable set imports", "Add a weekly Activity chart, improve exercise filters and chart layout, and reconcile sets added after the initial Boostcamp import, including repeated provider set IDs."],
+      ["Nutrition & Body", "Shared intake and denser logging controls", "Share the intake design between Home and Nutrition, include logged days by default, compact Quick Add, and unlink deleted entries from the old Notion daily logs."],
+      ["Workspace", "Mobile layout and feedback", "Improve sticky toolbars, the tab dock, date inputs, exercise filters, the Home weight summary, and refresh feedback."],
+      ["Platform", "Browser release coverage", "Stabilize promotion checks and add coverage for shared intake, GYMPOD administration, mobile dates, and late workout sets."],
+    ],
+  },
+  {
+    from: "2026-12-01", to: "2026-12-02",
+    changes: [
+      ["Workspace", "Weekly health summary and Home shortcuts", "Review weekly health and workout activity together. Use Home actions to log entries, trigger workout sync, or open a contextual analysis prompt. Simplify the layout, labels, units, and mobile action spacing."],
+      ["Workspace", "Centralized Settings and Activity navigation", "Group tracker settings, align sidebar and detail layouts, and standardize date toolbars. Improve mobile QR and account navigation."],
+      ["Goals", "Body and training goals", "Add centralized Notion-backed goals and milestones. Keep the Home summary and retained Goals views current when tracker data or settings change, and sort goals by progress."],
+      ["Nutrition & Body", "Today as the daily intake default", "Open daily intake on today's date, with more consistent handling of dates across trackers."],
+      ["Pages & Files", "Public pages and account administration", "Improve public profile and page SEO, initial HTML loading, and the admin user directory with profile pictures and focused management dialogs. Resolve legacy upload settings before opening Files."],
+      ["Platform", "Workspace and deployment reliability", "Clarify routing, refresh, goal-sync, and Files responsibilities. Improve Nginx reload checks, browser navigation fixtures, build diagnostics, and mobile layout coverage."],
+    ],
+  },
+  {
+    from: "2026-11-29", to: "2026-11-30",
+    changes: [
+      ["Workspace", "Separate app and public website", "Move the signed-in workspace to app.dacho.me. Add a daily Home dashboard, persistent light mode, mobile navigation that restores views and scroll, loading skeletons, and refreshed icons."],
+      ["Activity", "Apple Health step imports and workout durations", "Set up a signed Apple Shortcut from Home, show hourly and historical steps, and support year-long backfills while ignoring future buckets. Display recorded Boostcamp workout duration in Training and the existing integration."],
+      ["Activity", "Recent workout improvements", "Highlight and browse ranked set improvements from the latest workout and improve spacing and tabs on smaller screens."],
+      ["Pages & Files", "Library navigation and public profiles", "Move Library navigation into the workspace, align standalone sharing and connection pages, improve copy-link behavior, and preserve uploaded images on custom profiles."],
+      ["Integrations", "Shared Notion setup and assistant reference", "Centralize the Notion integration and publish a reference for analysis assistants. Align tracker exports and refresh data when switching tabs."],
+      ["Platform", "Repository and checked releases", "Import the VPS source into Git, introduce checked release packages and rollback, and parallelize validation. Improve worker installation, SSH bootstrap, service-worker cache handling, and reuse of verified release attempts. Retire Atlas while retaining its archived data."],
+    ],
+  },
+];
