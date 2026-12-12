@@ -328,7 +328,7 @@ onUnmounted(stopPolling);
     <header class="home-card-heading">
       <h2 v-if="standalone" id="gym-occupancy-heading">Live occupancy</h2>
       <h3 v-else id="gym-occupancy-heading">
-        <AppIcon name="analysis" />Gym Occupancy
+        <AppIcon name="gymOccupancy" />Gym Occupancy
       </h3>
       <label class="gym-occupancy-picker">
         <span class="visually-hidden">{{

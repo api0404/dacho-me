@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronLeft, ChevronRight, NotebookPen, Video } from "@lucide/vue";
+import { ChevronLeft, ChevronRight, Video } from "@lucide/vue";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { contextualBack } from "../../shared/navigation";
 import { useViewState } from "../../shared/mobile/runtime";
 import { journalHref } from "../journal/model";
@@ -120,7 +121,7 @@ const signed = (value: number) => (value > 0 ? "+" : "") + number(value);
       </dl>
       <div v-if="canUseJournal || canUseMedia" class="workout-actions">
         <a v-if="canUseJournal" :href="journalHref('workout', session.id, session.day)" @click="emit('navigate', $event)">
-          <NotebookPen :size="17" aria-hidden="true" /> Journal
+          <AppIcon name="journal" :size="17" /> Journal
         </a>
         <a v-if="canUseMedia" :href="mediaHref()" @click="emit('navigate', $event)">
           <Video :size="17" aria-hidden="true" /> Recordings

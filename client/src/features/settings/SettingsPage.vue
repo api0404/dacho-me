@@ -88,7 +88,7 @@ const groups = computed(() =>
           "notion",
           "Notion",
           "Tracker exports and command inbox",
-          "integrations",
+          "notion",
         ),
         row(
           "integrations",
