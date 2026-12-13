@@ -35,6 +35,7 @@ import {
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import FoodEditor from "./FoodEditor.vue";
+import FoodDiscovery from "./FoodDiscovery.vue";
 import DailyIntake from "./DailyIntake.vue";
 import {
   fmt,
@@ -154,11 +155,13 @@ let lastCatalog = 0;
 const categories = computed(() =>
   [...new Set(foods.value.map((food) => food.category).filter(Boolean))].sort(),
 );
-const searchMatches = (food: Food, query: string) =>
-  [food.name, food.brand, food.category]
-    .join(" ")
-    .toLocaleLowerCase()
-    .includes(query.trim().toLocaleLowerCase());
+const normalizeFoodSearch = (value: string) =>
+  value.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+    .replace(/ß/g, "ss").replace(/[^\p{Letter}\p{Number}]+/gu, " ").trim();
+const searchMatches = (food: Food, query: string) => {
+  const haystack = normalizeFoodSearch([food.name, food.brand, food.category].join(" "));
+  return normalizeFoodSearch(query).split(" ").every(term => haystack.includes(term));
+};
 const loggable = (food: Food) =>
   !!food.unit && Object.values(food.macros).every((value) => value != null);
 const matchingQuick = computed(() =>
@@ -432,6 +435,26 @@ function preview(food: Food) {
   const energy = previewMacro(food, "kcal");
   return energy === null ? "Enter a quantity" : kcal(energy) + " kcal";
 }
+async function handleDiscovered(food: Food, amount: number | null, date?: string) {
+  // Retain the canonical personal ID and existing booking/retry flow.
+  ++readVersion;
+  foods.value = [food, ...foods.value.filter(item => item.id !== food.id)];
+  quantities[food.id] = amount ?? food.typical ?? 100;
+  if (date && tab.value === "Today" && day.value === date) {
+    quickSearch.value = food.name;
+    if (amount !== null) {
+      await quickAdd(food);
+      return;
+    }
+  } else if (tab.value === "Foods") {
+    foodSearch.value = food.name;
+    category.value = "";
+    favoritesOnly.value = false;
+  }
+  feedback.value = "Food added to your catalog. Review the saved profile before logging.";
+  await load(true, true);
+}
+
 async function quickAdd(food: Food) {
   const quantity = quantities[food.id];
   if (
@@ -736,7 +759,8 @@ onActivated(() => {
                   v-model="quickSearch"
                   class="nutrition-search"
                   type="search"
-                  placeholder="Search all foods"
+                  placeholder="Food, brand, or barcode"
+                  maxlength="120"
               /></label>
             </header>
             <LoadingSkeleton
@@ -748,7 +772,7 @@ onActivated(() => {
               v-else-if="catalogLoaded && !quickFoods.length"
               class="nutrition-panel-empty"
             >
-              No matching foods ready to log.
+              No matching personal foods.
             </p>
             <div
               v-if="quickFoods.length"
@@ -813,6 +837,12 @@ onActivated(() => {
                 </li>
               </ul>
             </div>
+            <FoodDiscovery
+              :query="quickSearch"
+              :day="day"
+              :disabled="!visibleSummary || loading"
+              @imported="handleDiscovered"
+            />
           </section>
           <section
             class="nutrition-panel dashboard-panel"
@@ -1099,7 +1129,8 @@ onActivated(() => {
               >Search foods<input
                 v-model="foodSearch"
                 type="search"
-                placeholder="Food, brand, or category"
+                placeholder="Food, brand, category, or barcode"
+                maxlength="120"
             /></label>
             <label
               >Category<select v-model="category">
@@ -1167,6 +1198,11 @@ onActivated(() => {
             </button>
           </li>
         </ul>
+        <FoodDiscovery
+          v-if="!foodDraft"
+          :query="foodSearch"
+          @imported="handleDiscovered"
+        />
       </section>
 
       <template v-if="tab === 'Settings'">
