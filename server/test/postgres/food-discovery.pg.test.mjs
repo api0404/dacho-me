@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
+import { seedAccount, signIn, browser } from "./accounts.mjs";
+
+let fixture, app, owner, other, denied;
+before(async () => {
+  fixture = await disposablePostgres();
+  app = await fixture.startApp();
+  owner = (await signIn(app, await seedAccount(fixture.pool,"food-owner",{nutrition:true}))).headers;
+  other = (await signIn(app, await seedAccount(fixture.pool,"food-other",{nutrition:true}))).headers;
+  denied = (await signIn(app, await seedAccount(fixture.pool,"food-denied"))).headers;
+  await fixture.pool.query(`
+    INSERT INTO nutrition.bls_foods (code,name,english_name,search_text,release,kcal,protein,carbs,fat,nutrients)
+    VALUES ('C123456','Reis roh','Rice raw','reis roh rice raw c123456','4.0 (2025)',350,7,78,1,
+            '{"NA":{"value":0,"unit":"mg"},"CA":{"value":null,"unit":"mg"}}'),
+           ('M123456','Quark','Curd cheese','quark curd cheese','4.0 (2025)',100,12,4,4,'{}'),
+           ('C123457','Reis unbekannt','Rice unknown','reis unbekannt','4.0 (2025)',350,NULL,78,1,'{}')
+  `);
+});
+after(()=>fixture?.close());
+
+const path="/api/nutrition/foods/discovery";
+const get=(headers,q,provider="bls")=>app.inject({method:"GET",url:path+"?"+new URLSearchParams({q,provider}),headers});
+const post=(headers,payload)=>app.inject({method:"POST",url:path+"/import",headers,payload});
+
+test("reference discovery is authorized, account-scoped, idempotent and preserves historical nutrition",async()=>{
+  assert.equal((await get(browser,"reis")).statusCode,401);
+  assert.equal((await get(denied,"reis")).statusCode,403);
+  const search=await get(owner,"rice raw");
+  assert.equal(search.statusCode,200,search.body);
+  assert.equal(search.json().available,true);
+  assert.equal(search.json().foods[0].id,"C123456");
+  assert.equal((await get(owner,"Topfen")).json().foods[0].id,"M123456");
+  assert.equal((await post(owner,{provider:"bls",id:"C123457",unit:"g"})).statusCode,422);
+  const payload={provider:"bls",id:"C123456",unit:"g"};
+  const [first,second]=await Promise.all([post(owner,payload),post(owner,payload)]);
+  assert.equal(first.statusCode,200,first.body);
+  assert.equal(second.statusCode,200,second.body);
+  const food=first.json();
+  assert.equal(food.id,second.json().id);
+  assert.deepEqual(food.macros,{kcal:350,protein:7,carbs:78,fat:1});
+  assert.equal((await get(owner,"rice raw")).json().foods.length,0);
+  assert.equal((await get(other,"rice raw")).json().foods.length,1);
+  const another=(await post(other,payload)).json();
+  assert.notEqual(food.id,another.id);
+  const {rows:[imported]}=await fixture.pool.query("SELECT reference_snapshot FROM nutrition.food_imports WHERE user_id='food-owner'");
+  assert.equal(imported.reference_snapshot.nutrients.NA.value,0);
+  assert.equal(imported.reference_snapshot.nutrients.CA.value,null);
+  const booking={day:"2026-01-03",foodId:food.id,quantity:200,bookingId:randomUUID()};
+  const logged=await app.inject({method:"POST",url:"/api/nutrition/entries",headers:owner,payload:booking});
+  assert.equal(logged.statusCode,200,logged.body);
+  assert.equal(logged.json().macros.kcal,700);
+  await fixture.pool.query("UPDATE nutrition.bls_foods SET kcal=400 WHERE code='C123456'");
+  assert.equal((await post(owner,payload)).json().macros.kcal,350);
+  const day=await app.inject({method:"GET",url:"/api/nutrition/day?date=2026-01-03",headers:owner});
+  assert.equal(day.json().entries[0].macros.kcal,700);
+});
+
+test("OFF is opt-in, caches public barcode results and requires confirmed mass or volume basis",async t=>{
+  const fetch=globalThis.fetch;
+  let calls=0;
+  t.after(()=>{globalThis.fetch=fetch;});
+  globalThis.fetch=async (url,options)=>{
+    if (new URL(url).hostname!=="world.openfoodfacts.org") return fetch(url,options);
+    calls++;
+    assert.match(options.headers["User-Agent"],/dacho.me/);
+    assert.ok(new URL(url).pathname.includes("1234567890123"));
+    return Response.json({product:{code:"1234567890123",product_name:"Fixture milk",brands:"Fixture",
+      last_modified_t:123,nutriments:{"energy-kcal_100g":60,proteins_100g:3.3,carbohydrates_100g:4.7,fat_100g:3.5,sodium_100g:0}}});
+  };
+  const lookup=await get(owner,"1234567890123","off");
+  assert.equal(lookup.statusCode,200,lookup.body);
+  assert.equal(lookup.json().foods[0].unit,null);
+  assert.equal(calls,1);
+  assert.equal((await get(other,"1234567890123","off")).statusCode,200);
+  assert.equal(calls,1);
+  assert.equal((await post(owner,{provider:"off",id:"1234567890123"})).statusCode,400);
+  const imported=await post(owner,{provider:"off",id:"1234567890123",unit:"ml"});
+  assert.equal(imported.statusCode,200,imported.body);
+  assert.equal(imported.json().unit,"ml");
+  assert.match(imported.json().notes,/Open Food Facts/);
+  assert.equal(calls,1);
+});
