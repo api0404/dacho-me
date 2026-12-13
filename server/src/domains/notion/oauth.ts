@@ -2,10 +2,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { HttpError } from "../../shared/errors.js";
-import { notionId, notionVersion, record } from "./remote.js";
+import { notionId, record } from "./remote.js";
 
 export const notionOAuthCallback = "https://app.dacho.me/api/notion-adapter/oauth/callback";
 const tokenEndpoint = "https://api.notion.com/v1/oauth/";
+const oauthVersion = "2026-03-11";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export function notionOAuthConfig() {
@@ -72,7 +73,7 @@ async function oauthRequest(path: "token" | "revoke", body: object, fetcher: typ
       headers: {
         Authorization: "Basic " + Buffer.from(config.clientId + ":" + config.clientSecret).toString("base64"),
         "Content-Type": "application/json",
-        "Notion-Version": notionVersion,
+        "Notion-Version": oauthVersion,
       },
       body: JSON.stringify(body),
     });
