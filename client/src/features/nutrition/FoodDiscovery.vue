@@ -19,6 +19,7 @@ type ReferenceFood = {
 const props = defineProps<{ query: string; day?: string; disabled?: boolean }>();
 const emit = defineEmits<{
   imported: [food: Food, amount: number | null, day: string | undefined];
+  custom: [];
 }>();
 const bls = ref<ReferenceFood[]>([]);
 const off = ref<ReferenceFood[]>([]);
@@ -210,6 +211,7 @@ async function save() {
     <p v-if="offError" role="alert">{{ offError }}</p>
     <p v-else-if="searchedOff && !loadingOff && !off.length" class="muted">No new branded products found.</p>
     <small class="muted">Brand searches send only the entered food name or barcode to Open Food Facts.</small>
+    <button type="button" class="discovery-brand-search" :disabled="busy" @click="emit('custom')">Create custom food</button>
   </div>
 </template>
 
