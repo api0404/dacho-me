@@ -477,7 +477,7 @@ async function runCommandPoll(
     await db.query(
       `UPDATE core.notion_connections SET command_next_at=least(
         CASE WHEN $4 THEN command_next_at END,
-        now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 THEN 600 ELSE 60 END)),
+        now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 AND oauth_bot_id IS NULL THEN 600 ELSE 60 END)),
       command_error=NULL,command_last_poll_at=now() WHERE user_id=$1 AND command_enabled`,
       [user, webhookSource() ?? null, backlog === true, target !== undefined],
     );
@@ -570,7 +570,7 @@ export function startNotionScheduler() {
       ) {
         await postgresConnection().query(
           `UPDATE core.notion_connections SET command_webhook_pending=true
-          WHERE command_enabled AND command_source_id=$1`,
+          WHERE command_enabled AND command_source_id=$1 AND oauth_bot_id IS NULL`,
           [source],
         );
       }
