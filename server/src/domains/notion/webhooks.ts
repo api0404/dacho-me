@@ -7,6 +7,7 @@ import { notionId } from "./remote.js";
 import { notionCommandTiming } from "./timing.js";
 
 const verificationFile = "/var/lib/dacho-me/notion-webhook-verification";
+const oauthVerificationFile = "/var/lib/dacho-me/notion-oauth-webhook-verification";
 function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -64,6 +65,23 @@ export function webhookInboxHint(
   }
 }
 
+// An OAuth webhook may only wake the account bound to the signed workspace
+// and exact inbox. If Notion supplies accessible_by, require the bound bot.
+export function oauthWebhookIdentity(value: unknown) {
+  const event = asObject(value);
+  const workspace = id(event.workspace_id);
+  if (!workspace) return;
+  const accessible = event.accessible_by;
+  const bots = Array.isArray(accessible)
+    ? accessible.flatMap(value => {
+      const item = asObject(value);
+      const bot = item.type === "bot" ? id(item.id) : undefined;
+      return bot ? [bot] : [];
+    })
+    : null;
+  return { workspace, bots };
+}
+
 export async function registerNotionWebhooks(
   app: FastifyInstance,
   wake: (users: string[], page?: string) => void,
@@ -75,8 +93,8 @@ export async function registerNotionWebhooks(
     { parseAs: "buffer" },
     (_request, body, done) => done(null, body),
   );
-  app.post(
-    "/webhooks/notion",
+  for (const oauth of [false, true]) app.post(
+    oauth ? "/webhooks/notion/oauth" : "/webhooks/notion",
     {
       constraints: { host: /^app\.dacho\.me(?::\d+)?$/i },
       bodyLimit: 64 * 1024,
@@ -92,14 +110,16 @@ export async function registerNotionWebhooks(
       const body = request.body;
       if (!Buffer.isBuffer(body))
         throw new HttpError(400, "Invalid webhook body.");
-      const source = webhookSource(),
-        token = process.env.DACHO_NOTION_WEBHOOK_TOKEN;
+      const source = webhookSource();
+      const token = oauth ? process.env.DACHO_NOTION_OAUTH_WEBHOOK_TOKEN : process.env.DACHO_NOTION_WEBHOOK_TOKEN;
+      const setup = oauth
+        ? process.env.DACHO_NOTION_OAUTH_WEBHOOK_SETUP === "true" && !!process.env.DACHO_NOTION_OAUTH_CLIENT_ID
+        : process.env.DACHO_NOTION_WEBHOOK_SETUP === "true" && !!id(process.env.DACHO_NOTION_WEBHOOK_SOURCE_ID);
       // Explicit, temporary bootstrap. Never adopt an unsolicited token as a secret.
       // The operator reads the private file and verifies it in Notion before enabling.
       if (
         !token &&
-        process.env.DACHO_NOTION_WEBHOOK_SETUP === "true" &&
-        id(process.env.DACHO_NOTION_WEBHOOK_SOURCE_ID)
+        setup
       ) {
         let value: unknown;
         try {
@@ -114,7 +134,7 @@ export async function registerNotionWebhooks(
         )
           throw new HttpError(400, "Invalid verification token.");
         try {
-          await writeFile(verificationFile, verification + "\n", {
+          await writeFile(oauth ? oauthVerificationFile : verificationFile, verification + "\n", {
             flag: "wx",
             mode: 0o600,
           });
@@ -126,7 +146,7 @@ export async function registerNotionWebhooks(
         }
         return reply.code(204).send();
       }
-      if (!source || !token) throw new HttpError(404, "Not found.");
+      if ((!oauth && !source) || !token || token.length < 20) throw new HttpError(404, "Not found.");
       if (
         !validWebhookSignature(
           body,
@@ -145,18 +165,29 @@ export async function registerNotionWebhooks(
       if (
         !hint ||
         (!hint.source && !hint.database) ||
-        (hint.source && hint.source !== source)
+        (!oauth && hint.source && hint.source !== source)
       )
         return reply.code(204).send();
-      const result = await postgresConnection().query<{ user_id: string }>(
-        `
-      UPDATE core.notion_connections SET command_webhook_pending=true
-      WHERE command_enabled AND command_source_id=$1
-        AND ($2::text IS NULL OR command_database_id=$2)
-      RETURNING user_id
-    `,
-        [source, hint.database ?? null],
-      );
+      const identity = oauth ? oauthWebhookIdentity(event) : undefined;
+      if (oauth && !identity) return reply.code(204).send();
+      const result = oauth && identity
+        ? await postgresConnection().query<{ user_id: string }>(
+          `UPDATE core.notion_connections SET command_webhook_pending=true
+            WHERE command_enabled AND command_source_id IS NOT NULL
+              AND oauth_workspace_id=$1 AND oauth_bot_id IS NOT NULL
+              AND ($2::text IS NULL OR command_source_id=$2)
+              AND ($3::text IS NULL OR command_database_id=$3)
+              AND ($4::text[] IS NULL OR oauth_bot_id=ANY($4))
+            RETURNING user_id`,
+          [identity.workspace, hint.source ?? null, hint.database ?? null, identity.bots],
+        )
+        : await postgresConnection().query<{ user_id: string }>(
+          `UPDATE core.notion_connections SET command_webhook_pending=true
+            WHERE command_enabled AND command_source_id=$1 AND oauth_bot_id IS NULL
+              AND ($2::text IS NULL OR command_database_id=$2)
+            RETURNING user_id`,
+          [source, hint.database ?? null],
+        );
       // ACK only after the durable signal. The scheduler retains its existing locks,
       // permission checks, retry cooldown and idempotent command receipts.
       if (result.rowCount) {
