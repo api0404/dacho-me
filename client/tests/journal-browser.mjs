@@ -12,7 +12,7 @@ try{
       switch(path){
         case "/auth/get-session":return route.fulfill({json:{user:{id:"owner",role:"user",name:"Owner"}}});
         case "/api/account/access":return route.fulfill({json:{modules:{journal:true,boostcamp:true,nutrition:true}}});
-        case "/api/journal/reference-options":return route.fulfill({json:{workouts:[{id:"30000000-0000-4000-8000-000000000001",label:"Test workout",day:new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}],nutritionDays:[]}});
+        case "/api/journal/reference-options":return route.fulfill({json:{workouts:[{id:"30000000-0000-4000-8000-000000000001",label:"Test workout",day:new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}],nutritionDays:[new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())]}});
         case "/api/journal/metrics":return route.fulfill({json:{metrics:[metric],defaults:[{kind:"standalone",metricId:metric.id,mode:"automatic"}]}});
         case "/api/journal/rules":return route.fulfill({json:{rules:[]}});
         case "/api/journal/prompts":return route.fulfill({json:{prompts:[]}});
@@ -23,25 +23,40 @@ try{
       }
     });
     await page.goto(base+"/more?view=journal");
-    await page.getByText("No reflections yet.",{exact:true}).waitFor();
+    await page.getByText("Your entries will appear here.",{exact:true}).waitFor();
     assert.equal(await page.getByPlaceholder("Search reflections").isVisible(),false);
-    await page.getByRole("button",{name:"New entry",exact:true}).click();
+    const workspace = page.locator(".journal-workspace");
+    const editor = page.locator("form.journal-editor");
+    await editor.waitFor();
+    assert.ok(Math.abs((await editor.boundingBox()).width - (await workspace.boundingBox()).width) <= 1,
+      "The editor fills the writing workspace instead of inheriting the account form width");
+    const cardLayout = await page.locator(".journal-context-cards").evaluate(el => ({
+      width: el.getBoundingClientRect().width,
+      columns: getComputedStyle(el).gridTemplateColumns.split(" ").map(parseFloat),
+      widths: [...el.children].map(card => card.getBoundingClientRect().width),
+    }));
+    assert.ok(cardLayout.width > 0 && cardLayout.widths.length >= 2);
+    assert.ok(cardLayout.widths.every((w, i) => Math.abs(w - cardLayout.columns[i % cardLayout.columns.length]) <= 1),
+      "Context cards fill their grid tracks");
     await page.getByLabel("Reflection",{exact:true}).fill("Synthetic reflection");
+    assert.equal(await page.getByRole("spinbutton").count(),0,"Optional metrics stay out of the writing surface");
+    await page.getByRole("button",{name:"Add observation",exact:true}).click();
     const rating=page.getByRole("spinbutton");assert.equal(await rating.inputValue(),"");
-    await page.getByRole("button",{name:"Save reflection"}).click();
+    await page.getByRole("button",{name:"Add observation",exact:true}).click();
+    await page.getByRole("button",{name:"Save entry"}).click();
     await page.getByText("Synthetic reflection",{exact:true}).waitFor();
     assert.deepEqual(saved.values,[]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.getByRole("button",{name:"Edit",exact:true}).click();
-    await page.getByRole("button",{name:"+ Observation",exact:true}).click();
+    await page.getByRole("button",{name:"Add observation",exact:true}).click();
     await page.getByLabel("Add metric").selectOption(metric.id);
     await page.getByRole("spinbutton").fill("4");
-    await page.getByRole("button",{name:"Save reflection"}).click();
+    await page.getByRole("button",{name:"Save entry"}).click();
     await page.getByText("4",{exact:true}).waitFor();
     assert.deepEqual(saved.values,[{metricId:metric.id,value:4}]);
     await page.getByRole("button",{name:/Test workout/}).click();
     await page.getByLabel("Reflection",{exact:true}).fill("Workout reflection");
-    await page.getByRole("button",{name:"Save reflection"}).click();
+    await page.getByRole("button",{name:"Save entry"}).click();
     await page.getByText("Workout reflection",{exact:true}).waitFor();
     assert.equal(saved.references[0].kind,"workout");
     assert.equal(saved.references[0].target,"30000000-0000-4000-8000-000000000001");
