@@ -6,6 +6,10 @@ type State = {
   guideError?: string | null;
   enabled: boolean;
   connected: boolean;
+  oauthAvailable?: boolean;
+  connectionMode?: "oauth" | "manual" | null;
+  parentId?: string | null;
+  revocationWarning?: boolean;
   commandsAvailable: boolean;
   permissions?: {
     sourceId: string | null;
@@ -28,6 +32,7 @@ const state = ref<State | null>(null),
 const token = ref(""),
   parentId = ref(""),
   consent = ref(false);
+const oauthCommandConsent = ref(false);
 const guidePage = ref<string | null>(null),
   guideWarning = ref("");
 const commandConsent = ref(false),
@@ -197,6 +202,21 @@ function captureGuide(result: State) {
   guidePage.value = result.guide?.pageId ?? null;
   guideWarning.value = result.guideError ?? "";
 }
+async function connectOAuth() {
+  if (state.value?.connected && !window.confirm(
+    "Authorize the existing private parent page in Notion (select existing pages, not the template). The current inbox and data will be preserved.",
+  )) return;
+  await run(async () => {
+    const result = await post<{ url: string }>("/oauth/start", {
+      consent: true,
+      enableCommands: oauthCommandConsent.value,
+    });
+    const destination = new URL(result.url);
+    if (destination.origin !== "https://api.notion.com" || destination.pathname !== "/v1/oauth/authorize")
+      throw new Error("Unexpected Notion authorization address.");
+    window.location.assign(destination.href);
+  });
+}
 async function connect() {
   await run(async () => {
     try {
@@ -229,6 +249,8 @@ async function disconnect() {
     });
     guidePage.value = null;
     guideWarning.value = "";
+    if (state.value.revocationWarning)
+      message.value = "Disconnected locally. Remove the dacho.me connection in Notion to revoke remote access.";
   });
 }
 async function commandToggle() {
@@ -258,8 +280,21 @@ async function repairCommands() {
     });
   });
 }
-onMounted(() => {
-  void run(load);
+onMounted(async () => {
+  const url = new URL(window.location.href);
+  const outcome = url.searchParams.get("notionOAuth");
+  if (outcome) {
+    url.searchParams.delete("notionOAuth");
+    window.history.replaceState(window.history.state, "", url);
+  }
+  await run(load);
+  if (!outcome) return;
+  if (outcome === "success") message.value = "Notion authorization completed.";
+  else if (outcome === "setup") message.value = "Notion connected. Review the guide and command inbox below to complete setup.";
+  else if (outcome === "denied") message.value = "Notion authorization cancelled.";
+  else if (outcome === "template") error.value = "For a new connection, choose Duplicate template in Notion and try again.";
+  else if (outcome === "workspace" || outcome === "parent") error.value = "Select the existing private parent page in its original workspace.";
+  else error.value = "Notion authorization could not be completed. Check the selected page and retry.";
 });
 </script>
 <template>
@@ -289,6 +324,17 @@ onMounted(() => {
       <button v-if="state.connected" type="button" class="danger" :disabled="busy" @click="disconnect">Disconnect</button>
     </div>
     <template v-else-if="!state.connected">
+      <section v-if="state.oauthAvailable" class="notion-panel">
+        <h3>Connect Notion</h3>
+        <p>Authorize dacho.me in Notion and choose Duplicate template to create your dedicated private workspace page. The assistant guide is created automatically.</p>
+        <label v-if="state.commandsAvailable" class="check">
+          <input v-model="oauthCommandConsent" type="checkbox" />
+          Enable the private Command Inbox and authorize permitted reads and writes. Anyone who can edit that inbox can submit commands as this account.
+        </label>
+        <button type="button" :disabled="busy" @click="connectOAuth">Connect Notion</button>
+      </section>
+      <details :open="!state.oauthAvailable">
+        <summary>Manual connection</summary>
       <form @submit.prevent="connect">
         <p>
           <label
@@ -310,6 +356,7 @@ onMounted(() => {
         </p>
         <button type="submit" :disabled="busy || !consent">Connect</button>
       </form>
+      </details>
     </template>
     <template v-else>
       <nav class="notion-navigation" aria-label="Notion integration settings">
@@ -609,7 +656,15 @@ onMounted(() => {
       <section v-show="activePanel === 'advanced'" class="notion-pane">
         <div class="notion-panel">
           <h3>Connection maintenance</h3>
-      <details class="notion-maintenance">
+          <div v-if="state.oauthAvailable" class="notion-section-head">
+            <div>
+              <h3>{{ state.connectionMode === "oauth" ? "Notion authorization" : "Switch to Notion OAuth" }}</h3>
+              <p>Choose Select pages in Notion and authorize the existing private parent. Your command inbox and permissions stay unchanged.</p>
+              <a v-if="state.parentId" :href="'https://www.notion.so/' + state.parentId.replaceAll('-', '')" target="_blank" rel="noopener noreferrer">Open existing parent page</a>
+            </div>
+            <button type="button" :disabled="busy" @click="connectOAuth">{{ state.connectionMode === "oauth" ? "Reconnect Notion" : "Switch to OAuth" }}</button>
+          </div>
+      <details v-if="state.connectionMode !== 'oauth'" class="notion-maintenance">
         <summary>Replace integration token</summary>
         <p>Update the credential without disconnecting the workspace.</p>
         <form @submit.prevent="rotate">
