@@ -21,7 +21,7 @@ before(async () => {
 });
 after(()=>fixture?.close());
 
-const path="/api/nutrition/foods/discovery";
+const path="/nutrition/foods/discovery";
 const get=(headers,q,provider="bls")=>app.inject({method:"GET",url:path+"?"+new URLSearchParams({q,provider}),headers});
 const post=(headers,payload)=>app.inject({method:"POST",url:path+"/import",headers,payload});
 
@@ -49,12 +49,12 @@ test("reference discovery is authorized, account-scoped, idempotent and preserve
   assert.equal(imported.reference_snapshot.nutrients.NA.value,0);
   assert.equal(imported.reference_snapshot.nutrients.CA.value,null);
   const booking={day:"2026-01-03",foodId:food.id,quantity:200,bookingId:randomUUID()};
-  const logged=await app.inject({method:"POST",url:"/api/nutrition/entries",headers:owner,payload:booking});
+  const logged=await app.inject({method:"POST",url:"/nutrition/entries",headers:owner,payload:booking});
   assert.equal(logged.statusCode,200,logged.body);
   assert.equal(logged.json().macros.kcal,700);
   await fixture.pool.query("UPDATE nutrition.bls_foods SET kcal=400 WHERE code='C123456'");
   assert.equal((await post(owner,payload)).json().macros.kcal,350);
-  const day=await app.inject({method:"GET",url:"/api/nutrition/day?date=2026-01-03",headers:owner});
+  const day=await app.inject({method:"GET",url:"/nutrition/day?date=2026-01-03",headers:owner});
   assert.equal(day.json().entries[0].macros.kcal,700);
 });
 
