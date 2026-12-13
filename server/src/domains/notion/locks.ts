@@ -2,6 +2,7 @@ import { postgresConnection, postgresPool } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { NotionClient, NotionThrottle } from "./remote.js";
+import { refreshConnectedNotion } from "./oauth.js";
 // Keep independent capacity for inbox processing and connection management.
 type Lane = "management" | "command";
 const active = { management: 0, command: 0 };
@@ -91,9 +92,23 @@ export async function notionClientFor(user: string, token: string) {
   }
   await checkCooldown();
   const budget = requestBudget(user);
+  let activeToken = token;
+  const authorizedFetch: typeof fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", "Bearer " + activeToken);
+    const response = await fetch(input, activeToken === token ? init : { ...init, headers });
+    if (response.status !== 401) return response;
+    const refreshed = await refreshConnectedNotion(user, activeToken);
+    if (!refreshed) return response;
+    await response.body?.cancel().catch(() => undefined);
+    activeToken = refreshed;
+    headers.set("Authorization", "Bearer " + activeToken);
+    // The initial request was explicitly rejected, not an ambiguous remote write.
+    return fetch(input, { ...init, headers, signal: AbortSignal.timeout(15000) });
+  };
   return new NotionClient(
     token,
-    fetch,
+    authorizedFetch,
     async (seconds) => {
       await db.query(
         `UPDATE core.notion_connections SET retry_not_before=greatest(retry_not_before, now()+make_interval(secs=>$2))

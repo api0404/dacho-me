@@ -19,6 +19,8 @@ The previous synchronized projection system is superseded. It is not a fallback 
 
 ## Configuration and authorization
 
+[Notion OAuth onboarding](notion-oauth.md) is available when the server's OAuth client is configured. New users can duplicate a private copy of the public blank template; existing users can authorize the same private parent without replacing their inbox. The internal-token flow remains available. OAuth uses a separate shared webhook subscription.
+
 Connect a private, explicitly selected Notion parent using Settings → Notion. Integration credentials are encrypted and retained locally in `core.notion_connections`. Server activation requires DACHO_NOTION_ADAPTER_ENABLED=true; inbox processing additionally requires DACHO_NOTION_COMMANDS_ENABLED=true and explicit account consent. The settings page supports connection, guide provisioning, inbox enable/disable, repair of uncertain inbox provisioning, credential rotation and disconnect. The generated guide does not overwrite existing personal instructions.
 
 Anyone with edit permission on the private inbox can submit allowed commands for the connected account. Do not share that access casually. Account and module permissions are checked before execution and replay. Native MCP uses OAuth scopes; the Notion transport uses the same scope names with account-managed grants bound to the provisioned inbox. Places, Digital Activity, Journal and Public Pages are separate opt-ins. Existing environment-bound grants are a legacy compatibility path until the owner saves settings. Do not assume a scope is enabled merely because its tool exists in source.

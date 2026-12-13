@@ -107,6 +107,7 @@ export class NotionClient {
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
     } catch (error) {
+      if (error instanceof HttpError) throw error;
       const cause = error instanceof Error ? error.cause : undefined;
       const code = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
       const reason = error instanceof Error && error.name === "TimeoutError" ? "request_timeout" :
