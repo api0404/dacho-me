@@ -2,6 +2,7 @@
 """Download/validate BLS 4.0 and emit normalized JSON lines; no database access."""
 import argparse
 import io
+import http.cookiejar
 import json
 import math
 import re
@@ -18,6 +19,7 @@ from openpyxl import load_workbook
 LANDING = "https://blsdb.de/download"
 WORKBOOK = "BLS_4_0_Daten_2025_DE.xlsx"
 LIMIT = 150 * 1024 * 1024
+OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 RELEASE = "4.0 (2025)"
 MACROS = {"kcal": "ENERCC", "protein": "PROT625", "carbs": "CHO", "fat": "FAT"}
 
@@ -39,7 +41,7 @@ class Links(HTMLParser):
 
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": "dacho.me/1.0 (https://dacho.me)"})
-    with urllib.request.urlopen(request, timeout=90) as response:
+    with OPENER.open(request, timeout=90) as response:
         data = response.read(LIMIT + 1)
     if len(data) > LIMIT:
         raise ValueError("Download exceeded the size limit.")
@@ -90,10 +92,10 @@ def parse(data):
         for sheet in book.worksheets:
             rows = sheet.iter_rows(values_only=True)
             for _, row in zip(range(12), rows):
-                header = [str(x or "").strip() for x in row]
+                header = [" ".join(str(x or "").split()) for x in row]
                 columns = {}
                 for index, value in enumerate(header):
-                    match = re.match(r"^(\S+)\s+.+\[([^\]]+)/100\s*g\]\s*$", value)
+                    match = re.match(r"^(\S+)\s+.+\[\s*([^\]]+?)\s*/\s*100\s*g\s*\]\s*$", value)
                     if match:
                         columns[match.group(1)] = (index, match.group(2), value)
                 if not set(MACROS.values()).issubset(columns):
@@ -109,16 +111,22 @@ def parse(data):
                     if not row or not row[0]:
                         continue
                     code, name, english = [str(x or "").strip() for x in row[:3]]
-                    if not re.fullmatch(r"[A-Za-z0-9]{7}", code) or not name or code in seen:
+                    if not re.fullmatch(r"[A-Za-z0-9]{2,40}", code) or not name or code in seen:
                         raise ValueError(f"Unexpected or duplicate BLS food code: {code}")
                     seen.add(code)
                     nutrients = {}
                     for component, (i, unit, label) in columns.items():
-                        value = number(row[i])
+                        raw = row[i] if i < len(row) else None
+                        value = number(raw)
+                        origin = row[i + 1] if i + 1 < len(row) else None
+                        reference = row[i + 2] if i + 2 < len(row) else None
                         nutrients[component] = {
                             "value": value, "unit": unit, "label": label,
-                            "origin": str(row[i + 1] or ""), "reference": str(row[i + 2] or ""),
+                            "origin": "" if origin is None else str(origin),
+                            "reference": "" if reference is None else str(reference),
                         }
+                        if value is None and raw not in (None, ""):
+                            nutrients[component]["raw"] = str(raw)
                     macros = {key: nutrients[component]["value"] for key, component in MACROS.items()}
                     for key, value in macros.items():
                         if value is not None and value > (1000 if key == "kcal" else 100):
