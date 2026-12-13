@@ -6,7 +6,6 @@ const maxAge = 10 * minute;
 export type Sample = { sampledAt: number; percentage: number };
 export type Frame = { at: number; capacity: number; samples: Sample[] };
 export type Label = Frame & { people: number; visitStartedAt: number };
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const count = (p: number, capacity: number) => p === 5 ? capacity * .02 : p * capacity / 100;
 const candidates = [
   { id: "raw", scale: 1, prior: 1 },
