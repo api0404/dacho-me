@@ -1007,7 +1007,7 @@ onUnmounted(() => {
         <p class="home-note">Choose when this widget is shown. Location and time restrictions must both match.</p>
         <label v-if="permitted('places')">
           Places zone
-          <select v-model="contextZone">
+          <select v-model="contextZone" aria-label="Places zone">
             <option value="">Any location</option>
             <option v-if="contextZone && !context?.zones.some(zone => zone.id === contextZone)" :value="contextZone">Saved zone (unavailable)</option>
             <option v-for="zone in context?.zones ?? []" :key="zone.id" :value="zone.id">{{ zone.name }}</option>
@@ -1022,7 +1022,7 @@ onUnmounted(() => {
         </div>
         <label v-if="contextCard.id === 'headcount'">
           Studio
-          <select v-model="contextStudio">
+          <select v-model="contextStudio" aria-label="Studio">
             <option value="">Choose a gym</option>
             <option v-if="contextStudio && !contextStudios.some(studio => String(studio.id) === contextStudio)" :value="contextStudio">Saved studio (unavailable)</option>
             <option v-for="studio in contextStudios" :key="studio.id" :value="String(studio.id)">{{ studio.name }}</option>

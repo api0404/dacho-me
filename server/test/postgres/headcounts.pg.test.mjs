@@ -8,12 +8,12 @@ let fixture, app, owner, other, trainingOnly;
 before(async () => {
   fixture = await disposablePostgres();
   app = await fixture.startApp();
-  for (const [id, places] of [["owner", true], ["other", true], ["trainingOnly", false]]) {
+  for (const [id, places] of [["owner", true], ["other", true], ["trainingonly", false]]) {
     await seedAccount(fixture.pool, id, { places, boostcamp: true });
   }
   owner = (await signIn(app, "owner@example.test")).headers;
   other = (await signIn(app, "other@example.test")).headers;
-  trainingOnly = (await signIn(app, "trainingOnly@example.test")).headers;
+  trainingOnly = (await signIn(app, "trainingonly@example.test")).headers;
 });
 after(() => fixture?.close());
 
