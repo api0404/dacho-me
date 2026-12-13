@@ -25,7 +25,14 @@ const blsSelect = `b.code AS id, b.name, '' AS brand, 'g' AS unit,
   b.release, 'bls' AS provider, '${blsUrl}' AS "sourceUrl"`;
 
 export async function searchBls(user: string, query: string) {
-  const normalized = normalizeFoodSearch(query);
+  const normalized = normalizeFoodSearch(query)
+    .replace(/\brinderfaschiertes\b/g, "rind hackfleisch")
+    .replace(/\bfaschiertes\b/g, "hackfleisch")
+    .replace(/\btopfen\b/g, "quark")
+    .replace(/\bparadeiser\b/g, "tomate")
+    .replace(/\berdapfel\b/g, "kartoffel")
+    .replace(/\bmarille[n]?\b/g, "aprikose")
+    .replace(/\bobers\b/g, "sahne");
   if (normalized.length < 2) return { foods: [], available: true };
   const db = postgresConnection();
   const [results, status] = await Promise.all([
@@ -39,7 +46,7 @@ export async function searchBls(user: string, query: string) {
       AND NOT EXISTS (
         SELECT 1 FROM unnest($2::text[]) term WHERE strpos(b.search_text,term)=0
       )
-      ORDER BY (b.search_text=$3) DESC, starts_with(b.search_text,$3) DESC,
+      ORDER BY (lower(b.name)=$3) DESC, starts_with(b.search_text,$3) DESC,
         (strpos(b.search_text,$3)>0) DESC, length(b.name),b.name,b.code
       LIMIT 24
     `, [user, normalized.split(" "), normalized]),
