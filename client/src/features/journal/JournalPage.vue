@@ -151,12 +151,6 @@ function newEntry() {
   removedMetrics.value.clear();
   resetEditorPanels();
   draft.value = blank();
-  if (filterKind.value && filterTarget.value)
-    draft.value.references.push({
-      kind: filterKind.value,
-      target: filterTarget.value,
-      timezone: timezone(),
-    });
   includeDefaults();
   focusEditor();
 }
@@ -272,9 +266,9 @@ async function load() {
       );
     else if (p.get("prompt")) {
       error.value = "This reminder is no longer available.";
-    } else if (initialKind && initialTarget) {
-      newEntry();
-      if (p.get("day")) draft.value!.effectiveDay = p.get("day")!;
+    } else if (initialKind && kinds.includes(initialKind) && initialTarget) {
+      const day = p.get("day");
+      attachContext(initialKind, initialTarget, day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) ? day : today());
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : "Could not load Journal.";
@@ -346,6 +340,15 @@ async function save() {
       method: "POST",
       body: JSON.stringify({ ...payload, requestId: idFor(payload) }),
     });
+    // A standalone entry must not disappear behind an earlier contextual filter.
+    if (hasFilters.value && !d.id) {
+      search.value = "";
+      filterKind.value = "";
+      filterTarget.value = "";
+      filterMetric.value = "";
+      start.value = "";
+      end.value = "";
+    }
     draft.value = undefined;
     pending.value = undefined;
     await Promise.all([loadList(), loadSettings()]);
@@ -460,10 +463,10 @@ onMounted(load);
             @submit.prevent="save"
           >
             <div class="journal-row">
-              <div><p class="journal-eyebrow">{{ formattedDay(draft.effectiveDay) }}</p><h2>{{ draft.id ? "Edit reflection" : "Today" }}</h2></div>
+              <div><p class="journal-eyebrow">{{ formattedDay(draft.effectiveDay) }}</p><h2>{{ draft.id ? "Edit reflection" : draft.effectiveDay === today() ? "Today" : "New reflection" }}</h2></div>
               <button type="button" :disabled="busy" @click="cancelDraft">Cancel</button>
             </div>
-            <input v-if="draft.title" v-model="draft.title" class="journal-title" aria-label="Entry title" maxlength="160" placeholder="Title" />
+            <input v-if="draft.title && !metadataOpen" v-model="draft.title" class="journal-title" aria-label="Entry title" maxlength="160" placeholder="Title" />
             <label class="journal-writing-label">
               <span class="visually-hidden">Reflection</span>
               <textarea ref="editor" v-model="draft.body" maxlength="12000" rows="7" placeholder="What’s on your mind?"></textarea>
