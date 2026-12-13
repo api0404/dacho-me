@@ -56,6 +56,17 @@ type Occupancy = {
   observed?: Point[];
   forecasts?: Forecast[];
   accuracy?: ForecastAccuracy[];
+  experimental?: {
+    version: string;
+    estimatedPeople: number | null;
+    plausibleRange: { low: number; high: number } | null;
+    observations: number;
+    visits: number;
+    evaluation: {
+      model: { count: number; mae: number; bias: number } | null;
+      provider: { count: number; mae: number; bias: number } | null;
+    };
+  } | null;
 };
 
 const hour = 3_600_000;
@@ -90,6 +101,7 @@ const live = computed(() => {
       }
     : null;
 });
+const experimental = computed(() => live.value ? data.value?.experimental ?? null : null);
 const level = computed(() => {
   const percentage = live.value?.percentage;
   if (percentage === undefined) return null;
@@ -372,6 +384,23 @@ onUnmounted(stopPolling);
         <p v-else class="home-note gym-occupancy-status">
           No current occupancy reading.
         </p>
+        <div
+          v-if="experimental && experimental.estimatedPeople !== null"
+          class="gym-occupancy-details"
+        >
+          <p class="home-note">
+            <strong>~{{ Math.round(experimental.estimatedPeople) }} people</strong>
+            · Experimental real occupancy
+          </p>
+          <p v-if="experimental.plausibleRange" class="home-note">
+            Plausible range {{ experimental.plausibleRange.low }}–{{ experimental.plausibleRange.high }}
+            · {{ experimental.observations }} observations / {{ experimental.visits }} visits
+          </p>
+          <p v-if="experimental.evaluation.model && experimental.evaluation.provider" class="home-note">
+            Replay MAE: {{ experimental.evaluation.model.mae.toFixed(1) }} people
+            vs {{ experimental.evaluation.provider.mae.toFixed(1) }} provider
+          </p>
+        </div>
         <div v-if="trend || latest" class="gym-occupancy-details">
           <p v-if="trend" class="home-note">{{ trend }}</p>
           <time
