@@ -99,13 +99,13 @@ const draftCarbs = computed(() =>
       4,
   ),
 );
-const quickSearch = useViewState("quick-search", "");
+const quickSearch = useViewState<string>("quick-search", "");
 const quickList = ref<HTMLElement>();
 const entryList = ref<HTMLElement>();
 
 const expandedEntry = ref<string>();
-const foodSearch = useViewState("food-search", "");
-const category = useViewState("category", "");
+const foodSearch = useViewState<string>("food-search", "");
+const category = useViewState<string>("category", "");
 const favoritesOnly = useViewPreference("nutrition:favorites-only", false, [
   false,
   true,
