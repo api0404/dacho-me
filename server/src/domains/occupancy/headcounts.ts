@@ -3,8 +3,7 @@ import { z } from "zod";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { readPlaces } from "../places/analytics.js";
-import { zonesFor } from "../places/store.js";
+import { readCurrentPlace } from "../places/analytics.js";
 import { occupancyDisplay, studios } from "./storage.js";
 
 const input = z.object({
@@ -81,16 +80,15 @@ export function registerHeadcountRoutes(app: FastifyInstance) {
     if (existing) return reply.header("Cache-Control", "private, no-store").send(verifyReplay(existing));
 
     const admin = request.current?.user.role === "admin";
-    const [available, places, zones, display] = await Promise.all([
+    const [available, places, display] = await Promise.all([
       studios(),
-      readPlaces(owner, {}, now.getTime()),
-      zonesFor(owner),
+      readCurrentPlace(owner, now.getTime()),
       occupancyDisplay(owner),
     ]);
     if (!available.some(studio => studio.id === studioId && studio.enabled && (admin || studio.shared)))
       throw new HttpError(404, "Gym is unavailable.");
     if (!places.current?.open || places.current.zoneId !== zoneId ||
-        !zones.some(zone => zone.id === zoneId && zone.enabled))
+        !places.zones.some(zone => zone.id === zoneId))
       throw new HttpError(409, "Places does not currently detect you in this zone.");
 
     const { rows: [reported] } = await db.query<{ percentage: number; sampled_at: Date }>(

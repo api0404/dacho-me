@@ -11,6 +11,7 @@ import {
   geometry,
   measurements,
   readPlaces,
+  readCurrentPlace,
   suggestions,
   zoneLifetimeDurations,
 } from "./analytics.js";
@@ -253,14 +254,10 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
   });
   app.get("/places/home-context", async (request, reply) => {
     const user = userFor(request);
-    const [data, zones] = await Promise.all([
-      readPlaces(user, {}),
-      zonesFor(user),
-    ]);
-    const active = zones.filter(zone => zone.enabled);
+    const { current, zones } = await readCurrentPlace(user);
     return reply.header("Cache-Control", "private, no-store").send({
-      currentZoneId: active.some(zone => zone.id === data.current?.zoneId) && data.current?.open ? data.current.zoneId : null,
-      zones: active.map(({ id, name }) => ({ id, name })),
+      currentZoneId: current?.zoneId ?? null,
+      zones,
     });
   });
   app.get("/places/overview", async (request) => {

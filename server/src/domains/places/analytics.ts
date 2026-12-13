@@ -408,6 +408,30 @@ async function visitStreams(
   return { events, byDevice, enabled, deleted, candidates, best };
 }
 
+function selectCurrentVisit(
+  candidates: Visit[],
+  best: Visit[],
+  map: Map<string, Zone>,
+  end: number,
+  included: (zoneId: string) => boolean = () => true,
+) {
+  return candidates
+    .filter(item => item.open && included(item.zoneId) && item.end <= end &&
+      !best.some(visit => visit.start >= item.end && visit.zoneId !== item.zoneId))
+    .sort((a, b) => b.end - a.end ||
+      map.get(a.zoneId)!.radius - map.get(b.zoneId)!.radius ||
+      a.zoneId.localeCompare(b.zoneId))[0] ?? null;
+}
+
+// Home needs the same current-place semantics as Places without computing
+// mobility, historical distributions or map geometry on every refresh.
+export async function readCurrentPlace(user: string, now = Date.now()) {
+  const { range, zones, reconstruction } = await filtersFor(user, {}, now);
+  const { candidates, best, enabled } = await visitStreams(user, {}, now, range, zones, reconstruction);
+  const current = selectCurrentVisit(candidates, best, new Map(zones.map(zone => [zone.id, zone])), Math.min(range.end, now));
+  return { current, zones: enabled.map(({ id, name }) => ({ id, name })) };
+}
+
 export async function readPlaces(
   user: string,
   input: Filters,
@@ -460,23 +484,7 @@ export async function readPlaces(
     (sum, span) => sum + (span.reconstructedMilliseconds ?? (span.reconstructed ? ms(span) : 0)),
     0,
   );
-  const current =
-    candidates
-      .filter(
-        (item) =>
-          item.open &&
-          included(item.zoneId) &&
-          item.end <= end &&
-          !best.some(
-            (visit) => visit.start >= item.end && visit.zoneId !== item.zoneId,
-          ),
-      )
-      .sort(
-        (a, b) =>
-          b.end - a.end ||
-          map.get(a.zoneId)!.radius - map.get(b.zoneId)!.radius ||
-          a.zoneId.localeCompare(b.zoneId),
-      )[0] ?? null;
+  const current = selectCurrentVisit(candidates, best, map, end, included);
   const lastPlace = current ?? clipped.at(-1) ?? null;
   return {
     timezone,

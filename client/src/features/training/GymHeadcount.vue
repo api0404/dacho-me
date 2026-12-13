@@ -13,7 +13,7 @@ const pending = ref<{ requestId: string; studioId: number; zoneId: string; peopl
 const count = computed(() => Number(people.value));
 const valid = computed(() => Number.isInteger(count.value) && count.value >= 1 && count.value <= 10000);
 function step(delta: number) {
-  people.value = Math.max(1, Math.min(10000, (valid.value ? count.value : 1) + delta));
+  people.value = Math.max(1, Math.min(10000, (valid.value ? count.value : 0) + delta));
 }
 watch(() => [props.studioId, props.zoneId], () => {
   people.value = "";

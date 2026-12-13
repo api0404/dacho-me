@@ -140,7 +140,7 @@ const contextStudio = ref("");
 const contextError = ref("");
 const contextNeeded = computed(() =>
   !!appUser.value && permitted("places") &&
-  (editingLayout.value || eligibleCards.value.some(card => card.visible && card.context?.zoneId)),
+  (!!contextCard.value || eligibleCards.value.some(card => card.visible && card.context?.zoneId)),
 );
 const contextLocalTime = computed(() => {
   const d = new Date(contextClock.value);
@@ -163,6 +163,7 @@ async function refreshContext() {
   contextClock.value = Date.now();
   if (!onHome() || document.hidden) return;
   if (!contextNeeded.value) {
+    ++contextGeneration;
     context.value = null;
     contextStudios.value = [];
     return;
@@ -181,7 +182,7 @@ async function refreshContext() {
       contextError.value = "Could not refresh Places context.";
     }
   }
-  if (editingLayout.value && permitted("boostcamp")) {
+  if (contextCard.value?.id === "headcount" && permitted("boostcamp")) {
     try {
       const result = await apiJson<{ studios: { id: number; name: string }[] }>("/training/occupancy/headcount-studios", { cache: "no-store" });
       if (generation === contextGeneration && owner === appUser.value?.id) contextStudios.value = result.studios;
@@ -204,14 +205,15 @@ function startContext() {
 function resumeContext() {
   if (!document.hidden && onHome()) void refreshContext();
 }
-watch([contextNeeded, () => appUser.value?.id], () => {
+watch([contextNeeded, () => contextCard.value?.id], () => void refreshContext());
+watch(() => appUser.value?.id, () => {
   ++contextGeneration;
   context.value = null;
   contextStudios.value = [];
   contextCard.value = null;
+  contextError.value = "";
   void refreshContext();
 });
-watch(editingLayout, () => void refreshContext());
 onMounted(() => {
   startContext();
   window.addEventListener("focus", resumeContext);
@@ -232,7 +234,6 @@ function editContext(card: HomeCard) {
   contextEnd.value = card.context?.end ?? "22:00";
   contextPin.value = card.pinWhenActive ?? false;
   contextStudio.value = card.studioId ? String(card.studioId) : "";
-  void refreshContext();
 }
 function saveContext() {
   const card = contextCard.value;
@@ -893,8 +894,9 @@ onUnmounted(() => {
               v-else-if="card.id === 'headcount' && !editingLayout && card.studioId && card.context?.zoneId"
               :studio-id="card.studioId"
               :zone-id="card.context.zoneId"
+              :data-width="card.width"
             />
-            <article v-else-if="card.id === 'headcount'" class="home-card">
+            <article v-else-if="card.id === 'headcount'" class="home-card" :data-width="card.width">
               <h3>Gym Observation</h3>
               <p class="home-note">Choose a studio and Places zone in widget settings.</p>
             </article>
