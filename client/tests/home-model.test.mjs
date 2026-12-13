@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds } from "../src/features/home/layout.ts";
+import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeContextMatches, homeCardMatches } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
 const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
@@ -113,4 +113,20 @@ test("Home reads only visible-card dependencies and preserves shared sources", (
   assert.deepEqual(view.sparklinePoints.map(({ day, kg }) => ({ day, kg })), [{ day: "2026-12-01", kg: 77 }, { day: "2026-12-03", kg: 81 }]);
   assert.equal(view.sparkline, view.sparklinePoints.map(point => point.x + "," + point.y).join(" "));
   assert.equal(weightOverview(rows.slice(0,1), "2026-12-03").sparklinePoints[0].x, 110);
+});
+
+test("Home context matches zones and local time windows including overnight", () => {
+  assert.equal(homeContextMatches(undefined, null, "12:00"), true);
+  assert.equal(homeContextMatches({ zoneId: "gym" }, null, "12:00"), false);
+  assert.equal(homeContextMatches({ zoneId: "gym", start: "06:00", end: "08:00" }, "gym", "07:59"), true);
+  assert.equal(homeContextMatches({ zoneId: "gym", start: "06:00", end: "08:00" }, "gym", "08:00"), false);
+  assert.equal(homeContextMatches({ zoneId: "gym", start: "06:00", end: "08:00" }, "home", "07:00"), false);
+  assert.equal(homeContextMatches({ start: "22:00", end: "05:00" }, null, "01:00"), true);
+  assert.equal(homeContextMatches({ start: "22:00", end: "05:00" }, null, "12:00"), false);
+  const card = restoreHomeLayout([{ id: "headcount", visible: true, studioId: 7, context: { zoneId: "gym", start: "22:00", end: "05:00" }, pinWhenActive: false }])[0];
+  assert.equal(card.pinWhenActive, false);
+  assert.equal(homeCardMatches(card, "gym", "01:00"), true);
+  assert.equal(homeCardMatches(card, null, "01:00"), false);
+  assert.equal(homeCardMatches({ ...card, studioId: undefined }, "gym", "01:00"), false);
+  assert.equal(defaultHomeLayout.find(card => card.id === "headcount").visible, false);
 });

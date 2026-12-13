@@ -251,6 +251,18 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
       trainingAvailable: (await modulesFor(user)).boostcamp,
     };
   });
+  app.get("/places/home-context", async (request, reply) => {
+    const user = userFor(request);
+    const [data, zones] = await Promise.all([
+      readPlaces(user, {}),
+      zonesFor(user),
+    ]);
+    const active = zones.filter(zone => zone.enabled);
+    return reply.header("Cache-Control", "private, no-store").send({
+      currentZoneId: active.some(zone => zone.id === data.current?.zoneId) && data.current?.open ? data.current.zoneId : null,
+      zones: active.map(({ id, name }) => ({ id, name })),
+    });
+  });
   app.get("/places/overview", async (request) => {
     const user = userFor(request);
     const input = parse(filters.pick({ device: true }), request.query);

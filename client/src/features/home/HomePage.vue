@@ -7,6 +7,7 @@ import PageToolbar from "../../shared/PageToolbar.vue";
 import {
   computed,
   nextTick,
+  onActivated,
   onDeactivated,
   onMounted,
   onUnmounted,
@@ -17,6 +18,8 @@ import {
 import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
 import GymOccupancy from "../training/GymOccupancy.vue";
+import GymHeadcount from "../training/GymHeadcount.vue";
+import AppSheet from "../../shared/mobile/AppSheet.vue";
 import WeeklySummary from "./WeeklySummary.vue";
 import HomeCardGallery from "./HomeCardGallery.vue";
 import { useHomeLayoutGestures } from "./useHomeLayoutGestures";
@@ -55,6 +58,8 @@ import {
   defaultHomeLayout,
   restoreHomeLayout,
   homeReadNeeds,
+  homeCardMatches,
+  type HomeContext,
   type HomeCard,
 } from "./layout";
 import "./home.css";
@@ -116,14 +121,134 @@ const eligibleCards = computed(() => {
     activity: training,
     training,
     gym: training,
+    headcount: training && permitted("places"),
     goals: weight || training,
     weeks: hasTrackers.value,
   };
   return layout.value.filter((card) => allowed[card.id]);
 });
-const readNeeds = computed(() =>
-  homeReadNeeds(eligibleCards.value, available.value),
+const context = ref<HomeContext | null>(null);
+const contextClock = ref(Date.now());
+const contextStudios = ref<{ id: number; name: string }[]>([]);
+const contextCard = ref<HomeCard | null>(null);
+const contextZone = ref("");
+const contextTimeEnabled = ref(false);
+const contextStart = ref("08:00");
+const contextEnd = ref("22:00");
+const contextPin = ref(false);
+const contextStudio = ref("");
+const contextError = ref("");
+const contextNeeded = computed(() =>
+  !!appUser.value && permitted("places") &&
+  (editingLayout.value || eligibleCards.value.some(card => card.visible && card.context?.zoneId)),
 );
+const contextLocalTime = computed(() => {
+  const d = new Date(contextClock.value);
+  return [d.getHours(), d.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
+});
+const matchesContext = (card: HomeCard) =>
+  homeCardMatches(card, context.value?.currentZoneId ?? null, contextLocalTime.value);
+const shownCards = computed(() => {
+  const cards = eligibleCards.value.filter(card => card.visible && (editingLayout.value || matchesContext(card)));
+  return editingLayout.value ? cards : [...cards].sort((a, b) => Number(!!b.pinWhenActive) - Number(!!a.pinWhenActive));
+});
+const readNeeds = computed(() =>
+  homeReadNeeds(shownCards.value, available.value),
+);
+
+let contextGeneration = 0;
+let contextTimer: ReturnType<typeof setInterval> | undefined;
+const onHome = () => location.pathname.replace(/\/$/, "") === "/home";
+async function refreshContext() {
+  contextClock.value = Date.now();
+  if (!onHome() || document.hidden) return;
+  if (!contextNeeded.value) {
+    context.value = null;
+    contextStudios.value = [];
+    return;
+  }
+  const generation = ++contextGeneration;
+  const owner = appUser.value?.id;
+  try {
+    const current = await apiJson<HomeContext>("/places/home-context", { cache: "no-store" });
+    if (generation === contextGeneration && owner === appUser.value?.id) {
+      context.value = current;
+      contextError.value = "";
+    }
+  } catch {
+    if (generation === contextGeneration) {
+      context.value = null;
+      contextError.value = "Could not refresh Places context.";
+    }
+  }
+  if (editingLayout.value && permitted("boostcamp")) {
+    try {
+      const result = await apiJson<{ studios: { id: number; name: string }[] }>("/training/occupancy/headcount-studios", { cache: "no-store" });
+      if (generation === contextGeneration && owner === appUser.value?.id) contextStudios.value = result.studios;
+    } catch {
+      if (generation === contextGeneration) contextStudios.value = [];
+    }
+  }
+}
+function stopContext() {
+  ++contextGeneration;
+  if (contextTimer !== undefined) clearInterval(contextTimer);
+  contextTimer = undefined;
+  context.value = null;
+}
+function startContext() {
+  if (contextTimer !== undefined) return;
+  void refreshContext();
+  contextTimer = setInterval(() => void refreshContext(), 30_000);
+}
+function resumeContext() {
+  if (!document.hidden && onHome()) void refreshContext();
+}
+watch([contextNeeded, () => appUser.value?.id], () => {
+  ++contextGeneration;
+  context.value = null;
+  contextStudios.value = [];
+  contextCard.value = null;
+  void refreshContext();
+});
+watch(editingLayout, () => void refreshContext());
+onMounted(() => {
+  startContext();
+  window.addEventListener("focus", resumeContext);
+  document.addEventListener("visibilitychange", resumeContext);
+});
+onActivated(startContext);
+onDeactivated(stopContext);
+onUnmounted(() => {
+  stopContext();
+  window.removeEventListener("focus", resumeContext);
+  document.removeEventListener("visibilitychange", resumeContext);
+});
+function editContext(card: HomeCard) {
+  contextCard.value = card;
+  contextZone.value = card.context?.zoneId ?? "";
+  contextTimeEnabled.value = !!(card.context?.start && card.context?.end);
+  contextStart.value = card.context?.start ?? "08:00";
+  contextEnd.value = card.context?.end ?? "22:00";
+  contextPin.value = card.pinWhenActive ?? false;
+  contextStudio.value = card.studioId ? String(card.studioId) : "";
+  void refreshContext();
+}
+function saveContext() {
+  const card = contextCard.value;
+  contextCard.value = null;
+  if (!card || !appUser.value) return;
+  const rule = {
+    ...(contextZone.value ? { zoneId: contextZone.value } : {}),
+    ...(contextTimeEnabled.value ? { start: contextStart.value || "08:00", end: contextEnd.value || "22:00" } : {}),
+  };
+  changeCard({
+    ...card,
+    context: Object.keys(rule).length ? rule : undefined,
+    pinWhenActive: contextPin.value,
+    ...(card.id === "headcount" ? { studioId: Number(contextStudio.value) || undefined } : {}),
+  });
+}
 let readSignature = "";
 watch(
   () => JSON.stringify(readNeeds.value),
@@ -190,6 +315,7 @@ function setEditing(open: boolean, focus = true) {
   editStatus.value = "";
   if (!open) {
     galleryOpen.value = false;
+    contextCard.value = null;
     cancelGesture();
   }
   if (focus)
@@ -495,8 +621,7 @@ onUnmounted(() => {
         @lostpointercapture="cancelGesture"
       >
         <div
-          v-for="card in eligibleCards"
-          v-show="card.visible"
+          v-for="card in shownCards"
           :key="card.id"
           class="home-card-slot"
           :data-home-card="card.id"
@@ -764,6 +889,15 @@ onUnmounted(() => {
               v-else-if="card.id === 'gym' && card.visible"
               :data-width="card.width"
             />
+            <GymHeadcount
+              v-else-if="card.id === 'headcount' && !editingLayout && card.studioId && card.context?.zoneId"
+              :studio-id="card.studioId"
+              :zone-id="card.context.zoneId"
+            />
+            <article v-else-if="card.id === 'headcount'" class="home-card">
+              <h3>Gym Observation</h3>
+              <p class="home-note">Choose a studio and Places zone in widget settings.</p>
+            </article>
             <GoalsSummary
               v-else-if="card.id === 'goals' && card.visible"
               :data-width="card.width"
@@ -797,6 +931,9 @@ onUnmounted(() => {
             />
           </div>
           <template v-if="editingLayout && card.visible">
+            <button type="button" class="home-card-edit home-card-context" :aria-label="'Visibility settings for ' + card.label" title="Widget visibility" @click="editContext(card)">
+              <AppIcon name="settings" :size="18" />
+            </button>
             <button
               type="button"
               class="home-card-edit home-card-remove"
@@ -862,6 +999,36 @@ onUnmounted(() => {
         Retry summaries
       </button>
     </div>
+    <AppSheet :open="!!contextCard" :title="contextCard ? contextCard.label + ' · Visibility' : 'Widget visibility'" @close="saveContext">
+      <div v-if="contextCard" class="home-context-settings">
+        <p class="home-note">Choose when this widget is shown. Location and time restrictions must both match.</p>
+        <label v-if="permitted('places')">
+          Places zone
+          <select v-model="contextZone">
+            <option value="">Any location</option>
+            <option v-if="contextZone && !context?.zones.some(zone => zone.id === contextZone)" :value="contextZone">Saved zone (unavailable)</option>
+            <option v-for="zone in context?.zones ?? []" :key="zone.id" :value="zone.id">{{ zone.name }}</option>
+          </select>
+        </label>
+        <p v-if="contextError" class="home-note">{{ contextError }}</p>
+        <label class="home-context-check"><input v-model="contextTimeEnabled" type="checkbox" /> Limit to a time window</label>
+        <div v-if="contextTimeEnabled" class="home-context-times">
+          <label>From <input v-model="contextStart" type="time" required /></label>
+          <label>Until <input v-model="contextEnd" type="time" required /></label>
+          <p class="home-note">Local device time. Overnight windows are supported.</p>
+        </div>
+        <label v-if="contextCard.id === 'headcount'">
+          Studio
+          <select v-model="contextStudio">
+            <option value="">Choose a gym</option>
+            <option v-if="contextStudio && !contextStudios.some(studio => String(studio.id) === contextStudio)" :value="contextStudio">Saved studio (unavailable)</option>
+            <option v-for="studio in contextStudios" :key="studio.id" :value="String(studio.id)">{{ studio.name }}</option>
+          </select>
+        </label>
+        <p v-if="contextCard.id === 'headcount'" class="home-note">Gym Observation requires both a studio and a Places zone.</p>
+        <label class="home-context-check"><input v-model="contextPin" type="checkbox" /> Show at top when visible</label>
+      </div>
+    </AppSheet>
     <HomeCardGallery
       :open="galleryOpen"
       :cards="eligibleCards.filter((card) => !card.visible)"
