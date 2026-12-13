@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ChartInspection from "../../shared/ChartInspection.vue";
 import DatePicker from "../../shared/DatePicker.vue";
+import TimePicker from "../../shared/TimePicker.vue";
 import { toast } from "../../shared/mobile/toast";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -1015,8 +1016,8 @@ onUnmounted(() => {
         <p v-if="contextError" class="home-note">{{ contextError }}</p>
         <label class="home-context-check"><input v-model="contextTimeEnabled" type="checkbox" /> Limit to a time window</label>
         <div v-if="contextTimeEnabled" class="home-context-times">
-          <label>From <input v-model="contextStart" type="time" required /></label>
-          <label>Until <input v-model="contextEnd" type="time" required /></label>
+          <label>From <TimePicker v-model="contextStart" label="From" required /></label>
+          <label>Until <TimePicker v-model="contextEnd" label="Until" required /></label>
           <p class="home-note">Local device time. Overnight windows are supported.</p>
         </div>
         <label v-if="contextCard.id === 'headcount'">
