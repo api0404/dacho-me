@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
 import { foodUsage, nutritionDays, rankFoods } from "./queries.js";
+import { importReference, searchBls, searchOff } from "./discovery.js";
 import {
   catalog,
   createEntry,
@@ -36,6 +37,18 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     ]);
     return { foods: rankFoods(foods, foodUsage(recent)) };
   });
+  app.get<{ Querystring: { q?: string; provider?: string } }>(
+    "/nutrition/foods/discovery",
+    (request) => {
+      const { q, provider } = request.query;
+      if (typeof q !== "string" || q.length > 120 || (provider !== "bls" && provider !== "off"))
+        throw new HttpError(400, "Choose a food name and provider.");
+      return provider === "bls" ? searchBls(user(request), q) : searchOff(user(request), q);
+    },
+  );
+  app.post("/nutrition/foods/discovery/import", (request) =>
+    importReference(user(request), object(request.body)),
+  );
   app.post("/nutrition/foods", (request) =>
     saveFood(user(request), object(request.body)),
   );

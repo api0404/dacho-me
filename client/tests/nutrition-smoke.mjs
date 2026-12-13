@@ -14,6 +14,11 @@ const yogurt = { id: "yogurt", name: "Greek Yogurt 2%", brand: "Kri Kri", catego
   macros: { kcal: 75, protein: 9.5, carbs: 4.5, fat: 2 }, source: "Etikett", notes: "", typical: 800, suggested: 800, favorite: true };
 let foods = [yogurt, { ...yogurt, id: "milk", name: "Whole Milk", brand: "", unit: "ml", typical: 1000, suggested: 1000 }];
 let goals = { ...targets };
+let referenceSearches = 0, brandSearches = 0;
+const rice = { provider: "bls", id: "C123456", name: "Rice raw", brand: "", unit: "g",
+  macros: { kcal: 350, protein: 7, carbs: 78, fat: 1 }, sourceUrl: "https://doi.org/10.25826/Data20251217-134202-0", release: "4.0" };
+const milk = { provider: "off", id: "1234567890123", name: "Fixture milk", brand: "Fixture", unit: null,
+  macros: { kcal: 60, protein: 3.3, carbs: 4.7, fat: 3.5 }, sourceUrl: "https://world.openfoodfacts.org/product/1234567890123", release: "123" };
 const summarize = day => ({
   day, count: entries.length, partial: entries.length > 0 && incompleteDays.has(day), completeness: incompleteDays.has(day) ? "Unvollständig" : "Vollständig", confidence: "", duplicateDay: false, entries: [...entries],
   totals: Object.fromEntries(Object.keys(targets).map(key => [key, entries.length
@@ -36,6 +41,23 @@ async function open(width) {
         return route.fulfill({ json: { goals, source: "00000000-0000-0000-0000-000000000004" } });
       }
       return route.fulfill({ json: goals });
+    }
+    if (endpoint === "foods" && id === "discovery") {
+      if (method === "POST") {
+        const input = route.request().postDataJSON();
+        const reference = input.provider === "bls" ? rice : milk;
+        assert.equal(input.id, reference.id);
+        const food = { ...reference, id: "imported-" + input.id, unit: input.unit, category: "", source: "Standardwert", notes: "", favorite: false, typical: null, suggested: null };
+        foods = [...foods.filter(item => item.id !== food.id), food];
+        return route.fulfill({ json: food });
+      }
+      const provider = url.searchParams.get("provider"), query = url.searchParams.get("q");
+      if (provider === "off") {
+        brandSearches++;
+        return route.fulfill({ json: { foods: query === milk.id ? [milk] : [] } });
+      }
+      referenceSearches++;
+      return route.fulfill({ json: { available: true, foods: query === "Rice" && !foods.some(item => item.id === "imported-" + rice.id) ? [rice] : [] } });
     }
     if (endpoint === "foods") {
       if (method === "POST") foods = [...foods, { ...route.request().postDataJSON(), id: "new-food" }];
@@ -60,9 +82,11 @@ async function open(width) {
         const values = route.request().postDataJSON();
         assert.match(values.bookingId, /^[0-9a-f-]{36}$/);
         count++;
-        entries.push({ id: String(count), foodId: values.foodId, quantity: values.quantity, name: "Greek Yogurt 2%",
-          notes: "", unit: "g", quantityStatus: "Genau", revision: "fixture",
-          macros: Object.fromEntries(Object.entries(yogurt.macros).map(([key, value]) => [key, values.quantity * value / 100])) });
+        const food = foods.find(item => item.id === values.foodId);
+        assert.ok(food, "Use a personal food ID for logging");
+        entries.push({ id: String(count), foodId: values.foodId, quantity: values.quantity, name: food.name,
+          notes: "", unit: food.unit, quantityStatus: "Genau", revision: "fixture",
+          macros: Object.fromEntries(Object.entries(food.macros).map(([key, value]) => [key, values.quantity * value / 100])) });
       } else if (method === "PATCH") {
         const item = entries.find(entry => entry.id === id);
         const change = route.request().postDataJSON();
@@ -281,6 +305,30 @@ try {
     await form.getByRole("spinbutton", { name: new RegExp(label.replace(/[()]/g, "\\$&")) }).fill(value);
   await page.getByRole("button", { name: "Save food" }).click();
   await page.getByRole("button", { name: "Edit Test oats" }).waitFor();
+  await tabs.getByRole("link", { name: "Today" }).click();
+  const search = page.getByRole("searchbox", { name: "Search foods to add" });
+  await search.fill("Rice");
+  await page.getByRole("button", { name: /Rice raw/ }).click();
+  const review = page.locator(".discovery-review");
+  await review.getByRole("spinbutton").fill("200");
+  assert.equal(brandSearches, 0, "Typing never triggers remote brand lookup");
+  await review.getByRole("button", { name: "Add to day" }).click();
+  await page.getByText("Added Rice raw · 200 g.").waitFor();
+  assert.equal(entries.at(-1).foodId, "imported-" + rice.id);
+  assert.equal(entries.at(-1).macros.kcal, 700);
+  assert.ok(referenceSearches > 0);
+  await search.fill(milk.id);
+  await page.getByRole("button", { name: "Look up barcode" }).click();
+  await page.getByRole("button", { name: /Fixture milk/ }).click();
+  assert.equal(await review.getByRole("button", { name: "Add to day" }).isDisabled(), true);
+  await review.getByRole("combobox").selectOption("ml");
+  await review.getByRole("spinbutton").fill("500");
+  await review.getByRole("button", { name: "Add to day" }).click();
+  await page.getByText("Added Fixture milk · 500 ml.").waitFor();
+  assert.equal(entries.at(-1).unit, "ml");
+  assert.equal(entries.at(-1).macros.kcal, 300);
+  assert.equal(brandSearches, 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.goto(base + "/more?settings=nutrition");
   await page.getByRole("button", { name: "Save targets" }).waitFor();
   await page.getByRole("spinbutton", { name: "Calories (kcal)", exact: true }).fill("3300");

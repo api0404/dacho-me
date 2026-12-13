@@ -18,6 +18,7 @@
     "import:postgres-activity": "node scripts/import-postgres-activity.mjs",
     "import:postgres-training": "node scripts/import-postgres-training.mjs",
     "import:postgres-nutrition": "node scripts/import-postgres-nutrition.mjs",
+    "import:bls": "node scripts/import-bls.mjs",
     "test:postgres": "node --test test/postgres/*.test.mjs",
     "cleanup:notion-projections": "node scripts/cleanup-notion-projections.mjs"
   },

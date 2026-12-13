@@ -2,12 +2,12 @@
 import { reactive, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import type { Food } from "./types";
-const props = defineProps<{ food?: Food; categories: string[] }>();
+const props = defineProps<{ food?: Food; categories: string[]; initialName?: string }>();
 const emit = defineEmits<{ saved: []; cancel: [] }>();
 const busy = ref(false);
 const error = ref("");
 const food = reactive({
-  name: props.food?.name ?? "",
+  name: props.food?.name ?? props.initialName ?? "",
   brand: props.food?.brand ?? "",
   category: props.food?.category ?? "",
   unit: props.food?.unit ?? "g",
