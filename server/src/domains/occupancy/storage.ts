@@ -11,6 +11,7 @@ import {
   type StudioIdentity,
 } from "./mysports.js";
 import { recommendationHorizon, recommendTraining } from "./recommendations.js";
+import { readAdaptiveOccupancy } from "./adaptive-storage.js";
 import {
   accuracyHistory,
   complete,
@@ -660,5 +661,11 @@ export async function overview(
     display,
     recommendation,
     accuracy: await forecastAccuracy(studio, history, now, start, profile),
+    experimental: live
+      ? await readAdaptiveOccupancy(userId, studio.id, display.capacity, now).catch(() => {
+          console.error("Experimental gym occupancy estimate unavailable.");
+          return null;
+        })
+      : null,
   };
 }
