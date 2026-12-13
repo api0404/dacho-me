@@ -111,6 +111,7 @@ const favoritesOnly = useViewPreference("nutrition:favorites-only", false, [
   true,
 ]);
 const foodDraft = ref<Food | "new">();
+const customFoodName = ref("");
 const entryDraft = ref<{
   id: string;
   quantity: number | null;
@@ -434,6 +435,16 @@ function previewMacro(food: Food, key: keyof Food["macros"]) {
 function preview(food: Food) {
   const energy = previewMacro(food, "kcal");
   return energy === null ? "Enter a quantity" : kcal(energy) + " kcal";
+}
+async function createCustomFood(query = "") {
+  if (tab.value !== "Foods") {
+    const target = new URL(nutritionUrl.value.href);
+    target.hash = "foods";
+    navigate(target.href);
+    await nextTick();
+  }
+  customFoodName.value = /^\d{8,14}$/.test(query.trim()) ? "" : query.trim().slice(0,150);
+  foodDraft.value = "new";
 }
 async function handleDiscovered(food: Food, amount: number | null, date?: string) {
   // Retain the canonical personal ID and existing booking/retry flow.
@@ -842,6 +853,7 @@ onActivated(() => {
               :day="day"
               :disabled="!visibleSummary || loading"
               @imported="handleDiscovered"
+              @custom="createCustomFood(quickSearch)"
             />
           </section>
           <section
@@ -1120,7 +1132,7 @@ onActivated(() => {
       >
         <div class="page-toolbar nutrition-catalog-toolbar">
           <SectionHeading heading-id="foods-heading" title="Food catalog"
-            ><button type="button" @click="foodDraft = 'new'">
+            ><button type="button" @click="createCustomFood()">
               Add food
             </button></SectionHeading
           >
@@ -1149,6 +1161,7 @@ onActivated(() => {
           v-if="foodDraft"
           :key="foodDraft === 'new' ? 'new' : foodDraft.id"
           :food="foodDraft === 'new' ? undefined : foodDraft"
+          :initial-name="customFoodName"
           :categories="categories"
           @cancel="foodDraft = undefined"
           @saved="
@@ -1202,6 +1215,7 @@ onActivated(() => {
           v-if="!foodDraft"
           :query="foodSearch"
           @imported="handleDiscovered"
+          @custom="createCustomFood(foodSearch)"
         />
       </section>
 
