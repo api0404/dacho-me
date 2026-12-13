@@ -29,6 +29,15 @@ await page.route("**/api/training/analytics", route => route.fulfill({
     program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
 }));
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
+let currentZoneId = null;
+const captured = [];
+await page.route("**/api/places/home-context", route => route.fulfill({ json: { currentZoneId, zones: [{ id: "zone-gym", name: "Training zone" }] } }));
+await page.route("**/api/training/occupancy/headcount-studios", route => route.fulfill({ json: { studios: [studio] } }));
+await page.route("**/api/training/occupancy/headcounts", route => {
+  const input = route.request().postDataJSON();
+  captured.push(input);
+  return route.fulfill({ status: 201, json: { ...input, observedAt: "2026-11-24T12:00:00Z" } });
+});
 let savedStudio, savedBedtime, sparse = false, quieter = false;
 let display = { unit: "percent", capacity: 25 };
 const occupied = { studios: [studio], studio, state: "valid",
@@ -169,6 +178,37 @@ try {
   await page.getByRole("button", { name: "Done", exact: true }).click();
   assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height > 64, "full-width desktop forecast uses available space");
   await gym.screenshot({ path: "/tmp/dacho-gym-full.png" });
+  await customize.click();
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Gym Observation", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Visibility settings for Gym Observation", exact: true }).click();
+  const visibility = page.getByRole("dialog", { name: "Gym Observation · Visibility" });
+  await visibility.getByLabel("Places zone").selectOption("zone-gym");
+  await visibility.getByLabel("Studio", { exact: true }).selectOption("1");
+  assert.equal(await visibility.getByLabel("Show at top when visible").isChecked(), true);
+  await visibility.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const headcount = page.locator(".gym-headcount");
+  assert.equal(await headcount.count(), 0, "counter stays hidden outside its configured zone");
+  currentZoneId = "zone-gym";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await headcount.waitFor();
+  assert.equal(await page.locator("[data-home-card]").first().getAttribute("data-home-card"), "headcount");
+  await headcount.getByLabel("Observed people").fill("8");
+  await headcount.getByRole("button", { name: "Save observation" }).click();
+  await headcount.getByText("Saved 8 people", { exact: false }).waitFor();
+  await headcount.getByLabel("Observed people").fill("9");
+  await headcount.getByRole("button", { name: "Save observation" }).click();
+  await headcount.getByText("Saved 9 people", { exact: false }).waitFor();
+  assert.deepEqual(captured.map(({ studioId, zoneId, people }) => ({ studioId, zoneId, people })), [
+    { studioId: 1, zoneId: "zone-gym", people: 8 },
+    { studioId: 1, zoneId: "zone-gym", people: 9 },
+  ]);
+  assert.notEqual(captured[0].requestId, captured[1].requestId);
+  currentZoneId = null;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await headcount.waitFor({ state: "detached" });
   await page.setViewportSize({ width: 320, height: 860 });
   await gym.getByRole("link", { name: "Bedtime" }).click();
   const settings = page.getByRole("region", { name: "Preferred sleep time" });

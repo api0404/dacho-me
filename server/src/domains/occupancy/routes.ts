@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { registerHeadcountRoutes } from "./headcounts.js";
 import {
   inTransaction,
   postgresConnection,
@@ -374,6 +375,7 @@ const historyExportInput = historyInput.omit({ date: true }).extend({
 export async function registerOccupancyRoutes(app: FastifyInstance) {
   const training = { onRequest: requireAnyModule("boostcamp") };
   const admin = { onRequest: requireAdmin };
+  registerHeadcountRoutes(app);
   app.get("/training/occupancy/display", training, async (request, reply) => {
     return reply.header("Cache-Control", "private, no-store").send(
       await occupancyDisplay(request.principal!.id),
