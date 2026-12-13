@@ -26,6 +26,19 @@ try{
     await page.getByText("No reflections yet.",{exact:true}).waitFor();
     assert.equal(await page.getByPlaceholder("Search reflections").isVisible(),false);
     await page.getByRole("button",{name:"New entry",exact:true}).click();
+    const workspace = page.locator(".journal-workspace");
+    const editor = page.locator("form.journal-editor");
+    await editor.waitFor();
+    assert.ok(Math.abs((await editor.boundingBox()).width - (await workspace.boundingBox()).width) <= 1,
+      "The editor fills the writing workspace instead of inheriting the account form width");
+    const cardLayout = await page.locator(".journal-context-cards").evaluate(el => ({
+      width: el.getBoundingClientRect().width,
+      columns: getComputedStyle(el).gridTemplateColumns.split(" ").map(parseFloat),
+      widths: [...el.children].map(card => card.getBoundingClientRect().width),
+    }));
+    assert.ok(cardLayout.width > 0 && cardLayout.widths.length >= 2);
+    assert.ok(cardLayout.widths.every((w, i) => Math.abs(w - cardLayout.columns[i % cardLayout.columns.length]) <= 1),
+      "Context cards fill their grid tracks");
     await page.getByLabel("Reflection",{exact:true}).fill("Synthetic reflection");
     const rating=page.getByRole("spinbutton");assert.equal(await rating.inputValue(),"");
     await page.getByRole("button",{name:"Save reflection"}).click();
