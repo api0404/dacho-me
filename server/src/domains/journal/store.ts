@@ -214,15 +214,21 @@ export async function listEntries(user: string, input: ListInput) {
 }
 export async function referenceOptions(user: string) {
   const grants = await requireJournal(user);
-  if (!grants.boostcamp) return { workouts: [] };
-  return {
-    workouts: (
-      await db().query<{ id: string; label: string }>(
-        "SELECT id,concat_ws(' · ',nullif(title,''),day::text) AS label FROM training.sessions WHERE user_id=$1 ORDER BY day DESC NULLS LAST,completed_at DESC NULLS LAST,id LIMIT 100",
-        [user],
-      )
-    ).rows,
-  };
+  const [workouts, nutritionDays] = await Promise.all([
+    grants.boostcamp
+      ? db().query<{ id: string; label: string; day: string | null }>(
+          "SELECT id,concat_ws(' · ',nullif(title,''),day::text) AS label,day::text AS day FROM training.sessions WHERE user_id=$1 ORDER BY day DESC NULLS LAST,completed_at DESC NULLS LAST,id LIMIT 100",
+          [user],
+        ).then(result => result.rows)
+      : [],
+    grants.nutrition
+      ? db().query<{ day: string }>(
+          "SELECT day::text FROM nutrition.days WHERE user_id=$1 ORDER BY day DESC LIMIT 100",
+          [user],
+        ).then(result => result.rows.map(row => row.day))
+      : [],
+  ]);
+  return { workouts, nutritionDays };
 }
 export async function listMetrics(user: string) {
   await requireJournal(user);

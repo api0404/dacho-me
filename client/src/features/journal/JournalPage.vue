@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
-import PageTabs from "../../shared/PageTabs.vue";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import { locationUrl } from "../../shared/navigation";
 import DatePicker from "../../shared/DatePicker.vue";
@@ -61,7 +61,48 @@ const draft = ref<{
 const initialKind = p.get("kind") as Kind | null,
   initialTarget = p.get("target") || "";
 let serial = 0;
-const workouts = ref<{ id: string; label: string }[]>([]);
+const workouts = ref<{ id: string; label: string; day?: string | null }[]>([]);
+const nutritionDays = ref<string[]>([]);
+const editor = ref<HTMLTextAreaElement>();
+const metadataOpen = ref(false);
+const observationsOpen = ref(false);
+const contextDay = computed(() => draft.value?.effectiveDay ?? today());
+const dayWorkouts = computed(() => workouts.value.filter(w => w.day === contextDay.value));
+const hasNutrition = computed(() => nutritionDays.value.includes(contextDay.value));
+const formattedDay = (day: string) => new Intl.DateTimeFormat("en-GB", {
+  weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+}).format(new Date(day + "T12:00:00Z"));
+const referenceLabel = (r: Reference) => r.kind === "workout"
+  ? workouts.value.find(w => w.id === r.target)?.label ?? "Workout"
+  : names[r.kind] + " · " + r.target;
+const availableMetrics = computed(() => activeMetrics.value.filter(m => !(m.id in (draft.value?.values ?? {}))));
+const canSave = computed(() => !!draft.value && (
+  !!draft.value.body.trim() || !!draft.value.title.trim() ||
+  Object.values(draft.value.values).some(v => v.trim() !== "")
+));
+function focusEditor() {
+  void nextTick(() => editor.value?.focus());
+}
+function resetEditorPanels() {
+  metadataOpen.value = false;
+  observationsOpen.value = false;
+}
+function attachContext(kind: Kind, target: string, day: string) {
+  if (!draft.value) {
+    removedMetrics.value.clear();
+    resetEditorPanels();
+    draft.value = { ...blank(), effectiveDay: day };
+  }
+  if (!draft.value.references.some(r => r.kind === kind && r.target === target) && draft.value.references.length < 12)
+    draft.value.references.push({ kind, target, timezone: draft.value.timezone });
+  includeDefaults();
+  focusEditor();
+}
+function cancelDraft() {
+  if (canSave.value && !confirm("Discard unsaved changes?")) return;
+  draft.value = undefined;
+  pending.value = undefined;
+}
 const activeMetrics = computed(() => metrics.value.filter((m) => !m.archived));
 const removedMetrics = ref(new Set<string>());
 const suggested = computed(() => {
@@ -108,17 +149,15 @@ function includeDefaults() {
 }
 function newEntry() {
   removedMetrics.value.clear();
+  resetEditorPanels();
   draft.value = blank();
-  if (filterKind.value && filterTarget.value)
-    draft.value.references.push({
-      kind: filterKind.value,
-      target: filterTarget.value,
-      timezone: timezone(),
-    });
   includeDefaults();
+  focusEditor();
 }
 function edit(entry: Entry) {
+  if (draft.value && !confirm("Replace the current draft?")) return;
   removedMetrics.value.clear();
+  resetEditorPanels();
   draft.value = {
     id: entry.id,
     revision: entry.revision,
@@ -136,9 +175,11 @@ function edit(entry: Entry) {
       entry.values.map((v) => [v.metricId, String(v.value)]),
     ),
   };
+  focusEditor();
 }
 function reflect(prompt: Prompt) {
   removedMetrics.value.clear();
+  resetEditorPanels();
   draft.value = {
     ...blank(),
     effectiveDay: prompt.subjectDay,
@@ -152,6 +193,7 @@ function reflect(prompt: Prompt) {
     if (activeMetrics.value.some((m) => m.id === id))
       draft.value.values[id] = "";
   includeDefaults();
+  focusEditor();
 }
 async function loadList(append = false) {
   const token = ++serial,
@@ -202,14 +244,14 @@ async function load() {
     await loadAccess();
     if (!allowed.value) return;
     await Promise.all([loadSettings(), loadList()]);
-    if (appUser.value?.role === "admin" || appGrants.value?.boostcamp) {
+    if (appUser.value?.role === "admin" || appGrants.value?.boostcamp || appGrants.value?.nutrition) {
       try {
-        workouts.value = (
-          await apiJson<{ workouts: { id: string; label: string }[] }>(
-            "/journal/reference-options",
-            { cache: "no-store" },
-          )
-        ).workouts;
+        const options = await apiJson<{
+          workouts: { id: string; label: string; day?: string | null }[];
+          nutritionDays?: string[];
+        }>("/journal/reference-options", { cache: "no-store" });
+        workouts.value = options.workouts;
+        nutritionDays.value = options.nutritionDays ?? [];
       } catch {
         /* The contextual deep link remains usable. */
       }
@@ -224,9 +266,9 @@ async function load() {
       );
     else if (p.get("prompt")) {
       error.value = "This reminder is no longer available.";
-    } else if (initialKind && initialTarget) {
-      newEntry();
-      if (p.get("day")) draft.value!.effectiveDay = p.get("day")!;
+    } else if (initialKind && kinds.includes(initialKind) && initialTarget) {
+      const day = p.get("day");
+      attachContext(initialKind, initialTarget, day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) ? day : today());
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : "Could not load Journal.";
@@ -275,7 +317,7 @@ function idFor(payload: unknown) {
   return pending.value.requestId;
 }
 async function save() {
-  if (!draft.value) return;
+  if (!draft.value || !canSave.value || busy.value) return;
   busy.value = true;
   error.value = "";
   try {
@@ -298,6 +340,15 @@ async function save() {
       method: "POST",
       body: JSON.stringify({ ...payload, requestId: idFor(payload) }),
     });
+    // A standalone entry must not disappear behind an earlier contextual filter.
+    if (hasFilters.value && !d.id) {
+      search.value = "";
+      filterKind.value = "";
+      filterTarget.value = "";
+      filterMetric.value = "";
+      start.value = "";
+      end.value = "";
+    }
     draft.value = undefined;
     pending.value = undefined;
     await Promise.all([loadList(), loadSettings()]);
@@ -347,15 +398,13 @@ onMounted(load);
 </script>
 <template>
   <main class="account-page dashboard-page page-grid site-frame journal-page">
-    <PageHeader title="Journal"
-      ><template #actions
-        ><a href="/api/account/export/account">Export account</a></template
-      ></PageHeader
-    >
-    <PageTabs v-if="allowed" label="Journal">
-      <a href="/more?view=journal#entries" :aria-current="tab==='entries'?'page':undefined">Entries</a>
-      <a href="/more?view=journal#settings" :aria-current="tab==='settings'?'page':undefined">Metrics &amp; reminders</a>
-    </PageTabs>
+    <PageHeader title="Journal">
+      <template #actions>
+        <a v-if="allowed" class="journal-settings-link" :href="tab === 'settings' ? '/more?view=journal#entries' : '/more?view=journal#settings'">
+          {{ tab === 'settings' ? 'Back to journal' : 'Metrics & reminders' }}
+        </a>
+      </template>
+    </PageHeader>
     <div class="page-body dashboard-stack">
       <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
       <p v-if="loading">Loading Journal…</p>
@@ -368,10 +417,13 @@ onMounted(load);
           :rules="rules"
           @changed="loadSettings"
         />
-        <template v-else>
+        <div v-else class="journal-workspace">
           <section v-if="!draft" class="journal-compose">
-            <div class="journal-row"><div><h2>Today</h2><small class="muted">{{today()}}</small></div><button type="button" class="dashboard-primary" @click="newEntry">New entry</button></div>
-            <button type="button" class="journal-write" @click="newEntry">Write a reflection…</button>
+            <div class="journal-row">
+              <div><p class="journal-eyebrow">{{ formattedDay(today()) }}</p><h2>Today</h2></div>
+              <button type="button" class="dashboard-primary" @click="newEntry">New entry</button>
+            </div>
+            <button type="button" class="journal-write" @click="newEntry">What’s on your mind?<span>Write a reflection…</span></button>
           </section>
           <section
             v-if="prompts.length && !draft"
@@ -407,19 +459,27 @@ onMounted(load);
           </section>
           <form
             v-if="draft"
-            class="dashboard-panel dashboard-inset journal-section"
+            class="journal-section journal-editor"
             @submit.prevent="save"
           >
-            <h2>{{ draft.id ? "Edit reflection" : "New reflection" }}</h2>
-            <label
-              >Reflection<textarea
-                v-model="draft.body"
-                maxlength="12000"
-                rows="5"
-                placeholder="What stood out?"
-              ></textarea>
+            <div class="journal-row">
+              <div><p class="journal-eyebrow">{{ formattedDay(draft.effectiveDay) }}</p><h2>{{ draft.id ? "Edit reflection" : draft.effectiveDay === today() ? "Today" : "New reflection" }}</h2></div>
+              <button type="button" :disabled="busy" @click="cancelDraft">Cancel</button>
+            </div>
+            <input v-if="draft.title && !metadataOpen" v-model="draft.title" class="journal-title" aria-label="Entry title" maxlength="160" placeholder="Title" />
+            <label class="journal-writing-label">
+              <span class="visually-hidden">Reflection</span>
+              <textarea ref="editor" v-model="draft.body" maxlength="12000" rows="7" placeholder="What’s on your mind?"></textarea>
             </label>
-            <details class="journal-context" :open="!!draft.references.length || !!draft.title"><summary>Title, date and references</summary>
+            <div v-if="draft.references.length" class="journal-chips">
+              <span v-for="(r,i) in draft.references" :key="i" class="journal-chip">{{ referenceLabel(r) }}</span>
+            </div>
+            <div class="journal-toolbar journal-editor-actions">
+              <button type="button" :aria-expanded="metadataOpen" @click="metadataOpen = !metadataOpen">Title, date & links</button>
+              <button type="button" :aria-expanded="observationsOpen || !!Object.keys(draft.values).length" @click="observationsOpen = !observationsOpen">+ Observation</button>
+              <button type="submit" class="dashboard-primary journal-save" :disabled="busy || !canSave">Save reflection</button>
+            </div>
+            <div v-if="metadataOpen" class="journal-context journal-extra">
             <label
               >Title (optional)<input
                 v-model="draft.title"
@@ -477,8 +537,9 @@ onMounted(load);
               </button>
             </div>
             <button type="button" @click="addRef">Add reference</button>
-            </details>
-            <h3>Optional observations</h3>
+            </div>
+            <div v-if="observationsOpen || Object.keys(draft.values).length || suggested.length" class="journal-extra journal-section">
+            <h3>Observations <span class="muted">· optional</span></h3>
             <div
               v-for="(_, id) in draft.values"
               :key="id"
@@ -514,15 +575,14 @@ onMounted(load);
               </button>
             </div>
             <select
+              v-if="availableMetrics.length"
               aria-label="Add metric"
               :value="''"
               @change="addMetric(($event.target as HTMLSelectElement).value)"
             >
               <option value="">Add an existing metric…</option>
               <option
-                v-for="m in activeMetrics.filter(
-                  (m) => !(m.id in draft!.values),
-                )"
+                v-for="m in availableMetrics"
                 :key="m.id"
                 :value="m.id"
               >
@@ -530,23 +590,37 @@ onMounted(load);
               </option>
             </select>
             <p v-if="!activeMetrics.length" class="muted">
-              Create reusable metrics in Metrics & reminders. Unanswered fields
-              are not saved.
+              <a href="/more?view=journal#settings">Create reusable metrics</a> in Journal settings.
             </p>
-            <div class="journal-toolbar">
-              <button type="submit" :disabled="busy">Save reflection</button
-              ><button
-                type="button"
-                :disabled="busy"
-                @click="draft = undefined"
-              >
-                Cancel
-              </button>
             </div>
           </form>
-          <section class="dashboard-panel dashboard-inset journal-section">
-            <div class="journal-row"><h2>History</h2><button type="button" :aria-expanded="filtersOpen" @click="filtersOpen=true">Filters<span v-if="hasFilters"> · active</span></button></div>
-            <AppSheet ref="filterSheet" :open="filtersOpen" title="History filters" close-text="Close" @close="filtersOpen=false">
+          <section class="journal-day-context">
+            <h2>{{ contextDay === today() ? "Today's context" : "Day context" }}</h2>
+            <div class="journal-context-cards">
+              <button v-for="workout in dayWorkouts" :key="workout.id" type="button" class="journal-context-card"
+                :disabled="busy || !!draft?.references.some(r => r.kind === 'workout' && r.target === workout.id)"
+                @click="attachContext('workout', workout.id, contextDay)">
+                <AppIcon name="gymOccupancy" /><strong>{{ workout.label }}</strong><small>Reflect on workout</small>
+              </button>
+              <button v-if="hasNutrition" type="button" class="journal-context-card"
+                :disabled="busy || !!draft?.references.some(r => r.kind === 'nutrition_day' && r.target === contextDay)"
+                @click="attachContext('nutrition_day', contextDay, contextDay)">
+                <strong>Nutrition</strong><small>Reflect on nutrition</small>
+              </button>
+              <button type="button" class="journal-context-card"
+                :disabled="busy || !!draft?.references.some(r => r.kind === 'calendar_day' && r.target === contextDay)"
+                @click="attachContext('calendar_day', contextDay, contextDay)">
+                <AppIcon name="calendar" /><strong>Daily reflection</strong><small>Link to {{ contextDay }}</small>
+              </button>
+            </div>
+          </section>
+          <section class="journal-timeline journal-section">
+            <div class="journal-row"><h2>Timeline</h2><button type="button" :aria-expanded="filtersOpen" @click="filtersOpen=true">Filters<span v-if="hasFilters"> · active</span></button></div>
+            <div v-if="hasFilters" class="journal-row journal-filter-state">
+              <span class="muted">Showing filtered entries</span>
+              <button type="button" @click="search = ''; filterKind = ''; filterTarget = ''; filterMetric = ''; start = ''; end = ''; loadList()">Clear filters</button>
+            </div>
+            <AppSheet ref="filterSheet" :open="filtersOpen" title="Timeline filters" close-text="Close" @close="filtersOpen=false">
             <form class="journal-grid" @submit.prevent="loadList();filterSheet?.dismiss()">
               <label
                 >Search<input
@@ -596,13 +670,11 @@ onMounted(load);
             </form>
             </AppSheet>
             <p v-if="!entries.length" class="muted">{{hasFilters?'No reflections match.':'No reflections yet.'}}</p>
-            <article
-              v-for="entry in entries"
-              :key="entry.id"
-              class="journal-entry"
-            >
+            <template v-for="(entry, index) in entries" :key="entry.id">
+            <h3 v-if="index === 0 || entries[index - 1].effectiveDay !== entry.effectiveDay" class="journal-day-heading">{{ formattedDay(entry.effectiveDay) }}</h3>
+            <article class="journal-entry">
               <header>
-                <small>{{ entry.effectiveDay }}</small>
+                <small>{{ entry.effectiveAt ? new Date(entry.effectiveAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: entry.timezone }) : 'Reflection' }}</small>
                 <div class="journal-toolbar">
                   <button type="button" @click="edit(entry)">Edit</button
                   ><button
@@ -634,11 +706,12 @@ onMounted(load);
                 >
               </div>
             </article>
+            </template>
             <button v-if="next !== null" type="button" @click="loadList(true)">
               Load more
             </button>
           </section>
-        </template>
+        </div>
       </template>
     </div>
   </main>
@@ -646,11 +719,32 @@ onMounted(load);
 <style src="./journal.css"></style>
 
 <style scoped>
-.journal-compose{display:grid;gap:10px;padding:4px 0 16px;border-bottom:1px solid var(--line)}
-.journal-compose h2{margin:0;font-size:1.05rem}
-.journal-write{width:100%;min-height:84px;text-align:left;color:var(--muted);background:var(--panel)}
-.journal-context{display:grid;gap:10px}
-.journal-context[open]>summary{margin-bottom:10px}
-.journal-context:not([open]){display:block}
-.journal-context>label,.journal-context>div,.journal-context>button{margin-top:8px}
+.journal-page .page-body { grid-template-columns: minmax(0, 1fr); }
+.journal-workspace { display: grid; gap: 30px; width: 100%; max-width: 860px; margin-inline: auto; min-width: 0; }
+.journal-compose, .journal-day-context { display: grid; gap: 12px; min-width: 0; }
+.journal-workspace h2 { margin: 0; font-size: 1.15rem; }
+.journal-compose h2, .journal-editor h2 { font-size: 1.65rem; }
+.journal-eyebrow { color: var(--muted); font-size: .82rem; margin: 0 0 5px; }
+.journal-write { display: grid; gap: 8px; width: 100%; min-height: 120px; padding: 18px; text-align: left; font-size: 1.2rem; color: var(--muted); background: var(--panel); }
+.journal-write span { font-size: .85rem; }
+.journal-editor { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: clamp(14px, 3vw, 24px); gap: 16px; }
+.journal-editor .journal-writing-label textarea { border: 0; border-radius: 0; background: transparent; padding: 6px 0; min-height: 180px; line-height: 1.7; font-size: 1.08rem; }
+.journal-editor .journal-writing-label textarea:focus { outline-offset: 4px; }
+.journal-editor .journal-title { font-size: 1.25rem; font-weight: 600; }
+.journal-editor-actions { border-top: 1px solid var(--line); padding-top: 12px; }
+.journal-save { margin-inline-start: auto; }
+.journal-extra { border-top: 1px solid var(--line); padding-top: 12px; }
+.journal-context { display: grid; gap: 10px; }
+.journal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.journal-chip { padding: 5px 10px; border: 1px solid var(--line); border-radius: 20px; font-size: .82rem; overflow-wrap: anywhere; }
+.journal-context-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 190px),1fr)); gap: 10px; }
+.journal-context-card { display: grid; align-content: start; gap: 7px; text-align: left; min-width: 0; min-height: 86px; padding: 12px; background: var(--panel); }
+.journal-context-card strong { overflow-wrap: anywhere; }
+.journal-context-card small { color: var(--muted); }
+.journal-timeline { gap: 12px; }
+.journal-timeline .journal-day-heading { font-size: .82rem; color: var(--muted); font-weight: 500; margin: 10px 0 0; }
+.journal-timeline .journal-entry { border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; background: var(--panel); gap: 10px; }
+.journal-timeline .journal-body { line-height: 1.65; }
+.journal-filter-state { padding: 8px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 480px) { .journal-workspace { gap: 24px; } .journal-save { width: 100%; margin: 0; } .journal-editor .journal-writing-label textarea { min-height: 150px; } }
 </style>

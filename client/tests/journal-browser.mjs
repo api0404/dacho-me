@@ -11,7 +11,8 @@ try{
       const req=route.request(),path=new URL(req.url()).pathname;
       switch(path){
         case "/auth/get-session":return route.fulfill({json:{user:{id:"owner",role:"user",name:"Owner"}}});
-        case "/api/account/access":return route.fulfill({json:{modules:{journal:true}}});
+        case "/api/account/access":return route.fulfill({json:{modules:{journal:true,boostcamp:true,nutrition:true}}});
+        case "/api/journal/reference-options":return route.fulfill({json:{workouts:[{id:"30000000-0000-4000-8000-000000000001",label:"Test workout",day:new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}],nutritionDays:[]}});
         case "/api/journal/metrics":return route.fulfill({json:{metrics:[metric],defaults:[{kind:"standalone",metricId:metric.id,mode:"automatic"}]}});
         case "/api/journal/rules":return route.fulfill({json:{rules:[]}});
         case "/api/journal/prompts":return route.fulfill({json:{prompts:[]}});
@@ -32,11 +33,19 @@ try{
     assert.deepEqual(saved.values,[]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.getByRole("button",{name:"Edit",exact:true}).click();
+    await page.getByRole("button",{name:"+ Observation",exact:true}).click();
     await page.getByLabel("Add metric").selectOption(metric.id);
     await page.getByRole("spinbutton").fill("4");
     await page.getByRole("button",{name:"Save reflection"}).click();
     await page.getByText("4",{exact:true}).waitFor();
     assert.deepEqual(saved.values,[{metricId:metric.id,value:4}]);
+    await page.getByRole("button",{name:/Test workout/}).click();
+    await page.getByLabel("Reflection",{exact:true}).fill("Workout reflection");
+    await page.getByRole("button",{name:"Save reflection"}).click();
+    await page.getByText("Workout reflection",{exact:true}).waitFor();
+    assert.equal(saved.references[0].kind,"workout");
+    assert.equal(saved.references[0].target,"30000000-0000-4000-8000-000000000001");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.close();
   }
 }finally{await browser.close();}

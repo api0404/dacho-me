@@ -348,7 +348,12 @@ try {
   assert.equal(await tileFilter(), "none");
   await page.getByRole("link", { name: "History", exact: true }).first().click();
   await page.locator(".places-history-layout").waitFor();
-  assert.equal(await page.locator(".places-history-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
+  // Wait for desktop layout after navigation; visibility alone does not guarantee settled styles.
+  await page.waitForFunction(() => {
+    const el = document.querySelector(".places-history-layout");
+    return el && getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length === 2;
+  });
+  assert.equal(await page.locator(".places-history-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length), 2);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.locator(".places-settings-layout").waitFor();
   assert.equal(await page.locator(".places-settings-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
