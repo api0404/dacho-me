@@ -41,14 +41,14 @@ type RunRow = {
   error: string | null;
 };
 const connectionColumns =
-  "user_id,refresh_secret,cutoff::text,interval_minutes,next_run,last_attempt,last_success,latest_workout_finished_at," +
+  "user_id,credential_secret AS refresh_secret,configuration->>'cutoff' AS cutoff,coalesce(interval_minutes,20) AS interval_minutes,next_run,last_attempt,last_success,(provider_state->>'latestWorkoutFinishedAt')::timestamptz AS latest_workout_finished_at," +
   "last_error,summary,lease_until,running_id";
 
 export async function status(user: string) {
   const db = postgresConnection();
   const [config, recent, history] = await Promise.all([
     db.query<Connection>(
-      `SELECT ${connectionColumns} FROM training.sync_connections WHERE user_id=$1`,
+      `SELECT ${connectionColumns} FROM integrations.connections WHERE user_id=$1 AND provider='boostcamp'`,
       [user],
     ),
     db.query<{ id: string; title: string; started_at: Date; sets: number }>(
@@ -60,7 +60,7 @@ export async function status(user: string) {
       [user],
     ),
     db.query<RunRow>(
-      "SELECT id,started_at,finished_at,trigger,result,error FROM training.sync_runs WHERE user_id=$1 AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 6",
+      "SELECT id,started_at,finished_at,trigger,result,error FROM integrations.sync_runs WHERE user_id=$1 AND provider='boostcamp' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 6",
       [user],
     ),
   ]);
@@ -111,8 +111,8 @@ export async function boostcampRun(user: string, runId?: string) {
   } = await db.query<RunRow & { running: boolean }>(
     `
     SELECT r.id,r.started_at,r.finished_at,r.result,r.error,coalesce(c.running_id=r.id AND c.lease_until>CURRENT_TIMESTAMP,false) AS running
-    FROM training.sync_runs r LEFT JOIN training.sync_connections c ON c.user_id=r.user_id
-    WHERE r.user_id=$1 AND ($2::text IS NULL OR r.id=$2) ORDER BY r.started_at DESC LIMIT 1
+    FROM integrations.sync_runs r LEFT JOIN integrations.connections c ON c.id=r.connection_id
+    WHERE r.user_id=$1 AND r.provider='boostcamp' AND ($2::text IS NULL OR r.id=$2) ORDER BY r.started_at DESC LIMIT 1
   `,
     [user, runId ?? null],
   );
@@ -153,16 +153,17 @@ async function finish(
 ) {
   await inTransaction(postgresPool(), async (client) => {
     await client.query(
-      "UPDATE training.sync_runs SET finished_at=CURRENT_TIMESTAMP,result=$3,error=$4 WHERE user_id=$1 AND id=$2",
+      "UPDATE integrations.sync_runs SET finished_at=CURRENT_TIMESTAMP,result=$3,error=$4,state=CASE WHEN $4::text IS NULL THEN 'success' ELSE 'failed' END WHERE user_id=$1 AND provider='boostcamp' AND id=$2",
       [user, runId, result, error],
     );
     await client.query(
       `
-      UPDATE training.sync_connections SET lease_until=NULL,running_id=NULL,last_error=$3,
+      UPDATE integrations.connections SET lease_until=NULL,running_id=NULL,last_error=$3,
         last_success=CASE WHEN $3::text IS NULL THEN CURRENT_TIMESTAMP ELSE last_success END,
         summary=coalesce($4,summary),
-        latest_workout_finished_at=greatest(latest_workout_finished_at,$5::timestamptz)
-      WHERE user_id=$1 AND running_id=$2
+        provider_state=jsonb_set(provider_state,'{latestWorkoutFinishedAt}',coalesce(to_jsonb(greatest((provider_state->>'latestWorkoutFinishedAt')::timestamptz,$5::timestamptz)),'null'::jsonb)),
+        state=CASE WHEN $3::text IS NULL THEN 'connected' ELSE 'unavailable' END
+      WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2
     `,
       [user, runId, error, result, result?.latestWorkoutFinishedAt ?? null],
     );
@@ -195,7 +196,7 @@ async function launch(config: Connection, runId: string, trigger: Trigger) {
     );
     if (response.refreshToken)
       await postgresConnection().query(
-        "UPDATE training.sync_connections SET refresh_secret=$3 WHERE user_id=$1 AND running_id=$2",
+        "UPDATE integrations.connections SET credential_secret=$3 WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2",
         [user, runId, seal(user, "boostcamp", response.refreshToken)],
       );
     if (!response.ok || !response.workouts) {
@@ -204,7 +205,7 @@ async function launch(config: Connection, runId: string, trigger: Trigger) {
     }
     await inTransaction(postgresPool(), async (client) => {
       const lock = await client.query(
-        "SELECT 1 FROM training.sync_connections WHERE user_id=$1 AND running_id=$2 AND lease_until>CURRENT_TIMESTAMP FOR UPDATE",
+        "SELECT 1 FROM integrations.connections WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2 AND lease_until>CURRENT_TIMESTAMP FOR UPDATE",
         [user, runId],
       );
       if (!lock.rowCount) return;
@@ -255,14 +256,14 @@ export async function startBoostcampRun(
     const {
       rows: [row],
     } = await client.query<Connection>(
-      `SELECT ${connectionColumns} FROM training.sync_connections WHERE user_id=$1 FOR UPDATE`,
+      `SELECT ${connectionColumns} FROM integrations.connections WHERE user_id=$1 AND provider='boostcamp' FOR UPDATE`,
       [user],
     );
     if (requestId) {
       const {
         rows: [prior],
       } = await client.query<{ id: string }>(
-        "SELECT id FROM training.sync_runs WHERE user_id=$1 AND request_id=$2",
+        "SELECT id FROM integrations.sync_runs WHERE user_id=$1 AND provider='boostcamp' AND request_id=$2",
         [user, requestId],
       );
       if (prior) return { runId: prior.id, reused: true };
@@ -298,13 +299,13 @@ export async function startBoostcampRun(
       );
     const runId = randomUUID();
     await client.query(
-      "INSERT INTO training.sync_runs (id,user_id,started_at,trigger,request_id) VALUES ($1,$2,CURRENT_TIMESTAMP,$3,$4)",
+      "INSERT INTO integrations.sync_runs (id,user_id,provider,started_at,trigger,request_id) VALUES ($1,$2,'boostcamp',CURRENT_TIMESTAMP,$3,$4)",
       [runId, user, trigger, requestId ?? null],
     );
     await client.query(
       `
-      UPDATE training.sync_connections SET last_attempt=CURRENT_TIMESTAMP,next_run=CURRENT_TIMESTAMP+make_interval(mins=>interval_minutes),
-        last_error=NULL,lease_until=CURRENT_TIMESTAMP+interval '13 minutes',running_id=$2 WHERE user_id=$1
+      UPDATE integrations.connections SET last_attempt=CURRENT_TIMESTAMP,next_run=CURRENT_TIMESTAMP+make_interval(mins=>interval_minutes),
+        last_error=NULL,lease_until=CURRENT_TIMESTAMP+interval '13 minutes',running_id=$2 WHERE user_id=$1 AND provider='boostcamp'
     `,
       [user, runId],
     );
@@ -330,7 +331,7 @@ export function startBoostcampScheduler() {
     errorMessage: "Boostcamp scheduler could not check for due imports.",
     async poll() {
       const { rows } = await postgresConnection().query<{ user_id: string }>(`
-        SELECT user_id FROM training.sync_connections WHERE next_run<=CURRENT_TIMESTAMP AND refresh_secret IS NOT NULL
+        SELECT user_id FROM integrations.connections WHERE provider='boostcamp' AND next_run<=CURRENT_TIMESTAMP AND credential_secret IS NOT NULL
           AND (lease_until IS NULL OR lease_until<=CURRENT_TIMESTAMP) ORDER BY next_run LIMIT 10
       `);
       for (const { user_id } of rows)

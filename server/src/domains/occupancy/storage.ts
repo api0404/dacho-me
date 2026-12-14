@@ -65,8 +65,8 @@ const studioColumns =
 
 export async function connection() {
   const { rows } = await postgresConnection().query<Connection>(`
-    SELECT credential_secret,session_secret,state,${epoch("last_success")},${epoch("retry_at")}
-    FROM occupancy.connections WHERE id='mysports'
+    SELECT credential_secret,session_secret,state,${epoch("last_success")},${epoch("coalesce(retry_at,to_timestamp(0))","retry_at")}
+    FROM integrations.connections WHERE id='mysports'
   `);
   return (
     rows[0] ?? {

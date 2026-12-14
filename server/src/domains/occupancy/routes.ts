@@ -74,7 +74,7 @@ async function openSession() {
 
 function storeSession(provider: MySports) {
   return postgresConnection().query(
-    "UPDATE occupancy.connections SET session_secret=$1 WHERE id='mysports'",
+    "UPDATE integrations.connections SET session_secret=$1 WHERE id='mysports'",
     [
       provider.hasSession
         ? seal(connectionScope, secretField, JSON.stringify(provider.session))
@@ -92,12 +92,12 @@ async function authenticate(
     await provider.login(studio.tenant, auth.username, auth.password);
     await storeSession(provider);
     await postgresConnection().query(
-      "UPDATE occupancy.connections SET state='connected',retry_at=to_timestamp(0) WHERE id='mysports'",
+      "UPDATE integrations.connections SET state='connected',retry_at=to_timestamp(0) WHERE id='mysports'",
     );
   } catch (error) {
     const status = error instanceof ProviderError ? error.status : 502;
     await postgresConnection().query(
-      `UPDATE occupancy.connections SET state=$1,retry_at=$2 WHERE id='mysports'`,
+      `UPDATE integrations.connections SET state=$1,retry_at=$2 WHERE id='mysports'`,
       [
         status === 401 || status === 403
           ? "reauthentication-required"
@@ -145,7 +145,7 @@ async function collect(
       } catch (afterLogin) {
         if (afterLogin instanceof ProviderError && afterLogin.status === 401)
           await postgresConnection()
-            .query(`UPDATE occupancy.connections SET state='reauthentication-required',
+            .query(`UPDATE integrations.connections SET state='reauthentication-required',
             session_secret=NULL WHERE id='mysports'`);
         throw afterLogin;
       }
@@ -156,7 +156,7 @@ async function collect(
     await saveObservation(studio, now, current);
     await storeSession(provider);
     await postgresConnection().query(
-      `UPDATE occupancy.connections SET state='connected',last_success=$1,retry_at=to_timestamp(0) WHERE id='mysports'`,
+      `UPDATE integrations.connections SET state='connected',last_success=$1,retry_at=to_timestamp(0) WHERE id='mysports'`,
       [new Date(now)],
     );
     if (current && studio.forecast_due <= now) {
@@ -180,7 +180,7 @@ async function collect(
         if (error instanceof ProviderError) {
           if (error.status === 429)
             await postgresConnection().query(
-              "UPDATE occupancy.connections SET retry_at=$1 WHERE id='mysports'",
+              "UPDATE integrations.connections SET retry_at=$1 WHERE id='mysports'",
               [
                 new Date(
                   Math.max(Date.now() + pollInterval, error.retryAt ?? 0),
@@ -225,7 +225,7 @@ async function collect(
     );
     if (status === 429)
       await postgresConnection().query(
-        "UPDATE occupancy.connections SET retry_at=$1 WHERE id='mysports'",
+        "UPDATE integrations.connections SET retry_at=$1 WHERE id='mysports'",
         [next],
       );
   }
@@ -581,7 +581,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
       throw new HttpError(400, "Enable collection before sharing this studio.");
     await inTransaction(postgresPool(), async (client) => {
       await client.query(
-        "INSERT INTO occupancy.connections (id) VALUES ('mysports') ON CONFLICT DO NOTHING",
+        "INSERT INTO integrations.connections (provider,retry_at) VALUES ('mysports',to_timestamp(0)) ON CONFLICT DO NOTHING",
       );
       await client.query(
         `
@@ -617,7 +617,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     if (!(await studios()).some((studio) => studio.enabled))
       throw new HttpError(409, "Enable an authorized gym first.");
     await inTransaction(postgresPool(), async (client) => {
-      await client.query(`UPDATE occupancy.connections SET session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
+      await client.query(`UPDATE integrations.connections SET session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
         WHERE id='mysports'`);
       await client.query(
         "UPDATE occupancy.studios SET next_run=to_timestamp(0),forecast_due=to_timestamp(0) WHERE enabled",
@@ -637,7 +637,7 @@ async function saveCredentials(encrypted: string | null) {
   await inTransaction(postgresPool(), async (client) => {
     await client.query(
       `
-      INSERT INTO occupancy.connections (id,credential_secret) VALUES ('mysports',$1)
+      INSERT INTO integrations.connections (provider,credential_secret,retry_at) VALUES ('mysports',$1,to_timestamp(0))
       ON CONFLICT (id) DO UPDATE SET credential_secret=excluded.credential_secret,
         session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
     `,

@@ -1,7 +1,7 @@
 export const providers = {
-  boostcamp: { scope: "personal", capabilities: ["training.sessions", "training.programs"], transport: "legacy" },
+  boostcamp: { scope: "personal", capabilities: ["training.sessions", "training.programs"], transport: "rotating-session" },
   skiline: { scope: "personal", capabilities: ["physical_activity.sessions", "skiing.profiles"], transport: "pull" },
-  mysports: { scope: "system", capabilities: ["occupancy.observations", "occupancy.forecasts"], transport: "legacy" },
+  mysports: { scope: "system", capabilities: ["occupancy.observations", "occupancy.forecasts"], transport: "studio-poll" },
 } as const;
 export type ProviderId = keyof typeof providers;
 export type PullProvider = { [K in ProviderId]: typeof providers[K]["transport"] extends "pull" ? K : never }[ProviderId];

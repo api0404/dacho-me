@@ -199,18 +199,6 @@ async function removeAccount(
           400,
           "Enter the account’s email address to confirm deletion.",
         );
-      const {
-        rows: [sync],
-      } = await db.query<{ running: boolean }>(
-        "SELECT lease_until>CURRENT_TIMESTAMP AS running FROM training.sync_connections WHERE user_id=$1 FOR UPDATE",
-        [targetId],
-      );
-      if (sync?.running)
-        throw new HttpError(
-          409,
-          "Wait for workout sync to finish before deleting this account.",
-        );
-
       const { rows: providerRuns } = await db.query<{running:boolean}>(
         "SELECT coalesce(lease_until>CURRENT_TIMESTAMP,false) AS running FROM integrations.connections WHERE user_id=$1 FOR UPDATE", [targetId],
       );

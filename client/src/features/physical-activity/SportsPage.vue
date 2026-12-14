@@ -58,7 +58,7 @@ async function save(){
   if(saving.value)return;saving.value=true;editError.value="";
   try{
     if(Boolean(start.value)!==Boolean(end.value))throw Error("Enter both start and end.");
-    const interval=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:originalInterval.value&&day.value===editing.value?.day&&minutes.value===String((editing.value?.durationSeconds??0)/60)?originalInterval.value:{};
+    const interval:{startedAt?:string;completedAt?:string;timezone?:string}=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:originalInterval.value&&day.value===editing.value?.day&&minutes.value===String((editing.value?.durationSeconds??0)/60)?originalInterval.value:{};
     const payload={requestId:requestId.value,sport:sport.value,day:day.value,title:editing.value?.title??"",...interval,...(minutes.value&&!interval.startedAt?{durationSeconds:Math.round(Number(minutes.value)*60)}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value};
     await apiJson(base+(editing.value?"/"+editing.value.id:""),{method:editing.value?"PUT":"POST",body:JSON.stringify(payload)});
     sheet.value?.dismiss();close();await load();

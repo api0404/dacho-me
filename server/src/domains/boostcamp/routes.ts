@@ -48,9 +48,9 @@ export async function registerBoostcampRoutes(app: FastifyInstance) {
       const user = request.principal!.id;
       await postgresConnection().query(
         `
-      INSERT INTO training.sync_connections AS previous (user_id,interval_minutes) VALUES ($1,$2)
-      ON CONFLICT (user_id) DO UPDATE SET interval_minutes=excluded.interval_minutes,
-        next_run=CASE WHEN previous.refresh_secret IS NOT NULL THEN CURRENT_TIMESTAMP+make_interval(mins=>excluded.interval_minutes) END
+      INSERT INTO integrations.connections AS previous (user_id,provider,configuration,interval_minutes) VALUES ($1,'boostcamp',jsonb_build_object('cutoff',CURRENT_DATE::text),$2)
+      ON CONFLICT (user_id,provider) DO UPDATE SET interval_minutes=excluded.interval_minutes,
+        next_run=CASE WHEN previous.credential_secret IS NOT NULL THEN CURRENT_TIMESTAMP+make_interval(mins=>excluded.interval_minutes) END
     `,
         [user, value.data],
       );
@@ -73,8 +73,8 @@ export async function registerBoostcampRoutes(app: FastifyInstance) {
       );
     const result = await postgresConnection().query(
       `
-      INSERT INTO training.sync_connections AS previous (user_id,refresh_secret,next_run) VALUES ($1,$2,CURRENT_TIMESTAMP)
-      ON CONFLICT (user_id) DO UPDATE SET refresh_secret=excluded.refresh_secret,next_run=excluded.next_run,last_error=NULL
+      INSERT INTO integrations.connections AS previous (user_id,provider,configuration,interval_minutes,credential_secret,next_run,state) VALUES ($1,'boostcamp',jsonb_build_object('cutoff',CURRENT_DATE::text),20,$2,CURRENT_TIMESTAMP,'connected')
+      ON CONFLICT (user_id,provider) DO UPDATE SET credential_secret=excluded.credential_secret,next_run=excluded.next_run,last_error=NULL,state='connected'
       WHERE previous.lease_until IS NULL OR previous.lease_until<=CURRENT_TIMESTAMP
     `,
       [user, seal(user, "boostcamp", outcome.refreshToken)],
@@ -87,8 +87,8 @@ export async function registerBoostcampRoutes(app: FastifyInstance) {
     const user = request.principal!.id;
     const result = await postgresConnection().query(
       `
-      UPDATE training.sync_connections SET refresh_secret=NULL,next_run=NULL,last_error=NULL
-      WHERE user_id=$1 AND (lease_until IS NULL OR lease_until<=CURRENT_TIMESTAMP)
+      UPDATE integrations.connections SET credential_secret=NULL,next_run=NULL,last_error=NULL,state='disconnected'
+      WHERE user_id=$1 AND provider='boostcamp' AND (lease_until IS NULL OR lease_until<=CURRENT_TIMESTAMP)
     `,
       [user],
     );

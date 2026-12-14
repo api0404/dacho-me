@@ -54,8 +54,8 @@ async function state(id, headers) {
   `, [id, id + ".txt", id + "-poster.jpg"]);
   await ok("POST", "/bundles", headers, { name: "Fixture", fileIds: [id] }, 201);
   await ok("POST", "/links", headers, { target: "https://example.test/fixture", slug: "fixture-" + id }, 201);
-  await fixture.pool.query("INSERT INTO training.sync_connections (user_id,next_run) VALUES ($1,now()+interval '1 day')", [id]);
-  await fixture.pool.query("INSERT INTO training.sync_runs (id,user_id,started_at,trigger) VALUES ($1,$1,now(),'manual')", [id]);
+  await fixture.pool.query("INSERT INTO integrations.connections (user_id,provider,next_run) VALUES ($1,'boostcamp',now()+interval '1 day')", [id]);
+  await fixture.pool.query("INSERT INTO integrations.sync_runs (id,user_id,provider,started_at,trigger) VALUES ($1,$1,'boostcamp',now(),'manual')", [id]);
   return { files, grant, upload, uploadId, uploadKey, intake, device };
 }
 
@@ -72,9 +72,9 @@ test("R4 enforces actual passwords and ownership, deletes account data and revok
   assert.equal((await deleteUser("secondary", secondary)).statusCode, 400);
   assert.equal((await send("GET", "/files", target)).statusCode, 200);
 
-  await fixture.pool.query("UPDATE training.sync_connections SET lease_until=now()+interval '1 minute' WHERE user_id='target'");
+  await fixture.pool.query("UPDATE integrations.connections SET lease_until=now()+interval '1 minute' WHERE user_id='target'");
   assert.equal((await deleteSelf(target)).statusCode, 409);
-  await fixture.pool.query("UPDATE training.sync_connections SET lease_until=NULL WHERE user_id='target'");
+  await fixture.pool.query("UPDATE integrations.connections SET lease_until=NULL WHERE user_id='target'");
   const removed = await deleteSelf(target);
   assert.equal(removed.statusCode, 200, removed.body);
   assert.deepEqual(removed.json(), { deleted: true });
@@ -85,8 +85,8 @@ test("R4 enforces actual passwords and ownership, deletes account data and revok
   const ownership = [
     ['identity."user"', "id"], ["identity.user_modules", "user_id"], ["identity.session", '"userId"'],
     ["identity.account", '"userId"'], ["identity.apikey", '"referenceId"'], ["core.mcp_oauth_grants", "user_id"],
-    ["places.events", "user_id"], ["places.devices", "user_id"], ["training.sync_runs", "user_id"],
-    ["training.sync_connections", "user_id"], ["library.files", "user_id"], ["library.collections", "user_id"],
+    ["places.events", "user_id"], ["places.devices", "user_id"], ["integrations.sync_runs", "user_id"],
+    ["integrations.connections", "user_id"], ["library.files", "user_id"], ["library.collections", "user_id"],
     ["library.pending_uploads", "user_id"], ["library.short_links", "user_id"],
   ];
   for (const [table, column] of ownership) {

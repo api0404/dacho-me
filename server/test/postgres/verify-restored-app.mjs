@@ -39,7 +39,7 @@ try {
   const after = await app.inject({ url: "/places/measurements?from=2026-01-03&to=2026-01-03", headers: owner });
   assert.equal(after.json().items.length, 2);
   const { rows: [{ refresh_secret: sealed }] } = await postgresPool().query(
-    "SELECT refresh_secret FROM training.sync_connections WHERE user_id='recoverable'");
+    "SELECT credential_secret AS refresh_secret FROM integrations.connections WHERE user_id='recoverable' AND provider='boostcamp'");
   assert.equal(unseal("recoverable", "boostcamp", sealed), "offline fixture refresh token");
   assert.throws(() => unseal("neighbor", "boostcamp", sealed));
   console.log("Restored application checks passed.");
