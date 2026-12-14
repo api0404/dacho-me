@@ -77,9 +77,9 @@ release workflow for future app releases.
 
 Run releases serially through the workflow. Before deleting old release
 directories, check that they are neither active nor needed for rollback.
-Release rollback restores application files. The upgraded promoter applies checksummed database migrations with the separate migration role before switching application files. The server independently verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).
+Code-only rollback restores application files. Maintenance rollback restores the original database identity and the application files before admitting writes. The promoter applies checksummed database migrations with the separate migration role. The server independently verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).
 
-For releases that add migrations, review backward compatibility and any special privilege or recovery requirements before dispatch. Ordinary migrations and runtime grants are automated; do not bypass the startup ledger guard. Destructive schema changes require a separate reviewed recovery plan.
+For releases that add migrations, the maintenance path below handles database isolation and rollback before traffic is released. Review any special filesystem changes, external writers or cross-database dependencies separately. Do not bypass the startup ledger guard.
 
 ## Maintenance releases (protocol 3)
 

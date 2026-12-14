@@ -215,6 +215,7 @@ def migrate(release, stopped_runtime=None):
             "--property=RestrictAddressFamilies=AF_UNIX", "--property=PrivateNetwork=yes",
             "--property=StateDirectory=dacho-release-backups", "--property=StateDirectoryMode=0700",
             "--setenv=DACHO_MIGRATION_EXPECTED_TARGET=" + json.dumps(target, separators=(",", ":")),
+            "--setenv=DACHO_RELEASE_ALLOW_PENDING=" + ("true" if stopped_runtime is not None else "false"),
             "/usr/local/bin/node", str(script), "--migrate-v2",
         ], stdin=subprocess.DEVNULL)
         if result.returncode:
@@ -310,8 +311,10 @@ def maintenance_release(release, runtime, cfg, rows, pending):
         maint.archive_journal(state, "success")
         print("Retained disabled checkpoint database: " + state["checkpoint"], flush=True)
     except BaseException:
-        if state["phase"] != "committed":
-            rollback_maintenance(state)
+        # Trust the durable journal, not a phase that may have failed to fsync.
+        recorded = json.loads(maint.JOURNAL.read_text()) if maint.JOURNAL.is_file() else None
+        if recorded and recorded["phase"] != "committed" and state["phase"] != "committed":
+            rollback_maintenance(recorded)
         raise
 
 

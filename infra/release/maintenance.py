@@ -172,6 +172,8 @@ def checkpoint(cfg, state):
     sql(cfg, f"ALTER DATABASE {ident(name)} CONNECTION LIMIT 0")
     no_clients(cfg, name)
     data = Path(sql(cfg, "SHOW data_directory"))
+    if sql(cfg, "SELECT count(*) FROM pg_tablespace WHERE spcname NOT IN ('pg_default','pg_global')") != "0":
+        raise RuntimeError("Custom PostgreSQL tablespaces require a reviewed maintenance plan.")
     required = state["original"]["size"] * 2 + 64 * 1024 * 1024
     if min(shutil.disk_usage(CONTROL).free, shutil.disk_usage(data).free) < required:
         raise RuntimeError("Insufficient space for retained checkpoint and candidate.")
