@@ -54,6 +54,9 @@ import {
   type SetEntry,
 } from "./model";
 import "./training.css";
+import "../physical-activity/activity-editor.css";
+import { trainingOverview } from "../home/model";
+import { today } from "../nutrition/types";
 
 const { url, follow } = useLocationUrl();
 const props = defineProps<{ settingsOnly?: boolean }>();
@@ -165,6 +168,11 @@ const detailId = computed(() => !props.settingsOnly ? url.value.searchParams.get
 const limit = ref(15);
 
 const sessions = computed(() => data.value?.sessions ?? []);
+const nextWorkout = computed(() => {
+  if (!data.value) return;
+  const day = today(), overview = trainingOverview(data.value, day);
+  return overview.planned.length && !overview.logged.length ? { name: overview.planned[0].name, day } : overview.next;
+});
 const recentAdherence = computed(() => sessions.value.filter(item => item.adherence && item.adherence.prescribed > 0).slice(0, 4));
 const series = computed(() => exerciseHistory(sessions.value));
 const canUseMedia = computed(() => appGrants.value?.files === true);
@@ -466,6 +474,7 @@ onMounted(() => {
       :title="settingsOnly ? 'Activity settings' : 'Activity'"
     >
       <template #actions>
+        <a v-if="!subpage" class="toolbar-icon-button" href="/training?action=log#all-sessions" aria-label="Add activity" title="Add activity" @click="follow"><AppIcon name="add" :size="22" /></a>
         <JsonExportButton
           v-if="!settingsOnly && active === 'Movement'"
           key="activity"
@@ -788,12 +797,12 @@ onMounted(() => {
               >Updated {{ dateLabel(updatedPlan) }}</span
             >
           </PageToolbar>
-          <p v-if="data.program.source === 'boostcamp'" class="muted">{{ data.program.title }} · {{ data.program.version }} · Boostcamp · Week {{ data.program.currentWeek }} · {{ data.program.versionCount }} saved versions</p>
-          <div v-if="data.program.days.length" class="training-program-grid">
+          <p v-if="data.program.title" class="muted">{{ [data.program.title, data.program.currentWeek ? "Week " + data.program.currentWeek : "", data.program.version].filter(Boolean).join(" · ") }}</p>
+          <div v-if="data.program.days.length" class="training-program-grid" :class="{ 'training-program-summary': !programDay }">
             <template v-for="day in data.program.days.filter(item => !programDay || item.name === programDay)" :key="day.name">
               <article :id="day.name" class="dashboard-panel dashboard-inset">
                 <a v-if="!programDay" :href="programHref(day.name)" class="activity-session-link" @click="follow">
-                  <div><strong>{{ day.name }}</strong><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small></div>
+                  <div><strong>{{ day.name }}</strong><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small><small v-if="nextWorkout?.name === day.name">{{ nextWorkout.day === today() ? "Next workout · Today" : "Next workout · " + dateLabel(nextWorkout.day) }}</small></div>
                   <AppIcon name="right" :size="18" />
                 </a>
                 <template v-else>
@@ -818,7 +827,7 @@ onMounted(() => {
           </div>
           <p v-else class="muted">No active program slots are available.</p>
           <p v-if="programDay && !data.program.days.some(day => day.name === programDay)" class="muted">Workout no longer in the active program.</p>
-          <details v-if="!programDay && data.program.versions.length" class="muted"><summary>Program versions</summary><ul><li v-for="version in data.program.versions" :key="version">{{ version }}</li></ul></details>
+          <details v-if="!programDay && data.program.versions.length" class="muted"><summary>Program versions<template v-if="data.program.versionCount"> · {{ data.program.versionCount }}</template></summary><ul><li v-for="version in data.program.versions" :key="version">{{ version }}</li></ul></details>
         </section>
         <section v-if="active === 'Workouts' && !programDay" class="dashboard-panel dashboard-inset">
           <PageToolbar title="Performance"><a :href="href('Exercises')" @click="follow">All exercises</a></PageToolbar>

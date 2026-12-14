@@ -330,4 +330,6 @@
 .steps-history { width:100%; border-collapse:collapse; }
 .steps-history :is(th,td) { text-align:left; border-bottom:1px solid var(--line); padding:.55rem 0; }
 .steps-history :is(th,td):last-child { text-align:right; font-variant-numeric:tabular-nums; }
-@media (max-width:480px) { .steps-period-chart { grid-template-columns:repeat(6,minmax(0,1fr)); } .steps-period-chart > div:nth-child(-n+6) { display:none; } }
+@media (max-width:480px) { .steps-period-chart { grid-template-columns:repeat(12,minmax(42px,1fr)); overflow-x:auto; } }
+.training-program-summary .activity-session-link { border-bottom:0; padding-block:0; }
+.training-program-summary article { min-width:0; }

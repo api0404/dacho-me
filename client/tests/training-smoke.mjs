@@ -24,6 +24,14 @@ featured.performance = { bestSet: featured.sets[0], metric: "estimate", estimate
 Object.assign(featured.sets[0], { pageId: "page23", mediaIdentity: "set-ref", estimate: 117, previous: { load: 80, reps: 9 }, rir: 2 });
 const source = "421c198e-f614-8155-982a-000b12e74f50";
 const settings = { connected: true, logSource: "log", planSource: source };
+await page.route("**/api/activity/history?*", route => {
+  const count=Number(new URL(route.request().url()).searchParams.get("days")||30);
+  const from=new Date(Date.parse("2026-11-24T00:00:00Z")-(count-1)*86400000).toISOString().slice(0,10);
+  return route.fulfill({ json:{timezone:"Europe/Vienna",from,to:"2026-11-24",days:[
+    {day:"2026-11-23",steps:8000,capturedAt:"2026-11-24T00:00:00Z",buckets:[{start:"2026-11-23T00:00:00Z",end:"2026-11-23T01:00:00Z",steps:8000,complete:true}]},
+    {day:"2026-11-24",steps:2000,capturedAt:"2026-11-24T12:00:00Z",buckets:[{start:"2026-11-24T00:00:00Z",end:"2026-11-24T01:00:00Z",steps:2000,complete:false}]}
+  ]} });
+});
 await page.route("**/api/training/sports?*", route => route.fulfill({ json: { items: sessions.map(s=>({id:s.id,day:s.day,sport:"Strength training",title:s.split,durationSeconds:s.durationSeconds,origin:"training",location:"",reviewRequired:false})).concat([{id:"ski-fixture",day:"2026-11-19",sport:"Alpine skiing",title:"",durationSeconds:14400,origin:"skiline",location:"",reviewRequired:false}]), nextOffset:null } }));
 await page.route("**/api/training/sports/summary?*", route => route.fulfill({ json: { sessions: 0, reviewRequired: 0, sports: [], latest: [] } }));
 await page.route("**/api/training/analytics", route => route.fulfill({
@@ -380,7 +388,13 @@ try {
   const nav = page.getByRole("navigation", { name: "Activity" });
   assert.equal(await nav.getByRole("link").count(), 2);
   assert.equal(await page.getByRole("navigation", { name: "Training" }).count(), 0);
-  await page.getByRole("button", { name: "Add activity" }).click();
+  await page.getByRole("link", { name: /Steps today/ }).click();
+  await page.getByRole("heading", { name: "Average daily steps" }).waitFor();
+  await page.getByRole("combobox", { name: "Average period" }).selectOption("monthly");
+  assert.equal(await page.getByRole("heading", { name: "Hourly steps" }).count(),0);
+  assert.equal(await page.getByRole("heading", { name: "Weekday and hour" }).count(),0);
+  await page.getByRole("link", { name: /Sessions/ }).click();
+  await page.getByRole("link", { name: "Add activity" }).click();
   await page.getByRole("button", { name: "Alpine skiing", exact: true }).click();
   await page.getByRole("button", { name: "Save activity" }).waitFor();
   await page.getByRole("button", { name: "Close", exact: true }).click();

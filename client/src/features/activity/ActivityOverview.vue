@@ -13,7 +13,7 @@ const period = ref<"weekly" | "monthly">("weekly");
 const limit = ref(14);
 const byDay = computed(() => new Map(history.value?.days.filter(day => observedHours(day) > 0).map(day => [day.day, day])));
 const dates = computed(() => history.value ? daysInRange(history.value.from, history.value.to) : []);
-const bars = computed(() => history.value ? stepPeriods(history.value, period.value).slice(period.value === "weekly" ? -12 : -12) : []);
+const bars = computed(() => history.value ? stepPeriods(history.value, period.value).slice(-12) : []);
 const max = computed(() => Math.max(1, ...bars.value.map(bar => bar.average ?? 0)));
 const fmt = (n: number | null | undefined) => n == null ? "—" : extendedNumber.format(n);
 const refresh = useRecordRefresh({ domains: ["activity"], isActive: () => location.pathname.startsWith("/training"), canRefresh: () => !loading.value, load });
@@ -38,7 +38,7 @@ onMounted(load);
       </dl>
       <section class="dashboard-panel dashboard-inset">
         <PageToolbar title="Average daily steps"><select v-model="period" aria-label="Average period"><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></PageToolbar>
-        <div class="steps-period-chart" role="list" aria-label="Average daily steps by period">
+        <div class="steps-period-chart" role="list" aria-label="Average daily steps by period" tabindex="0">
           <div v-for="bar in bars" :key="bar.start" role="listitem" :aria-label="bar.start + ': ' + fmt(bar.average) + ' steps, ' + bar.count + ' complete days'" :title="bar.start + ': ' + fmt(bar.average) + ' (' + bar.count + ' days)'">
             <span class="steps-bar-value">{{ bar.average == null ? '—' : (bar.average / 1000).toFixed(1) + 'k' }}</span>
             <div class="steps-bar-track"><span v-if="bar.average != null" :style="{ height: (bar.average / max * 100) + '%' }"></span></div>

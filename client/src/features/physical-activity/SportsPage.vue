@@ -50,10 +50,11 @@ async function load(offset=0){
   }catch(e){if(version===readVersion)error.value=e instanceof Error?e.message:"Could not load sessions.";}
   finally{if(version===readVersion)loading.value=false;}
 }
-onMounted(()=>{void load();void apiJson<Page>(base+"?limit=100").then(result=>{recentSports.value=[...new Set(result.items.filter(s=>s.origin!=="training").map(s=>s.sport))];}).catch(()=>{});if(url.value.searchParams.get("action")==="log"){navigate("/training#all-sessions",{replace:true});open();}});
+onMounted(()=>{void load();void apiJson<Page>(base+"?limit=100").then(result=>{recentSports.value=[...new Set(result.items.filter(s=>s.origin!=="training").map(s=>s.sport))];}).catch(()=>{});});
+watch(()=>url.value.searchParams.get("action"),action=>{if(action==="log"){navigate("/training#all-sessions",{replace:true});open();}},{immediate:true,flush:"post"});
 watch([sportFilter,from,to],()=>{void load();});
 watch(detailId,(id,previous)=>{if(!id&&previous)void load();});
-const duration=(x:number|null)=>x===null?"Unknown duration":(Math.floor(x/3600)?Math.floor(x/3600)+"h ":"")+Math.round(x%3600/60)+"min";
+const duration=(x:number|null)=>{if(x===null)return "Unknown duration";const total=Math.round(x/60);return (Math.floor(total/60)?Math.floor(total/60)+"h ":"")+total%60+"min";};
 const title=(s:Session)=>s.origin==="training"&&s.title?s.title:s.sport;
 const href=(s:Session)=>s.origin==="training"?"/training?session="+encodeURIComponent(s.id)+"#sessions":"/training?sportSession="+encodeURIComponent(s.id)+"#all-sessions";
 function open(s?:Session){
@@ -104,7 +105,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
     </template>
     <template v-else>
       <StepsSummary />
-      <PageToolbar title="History"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button><button class="dashboard-primary" type="button" @click="open()">Add activity</button></PageToolbar>
+      <PageToolbar title="History"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button></PageToolbar>
       <input v-model="search" type="search" aria-label="Filter sessions" placeholder="Search loaded activities" />
       <AppSheet :open="filtersOpen" title="Session filters" close-text="Done" @close="filtersOpen=false"><div class="activity-editor"><label>Sport<select v-model="sportFilter"><option value="">All sports</option><option>Strength training</option><option v-for="name in sports" :key="name">{{ name }}</option><option v-for="name in [...new Set(sessions.map(s=>s.sport))].filter(s=>!sports.includes(s)&&s!=='Strength training')" :key="name">{{ name }}</option></select></label><label>From<DatePicker v-model="from" label="From" /></label><label>To<DatePicker v-model="to" label="To" /></label><button type="button" @click="sportFilter='';from='';to=''">Clear filters</button></div></AppSheet>
 
@@ -113,7 +114,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
       <section v-else class="dashboard-panel dashboard-inset">
         <p v-if="loaded&&!visibleSessions.length" class="muted">No matching activities.</p>
         <a v-for="s in visibleSessions" :key="s.origin+':'+s.id" class="activity-session-link" :href="href(s)" @click="follow">
-          <div><strong>{{ title(s) }}</strong><small>{{ formatDay(s.day) }} · {{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
+          <div><strong>{{ title(s) }}</strong><small>{{ s.sport === title(s) ? "" : s.sport + " · " }}{{ formatDay(s.day) }} · {{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
           <AppIcon name="right" :size="18" />
         </a>
         <button v-if="nextOffset!==null" :disabled="loading" @click="load(nextOffset!)">Load more</button>
