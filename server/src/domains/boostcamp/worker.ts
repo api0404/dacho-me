@@ -1,4 +1,6 @@
-import { spawn } from "node:child_process";
+import { runJsonWorker } from "../../integrations/runtime/subprocess.js";
+import { workoutSchema } from "../training/import-contract.js";
+export type { Workout } from "../training/import-contract.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -6,36 +8,6 @@ import { programResultSchema } from "../training/boostcamp-program.js";
 
 const workerRoot = fileURLToPath(new URL("../../../worker/", import.meta.url));
 
-const set = z.object({
-  exercise: z.string(),
-  exercise_id: z.string(),
-  source_name: z.string(),
-  set_id: z.string(),
-  number: z.number().int().positive(),
-  weight: z.number().nullable(),
-  reps: z.number().int().nullable(),
-  rir: z.number().nullable(),
-  note: z.string(),
-  seconds: z.number().nullable(),
-  exercise_order: z.number().int().nullable(),
-});
-const workout = z.object({
-  key: z.string().min(1),
-  source_id: z.string(),
-  completed: z.iso.datetime({ offset: true }),
-  day: z.string().nullable(),
-  title: z.string(),
-  program: z.string(),
-  sets: z.array(set),
-  fully_mapped: z.boolean(),
-  duration_seconds: z.number().int().positive().nullable(),
-  program_context: z.object({
-    programId: z.string().min(1).max(240).nullable(),
-    enrollmentId: z.string().min(1).max(240).nullable(),
-    week: z.number().int().min(0).max(500).nullable(),
-    day: z.number().int().min(0).max(500).nullable(),
-  }).nullish(),
-});
 export const programAuditSchema = z.object({
   checkedAt: z.iso.datetime({ offset: true }),
   state: z.literal("discovery_only"),
@@ -56,7 +28,7 @@ const outcomeSchema = z.object({
   ok: z.boolean(),
   code: z.string().optional(),
   refreshToken: z.string().optional(),
-  workouts: z.array(workout).optional(),
+  workouts: z.array(workoutSchema).optional(),
   review: z
     .array(
       z.object({
@@ -70,48 +42,12 @@ const outcomeSchema = z.object({
     .optional(),
   reviewCount: z.number().int().optional(),
 });
-export type Workout = z.infer<typeof workout>;
 type Outcome = z.infer<typeof outcomeSchema>;
 
-export function worker(
-  input: Record<string, unknown>,
-  timeout: number,
-): Promise<Outcome> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      path.join(workerRoot, ".boostcamp-venv/bin/python"),
-      ["-B", path.join(workerRoot, "boostcamp_site.py")],
-      {
-        stdio: ["pipe", "pipe", "ignore"],
-        cwd: workerRoot,
-        env: { PATH: process.env.PATH, LANG: "C.UTF-8" },
-      },
-    );
-    const timer = setTimeout(() => child.kill("SIGKILL"), timeout);
-    const fail = () => resolve({ ok: false, code: "worker" });
-    let result = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-      result += chunk;
-      if (result.length > 32 * 1024 * 1024) child.kill("SIGKILL");
-    });
-    child.on("error", () => {
-      clearTimeout(timer);
-      fail();
-    });
-    child.stdin.on("error", () => {
-      /* close handles early exits */
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code !== 0) return fail();
-      try {
-        const outcome = outcomeSchema.safeParse(JSON.parse(result));
-        if (!outcome.success) return fail();
-        resolve(outcome.data);
-      } catch {
-        fail();
-      }
-    });
-    child.stdin.end(JSON.stringify(input));
-  });
+export async function worker(input: Record<string, unknown>, timeout: number): Promise<Outcome> {
+  return (await runJsonWorker(
+    path.join(workerRoot, ".boostcamp-venv/bin/python"),
+    ["-B", path.join(workerRoot, "boostcamp_site.py")],
+    workerRoot, input, timeout, outcomeSchema,
+  )) ?? { ok: false, code: "worker" };
 }
