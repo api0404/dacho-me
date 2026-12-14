@@ -519,7 +519,16 @@ try {
   }
   await page.getByRole("link", { name: "Training", exact: true }).click();
   await page.getByRole("heading", { name: "Current program" }).waitFor();
-  await page.locator(".training-program").getByRole("link", { name: /Limbs B.*sets/ }).click();
+  const program = page.locator(".training-program");
+  await program.getByRole("link", { name: "High-Bar Squat (Barbell)", exact: true }).waitFor();
+  await program.getByText("Hanging Leg Raise", { exact: true }).waitFor();
+  assert.equal(await program.getByText(/Technique focus/).count(), 1);
+  assert.equal(await page.locator(".training-overview-section > .page-toolbar").count(), 0);
+  for (const width of [320, 1024]) {
+    await page.setViewportSize({ width, height: 860 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "training plan fits " + width + "px");
+  }
+  await program.getByRole("link", { name: /Limbs B.*sets/ }).click();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();
