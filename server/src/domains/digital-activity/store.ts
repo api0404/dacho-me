@@ -9,6 +9,8 @@ import { modulesFor } from "../identity/modules.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import {
   partitionSchema,
+  parse,
+  rulesSchema,
   validPartition,
   type Partition,
   type Rule,
@@ -264,6 +266,27 @@ export async function rules(user: string): Promise<Rule[]> {
       [user],
     )
   ).rows;
+}
+// Match app rules using the same normalization as analytics.
+const ruleKey = (rule: Rule) =>
+  rule.kind + ":" + (rule.kind === "app" ? rule.pattern.toLowerCase().replace(/\.exe$/, "") : rule.pattern);
+
+export async function upsertRules(user: string, input: Rule[]) {
+  const items = parse(rulesSchema.min(1), input);
+  const keys = new Set(items.map(ruleKey));
+  if (keys.size !== items.length)
+    throw new HttpError(400, "Duplicate digital activity rule in batch.");
+  return inTransaction(postgresPool(), async (db) => {
+    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    const existing = await rules(user);
+    // Explicitly supplied rules take precedence; preserve all unrelated rules
+    // and their relative order. Never silently truncate the configured rules.
+    const merged = parse(rulesSchema, [
+      ...items,
+      ...existing.filter((rule) => !keys.has(ruleKey(rule))),
+    ]);
+    return saveRules(user, merged);
+  });
 }
 export async function saveRules(user: string, items: Rule[]) {
   return inTransaction(postgresPool(), async (db) => {

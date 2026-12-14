@@ -49,6 +49,7 @@ const additionalScopes = [
   "occupancy:read",
   "digital:summary",
   "digital:detail",
+  "digital:settings",
   "journal:read",
   "journal:write",
   "journal:settings",
@@ -73,6 +74,7 @@ const scopeLabels: Record<Scope, string> = {
   "journal:write":
     "Write and delete private journal entries and resolve prompts",
   "journal:settings": "Manage private journal metrics and reminder rules",
+  "digital:settings": "Manage digital activity categorization rules and category labels",
   "digital:detail": "Read your chronological app and hostname activity intervals, including exact timestamps",
   "places:detail": "Read your named place visits, journeys and their timestamps; no raw GPS coordinates",
   "digital:summary":
@@ -128,7 +130,7 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
     name: "Journal",
     scopes: ["journal:read", "journal:write", "journal:settings"],
   },
-  { name: "Digital activity", scopes: ["digital:summary", "digital:detail"] },
+  { name: "Digital activity", scopes: ["digital:summary", "digital:detail", "digital:settings"] },
   {
     name: "Files & collections",
     scopes: [
@@ -307,7 +309,7 @@ export function scopeEnabled(grants: ModuleGrants, scope: Scope, releaseAllowed 
   if (scope === "places:summary" || scope === "places:detail") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
   if (scope.startsWith("journal:")) return grants.journal;
-  if (scope === "digital:summary" || scope === "digital:detail") return grants.digital_activity;
+  if (scope === "digital:summary" || scope === "digital:detail" || scope === "digital:settings") return grants.digital_activity;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;

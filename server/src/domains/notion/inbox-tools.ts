@@ -231,8 +231,8 @@ export async function executeInboxTool(
   // native write items. All canonical handlers remain in the shared toolset.
   const result = await inTransaction(postgresPool(), async () => {
     // Check under the account and module locks before both execution and replay.
-    // Page mutations need an exclusive account lock before the shared grant lock.
-    if (pageWrite) await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    // Page and digital rule mutations need an exclusive account lock before the shared grant lock.
+    if (pageWrite || item.action === "upsert_digital_activity_rules") await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");

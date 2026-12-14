@@ -182,3 +182,45 @@ test("Notion and native MCP share tracker registrations, canonical writes and tr
     assert.equal((await pool.query("SELECT 1 FROM goals.goals WHERE user_id=$1 AND milestone_id IS NULL",[user])).rowCount,1);
   });
 });
+
+test("Digital category rule management shares canonical state and requires explicit write consent", async t => {
+  const fixture = await disposablePostgres();
+  t.after(() => fixture.close());
+  const app = await fixture.startApp(), { pool } = fixture;
+  const user = "digital-rule-writer", other = "digital-rule-reader";
+  const { executeNotionCommand: execute } = await import("../../dist/src/domains/notion/commands.js");
+  const { rules, saveRules } = await import("../../dist/src/domains/digital-activity/store.js");
+  for (const id of [user, other]) {
+    await seedAccount(pool, id, {});
+    await pool.query("UPDATE identity.user_modules SET digital_activity=true WHERE user_id=$1", [id]);
+    const source = randomUUID();
+    await pool.query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_scopes,command_permission_source_id,command_permission_revision) VALUES($1,$2,$3,$4,$5,true,$6,$4,$7)", [id,"fixture-token",randomUUID(),source,randomUUID(),id===user?["digital:summary","digital:settings"]:["digital:summary"],randomUUID()]);
+  }
+  const cmd = (action, input = {}, requestId = randomUUID()) => ({ action, requestId, input });
+  const unrelated = { kind:"app", pattern:"rainbowsix", category:"Gaming" };
+  const ai = { kind:"domain", pattern:"chatgpt.com", category:"AI Interaction" };
+  await saveRules(user, [unrelated]);
+  const request = cmd("upsert_digital_activity_rules", { rules:[ai] });
+  await assert.rejects(execute(other, request), /consent/);
+  const result = await execute(user, request);
+  assert.deepEqual(result.data.rules, [ai, unrelated]);
+  assert.ok(result.data.categories.includes("AI Interaction"));
+  assert.deepEqual(await execute(user, request), result);
+  assert.deepEqual(await rules(other), []);
+  await assert.rejects(execute(user, cmd("upsert_digital_activity_rules", {rules:[ai,ai]})), /Duplicate/);
+  const headers = (await signIn(app, user+"@example.test")).headers;
+  const { access_token: token } = await oauth(app).connect(headers, "digital:summary digital:settings");
+  const nativeCall = async (name, args) => {
+    const response = await rpc(app, token, "tools/call", {name,arguments:args});
+    assert.equal(response.statusCode, 200, response.body);
+    const value = response.json().result;
+    assert.ok(!value.isError && value.structuredContent, JSON.stringify(value));
+    return value.structuredContent;
+  };
+  assert.deepEqual(await nativeCall("list_digital_activity_rules", {}), result.data);
+  const changed = {...ai,category:"AI"};
+  assert.deepEqual((await nativeCall("upsert_digital_activity_rules",{rules:[changed]})).rules,[changed,unrelated]);
+  assert.deepEqual((await execute(user,cmd("list_digital_activity_rules"))).data.rules,[changed,unrelated]);
+  await pool.query("UPDATE core.notion_connections SET command_scopes=ARRAY['digital:summary'] WHERE user_id=$1",[user]);
+  await assert.rejects(execute(user,request),/consent/);
+});
