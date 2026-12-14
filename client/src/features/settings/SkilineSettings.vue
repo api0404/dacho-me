@@ -64,7 +64,7 @@ async function disconnect(){if(!confirm("Disconnect Skiline? Imported records re
         <label>Season starting year<input v-model.number="season" type="number" min="2009" :max="new Date().getFullYear()" required /></label>
         <button class="dashboard-primary" :disabled="busy||status.running">{{ busy?'Synchronizing…':'Sync season' }}</button>
       </form>
-      <p class="muted">Manual sync. Unattended synchronization is not enabled.</p>
+      <p class="muted">Missing profiles are prioritized; repeat a partial import to continue. Unattended synchronization is not enabled.</p>
     </section>
     <section class="dashboard-panel dashboard-inset">
       <SectionHeading title="Historical data"><button type="button" @click="importing=true">Import JSON</button></SectionHeading>

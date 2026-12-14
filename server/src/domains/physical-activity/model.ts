@@ -1,8 +1,13 @@
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
+const sportNames:Record<string,string>={"ski":"Alpine skiing","skiing":"Alpine skiing","alpine skiing":"Alpine skiing","table tennis":"Table tennis","ping pong":"Table tennis","bouldering":"Bouldering","volleyball":"Volleyball","hiking":"Hiking","swimming":"Swimming","running":"Running","cycling":"Cycling","strength training":"Strength training"};
+export function normalizeSport(value:string){
+  const clean=value.trim().replace(/\s+/g," "),key=clean.toLowerCase();
+  return sportNames[key]??key.charAt(0).toUpperCase()+key.slice(1);
+}
 export const manualInput = z.object({
   requestId: z.uuid(),
-  sport: z.string().trim().min(1).max(80),
+  sport: z.string().trim().min(1).max(80).transform(normalizeSport),
   day: z.iso.date(),
   timezone: z.string().max(80).optional(),
   startedAt: z.iso.datetime({offset:true}).optional(),

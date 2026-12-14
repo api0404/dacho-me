@@ -14,5 +14,5 @@ export class ProviderFailure extends Error {
 export interface PullAdapter<T, Selection> {
   readonly id: PullProvider;
   account(secret: string): Promise<string>;
-  pull(secret: string, expectedAccount: string, selection: Selection): Promise<T>;
+  pull(secret: string, expectedAccount: string, selection: Selection): Promise<{value:T;partial:boolean;failure?:ProviderFailure}>;
 }

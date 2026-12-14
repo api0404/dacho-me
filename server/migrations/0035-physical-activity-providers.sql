@@ -67,6 +67,7 @@ CREATE TABLE skiline.days (
   summary jsonb NOT NULL,
   graph jsonb,
   graph_fingerprint text,
+  graph_updated_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(user_id,account_id,day_id),
   FOREIGN KEY(user_id,session_id) REFERENCES physical_activity.sessions(user_id,id) ON DELETE CASCADE

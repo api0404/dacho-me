@@ -64,14 +64,15 @@ export async function runPull<T, Selection, R>(user: string, adapter: PullAdapte
     return { secret: row.credential_secret, account: row.external_account_id };
   });
   try {
-    const value = await adapter.pull(unseal(user,purpose(provider),claim.secret),claim.account,selection);
+    const outcome = await adapter.pull(unseal(user,purpose(provider),claim.secret),claim.account,selection);
     return await inTransaction(postgresPool(), async client => {
       const row = await locked(client,user,provider);
       if (row?.running_id !== run || !row.lease_until || row.lease_until.getTime() <= Date.now())
         throw new HttpError(409,"Provider run expired.");
-      const result = await ingest(client,value);
-      await client.query("UPDATE integrations.sync_runs SET state='success',finished_at=now(),result=$4 WHERE user_id=$1 AND provider=$2 AND id=$3",[user,provider,run,JSON.stringify(result)]);
-      await client.query("UPDATE integrations.connections SET state='connected',last_success=now(),running_id=NULL,lease_until=NULL WHERE user_id=$1 AND provider=$2 AND running_id=$3",[user,provider,run]);
+      const result = await ingest(client,outcome.value);
+      const state=outcome.failure?.code??(outcome.partial?"partial":"connected");
+      await client.query("UPDATE integrations.sync_runs SET state=$5,finished_at=now(),result=$4 WHERE user_id=$1 AND provider=$2 AND id=$3",[user,provider,run,JSON.stringify(result),outcome.partial?"partial":"success"]);
+      await client.query("UPDATE integrations.connections SET state=$4,last_success=CASE WHEN $4='connected' THEN now() ELSE last_success END,running_id=NULL,lease_until=NULL,retry_at=greatest(retry_at,$5::timestamptz) WHERE user_id=$1 AND provider=$2 AND running_id=$3",[user,provider,run,state,outcome.failure?.retryAt??null]);
       return result;
     });
   } catch (error) {

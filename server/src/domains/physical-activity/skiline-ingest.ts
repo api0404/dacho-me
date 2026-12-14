@@ -1,3 +1,4 @@
+import { recordsChanged } from "../../shared/record-events.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { fingerprint } from "../../shared/intent.js";
@@ -9,7 +10,7 @@ function zone(value:string|undefined){
   try {new Intl.DateTimeFormat("en",{timeZone:value});return value;}catch{return null;}
 }
 export async function importSnapshot(user:string,snapshot:SkiSnapshot){
-  return inTransaction(postgresPool(),client=>saveSnapshot(client,user,snapshot));
+  const result=await inTransaction(postgresPool(),client=>saveSnapshot(client,user,snapshot));recordsChanged(user);return result;
 }
 export async function saveSnapshot(client:PoolClient,user:string,snapshot:SkiSnapshot){
   // Separate import lock avoids a connection-row/ingestion lock cycle with the sync runtime.
@@ -47,11 +48,12 @@ export async function saveSnapshot(client:PoolClient,user:string,snapshot:SkiSna
           [user,session,day,timezone,duration,duration===null?"unknown":"provider",location]);
       }
       const changed=!prior||prior.session_id!==session||prior.season!==season.season||fingerprint(prior.summary)!==fingerprint(d)||fingerprint(prior.graph??null)!==fingerprint(graph??null);
-      if(!changed){unchanged++;continue;}
+      if(!changed){if(graphs.has(d.id))await client.query("UPDATE skiline.days SET graph_updated_at=now() WHERE user_id=$1 AND account_id=$2 AND day_id=$3",[user,snapshot.accountId,d.id]);unchanged++;continue;}
       await client.query(`INSERT INTO skiline.days(user_id,account_id,day_id,season,local_day,resort_id,session_id,summary,graph,graph_fingerprint)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
         ON CONFLICT(user_id,account_id,day_id) DO UPDATE SET season=excluded.season,local_day=excluded.local_day,resort_id=excluded.resort_id,session_id=excluded.session_id,summary=excluded.summary,graph=excluded.graph,graph_fingerprint=excluded.graph_fingerprint,updated_at=now()`,
         [user,snapshot.accountId,d.id,season.season,day,resort,session,JSON.stringify(d),graph?JSON.stringify(graph):null,hash]);
+      if(graphs.has(d.id))await client.query("UPDATE skiline.days SET graph_updated_at=now() WHERE user_id=$1 AND account_id=$2 AND day_id=$3",[user,snapshot.accountId,d.id]);
       // Stable representative by provider ID, not sum of duplicate summaries.
       const {rows:[representative]}=await client.query<{summary:typeof d;graph:SkiGraph|null;local_day:string}>("SELECT summary,graph,local_day::text FROM skiline.days WHERE user_id=$1 AND session_id=$2 ORDER BY day_id LIMIT 1",[user,session]);
       const rep=representative.summary,rg=representative.graph,seconds=rep.duration??null;

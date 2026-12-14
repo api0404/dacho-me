@@ -13,13 +13,14 @@ import { useLocationUrl } from "../../shared/useLocationUrl";
 import { navigate,contextualBack } from "../../shared/navigation";
 import { today,formatDay } from "../nutrition/types";
 import SkiDetail from "./SkiDetail.vue";
-type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean;startedAt:string|null;completedAt:string|null};
+type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean;startedAt:string|null;completedAt:string|null;timezone:string|null};
 type Page={items:Session[];nextOffset:number|null};
 const base="/training/sports";
 const {url,follow}=useLocationUrl();
 const detailId=computed(()=>url.value.searchParams.get("sportSession"));
 const sessions=ref<Session[]>([]),nextOffset=ref<number|null>(null),loading=ref(false),loaded=ref(false),error=ref("");
 const sportFilter=ref(""),from=ref(""),to=ref("");
+const originalInterval=ref<{startedAt:string;completedAt:string;timezone:string}>();
 const editor=ref(false),sheet=ref<InstanceType<typeof AppSheet>>(),advanced=ref(false),saving=ref(false),editError=ref(""),editing=ref<Session>();
 const sport=ref("Bouldering"),day=ref(today()),minutes=ref(""),rpe=ref(""),notes=ref(""),location=ref(""),start=ref(""),end=ref("");
 const sports=["Bouldering","Table tennis","Alpine skiing","Volleyball","Hiking","Swimming","Cycling","Running"];
@@ -50,15 +51,15 @@ const href=(s:Session)=>s.origin==="training"?"/training?session="+encodeURIComp
 function open(s?:Session){
   editing.value=s;requestId.value=crypto.randomUUID();sport.value=s?.sport??"Bouldering";day.value=s?.day??today();
   minutes.value=s?.durationSeconds==null?"":String(s.durationSeconds/60);rpe.value=s?.rpe==null?"":String(s.rpe);
-  notes.value=s?.notes??"";location.value=s?.location??"";start.value="";end.value="";advanced.value=!!s;editError.value="";editor.value=true;
+  notes.value=s?.notes??"";location.value=s?.location??"";start.value="";end.value="";originalInterval.value=s?.startedAt&&s.completedAt&&s.timezone?{startedAt:s.startedAt,completedAt:s.completedAt,timezone:s.timezone}:undefined;advanced.value=!!s;editError.value="";editor.value=true;
 }
 function close(){editor.value=false;}
 async function save(){
   if(saving.value)return;saving.value=true;editError.value="";
   try{
     if(Boolean(start.value)!==Boolean(end.value))throw Error("Enter both start and end.");
-    const interval=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:{};
-    const payload={requestId:requestId.value,sport:sport.value,day:day.value,...interval,...(minutes.value&&!start.value?{durationSeconds:Math.round(Number(minutes.value)*60)}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value};
+    const interval=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:originalInterval.value&&day.value===editing.value?.day&&minutes.value===String((editing.value?.durationSeconds??0)/60)?originalInterval.value:{};
+    const payload={requestId:requestId.value,sport:sport.value,day:day.value,title:editing.value?.title??"",...interval,...(minutes.value&&!interval.startedAt?{durationSeconds:Math.round(Number(minutes.value)*60)}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value};
     await apiJson(base+(editing.value?"/"+editing.value.id:""),{method:editing.value?"PUT":"POST",body:JSON.stringify(payload)});
     sheet.value?.dismiss();close();await load();
   }catch(e){editError.value=e instanceof Error?e.message:"Could not save activity.";}finally{saving.value=false;}
@@ -119,7 +120,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
         <label>Session effort (optional)<select v-model="rpe"><option value="">Not recorded</option><option v-for="v in 11" :key="v" :value="String(v-1)">{{ v-1 }}/10</option></select></label>
         <button type="button" :aria-expanded="advanced" @click="advanced=!advanced">Time, location and notes</button>
         <template v-if="advanced">
-          <label>Start<TimePicker v-model="start" label="Activity start" /></label>
+          <p v-if="originalInterval" class="muted">Existing interval is preserved unless the date or duration changes, or a new interval is entered.</p><label>Start<TimePicker v-model="start" label="Activity start" /></label>
           <label>End<TimePicker v-model="end" label="Activity end" /></label>
           <label>Location<input v-model="location" maxlength="160" /></label>
           <label>Notes<textarea v-model="notes" maxlength="4000" rows="3" /></label>

@@ -85,10 +85,11 @@ export async function exchangeCode(email:string,code:string){
   return validSession(value.authToken);
 }
 const pick=(o:Record<string,unknown>,keys:string[])=>Object.fromEntries(keys.filter(k=>o[k]!==undefined&&o[k]!==null).map(k=>[k,o[k]]));
-export const skilineAdapter:PullAdapter<SkiSnapshot,number>={
+type SkiSelection={season:number;graphReads:{id:string;at:string|null}[]};
+export const skilineAdapter:PullAdapter<SkiSnapshot,SkiSelection>={
   id:"skiline",
   account:secret=>new Client(secret).account(),
-  async pull(secret,expectedAccount,season){
+  async pull(secret,expectedAccount,{season,graphReads}){
     const c=new Client(secret),accountId=await c.account();
     if(accountId!==expectedAccount)throw new ProviderFailure("account_mismatch");
     const ticketData=await c.read("getTickets",{locale:"en"});
@@ -106,13 +107,19 @@ export const skilineAdapter:PullAdapter<SkiSnapshot,number>={
     });
     // Validate before requesting IDs; no IDs supplied by the browser are used for graph reads.
     const normalized=parse(snapshotSchema,{accountId,tickets,seasons:[{season,days,graphs:[]}]});
-    // One season per manual run. Keep summaries even if the bounded graph batch is incomplete.
+    const previous=new Map(graphReads.map(g=>[g.id,g.at]));
+    // Missing graphs first, then least recently checked. A later pull advances coverage.
+    const candidates=[...normalized.seasons[0].days].sort((a,b)=>(previous.get(a.id)??"").localeCompare(previous.get(b.id)??"")||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
     const graphs=[];
-    for(const d of normalized.seasons[0].days.slice(0,24)){
-      const data=await c.read("getTicketGraph",{skiingDayId:d.id});
-      const g=parse(object,data.ticketGraph);
-      graphs.push({detail:{skiingDayId:d.id,...pick(g,["minX","maxX","stepX","minY","maxY","stepY","skiingDay","graphData"])}});
+    let graphFailure:ProviderFailure|undefined;
+    for(const d of candidates.slice(0,24)){
+      try{
+        const data=await c.read("getTicketGraph",{skiingDayId:d.id});
+        const g=parse(object,data.ticketGraph);
+        graphs.push({detail:{skiingDayId:d.id,...pick(g,["minX","maxX","stepX","minY","maxY","stepY","skiingDay","graphData"])}});
+      }catch(error){graphFailure=error instanceof ProviderFailure?error:new ProviderFailure("invalid_response");break;}
     }
-    return parse(snapshotSchema,{accountId,tickets,seasons:[{season,days,graphs}]});
+    const value=parse(snapshotSchema,{accountId,tickets,seasons:[{season,days,graphs}]});
+    return {value,partial:!!graphFailure||candidates.length>24,failure:graphFailure};
   },
 };
