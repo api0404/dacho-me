@@ -25,6 +25,7 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 | 10 | [iOS widgets: Scriptable MVP](10-ios-widgets-mvp.md) | P2 | Planned |
 | 11 | [Unified Timeline: cross-domain read model](11-unified-timeline.md) | P2 | Planned |
 | 12 | [Semantic Analytics: generic metrics and dimensions](12-semantic-analytics.md) | P2 (strategic) | Planned |
+| 13 | [Provider adapters and physical activity](13-provider-adapters-and-physical-activity.md) | P1 | Proposed; audit and implementation plan documented |
 
 ## Gates and parallel work
 
