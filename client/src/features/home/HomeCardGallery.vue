@@ -2,20 +2,30 @@
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import type { HomeCard } from "./layout";
+import { computed } from "vue";
+import { moduleLabels, widgetDefinition } from "./widgetRegistry";
 
-defineProps<{ open: boolean; cards: HomeCard[] }>();
+const props = defineProps<{ open: boolean; cards: HomeCard[] }>();
+const groups = computed(() => Object.entries(moduleLabels).map(([module,label])=>({label,cards:props.cards.filter(card=>widgetDefinition(card.type)?.module===module)})).filter(group=>group.cards.length));
 const emit = defineEmits<{ close: []; add: [card: HomeCard]; reset: [] }>();
 </script>
 
 <template>
   <AppSheet :open="open" title="Add cards" @close="emit('close')">
-    <ul v-if="cards.length" class="home-card-gallery">
-      <li v-for="card in cards" :key="card.id">
-        <button type="button" @click="emit('add', card)">
-          <AppIcon name="add" :size="18" />{{ card.label }}
-        </button>
-      </li>
-    </ul>
+    <div v-if="cards.length" class="home-gallery-groups">
+      <section v-for="group in groups" :key="group.label">
+        <h3>{{ group.label }}</h3>
+        <ul class="home-card-gallery">
+          <li v-for="card in group.cards" :key="card.id">
+            <button type="button" @click="emit('add', card)">
+              <AppIcon :name="widgetDefinition(card.type)?.icon || 'add'" :size="18" />
+              <span>{{ card.label }}<small v-if="card.id.startsWith('new:')"> · Add another</small></span>
+              <AppIcon name="add" :size="16" />
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
     <p v-else class="home-note">All cards are on Home.</p>
     <button class="home-layout-reset" type="button" @click="emit('reset')">
       Restore default layout
@@ -24,6 +34,10 @@ const emit = defineEmits<{ close: []; add: [card: HomeCard]; reset: [] }>();
 </template>
 
 <style scoped>
+.home-gallery-groups { display: grid; gap: 16px; }
+.home-gallery-groups h3 { font-size: .8rem; color: var(--muted); font-weight: 550; margin: 0 0 6px; }
+.home-card-gallery button span { flex: 1; text-align: start; }
+.home-card-gallery button small { color: var(--muted); }
 .home-card-gallery {
   margin: 0;
   padding: 0;

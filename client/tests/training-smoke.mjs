@@ -177,6 +177,36 @@ try {
   await trainingCard.evaluate(card => { card.style.removeProperty("min-height"); });
   await customize.click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Next workout", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Strength progress", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Visibility settings for Strength progress", exact: true }).click();
+  const strengthSettings=page.getByRole("dialog",{name:"Strength progress · Settings"});
+  await strengthSettings.getByLabel("Exercise").selectOption(series);
+  await strengthSettings.getByRole("button",{name:"Close",exact:true}).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  const strengthCard=page.locator("[data-home-card=strength] .home-card");
+  await strengthCard.locator(".home-number").filter({hasText:/117\s*kg e1RM/}).waitFor();
+  const nextWorkoutCard=page.locator("[data-home-card=next-workout] .home-card");
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:860});
+    assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"compact widget fits at "+width);
+    const [strengthBox,nextBox]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
+    assert.ok(Math.abs(strengthBox.y-nextBox.y)<1&&Math.abs(strengthBox.height-nextBox.height)<1,"compact cards share row height at "+width);
+  }
+  await nextWorkoutCard.evaluate(el=>{el.style.minHeight="400px";});
+  const [stretchA,stretchB]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
+  assert.ok(Math.abs(stretchA.height-stretchB.height)<1,"compact neighboring widgets stretch");
+  await nextWorkoutCard.evaluate(el=>{el.style.removeProperty("min-height");});
+  await customize.click();
+  await page.getByRole("button",{name:"Strength progress · Make full width",exact:true}).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:860});
+    assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"full-width compact widget fits at "+width);
+  }
+  await customize.click();
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();

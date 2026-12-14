@@ -229,6 +229,7 @@ try{
  assert.deepEqual(layout,[
   ['home-weight','full'],['home-nutrition','half'],['home-training','full'],
   ['home-goals','full'],['home-weekly','half'],
+  ['home-journal-prompts','half'],
  ]);
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:844});
