@@ -5,11 +5,9 @@ import { withAccountWrite } from "../identity/account-deletion.js";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
 import { providers } from "../../integrations/runtime/registry.js";
-import { skilineStatus,requestSkilineCode,connectSkilineCode,connectSkilineToken,disconnectSkiline,syncSkilineSeason } from "../../integrations/jobs/skiline.js";
-import { snapshotSchema,previewSnapshot } from "../../integrations/providers/skiline-model.js";
+import { skilineStatus,requestSkilineCode,connectSkilineCode,connectSkilineToken,disconnectSkiline,refreshSkilineHistory } from "../../integrations/jobs/skiline.js";
 import { manualInput,parse } from "./model.js";
 import { saveManual,deleteManual,listSessions,skiDetail,getSession,updateManual,sessionSummary } from "./store.js";
-import { importSnapshot } from "./skiline-ingest.js";
 const base="/training/sports";
 const page=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(1000000).default(0),sport:z.string().max(80).optional(),from:z.iso.date().optional(),to:z.iso.date().optional()});
 const params=z.object({id:z.uuid()});
@@ -27,8 +25,6 @@ export async function registerPhysicalActivityRoutes(app:FastifyInstance){
   app.delete(base+"/:id",async r=>withAccountWrite(r.principal!.id,()=>deleteManual(r.principal!.id,parse(params,r.params).id)));
   app.get(base+"/skiline/:id",async r=>skiDetail(r.principal!.id,parse(params,r.params).id));
   app.get(base+"/providers",async r=>({providers,skiline:await skilineStatus(r.principal!.id)}));
-  app.post(base+"/skiline/preview",{bodyLimit:8*1024*1024},async r=>previewSnapshot(parse(snapshotSchema,r.body)));
-  app.post(base+"/skiline/import",{bodyLimit:8*1024*1024},async r=>withAccountWrite(r.principal!.id,()=>importSnapshot(r.principal!.id,parse(snapshotSchema,r.body))));
   app.post(base+"/skiline/request-code",rate,async r=>requestSkilineCode(r.principal!.id,parse(z.object({email}),r.body).email));
   app.post(base+"/skiline/verify-code",rate,async r=>{
     const p=parse(z.object({email,code:z.string().regex(/^\d{5}$/)}),r.body);
@@ -40,7 +36,7 @@ export async function registerPhysicalActivityRoutes(app:FastifyInstance){
   });
   app.delete(base+"/skiline/connection",async r=>disconnectSkiline(r.principal!.id));
   app.post(base+"/skiline/sync",rate,async r=>{
-    const {season}=parse(z.object({season:z.number().int().min(2009).max(new Date().getUTCFullYear())}),r.body);
-    return syncSkilineSeason(r.principal!.id,season);
+    parse(z.strictObject({}),r.body??{});
+    return refreshSkilineHistory(r.principal!.id);
   });
 }

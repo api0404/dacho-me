@@ -51,7 +51,7 @@ export type SkiSnapshot=z.infer<typeof snapshotSchema>;
 export type SkiSummary=z.infer<typeof summarySchema>;
 export type SkiGraph=z.infer<typeof graphSchema>;
 
-// The research export uses day-at-midnight timestamps; do not treat them as activity starts.
+// The provider uses day-at-midnight timestamps; do not treat them as activity starts.
 export function skiLocalDate(summary:SkiSummary,graph?:SkiGraph){
   return (graph?.skiingDay.date??summary.date).slice(0,10);
 }
@@ -80,7 +80,7 @@ export function graphKey(g:SkiGraph|undefined){
   // No provider pass/record ID in the fingerprint. Identical profile evidence only.
   return createHash('sha256').update(JSON.stringify([g.minY,g.maxY,g.graphData.map(p=>[p.x,p.y,p.time??null,p.lift??null])])).digest('base64url');
 }
-export function previewSnapshot(snapshot:SkiSnapshot){
+export function snapshotStats(snapshot:SkiSnapshot){
   const groups=new Map<string,number>(), exact=new Set<string>();
   let records=0,graphs=0,duplicateProfiles=0;
   for(const s of snapshot.seasons){

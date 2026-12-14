@@ -1,4 +1,4 @@
-import { claimConnectionRun } from "./runs.js";
+import { claimConnectionRun, type ConnectionRow } from "./runs.js";
 import type { PoolClient } from "pg";
 import { executeClaimed,assertConnectionIdle,type LifecycleAdapter } from "./lifecycle.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
@@ -25,7 +25,7 @@ export async function connectionStatus(user: string, provider: PullProvider) {
   );
   return rows[0] ?? { provider, state: "disconnected", connected: false, running: false };
 }
-export async function bindConnection<T, Selection>(user: string, adapter: PullAdapter<T, Selection>, secret: string, checkBinding?: (client:PoolClient,user:string,account:string)=>Promise<void>) {
+export async function bindConnection<T, Selection>(user: string, adapter: PullAdapter<T, Selection>, secret: string, checkBinding?: (client:PoolClient,user:string,account:string)=>Promise<void>, afterBind?: (client:PoolClient)=>Promise<void>) {
   const account = await adapter.account(secret);
   return inTransaction(postgresPool(), async client => {
     // Serializes initial connection and import, including when a connection does not exist yet.
@@ -40,6 +40,7 @@ export async function bindConnection<T, Selection>(user: string, adapter: PullAd
       "INSERT INTO integrations.connections(user_id,provider,external_account_id,credential_secret,state) VALUES($1,$2,$3,$4,'connected') ON CONFLICT(user_id,provider) DO UPDATE SET credential_secret=excluded.credential_secret,state='connected',retry_at=NULL",
       [user, adapter.id, account, seal(user, purpose(adapter.id), secret)],
     );
+    await afterBind?.(client);
     return connectionStatus(user, adapter.id);
   });
 }
@@ -48,16 +49,34 @@ export async function disconnect(user: string, provider: PullProvider) {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [user, provider]);
     available(await locked(client, user, provider));
     await assertConnectionIdle(client,provider+":"+user);
-    await client.query("UPDATE integrations.connections SET credential_secret=NULL,state='disconnected',running_id=NULL,lease_until=NULL WHERE user_id=$1 AND provider=$2", [user, provider]);
+    await client.query("UPDATE integrations.connections SET credential_secret=NULL,state='disconnected',running_id=NULL,lease_until=NULL,next_run=NULL,retry_at=NULL WHERE user_id=$1 AND provider=$2", [user, provider]);
     return connectionStatus(user, provider);
   });
 }
-export async function runPull<T, Selection, R>(user: string, adapter: PullAdapter<T, Selection>, selection: Selection, ingest: (client: PoolClient, value: T) => Promise<R>) {
+// A provider selects one bounded unit of work under the shared connection lock.
+export async function runPull<T, Selection, R>(
+  user: string,
+  adapter: PullAdapter<T, Selection>,
+  prepare: (client: PoolClient, row: ConnectionRow) => Promise<Selection | null>,
+  ingest: (client: PoolClient, value: T, selection: Selection, outcome: {partial:boolean;failure?:ProviderFailure}) => Promise<R>,
+  options: {trigger:"manual"|"scheduled";cooldownMs?:number},
+): Promise<R | null> {
   const provider=adapter.id;
-  const claim=await inTransaction(postgresPool(),client=>claimConnectionRun(client,user,provider,{trigger:"manual",leaseMs:600000,cooldownMs:30000,blockedStates:["auth_required"]}));
-  if(claim.kind!=="claimed")throw new HttpError(claim.kind==="cooldown"?429:409,claim.kind==="cooldown"?"Provider retry cooldown is active.":claim.kind==="busy"?"Provider sync is already running.":"Connect the provider first.");
-  const run=claim.runId;
-  const secret=claim.row.credential_secret,account=claim.row.external_account_id;
+  const claim=await inTransaction(postgresPool(),async client=>{
+    let selection:Selection|null=null;
+    const run=await claimConnectionRun(client,user,provider,{
+      trigger:options.trigger,leaseMs:600000,cooldownMs:options.cooldownMs??0,
+      blockedStates:["auth_required","account_mismatch"],
+      beforeStart:async row=>{
+        selection=await prepare(client,row);
+        return selection!==null;
+      },
+    });
+    return {run,selection};
+  });
+  if(claim.run.kind!=="claimed"||claim.selection===null)return null;
+  const run=claim.run.runId;
+  const secret=claim.run.row.credential_secret,account=claim.run.row.external_account_id;
   const lifecycle:LifecycleAdapter<Selection,R>={
     id:provider,
     async execute(_context,selection){
@@ -67,7 +86,7 @@ export async function runPull<T, Selection, R>(user: string, adapter: PullAdapte
         state:outcome.partial?"partial":"success",
         connectionState:outcome.failure?.code??(outcome.partial?"partial":"connected"),
         retryAt:outcome.failure?.retryAt,successful:!outcome.partial,error:outcome.failure?.code??null,
-        commit:client=>ingest(client,outcome.value),
+        commit:client=>ingest(client,outcome.value,selection,outcome),
       };
     },
     failure(error){
@@ -75,10 +94,5 @@ export async function runPull<T, Selection, R>(user: string, adapter: PullAdapte
       return {state:code,connectionState:code,retryAt:error instanceof ProviderFailure?error.retryAt:null,error:code};
     },
   };
-  try{return await executeClaimed(lifecycle,{user,runId:run,trigger:"manual"},selection);}
-  catch(error){
-    if(error instanceof HttpError)throw error;
-    const code=error instanceof ProviderFailure?error.code:"unavailable";
-    throw new HttpError(code==="auth_required"?409:code==="rate_limited"?429:502,"Provider sync failed: "+code);
-  }
+  return executeClaimed(lifecycle,{user,runId:run,trigger:options.trigger},claim.selection);
 }

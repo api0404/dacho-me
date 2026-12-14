@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ProviderFailure,type PullAdapter } from "../runtime/registry.js";
-import { snapshotSchema,type SkiSnapshot } from "./skiline-model.js";
+import { snapshotSchema,graphSchema,type SkiSnapshot } from "./skiline-model.js";
 const origin="https://app.skiline.cc";
 const base="https://skiline-myskiline-widget.destos01.prod.alturos.com/api/";
 const MAX_BYTES=8*1024*1024;
@@ -85,11 +85,11 @@ export async function exchangeCode(email:string,code:string){
   return validSession(value.authToken);
 }
 const pick=(o:Record<string,unknown>,keys:string[])=>Object.fromEntries(keys.filter(k=>o[k]!==undefined&&o[k]!==null).map(k=>[k,o[k]]));
-type SkiSelection={season:number;graphReads:{id:string;at:string|null}[]};
+export type SkiSelection={season:number;graphReads:{id:string;at:string|null}[];refreshSince?:string};
 export const skilineAdapter:PullAdapter<SkiSnapshot,SkiSelection>={
   id:"skiline",
   account:secret=>new Client(secret).account(),
-  async pull(secret,expectedAccount,{season,graphReads}){
+  async pull(secret,expectedAccount,{season,graphReads,refreshSince}){
     const c=new Client(secret),accountId=await c.account();
     if(accountId!==expectedAccount)throw new ProviderFailure("account_mismatch");
     const ticketData=await c.read("getTickets",{locale:"en"});
@@ -109,19 +109,26 @@ export const skilineAdapter:PullAdapter<SkiSnapshot,SkiSelection>={
     const normalized=parse(snapshotSchema,{accountId,tickets,seasons:[{season,days,graphs:[]}]});
     const previous=new Map(graphReads.map(g=>[g.id,g.at]));
     // Missing graphs first, then least recently checked. A later pull advances coverage.
-    const candidates=[...normalized.seasons[0].days].sort((a,b)=>(previous.get(a.id)??"").localeCompare(previous.get(b.id)??"")||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+    const needsGraph=(id:string)=>!previous.get(id)||(refreshSince!==undefined&&previous.get(id)!<refreshSince);
+    const candidates=[...normalized.seasons[0].days].filter(d=>refreshSince===undefined||needsGraph(d.id)).sort((a,b)=>(previous.get(a.id)??"").localeCompare(previous.get(b.id)??"")||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
     const graphs=[];
     let graphFailure:ProviderFailure|undefined;
-    for(const d of candidates.slice(0,24)){
+    for(const d of candidates.slice(0,12)){
       try{
         const data=await c.read("getTicketGraph",{skiingDayId:d.id});
         const g=parse(object,data.ticketGraph);
-        graphs.push({detail:{skiingDayId:d.id,...pick(g,["minX","maxX","stepX","minY","maxY","stepY","skiingDay","graphData"])}});
-      }catch(error){graphFailure=error instanceof ProviderFailure?error:new ProviderFailure("invalid_response");break;}
+        const detail=parse(graphSchema,{skiingDayId:d.id,...pick(g,["minX","maxX","stepX","minY","maxY","stepY","skiingDay","graphData"])});
+        if(detail.skiingDay.id!==undefined&&detail.skiingDay.id!==d.id)throw new ProviderFailure("invalid_response");
+        graphs.push({detail});
+      }catch(error){
+        graphFailure=error instanceof ProviderFailure?error:new ProviderFailure("invalid_response");
+        // A malformed individual profile must not prevent later profiles from being fetched.
+        if(graphFailure.code!=="invalid_response")break;
+      }
     }
     const value=parse(snapshotSchema,{accountId,tickets,seasons:[{season,days,graphs}]});
     const fetched=new Set(graphs.map(g=>String(g.detail.skiingDayId)));
-    const missing=candidates.some(d=>!previous.get(d.id)&&!fetched.has(d.id));
+    const missing=candidates.some(d=>needsGraph(d.id)&&!fetched.has(d.id));
     return {value,partial:!!graphFailure||missing,failure:graphFailure};
   },
 };
