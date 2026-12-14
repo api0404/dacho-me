@@ -96,7 +96,7 @@ try {
           leadingToolbar: !!document.querySelector(".page-body > .page-toolbar:first-child, .page-body > :first-child > .page-toolbar:first-child"),
           firstContent: (() => { const el = [...document.querySelector(".page-body").children].find(el => !el.hidden && getComputedStyle(el).display !== "none"); const rect = el.getBoundingClientRect(); return [rect.x, rect.y, rect.width]; })(),
           accountColumns: getComputedStyle(document.querySelector(".account-settings-stack") || document.body).gridTemplateColumns.split(" ").length,
-          trainingColumns: getComputedStyle(document.querySelector(".activity-combined") || document.body).display,
+          trainingColumns: getComputedStyle(document.querySelector(".training-page > .page-body") || document.body).display,
           dashboard: document.querySelector("main").classList.contains("dashboard-page"),
           panelRadius: document.querySelector(".dashboard-panel") ?
             getComputedStyle(document.querySelector(".dashboard-panel")).borderTopLeftRadius : null,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useViewPreference } from "../../shared/mobile/preferences";
 import { apiJson } from "../../shared/api";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -9,7 +10,7 @@ import { completeDay, dayLabel, daysInRange, extendedNumber, observedHours, rece
 import "./activity.css";
 const history = ref<ActivityHistory>();
 const loading = ref(false), error = ref("");
-const period = ref<"weekly" | "monthly">("weekly");
+const period = useViewPreference<"weekly" | "monthly">("steps:period", "weekly", ["weekly", "monthly"]);
 const limit = ref(14);
 const byDay = computed(() => new Map(history.value?.days.filter(day => observedHours(day) > 0).map(day => [day.day, day])));
 const dates = computed(() => history.value ? daysInRange(history.value.from, history.value.to) : []);
