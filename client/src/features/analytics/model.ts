@@ -1,3 +1,4 @@
+import { calendarDay } from "../../shared/calendar";
 export type Grain = "day" | "week" | "month" | "training_session";
 export type Mode = "query" | "correlate" | "discover";
 export type Operation = "sum" | "avg" | "min" | "max";
@@ -19,7 +20,7 @@ export type DiscoveryResult = {start:string;end:string;policy:{version:string;mi
 export const format=(value:number|null|undefined,digits=2)=>value==null?"—":new Intl.NumberFormat(undefined,{maximumFractionDigits:digits}).format(value);
 export const percent=(value:number)=>format(value*100,0)+"%";
 export function dateAt(offset=0){
-  const current=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const current=calendarDay();
   const d=new Date(current+"T12:00:00Z");
   d.setUTCDate(d.getUTCDate()+offset);
   return d.toISOString().slice(0,10);
