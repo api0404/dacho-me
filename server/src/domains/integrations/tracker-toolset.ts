@@ -9,6 +9,7 @@ import { registerBodyTools } from "../weight/mcp-tools.js";
 import { registerTrainingTools } from "../training/mcp-tools.js";
 import { registerBoostcampTools } from "../boostcamp/mcp-tools.js";
 import { registerGoalTools } from "../goals/mcp-tools.js";
+import { registerContextDetailTools } from "./context-detail-tools.js";
 import { registerPlacesTools } from "../places/mcp-tools.js";
 import { registerTrackerTools } from "./tracker-tools.js";
 import { registerSupplementalTrackerTools } from "./supplemental-tracker-tools.js";
@@ -43,6 +44,7 @@ export function registerTrackerToolset(
   )
     registerTrackerTools(server, user, run, has, has);
   registerSupplementalTrackerTools(server, user, run, has);
+  registerContextDetailTools(server, user, run, has);
   registerAnalyticsTools(server, user, run, has);
   registerJournalTools(server, user, run, has);
   registerPublicPageTools(server, user, run, has);

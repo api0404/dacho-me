@@ -44,8 +44,10 @@ const additionalScopes = [
   "links:read",
   "sharing:write",
   "places:summary",
+  "places:detail",
   "occupancy:read",
   "digital:summary",
+  "digital:detail",
   "journal:read",
   "journal:write",
   "journal:settings",
@@ -66,6 +68,8 @@ const scopeLabels: Record<Scope, string> = {
   "journal:write":
     "Write and delete private journal entries and resolve prompts",
   "journal:settings": "Manage private journal metrics and reminder rules",
+  "digital:detail": "Read your chronological app and hostname activity intervals, including exact timestamps",
+  "places:detail": "Read your named place visits, journeys and their timestamps; no raw GPS coordinates",
   "digital:summary":
     "Read private aggregate digital activity, including app and domain usage durations",
   "places:summary":
@@ -112,13 +116,13 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
     ],
   },
   { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
-  { name: "Places & mobility", scopes: ["places:summary"] },
+  { name: "Places & mobility", scopes: ["places:summary", "places:detail"] },
   { name: "Gym occupancy", scopes: ["occupancy:read"] },
   {
     name: "Journal",
     scopes: ["journal:read", "journal:write", "journal:settings"],
   },
-  { name: "Digital activity", scopes: ["digital:summary"] },
+  { name: "Digital activity", scopes: ["digital:summary", "digital:detail"] },
   {
     name: "Files & collections",
     scopes: [
@@ -293,10 +297,10 @@ async function browserSession(
 }
 export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
   if (scope.startsWith("pages:")) return scopes.includes(scope);
-  if (scope === "places:summary") return grants.places;
+  if (scope === "places:summary" || scope === "places:detail") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
   if (scope.startsWith("journal:")) return grants.journal;
-  if (scope === "digital:summary") return grants.digital_activity;
+  if (scope === "digital:summary" || scope === "digital:detail") return grants.digital_activity;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;

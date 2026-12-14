@@ -78,3 +78,21 @@ See the [typed page and publication guide](public-pages-v2.md). Use `describe_to
 See [Semantic Analytics](semantic-analytics.md) for the initial cross-domain query and correlation contracts. Discover live support with `describe_tools`; do not assume the candidate has been deployed.
 
 The `discover_insights` read tool is included in the 12D candidate. Discover its current schema and supported metrics through tool discovery; see [Semantic Analytics](semantic-analytics.md).
+
+
+### Context detail (Places and Digital Activity)
+
+Detailed history is opt-in. Existing summary grants and legacy Notion environment grants do not imply either new detail scope. Native MCP clients must authorize the new scope; Notion users select the corresponding permission in the command-inbox settings. Both use the same tool catalog and account-scoped data sources.
+
+| Tool | Scope | Result |
+| --- | --- | --- |
+| `get_places_timeline` | `places:detail` | Chronological known zones, municipalities, movement, uncertainty and reconstruction; up to 7 days |
+| `list_place_visits` | `places:detail` | Named visits with timestamps, duration and evidence, optional zone/category filter; up to 31 days |
+| `list_place_journeys` | `places:detail` | Reconstructed journeys between named zones, commute flag and common routes; up to 31 days |
+| `get_place_routines` | `places:detail` | Typical confirmed arrival/departure and frequent routes; up to 31 days |
+| `get_digital_activity_timeline` | `digital:detail` | AFK-aware app/hostname intervals, optionally filtered by state; up to 7 days |
+| `get_digital_focus_blocks` | `digital:detail` | Active blocks, configurable short gaps (0–15 minutes), top apps/domains/categories, switches; one day |
+| `get_digital_activity_by_visit` | both detail scopes | Digital activity intersected with individual named visits, unique active time and device-time rankings; one day |
+
+Supply explicit inclusive local dates (`from`, `to`) or `day` as indicated. Timestamps are ISO UTC; results include their local timezone. List results use `limit` / `offset` and return `nextOffset`. No raw GPS coordinates, device identifiers, window titles, full URLs, or content are returned. Identical digital labels are unioned across devices; different labels can overlap. Unique active time is deduplicated and rankings are device-time. Focus blocks describe observed device activity, not measured concentration. Unknown location and missing digital coverage are not evidence of absence; visit-level unique active time is null without overlapping observations. Journey endpoints and times may be reconstructed rather than directly observed.
+
