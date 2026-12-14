@@ -28,6 +28,7 @@ import DailyIntake from "../nutrition/DailyIntake.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import JournalPrompts from "../journal/JournalPrompts.vue";
 import CompactHomeWidget from "./CompactHomeWidget.vue";
+import WidgetState from "./WidgetState.vue";
 import QuickFoodWidget from "./QuickFoodWidget.vue";
 import QuickJournalWidget from "./QuickJournalWidget.vue";
 import { widgetDefinition, standardWidgets } from "./widgetRegistry";
@@ -838,7 +839,7 @@ onUnmounted(() => {
               </p>
               <a
                 class="home-widget-action"
-                :href="'/nutrition?date=' + today() + '&action=quick-add#today'"
+                :href="'/nutrition?date=' + day + '&action=quick-add#today'"
                 ><AppIcon name="add" :size="16" />Add food</a
               >
             </article>
@@ -861,7 +862,7 @@ onUnmounted(() => {
                 <div class="home-card-summary">
                   <p class="home-number">
                     {{ weight.average == null ? "—" : kgText(weight.average) }}
-                    <small>kg</small>
+                    <small v-if="weight.average != null">kg</small>
                   </p>
                   <p class="home-note home-weight-label">
                     <span>7-day avg.</span
@@ -891,7 +892,7 @@ onUnmounted(() => {
                   </p>
                 </div>
                 <ChartInspection
-                  v-if="weight.sparklinePoints.length"
+                  v-if="weight.sparklinePoints.length >= 2"
                   class="home-sparkline"
                   :points="weightChartPoints"
                   label="Daily median weight"
@@ -1062,8 +1063,8 @@ onUnmounted(() => {
               :data-width="card.width"
             />
             <article v-else-if="card.type === 'headcount'" class="home-card" :data-width="card.width">
-              <h3>Gym Observation</h3>
-              <p class="home-note">Choose a studio and Places zone in widget settings.</p>
+              <div class="home-card-heading"><h3><AppIcon name="gymObservation"/>Gym Observation</h3></div>
+              <WidgetState title="Set up gym observation" description="Choose a studio and Places zone." icon="settings" action="Configure widget" @action="editContext(card)"/>
             </article>
             <GoalsSummary
               v-else-if="card.type === 'goals' && card.visible"
@@ -1105,6 +1106,8 @@ onUnmounted(() => {
               :view="widgetView(card, widgetSources)"
               :loading="loading[widgetStatus(card)]"
               :error="errors[widgetStatus(card)]"
+              @configure="editContext(card)"
+              @retry="load"
             />
           </div>
           <template v-if="editingLayout && card.visible">

@@ -57,6 +57,7 @@ import {
   Folder,
   LogOut,
   Users,
+  ChartPie, ChartBar, TrendingUp, Ruler, ClipboardCheck, ListOrdered, Timer, Notebook, CircleGauge, ClipboardList, CalendarCheck, Sandwich,
 } from "@lucide/vue";
 
 // One Lucide set for Vue views and the existing imperative Files controller.
@@ -123,6 +124,9 @@ export const icons = {
   logout: LogOut,
   grip: GripVertical,
   sync: RefreshCw,
+  distribution: ChartPie, ranking: ListOrdered, trend: TrendingUp, measurement: Ruler,
+  adherence: ClipboardCheck, session: Timer, journalHistory: Notebook, gymObservation: CircleGauge,
+  mealHistory: ClipboardList, consistency: CalendarCheck, foodCapture: Sandwich, coverage: ChartBar,
 };
 export type IconName = keyof typeof icons;
 const markup = new Map<string, string>();

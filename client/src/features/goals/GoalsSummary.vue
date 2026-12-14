@@ -132,6 +132,8 @@ onMounted(() => {
   list-style: none;
   padding: 0;
   margin: 10px 0 0;
+  flex: 1;
+  grid-auto-rows: minmax(min-content, 1fr);
 }
 .home-goals-list li {
   min-width: 0;

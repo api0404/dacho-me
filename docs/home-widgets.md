@@ -10,3 +10,6 @@ Verification: existing home model tests extended for repeated instances, legacy 
 
 ## Presentation
 The generic summary/details split is replaced by content-specific compositions: macro gap, ranked applications, categorical distributions, time series, record lists, plan completion, place/session status, check-ins and coverage. Common typography, chart primitives, row components, actions and tokens remain reusable. Digital activity cards use the same estimated/confirmed evidence contract as the module. Wide layouts only switch to columns where the content benefits; row height remains intrinsic and paired cards stretch. New visual components preserve the stored layout and ID contracts.
+
+## Styling ownership
+Home CSS is loaded top down: foundation (tokens, grid, shared card shell, typography, state, actions and statistics), compositions (legacy and domain-specific bodies), editor (drag/resize/settings). No widget may override the card shell merely to repair its own geometry. Component-local styles own module internals. Container queries refine only the relevant composition. Unconfigured cards offer the existing settings sheet; missing and failed data have distinct states. Weight velocity falls back to a recorded weekly average difference, not an extrapolation; classification uses device-time category shares; short desktop intervals retain seconds.
