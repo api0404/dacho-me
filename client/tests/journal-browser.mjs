@@ -42,10 +42,12 @@ try{
     });
     assert.ok(Math.abs(layout.workspaceWidth-layout.contentWidth)<=1,"Journal occupies the full page content width");
     assert.ok(Math.abs(layout.editorWidth-layout.writingWidth)<=1,"Editor fills its writing column");
+    const margins = await workspace.locator(".journal-composer, .journal-day-context, .journal-timeline").evaluateAll(sections=>sections.map(section=>getComputedStyle(section).marginTop));
+    assert.ok(margins.every(margin=>parseFloat(margin)===0),"Workspace sections use grid gaps, not inherited account margins: "+margins.join(", "));
     if(layout.contentWidth>=920){
       assert.equal(layout.columns,2);
       assert.ok(layout.writingWidth>layout.timelineWidth && layout.timelineWidth>=300,"Writing stays primary with usable history");
-      assert.ok(layout.timelineLeft>=layout.writingRight && Math.abs(layout.timelineTop-layout.writingTop)<=1,"Timeline sits beside the composer");
+      assert.ok(layout.timelineLeft>=layout.writingRight && Math.abs(layout.timelineTop-layout.writingTop)<=1,"Timeline sits beside the composer: "+JSON.stringify(layout));
     }else{
       assert.equal(layout.columns,1);
       assert.ok(Math.abs(layout.writingWidth-layout.workspaceWidth)<=1 && layout.timelineTop>=layout.writingBottom,"Narrow layouts retain the writing-first stack");

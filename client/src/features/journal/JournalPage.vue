@@ -461,7 +461,7 @@ onMounted(load);
               </div>
             </article>
           </section>
-          <section v-if="draft" class="journal-composer">
+          <section v-if="draft" class="journal-composer page-section-flush">
             <div class="journal-row journal-date-heading">
               <div><p class="journal-eyebrow">{{ formattedDay(draft.effectiveDay) }}</p><h2>{{ draft.id ? "Edit reflection" : draft.effectiveDay === today() ? "Today" : "Reflection" }}</h2></div>
               <div class="journal-toolbar">
@@ -603,7 +603,7 @@ onMounted(load);
             </div>
           </form>
           </section>
-          <section class="journal-day-context">
+          <section class="journal-day-context page-section-flush">
             <h2>{{ contextDay === today() ? "Today's context" : "Day context" }}</h2>
             <div v-if="dayWorkouts.length || hasNutrition" class="journal-context-cards">
               <button v-for="workout in dayWorkouts" :key="workout.id" type="button" class="journal-context-card"
@@ -620,7 +620,7 @@ onMounted(load);
             <p v-else class="muted">No tracked events for this day.</p>
           </section>
           </div>
-          <section class="journal-timeline journal-section">
+          <section class="journal-timeline journal-section page-section-flush">
             <div class="journal-row"><h2>Timeline</h2><div class="journal-toolbar">
               <button type="button" class="journal-icon-button" aria-label="Search timeline" title="Search timeline" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen"><AppIcon name="search" :size="20" /></button>
               <button type="button" class="journal-icon-button" aria-label="Filters" title="Filters" :aria-expanded="filtersOpen" @click="filtersOpen=true"><AppIcon name="filter" :size="20" /></button>
@@ -738,6 +738,7 @@ onMounted(load);
 .journal-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; width: 100%; min-width: 0; }
 .journal-writing-column { display: grid; align-content: start; gap: 24px; min-width: 0; }
 .journal-composer, .journal-day-context { display: grid; gap: 14px; min-width: 0; }
+.journal-day-context { border-block-start: 1px solid var(--line); padding-block-start: 16px; }
 .journal-workspace h2 { margin: 0; font-size: 1.15rem; }
 .journal-date-heading h2 { font-size: 1.3rem; }
 .journal-eyebrow { color: var(--muted); font-size: .95rem; margin: 0 0 5px; }
