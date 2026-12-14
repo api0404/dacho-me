@@ -467,13 +467,23 @@ export function programSlotSeries(slot: Slot, sessions: Session[]) {
 export function programTargetLabel(slot: Slot) {
   if (!slot.prescriptions?.length) return targetLabel(slot);
   const labels = slot.prescriptions.map(set => {
+    const repUnits = ["rep", "reps", "reps_range", "repetition", "repetitions"];
+    const isReps = [set.targetType, set.targetUnit].some(unit => repUnits.includes(unit.toLowerCase()));
     const target = range([set.targetMin ?? set.target, set.targetMax ?? set.target]);
     const unit = set.targetUnit || set.targetType;
     const effort = set.intensity ?? [];
     const effortUnit = (set.intensityUnit ?? "").replace(/_range$/i, "").toUpperCase();
-    const effortLabel = effort[0] != null && effortUnit
-      ? range([effort[0], effort[1] ?? effort[0]]) + " " + effortUnit : "";
-    return [target + (unit && !/^(rep|reps|reps_range|repetition|repetitions)$/i.test(unit) ? " " + unit : ""), effortLabel].filter(Boolean).join(" · ");
+    const [min, max = min] = effort;
+    const validEffort = min != null && max != null && min <= max && max <= 10 && min >= 0;
+    const effortLabel = validEffort && effortUnit === "RPE" && min > 0
+      ? range([10 - max, 10 - min]) + " RIR"
+      : validEffort && effortUnit === "RIR"
+        ? range([min, max]) + " RIR"
+        : min != null && effortUnit
+          ? range([min, max ?? min]) + " " + effortUnit : "";
+    // Boostcamp can supply a time unit on a repetition target. The rep type
+    // takes precedence, matching the server's normalized prescription.
+    return [target + (unit && !isReps ? " " + unit : ""), effortLabel].filter(Boolean).join(" · ");
   });
   const groups: { label: string; count: number }[] = [];
   for (const label of labels) {

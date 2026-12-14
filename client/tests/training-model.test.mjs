@@ -94,3 +94,12 @@ test("plan links resolve only an unambiguous series and retain varied targets", 
   assert.equal(programSlotSeries(slot, [workout("1", a, b)]), undefined);
   assert.equal(programTargetLabel(slot), "1 × 8 · 2 RIR; 1 × 6 · 1 RIR");
 });
+
+test("repetition target type overrides misleading time unit and converts RPE to RIR", () => {
+  const prescription = { target: 0, targetMin: 5, targetMax: 8,
+    targetType: "reps_range", targetUnit: "minutes", intensity: [8, 9], intensityUnit: "RPE_range" };
+  assert.equal(programTargetLabel({ prescriptions: Array(3).fill(prescription) }), "3 × 5–8 · 1–2 RIR");
+  assert.equal(programTargetLabel({ prescriptions: [{ ...prescription, targetType: "duration", targetUnit: "minutes" }] }), "1 × 5–8 minutes · 1–2 RIR");
+  assert.equal(programTargetLabel({ prescriptions: [{ ...prescription, intensity: [9], intensityUnit: "RPE" }] }), "1 × 5–8 · 1 RIR");
+  assert.equal(programTargetLabel({ prescriptions: [{ ...prescription, intensity: [0], intensityUnit: "RIR" }] }), "1 × 5–8 · 0 RIR");
+});

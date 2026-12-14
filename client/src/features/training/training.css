@@ -693,7 +693,7 @@ a.training-plan-day-heading:hover h3,
   overflow-wrap: anywhere;
 }
 .training-plan-slots li > span {
-  max-width: 18ch;
+  max-width: min(24ch, 100%);
   text-align: end;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
