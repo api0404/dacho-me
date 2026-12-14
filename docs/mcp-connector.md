@@ -108,7 +108,7 @@ command from the assistant. By default these tools are disabled.
    Actions read/write and Contents read. Set an expiration and rotate before it
    expires. Do not paste the token into chat or Notion.
 2. On the VPS identify the exact verified administrator account ID:
-   `sudo -u postgres psql -p 5434 -d dacho_me -c "SELECT id,name,email FROM identity.\\\"user\\\" WHERE role='admin';"`
+   `sudo -u postgres psql -p 5434 -d dacho_me`, then run `SELECT id,name,email FROM identity."user" WHERE role = 'admin';`
    (or run the SQL in a trusted database session; select the intended owner).
 3. Store the following in a root-owned, mode-0600
    `/etc/dacho-me-release.env` file using `sudoedit`:
