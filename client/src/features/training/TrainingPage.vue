@@ -466,7 +466,7 @@ onMounted(() => {
 <template>
   <component
     :is="settingsOnly ? 'div' : 'main'"
-    :class="{ 'settings-embedded': settingsOnly, 'training-detail-view': detailId }"
+    :class="{ 'settings-embedded': settingsOnly, 'training-detail-view': detailId || sportDetail }"
     class="training-page account-page dashboard-page page-grid site-frame"
   >
     <PageHeader
@@ -523,7 +523,7 @@ onMounted(() => {
         <p v-else class="muted">Workout unavailable.</p>
       </template>
     </div>
-    <div v-else class="page-body dashboard-stack">
+    <div v-else :class="sportDetail ? 'workout-detail-page' : 'dashboard-stack'" class="page-body">
       <a v-if="subpage && !settings && !sportDetail" class="workout-back" :href="href(active === 'Movement' ? 'Sessions' : 'Workouts')" data-app-navigation="ignore" @click.prevent="navigate(href(active === 'Movement' ? 'Sessions' : 'Workouts'), { restore: true, direction: 'back' })"><AppIcon name="back" :size="18" />{{ active === 'Movement' ? 'Sessions' : 'Training' }}</a>
       <PageToolbar
         v-if="active === 'Exercises' && focused"

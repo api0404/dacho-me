@@ -3,7 +3,6 @@ import { ref,watch } from "vue";
 import {apiJson} from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import SectionHeading from "../../shared/SectionHeading.vue";
 type Graph={minY?:number;maxY?:number;graphData:{x:number;y:number;time?:string;lift?:string}[]};
 type Record={id:string;summary:{verticalMeters?:number;slopeDistance?:number;liftCount?:number};graph?:Graph|null};
 const props=defineProps<{id:string;reviewRequired:boolean}>();
@@ -22,9 +21,9 @@ function profile(g:Graph){
   <LoadingSkeleton v-else-if="!records" layout="chart" label="Loading ski profile…" />
   <template v-else>
     <InlineNotice v-if="reviewRequired">Overlapping records may represent the same outing. Do not add them together.</InlineNotice>
-    <section v-for="record in records.filter(r=>r.id===source)" :key="record.id" class="dashboard-panel dashboard-inset">
-      <SectionHeading title="Ski day" />
-      <dl class="activity-summary"><div class="dashboard-stat"><dt>Vertical</dt><dd>{{ n(record.summary.verticalMeters) }} m</dd></div><div class="dashboard-stat"><dt>Distance</dt><dd>{{ n(record.summary.slopeDistance===undefined?undefined:record.summary.slopeDistance/1000) }} km</dd><small>Estimated</small></div><div class="dashboard-stat"><dt>Lift rides</dt><dd>{{ n(record.summary.liftCount) }}</dd></div></dl>
+    <section v-for="record in records.filter(r=>r.id===source)" :key="record.id" class="sport-detail-section">
+      <h2>Ski day</h2>
+      <dl class="workout-kpis ski-kpis"><div><dt>Vertical</dt><dd>{{ n(record.summary.verticalMeters) }} m</dd></div><div><dt>Piste distance</dt><dd>{{ n(record.summary.slopeDistance===undefined?undefined:record.summary.slopeDistance/1000) }} km</dd></div><div><dt>Lift rides</dt><dd>{{ n(record.summary.liftCount) }}</dd></div></dl>
       <template v-if="record.graph&&profile(record.graph)">
         <h3>Altitude profile</h3>
         <svg viewBox="0 0 320 128" role="img" aria-label="Modelled Skiline altitude profile" class="activity-ski-chart">
@@ -32,11 +31,11 @@ function profile(g:Graph){
           <polyline :points="profile(record.graph)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
           <text x="30" y="124" font-size="9" fill="currentColor">{{ record.graph.graphData.find(p=>p.time)?.time }}</text><text x="315" y="124" text-anchor="end" font-size="9" fill="currentColor">{{ [...record.graph.graphData].reverse().find(p=>p.time)?.time }}</text>
         </svg>
-        <p class="muted">Modelled profile, not GPS · Skiline</p>
+        <p class="muted sport-source">Modelled profile and piste distance · Skiline, not GPS</p>
         <h3>Lift history</h3>
-        <div v-for="(point,index) in record.graph.graphData.filter(p=>p.lift)" :key="index" class="activity-session-link"><span>{{ point.lift }}</span><small>{{ point.time??'—' }}</small></div>
+        <ol class="ski-lifts"><li v-for="(point,index) in record.graph.graphData.filter(p=>p.lift)" :key="index"><time>{{ point.time??'—' }}</time><span>{{ point.lift }}</span></li></ol>
       </template>
     </section>
-    <section class="dashboard-panel dashboard-inset"><SectionHeading title="Source records"/><label>Provider record<select v-model="source"><option v-for="r in records" :key="r.id" :value="r.id">{{ r.id }}</option></select></label><p class="muted">{{ records.length }} record(s) · one canonical activity</p></section>
+    <details class="sport-detail-section sport-source-records"><summary>Source records · {{ records.length }}</summary><label v-if="records.length>1">Provider record<select v-model="source"><option v-for="r in records" :key="r.id" :value="r.id">{{ r.id }}</option></select></label><p v-else class="muted">Record {{ records[0]?.id }}</p><p class="muted">One canonical activity</p></details>
   </template>
 </template>

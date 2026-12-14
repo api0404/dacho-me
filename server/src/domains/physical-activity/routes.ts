@@ -6,8 +6,8 @@ import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
 import { providers } from "../../integrations/runtime/registry.js";
 import { skilineStatus,requestSkilineCode,connectSkilineCode,connectSkilineToken,disconnectSkiline,refreshSkilineHistory } from "../../integrations/jobs/skiline.js";
-import { manualInput,parse } from "./model.js";
-import { saveManual,deleteManual,listSessions,skiDetail,getSession,updateManual,sessionSummary } from "./store.js";
+import { manualInput,annotationInput,parse } from "./model.js";
+import { saveManual,deleteManual,listSessions,skiDetail,getSession,updateManual,sessionSummary,updateActivityAnnotations } from "./store.js";
 import { placeRuleConfig, savePlaceRule, deletePlaceRule, placeSuggestions, decidePlaceSuggestion, ruleInput, decisionInput } from "./place-suggestions.js";
 const base="/training/sports";
 const page=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(1000000).default(0),sport:z.string().max(80).optional(),from:z.iso.date().optional(),to:z.iso.date().optional()});
@@ -28,6 +28,7 @@ export async function registerPhysicalActivityRoutes(app:FastifyInstance){
   app.get(base+"/:id",async r=>getSession(r.principal!.id,parse(params,r.params).id));
   app.post(base,async r=>withAccountWrite(r.principal!.id,()=>saveManual(r.principal!.id,parse(manualInput,r.body))));
   app.put(base+"/:id",async r=>withAccountWrite(r.principal!.id,()=>updateManual(r.principal!.id,parse(params,r.params).id,parse(manualInput,r.body))));
+  app.patch(base+"/:id/annotations",async r=>withAccountWrite(r.principal!.id,()=>updateActivityAnnotations(r.principal!.id,parse(params,r.params).id,parse(annotationInput,r.body))));
   app.delete(base+"/:id",async r=>withAccountWrite(r.principal!.id,()=>deleteManual(r.principal!.id,parse(params,r.params).id)));
   app.get(base+"/skiline/:id",async r=>skiDetail(r.principal!.id,parse(params,r.params).id));
   app.get(base+"/providers",async r=>({providers,skiline:await skilineStatus(r.principal!.id)}));

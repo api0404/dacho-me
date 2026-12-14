@@ -4,3 +4,29 @@
 .activity-sport-presets { display:flex; flex-wrap:wrap; gap:.5rem; }
 .activity-sport-presets button { flex:1 1 30%; }
 .activity-sport-presets button[aria-pressed=true] { border-color:var(--text); }
+
+/* Use the workout detail hierarchy for all physical activities. */
+.sport-detail { display:grid; gap:.9rem; }
+.has-mobile-shell .workout-detail .sport-back { display:inline-flex; }
+.sport-detail .sport-back { justify-self:start; min-height:32px; }
+.sport-title-row { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.sport-title-row h1 { margin:.1rem 0 .3rem; overflow-wrap:anywhere; }
+.sport-edit { flex-shrink:0; display:grid; place-items:center; inline-size:42px; block-size:42px; padding:0; }
+.sport-detail .sport-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:.85rem .35rem; }
+.sport-detail .ski-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+.sport-detail .workout-kpis dd { white-space:normal; overflow-wrap:anywhere; font-size:clamp(1rem,4vw,1.45rem); }
+.sport-effort { color:inherit; font:inherit; padding:0; background:transparent; border:0; text-align:left; text-decoration:underline; text-underline-offset:.2em; min-height:28px; }
+.sport-source { margin:.3rem 0 0; font-size:.8rem; line-height:1.45; }
+.sport-notes { margin:.6rem 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sport-detail-section,.sport-detail-footer { border-top:1px solid var(--line); padding-block-start:.8rem; min-width:0; }
+.sport-detail-section h2 { font-size:1.15rem; margin:0 0 .6rem; }
+.sport-detail-section h3 { font-size:.95rem; margin:1.2rem 0 .55rem; font-weight:600; }
+.sport-detail-section .activity-ski-chart { display:block; }
+.ski-lifts { padding:0; margin:0; list-style:none; }
+.ski-lifts li { display:grid; grid-template-columns:3.4rem minmax(0,1fr); align-items:baseline; gap:.6rem; padding:.65rem 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+.ski-lifts li:last-child { border-bottom:0; }
+.ski-lifts time { font-variant-numeric:tabular-nums; color:var(--muted); font-size:.8rem; }
+.sport-source-records { font-size:.85rem; color:var(--muted); }
+.sport-source-records summary { cursor:pointer; }
+.sport-source-records label { display:grid; gap:.35rem; margin-top:.5rem; }
+.sport-delete { background:transparent; border:0; color:var(--muted); padding:.5rem 0; font-size:.85rem; }
