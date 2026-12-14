@@ -1,6 +1,6 @@
 # 12 — Semantic Analytics: generic queries and cross-domain insights
 
-**Status:** 12A–12C merged; 12D–12E implementation candidate — final CI pending  
+**Status:** Initial 12A–12E scope in released baseline; extensions, live source parity and broader benchmarks remain open  
 **Priority:** P2 (strategic)  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** Stable PostgreSQL and domain contracts. Digital Activity and Journal are required for their respective metrics, not for the initial analytics MVP. The Unified Timeline is complementary, not a blocking dependency.
@@ -288,7 +288,7 @@ Arbitrary SQL or user-defined executable expressions; speculative warehouse/cube
 
 Follow the [repository test and release guide](../development.md). Use disposable PostgreSQL databases, synthetic fixtures and mocked integrations. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Expand only from measured use cases and update this roadmap before additional scope.
 
-## Checkpoint
+## Historical implementation checkpoint
 
 - Status: 12A–12C merged in fc3bf5a; 12D–12E candidate pending CI
 - Source baseline: `64eaf03` (2026-12-11)
@@ -300,3 +300,8 @@ Follow the [repository test and release guide](../development.md). Use disposabl
 
 - Shared query service, bounded `discover_insights` (maximum 12 daily metrics, 66 pairs, four curated templates, 30–90 elapsed days), authenticated browser API and responsive Explorer under More → Analytics.
 - No background jobs or cached results: all scans re-read currently authorized sources. Account-keyed saved browser query definitions only; no server synchronization. No new migrations. Synthetic benchmark fixture records elapsed time; broader representative workload and production measurements remain open. No causal or statistical significance claims. Final CI and browser layout checks pending.
+
+
+## Release checkpoint (2026-12-14)
+
+Full validation [49280737930](https://github.com/api0404/dacho-me/actions/runs/49280737930) and deployment [49281878781](https://github.com/api0404/dacho-me/actions/runs/49281878781) passed for `185ab98`. This supersedes earlier release-blocked status for the overall release, not individual unverified acceptance items. See [current status](../current-status.md). No independent live account/device checks were performed in this documentation review.
