@@ -14,7 +14,7 @@ async function load(){
   const capture=refresh.freshness.capture(),owner=appUser.value?.id;
   if(!owner)return;
   loading.value=true;
-  try {const result=await apiJson<{items:Suggestion[]}>(base);if(owner===appUser.value?.id){items.value=result.items;refresh.freshness.markFresh(capture);}}
+  try {const result=await apiJson<{items:Suggestion[]}>(base);if(owner===appUser.value?.id){items.value=Array.isArray(result.items)?result.items:[];refresh.freshness.markFresh(capture);}}
   catch { if(owner===appUser.value?.id)items.value=[]; } finally {loading.value=false;}
 }
 watch(()=>appUser.value?.id,()=>{items.value=[];error.value="";void load();});
