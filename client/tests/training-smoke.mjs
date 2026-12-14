@@ -43,6 +43,7 @@ let display = { unit: "percent", capacity: 25 };
 const occupied = { studios: [studio], studio, state: "valid",
   latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
   observed: [{ start: Date.parse("2026-11-24T11:00:00Z"), percentage: 18 }],
+  experimental: { version: "fixture-v1", estimatedPeople: 4.2, plausibleRange: { low: 2, high: 7 }, observations: 3, visits: 1, evaluation: { model: { count: 3, mae: 2.5, bias: 0 }, provider: { count: 3, mae: 5.3, bias: 0 } } },
   forecasts: [
     { start: Date.parse("2026-11-24T13:00:00Z"), baseline: 35, provider: 20 },
     { start: Date.parse("2026-11-24T14:00:00Z"), baseline: 50, provider: 30 },
@@ -125,7 +126,10 @@ try {
   await gym.getByText("24%", { exact: true }).waitFor();
   await gym.getByText("Low occupancy", { exact: true }).waitFor();
   await gym.getByText("Updated 2 min ago", { exact: true }).waitFor();
-  await gym.getByText("Expected to increase until 15:00", { exact: true }).waitFor();
+  await gym.getByText("~4 people", { exact: true }).waitFor();
+  await gym.getByText("Model estimate", { exact: true }).waitFor();
+  assert.equal(await gym.getByText("Experimental model", { exact: true }).count(), 0, "Home omits model diagnostics");
+  assert.equal(await gym.getByText("Expected to increase until 15:00", { exact: true }).count(), 0, "Home omits secondary trend copy");
   await gym.getByLabel("12:00 · Observed 18%", { exact: true }).waitFor();
   await gym.getByLabel("13:00 · Live 24%", { exact: true }).waitFor();
   await gym.getByLabel("14:00 · Forecast 35%", { exact: true }).waitFor();
@@ -168,7 +172,7 @@ try {
   await trainingCard.evaluate(card => { card.style.minHeight = "360px"; });
   const [gymBounds, trainingBounds, chartBounds] = await Promise.all([gym.boundingBox(), trainingCard.boundingBox(), gymChart.boundingBox()]);
   assert.ok(Math.abs(gymBounds.height - trainingBounds.height) < 1, "desktop cards share a bottom edge");
-  assert.ok(chartBounds.height > originalChartHeight + 20, "gym uses additional height for the chart");
+  assert.ok(Math.abs(chartBounds.height - originalChartHeight) < 2 && chartBounds.height <= 100, "chart stays bounded when the neighboring card grows");
   await gym.screenshot({ path: "/tmp/dacho-gym-aligned.png" });
   await trainingCard.evaluate(card => { card.style.removeProperty("min-height"); });
   await customize.click();
@@ -210,7 +214,14 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await headcount.waitFor({ state: "detached" });
   await page.setViewportSize({ width: 320, height: 860 });
-  await gym.getByRole("link", { name: "Bedtime" }).click();
+  await gym.getByRole("link", { name: "Details", exact: true }).click();
+  const liveDetails = page.getByRole("region", { name: "Live occupancy" });
+  await liveDetails.getByText("Expected to increase until 15:00", { exact: true }).waitFor();
+  await liveDetails.getByText("Experimental model", { exact: true }).click();
+  await liveDetails.getByText("Plausible range", { exact: true }).waitFor();
+  await liveDetails.getByText("2–7 people", { exact: true }).waitFor();
+  await liveDetails.getByText("Replay MAE", { exact: true }).waitFor();
+  await liveDetails.getByRole("link", { name: "Bedtime" }).click();
   const settings = page.getByRole("region", { name: "Preferred sleep time" });
   await settings.getByLabel("Bedtime").fill("14:00");
   assert.ok(await settings.evaluate(el => el.scrollWidth <= el.clientWidth), "bedtime settings fit at 320px");
