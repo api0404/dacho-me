@@ -161,7 +161,7 @@ onMounted(() => {
 }
 .home-goal-performance {
   margin-block: 7px;
-  font-size: 1.2rem;
+  font-size: var(--home-text-hero-size, 1.2rem);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

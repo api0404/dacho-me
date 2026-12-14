@@ -12,8 +12,9 @@
 .home-day.future { opacity:.5; }
 .home-card .home-weight-label { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:0; font-size:var(--home-secondary-size); }
 .home-page .home-refresh-status { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:8px; border:0; background:transparent; color:var(--muted); }
+.home-nutrition { --intake-macro-margin: 0; }
 .home-nutrition .daily-intake { flex:1; display:flex; flex-direction:column; gap:var(--home-space-md); justify-content:center; }
-.home-nutrition .intake-macros { margin:0; }
+
 @container (min-width:360px) {
   .home-movement-details:has(.home-average),.home-weight-details:has(.home-sparkline) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .home-movement-details .home-average { flex-direction:column-reverse; border-block-start:0; border-inline-start:1px solid var(--line); padding:0 0 0 var(--home-space-lg); margin:0; }
@@ -27,7 +28,7 @@
 @container (max-width:240px) { .home-week { gap:2px; } .home-day { width:min(100%,24px); } }
 
 /* Nutrition: three independent, equally weighted macro targets, no right-hand sidebar. */
-.widget-remaining { gap:10px; }
+.widget-remaining { gap:var(--home-space-md); }
 .widget-macro-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; padding:8px 0 0; border-top:1px solid var(--line); }
 .widget-macro-grid > div { min-width:0; }
 .widget-macro-grid > div + div { border-inline-start:1px solid var(--line); padding-inline-start:10px; }
@@ -59,7 +60,7 @@
 .widget-trend-chart > * { width:100%; min-height:48px; display:flex; align-items:stretch; }
 .widget-trend-chart svg { display:block; width:100%; height:100%; min-height:48px; overflow:visible; }
 .widget-chart-guide { stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke; }
-.widget-status .widget-workout .widget-record-list { margin-top:0; }
+.widget-status .widget-stat-grid { margin-block-start:auto; }
 .widget-record-list { display:flex; flex-direction:column; list-style:none; margin:0; padding:0; flex:1; gap:0; }
 .widget-record-list li { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; justify-content:center; padding:9px 0; }
 .widget-record-list li + li { border-top:1px solid var(--line); }
@@ -79,8 +80,6 @@
 .widget-ring-fill { stroke:var(--widget-ink); }
 .widget-insight-title { font-size:1.04rem; font-weight:550; line-height:1.4; margin:0; overflow-wrap:anywhere; }
 .widget-insight-coverage { margin-top:auto; }
-.widget-distribution-body .widget-distribution { margin-block:0; }
-.widget-remaining .widget-macro-grid { margin-block-start:0; }
 .widget-coverage { display:grid; gap:6px; width:100%; }
 .widget-coverage-header,.widget-coverage-row { display:grid; grid-template-columns:minmax(4.5rem,1fr) minmax(0,2fr); align-items:center; gap:8px; font-size:var(--widget-label); color:var(--muted); }
 .widget-coverage-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; min-width:0; }
@@ -90,7 +89,6 @@
 .widget-coverage-single :is(.widget-coverage-header,.widget-coverage-row) { grid-template-columns:minmax(0,1fr); }
 .widget-coverage-single .widget-coverage-days span { height:16px; }
 .widget-coverage-body .widget-coverage { flex:1; align-content:space-evenly; }
-.widget-consistency .widget-coverage { margin:0; }
 
 /* Capture: use the card body for interaction and reserve the footer for actions. */
 .home-quick-widget { gap:var(--home-space-xs); }
@@ -99,7 +97,7 @@
 .home-quick-form :is(input,select,textarea) { box-sizing:border-box; width:100%; min-width:0; max-width:100%; font-size:.92rem; }
 .home-quick-fields { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:end; gap:var(--home-space-sm); }
 .home-quick-favorites { display:flex; flex-wrap:wrap; gap:6px; }
-.home-quick-favorites button { min-width:0; max-width:100%; font-size:var(--home-secondary-size); padding:6px 9px; text-align:start; min-height:32px; }
+.home-quick-favorites button { min-width:0; max-width:100%; font-size:var(--home-secondary-size); padding:6px 9px; text-align:start; min-height:32px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .home-quick-favorites button[aria-pressed=true] { border-color:var(--muted); background:var(--panel-hover); color:var(--text); }
 .home-quick-preview { margin:0; padding-block-start:8px; border-top:1px solid var(--line); display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,3.4rem),1fr)); gap:8px; }
 .home-quick-preview dt { font-size:var(--home-secondary-size); color:var(--muted); }
@@ -113,7 +111,14 @@
 @container (max-width:240px) { .home-quick-fields { grid-template-columns:minmax(0,1fr); } .home-quick-preview { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 /* Composition-specific sizing: widen only when the content has room. */
-.widget-workout .widget-record-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-content:start; gap:8px 16px; }
+.widget-workout .widget-record-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-content:start; gap:var(--home-space-sm) var(--home-space-lg); }
+.widget-workout-more { margin:0; color:var(--muted); font-size:var(--home-secondary-size); }
+.widget-workout-more-narrow { display:none; }
+@container (max-width:350px) {
+  .widget-workout .widget-record-list li:nth-child(n+4) { display:none; }
+  .widget-workout-more-wide { display:none; }
+  .widget-workout-more-narrow { display:block; }
+}
 .widget-workout .widget-record-list li { border-top:1px solid var(--line); padding:8px 0; }
 .widget-workout .widget-record-line { gap:6px; }
 .widget-workout .widget-record-copy { flex-basis:0; }
@@ -124,7 +129,6 @@
 .widget-consistency .widget-stat-grid { margin-block-start:0; }
 .widget-record-list:has(li:only-child) { justify-content:flex-start; }
 .widget-record-list li:only-child { flex:0 1 auto; justify-content:flex-start; }
-.widget-stat-grid + .widget-distribution { margin-block-start:0; }
 @container (min-width:440px) {
   .widget-trend:has(.widget-trend-chart) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); align-items:center; gap:var(--home-space-lg); }
   .widget-trend .widget-trend-chart { height:100%; max-height:130px; align-self:center; }

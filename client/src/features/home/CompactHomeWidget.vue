@@ -16,9 +16,9 @@ const emit=defineEmits<{configure:[];retry:[]}>();
 const definition = computed(()=>widgetDefinition(props.card.type)!);
 const trend = computed(()=>["weight-velocity","strength","measurements","saved-metric"].includes(props.card.type));
 const distribution = computed(()=>["activity-breakdown","place-time","screen-time"].includes(props.card.type));
-const populated = computed(()=>!!(props.view.value&&props.view.value!=="—"||props.view.rows?.length||props.view.segments?.length||props.view.coverage?.length));
-const needsSetup=computed(()=>!!definition.value.selection&&!props.card.selection);
 const chartAvailable=computed(()=>(props.view.chart??[]).filter(v=>v!=null&&Number.isFinite(v)).length>=2);
+const populated = computed(()=>!!(props.view.value&&props.view.value!=="—"||props.view.rows?.length||props.view.segments?.length||props.view.coverage?.length||chartAvailable.value));
+const needsSetup=computed(()=>!!definition.value.selection&&!props.card.selection);
 const rows = computed(()=>props.view.rows??[]);
 const headerContext = computed(()=>["top-apps","meals","journal-history","coverage","milestones"].includes(props.card.type)?props.view.context:undefined);
 const link= computed(()=>props.view.href||definition.value.href);
@@ -33,7 +33,7 @@ const link= computed(()=>props.view.href||definition.value.href);
     <p v-if="headerContext" class="widget-narrow-context">{{headerContext}}</p>
     <WidgetState v-if="needsSetup" :title="'Choose ' + definition.selection?.toLowerCase()" description="Select what this widget should display." icon="settings" action="Configure widget" @action="emit('configure')"/>
     <WidgetState v-else-if="loading && !populated" title="Loading…" icon="loading"/>
-    <WidgetState v-else-if="error && !populated" title="Unable to refresh" description="No current data is available." icon="warning" action="Retry" @action="emit('retry')"/>
+    <WidgetState v-else-if="(error || view.failure) && !populated" title="Unable to refresh"  :description="view.failure || 'No current data is available.'" icon="warning" action="Retry" @action="emit('retry')"/>
     <WidgetState v-else-if="card.type==='insight'&&!populated" title="No ranked insights yet" description="More paired observations are needed for a reliable association." icon="analysis"/>
     <WidgetState v-else-if="trend&&!populated" title="No recorded values" :description="view.detail" icon="history"/>
     <template v-else>
@@ -80,6 +80,10 @@ const link= computed(()=>props.view.href||definition.value.href);
       <div v-else-if="card.type==='next-workout'" class="widget-body widget-workout">
         <WidgetMetric :value="view.value" :label="view.detail" :context="view.context" text-value/>
         <WidgetRecordList v-if="rows.length" :rows="rows" kind="workout"/>
+        <p v-if="(view.totalRows??0)>3" class="widget-workout-more">
+          <span class="widget-workout-more-narrow">+{{(view.totalRows??0)-3}} more exercises</span>
+          <span v-if="(view.totalRows??0)>6" class="widget-workout-more-wide">+{{(view.totalRows??0)-6}} more exercises</span>
+        </p>
       </div>
       <div v-else-if="card.type==='adherence'" class="widget-body widget-adherence">
         <div class="widget-adherence-hero">
@@ -115,8 +119,8 @@ const link= computed(()=>props.view.href||definition.value.href);
       </div>
       <p v-else class="widget-empty">No records yet.</p>
     </template>
-    <footer v-if="!needsSetup && (populated || !error) && (error||view.note||view.action)" class="widget-footer">
-      <p v-if="error" class="widget-footnote" role="status">Could not refresh data.</p>
+    <footer v-if="!needsSetup && (populated || !(error||view.failure)) && (error||view.failure||view.note||view.action)" class="widget-footer">
+      <p v-if="error||view.failure" class="widget-footnote" role="status">{{view.failure||"Could not refresh data."}}</p>
       <p v-else-if="view.note && (populated || !['meals','journal-history','milestones','top-apps'].includes(card.type))" class="widget-footnote">{{view.note}}</p>
       <a v-if="view.action" class="home-widget-action" :href="link"><AppIcon :name="card.type==='remaining'?'add':'right'" :size="16"/>{{view.action}}</a>
     </footer>

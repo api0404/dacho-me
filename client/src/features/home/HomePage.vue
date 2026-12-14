@@ -184,7 +184,8 @@ const contextLocalTime = computed(() => {
 });
 const matchesContext = (card: HomeCard) =>
   homeCardMatches(card, context.value?.currentZoneId ?? null, contextLocalTime.value, new Date(contextClock.value).getDay());
-const candidateCards = computed(() => eligibleCards.value.filter(card => card.visible && (editingLayout.value || matchesContext(card))));
+const headcountNeedsSetup = (card:HomeCard) => card.type==="headcount" && (!card.studioId || !card.context?.zoneId);
+const candidateCards = computed(() => eligibleCards.value.filter(card => card.visible && (editingLayout.value || headcountNeedsSetup(card) || matchesContext(card))));
 const readNeeds = computed(() => homeReadNeeds(candidateCards.value, available.value));
 function matchesData(card: HomeCard) {
   if (!card.context?.condition) return true;
@@ -205,8 +206,8 @@ function matchesData(card: HomeCard) {
   });
 }
 const shownCards = computed(() => {
-  const cards = candidateCards.value.filter(card=>editingLayout.value||matchesData(card));
-  return editingLayout.value ? cards : [...cards].sort((a,b)=>Number(!!b.pinWhenActive)-Number(!!a.pinWhenActive));
+  const cards = candidateCards.value.filter(card=>editingLayout.value||headcountNeedsSetup(card)||matchesData(card));
+  return editingLayout.value ? cards : [...cards].sort((a,b)=>Number(!!b.pinWhenActive&&!headcountNeedsSetup(b))-Number(!!a.pinWhenActive&&!headcountNeedsSetup(a)));
 });
 
 let contextGeneration = 0;

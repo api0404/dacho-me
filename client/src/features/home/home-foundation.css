@@ -15,6 +15,8 @@
   --home-hero-size: clamp(1.45rem, 5vw, 2rem);
   --home-text-hero-size: 1.3rem;
   --home-track-size: 6px;
+  --home-card-min-height: 13.25rem;
+  --home-control-min-height: 40px;
   --home-trend-ink: color-mix(in srgb, var(--text) 58%, var(--training-accent));
   --home-data-ink: color-mix(in srgb, var(--text) 72%, var(--home-trend-ink));
   min-width: 0;
@@ -53,7 +55,7 @@
   display:flex;
   flex:1;
   flex-direction:column;
-  min-block-size:13.25rem;
+  min-block-size:var(--home-card-min-height);
 }
 .home-card-heading {
   display:flex;
@@ -63,7 +65,7 @@
   gap:var(--home-space-sm,8px);
   color:var(--text);
   text-decoration:none;
-  min-height:40px;
+  min-height:var(--home-control-min-height,40px);
   margin:0 0 var(--home-space-sm,8px);
 }
 .home-card-heading h3,.home-card-heading h2 {
@@ -96,7 +98,7 @@
   align-items:center;
   align-self:flex-start;
   gap:6px;
-  min-height:40px;
+  min-height:var(--home-control-min-height,40px);
   margin:6px 0 0;
   color:var(--text);
   font-size:var(--home-label-size,.82rem);

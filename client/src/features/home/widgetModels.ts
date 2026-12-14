@@ -52,6 +52,8 @@ export type WidgetView = {
   dates?: string[];
   chartLabels?: string[];
   chartUnit?: string;
+  totalRows?: number;
+  failure?: string;
   segments?: WidgetSegment[];
   context?: string;
   delta?: string;
@@ -149,7 +151,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const next=planned&&!workout?.logged.length?planned:program?.days.find(p=>p.name===workout?.next?.name);
       const indexed=program?.source==="boostcamp"&&program.nextDay!=null&&program.nextDay>0?program.days[program.nextDay-1]:undefined;
       const target=next??(day===s.today?indexed:undefined);
-      return {value:target?.name??"—",detail:target?(target===planned?"Scheduled today":target===next&&workout?.next?.day?shortDay(workout.next.day):"Program next day"):"No dated upcoming workout",context:target?.sets!=null?target.sets+" sets":undefined,rows:(target?.slots??[]).slice(0,6).map(slot=>({label:slot.alias||slot.name,value:[slot.sets!=null?slot.sets+" ×":null,range(slot.reps)].filter(Boolean).join(" ")})),note:target&&target.slots.length>6?"+"+(target.slots.length-6)+" more exercises":undefined,href};
+      return {value:target?.name??"—",detail:target?(target===planned?"Scheduled today":target===next&&workout?.next?.day?shortDay(workout.next.day):"Program next day"):"No dated upcoming workout",context:target?.sets!=null?target.sets+" sets":undefined,rows:(target?.slots??[]).slice(0,6).map(slot=>({label:slot.alias||slot.name,value:[slot.sets!=null?slot.sets+" ×":null,range(slot.reps)].filter(Boolean).join(" ")})),totalRows:target?.slots.length,href};
     }
     case "strength": {
       const series=card.selection;
@@ -212,7 +214,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const result=card.selection?s.savedMetrics?.[card.selection]:undefined;
       const points=result?.items.map(r=>r.points[0]?.value??null)??[];
       const latest=result?.items.filter(r=>r.points[0]?.value!=null).at(-1);
-      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,chartLabels:result?.items.map(r=>r.day),note:latest?latest.day+" · "+result?.grain+" · saved date range":result===null?"Saved query could not run.":saved?"No observed value on the latest page.":undefined,href};
+      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,chartLabels:result?.items.map(r=>r.day),failure:result===null?"Saved query could not run.":undefined,note:latest?latest.day+" · "+result?.grain+" · saved date range":saved?"No observed value on the latest page.":undefined,href};
     }
     case "coverage": {
       const start=dateAt(day,-6), inside=(d:string|null)=>!!d&&d>=start&&d<=day;
@@ -231,7 +233,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     case "milestones": {
       const items=(s.milestones?.milestones??[]).filter(m=>m.total>m.achieved).sort((a,b)=>a.deadline.localeCompare(b.deadline));
       const first=items[0];
-      return {context:first?daysLabel(first.remainingDays):undefined,rows:limited(items).map(m=>{const goals=(s.milestones?.goals??[]).filter(g=>g.milestone===m.id);const known=goals.filter(g=>g.achievedAt||g.progress!=null);const progress=known.length?known.reduce((sum,g)=>sum+(g.achievedAt?1:ratio(g.progress!,100)),0)/known.length:undefined;return {label:m.name,value:m.achieved+"/"+m.total+" goals",secondary:daysLabel(m.remainingDays)+(progress!=null?" · "+num(progress*100)+"% tracked progress":""),fraction:progress,href:"/goals"};}),note:first?undefined:"No open milestone",href};
+      return {context:first?daysLabel(first.remainingDays):undefined,rows:limited(items).map(m=>{const goals=(s.milestones?.goals??[]).filter(g=>g.milestone===m.id);const known=goals.filter(g=>g.achievedAt||g.progress!=null);const progress=known.length?known.reduce((sum,g)=>sum+(g.achievedAt?1:ratio(g.progress!,100)),0)/known.length:undefined;return {label:m.name,value:m.achieved+"/"+m.total+" goals",secondary:daysLabel(m.remainingDays)+(progress!=null?" · "+num(progress*100)+"% progress · "+known.length+"/"+m.total+" measured":""),fraction:progress,href:"/goals"};}),note:first?undefined:"No open milestone",href};
     }
     default:return {href};
   }

@@ -183,13 +183,14 @@ try {
   await homeEditor.getByRole("button", { name: "Next workout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Strength progress", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("button", { name: "Visibility settings for Strength progress", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.locator("[data-home-card=strength]").getByRole("button",{name:"Configure widget",exact:true}).click();
   const strengthSettings=page.getByRole("dialog",{name:"Strength progress · Settings"});
   await strengthSettings.getByLabel("Exercise").selectOption(series);
   await strengthSettings.getByRole("button",{name:"Close",exact:true}).click();
-  await page.getByRole("button",{name:"Done",exact:true}).click();
   const strengthCard=page.locator("[data-home-card=strength] .home-card");
   await strengthCard.locator(".home-number").filter({hasText:/117\s*kg e1RM/}).waitFor();
+  assert.ok(await strengthCard.locator(".home-number small").evaluate(el=>parseFloat(getComputedStyle(el).marginInlineStart)>0),"shared metric unit spacing");
   const nextWorkoutCard=page.locator("[data-home-card=next-workout] .home-card");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:860});
@@ -247,13 +248,13 @@ try {
   await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Gym Observation", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("button", { name: "Visibility settings for Gym Observation", exact: true }).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  await page.locator("[data-home-card=headcount]").getByRole("button",{name:"Configure widget",exact:true}).click();
   const visibility = page.getByRole("dialog", { name: "Gym Observation · Visibility" });
   await visibility.getByLabel("Places zone").selectOption("zone-gym");
   await visibility.getByLabel("Studio", { exact: true }).selectOption("1");
   assert.equal(await visibility.getByLabel("Show at top when visible").isChecked(), true);
   await visibility.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("button", { name: "Done", exact: true }).click();
   const headcount = page.locator(".gym-headcount");
   assert.equal(await headcount.count(), 0, "counter stays hidden outside its configured zone");
   currentZoneId = "zone-gym";
