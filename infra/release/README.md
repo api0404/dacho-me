@@ -57,13 +57,13 @@ git pull --ff-only origin main
 sudo bash infra/release/install-migrations.sh
 ```
 
-The installer creates the non-login OS account `dacho-migrate` and creates `/etc/dacho-me-migrate.env` (root:root, 0600) if missing. It replaces each helper atomically and preserves the existing environment file, live service, and PostgreSQL grants. After upgrading, the workflow's SSH preflight should report **migration deployment helper protocol 2**. The promoter checks the packaged protocol before starting either PostgreSQL connection. Use a package built for the installed protocol when promoting. To recover to a previously deployed release, use its retained application files and the rollback procedure.
+The installer creates the non-login OS account `dacho-migrate` and creates `/etc/dacho-me-migrate.env` (root:root, 0600) if missing. It replaces each helper atomically and preserves the existing environment file, live service, and PostgreSQL grants. After upgrading, the workflow's SSH preflight should report **migration deployment helper protocol 3**. The promoter checks the packaged protocol before starting either PostgreSQL connection. Use a package built for the installed protocol when promoting. To recover to a previously deployed release, use its retained application files and the rollback procedure.
 
 Set `DATABASE_URL` in the migration environment to the existing non-superuser PostgreSQL migration role's local socket URL. Authenticate the dedicated process using a password or a peer mapping. Percent-encode special characters in the URL. An optional `DACHO_MIGRATION_RUNTIME_ROLE` must match the discovered runtime role. Edit credentials with `sudoedit` and keep them out of shell arguments, GitHub secrets, and logs.
 
 On the production VPS, `dacho-me.service` runs as `dacho`. Its `90-postgresql-cutover.conf` drop-in adds `/etc/dacho-me-postgresql.env` to the base environment. Both roles connect to `dacho_me` via `/var/run/postgresql` on port 5434. The promoter reads the running systemd main process's effective environment after overrides and passes only PostgreSQL settings to an isolated probe via stdin. A local socket or loopback TCP is supported for the runtime role. The migrator remains socket-only. The probe holds a short-lived, database-scoped advisory lock. The migration connection has to see that exact lock before checking the ledger or applying SQL. This verifies the live cluster and database even when runtime connects via TCP. A stopped service, missing effective `DATABASE_URL`, or a changed main process stops promotion.
 
-The migration runner validates the existing ledger and checksums, refuses a missing or empty ledger, takes and list-verifies a private local PostgreSQL dump before pending migrations, and applies SQL in a transaction under the migration advisory lock. Standard runtime grants apply to new application relations and the named Journal/Notion rollout tables. The runtime keeps read-only ledger access and cannot create in affected schemas. Local database-only dumps are retained in `/var/lib/dacho-release-backups`. See [backup and recovery](recovery.md) for a coordinated restore. Migration failures leave the running release unchanged. A failed application health check restores the previous application files and keeps the migrated schema.
+The migration runner validates the existing ledger and checksums, refuses a missing or empty ledger, takes and list-verifies a private local PostgreSQL dump before pending migrations, and applies SQL in a transaction under the migration advisory lock. Standard runtime grants apply to new application relations and the named Journal/Notion rollout tables. The runtime keeps read-only ledger access and cannot create in affected schemas. Local database-only dumps are retained in `/var/lib/dacho-release-backups`. See [backup and recovery](recovery.md) for a coordinated restore. Migration failures leave the running release unchanged. For a release without pending migrations, a failed health check restores the previous application files. A pending migration uses the maintenance release procedure below.
 
 For preflight failures, inspect systemd's service and drop-in inventory with `systemctl show dacho-me.service -p MainPID -p User -p Group -p EnvironmentFiles -p DropInPaths`. Check the live DB-backed health endpoint from the VPS with `curl --fail -H 'Host: dacho.me' http://127.0.0.1:8787/health`. The promotion log reports a missing effective URL, runtime authentication failure, target mismatch, incompatible helper, or the failed migration and SQLSTATE where available.
 
@@ -80,3 +80,28 @@ directories, check that they are neither active nor needed for rollback.
 Release rollback restores application files. The upgraded promoter applies checksummed database migrations with the separate migration role before switching application files. The server independently verifies the packaged migration history at startup. Once PostgreSQL is authoritative, the promoter accepts PostgreSQL-compatible releases and rejects SQLite-era packages. See the [database backup and recovery runbook](recovery.md) and the [completed storage cutover](../../docs/migration/progress.md).
 
 For releases that add migrations, review backward compatibility and any special privilege or recovery requirements before dispatch. Ordinary migrations and runtime grants are automated; do not bypass the startup ledger guard. Destructive schema changes require a separate reviewed recovery plan.
+
+## Maintenance releases (protocol 3)
+
+Every pending migration is conservatively classified as a maintenance release. A code-only release uses the standard path. Applied migration files and checksums are unchanged. The root-owned promoter verifies the local admin connection against the live runtime advisory-lock witness and compares every applied migration checksum with the staged package. A mismatch stops promotion before maintenance.
+
+One-time VPS upgrade (from the trusted main checkout):
+
+```sh
+git pull --ff-only origin main
+sudo bash infra/release/install-migrations.sh
+```
+
+Defaults use the documented dacho_me database and PostgreSQL socket port 5434. For a different deliberately configured installation, pass database name and port as positional arguments. The installer preserves migration credentials, verifies the local postgres OS account can connect, installs root-owned helpers and a persistent systemd maintenance condition, and does not restart the live service. No deploy credentials receive administrative database access. A protocol-3 release package is required.
+
+The promoter stops the service and drains jobs, temporarily sets the original database connection limit to zero, rejects remaining database clients, captures a private full PostgreSQL archive with ownership and ACLs, disables and renames the original database, and restores a candidate under the original name. Migrations run only on that candidate using the existing restricted migration role. The original database (including its original OID and schema) is kept intact. The candidate starts with a root-owned maintenance marker: non-health requests return 503 and background jobs wait. The promoter verifies database readiness, required domain queries and HTTPS before durably committing the cutover and removing the marker. It retains the disabled original database and archive; automatic cleanup is intentionally not implemented. Review disk usage and recovery retention before future schema releases.
+
+Before the commit point, a failed migration, restore or candidate health check stops the candidate, quarantines its database, restores the original database name/connection limit and previous release links, and restarts the previous service. After the commit point, automatic database rollback is forbidden because new writes may have occurred. A process or machine crash leaves a persistent journal and startup condition; ordinary deployment refuses to proceed. An administrator may resume recovery on the VPS with:
+
+```sh
+sudo /usr/local/sbin/dacho-promote-release --recover
+```
+
+Recovery resumes the committed candidate or restores the pre-cutover original, according to the durable journal. Do not remove markers or rename databases manually without examining the journal. If recovery fails, preserve both databases and investigate. The maintenance path assumes the app service is the only regular writer; independent services, manual SQL and external writers must be paused. No file migration or destructive filesystem cleanup belongs in this release path. The local checkpoint is not an off-host backup.
+
+Normal deployment remains `gh workflow run release.yml --ref main -f deploy=true -f expected_sha="$(git rev-parse HEAD)"` or the existing owner-authorized deployment MCP command. The first protocol-3 deployment requires the installer and successful full CI. Production recovery remains unverified until rehearsed on the actual VPS.

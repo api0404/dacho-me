@@ -133,8 +133,16 @@ class ReleaseTests(unittest.TestCase):
             with (patch.object(promote, "SERVER", runtime),
                   patch.object(promote, "WEB", web),
                   patch.object(promote, "POSTGRES_AUTHORITY", marker),
+                  patch.object(promote.maint, "ensure_idle"),
+                  patch.object(promote.maint, "config", return_value={"database":"dacho_me","port":5434}),
+                  patch.object(promote, "runtime_environment"),
+                  patch.object(promote, "verified_target") as witness,
+                  patch.object(promote.maint, "verify_target"),
+                  patch.object(promote.maint, "ledger"),
+                  patch.object(promote.maint, "pending", return_value=[]),
                   patch.object(promote, "restart", side_effect=lambda: events.append("restart")),
                   patch.object(promote.subprocess, "run")):
+                witness.return_value.__enter__.return_value = ({}, None)
                 with patch.object(promote, "migrate", side_effect=RuntimeError("migration failed")):
                     with self.assertRaisesRegex(RuntimeError, "migration failed"):
                         promote.promote(release)

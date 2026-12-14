@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 """Root-only release switch. Application code always runs as the systemd service user."""
-from contextlib import suppress
+from contextlib import contextmanager, suppress
+import fcntl
+import secrets
 from http.client import HTTPConnection
 import json
 import os
@@ -19,7 +21,12 @@ SERVICE = "dacho-me.service"
 POSTGRES_AUTHORITY = Path("/etc/dacho-me-postgres-authoritative")
 MIGRATION_ENV = Path("/etc/dacho-me-migrate.env")
 MIGRATION_USER = "dacho-migrate"
-PROTOCOL = "2"
+PROTOCOL = "3"
+# Isolated Python deliberately ignores the script directory; only the
+# operator-installed root-owned library is imported by the production helper.
+if __name__ == "__main__":
+    sys.path.insert(0, "/usr/local/libexec/dacho-release")
+import maintenance as maint
 RUNTIME_ENV_KEYS = {
     "DATABASE_URL", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD",
     "PGBINARY", "PGOPTIONS", "PGSSLMODE", "PGSSLNEGOTIATION",
@@ -64,15 +71,17 @@ def restore(link, backup):
         point(link, previous)
 
 
-def restart():
+def restart(expected_maintenance=False):
     subprocess.run(["/usr/bin/systemctl", "restart", SERVICE], check=True)
     for _ in range(20):
         connection = HTTPConnection("127.0.0.1", 8787, timeout=2)
         try:
             connection.request("GET", "/health", headers={"Host": "dacho.me"})
             response = connection.getresponse()
-            if response.status == 200 and json.loads(response.read()).get("ok") is True:
-                return
+            if response.status == 200:
+                health = json.loads(response.read())
+                if health.get("ok") is True and (not expected_maintenance or health.get("maintenance") is True):
+                    return
         except (OSError, ValueError):
             pass
         finally:
@@ -152,7 +161,8 @@ def valid_target(target):
             and all(type(key) is int and 0 <= key < 2**31 for key in target["keys"]))
 
 
-def migrate(release):
+@contextmanager
+def verified_target(release, stopped_runtime=None):
     assert_migration_setup()
     script = release / "server/dist/scripts/release-migrations.mjs"
     if not script.is_file():
@@ -160,8 +170,7 @@ def migrate(release):
     manifest = script.with_name("release-migration-protocol")
     if not manifest.is_file() or manifest.stat().st_size != len(PROTOCOL) + 1 or manifest.read_text() != PROTOCOL + "\n":
         raise RuntimeError(f"Release requires a different migration helper protocol. Expected protocol {PROTOCOL}.")
-    print("Checking PostgreSQL migration history; applying pending migrations before promotion.", flush=True)
-    service, user, group, env = runtime_environment()
+    service, user, group, env = stopped_runtime or runtime_environment()
     runtime = isolated_unit(user, release) + [
         "--property=Group=" + group,
         "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
@@ -169,7 +178,7 @@ def migrate(release):
     ]
     # Send credentials through a private pipe and keep it open while the
     # runtime connection holds its database-scoped verification lock.
-    with subprocess.Popen(runtime + ["/usr/local/bin/node", str(script), "--runtime-target-v" + PROTOCOL],
+    with subprocess.Popen(runtime + ["/usr/local/bin/node", str(script), "--runtime-target-v2"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as probe:
         try:
             with selectors.DefaultSelector() as selector:
@@ -191,33 +200,165 @@ def migrate(release):
                 "connect": "Check the live PostgreSQL listener, socket permissions and connectivity.",
             }
             raise RuntimeError("Runtime PostgreSQL probe failed. " + messages.get(reason, "Check the helper protocol version."))
-        if service != live_service():
+        if stopped_runtime is None and service != live_service():
             raise RuntimeError(f"{SERVICE} changed during the PostgreSQL preflight. Retry the deployment.")
+        yield target, script
+
+
+def migrate(release, stopped_runtime=None):
+    print("Checking PostgreSQL migration history; applying pending migrations before promotion.", flush=True)
+    with verified_target(release, stopped_runtime) as (target, script):
+        if stopped_runtime is not None:
+            maint.verify_target(maint.config(), target)
         result = subprocess.run(isolated_unit(MIGRATION_USER, release) + [
             "--property=EnvironmentFile=" + str(MIGRATION_ENV),
             "--property=RestrictAddressFamilies=AF_UNIX", "--property=PrivateNetwork=yes",
             "--property=StateDirectory=dacho-release-backups", "--property=StateDirectoryMode=0700",
             "--setenv=DACHO_MIGRATION_EXPECTED_TARGET=" + json.dumps(target, separators=(",", ":")),
-            "/usr/local/bin/node", str(script), "--migrate-v" + PROTOCOL,
+            "/usr/local/bin/node", str(script), "--migrate-v2",
         ], stdin=subprocess.DEVNULL)
         if result.returncode:
             raise RuntimeError("PostgreSQL migration preflight or execution failed. See the migration diagnostic above.")
+
+
+
+def old_link(path):
+    if path.is_symlink():
+        return {"symlink": str(path.readlink())}
+    if not path.is_dir() or path.with_name("." + path.name + ".pre-releases").exists():
+        raise RuntimeError("Existing application release paths need manual review.")
+    return {"directory": True}
+
+
+def restore_saved_link(path, saved, candidate):
+    if "symlink" in saved:
+        if path.is_symlink() and str(path.readlink()) == saved["symlink"]:
+            return
+        if not path.is_symlink() or path.readlink() != candidate:
+            raise RuntimeError("Unexpected release symlink; recovery stopped.")
+        point(path, Path(saved["symlink"]))
+        return
+    previous = path.with_name("." + path.name + ".pre-releases")
+    if path.is_dir() and not path.is_symlink() and not previous.exists():
+        return
+    if not previous.is_dir() or (path.exists() and
+       (not path.is_symlink() or path.readlink() != candidate)):
+        raise RuntimeError("Unexpected original release directory; recovery stopped.")
+    if path.is_symlink():
+        path.unlink()
+    previous.rename(path)
+
+
+def verify_web():
+    subprocess.run(["/usr/bin/curl", "-fsS", "--max-time", "8",
+                    "--resolve", "dacho.me:443:127.0.0.1", "https://dacho.me/"],
+                   stdout=subprocess.DEVNULL, check=True)
+
+
+def rollback_maintenance(state):
+    if state["phase"] == "committed":
+        raise RuntimeError("Traffic may have resumed. Automatic database rollback is forbidden.")
+    cfg = maint.config()
+    if cfg != state["config"]:
+        raise RuntimeError("Release database configuration changed; recovery stopped.")
+    maint.mark(maint.MARKER)
+    maint.stop(SERVICE)
+    maint.restore_database(cfg, state)
+    candidate = RELEASES / state["release"]
+    restore_saved_link(WEB, state["web"], candidate / "web")
+    restore_saved_link(SERVER, state["server"], candidate / "server")
+    maint.clear(maint.MARKER)
+    maint.clear(maint.BLOCKED)
+    try:
+        restart()
+    except BaseException:
+        maint.mark(maint.MARKER)
+        maint.stop(SERVICE)
+        raise
+    maint.phase(state, "rolled_back")
+    maint.archive_journal(state, "rollback")
+    print("Previous database and application restored; failed candidate retained.", flush=True)
+
+
+def maintenance_release(release, runtime, cfg, rows, pending):
+    original = maint.db_info(cfg, cfg["database"])
+    if not original or not original["allow"] or original["template"] or original["limit"] == 0:
+        raise RuntimeError("Live database is not eligible for maintenance promotion.")
+    run = secrets.token_hex(8)
+    state = {"id": run, "release": release.name, "config": cfg, "original": original,
+             "checkpoint": "dacho_checkpoint_" + run, "failed": "dacho_failed_" + run,
+             "dump": str(maint.CONTROL / ("database-" + run + ".dump")), "ledger": rows,
+             "server": old_link(SERVER), "web": old_link(WEB), "pending": pending}
+    maint.phase(state, "quiescing")
+    print("Maintenance release: " + ", ".join(pending), flush=True)
+    try:
+        maint.mark(maint.MARKER)
+        maint.stop(SERVICE)
+        maint.checkpoint(cfg, state)
+        maint.candidate_database(cfg, state)
+        maint.phase(state, "migrating")
+        migrate(release, stopped_runtime=runtime)
+        maint.phase(state, "switching")
+        switch(SERVER, release / "server")
+        switch(WEB, release / "web")
+        maint.clear(maint.BLOCKED)
+        restart(expected_maintenance=True)
+        verify_web()
+        # Persist the irreversible rollback boundary before admitting writes.
+        maint.phase(state, "committed")
+        maint.clear(maint.MARKER)
+        maint.archive_journal(state, "success")
+        print("Retained disabled checkpoint database: " + state["checkpoint"], flush=True)
+    except BaseException:
+        if state["phase"] != "committed":
+            rollback_maintenance(state)
+        raise
+
+
+def recovery():
+    if not maint.JOURNAL.is_file():
+        raise RuntimeError("No interrupted maintenance release to recover.")
+    state = json.loads(maint.JOURNAL.read_text())
+    if state["phase"] == "committed":
+        maint.clear(maint.BLOCKED)
+        restart(expected_maintenance=maint.MARKER.exists())
+        maint.clear(maint.MARKER)
+        maint.archive_journal(state, "success")
+    else:
+        rollback_maintenance(state)
+
+
+@contextmanager
+def release_lock():
+    with (maint.CONTROL / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
 
 
 def promote(release):
     if POSTGRES_AUTHORITY.is_file() and not (release / "server/dist/migrations").is_dir():
         raise RuntimeError("The live database is PostgreSQL. Choose a PostgreSQL-backed release.")
     if POSTGRES_AUTHORITY.is_file():
-        # A migration failure leaves both live symlinks and service untouched.
+        maint.ensure_idle()
+        cfg = maint.config()
+        runtime = runtime_environment()
+        with verified_target(release) as (target, _):
+            maint.verify_target(cfg, target)
+            rows = maint.ledger(cfg)
+            pending = maint.pending(release, rows)
+        if pending:
+            if runtime[0] != live_service():
+                raise RuntimeError("Live service changed after release preflight.")
+            maintenance_release(release, runtime, cfg, rows, pending)
+            print("Live release: " + release.name.split("-")[0])
+            return
         migrate(release)
     changed = []
     try:
         changed.append((SERVER, switch(SERVER, release / "server")))
         restart()
         changed.append((WEB, switch(WEB, release / "web")))
-        subprocess.run(["/usr/bin/curl", "-fsS", "--max-time", "8",
-                        "--resolve", "dacho.me:443:127.0.0.1", "https://dacho.me/"],
-                       stdout=subprocess.DEVNULL, check=True)
+        verify_web()
     except BaseException:
         for link, backup in reversed(changed):
             try:
@@ -232,9 +373,17 @@ def promote(release):
 
 
 def main():
+    if os.geteuid() == 0 and sys.argv[1:] == ["--recover"]:
+        with release_lock():
+            recovery()
+        return
+    if len(sys.argv) != 1:
+        raise SystemExit("Unexpected release helper arguments.")
     name = sys.stdin.readline(100).strip()
     if os.geteuid() == 0 and name in {"probe-migrations", "probe-migrations " + PROTOCOL}:
         assert_migration_setup()
+        maint.config()
+        maint.ensure_idle()
         print("PostgreSQL migration deployment helper protocol " + PROTOCOL + " ready.")
         return
     if os.geteuid() != 0 or not re.fullmatch(r"[0-9a-f]{40}-[a-z0-9_]{8}", name):
@@ -245,7 +394,8 @@ def main():
             raise SystemExit("Release is missing or contains a redirected path.")
     if not (release / "server/dist/server.js").is_file() or not (release / "web/index.html").is_file():
         raise SystemExit("Release files are incomplete.")
-    promote(release)
+    with release_lock():
+        promote(release)
 
 
 if __name__ == "__main__":
