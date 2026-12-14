@@ -2,7 +2,7 @@ import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { normalize, type Mode } from "./model.js";
-import type { Workout } from "../boostcamp/worker.js";
+import type { Workout } from "./import-contract.js";
 
 const day = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Vienna",

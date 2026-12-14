@@ -1,0 +1,69 @@
+import { randomUUID } from "node:crypto";
+import { postgresConnection } from "../../shared/postgres.js";
+import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
+import { HttpError } from "../../shared/errors.js";
+import { recordsChanged } from "../../shared/record-events.js";
+import type { ManualInput } from "./model.js";
+export async function saveManual(user:string,input:ManualInput) {
+  const result=await postgresWriteReceipt(user,"physical_activity.create",input.requestId,input,async()=>{
+    const id=randomUUID();
+    const seconds=input.startedAt&&input.completedAt?(Date.parse(input.completedAt)-Date.parse(input.startedAt))/1000:input.durationSeconds??null;
+    await postgresConnection().query(
+      "INSERT INTO physical_activity.sessions(user_id,id,sport,day,timezone,started_at,completed_at,duration_seconds,duration_kind,title,location,notes,rpe,origin) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual')",
+      [user,id,input.sport,input.day,input.timezone??null,input.startedAt??null,input.completedAt??null,seconds,input.startedAt?"elapsed":seconds===null?"unknown":"manual",input.title,input.location,input.notes,input.rpe??null]);
+    return {id};
+  });
+  recordsChanged(user);return result;
+}
+export async function deleteManual(user:string,id:string) {
+  const result=await postgresConnection().query("DELETE FROM physical_activity.sessions WHERE user_id=$1 AND id=$2 AND origin='manual'",[user,id]);
+  if(!result.rowCount) throw new HttpError(404,"Manual activity not found.");
+  recordsChanged(user);return {deleted:true};
+}
+export type SessionFilters={sport?:string;from?:string;to?:string};
+const sessionQuery=`
+    SELECT * FROM (
+      SELECT s.id::text, s.sport, s.day::text, s.timezone, s.started_at AS "startedAt", s.completed_at AS "completedAt", s.duration_seconds AS "durationSeconds", s.duration_kind AS "durationKind",s.title,s.location,s.notes,s.rpe,s.origin,
+        (SELECT count(*)::int FROM skiline.days d WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "sourceCount",
+        EXISTS(SELECT 1 FROM skiline.days d JOIN skiline.days other ON other.user_id=d.user_id AND other.account_id=d.account_id AND other.local_day=d.local_day AND other.resort_id=d.resort_id AND other.session_id<>d.session_id WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "reviewRequired"
+      FROM physical_activity.sessions s WHERE s.user_id=$1
+      UNION ALL
+      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',title,'','',NULL,'training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
+    ) AS sessions`;
+export async function listSessions(user:string,limit=50,offset=0,filters:SessionFilters={}) {
+  const {rows}=await postgresConnection().query(sessionQuery+` WHERE ($4::text IS NULL OR lower(sport)=lower($4)) AND ($5::text IS NULL OR day >= $5) AND ($6::text IS NULL OR day <= $6) ORDER BY day DESC,coalesce("startedAt","completedAt") DESC NULLS LAST,id LIMIT $2 OFFSET $3`,[user,limit+1,offset,filters.sport??null,filters.from??null,filters.to??null]);
+  return {items:rows.slice(0,limit),nextOffset:rows.length>limit?offset+limit:null};
+}
+export async function skiDetail(user:string,id:string){
+  const {rows}=await postgresConnection().query("SELECT day_id AS id,season,local_day::text AS day,resort_id AS \"resortId\",summary,graph FROM skiline.days WHERE user_id=$1 AND session_id=$2 ORDER BY day_id",[user,id]);
+  if(!rows.length)throw new HttpError(404,"Ski activity not found.");
+  return {records:rows};
+}
+
+export async function getSession(user:string,id:string){
+  const {rows:[row]}=await postgresConnection().query(sessionQuery+" WHERE id=$2",[user,id]);
+  if(!row)throw new HttpError(404,"Activity not found.");
+  return row;
+}
+export async function updateManual(user:string,id:string,input:ManualInput){
+  const result=await postgresWriteReceipt(user,"physical_activity.update",input.requestId,{id,input},async()=>{
+    const seconds=input.startedAt&&input.completedAt?(Date.parse(input.completedAt)-Date.parse(input.startedAt))/1000:input.durationSeconds??null;
+    const updated=await postgresConnection().query(`UPDATE physical_activity.sessions SET sport=$3,day=$4,timezone=$5,started_at=$6,completed_at=$7,duration_seconds=$8,duration_kind=$9,title=$10,location=$11,notes=$12,rpe=$13,revision=revision+1 WHERE user_id=$1 AND id=$2 AND origin='manual'`,
+      [user,id,input.sport,input.day,input.timezone??null,input.startedAt??null,input.completedAt??null,seconds,input.startedAt?"elapsed":seconds===null?"unknown":"manual",input.title,input.location,input.notes,input.rpe??null]);
+    if(!updated.rowCount)throw new HttpError(404,"Manual activity not found.");
+    return {id};
+  });
+  recordsChanged(user);return result;
+}
+export async function sessionSummary(user:string,from:string,to:string){
+  if(from>to||Date.parse(to)-Date.parse(from)>366*86400000)throw new HttpError(400,"Choose a date range of at most one year.");
+  const {rows}=await postgresConnection().query(sessionQuery+` WHERE day >= $2 AND day <= $3 ORDER BY day DESC,coalesce("startedAt","completedAt") DESC NULLS LAST,id`,[user,from,to]);
+  const sports=new Map<string,{sport:string;sessions:number;seconds:number;timed:number}>();
+  for(const row of rows){
+    const group=sports.get(row.sport)??{sport:row.sport,sessions:0,seconds:0,timed:0};
+    group.sessions++;
+    if(row.durationSeconds!==null&&!row.reviewRequired){group.seconds+=row.durationSeconds;group.timed++;}
+    sports.set(row.sport,group);
+  }
+  return {sessions:rows.length,sports:[...sports.values()],reviewRequired:rows.filter(r=>r.reviewRequired).length,latest:rows.slice(0,5)};
+}

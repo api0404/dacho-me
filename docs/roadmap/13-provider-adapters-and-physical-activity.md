@@ -1,6 +1,6 @@
 # 13 — Provider adapters and physical activity
 
-**Status:** Proposed; architecture audit and implementation plan only  
+**Status:** Initial implementation candidate in PR #27; further migration and production acceptance pending  
 **Decision / review date:** 2026-12-14  
 **Reviewed source:** [185ab98](https://github.com/api0404/dacho-me/commit/185ab988224e4b0ce3b278ab85674ceff488bb22); relevant files also read from `main`.  
 **Priority:** P1 — acquisition and provider boundaries; preserve existing release gates.  
@@ -195,3 +195,28 @@ Expose canonical sessions in Unified Timeline exactly once, with source, time un
 - Review actual HEAD, existing migrations beyond the audited files, current deployed version and test fixtures before changes.
 
 **Checkpoint (2026-12-14):** Audit and plan documented. No implementation, schema migration, production access, sync enablement or deployment performed. Owner-provided Skiline report is evidence for feasibility, not independent production verification. Update this checkpoint and roadmap after each implementation slice with commit, tests, outcomes, remaining gaps and release status.
+
+
+## Implementation checkpoint — PR #27 (2026-12-14)
+
+Implemented in an additive candidate: 0035 schemas, typed registry and generic personal pull runtime with sealed credentials, leases, fenced ingestion and run history; shared bounded worker transport and training-owned workout contract; MySports transport extraction with legacy re-export; Skiline direct email-code/token connection, bounded manual season fetch, historical JSON preview/import and exact-profile grouping; generic manual sports records and a read-only strength training projection; Sports tab; explicit opt-in physical-activity read/write scopes for native MCP and Notion; account export without credentials; synthetic parser and PostgreSQL fixtures.
+
+The compatibility Activity grant is still named boostcamp; an actual Boostcamp account connection is not required. Boostcamp and MySports retain existing tables and cadence; transport adapters live under integrations/providers, Boostcamp lifecycle is separated from routes, and both schedulers use the same polling lifecycle helper. No automatic Skiline scheduling until renewal and late corrections are verified. No production data was committed. Season pull currently enriches up to 24 graphs per run; use the full JSON export for historical graph coverage. Unresolved duplicates are not automatically merged and same-resort/date overlap is flagged in Sports. The private export was examined locally: 32/32 profiles agree with the candidate clock scaling; two exact duplicates yield 30 conservative resort sessions, with a third overlapping group unresolved. No private file was added to Git. This is format verification, not a live import test. No analytics/timeline/Places suggestion rollout yet; manual edits, explicit conflict review, independent module grants and migration of legacy scheduler tables remain follow-up scope. CI and live account testing must be verified before production promotion. The initial CI identified a missing client notes type, corrected in the follow-up commit.
+
+
+## Revised implementation checkpoint (PR #27)
+
+The first candidate has been superseded by a workflow-first Activity workspace. Primary navigation: Overview / Sessions / Training / Movement. Existing training deep links and workout IDs remain valid. Session filters and add/edit use AppSheet; ski profiles have stable detail links; Skiline connection and JSON import are Settings workflows. Home training widget links to the shared activity editor. The weekly overview requests a sport summary separately from steps and training, excluding flagged duplicate durations.
+
+Migration 0035 (not deployed) now transfers Boostcamp and MySports connections and historical Boostcamp runs into integrations.connections and integrations.sync_runs. Personal and system scope are explicit; existing sealed secrets keep their original encryption purposes. The migration locks old tables, refuses active Boostcamp leases, checks parity, rebinds occupancy studios and drops retired provider connection tables. All three providers share persistent run claims, fencing primitives and finalization; MySports retains studio-level cadence and domain forecasting. Do not deploy unless the writer-stop and rollback procedure has been rehearsed. A previous executable release expects the old tables, so binary-only rollback after this schema cutover is not sufficient. Restore the pre-migration checkpoint before resuming the old executable; do not overwrite new user data without a reviewed recovery plan.
+
+Skiline partial graph pulls now persist successful summaries and prioritize missing then least recently checked profiles. Manual season sync is still bounded, with no automatic scheduling until renewal and delayed-record semantics are validated. Explicit near-duplicate reconciliation, provider-independent module grant rename, general sport metric definitions, Places suggestions and full semantic analytics integration remain open. The browser test suite and migration must pass at the final branch HEAD; source inspection is not live/device validation. No main merge or deployment performed.
+
+
+## Provider lifecycle checkpoint (PR #27)
+
+All three acquisition paths now execute through `integrations/runtime/lifecycle.ts`: a typed LifecycleAdapter receives a RunContext, performs upstream work outside SQL transactions and returns a completion or deferred domain commit. The runtime checks the claim before starting, fences intermediate writes and the final domain commit, and finalizes the run centrally. An expired or replaced run cannot update a connection or domain rows through this path. Shared connection management invalidates expired runs before replacing credentials. Confirmed Boostcamp auth failures stop scheduled retries until reconnect.
+
+Boostcamp, MySports and Skiline orchestration live in `integrations/jobs/`, not HTTP routes. Skiline's job module composes its typed pull contract into the same lifecycle via the runtime; HTTP routes no longer call the upstream client or select enrichment work. Provider-specific authentication, cadence, refresh-token rotation and studio polling remain different capabilities. MySports writes observations and forecast enrichment separately to retain partial success; models and records are still owned by Occupancy. Normalized occupancy types and local-time helpers belong to the domain contract. The server starts scheduled providers from one registry; Skiline remains manual pending renewal validation.
+
+Synthetic PostgreSQL coverage exercises claim exclusion, stale writes and finalization, transactional commit rollback, partial success and scope validation. CI, migration/rollback rehearsal and real provider authentication remain release gates. No production changes were made by this checkpoint.

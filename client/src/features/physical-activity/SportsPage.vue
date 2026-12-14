@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import { computed,onMounted,ref,watch } from "vue";
+import { apiJson } from "../../shared/api";
+import InlineNotice from "../../shared/InlineNotice.vue";
+import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+import PageToolbar from "../../shared/PageToolbar.vue";
+import SectionHeading from "../../shared/SectionHeading.vue";
+import AppSheet from "../../shared/mobile/AppSheet.vue";
+import DatePicker from "../../shared/DatePicker.vue";
+import TimePicker from "../../shared/TimePicker.vue";
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
+import { useLocationUrl } from "../../shared/useLocationUrl";
+import { navigate,contextualBack } from "../../shared/navigation";
+import { today,formatDay } from "../nutrition/types";
+import SkiDetail from "./SkiDetail.vue";
+type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean;startedAt:string|null;completedAt:string|null;timezone:string|null};
+type Page={items:Session[];nextOffset:number|null};
+const base="/training/sports";
+const {url,follow}=useLocationUrl();
+const detailId=computed(()=>url.value.searchParams.get("sportSession"));
+const sessions=ref<Session[]>([]),nextOffset=ref<number|null>(null),loading=ref(false),loaded=ref(false),error=ref("");
+const sportFilter=ref(""),from=ref(""),to=ref("");
+const originalInterval=ref<{startedAt:string;completedAt:string;timezone:string}>();
+const filtersOpen=ref(false);
+const editor=ref(false),sheet=ref<InstanceType<typeof AppSheet>>(),advanced=ref(false),saving=ref(false),editError=ref(""),editing=ref<Session>();
+const sport=ref("Bouldering"),day=ref(today()),minutes=ref(""),rpe=ref(""),notes=ref(""),location=ref(""),start=ref(""),end=ref("");
+const sports=["Bouldering","Table tennis","Alpine skiing","Volleyball","Hiking","Swimming","Cycling","Running"];
+const requestId=ref(crypto.randomUUID());
+let readVersion=0;
+const refresh=useRecordRefresh({domains:["training"],isActive:()=>!detailId.value,canRefresh:()=>!loading.value,load:()=>load()});
+async function load(offset=0){
+  const version=++readVersion,capture=refresh.freshness.capture();
+  loading.value=true;error.value="";
+  try{
+    const query=new URLSearchParams({offset:String(offset)});
+    if(sportFilter.value)query.set("sport",sportFilter.value);
+    if(from.value)query.set("from",from.value);
+    if(to.value)query.set("to",to.value);
+    const result=await apiJson<Page>(base+"?"+query,{cache:"no-store"});
+    if(version!==readVersion)return;
+    sessions.value=offset?[...sessions.value,...result.items]:result.items;
+    nextOffset.value=result.nextOffset;loaded.value=true;refresh.freshness.markFresh(capture);
+  }catch(e){if(version===readVersion)error.value=e instanceof Error?e.message:"Could not load sessions.";}
+  finally{if(version===readVersion)loading.value=false;}
+}
+onMounted(()=>{void load();if(url.value.searchParams.get("action")==="log"){navigate("/training#all-sessions",{replace:true});open();}});
+watch([sportFilter,from,to],()=>{void load();});
+watch(detailId,(id,previous)=>{if(!id&&previous)void load();});
+const duration=(x:number|null)=>x===null?"Unknown duration":(Math.floor(x/3600)?Math.floor(x/3600)+"h ":"")+Math.round(x%3600/60)+"min";
+const title=(s:Session)=>s.origin==="training"&&s.title?s.title:s.sport;
+const href=(s:Session)=>s.origin==="training"?"/training?session="+encodeURIComponent(s.id)+"#sessions":"/training?sportSession="+encodeURIComponent(s.id)+"#all-sessions";
+function open(s?:Session){
+  editing.value=s;requestId.value=crypto.randomUUID();sport.value=s?.sport??"Bouldering";day.value=s?.day??today();
+  minutes.value=s?.durationSeconds==null?"":String(s.durationSeconds/60);rpe.value=s?.rpe==null?"":String(s.rpe);
+  notes.value=s?.notes??"";location.value=s?.location??"";start.value="";end.value="";originalInterval.value=s?.startedAt&&s.completedAt&&s.timezone?{startedAt:s.startedAt,completedAt:s.completedAt,timezone:s.timezone}:undefined;advanced.value=!!s;editError.value="";editor.value=true;
+}
+function close(){editor.value=false;}
+async function save(){
+  if(saving.value)return;saving.value=true;editError.value="";
+  try{
+    if(Boolean(start.value)!==Boolean(end.value))throw Error("Enter both start and end.");
+    const interval:{startedAt?:string;completedAt?:string;timezone?:string}=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:originalInterval.value&&day.value===editing.value?.day&&minutes.value===String((editing.value?.durationSeconds??0)/60)?originalInterval.value:{};
+    const payload={requestId:requestId.value,sport:sport.value,day:day.value,title:editing.value?.title??"",...interval,...(minutes.value&&!interval.startedAt?{durationSeconds:Math.round(Number(minutes.value)*60)}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value};
+    await apiJson(base+(editing.value?"/"+editing.value.id:""),{method:editing.value?"PUT":"POST",body:JSON.stringify(payload)});
+    sheet.value?.dismiss();close();await load();
+  }catch(e){editError.value=e instanceof Error?e.message:"Could not save activity.";}finally{saving.value=false;}
+}
+async function remove(s:Session){
+  if(!confirm("Delete this manual activity?"))return;
+  try{await apiJson(base+"/"+s.id,{method:"DELETE"});navigate("/training#all-sessions");await load();}catch(e){error.value=e instanceof Error?e.message:"Could not delete activity.";}
+}
+const selected=ref<Session>();const detailError=ref("");
+watch(detailId,async id=>{
+  selected.value=undefined;detailError.value="";
+  if(!id)return;
+  try{const s=await apiJson<Session>(base+"/"+encodeURIComponent(id));if(detailId.value===id)selected.value=s;}
+  catch(e){if(detailId.value===id)detailError.value=e instanceof Error?e.message:"Activity unavailable.";}
+},{immediate:true});
+watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+encodeURIComponent(detailId.value)).then(s=>selected.value=s).catch(()=>{});});
+</script>
+<template>
+  <div class="dashboard-stack">
+    <template v-if="detailId">
+      <PageToolbar title="Activity details"><button type="button" @click="contextualBack('/training#all-sessions')">Back</button></PageToolbar>
+      <InlineNotice v-if="detailError" tone="error">{{ detailError }}</InlineNotice>
+      <LoadingSkeleton v-else-if="!selected" label="Loading activity…" />
+      <template v-else>
+        <section class="dashboard-panel dashboard-inset">
+          <SectionHeading :title="title(selected)"><button v-if="selected.origin==='manual'" type="button" @click="open(selected)">Edit</button></SectionHeading>
+          <p class="muted">{{ formatDay(selected.day) }}<template v-if="selected.location"> · {{ selected.location }}</template></p>
+          <dl class="activity-summary"><div class="dashboard-stat"><dt>Duration</dt><dd>{{ duration(selected.durationSeconds) }}</dd><small>{{ selected.durationKind }}</small></div><div class="dashboard-stat"><dt>Session effort</dt><dd>{{ selected.rpe??'—' }}</dd></div></dl>
+          <p v-if="selected.notes">{{ selected.notes }}</p>
+          <button v-if="selected.origin==='manual'" type="button" @click="remove(selected)">Delete activity</button>
+        </section>
+        <SkiDetail v-if="selected.origin==='skiline'" :id="selected.id" :review-required="selected.reviewRequired" />
+      </template>
+    </template>
+    <template v-else>
+      <PageToolbar title="Sessions"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button><button class="dashboard-primary" type="button" @click="open()">Add activity</button></PageToolbar>
+      <AppSheet :open="filtersOpen" title="Session filters" close-text="Done" @close="filtersOpen=false"><div class="activity-editor"><label>Sport<select v-model="sportFilter"><option value="">All sports</option><option>Strength training</option><option v-for="name in sports" :key="name">{{ name }}</option><option v-for="name in [...new Set(sessions.map(s=>s.sport))].filter(s=>!sports.includes(s)&&s!=='Strength training')" :key="name">{{ name }}</option></select></label><label>From<DatePicker v-model="from" label="From" /></label><label>To<DatePicker v-model="to" label="To" /></label><button type="button" @click="sportFilter='';from='';to=''">Clear filters</button></div></AppSheet>
+
+      <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="load()">Retry</button></InlineNotice>
+      <LoadingSkeleton v-if="!loaded&&!error" layout="list" label="Loading sessions…" />
+      <section v-else class="dashboard-panel dashboard-inset">
+        <p v-if="loaded&&!sessions.length" class="muted">No matching activities.</p>
+        <a v-for="s in sessions" :key="s.origin+':'+s.id" class="activity-session-link" :href="href(s)" @click="follow">
+          <div><strong>{{ title(s) }}</strong><small>{{ formatDay(s.day) }} · {{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
+          <small>{{ s.origin==='training'?'Training':s.origin==='skiline'?'Skiline':'Manual' }}</small>
+        </a>
+        <button v-if="nextOffset!==null" :disabled="loading" @click="load(nextOffset!)">Load more</button>
+      </section>
+    </template>
+    <AppSheet ref="sheet" :open="editor" :title="editing?'Edit activity':'Add activity'" close-text="Close" @close="close">
+      <InlineNotice v-if="editError" tone="error">{{ editError }}</InlineNotice>
+      <form class="activity-editor" @submit.prevent="save">
+        <label>Sport<input v-model="sport" list="sport-types" required maxlength="80" /></label>
+        <div class="app-segmented activity-sport-presets"><button v-for="name in sports.slice(0,6)" :key="name" type="button" :aria-pressed="sport===name" @click="sport=name">{{ name }}</button></div>
+        <datalist id="sport-types"><option v-for="name in sports" :key="name">{{ name }}</option></datalist>
+        <label>Date<DatePicker v-model="day" label="Activity date" required /></label>
+        <label>Duration (minutes, optional)<input v-model="minutes" type="number" min="1" max="1440" step="any" :disabled="!!start&&!!end" /></label>
+        <div class="app-segmented"><button v-for="m in [30,60,90,120]" :key="m" type="button" :disabled="!!start&&!!end" :aria-pressed="minutes===String(m)" @click="minutes=String(m)">{{ m }}min</button></div>
+        <label>Session effort (optional)<select v-model="rpe"><option value="">Not recorded</option><option v-for="v in 11" :key="v" :value="String(v-1)">{{ v-1 }}/10</option></select></label>
+        <button type="button" :aria-expanded="advanced" @click="advanced=!advanced">Time, location and notes</button>
+        <template v-if="advanced">
+          <p v-if="originalInterval" class="muted">Existing interval is preserved unless the date or duration changes, or a new interval is entered.</p><label>Start<TimePicker v-model="start" label="Activity start" /></label>
+          <label>End<TimePicker v-model="end" label="Activity end" /></label>
+          <label>Location<input v-model="location" maxlength="160" /></label>
+          <label>Notes<textarea v-model="notes" maxlength="4000" rows="3" /></label>
+        </template>
+        <button class="dashboard-primary" :disabled="saving">{{ saving?'Saving…':'Save activity' }}</button>
+      </form>
+    </AppSheet>
+  </div>
+</template>
+<style src="./activity-editor.css"></style>

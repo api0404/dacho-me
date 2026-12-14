@@ -24,6 +24,7 @@ featured.performance = { bestSet: featured.sets[0], metric: "estimate", estimate
 Object.assign(featured.sets[0], { pageId: "page23", mediaIdentity: "set-ref", estimate: 117, previous: { load: 80, reps: 9 }, rir: 2 });
 const source = "421c198e-f614-8155-982a-000b12e74f50";
 const settings = { connected: true, logSource: "log", planSource: source };
+await page.route("**/api/training/sports/summary?*", route => route.fulfill({ json: { sessions: 0, reviewRequired: 0, sports: [], latest: [] } }));
 await page.route("**/api/training/analytics", route => route.fulfill({
   json: { ...settings, sessions, omitted: 0,
     program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
@@ -390,7 +391,9 @@ try {
   await page.setViewportSize({width:320,height:860});
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const nav = page.getByRole("navigation", { name: "Activity" });
-  await nav.getByRole("link", { name: "Exercises", exact: true }).click();
+  await nav.getByRole("link", { name: "Training", exact: true }).click();
+  const trainingNav = page.getByRole("navigation", { name: "Training", exact: true });
+  await trainingNav.getByRole("link", { name: "Exercises", exact: true }).click();
   const topSets = page.locator(".training-preview");
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
@@ -475,7 +478,7 @@ try {
   await page.getByLabel("Date range").selectOption("0");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await nav.getByRole("link", { name: "Gym occupancy" }).click();
+  await trainingNav.getByRole("link", { name: "Gym occupancy" }).click();
   await page.getByRole("heading", { name: "Occupancy history" }).waitFor();
   await page.getByRole("button", { name: "Previous day" }).click();
   assert.equal(await page.getByLabel("History date").inputValue(), "2026-11-23");
@@ -504,15 +507,15 @@ try {
     await page.setViewportSize({ width, height: 860 });
     await page.evaluate(() => scrollTo(0, 0));
     assert.ok(await page.evaluate(() => {
-      const tabs = document.querySelectorAll(".training-tabs a");
+      const tabs = document.querySelectorAll('nav[aria-label="Training"] a');
       const label = document.createRange();
-      label.selectNodeContents(tabs[4]);
+      label.selectNodeContents(tabs[2]);
       return document.documentElement.scrollWidth <= innerWidth &&
-        label.getBoundingClientRect().right + 4 <= tabs[5].getBoundingClientRect().left;
+        label.getBoundingClientRect().right + 4 <= tabs[3].getBoundingClientRect().left;
     }), "occupancy tab has room beside Media");
     await page.screenshot({ path: `/tmp/dacho-activity-occupancy-${width}.png`, fullPage: true });
   }
-  await nav.getByRole("link", { name: "Workouts" }).click();
+  await trainingNav.getByRole("link", { name: "Workouts" }).click();
   const workouts = page.getByRole("navigation", { name: "Workouts" });
   await page.getByRole("heading", { name: "Current program" }).waitFor();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();

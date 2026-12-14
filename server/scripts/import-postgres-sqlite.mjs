@@ -178,8 +178,9 @@ const tables = [
     columns: ["id", "street_map_since"], dates: ["street_map_since"],
   },
   {
-    name: "occupancy_connections", schema: "occupancy", target: "connections",
-    columns: ["id", "credential_secret", "session_secret", "state", "last_success", "retry_at"],
+    name: "occupancy_connections", schema: "integrations", target: "connections",
+    columns: ["provider", "credential_secret", "session_secret", "state", "last_success", "retry_at"],
+    select: { provider: "source.id" }, key: ["id"], countWhere: "scope='system' AND provider='mysports'",
     dates: ["last_success", "retry_at"],
   },
   {
@@ -229,15 +230,22 @@ const tables = [
     dates: ["attempted_at","successful_at"],
   },
   {
-    name: "boostcamp_connections", schema: "training", target: "sync_connections",
-    columns: ["user_id","refresh_secret","cutoff","interval_minutes","next_run","last_attempt","last_success",
-      "latest_workout_finished_at","last_error","summary"],
-    select: { refresh_secret: "source.boostcamp_secret" },
-    dates: ["next_run","last_attempt","last_success","latest_workout_finished_at"],
+    name: "boostcamp_connections", schema: "integrations", target: "connections",
+    columns: ["user_id","provider","credential_secret","configuration","provider_state","state","interval_minutes","next_run","last_attempt","last_success","last_error","summary"],
+    select: {
+      provider: "'boostcamp'", credential_secret: "source.boostcamp_secret",
+      configuration: "json_object('cutoff',source.cutoff)",
+      provider_state: "json_object('latestWorkoutFinishedAt',CASE WHEN typeof(source.latest_workout_finished_at)='integer' THEN strftime('%Y-%m-%dT%H:%M:%fZ',source.latest_workout_finished_at/1000.0,'unixepoch') ELSE source.latest_workout_finished_at END)",
+      state: "CASE WHEN source.boostcamp_secret IS NULL THEN 'disconnected' ELSE 'connected' END",
+    },
+    key: ["user_id","provider"], countWhere: "provider='boostcamp'",
+    dates: ["next_run","last_attempt","last_success"],
   },
   {
-    name: "boostcamp_runs", schema: "training", target: "sync_runs",
-    columns: ["id","user_id","started_at","finished_at","result","error"], dates: ["started_at","finished_at"],
+    name: "boostcamp_runs", schema: "integrations", target: "sync_runs",
+    columns: ["id","user_id","provider","started_at","finished_at","result","error","state"],
+    select: { provider: "'boostcamp'", state: "CASE WHEN source.finished_at IS NULL THEN 'interrupted' WHEN source.error IS NULL THEN 'success' ELSE 'failed' END" },
+    key: ["connection_id","id"], countWhere: "provider='boostcamp'", dates: ["started_at","finished_at"],
   },
   {
     name: "nutrition_target_history", schema: "nutrition", target: "target_history", optional: true,
@@ -299,7 +307,7 @@ async function copyTable(source, target, table) {
       result.matched++;
     }
   }
-  const { rows: [{ count }] } = await target.query(`SELECT count(*) FROM ${targetName}`);
+  const { rows: [{ count }] } = await target.query(`SELECT count(*) FROM ${targetName}${table.countWhere ? " WHERE "+table.countWhere : ""}`);
   if (Number(count) !== result.matched + result.inserted) {
     throw new Error(`PostgreSQL contains extra rows outside the SQLite snapshot in ${table.name}.`);
   }

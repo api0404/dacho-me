@@ -20,6 +20,7 @@ const data = {
   "/api/account/profile": { name: "Tester", email: "test@example.test", modules: { files: true, boostcamp: true, nutrition: true, weight: true } },
   "/api/admin/users": { users: [] },
   "/api/admin/invites": { invites: [] },
+  "/api/training/sports/summary": { sessions: 0, reviewRequired: 0, sports: [], latest: [] },
   "/api/training/analytics": { connected: true, logSource: "log", planSource: "plan", program: { days: [], sets: null, versions: [], omitted: 0 }, sessions: [], omitted: 0 },
   "/api/boostcamp/settings": {},
   "/api/boostcamp/status": {
@@ -253,10 +254,10 @@ try {
     ["/weight#body", "Body", ".page-body section", "Measurements"],
     ["/weight?view=body", "Body", ".page-body section", "Measurements"],
     ["/training", "Activity", ".activity-combined", "Overview"],
-    ["/training#sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Workouts"],
-    ["/training?view=program", "Activity", ".training-program", "Workouts"],
-    ["/training?view=sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Workouts"],
-    ["/training?view=exercises", "Activity", ".training-progression", "Exercises"],
+    ["/training#sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Training"],
+    ["/training?view=program", "Activity", ".training-program", "Training"],
+    ["/training?view=sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Training"],
+    ["/training?view=exercises", "Activity", ".training-progression", "Training"],
     ["/account", "Profile", ".account-profile"],
     ["/account#security", "Security", ".account-sessions"],
     ["/account#data", "Data & privacy", ".page-body section"],
@@ -468,7 +469,7 @@ try {
     await route.fulfill({ status: 503, json: { error: "Training service unavailable." } });
   });
   await page.goto(base + "/training");
-  await page.locator(".activity-combined .activity-summary").waitFor();
+  await page.locator(".activity-combined .activity-combined-summary").waitFor();
   finishLoading();
   await page.getByRole("alert").getByText("Training service unavailable.").waitFor();
   assert.equal(await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).count(), 0);

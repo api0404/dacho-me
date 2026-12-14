@@ -8,352 +8,20 @@ import {
 } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
-import { seal, unseal } from "../../shared/credential-seal.js";
+import { assertConnectionIdle } from "../../integrations/runtime/lifecycle.js";
+import { credentialInput,studioConfig as config,adminOverview,publicDirectory,saveCredentials,reauthenticate } from "../../integrations/jobs/mysports.js";
+export { startOccupancyScheduler } from "../../integrations/jobs/mysports.js";
 import {
-  currentHour,
-  directoryTenant,
-  MySports,
-  ProviderError,
-  todayHours,
-  weeklyForecast,
-  type MemberSession,
-} from "./mysports.js";
-import {
-  claimStudio,
-  connection,
   modelForecastSnapshots,
-  needsProviderForecast,
   occupancyHistory,
   occupancyDisplay,
   saveOccupancyDisplay,
   occupancyRange,
   occupancyRawExport,
   overview,
-  pollInterval,
-  saveForecast,
-  saveObservation,
   saveBedtime,
   studios,
-  type Studio,
 } from "./storage.js";
-
-const connectionScope = "global:occupancy:mysports";
-const secretField = "member-session";
-const credentialField = "member-credentials";
-const ceiling = 60 * 60_000;
-let running: Promise<void> | undefined;
-
-const credentialInput = z.object({
-  username: z.string().trim().email().max(254),
-  password: z.string().min(1).max(1024),
-});
-
-function credentials(encrypted: string | null) {
-  if (!encrypted) return null;
-  try {
-    return credentialInput.parse(
-      JSON.parse(unseal(connectionScope, credentialField, encrypted)),
-    );
-  } catch {
-    return null;
-  }
-}
-
-async function openSession() {
-  const encrypted = (await connection()).session_secret;
-  if (!encrypted) return {};
-  try {
-    return JSON.parse(
-      unseal(connectionScope, secretField, encrypted),
-    ) as MemberSession;
-  } catch {
-    return {};
-  }
-}
-
-function storeSession(provider: MySports) {
-  return postgresConnection().query(
-    "UPDATE occupancy.connections SET session_secret=$1 WHERE id='mysports'",
-    [
-      provider.hasSession
-        ? seal(connectionScope, secretField, JSON.stringify(provider.session))
-        : null,
-    ],
-  );
-}
-
-async function authenticate(
-  provider: MySports,
-  studio: Studio,
-  auth: { username: string; password: string },
-) {
-  try {
-    await provider.login(studio.tenant, auth.username, auth.password);
-    await storeSession(provider);
-    await postgresConnection().query(
-      "UPDATE occupancy.connections SET state='connected',retry_at=to_timestamp(0) WHERE id='mysports'",
-    );
-  } catch (error) {
-    const status = error instanceof ProviderError ? error.status : 502;
-    await postgresConnection().query(
-      `UPDATE occupancy.connections SET state=$1,retry_at=$2 WHERE id='mysports'`,
-      [
-        status === 401 || status === 403
-          ? "reauthentication-required"
-          : "unavailable",
-        new Date(
-          Math.max(
-            Date.now() + pollInterval,
-            error instanceof ProviderError ? (error.retryAt ?? 0) : 0,
-          ),
-        ),
-      ],
-    );
-    throw error;
-  }
-}
-
-async function collect(
-  studio: Studio,
-  auth: { username: string; password: string },
-) {
-  let provider = new MySports(await openSession());
-  try {
-    const hadSession = provider.hasSession;
-    if (!hadSession) await authenticate(provider, studio, auth);
-    async function read() {
-      if (!studio.last_success) {
-        const visibility = await provider.utilization(studio, "reveal");
-        if ((visibility as { value?: boolean } | null)?.value !== true)
-          throw new ProviderError(403);
-      }
-      return provider.utilization(studio, "v2/today");
-    }
-    let value: unknown;
-    try {
-      value = await read();
-    } catch (error) {
-      if (!(error instanceof ProviderError) || error.status !== 401)
-        throw error;
-      provider = new MySports({});
-      await storeSession(provider);
-      try {
-        if (!hadSession) throw error;
-        await authenticate(provider, studio, auth);
-        value = await read();
-      } catch (afterLogin) {
-        if (afterLogin instanceof ProviderError && afterLogin.status === 401)
-          await postgresConnection()
-            .query(`UPDATE occupancy.connections SET state='reauthentication-required',
-            session_secret=NULL WHERE id='mysports'`);
-        throw afterLogin;
-      }
-    }
-    const now = Date.now();
-    const hours = todayHours(value);
-    const current = currentHour(hours, now);
-    await saveObservation(studio, now, current);
-    await storeSession(provider);
-    await postgresConnection().query(
-      `UPDATE occupancy.connections SET state='connected',last_success=$1,retry_at=to_timestamp(0) WHERE id='mysports'`,
-      [new Date(now)],
-    );
-    if (current && studio.forecast_due <= now) {
-      if (!(await needsProviderForecast(studio, now))) {
-        await postgresConnection().query(
-          "UPDATE occupancy.studios SET forecast_due=$1 WHERE id=$2",
-          [new Date(now + 24 * ceiling), studio.id],
-        );
-        return;
-      }
-      try {
-        const week = await provider.utilization(studio, "v2/historic/week");
-        const issued = Date.now();
-        await saveForecast(
-          studio,
-          issued,
-          weeklyForecast(week, issued, current.start, studio.time_zone),
-        );
-        await storeSession(provider);
-      } catch (error) {
-        if (error instanceof ProviderError) {
-          if (error.status === 429)
-            await postgresConnection().query(
-              "UPDATE occupancy.connections SET retry_at=$1 WHERE id='mysports'",
-              [
-                new Date(
-                  Math.max(Date.now() + pollInterval, error.retryAt ?? 0),
-                ),
-              ],
-            );
-          if (error.status === 403 || error.status === 404)
-            await postgresConnection().query(
-              "UPDATE occupancy.studios SET forecast_due=$1 WHERE id=$2",
-              [new Date(Date.now() + 24 * ceiling), studio.id],
-            );
-        }
-      }
-    }
-  } catch (error) {
-    const now = Date.now();
-    const status = error instanceof ProviderError ? error.status : 502;
-    const delay = Math.min(
-      ceiling,
-      pollInterval * 2 ** Math.min(studio.failures, 5),
-    );
-    const unavailable = status === 403 || status === 404;
-    const next = unavailable
-      ? "infinity"
-      : new Date(
-          Math.max(
-            now + delay,
-            error instanceof ProviderError ? (error.retryAt ?? 0) : 0,
-          ),
-        );
-    const result =
-      status === 429
-        ? "rate-limited"
-        : unavailable
-          ? "unavailable"
-          : status === 401
-            ? "reauthentication-required"
-            : "failed";
-    await postgresConnection().query(
-      `UPDATE occupancy.studios SET last_result=$1,failures=failures+1,next_run=$2 WHERE id=$3`,
-      [result, next, studio.id],
-    );
-    if (status === 429)
-      await postgresConnection().query(
-        "UPDATE occupancy.connections SET retry_at=$1 WHERE id='mysports'",
-        [next],
-      );
-  }
-}
-
-function runDue() {
-  running ??= (async () => {
-    const stored = await connection();
-    if (
-      stored.state === "reauthentication-required" ||
-      stored.retry_at > Date.now()
-    )
-      return;
-    const auth = credentials(stored.credential_secret);
-    if (!auth) return;
-    const studio = await claimStudio(Date.now());
-    if (studio) await collect(studio, auth);
-  })().finally(() => {
-    running = undefined;
-  });
-  return running;
-}
-
-export function startOccupancyScheduler() {
-  const wake = () => {
-    void runDue()?.catch(() =>
-      console.error("Gym occupancy scheduler failed."),
-    );
-  };
-  const timer = setInterval(wake, 30_000);
-  timer.unref();
-  wake();
-  return async () => {
-    clearInterval(timer);
-    await running;
-  };
-}
-
-const config = z.object({
-  tenant: z.string().regex(/^[a-z0-9-]{1,60}$/),
-  externalId: z.string().regex(/^\d{1,20}$/),
-  name: z.string().trim().min(1).max(100),
-  timeZone: z
-    .string()
-    .max(80)
-    .refine((zone) => {
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: zone });
-        return true;
-      } catch {
-        return false;
-      }
-    }),
-  enabled: z.boolean(),
-  shared: z.boolean(),
-});
-
-const directoryStudio = z.object({
-  id: z
-    .union([
-      z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-      config.shape.externalId,
-    ])
-    .transform(String),
-  name: config.shape.name,
-  zoneId: config.shape.timeZone,
-  address: z.object({ city: z.string().trim().max(100).nullish() }).nullish(),
-});
-
-async function publicDirectory() {
-  try {
-    const response = await new MySports({}).publicStudios();
-    if (!Array.isArray(response)) throw new ProviderError(502);
-    const unique = new Map<
-      string,
-      {
-        tenant: string;
-        externalId: string;
-        name: string;
-        timeZone: string;
-        city: string;
-      }
-    >();
-    for (const raw of response) {
-      const studio = directoryStudio.safeParse(raw);
-      if (!studio.success) continue;
-      const { id, name, zoneId, address } = studio.data;
-      unique.set(id, {
-        tenant: directoryTenant,
-        externalId: id,
-        name,
-        timeZone: zoneId,
-        city: address?.city ?? "",
-      });
-    }
-    if (response.length && !unique.size) throw new ProviderError(502);
-    return {
-      studios: [...unique.values()].sort((a, b) =>
-        a.name.localeCompare(b.name, "de"),
-      ),
-    };
-  } catch {
-    throw new HttpError(502, "Could not load the GYMPOD studio directory.");
-  }
-}
-
-async function adminOverview() {
-  const [state, available] = await Promise.all([connection(), studios()]);
-  const configured = !!credentials(state.credential_secret);
-  return {
-    connection: {
-      configured,
-      status: configured ? state.state : "not-configured",
-      lastSuccessfulSync: state.last_success,
-      retryAt: state.retry_at || null,
-    },
-    studios: available.map((studio) => ({
-      id: studio.id,
-      tenant: studio.tenant,
-      externalId: studio.external_id,
-      name: studio.name,
-      timeZone: studio.time_zone,
-      enabled: !!studio.enabled,
-      shared: !!studio.shared,
-      lastSuccessfulSync: studio.last_success,
-      lastResult: studio.last_result,
-    })),
-  };
-}
 
 const bedtimeInput = z.object({
   bedtime: z
@@ -565,9 +233,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     const parsed = credentialInput.safeParse(request.body);
     if (!parsed.success)
       throw new HttpError(400, "Enter your GYMPOD email and password.");
-    await saveCredentials(
-      seal(connectionScope, credentialField, JSON.stringify(parsed.data)),
-    );
+    await saveCredentials(parsed.data);
     return adminOverview();
   });
   app.delete("/admin/occupancy/credentials", admin, async () => {
@@ -586,8 +252,9 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
       throw new HttpError(400, "Enable collection before sharing this studio.");
     await inTransaction(postgresPool(), async (client) => {
       await client.query(
-        "INSERT INTO occupancy.connections (id) VALUES ('mysports') ON CONFLICT DO NOTHING",
+        "INSERT INTO integrations.connections (provider,retry_at) VALUES ('mysports',to_timestamp(0)) ON CONFLICT DO NOTHING",
       );
+      await assertConnectionIdle(client,"mysports");
       await client.query(
         `
         INSERT INTO occupancy.studios AS studio (connection_id,tenant,external_id,name,time_zone,enabled,shared)
@@ -609,47 +276,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
     return adminOverview();
   });
   app.post("/admin/occupancy/reauthenticate", admin, async () => {
-    const state = await connection();
-    if (!credentials(state.credential_secret))
-      throw new HttpError(409, "Save the GYMPOD credentials first.");
-    if (running)
-      throw new HttpError(
-        409,
-        "A gym synchronization is running. Try again shortly.",
-      );
-    if (state.retry_at > Date.now())
-      throw new HttpError(429, "Wait until the current retry window ends.");
-    if (!(await studios()).some((studio) => studio.enabled))
-      throw new HttpError(409, "Enable an authorized gym first.");
-    await inTransaction(postgresPool(), async (client) => {
-      await client.query(`UPDATE occupancy.connections SET session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
-        WHERE id='mysports'`);
-      await client.query(
-        "UPDATE occupancy.studios SET next_run=to_timestamp(0),forecast_due=to_timestamp(0) WHERE enabled",
-      );
-    });
-    await runDue();
+    await reauthenticate();
     return adminOverview();
-  });
-}
-
-async function saveCredentials(encrypted: string | null) {
-  if (running)
-    throw new HttpError(
-      409,
-      "A gym synchronization is running. Try again shortly.",
-    );
-  await inTransaction(postgresPool(), async (client) => {
-    await client.query(
-      `
-      INSERT INTO occupancy.connections (id,credential_secret) VALUES ('mysports',$1)
-      ON CONFLICT (id) DO UPDATE SET credential_secret=excluded.credential_secret,
-        session_secret=NULL,state='disconnected',retry_at=to_timestamp(0)
-    `,
-      [encrypted],
-    );
-    await client.query(
-      "UPDATE occupancy.studios SET next_run=to_timestamp(0),forecast_due=to_timestamp(0) WHERE enabled",
-    );
   });
 }

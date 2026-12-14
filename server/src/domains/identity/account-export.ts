@@ -83,6 +83,12 @@ async function accountData(user: string) {
     profile,
     notion,
     journal: await exportJournal(user),
+    physicalActivity: {
+      sessions: (await db.query('SELECT id,sport,day,timezone,started_at,completed_at,duration_seconds,duration_kind,title,location,notes,rpe,origin,revision FROM physical_activity.sessions WHERE user_id=$1 ORDER BY day,id',[user])).rows,
+      skiDays: (await db.query('SELECT account_id,day_id,season,local_day,resort_id,session_id,summary,graph FROM skiline.days WHERE user_id=$1 ORDER BY local_day,day_id',[user])).rows,
+      skiPasses: (await db.query('SELECT account_id,pass_id,payload FROM skiline.passes WHERE user_id=$1 ORDER BY pass_id',[user])).rows,
+      providers: (await db.query('SELECT provider,state,last_attempt,last_success FROM integrations.connections WHERE user_id=$1',[user])).rows,
+    },
     digitalActivity: {
       devices: await digitalDevices(user),
       settings: await digitalSettings(user),

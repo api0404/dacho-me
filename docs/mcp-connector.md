@@ -171,3 +171,15 @@ The first installation also needs the existing deployment path.
 - `upsert_digital_activity_rules` (requires explicitly granted `digital:settings`): atomically creates or updates rules by kind and pattern. Input is `{"rules":[{"kind":"domain","pattern":"chatgpt.com","category":"AI Interaction"}]}`. App, exact domain and domain suffix rules are supported. A new category label is created by assigning it to a rule; there is no separate category table. Supplied rules move to the front in input order; unrelated rules retain their order. Exact matches take precedence over suffix matches. Duplicate input keys and batches exceeding 100 total rules are rejected. Historical reports use the current rules without rewriting observations.
 
 For Notion, enable **Manage category rules** in the account's Command Inbox permissions. Existing read-only and legacy grants do not authorize writes. For native MCP, reconnect with `digital:settings` consent.
+
+
+## Physical activity (PR #27 implementation candidate)
+
+Existing Activity access is still the compatibility grant named boostcamp; an actual connected Boostcamp account is not required. New scopes are explicit and not added to legacy grants:
+
+| Scope | Tools |
+| --- | --- |
+| `physical-activity:read` | `list_activity_sessions`, `get_ski_activity` |
+| `physical-activity:write` | `create_activity_session` |
+
+A manual activity requires sport, local day and a UUID requestId. Optional durationSeconds, start/end with IANA timezone, location, notes and RPE (0–10). Unknown durations remain null. Ski records contain provider estimates and graph evidence; multiple records can describe one canonical session. Do not treat them as GPS or sum overlapping records. Skiline connection and file import are browser-only. See [roadmap 13](roadmap/13-provider-adapters-and-physical-activity.md) for pending verification.
