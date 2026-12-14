@@ -390,7 +390,9 @@ try {
   await page.setViewportSize({width:320,height:860});
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const nav = page.getByRole("navigation", { name: "Activity" });
-  await nav.getByRole("link", { name: "Exercises", exact: true }).click();
+  await nav.getByRole("link", { name: "Training", exact: true }).click();
+  const trainingNav = page.getByRole("navigation", { name: "Training", exact: true });
+  await trainingNav.getByRole("link", { name: "Exercises", exact: true }).click();
   const topSets = page.locator(".training-preview");
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
@@ -475,7 +477,7 @@ try {
   await page.getByLabel("Date range").selectOption("0");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await nav.getByRole("link", { name: "Gym occupancy" }).click();
+  await trainingNav.getByRole("link", { name: "Gym occupancy" }).click();
   await page.getByRole("heading", { name: "Occupancy history" }).waitFor();
   await page.getByRole("button", { name: "Previous day" }).click();
   assert.equal(await page.getByLabel("History date").inputValue(), "2026-11-23");
@@ -504,15 +506,15 @@ try {
     await page.setViewportSize({ width, height: 860 });
     await page.evaluate(() => scrollTo(0, 0));
     assert.ok(await page.evaluate(() => {
-      const tabs = document.querySelectorAll(".training-tabs a");
+      const tabs = document.querySelectorAll('nav[aria-label="Training"] a');
       const label = document.createRange();
-      label.selectNodeContents(tabs[4]);
+      label.selectNodeContents(tabs[2]);
       return document.documentElement.scrollWidth <= innerWidth &&
-        label.getBoundingClientRect().right + 4 <= tabs[5].getBoundingClientRect().left;
+        label.getBoundingClientRect().right + 4 <= tabs[3].getBoundingClientRect().left;
     }), "occupancy tab has room beside Media");
     await page.screenshot({ path: `/tmp/dacho-activity-occupancy-${width}.png`, fullPage: true });
   }
-  await nav.getByRole("link", { name: "Workouts" }).click();
+  await trainingNav.getByRole("link", { name: "Workouts" }).click();
   const workouts = page.getByRole("navigation", { name: "Workouts" });
   await page.getByRole("heading", { name: "Current program" }).waitFor();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();
