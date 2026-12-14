@@ -1,10 +1,6 @@
 /* Original cards consume the same foundation and fill their available body. */
 .home-card-summary { min-width:0; }
-.home-weight-details,.home-training-details,.home-movement-details { display:grid; min-width:0; align-items:center; flex:1; gap:var(--home-space-md); }
-.home-sparkline { display:block; width:100%; height:clamp(36px,12cqi,76px); min-width:0; margin:0; color:var(--home-trend-ink); }
-.home-average { display:flex; flex-wrap:wrap; gap:2px 6px; border-top:1px solid var(--line); padding-top:10px; }
-.home-average strong { color:var(--text); font-weight:550; font-variant-numeric:tabular-nums; }
-.home-training-title { font-weight:550; font-size:var(--home-text-hero-size); margin:4px 0; }
+.home-weight-details,.home-training-details,.home-movement-details { display:grid; min-width:0; align-items:start; flex:1; gap:var(--home-space-md); }
 .home-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); list-style:none; gap:6px; padding:0; margin:0; }
 .home-week li { display:grid; justify-items:center; gap:4px; color:var(--muted); font-size:var(--home-secondary-size); }
 .home-day { display:grid; place-items:center; width:min(100%,32px); aspect-ratio:1; border-radius:50%; background:var(--line); }
@@ -12,14 +8,11 @@
 .home-day.future { opacity:.5; }
 .home-card .home-weight-label { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:0; font-size:var(--home-secondary-size); }
 .home-page .home-refresh-status { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:8px; border:0; background:transparent; color:var(--muted); }
-.home-nutrition { --intake-macro-margin: 0; }
-.home-nutrition .daily-intake { flex:1; display:flex; flex-direction:column; gap:var(--home-space-md); justify-content:center; }
 
 @container (min-width:360px) {
-  .home-movement-details:has(.home-average),.home-weight-details:has(.home-sparkline) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-  .home-movement-details .home-average { flex-direction:column-reverse; border-block-start:0; border-inline-start:1px solid var(--line); padding:0 0 0 var(--home-space-lg); margin:0; }
-  .home-movement-details .home-average strong { font-size:1.25rem; line-height:1.2; }
-  .home-weight-details .home-sparkline { justify-self:end; max-width:480px; }
+  .home-movement-details:has(.home-average),.home-weight-details:has(.widget-trend-chart) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .home-movement-details .home-average { border-block-start:0; border-inline-start:1px solid var(--line); padding:0 0 0 var(--home-space-lg); margin:0; }
+  .home-weight-details .widget-trend-chart { justify-self:end; max-width:480px; }
 }
 @container (min-width:420px) {
   .home-training-details { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
@@ -27,15 +20,11 @@
 }
 @container (max-width:240px) { .home-week { gap:2px; } .home-day { width:min(100%,24px); } }
 
-/* Nutrition: three independent, equally weighted macro targets, no right-hand sidebar. */
-.widget-remaining { gap:var(--home-space-md); }
-.widget-macro-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; padding:8px 0 0; border-top:1px solid var(--line); }
-.widget-macro-grid > div { min-width:0; }
-.widget-macro-grid > div + div { border-inline-start:1px solid var(--line); padding-inline-start:10px; }
-.widget-macro-grid dt { color:var(--muted); font-size:var(--widget-label); line-height:1.35; overflow-wrap:anywhere; }
-.widget-macro-grid dd { color:var(--text); font-size:1.28rem; font-weight:550; margin:4px 0 0; line-height:1.2; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.widget-macro-grid dd small { font-size:.68em; font-weight:400; color:var(--muted); margin-inline-start:.2em; }
-.widget-macro-state { font-size:.7rem; color:var(--muted); display:block; margin-top:2px; }
+/* Both nutrition variants use the same body, metric and stat grid. */
+.widget-intake { justify-content:flex-start; }
+.widget-macro-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.widget-macro-grid > div + div { border-inline-start:1px solid var(--line); padding-inline-start:var(--home-space-md); }
+.widget-stat-preview { grid-template-columns:repeat(auto-fit,minmax(min(100%,4.5rem),1fr)); }
 /* Ranked applications: accessible labels, visible bars, no redundant total block. */
 .widget-rank-list { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; justify-content:flex-start; flex:1; gap:var(--home-space-md); }
 .widget-rank-list li { display:grid; grid-template-columns:1.15rem minmax(0,1fr); align-items:center; gap:9px; min-width:0; }
@@ -44,8 +33,6 @@
 .widget-rank-label { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:5px; font-size:.9rem; }
 .widget-rank-label strong { font-weight:550; min-width:0; overflow-wrap:anywhere; }
 .widget-rank-label span { font-variant-numeric:tabular-nums; color:var(--text); white-space:nowrap; font-size:.86rem; font-weight:550; }
-.widget-rank-track { height:var(--home-track-size); background:var(--line); border-radius:4px; overflow:hidden; }
-.widget-rank-track span { display:block; height:100%; border-radius:inherit; }
 .widget-distribution { display:grid; gap:10px; align-content:start; }
 .widget-segment-track { display:flex; width:100%; height:12px; background:var(--line); overflow:hidden; border-radius:4px; gap:1px; }
 .widget-segment-track > span { flex-grow:0; flex-shrink:1; min-width:0; }
@@ -60,6 +47,9 @@
 .widget-trend-chart > * { width:100%; min-height:48px; display:flex; align-items:stretch; }
 .widget-trend-chart svg { display:block; width:100%; height:100%; min-height:48px; overflow:visible; }
 .widget-chart-guide { stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke; }
+.widget-chart-selection { stroke:var(--muted); stroke-dasharray:2 3; vector-effect:non-scaling-stroke; }
+.widget-trend-chart.widget-plot-compact { height:38px; min-height:38px; padding:0; }
+.widget-plot-compact > *, .widget-plot-compact svg { min-height:38px; }
 .widget-status .widget-stat-grid { margin-block-start:auto; }
 .widget-record-list { display:flex; flex-direction:column; list-style:none; margin:0; padding:0; flex:1; gap:0; }
 .widget-record-list li { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; justify-content:center; padding:9px 0; }
@@ -125,7 +115,6 @@
 .widget-workout .widget-record-value { white-space:normal; }
 .widget-record-milestone .widget-progress { height:var(--home-track-size); }
 .widget-coverage-single { gap:4px; }
-.widget-consistency { justify-content:center; }
 .widget-consistency .widget-stat-grid { margin-block-start:0; }
 .widget-record-list:has(li:only-child) { justify-content:flex-start; }
 .widget-record-list li:only-child { flex:0 1 auto; justify-content:flex-start; }
@@ -134,19 +123,16 @@
   .widget-trend .widget-trend-chart { height:100%; max-height:130px; align-self:center; }
   .widget-ranking .widget-rank-list:has(li:nth-child(4)) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:center; gap:var(--home-space-md) var(--home-space-lg); }
   .widget-status .widget-stat-grid { grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); }
-  .widget-adherence-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .widget-coverage-days span { height:15px; }
 }
 @container (max-width:300px) {
   .widget-distribution-legend { grid-template-columns:minmax(0,1fr); }
-  .widget-macro-grid dd { font-size:1.15rem; }
 }
 @container (max-width:220px) {
   .widget-metric-value { font-size:1.45rem; }
   .widget-text-value { font-size:1.15rem; }
   .widget-macro-grid { gap:5px; }
   .widget-macro-grid > div + div { padding-inline-start:6px; }
-  .widget-macro-grid dd { font-size:1rem; }
   .widget-rank-label { flex-wrap:wrap; gap:2px; }
   .widget-rank-label span { font-size:.78rem; }
   .widget-rank-list li { grid-template-columns:.75rem minmax(0,1fr); gap:5px; }
@@ -160,8 +146,6 @@
   .widget-macro-grid { grid-template-columns:minmax(0,1fr); padding:6px 0 0; }
   .widget-macro-grid > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 4px; align-items:baseline; }
   .widget-macro-grid > div + div { border:0; padding:0; }
-  .widget-macro-grid dd { margin:0; }
-  .widget-macro-state { grid-column:2; text-align:end; margin:0; }
   .widget-coverage-header { grid-template-columns:minmax(0,1fr); }
   .widget-coverage-header > span { display:none; }
   .widget-coverage-row { grid-template-columns:minmax(0,1fr); gap:2px; }

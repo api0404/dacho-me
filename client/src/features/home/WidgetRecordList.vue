@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WidgetProgress from "./WidgetProgress.vue";
 import type {WidgetRow} from "./widgetModels";
 defineProps<{rows:WidgetRow[];kind?:'workout'|'meal'|'journal'|'milestone'}>();
 </script>
@@ -13,7 +14,7 @@ defineProps<{rows:WidgetRow[];kind?:'workout'|'meal'|'journal'|'milestone'}>();
         </div>
         <span class="widget-record-value">{{row.value}}</span>
       </component>
-      <progress v-if="row.fraction!=null" class="widget-progress" :value="row.fraction" max="1" :aria-label="row.label"/>
+      <WidgetProgress v-if="row.fraction!=null" :value="row.fraction" :label="row.label" :accent="row.accent"/>
     </li>
   </ul>
 </template>

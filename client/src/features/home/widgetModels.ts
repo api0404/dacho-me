@@ -105,6 +105,24 @@ export function widgetOptions(card: HomeCard, s: WidgetSources): {value:string;l
     default: return [];
   }
 }
+export function nutritionWidgetView(mode:"nutrition"|"remaining", s:Pick<WidgetSources,"day"|"nutrition"|"targets">):WidgetView {
+  const href="/nutrition?date="+s.day+"&action=quick-add#today";
+  const summary=s.nutrition, targets=s.targets, remaining=mode==="remaining";
+  if(!summary||remaining&&!targets) return {note:"No intake summary available.",href,action:"Add food"};
+  const totals=summary.totals, kcal=totals.kcal, target=targets?.kcal;
+  const gap=kcal==null||target==null?null:target-kcal;
+  return {value:num(remaining?(gap==null?null:Math.abs(gap)):kcal),unit:"kcal",
+    detail:remaining?(gap==null?"Intake unknown":gap<0?"Over daily target":"Left to daily target"):"Consumed today",
+    context:kcal!=null&&target!=null?num(kcal)+" / "+num(target)+" kcal":undefined,
+    progress:kcal!=null&&target!=null&&target>0?ratio(kcal,target):undefined,
+    rows:Object.entries(macroLabels).map(([key,label])=>{
+      const k=key as keyof Goals, used=totals[k], goal=targets?.[k];
+      const amount=used==null||remaining&&goal==null?null:remaining?Math.abs(goal!-used):used;
+      return {label,value:amount==null?"—":num(amount)+" g",amount:num(amount),unit:amount==null?undefined:"g",
+        secondary:used==null?"Not recorded":remaining&&goal!=null?(used>goal?"over":"left"):goal!=null?"of "+num(goal)+" g":undefined,
+        fraction:used!=null&&goal!=null&&goal>0?ratio(used,goal):undefined};
+    }),note:summary.partial?"Partial food log":undefined,href,action:"Add food"};
+}
 export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
   const day = s.day;
   const href = widgetDefinition(card.type)?.href;
@@ -114,15 +132,8 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
   const workout = s.training && card.type==="next-workout" ? trainingOverview(s.training, day) : undefined;
   const sessions = (["strength","adherence","coverage"].includes(card.type) ? s.training?.sessions ?? [] : []).filter(session=>!!sessionDay(session)&&sessionDay(session)!<=day).sort((a,b)=>(sessionDay(a)??"").localeCompare(sessionDay(b)??"") || (a.completedAt??"").localeCompare(b.completedAt??""));
   switch (card.type) {
-    case "remaining": {
-      if (!s.nutrition || !s.targets) return {note:"No intake summary available.",href:nutritionHref};
-      const { totals } = s.nutrition;
-      const gap = totals.kcal == null ? null : s.targets.kcal - totals.kcal;
-      return {value:num(gap==null?null:Math.abs(gap)),unit:"kcal",detail:gap==null?"Intake unknown":gap<0?"Over daily target":"Left to daily target",
-        progress:totals.kcal==null?undefined:ratio(totals.kcal,s.targets.kcal),
-        context:totals.kcal==null?undefined:num(totals.kcal)+" / "+num(s.targets.kcal)+" kcal",
-        rows:Object.entries(macroLabels).map(([key,label])=>{const k=key as keyof Goals;const used=totals[k];const target=s.targets![k];return {label,value:used==null?"—":num(Math.abs(target-used))+" g",amount:used==null?"—":num(Math.abs(target-used)),unit:used==null?"":"g",secondary:used==null?"Not recorded":used>target?"over":"left",fraction:used==null?undefined:ratio(used,target)};}),note:s.nutrition.partial?"Partial food log":undefined,href:addFoodHref,action:"Add food"};
-    }
+    case "nutrition":
+    case "remaining": return nutritionWidgetView(card.type, s);
     case "meals": return {context:s.nutrition?num(entries.length)+(entries.length===1?" entry":" entries"):undefined,rows:[...entries].reverse().slice(0,4).map(e=>({label:e.name,value:e.macros.kcal==null?"—":num(e.macros.kcal)+" kcal",secondary:e.quantity==null?undefined:num(e.quantity,1)+" "+e.unit})),note:entries.length?undefined:"No food logged for this day.",href:nutritionHref,action:"View food log"};
     case "consistency": {
       const days=(s.nutritionHistory??[]).filter(d=>d.day>=dateAt(day,-6)&&d.day<=day&&d.count>0);
