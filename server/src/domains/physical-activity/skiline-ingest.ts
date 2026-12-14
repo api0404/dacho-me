@@ -41,7 +41,7 @@ export async function saveSnapshot(client:PoolClient,user:string,snapshot:SkiSna
   await client.query("SELECT pg_advisory_xact_lock(hashtext('skiline.ingest'),hashtext($1))",[user]);
   const {rows:[bound]}=await client.query<{external_account_id:string}>("SELECT external_account_id FROM integrations.connections WHERE user_id=$1 AND provider='skiline'",[user]);
   if(bound&&bound.external_account_id!==snapshot.accountId)throw new HttpError(409,"This import belongs to another Skiline account.");
-  const {rows:[previous]}=await client.query<{account_id:string}>("SELECT account_id FROM skiline.days WHERE user_id=$1 LIMIT 1",[user]);
+  const {rows:[previous]}=await client.query<{account_id:string}>("SELECT account_id FROM skiline.days WHERE user_id=$1 UNION SELECT account_id FROM skiline.passes WHERE user_id=$1 LIMIT 1",[user]);
   if(previous&&previous.account_id!==snapshot.accountId)throw new HttpError(409,"This import belongs to another Skiline account.");
   for(const pass of snapshot.tickets)
     await client.query("INSERT INTO skiline.passes(user_id,account_id,pass_id,payload) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,account_id,pass_id) DO UPDATE SET payload=excluded.payload",[user,snapshot.accountId,pass.id,JSON.stringify(pass)]);

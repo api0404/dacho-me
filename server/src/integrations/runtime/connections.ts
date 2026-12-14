@@ -24,13 +24,14 @@ export async function connectionStatus(user: string, provider: PullProvider) {
   );
   return rows[0] ?? { provider, state: "disconnected", connected: false, running: false };
 }
-export async function bindConnection<T>(user: string, adapter: PullAdapter<T>, secret: string) {
+export async function bindConnection<T, Selection>(user: string, adapter: PullAdapter<T, Selection>, secret: string) {
   const account = await adapter.account(secret);
   return inTransaction(postgresPool(), async client => {
     // Serializes initial connection and import, including when a connection does not exist yet.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [user, adapter.id]);
     const prior = await locked(client, user, adapter.id);
     available(prior);
+    await adapter.checkBinding?.(client,user,account);
     if (prior && prior.external_account_id !== account)
       throw new HttpError(409, "This provider is bound to a different account.");
     await client.query(
@@ -48,7 +49,7 @@ export async function disconnect(user: string, provider: PullProvider) {
     return connectionStatus(user, provider);
   });
 }
-export async function runPull<T, R>(user: string, adapter: PullAdapter<T>, season: number, ingest: (client: PoolClient, value: T) => Promise<R>) {
+export async function runPull<T, Selection, R>(user: string, adapter: PullAdapter<T, Selection>, selection: Selection, ingest: (client: PoolClient, value: T) => Promise<R>) {
   const provider = adapter.id, run = randomUUID();
   const claim = await inTransaction(postgresPool(), async client => {
     const row = await locked(client, user, provider);
@@ -63,7 +64,7 @@ export async function runPull<T, R>(user: string, adapter: PullAdapter<T>, seaso
     return { secret: row.credential_secret, account: row.external_account_id };
   });
   try {
-    const value = await adapter.pull(unseal(user,purpose(provider),claim.secret),claim.account,season);
+    const value = await adapter.pull(unseal(user,purpose(provider),claim.secret),claim.account,selection);
     return await inTransaction(postgresPool(), async client => {
       const row = await locked(client,user,provider);
       if (row?.running_id !== run || !row.lease_until || row.lease_until.getTime() <= Date.now())

@@ -1,6 +1,6 @@
 # 13 — Provider adapters and physical activity
 
-**Status:** Proposed; architecture audit and implementation plan only  
+**Status:** Initial implementation candidate in PR #27; further migration and production acceptance pending  
 **Decision / review date:** 2026-12-14  
 **Reviewed source:** [185ab98](https://github.com/api0404/dacho-me/commit/185ab988224e4b0ce3b278ab85674ceff488bb22); relevant files also read from `main`.  
 **Priority:** P1 — acquisition and provider boundaries; preserve existing release gates.  
@@ -195,3 +195,10 @@ Expose canonical sessions in Unified Timeline exactly once, with source, time un
 - Review actual HEAD, existing migrations beyond the audited files, current deployed version and test fixtures before changes.
 
 **Checkpoint (2026-12-14):** Audit and plan documented. No implementation, schema migration, production access, sync enablement or deployment performed. Owner-provided Skiline report is evidence for feasibility, not independent production verification. Update this checkpoint and roadmap after each implementation slice with commit, tests, outcomes, remaining gaps and release status.
+
+
+## Implementation checkpoint — PR #27 (2026-12-14)
+
+Implemented in an additive candidate: 0035 schemas, typed registry and generic personal pull runtime with sealed credentials, leases, fenced ingestion and run history; shared bounded worker transport and training-owned workout contract; MySports transport extraction with legacy re-export; Skiline direct email-code/token connection, bounded manual season fetch, historical JSON preview/import and exact-profile grouping; generic manual sports records and a read-only strength training projection; Sports tab; explicit opt-in physical-activity read/write scopes for native MCP and Notion; account export without credentials; synthetic parser and PostgreSQL fixtures.
+
+The compatibility Activity grant is still named boostcamp; an actual Boostcamp account connection is not required. Boostcamp and MySports keep their existing tables and scheduling during this slice. No automatic Skiline scheduling until renewal and late corrections are verified. No production data was committed. Season pull currently enriches up to 24 graphs per run; use the full JSON export for historical graph coverage. Unresolved duplicates are not automatically merged. No analytics/timeline/Places suggestion rollout yet; manual edits, explicit conflict review, independent module grants and migration of legacy scheduler tables remain follow-up scope. CI and live account testing must be verified before production promotion. The initial CI identified a missing client notes type, corrected in the follow-up commit.

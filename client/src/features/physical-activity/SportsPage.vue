@@ -2,7 +2,7 @@
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
-type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;origin:string;rpe:number|null;sourceCount:number};
+type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number};
 type Page={items:Session[];nextOffset:number|null};
 type Status={state:string;connected:boolean;running:boolean;lastSuccess?:string};
 type Preview={records:number;graphs:number;duplicateProfiles:number;possibleDuplicateGroups:number};
@@ -36,7 +36,7 @@ async function save(){
   await act(async()=>{
     const interval=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:{};
     if(Boolean(start.value)!==Boolean(end.value))throw Error("Enter both start and end.");
-    await apiJson(base,{method:"POST",body:JSON.stringify({requestId:requestId.value,sport:sport.value,day:day.value,...interval,...(minutes.value?{durationSeconds:Number(minutes.value)*60}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value})});
+    await apiJson(base,{method:"POST",body:JSON.stringify({requestId:requestId.value,sport:sport.value,day:day.value,...interval,...(minutes.value&&!start.value?{durationSeconds:Number(minutes.value)*60}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value})});
     requestId.value=crypto.randomUUID();minutes.value="";rpe.value="";notes.value="";location.value="";start.value="";end.value="";
     notice.value="Activity saved.";await load();
   });

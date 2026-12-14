@@ -85,9 +85,14 @@ export async function exchangeCode(email:string,code:string){
   return validSession(value.authToken);
 }
 const pick=(o:Record<string,unknown>,keys:string[])=>Object.fromEntries(keys.filter(k=>o[k]!==undefined&&o[k]!==null).map(k=>[k,o[k]]));
-export const skilineAdapter:PullAdapter<SkiSnapshot>={
+export const skilineAdapter:PullAdapter<SkiSnapshot,number>={
   id:"skiline",
   account:secret=>new Client(secret).account(),
+  async checkBinding(client,user,account){
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('skiline.ingest'),hashtext($1))",[user]);
+    const {rows}=await client.query("SELECT account_id FROM skiline.days WHERE user_id=$1 UNION SELECT account_id FROM skiline.passes WHERE user_id=$1",[user]);
+    if(rows.some(row=>row.account_id!==account))throw new ProviderFailure("account_mismatch");
+  },
   async pull(secret,expectedAccount,season){
     const c=new Client(secret),accountId=await c.account();
     if(accountId!==expectedAccount)throw new ProviderFailure("account_mismatch");
