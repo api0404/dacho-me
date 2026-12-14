@@ -567,7 +567,7 @@ async function load() {
     }) : Promise.resolve(),
     needs.digitalCoverage ? card("digitalCoverage", async () => {
       const report=await apiJson<DigitalReport>("/digital-activity/overview?from="+dateAt(selectedDay,-6)+"&to="+selectedDay,{cache:"no-store"});
-      const days=(report.daily??[]).filter(d=>d.unique>0||d.afk>0).map(d=>d.day);
+      const days=(report.daily??[]).filter(d=>(d.estimatedUnique??d.unique)>0||d.afk>0).map(d=>d.day);
       return () => { extras.value.digitalCoverage = days; };
     }) : Promise.resolve(),
     needs.journalCoverage ? card("journalCoverage", async () => {
