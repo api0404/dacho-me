@@ -156,5 +156,5 @@ test("digital active time at a place uses interval intersection, device union an
   const receipt=await executeNotionCommand(user,{action:"get_digital_activity_by_visit",requestId:randomUUID(),input:{day:day.from}});
   assert.deepEqual(receipt.data,joined.structuredContent);
   await pool.query("UPDATE core.notion_connections SET command_scopes=ARRAY['places:summary','digital:summary'] WHERE user_id=$1",[user]);
-  await assert.rejects(executeNotionCommand(user,{action:"get_digital_activity_by_visit",requestId:randomUUID(),input:{day:day.from}}),/unavailable|authorized/);
+  await assert.rejects(executeNotionCommand(user,{action:"get_digital_activity_by_visit",requestId:randomUUID(),input:{day:day.from}}),/Unsupported tool or required module or explicit sensitive read consent is not enabled/);
 });
