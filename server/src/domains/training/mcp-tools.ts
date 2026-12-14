@@ -1,3 +1,4 @@
+import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -200,7 +201,7 @@ export function registerTrainingTools(
             sessionView(session, input.includeSets),
           ),
           omittedRows: omitted,
-          timezone: "Europe/Vienna",
+          timezone: await accountTimezone(user),
         };
       }),
   );
@@ -431,7 +432,7 @@ export function registerTrainingTools(
     },
     (input) =>
       run("training:read", async () => {
-        const window = dates(input, 7);
+        const window = dates(input, 7, await accountToday(user));
         const { sessions, program } = await trainingHistory(user);
         const selected = filterSessions(sessions, window);
         const weekdays = [

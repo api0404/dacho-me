@@ -1,3 +1,4 @@
+import { defaultTimezone } from "../../shared/calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { activityZone, activityCalendar } from "../activity/model.js";
@@ -8,7 +9,7 @@ export const kind = z.enum([
   "calendar_day",
   "calendar_week",
 ]);
-export const zone = z.string().max(80).default("Europe/Vienna");
+export const zone = z.string().max(80).default("");
 export const reference = z.strictObject({
   kind,
   target: z.string().trim().min(1).max(180),
@@ -138,8 +139,8 @@ export function validWeek(value: string) {
     Number(m[2]) <= Number(isoWeek(m[1] + "-12-28").slice(-2))
   );
 }
-export function normalizeReference(ref: Reference): Reference {
-  const timezone = normalizeZone(ref.timezone);
+export function normalizeReference(ref: Reference, fallback = defaultTimezone): Reference {
+  const timezone = normalizeZone(ref.timezone || fallback);
   if (ref.kind === "calendar_week") {
     if (!validWeek(ref.target))
       throw new HttpError(400, "Choose a valid ISO week (YYYY-Www).");
@@ -150,8 +151,8 @@ export function normalizeReference(ref: Reference): Reference {
     throw new HttpError(400, "Choose a valid reference date.");
   return { ...ref, timezone };
 }
-export function validateEffective(input: EntryInput) {
-  const timezone = normalizeZone(input.timezone);
+export function validateEffective(input: EntryInput, fallback = defaultTimezone) {
+  const timezone = normalizeZone(input.timezone || fallback);
   if (
     input.effectiveAt &&
     activityCalendar(timezone).dayAt(Date.parse(input.effectiveAt)) !==

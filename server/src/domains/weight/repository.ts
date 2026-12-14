@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { HttpError } from "../../shared/errors.js";
@@ -38,6 +39,7 @@ type WeightRow = {
   measured_at: Date | null;
   recorded_at: Date;
   source: string;
+  timezone: string;
 };
 type SessionRow = {
   id: string;
@@ -52,9 +54,9 @@ type Field = { id: string; original_field_name: string };
 
 const defaultFields = ["Waist (cm)", "Hips (cm)", "Chest (cm)"];
 
-const weightColumns = "id,revision,day::text,measured_at,recorded_at,kg,source";
-const inputStamp = (input: Stamp) => {
-  const raw = dateValue(input.day, input.time);
+const weightColumns = "id,revision,day::text,measured_at,recorded_at,kg,source,timezone";
+const inputStamp = (input: Stamp, timezone: string) => {
+  const raw = dateValue(input.day, input.time, timezone);
   return { raw, instant: raw.length > 10 ? raw : null };
 };
 
@@ -66,7 +68,7 @@ function weight(row: WeightRow): FormWeight {
     kg: row.kg,
     stamp: row.measured_at?.toISOString() ?? row.day,
     recordedAt: row.recorded_at.toISOString(),
-    time: row.measured_at ? localTime(row.measured_at) : "",
+    time: row.measured_at ? localTime(row.measured_at, row.timezone) : "",
     source: row.source,
   };
 }
@@ -213,13 +215,14 @@ export function bodyRepository(pool: Pool) {
       );
     },
 
-    createWeight(
+    async createWeight(
       user: string,
       booking: string,
       input: WeightInput,
       rejectImportedDuplicate = false,
     ) {
-      const stamp = inputStamp(input);
+      const timezone = await accountTimezone(user, postgresConnection(pool));
+      const stamp = inputStamp(input, timezone);
       return inTransaction(pool, (client) =>
         booked(
           client,
@@ -246,8 +249,8 @@ export function bodyRepository(pool: Pool) {
               rows: [row],
             } = await client.query<WeightRow>(
               `
-          INSERT INTO body.weight_entries (user_id,id,day,measured_at,recorded_at,updated_at,kg,source,revision)
-            VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,$5,'Manuell',$6)
+          INSERT INTO body.weight_entries (user_id,id,day,measured_at,recorded_at,updated_at,kg,source,revision,timezone)
+            VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,$5,'Manuell',$6,$7)
           RETURNING ${weightColumns}
         `,
               [
@@ -257,6 +260,7 @@ export function bodyRepository(pool: Pool) {
                 stamp.instant,
                 input.kg,
                 randomUUID(),
+                timezone,
               ],
             );
             return weight(row);
@@ -287,10 +291,10 @@ export function bodyRepository(pool: Pool) {
         const unchanged =
           input.day === prior.day &&
           (input.time ?? "") ===
-            (prior.measured_at ? localTime(prior.measured_at) : "");
+            (prior.measured_at ? localTime(prior.measured_at, prior.timezone) : "");
         const instant = unchanged
           ? prior.measured_at
-          : inputStamp(input).instant;
+          : inputStamp(input, prior.timezone).instant;
         const {
           rows: [row],
         } = await client.query<WeightRow>(
@@ -333,8 +337,9 @@ export function bodyRepository(pool: Pool) {
       };
     },
 
-    createBody(user: string, booking: string, input: BodyInput) {
-      const stamp = inputStamp(input);
+    async createBody(user: string, booking: string, input: BodyInput) {
+      const timezone = await accountTimezone(user, postgresConnection(pool));
+      const stamp = inputStamp(input, timezone);
       const values = orderedValues(input.values);
       return inTransaction(pool, (client) =>
         booked(
@@ -357,8 +362,8 @@ export function bodyRepository(pool: Pool) {
             await client.query(
               `
             INSERT INTO body.measurement_sessions
-              (user_id,id,day,measured_at,recorded_at,updated_at,notes,revision)
-            VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,$5,$6)
+              (user_id,id,day,measured_at,recorded_at,updated_at,notes,revision,timezone)
+            VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,$5,$6,$7)
           `,
               [
                 user,
@@ -367,6 +372,7 @@ export function bodyRepository(pool: Pool) {
                 stamp.instant,
                 input.notes ?? "",
                 randomUUID(),
+                timezone,
               ],
             );
             await writeValues(client, user, id, values);
@@ -384,8 +390,9 @@ export function bodyRepository(pool: Pool) {
           revision: string;
           day: string;
           measured_at: Date | null;
+          timezone: string;
         }>(
-          "SELECT revision,day::text,measured_at FROM body.measurement_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE",
+          "SELECT revision,day::text,measured_at,timezone FROM body.measurement_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE",
           [user, id],
         );
         if (!previous) throw new HttpError(404, "Body measurement not found.");
@@ -397,7 +404,7 @@ export function bodyRepository(pool: Pool) {
         const instant =
           input.time === undefined && input.day === previous.day
             ? previous.measured_at
-            : inputStamp(input).instant;
+            : inputStamp(input, previous.timezone).instant;
         await client.query(
           `
           UPDATE body.measurement_sessions

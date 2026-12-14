@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/calendar";
 export type Kind =
   "workout" | "nutrition_day" | "calendar_day" | "calendar_week";
 export type Reference = {
@@ -74,7 +75,7 @@ export const names: Record<Kind, string> = {
   workout: "Workout",
 };
 export const timezone = () =>
-  Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Vienna";
+  accountTimezone.value;
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", {
     timeZone: timezone(),

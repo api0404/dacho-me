@@ -1,3 +1,4 @@
+import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import {
   catalog,
@@ -9,7 +10,6 @@ import {
   shift,
   summarize,
   targetHistory,
-  today,
   validDay,
   type Entry,
   type Food,
@@ -126,7 +126,7 @@ export async function findNutritionFoods(
   ids: string[],
   limit: number,
 ) {
-  const end = today();
+  const end = await accountToday(user);
   const [pages, recent] = await Promise.all([
     catalog(user),
     range(user, shift(end, -29), end),
@@ -184,7 +184,7 @@ function dayBalance(
 }
 
 export async function readNutritionDayBalance(user: string, date: string) {
-  const currentDay = today();
+  const currentDay = await accountToday(user);
   const entries = await range(user, date, date);
   const [log] = await dayStates(user, date, date);
   const targets = await readGoals(user);
@@ -292,7 +292,7 @@ export async function readNutrition(
       400,
       "Choose an inclusive date range of up to 366 days.",
     );
-  const recentEnd = today(),
+  const recentEnd = await accountToday(user),
     recentStart = shift(recentEnd, -29);
   const recentEntries = options.includeFrequent
     ? range(user, recentStart, recentEnd)
@@ -446,7 +446,7 @@ export async function readNutrition(
   return {
     start,
     end,
-    timezone: "Europe/Vienna",
+    timezone: await accountTimezone(user),
     targets,
     days: daily,
     averages: { tracked: averages(tracked), completed: averages(completed) },
