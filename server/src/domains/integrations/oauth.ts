@@ -1,3 +1,4 @@
+import { releaseAccess } from "./release-access.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { standaloneStyle } from "../../shared/standalone-style.js";
@@ -54,11 +55,15 @@ const additionalScopes = [
   "pages:read",
   "pages:write",
   "pages:publish",
+  "deployment:read",
+  "deployment:write",
 ] as const;
 const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = (typeof scopes)[number];
 const scopeLabels: Record<Scope, string> = {
+  "deployment:read": "Read production release and deployment status",
+  "deployment:write": "Deploy verified main commits to production (administrator only)",
   "pages:read": "Read your public pages and private page drafts",
   "pages:write": "Create and edit private page drafts",
   "pages:publish": "Publish, unpublish and approve live edits to your pages",
@@ -100,6 +105,7 @@ const scopeLabels: Record<Scope, string> = {
   "sharing:write": "Change file and collection sharing and disable short links",
 };
 const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
+  { name: "Production deployment", scopes: ["deployment:read", "deployment:write"] },
   { name: "Public pages", scopes: ["pages:read", "pages:write", "pages:publish"] },
   { name: "Nutrition", scopes: ["nutrition:read", "nutrition:write"] },
   {
@@ -295,7 +301,8 @@ async function browserSession(
     return null;
   return sessionFor(request);
 }
-export function scopeEnabled(grants: ModuleGrants, scope: Scope) {
+export function scopeEnabled(grants: ModuleGrants, scope: Scope, releaseAllowed = false) {
+  if (scope.startsWith("deployment:")) return releaseAllowed;
   if (scope.startsWith("pages:")) return scopes.includes(scope);
   if (scope === "places:summary" || scope === "places:detail") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
@@ -331,13 +338,14 @@ export async function activeMcpUser(userId: string) {
   const grants = { ...noModules };
   for (const name of moduleNames)
     grants[name] = user.role === "admin" || user[name] === true;
-  return { principal: { id: user.id, name: user.name }, grants };
+  return { principal: { id: user.id, name: user.name }, grants, releaseAllowed: releaseAccess(user.id, user.role) };
 }
 
 export interface McpAuthorization {
   principal: Principal;
   scopes: string[];
   grants: ModuleGrants;
+  releaseAllowed?: boolean;
 }
 export async function authenticateMcp(
   request: FastifyRequest,
@@ -372,7 +380,7 @@ export async function authenticateMcp(
   const scopes = row.scope.split(" ");
   if (
     !user ||
-    !scopes.some((scope) => scopeEnabled(user.grants, scope as Scope))
+    !scopes.some((scope) => scopeEnabled(user.grants, scope as Scope, user.releaseAllowed))
   ) {
     reply
       .code(403)
@@ -510,7 +518,7 @@ export async function registerOAuth(app: FastifyInstance) {
       );
     if (!query.scope) {
       const available = optionalScopes.filter((scope) =>
-        scopeEnabled(user.grants, scope),
+        scopeEnabled(user.grants, scope, user.releaseAllowed),
       );
       if (!scopeEnabled(user.grants, "files:read"))
         authRequest.scope =
@@ -524,7 +532,7 @@ export async function registerOAuth(app: FastifyInstance) {
       !authRequest.scope
         .split(" ")
         .filter(Boolean)
-        .every((scope) => scopeEnabled(user.grants, scope as Scope))
+        .every((scope) => scopeEnabled(user.grants, scope as Scope, user.releaseAllowed))
     )
       return reply.redirect(
         callbackUrl(authRequest, { error: "access_denied" }),
@@ -601,7 +609,7 @@ export async function registerOAuth(app: FastifyInstance) {
       body.decision !== "allow" ||
       !granted.length ||
       !user ||
-      !granted.every((value) => scopeEnabled(user.grants, value as Scope))
+      !granted.every((value) => scopeEnabled(user.grants, value as Scope, user.releaseAllowed))
     )
       return completeConsent(reply, authRequest, { error: "access_denied" });
     const code = secret(),
@@ -656,7 +664,7 @@ export async function registerOAuth(app: FastifyInstance) {
           user &&
           grant.scope
             .split(" ")
-            .some((scope) => scopeEnabled(user.grants, scope as Scope))
+            .some((scope) => scopeEnabled(user.grants, scope as Scope, user.releaseAllowed))
         );
       };
       if (body.grant_type === "authorization_code") {
