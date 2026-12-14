@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import DatePicker from "../../shared/DatePicker.vue";
+import TimePicker from "../../shared/TimePicker.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean};
 type Page={items:Session[];nextOffset:number|null};
@@ -80,9 +82,9 @@ function profile(g:Graph){
       <form class="sport-form" @submit.prevent="save">
         <label>Sport<input v-model="sport" list="sport-types" required maxlength="80" /></label>
         <datalist id="sport-types"><option>Bouldering</option><option>Table tennis</option><option>Volleyball</option><option>Alpine skiing</option><option>Hiking</option><option>Swimming</option></datalist>
-        <label>Date<input v-model="day" type="date" required /></label>
-        <label>Start (optional)<input v-model="start" type="time" /></label>
-        <label>End (optional)<input v-model="end" type="time" /></label>
+        <label>Date<DatePicker v-model="day" label="Activity date" required /></label>
+        <label>Start (optional)<TimePicker v-model="start" label="Activity start" /></label>
+        <label>End (optional)<TimePicker v-model="end" label="Activity end" /></label>
         <label>Duration (minutes, optional)<input v-model="minutes" type="number" min="1" max="1440" step="1" :disabled="!!start&&!!end" /></label>
         <label>Session effort (0–10, optional)<input v-model="rpe" type="number" min="0" max="10" /></label>
         <label>Location<input v-model="location" maxlength="160" /></label>

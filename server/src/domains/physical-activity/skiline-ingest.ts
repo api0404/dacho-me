@@ -3,35 +3,10 @@ import type { PoolClient } from "pg";
 import { fingerprint } from "../../shared/intent.js";
 import { HttpError } from "../../shared/errors.js";
 import { inTransaction,postgresPool } from "../../shared/postgres.js";
-import { skiLocalDate,type SkiGraph,type SkiSnapshot } from "../../integrations/providers/skiline-model.js";
+import { skiLocalDate,graphKey,previewSnapshot,type SkiGraph,type SkiSnapshot } from "../../integrations/providers/skiline-model.js";
 function zone(value:string|undefined){
   if(!value)return null;
   try {new Intl.DateTimeFormat("en",{timeZone:value});return value;}catch{return null;}
-}
-function graphKey(g:SkiGraph|undefined){
-  if(!g||!g.graphData.length)return null;
-  // No provider pass/record ID in the fingerprint. Identical profile evidence only.
-  return fingerprint([g.minY,g.maxY,g.graphData.map(p=>[p.x,p.y,p.time??null,p.lift??null])]);
-}
-export function previewSnapshot(snapshot:SkiSnapshot){
-  const groups=new Map<string,number>(), exact=new Set<string>();
-  let records=0,graphs=0,duplicateProfiles=0;
-  for(const s of snapshot.seasons){
-    const byId=new Map(s.graphs.map(x=>[x.detail.skiingDayId,x.detail]));
-    for(const d of s.days){
-      records++;
-      const g=byId.get(d.id), key=JSON.stringify([skiLocalDate(d,g),d.resortId??null]);
-      groups.set(key,(groups.get(key)??0)+1);
-      const hash=graphKey(g);
-      if(g)graphs++;
-      if(hash&&d.resortId){
-        const full=key+":"+hash;
-        if(exact.has(full))duplicateProfiles++;
-        exact.add(full);
-      }
-    }
-  }
-  return {records,graphs,duplicateProfiles,possibleDuplicateGroups:[...groups.values()].filter(n=>n>1).length};
 }
 export async function importSnapshot(user:string,snapshot:SkiSnapshot){
   return inTransaction(postgresPool(),client=>saveSnapshot(client,user,snapshot));

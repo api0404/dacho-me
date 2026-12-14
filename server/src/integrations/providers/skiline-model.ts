@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 const externalId=z.union([z.string().min(1).max(200),z.number().int().safe()]).transform(String);
 const date=z.string().max(80).refine(v=>/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(v)&&Number.isFinite(Date.parse(v)));
@@ -72,4 +73,30 @@ export function graphProfile(graph:SkiGraph) {
     points.push({seconds,altitude:maxY-p.y/1000*(maxY-minY),lift:p.lift});
   }
   return timed>0?points:null;
+}
+
+export function graphKey(g:SkiGraph|undefined){
+  if(!g||!g.graphData.length)return null;
+  // No provider pass/record ID in the fingerprint. Identical profile evidence only.
+  return createHash('sha256').update(JSON.stringify([g.minY,g.maxY,g.graphData.map(p=>[p.x,p.y,p.time??null,p.lift??null])])).digest('base64url');
+}
+export function previewSnapshot(snapshot:SkiSnapshot){
+  const groups=new Map<string,number>(), exact=new Set<string>();
+  let records=0,graphs=0,duplicateProfiles=0;
+  for(const s of snapshot.seasons){
+    const byId=new Map(s.graphs.map(x=>[x.detail.skiingDayId,x.detail]));
+    for(const d of s.days){
+      records++;
+      const g=byId.get(d.id), key=JSON.stringify([skiLocalDate(d,g),d.resortId??null]);
+      groups.set(key,(groups.get(key)??0)+1);
+      const hash=graphKey(g);
+      if(g)graphs++;
+      if(hash&&d.resortId){
+        const full=key+":"+hash;
+        if(exact.has(full))duplicateProfiles++;
+        exact.add(full);
+      }
+    }
+  }
+  return {records,graphs,duplicateProfiles,possibleDuplicateGroups:[...groups.values()].filter(n=>n>1).length};
 }
