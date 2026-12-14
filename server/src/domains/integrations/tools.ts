@@ -94,7 +94,7 @@ export function createMcpServer(authorization: McpAuthorization) {
   );
   const permitted = (scope: Scope) =>
     authorization.scopes.includes(scope) &&
-    scopeEnabled(authorization.grants, scope);
+    scopeEnabled(authorization.grants, scope, authorization.releaseAllowed);
   async function run(
     required: Scope | Scope[],
     operation: () => Record<string, unknown> | Promise<Record<string, unknown>>,
@@ -121,7 +121,7 @@ export function createMcpServer(authorization: McpAuthorization) {
       !accepted.some(
         (scope) =>
           authorization.scopes.includes(scope) &&
-          scopeEnabled(active.grants, scope),
+          scopeEnabled(active.grants, scope, active.releaseAllowed),
       )
     )
       return {
