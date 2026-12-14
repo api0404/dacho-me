@@ -251,3 +251,15 @@ test("Next Workout resolves raw Boostcamp position instead of indexing sorted na
  assert.equal(scheduled([{day:today,split:"Unrelated",exercises:[]}]).value,"Limbs A");
  assert.equal(scheduled([{day:today,split:"Limbs A",exercises:[]}]).value,"Torso A");
 });
+
+const stepsCompiled = await build({ entryPoints: [new URL("../src/features/activity/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+const { stepPeriods, recentStepAverage } = await import("data:text/javascript;base64," + Buffer.from(stepsCompiled.outputFiles[0].text).toString("base64"));
+test("step averages exclude incomplete and missing days, and group calendar weeks and months", () => {
+  const day = (date, steps, complete = true) => ({ day: date, steps, buckets: [{ steps, complete }] });
+  const history = { from: "2026-11-24", to: "2026-12-03", days: [day("2026-11-26", 6000), day("2026-11-29", 10000), day("2026-11-30", 8000), day("2026-12-01", 12000), day("2026-12-02", 1000, false), day("2026-12-03", 2000, false)] };
+  assert.equal(recentStepAverage(history), 9000);
+  assert.deepEqual(stepPeriods(history, "weekly"), [{start:"2026-11-23",average:8000,count:2},{start:"2026-11-30",average:10000,count:2}]);
+  assert.deepEqual(stepPeriods(history, "monthly"), [{start:"2026-11",average:8000,count:3},{start:"2026-12",average:12000,count:1}]);
+  assert.equal(recentStepAverage({...history,days:[]}),null);
+  assert.ok(stepPeriods({...history,days:[]},"weekly").every(period=>period.average===null));
+});

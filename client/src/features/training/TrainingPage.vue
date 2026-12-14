@@ -20,7 +20,7 @@ import {
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import { useLocationUrl } from "../../shared/useLocationUrl";
-import ActivityOverview from "../activity/ActivityOverview.vue";
+import StepsPage from "../activity/StepsPage.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
@@ -524,7 +524,7 @@ onMounted(() => {
       </template>
     </div>
     <div v-else class="page-body dashboard-stack">
-      <a v-if="subpage && !settings && !sportDetail" class="workout-back" :href="href(active === 'Movement' ? 'Sessions' : 'Workouts')" data-app-navigation="ignore" @click.prevent="contextualBack(href(active === 'Movement' ? 'Sessions' : 'Workouts'))">‹ {{ active === 'Movement' ? 'Sessions' : 'Training' }}</a>
+      <a v-if="subpage && !settings && !sportDetail" class="workout-back" :href="href(active === 'Movement' ? 'Sessions' : 'Workouts')" data-app-navigation="ignore" @click.prevent="navigate(href(active === 'Movement' ? 'Sessions' : 'Workouts'), { restore: true, direction: 'back' })"><AppIcon name="back" :size="18" />{{ active === 'Movement' ? 'Sessions' : 'Training' }}</a>
       <PageToolbar
         v-if="active === 'Exercises' && focused"
         class="exercise-toolbar"
@@ -590,7 +590,7 @@ onMounted(() => {
         :context="mediaContext"
         @clear-context="navigate(href('Media'), { replace: true })"
       />
-      <ActivityOverview v-else-if="active === 'Movement'" />
+      <StepsPage v-else-if="active === 'Movement'" />
       <InlineNotice v-else-if="error" tone="error"
         >{{ error }}
         <button type="button" @click="load(true)">Retry</button></InlineNotice

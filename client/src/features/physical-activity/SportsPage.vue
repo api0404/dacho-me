@@ -25,6 +25,7 @@ const sessions=ref<Session[]>([]),nextOffset=ref<number|null>(null),loading=ref(
 const sportFilter=useViewState("sport-filter",""),from=useViewState("sport-from",""),to=useViewState("sport-to","");
 const search=useViewState("sport-search","");
 const visibleSessions=computed(()=>sessions.value.filter(s=>[s.title,s.sport,s.location,s.day].some(value=>value?.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))));
+const groups=computed(()=>{const byDay=new Map<string,Session[]>();for(const session of visibleSessions.value){const group=byDay.get(session.day)??[];group.push(session);byDay.set(session.day,group);}return [...byDay];});
 const originalInterval=ref<{startedAt:string;completedAt:string;timezone:string}>();
 const filtersOpen=ref(false);
 const editor=ref(false),sheet=ref<InstanceType<typeof AppSheet>>(),advanced=ref(false),saving=ref(false),editError=ref(""),editing=ref<Session>();
@@ -113,10 +114,14 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
       <LoadingSkeleton v-if="!loaded&&!error" layout="list" label="Loading sessions…" />
       <section v-else class="dashboard-panel dashboard-inset">
         <p v-if="loaded&&!visibleSessions.length" class="muted">No matching activities.</p>
-        <a v-for="s in visibleSessions" :key="s.origin+':'+s.id" class="activity-session-link" :href="href(s)" @click="follow">
-          <div><strong>{{ title(s) }}</strong><small>{{ s.sport === title(s) ? "" : s.sport + " · " }}{{ formatDay(s.day) }} · {{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
-          <AppIcon name="right" :size="18" />
-        </a>
+        <div v-for="[date,items] in groups" :key="date" class="activity-day-group">
+          <h3 class="activity-day-heading">{{ formatDay(date) }}</h3>
+          <a v-for="s in items" :key="s.origin+':'+s.id" class="activity-session-link" :href="href(s)" @click="follow">
+            <AppIcon :name="s.origin === 'training' ? 'training' : 'activity'" :size="20" />
+            <div class="activity-session-content"><strong>{{ title(s) }}</strong><small>{{ s.sport === title(s) ? "" : s.sport + " · " }}{{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
+            <AppIcon name="right" :size="18" />
+          </a>
+        </div>
         <button v-if="nextOffset!==null" :disabled="loading" @click="load(nextOffset!)">Load more</button>
       </section>
     </template>
