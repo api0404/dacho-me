@@ -173,6 +173,21 @@ try {
   await trainingCard.evaluate(card => { card.style.removeProperty("min-height"); });
   await customize.click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Strength progress", exact: true }).click();
+  await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Visibility settings for Strength progress", exact: true }).click();
+  const strengthSettings=page.getByRole("dialog",{name:"Strength progress · Settings"});
+  await strengthSettings.getByLabel("Exercise").selectOption(series);
+  await strengthSettings.getByRole("button",{name:"Close",exact:true}).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  const strengthCard=page.locator("[data-home-card=strength] .home-card");
+  await strengthCard.getByText("117",{exact:true}).waitFor();
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:860});
+    assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"compact widget fits at "+width);
+  }
+  await customize.click();
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();

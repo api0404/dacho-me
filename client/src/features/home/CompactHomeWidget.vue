@@ -19,7 +19,7 @@ const chartDots = computed(()=> (props.view.chart??[]).flatMap((value,index,all)
     <p v-if="loading && !view.value && !view.rows?.length" class="home-note" role="status">Loading…</p>
     <div v-else class="home-compact-content" :class="{ 'has-details': !!(view.rows?.length || chartDots.length) && !!view.value }">
       <div v-if="view.value || view.detail" class="home-compact-primary">
-        <p v-if="view.value" class="home-number">{{ view.value }} <small v-if="view.unit">{{ view.unit }}</small></p>
+        <p v-if="view.value" class="home-number" :class="{ 'home-compact-text-value': !/^[-+−\\d]/.test(view.value) && view.value !== '—' }">{{ view.value }} <small v-if="view.unit">{{ view.unit }}</small></p>
         <p v-if="view.detail" class="home-note">{{ view.detail }}</p>
       </div>
       <div v-if="view.rows?.length || chartDots.length" class="home-compact-details">
@@ -33,6 +33,14 @@ const chartDots = computed(()=> (props.view.chart??[]).flatMap((value,index,all)
             <progress v-if="row.fraction != null" :value="row.fraction" max="1" :aria-label="row.label"/>
           </div>
         </dl>
+      </div>
+    </div>
+    <div v-if="view.coverage?.length" class="home-coverage-grid" :aria-label="'Seven-day record coverage'">
+      <div v-for="row in view.coverage" :key="row.label" class="home-coverage-row">
+        <span>{{ row.label }}</span>
+        <div class="home-coverage-days" :aria-label="row.label + ': ' + row.days.filter(Boolean).length + ' of 7 days'">
+          <span v-for="(recorded,index) in row.days" :key="index" :class="{recorded}" :title="recorded ? 'Record present' : 'No qualifying record'"></span>
+        </div>
       </div>
     </div>
     <p v-if="error" class="home-note" role="status">Could not refresh data.</p>

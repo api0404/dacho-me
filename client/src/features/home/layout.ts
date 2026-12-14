@@ -1,4 +1,4 @@
-import { legacyOrder, widgetDefinition, widgetRegistry, type WidgetType } from "./widgetRegistry";
+import { legacyOrder, widgetDefinition, widgetRegistry, type WidgetType } from "./widgetRegistry.ts";
 export type HomeCard = {
   id: string;
   type: WidgetType;
@@ -10,14 +10,38 @@ export type HomeCard = {
   studioId?: number;
   selection?: string;
 };
-export type HomeVisibility = { zoneId?: string; start?: string; end?: string };
+export const dataConditions = ["weight-missing", "intake-gap", "workout-recent", "insight-available", "desktop-sync-overdue"] as const;
+export type DataCondition = (typeof dataConditions)[number];
+export type HomeVisibility = { zoneId?: string; start?: string; end?: string; weekdays?: number[]; condition?: DataCondition; threshold?: number };
+export const conditionLabels: Record<DataCondition,string> = {
+  "weight-missing":"Weight not logged today",
+  "intake-gap":"Remaining calories exceed threshold",
+  "workout-recent":"Workout completed recently",
+  "insight-available":"Ranked insight available",
+  "desktop-sync-overdue":"Desktop synchronization overdue",
+};
+export function conditionThreshold(rule: HomeVisibility | undefined) {
+  return rule?.threshold ?? (rule?.condition === "intake-gap" ? 1000 : 2);
+}
+export function dataConditionMatches(rule: HomeVisibility | undefined, values: { weightMissing?: boolean; remainingKcal?: number; workoutAgeHours?: number; insightAvailable?: boolean; desktopSyncAgeHours?: number }): boolean {
+  const threshold = conditionThreshold(rule);
+  switch(rule?.condition) {
+    case "weight-missing": return values.weightMissing === true;
+    case "intake-gap": return values.remainingKcal != null && values.remainingKcal > threshold;
+    case "workout-recent": return values.workoutAgeHours != null && values.workoutAgeHours >= 0 && values.workoutAgeHours <= threshold;
+    case "insight-available": return values.insightAvailable === true;
+    case "desktop-sync-overdue": return values.desktopSyncAgeHours != null && values.desktopSyncAgeHours > threshold;
+    default: return true;
+  }
+}
 export type HomeContext = { currentZoneId: string | null; zones: { id: string; name: string }[] };
 
 const validTime = (value: unknown): value is string =>
   typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 
-export function homeContextMatches(rule: HomeVisibility | undefined, currentZoneId: string | null, localTime: string): boolean {
+export function homeContextMatches(rule: HomeVisibility | undefined, currentZoneId: string | null, localTime: string, weekday?: number): boolean {
   if (!rule) return true;
+  if (rule.weekdays?.length && (weekday == null || !rule.weekdays.includes(weekday))) return false;
   if (rule.zoneId && rule.zoneId !== currentZoneId) return false;
   if (rule.start || rule.end) {
     if (!validTime(rule.start) || !validTime(rule.end) || !validTime(localTime)) return false;
@@ -34,12 +58,15 @@ function restoreContext(value: unknown): HomeVisibility | undefined {
   const rule = value as Record<string, unknown>;
   const zoneId = typeof rule.zoneId === "string" && rule.zoneId.length <= 100 && rule.zoneId ? rule.zoneId : undefined;
   const time = validTime(rule.start) && validTime(rule.end) ? { start: rule.start, end: rule.end } : {};
-  return zoneId || "start" in time ? { ...(zoneId ? { zoneId } : {}), ...time } : undefined;
+  const weekdays = Array.isArray(rule.weekdays) ? [...new Set(rule.weekdays.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))] : [];
+  const condition = typeof rule.condition === "string" && dataConditions.includes(rule.condition as DataCondition) ? rule.condition as DataCondition : undefined;
+  const threshold = typeof rule.threshold === "number" && Number.isFinite(rule.threshold) && rule.threshold > 0 && rule.threshold <= (condition === "intake-gap" ? 20000 : 168) ? rule.threshold : undefined;
+  return zoneId || "start" in time || weekdays.length || condition ? { ...(zoneId ? { zoneId } : {}), ...time, ...(weekdays.length ? {weekdays}:{}), ...(condition ? {condition, ...(threshold != null ? {threshold}: {})}: {}) } : undefined;
 }
 
-export function homeCardMatches(card: HomeCard, currentZoneId: string | null, localTime: string): boolean {
+export function homeCardMatches(card: HomeCard, currentZoneId: string | null, localTime: string, weekday?: number): boolean {
   if (card.type === "headcount" && (!card.studioId || !card.context?.zoneId)) return false;
-  return homeContextMatches(card.context, currentZoneId, localTime);
+  return homeContextMatches(card.context, currentZoneId, localTime, weekday);
 }
 
 
@@ -88,19 +115,20 @@ export function widgetAllowed(type: WidgetType, available: HomeAvailability): bo
   if (module === "workspace") return available.nutrition || available.weight || available.training;
   return module ? available[module] === true : false;
 }
-export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "type" | "visible" | "selection">[], available: HomeAvailability) {
+export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "type" | "visible" | "selection" | "context">[], available: HomeAvailability) {
   const shown = (...types: WidgetType[]) => cards.some(card => types.includes(card.type) && card.visible);
   const weeks = shown("weeks"), coverage = shown("coverage");
-  const nutritionDay = shown("nutrition", "remaining", "meals");
+  const condition = (name: DataCondition) => cards.some(card => card.visible && card.context?.condition === name);
+  const nutritionDay = shown("nutrition", "remaining", "meals") || condition("intake-gap");
   const nutritionHistory = weeks || coverage || shown("consistency");
-  const weight = weeks || coverage || shown("weight", "weight-velocity");
+  const weight = weeks || coverage || shown("weight", "weight-velocity") || condition("weight-missing");
   return {
     nutritionSettings: available.nutrition && (nutritionDay || nutritionHistory),
     nutritionDay: available.nutrition && nutritionDay,
     nutritionHistory: available.nutrition && nutritionHistory,
     weightSettings: available.weight && weight,
     weightHistory: available.weight && weight,
-    training: available.training && (shown("training", "next-workout", "strength", "adherence") || weeks || coverage),
+    training: available.training && (shown("training", "next-workout", "strength", "adherence") || weeks || coverage || condition("workout-recent")),
     activityHistory: available.training && (shown("activity") || weeks || coverage),
     body: available.weight && shown("measurements"),
     foods: available.nutrition && shown("quick-food"),
@@ -108,7 +136,11 @@ export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "type" | "vi
     digital: !!available.digital && shown("screen-time", "activity-breakdown", "current-session", "top-apps"),
     journal: !!available.journal && shown("journal-history"),
     milestones: (available.weight || available.training) && shown("milestones"),
-    insight: !!available.analytics && shown("insight"),
+    insight: !!available.analytics && (shown("insight") || condition("insight-available")),
+    sync: !!available.digital && condition("desktop-sync-overdue"),
+    placesCoverage: !!available.places && coverage,
+    digitalCoverage: !!available.digital && coverage,
+    journalCoverage: !!available.journal && coverage,
     savedMetricIds: available.analytics ? [...new Set(cards.filter(card => card.visible && card.type === "saved-metric" && card.selection).map(card => card.selection!))].sort() : [],
   };
 }

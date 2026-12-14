@@ -28,6 +28,8 @@ import DailyIntake from "../nutrition/DailyIntake.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import JournalPrompts from "../journal/JournalPrompts.vue";
 import CompactHomeWidget from "./CompactHomeWidget.vue";
+import QuickFoodWidget from "./QuickFoodWidget.vue";
+import QuickJournalWidget from "./QuickJournalWidget.vue";
 import { widgetDefinition, standardWidgets } from "./widgetRegistry";
 import { widgetView, widgetOptions, type HomeExtraData, type WidgetSources, type DigitalReport } from "./widgetModels";
 import { readSaved, payload, type QueryResult, type DiscoveryResult } from "../analytics/model";
@@ -72,6 +74,10 @@ import {
   widgetAllowed,
   createHomeCard,
   MAX_HOME_CARDS,
+  conditionLabels,
+  conditionThreshold,
+  dataConditionMatches,
+  type DataCondition,
   type HomeContext,
   type HomeCard,
 } from "./layout";
@@ -95,7 +101,7 @@ const weightSettings = ref<WeightSettings>();
 const activity = ref<ActivityHistory>();
 const training = ref<Analytics>();
 const extras = ref<HomeExtraData>({});
-const savedQueries = computed(() => appUser.value ? readSaved(localStorage, appUser.value.id) : []);
+const savedQueries = ref<ReturnType<typeof readSaved>>([]);
 const loading = reactive<Record<string, boolean>>({});
 const errors = reactive<Record<string, string>>({});
 let revision = 0,
@@ -158,6 +164,11 @@ const contextEnd = ref("22:00");
 const contextPin = ref(false);
 const contextStudio = ref("");
 const contextSelection = ref("");
+const contextWeekdays = ref<number[]>([]);
+const contextCondition = ref<DataCondition | "">("");
+const contextThreshold = ref<number|string>(2);
+const weekdays = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const supportedConditions = computed(() => (Object.keys(conditionLabels) as DataCondition[]).filter(condition => condition === "weight-missing" ? available.value.weight : condition === "intake-gap" ? available.value.nutrition : condition === "workout-recent" ? available.value.training : condition === "desktop-sync-overdue" ? available.value.digital : available.value.analytics));
 const contextError = ref("");
 const contextNeeded = computed(() =>
   !!appUser.value && permitted("places") &&
@@ -168,14 +179,31 @@ const contextLocalTime = computed(() => {
   return [d.getHours(), d.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
 });
 const matchesContext = (card: HomeCard) =>
-  homeCardMatches(card, context.value?.currentZoneId ?? null, contextLocalTime.value);
+  homeCardMatches(card, context.value?.currentZoneId ?? null, contextLocalTime.value, new Date(contextClock.value).getDay());
+const candidateCards = computed(() => eligibleCards.value.filter(card => card.visible && (editingLayout.value || matchesContext(card))));
+const readNeeds = computed(() => homeReadNeeds(candidateCards.value, available.value));
+function matchesData(card: HomeCard) {
+  if (!card.context?.condition) return true;
+  // These conditions are live; historical dates must not pretend to be current context.
+  if(day.value !== today()) return false;
+  const stamp = contextClock.value;
+  const lastWorkout = training.value?.sessions.filter(s=>s.completedAt && Date.parse(s.completedAt)<=stamp)
+    .map(s=>Date.parse(s.completedAt!)).sort((a,b)=>b-a)[0];
+  const syncAges = extras.value.sync?.devices.filter(device=>!device.revokedAt && device.lastSuccessAt)
+    .map(device=>(stamp-Date.parse(device.lastSuccessAt!))/3600000).filter(age=>Number.isFinite(age)&&age>=0)??[];
+  const calories = nutrition.value?.totals.kcal;
+  return dataConditionMatches(card.context,{
+    weightMissing: available.value.weight && measurements.value && !errors.weight && !loading.weight ? !measurements.value.some(m=>m.day===today()) : undefined,
+    remainingKcal: available.value.nutrition && calories!=null && goals.value && !errors.nutrition && !loading.nutrition ? goals.value.kcal-calories : undefined,
+    workoutAgeHours: available.value.training && lastWorkout!=null && !errors.training && !loading.training ? (stamp-lastWorkout)/3600000 : undefined,
+    insightAvailable: extras.value.insight && !errors.insight && !loading.insight ? extras.value.insight.insights.length>0 : undefined,
+    desktopSyncAgeHours: available.value.digital && syncAges.length && !errors.sync && !loading.sync ? Math.max(...syncAges) : undefined,
+  });
+}
 const shownCards = computed(() => {
-  const cards = eligibleCards.value.filter(card => card.visible && (editingLayout.value || matchesContext(card)));
-  return editingLayout.value ? cards : [...cards].sort((a, b) => Number(!!b.pinWhenActive) - Number(!!a.pinWhenActive));
+  const cards = candidateCards.value.filter(card=>editingLayout.value||matchesData(card));
+  return editingLayout.value ? cards : [...cards].sort((a,b)=>Number(!!b.pinWhenActive)-Number(!!a.pinWhenActive));
 });
-const readNeeds = computed(() =>
-  homeReadNeeds(shownCards.value, available.value),
-);
 
 let contextGeneration = 0;
 let contextTimer: ReturnType<typeof setInterval> | undefined;
@@ -256,6 +284,9 @@ function editContext(card: HomeCard) {
   contextPin.value = card.pinWhenActive ?? false;
   contextStudio.value = card.studioId ? String(card.studioId) : "";
   contextSelection.value = card.selection ?? "";
+  contextWeekdays.value = [...(card.context?.weekdays ?? [])];
+  contextCondition.value = card.context?.condition ?? "";
+  contextThreshold.value = conditionThreshold(card.context);
 }
 function saveContext() {
   const card = contextCard.value;
@@ -264,6 +295,8 @@ function saveContext() {
   const rule = {
     ...(contextZone.value ? { zoneId: contextZone.value } : {}),
     ...(contextTimeEnabled.value ? { start: contextStart.value || "08:00", end: contextEnd.value || "22:00" } : {}),
+    ...(contextWeekdays.value.length ? { weekdays: [...contextWeekdays.value] } : {}),
+    ...(contextCondition.value ? { condition: contextCondition.value, ...(typeof contextThreshold.value==="number" && Number.isFinite(contextThreshold.value) && contextThreshold.value>0 && contextThreshold.value<=(contextCondition.value==="intake-gap"?20000:168)? {threshold:contextThreshold.value}: {}) } : {}),
   };
   changeCard({
     ...card,
@@ -449,6 +482,7 @@ function widgetStatus(card: HomeCard) {
 }
 watch(() => appUser.value?.id, () => {
   extras.value = {};
+  savedQueries.value = [];
   nutrition.value = undefined;
   nutritionHistory.value = [];
   goals.value = undefined;
@@ -475,9 +509,10 @@ async function load() {
     location.replace(signInUrl(true));
     return;
   }
+  savedQueries.value = readSaved(localStorage, appUser.value.id);
   const needs = readNeeds.value;
   readSignature = JSON.stringify(needs);
-  for (const key of ["nutrition", "weeks", "weight", "training", "activity", "body", "foods", "places", "digital", "journal", "milestones", "insight", "savedMetrics"]) {
+  for (const key of ["nutrition", "weeks", "weight", "training", "activity", "body", "foods", "places", "digital", "journal", "milestones", "insight", "savedMetrics", "sync", "placesCoverage", "digitalCoverage", "journalCoverage", "nutritionSettings"]) {
     loading[key] = false;
     errors[key] = "";
   }
@@ -510,6 +545,28 @@ async function load() {
           };
         })
       : Promise.resolve(),
+    needs.nutritionSettings && !needs.nutritionDay ? card("nutritionSettings", async () => {
+      const targets = await apiJson<Goals>("/nutrition/goals");
+      return () => { goals.value = targets; };
+    }) : Promise.resolve(),
+    needs.sync ? card("sync", async () => {
+      const data = await apiJson<NonNullable<HomeExtraData["sync"]>>("/digital-activity/config", {cache:"no-store"});
+      return () => { extras.value.sync = data; };
+    }) : Promise.resolve(),
+    needs.placesCoverage ? card("placesCoverage", async () => {
+      const report = await apiJson<PlacesAnalysis>("/places/history?from="+dateAt(selectedDay,-6)+"&to="+selectedDay,{cache:"no-store"});
+      const days=report.periods.daily.filter(d=>d.known+d.movement+(d.unclassified??0)>0).map(d=>d.day);
+      return () => { extras.value.placesCoverage = days; };
+    }) : Promise.resolve(),
+    needs.digitalCoverage ? card("digitalCoverage", async () => {
+      const report=await apiJson<DigitalReport>("/digital-activity/overview?from="+dateAt(selectedDay,-6)+"&to="+selectedDay,{cache:"no-store"});
+      const days=(report.daily??[]).filter(d=>d.unique>0||d.afk>0).map(d=>d.day);
+      return () => { extras.value.digitalCoverage = days; };
+    }) : Promise.resolve(),
+    needs.journalCoverage ? card("journalCoverage", async () => {
+      const data=await apiJson<{items:JournalEntry[]}>("/journal/entries?start="+dateAt(selectedDay,-6)+"&end="+selectedDay+"&limit=30",{cache:"no-store"});
+      return () => { extras.value.journalCoverage = data.items.map(e=>e.effectiveDay); };
+    }) : Promise.resolve(),
     needs.body ? card("body", async () => {
       const data = await apiJson<{fields:string[]; rows:BodyRow[]}>("/weight/body/readings");
       return () => { extras.value.body = data; };
@@ -643,7 +700,7 @@ function rollover() {
 watch(day, (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return;
   nutrition.value = undefined;
-  extras.value = { ...extras.value, places: undefined, digital: undefined, journal: undefined, insight: undefined };
+  extras.value = { ...extras.value, places: undefined, digital: undefined, journal: undefined, insight: undefined, placesCoverage: undefined, digitalCoverage: undefined, journalCoverage: undefined };
   void load();
 });
 onMounted(() => {
@@ -1032,6 +1089,8 @@ onUnmounted(() => {
               "
             />
             <JournalPrompts v-else-if="card.type === 'journal-prompts'" :data-width="card.width" home />
+            <QuickFoodWidget v-else-if="card.type === 'quick-food'" :data-width="card.width" :day="day" :foods="extras.foods" :loading="loading.foods" :error="errors.foods" @saved="load" />
+            <QuickJournalWidget v-else-if="card.type === 'journal-quick'" :data-width="card.width" :day="day" @saved="load" />
             <CompactHomeWidget
               v-else-if="!standardWidgets.has(card.type)"
               :card="card"
@@ -1109,7 +1168,7 @@ onUnmounted(() => {
         Retry summaries
       </button>
     </div>
-    <AppSheet :open="!!contextCard" :title="contextCard ? contextCard.label + ' · Settings' : 'Widget settings'" @close="saveContext">
+    <AppSheet :open="!!contextCard" :title="contextCard ? contextCard.label + (widgetDefinition(contextCard.type)?.selection ? ' · Settings' : ' · Visibility') : 'Widget visibility'" @close="saveContext">
       <div v-if="contextCard" class="home-context-settings">
         <label v-if="widgetDefinition(contextCard.type)?.selection">
           {{ widgetDefinition(contextCard.type)?.selection }}
@@ -1144,6 +1203,24 @@ onUnmounted(() => {
           </select>
         </label>
         <p v-if="contextCard.type === 'headcount'" class="home-note">Gym Observation requires both a studio and a Places zone.</p>
+        <fieldset class="home-context-weekdays">
+          <legend>Days of the week</legend>
+          <p class="home-note">Leave all unchecked for every day.</p>
+          <div class="home-weekday-options">
+            <label v-for="(label,index) in weekdays" :key="index"><input v-model="contextWeekdays" type="checkbox" :value="index"/>{{label}}</label>
+          </div>
+        </fieldset>
+        <label>Data condition
+          <select v-model="contextCondition" aria-label="Data condition" @change="contextThreshold = contextCondition === 'intake-gap' ? 1000 : 2">
+            <option value="">Always when context matches</option>
+            <option v-if="contextCondition && !supportedConditions.includes(contextCondition)" :value="contextCondition">Saved condition (unavailable)</option>
+            <option v-for="condition in supportedConditions" :key="condition" :value="condition">{{conditionLabels[condition]}}</option>
+          </select>
+        </label>
+        <label v-if="['intake-gap','workout-recent','desktop-sync-overdue'].includes(contextCondition)">Threshold ({{contextCondition === 'intake-gap' ? 'kcal' : 'hours'}})
+          <input v-model.number="contextThreshold" type="number" min="0.1" :max="contextCondition === 'intake-gap' ? 20000 : 168" step="any"/>
+        </label>
+        <p v-if="contextCondition" class="home-note">Data conditions only apply to Today and require successful source data.</p>
         <label class="home-context-check"><input v-model="contextPin" type="checkbox" /> Show at top when visible</label>
       </div>
     </AppSheet>

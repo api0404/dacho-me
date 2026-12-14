@@ -13,6 +13,7 @@ import { widgetDefinition } from "./widgetRegistry";
 export type Ranked = { name: string; milliseconds: number };
 export type DigitalReport = {
   unique: number; hasObservations: boolean; apps: Ranked[]; categories: Ranked[];
+  daily?: {day:string;unique:number;afk:number;deviceTime:number}[];
   lanes: { start: number; end: number; state: string; app: string | null; domain: string | null }[];
 };
 export type HomeExtraData = {
@@ -24,6 +25,10 @@ export type HomeExtraData = {
   milestones?: Overview;
   insight?: DiscoveryResult;
   savedMetrics?: Record<string, QueryResult | null>;
+  sync?: {devices:{revokedAt:string|null;lastSuccessAt:string|null}[]};
+  placesCoverage?: string[];
+  digitalCoverage?: string[];
+  journalCoverage?: string[];
 };
 export type WidgetSources = HomeExtraData & {
   day: string;
@@ -40,6 +45,7 @@ export type WidgetRow = { label: string; value: string; fraction?: number };
 export type WidgetView = {
   value?: string; unit?: string; detail?: string;
   rows?: WidgetRow[]; chart?: (number | null)[]; note?: string;
+  coverage?: {label:string;days:boolean[]}[];
   href?: string; action?: string;
 };
 const num = (v: number | null | undefined, digits = 0) => v == null || !Number.isFinite(v) ? "—" : new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(v);
@@ -79,13 +85,15 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     case "consistency": {
       const days=(s.nutritionHistory??[]).filter(d=>d.day>=dateAt(day,-6)&&d.day<=day&&d.count>0);
       const completed=days.filter(isCompleted);
-      return {value:s.nutritionHistory?num(completed.length)+"/7":"—",detail:"Complete or probably complete days",rows:[{label:"Days with entries",value:num(days.length)+"/7",fraction:days.length/7},{label:"Complete days",value:num(completed.length)+"/7",fraction:completed.length/7}],note:"Last 7 days · record completeness, not goal attainment",href};
+      const target=s.targets?.kcal;
+      const within=target!=null&&target>0?completed.filter(d=>d.totals.kcal!=null&&Math.abs(d.totals.kcal-target)<=target*.1).length:null;
+      return {value:s.nutritionHistory?num(completed.length)+"/7":"—",detail:"Complete or probably complete days",rows:[{label:"Days with entries",value:num(days.length)+"/7",fraction:days.length/7},...(within==null?[]:[{label:"Within 10% of target",value:num(within)+"/7",fraction:within/7}])],note:"Last 7 days · comparison uses today's calorie target",href};
     }
     case "quick-food": return {detail:"Favorite foods",rows:limited((s.foods??[]).filter(f=>f.favorite)).map(f=>({label:f.name,value:f.typical?num(f.typical)+" "+(f.unit??"g"):""})),note:s.foods?.some(f=>f.favorite)?undefined:"Mark foods as favorites in Nutrition.",href:addFoodHref,action:"Open quick add"};
     case "weight-velocity": {
       const points=dailyValues(s.measurements??[]).filter(p=>p.x<=dayNumber(day));
       const trend=fitWeightTrend(points,dayNumber(day));
-      return {value:trend?signed(trend.weeklyRate,2):"—",unit:"kg/wk",detail:"Robust recent trend",chart:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>p.kg),note:trend?"Based on recorded daily medians":"Not enough consistent measurements",href};
+      return {value:trend?signed(trend.weeklyRate,2):"—",unit:"kg/wk",detail:"Robust recent trend",chart:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>p.kg),note:trend?"Based on recorded daily medians":"No reliable nonzero trend",href};
     }
     case "measurements": {
       const field=card.selection;
@@ -149,17 +157,21 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const result=card.selection?s.savedMetrics?.[card.selection]:undefined;
       const points=result?.items.map(r=>r.points[0]?.value??null)??[];
       const latest=result?.items.filter(r=>r.points[0]?.value!=null).at(-1);
-      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,note:latest?latest.day+" · "+result?.grain+" · saved date range":saved?"No observed value in saved query range.":undefined,href};
+      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,note:latest?latest.day+" · "+result?.grain+" · saved date range":result===null?"Saved query could not run.":saved?"No observed value on the latest page.":undefined,href};
     }
     case "coverage": {
       const start=dateAt(day,-6), inside=(d:string|null)=>!!d&&d>=start&&d<=day;
-      const rows:WidgetRow[]=[];
-      const add=(label:string,days:string[])=>{const n=new Set(days).size;rows.push({label,value:n+"/7",fraction:n/7});};
-      if(s.nutritionHistory)add("Nutrition",(s.nutritionHistory??[]).filter(d=>inside(d.day)&&isCompleted(d)).map(d=>d.day));
+      const coverage: NonNullable<WidgetView["coverage"]> = [];
+      const dates=Array.from({length:7},(_,i)=>dateAt(start,i));
+      const add=(label:string,days:string[])=>{const seen=new Set(days);coverage.push({label,days:dates.map(d=>seen.has(d))});};
+      if(s.nutritionHistory)add("Nutrition",s.nutritionHistory.filter(d=>inside(d.day)&&isCompleted(d)).map(d=>d.day));
       if(s.measurements)add("Weight",s.measurements.filter(d=>inside(d.day)).map(d=>d.day));
       if(s.activity)add("Movement",s.activity.filter(d=>inside(d.day)&&completeDay(d)).map(d=>d.day));
       if(s.training)add("Training",sessions.filter(d=>inside(sessionDay(d))).map(d=>sessionDay(d)!));
-      return {detail:"Observed days · last 7 days",rows,note:"Training-free days are not missing records. Nutrition counts complete days only.",href};
+      if(s.placesCoverage)add("Places",s.placesCoverage);
+      if(s.digitalCoverage)add("Digital",s.digitalCoverage);
+      if(s.journalCoverage)add("Journal",s.journalCoverage);
+      return {detail:"Recorded days · last 7 days",coverage,note:"Blank cells mean no qualifying record, not necessarily missing data. Journal is limited to 30 entries.",href};
     }
     case "milestones": {
       const items=(s.milestones?.milestones??[]).filter(m=>m.total>m.achieved).sort((a,b)=>a.deadline.localeCompare(b.deadline));

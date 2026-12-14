@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeContextMatches, homeCardMatches } from "../src/features/home/layout.ts";
+import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeContextMatches, homeCardMatches, dataConditionMatches } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
 const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
@@ -152,4 +152,17 @@ test("shared digital source is requested only when permitted and a digital card 
   const cards=defaultHomeLayout.filter(c=>["screen-time","activity-breakdown"].includes(c.type)).map(c=>({...c,visible:true}));
   assert.equal(homeReadNeeds(cards,{nutrition:false,weight:false,training:false,digital:true}).digital,true);
   assert.equal(homeReadNeeds(cards,{nutrition:false,weight:false,training:false,digital:false}).digital,false);
+});
+
+test("Data-driven visibility fails closed when data is missing and loads required sources",()=>{
+  assert.equal(dataConditionMatches({condition:"intake-gap"},{}),false);
+  assert.equal(dataConditionMatches({condition:"intake-gap",threshold:1000},{remainingKcal:1001}),true);
+  assert.equal(dataConditionMatches({condition:"workout-recent",threshold:2},{workoutAgeHours:2.1}),false);
+  assert.equal(dataConditionMatches({condition:"weight-missing"},{weightMissing:true}),true);
+  assert.equal(homeContextMatches({weekdays:[1,3]},null,"12:00",1),true);
+  assert.equal(homeContextMatches({weekdays:[1,3]},null,"12:00",2),false);
+  const card=restoreHomeLayout([{id:"strength",type:"strength",context:{weekdays:[1,1,7],condition:"intake-gap",threshold:900}}])[0];
+  assert.deepEqual(card.context,{weekdays:[1],condition:"intake-gap",threshold:900});
+  assert.equal(homeReadNeeds([card],{nutrition:true,weight:false,training:true}).nutritionDay,true);
+  assert.equal(homeReadNeeds([card],{nutrition:false,weight:false,training:true}).nutritionDay,false);
 });
