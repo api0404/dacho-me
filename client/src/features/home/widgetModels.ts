@@ -71,8 +71,8 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
   const nutritionHref = "/nutrition?date=" + day + "#today";
   const addFoodHref = "/nutrition?date=" + day + "&action=quick-add#today";
   const entries = s.nutrition?.entries ?? [];
-  const workout = s.training ? trainingOverview(s.training, day) : undefined;
-  const sessions = (s.training?.sessions ?? []).filter(session=>!!sessionDay(session)&&sessionDay(session)!<=day).sort((a,b)=>(sessionDay(a)??"").localeCompare(sessionDay(b)??"") || (a.completedAt??"").localeCompare(b.completedAt??""));
+  const workout = s.training && card.type==="next-workout" ? trainingOverview(s.training, day) : undefined;
+  const sessions = (["strength","adherence","coverage"].includes(card.type) ? s.training?.sessions ?? [] : []).filter(session=>!!sessionDay(session)&&sessionDay(session)!<=day).sort((a,b)=>(sessionDay(a)??"").localeCompare(sessionDay(b)??"") || (a.completedAt??"").localeCompare(b.completedAt??""));
   switch (card.type) {
     case "remaining": {
       if (!s.nutrition || !s.targets) return {note:"No intake summary available.",href:nutritionHref};
@@ -135,7 +135,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     case "place-time": {
       const r=s.places?.report;
       const total=r?.byZone.reduce((sum,z)=>sum+z.duration,0)??0;
-      return {value:r?duration(r.totals.known):"—",detail:"Time in known zones",rows:limited([...(r?.byZone??[])].sort((a,b)=>b.duration-a.duration)).map(z=>({label:z.name,value:duration(z.duration),fraction:ratio(z.duration,total)})),note:r?coveragePercent(r.totals,r.reconstructedDuration??0)+"% observed coverage":undefined,href};
+      return {value:r&&(r.sampleCount>0||r.totals.known>0||r.totals.movement>0)?duration(r.totals.known):"—",detail:"Time in known zones",rows:limited([...(r?.byZone??[])].sort((a,b)=>b.duration-a.duration)).map(z=>({label:z.name,value:duration(z.duration),fraction:ratio(z.duration,total)})),note:r?coveragePercent(r.totals,r.reconstructedDuration??0)+"% observed coverage":undefined,href};
     }
     case "screen-time": case "activity-breakdown": case "top-apps": {
       const r=s.digital;

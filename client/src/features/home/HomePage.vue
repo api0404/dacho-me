@@ -103,6 +103,9 @@ const training = ref<Analytics>();
 const extras = ref<HomeExtraData>({});
 const savedQueries = ref<ReturnType<typeof readSaved>>([]);
 const loading = reactive<Record<string, boolean>>({});
+// Keep a valid snapshot during refresh; a failed refresh invalidates the rule source.
+const sourceReady = reactive<Record<string, boolean>>({});
+let insightCacheKey = "", insightLoadedAt = 0;
 const errors = reactive<Record<string, string>>({});
 let revision = 0,
   reading = false;
@@ -193,11 +196,11 @@ function matchesData(card: HomeCard) {
     .map(device=>(stamp-Date.parse(device.lastSuccessAt!))/3600000).filter(age=>Number.isFinite(age)&&age>=0)??[];
   const calories = nutrition.value?.totals.kcal;
   return dataConditionMatches(card.context,{
-    weightMissing: available.value.weight && measurements.value && !errors.weight && !loading.weight ? !measurements.value.some(m=>m.day===today()) : undefined,
-    remainingKcal: available.value.nutrition && calories!=null && goals.value && !errors.nutrition && !loading.nutrition ? goals.value.kcal-calories : undefined,
-    workoutAgeHours: available.value.training && lastWorkout!=null && !errors.training && !loading.training ? (stamp-lastWorkout)/3600000 : undefined,
-    insightAvailable: extras.value.insight && !errors.insight && !loading.insight ? extras.value.insight.insights.length>0 : undefined,
-    desktopSyncAgeHours: available.value.digital && syncAges.length && !errors.sync && !loading.sync ? Math.max(...syncAges) : undefined,
+    weightMissing: available.value.weight && measurements.value && sourceReady.weight ? !measurements.value.some(m=>m.day===today()) : undefined,
+    remainingKcal: available.value.nutrition && calories!=null && goals.value && sourceReady.nutrition ? goals.value.kcal-calories : undefined,
+    workoutAgeHours: available.value.training && lastWorkout!=null && sourceReady.training ? (stamp-lastWorkout)/3600000 : undefined,
+    insightAvailable: extras.value.insight && sourceReady.insight ? extras.value.insight.insights.length>0 : undefined,
+    desktopSyncAgeHours: available.value.digital && syncAges.length && sourceReady.sync ? Math.max(...syncAges) : undefined,
   });
 }
 const shownCards = computed(() => {
@@ -463,8 +466,11 @@ const trainingTitle = computed(() =>
 
 const widgetSources = computed<WidgetSources>(() => ({
   ...extras.value, day: day.value, today: today(), saved: savedQueries.value,
+  placesCoverage: readNeeds.value.placesCoverage && sourceReady.placesCoverage ? extras.value.placesCoverage : undefined,
+  digitalCoverage: readNeeds.value.digitalCoverage && sourceReady.digitalCoverage ? extras.value.digitalCoverage : undefined,
+  journalCoverage: readNeeds.value.journalCoverage && sourceReady.journalCoverage ? extras.value.journalCoverage : undefined,
   nutrition: nutrition.value, targets: goals.value,
-  nutritionHistory: readNeeds.value.nutritionHistory && !errors.weeks && !loading.weeks ? nutritionHistory.value : undefined,
+  nutritionHistory: readNeeds.value.nutritionHistory && sourceReady.weeks ? nutritionHistory.value : undefined,
   measurements: readNeeds.value.weightHistory ? measurements.value : undefined,
   activity: readNeeds.value.activityHistory ? activity.value?.days : undefined,
   training: readNeeds.value.training ? training.value : undefined,
@@ -482,6 +488,8 @@ function widgetStatus(card: HomeCard) {
 }
 watch(() => appUser.value?.id, () => {
   extras.value = {};
+  for(const key of Object.keys(sourceReady))sourceReady[key]=false;
+  insightCacheKey=""; insightLoadedAt=0;
   savedQueries.value = [];
   nutrition.value = undefined;
   nutritionHistory.value = [];
@@ -521,13 +529,12 @@ async function load() {
     errors[key] = "";
     try {
       const apply = await read();
-      if (version === revision) apply();
+      if (version === revision) { apply(); sourceReady[key]=true; }
     } catch (cause) {
-      if (version === revision)
-        errors[key] =
-          cause instanceof Error
-            ? cause.message
-            : "Could not refresh this summary.";
+      if (version === revision) {
+        sourceReady[key]=false;
+        errors[key] = cause instanceof Error ? cause.message : "Could not refresh this summary.";
+      }
     } finally {
       if (version === revision) loading[key] = false;
     }
@@ -594,11 +601,11 @@ async function load() {
       const data = await apiJson<GoalOverview>("/goals/overview", {cache:"no-store"});
       return () => { extras.value.milestones = data; };
     }) : Promise.resolve(),
-    needs.insight ? card("insight", async () => {
+    needs.insight && !(sourceReady.insight && insightCacheKey === selectedDay && Date.now()-insightLoadedAt < 300000) ? card("insight", async () => {
       const data = await apiJson<DiscoveryResult>("/analytics/discover", {
         method:"POST",body:JSON.stringify({range:{start:dateAt(selectedDay,-30),end:selectedDay},limit:3}),cache:"no-store"
       });
-      return () => { extras.value.insight = data; };
+      return () => { extras.value.insight = data; insightCacheKey=selectedDay; insightLoadedAt=Date.now(); };
     }) : Promise.resolve(),
     needs.savedMetricIds.length ? card("savedMetrics", async () => {
       const definitions = savedQueries.value.filter(q=>needs.savedMetricIds.includes(q.id)&&q.draft.mode==="query"&&!q.draft.second&&!q.draft.groupBy);
@@ -700,6 +707,7 @@ function rollover() {
 watch(day, (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return;
   nutrition.value = undefined;
+  for(const key of ["nutrition","places","digital","journal","insight","placesCoverage","digitalCoverage","journalCoverage"])sourceReady[key]=false;
   extras.value = { ...extras.value, places: undefined, digital: undefined, journal: undefined, insight: undefined, placesCoverage: undefined, digitalCoverage: undefined, journalCoverage: undefined };
   void load();
 });
