@@ -34,7 +34,7 @@ Start here rather than treating every Markdown file as a current specification.
 | [Notion OAuth](notion-oauth.md) | Optional account onboarding and configuration |
 | [Notion webhooks](notion-webhooks.md) | Signed wakeups and polling fallback |
 | [Notion projection retirement](notion-projection-retirement.md) | One-time legacy cleanup and verification; not normal runtime behavior |
-| [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) | Proposed generalization and Skiline import; not implemented |
+| [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) | Shared runtime and Activity implemented; API-only Skiline history discovery candidate |
 
 ## Operations and verification
 
@@ -51,7 +51,7 @@ The [numbered roadmap](roadmap/README.md) owns sequencing, dependencies and acce
 - [iOS widgets design](ios-widgets-design.md) — proposal with legacy storage assumptions; revalidate before implementation.
 - [Unified Timeline](roadmap/11-unified-timeline.md) — planned cross-domain read model.
 - [Semantic Analytics](roadmap/12-semantic-analytics.md) — implemented initial scope and remaining extensions.
-- [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) — proposed provider runtime, generic sport sessions and Skiline.
+- [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) — shared provider runtime, generic sport sessions and API-only Skiline history discovery.
 - [Boostcamp program sync audit](boostcamp-program-sync-audit.md) — research and implementation evidence, not the general training contract.
 
 New research belongs under `docs/research/<topic>/`; keep credentials, raw personal exports and private fixtures outside Git. A proof of concept is not a deployed integration.

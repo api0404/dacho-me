@@ -32,3 +32,20 @@ test("Skiline import is account scoped, reconciles exact profiles and preserves 
   assert.deepEqual(await store.saveManual("ski-owner",input),await store.saveManual("ski-owner",input));
   assert.equal((await store.listSessions("ski-other")).items.length,0);
 });
+
+test("Skiline discovery reconciles profiles received across separate batches",async()=>{
+  await seedAccount(f.pool,"ski-batches",{boostcamp:true});
+  const first=snapshot();
+  first.seasons[0].graphs=first.seasons[0].graphs.slice(0,1);
+  await saveSnapshot("ski-batches",first);
+  assert.equal((await store.listSessions("ski-batches")).items.length,2);
+  const later=snapshot();
+  later.seasons[0].graphs=later.seasons[0].graphs.slice(1);
+  await saveSnapshot("ski-batches",later);
+  const items=(await store.listSessions("ski-batches")).items;
+  assert.equal(items.length,1);
+  assert.equal(items[0].sourceCount,2);
+  assert.equal((await f.pool.query("SELECT count(*)::int AS n FROM skiline.days WHERE user_id='ski-batches'")).rows[0].n,2);
+  const result=await saveSnapshot("ski-batches",snapshot());
+  assert.equal(result.unchanged,2);
+});

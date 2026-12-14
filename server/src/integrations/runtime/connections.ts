@@ -72,7 +72,7 @@ export async function runPull<T, Selection, R>(
         return selection!==null;
       },
     });
-    return {run,selection};
+    return {run,selection:selection as Selection|null};
   });
   if(claim.run.kind!=="claimed"||claim.selection===null)return null;
   const run=claim.run.runId;

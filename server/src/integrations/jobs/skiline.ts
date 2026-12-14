@@ -7,6 +7,7 @@ import { withAccountWrite } from "../../domains/identity/account-deletion.js";
 import { modulesFor } from "../../domains/identity/modules.js";
 import { saveSnapshot,checkSkilineBinding } from "../../domains/physical-activity/skiline-ingest.js";
 import { ProviderFailure } from "../runtime/registry.js";
+import type { SkiSnapshot } from "../providers/skiline-model.js";
 import { bindConnection,connectionStatus,disconnect,runPull } from "../runtime/connections.js";
 import { assertConnectionIdle } from "../runtime/lifecycle.js";
 import { startPoller } from "../runtime/poller.js";
@@ -87,7 +88,7 @@ export async function refreshSkilineHistory(user:string){
 async function syncNext(user:string){
   return withAccountWrite(user,async()=>{
     if(!(await modulesFor(user)).boostcamp)return;
-    const result=await runPull(user,skilineAdapter,async(client):Promise<Selection|null>=>{
+    const result=await runPull<SkiSnapshot,Selection,Awaited<ReturnType<typeof saveSnapshot>>>(user,skilineAdapter,async(client):Promise<Selection|null>=>{
       const {rows:[row]}=await client.query<{provider_state:unknown;next_run:Date|null}>(
         "SELECT provider_state,next_run FROM integrations.connections WHERE user_id=$1 AND provider='skiline'",[user]);
       if(!row||row.next_run&&row.next_run.getTime()>Date.now())return null;
@@ -102,9 +103,7 @@ async function syncNext(user:string){
       return {season,history,progress:state,refreshSince:history?state.since:undefined,
         graphReads:rows.map(r=>({id:r.day_id,at:r.graph_updated_at?.toISOString()??null}))};
     },async(client,snapshot,selection,outcome)=>{
-      // runPull is typed to SkiSelection at the transport boundary; the
-      // orchestration fields belong only to this job.
-      const selected=selection as Selection;
+      const selected=selection;
       if(!(await modulesFor(user)).boostcamp)throw new HttpError(403,"Activity access was revoked.");
       const stats=await saveSnapshot(client,user,snapshot);
       const state=selected.progress;
@@ -124,10 +123,13 @@ export function startSkilineScheduler(){
     intervalMs:5000,immediate:true,errorMessage:"Skiline scheduler could not check for due work.",
     async poll(){
       const {rows}=await postgresConnection().query<{user_id:string}>(`
-        SELECT user_id FROM integrations.connections WHERE provider='skiline'
-          AND credential_secret IS NOT NULL AND state NOT IN ('auth_required','account_mismatch')
-          AND (next_run IS NULL OR next_run<=now()) AND (retry_at IS NULL OR retry_at<=now())
-          AND (lease_until IS NULL OR lease_until<=now()) ORDER BY next_run NULLS FIRST LIMIT 10
+        SELECT c.user_id FROM integrations.connections c
+          JOIN identity."user" u ON u.id=c.user_id
+          LEFT JOIN identity.user_modules m ON m.user_id=c.user_id
+          WHERE c.provider='skiline' AND (u.role='admin' OR m.boostcamp=true)
+          AND c.credential_secret IS NOT NULL AND c.state NOT IN ('auth_required','account_mismatch')
+          AND (c.next_run IS NULL OR c.next_run<=now()) AND (c.retry_at IS NULL OR c.retry_at<=now())
+          AND (c.lease_until IS NULL OR c.lease_until<=now()) ORDER BY c.next_run NULLS FIRST LIMIT 1
       `);
       for(const {user_id} of rows)await syncNext(user_id).catch(()=>undefined);
     },

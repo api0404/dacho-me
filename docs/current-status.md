@@ -49,7 +49,7 @@ These are code/release-baseline descriptions, not claims that optional setup is 
 | Semantic Analytics | Additional dimensions/metrics, representative workload benchmarks and live source parity |
 | iOS widgets (10) | Planned; revisit legacy storage assumptions |
 | Unified Timeline (11) | Planned; distinct from existing domain timelines |
-| Provider adapters / physical activity (13) | Proposed; Skiline proof-of-concept reported by owner, long-term session and identity behavior unverified; no production provider |
+| Provider adapters / physical activity (13) | Shared lifecycle, Activity workspace and migration 0035 deployed in release `909deb8`. API-only Skiline history discovery is the next source candidate; live authenticated synchronization and renewal remain unverified. |
 
 ## Maintaining this checkpoint
 

@@ -44,7 +44,7 @@ async function mockWorkspace(route) {
   if (path === "/api/account/access") return json({ modules: grants });
   if (path === "/api/account/profile") return json({ ...user, modules: grants });
   if (path === "/api/account/public-pages") return json({ pages: [], collections: [], canCreateMultiple: true });
-  if (path === "/api/training/sports/providers") return json({skiline:{state:"disconnected",connected:false,running:false}});
+  if (path === "/api/training/sports/providers") return json({skiline:{state:"disconnected",connected:false,running:false,records:0,profiles:0,sessions:0,discovery:{total:18,completed:0,lastCompletedAt:null}}});
   if (path === "/api/training/sports/summary") return json({sessions:sportRecords.length,reviewRequired:0,sports:[],latest:sportRecords});
   if (path === "/api/training/sports" && req.method()==="POST"){const body=req.postDataJSON();const record={...body,id:"22d7628c-82ed-4e51-95aa-167ee504810d",origin:"manual",durationKind:"manual",sourceCount:0,reviewRequired:false,rpe:body.rpe??null,durationSeconds:body.durationSeconds??null};sportRecords.unshift(record);return json({id:record.id});}
   if (path === "/api/training/sports") return json({items:sportRecords,nextOffset:null});
