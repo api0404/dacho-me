@@ -366,11 +366,11 @@ onUnmounted(stopPolling);
       class="gym-occupancy-summary"
       :class="{ 'has-chart': bars.length }"
     >
-      <div>
+      <div class="gym-occupancy-stat">
         <template v-if="live && level">
           <div class="gym-occupancy-reading">
-            <strong class="home-number">{{ formatOccupancy(live.percentage) }}</strong>
-            <span class="home-note">{{ levelLabels[level] }}<template v-if="display.unit === 'people'"> · Estimated</template></span>
+            <strong class="home-number" :title="display.unit === 'people' ? 'Estimated from provider occupancy' : 'Provider occupancy'">{{ formatOccupancy(live.percentage) }}</strong>
+            <span class="home-note">{{ levelLabels[level] }}</span>
           </div>
         </template>
         <p
@@ -384,25 +384,12 @@ onUnmounted(stopPolling);
         <p v-else class="home-note gym-occupancy-status">
           No current occupancy reading.
         </p>
-        <div
-          v-if="experimental && experimental.estimatedPeople !== null"
-          class="gym-occupancy-details"
-        >
-          <p class="home-note">
-            <strong>~{{ Math.round(experimental.estimatedPeople) }} people</strong>
-            · Experimental real occupancy
-          </p>
-          <p v-if="experimental.plausibleRange" class="home-note">
-            Plausible range {{ experimental.plausibleRange.low }}–{{ experimental.plausibleRange.high }}
-            · {{ experimental.observations }} observations / {{ experimental.visits }} visits
-          </p>
-          <p v-if="experimental.evaluation.model && experimental.evaluation.provider" class="home-note">
-            Replay MAE: {{ experimental.evaluation.model.mae.toFixed(1) }} people
-            vs {{ experimental.evaluation.provider.mae.toFixed(1) }} provider
-          </p>
-        </div>
-        <div v-if="trend || latest" class="gym-occupancy-details">
-          <p v-if="trend" class="home-note">{{ trend }}</p>
+        <p v-if="experimental && experimental.estimatedPeople !== null" class="gym-occupancy-estimate">
+          <strong>~{{ Math.round(experimental.estimatedPeople) }}</strong>
+          <span>people · model estimate</span>
+        </p>
+        <div v-if="latest || (standalone && trend)" class="gym-occupancy-details">
+          <p v-if="standalone && trend" class="home-note">{{ trend }}</p>
           <time
             v-if="latest"
             class="home-note gym-occupancy-freshness"
@@ -419,7 +406,7 @@ onUnmounted(stopPolling);
           :points="chartPoints"
           label="Today's occupancy by hour"
           plot-selector=".gym-occupancy-bars"
-          style="flex: 1 0 auto; display: flex; flex-direction: column"
+          class="gym-occupancy-inspection"
         >
           <ul class="gym-occupancy-bars" aria-label="Today's occupancy by hour">
             <li
@@ -454,10 +441,29 @@ onUnmounted(stopPolling);
       <p v-if="gymAdvice" class="home-note">
         <strong>{{ gymAdvice }}</strong>
       </p>
-      <a class="home-widget-action" href="/more?settings=activity#bedtime"
+      <a v-if="standalone" class="home-widget-action" href="/more?settings=activity#bedtime"
         ><AppIcon name="calendar" :size="16" />Bedtime</a
       >
+      <a v-else class="home-widget-action" href="/training#occupancy">Details</a>
     </div>
+    <details v-if="standalone && experimental && experimental.estimatedPeople !== null" class="gym-occupancy-model">
+      <summary>Experimental model</summary>
+      <dl>
+        <div v-if="experimental.plausibleRange">
+          <dt>Plausible range</dt>
+          <dd>{{ experimental.plausibleRange.low }}–{{ experimental.plausibleRange.high }} people</dd>
+        </div>
+        <div>
+          <dt>Training data</dt>
+          <dd>{{ experimental.observations }} observations · {{ experimental.visits }} visits</dd>
+        </div>
+        <div v-if="experimental.evaluation.model && experimental.evaluation.provider">
+          <dt>Replay MAE</dt>
+          <dd>{{ experimental.evaluation.model.mae.toFixed(1) }} people · provider {{ experimental.evaluation.provider.mae.toFixed(1) }}</dd>
+        </div>
+      </dl>
+      <p class="home-note">Experimental headcount estimate, not a measured count. The chart and recommendation use provider-scale occupancy.</p>
+    </details>
     <p v-if="error" role="status" class="home-note gym-occupancy-status">
       {{ error }}
     </p>
