@@ -469,7 +469,7 @@ try {
     await route.fulfill({ status: 503, json: { error: "Training service unavailable." } });
   });
   await page.goto(base + "/training");
-  await page.locator(".activity-combined .activity-summary").waitFor();
+  await page.locator(".activity-combined .activity-combined-summary").waitFor();
   finishLoading();
   await page.getByRole("alert").getByText("Training service unavailable.").waitFor();
   assert.equal(await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).count(), 0);
