@@ -169,7 +169,7 @@ test("Data-driven visibility fails closed when data is missing and loads require
 
 test("Home widget models preserve estimated activity evidence and use different visual payloads",async()=>{
  const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
- const {widgetView,combinedRanks}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const {widgetView,combinedRanks,recentWeightChange}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
  const day="2026-12-14";
  const base={day,today:day,saved:[]};
  const card=(type)=>({type,id:type,width:"half",label:type,visible:true});
@@ -183,6 +183,12 @@ test("Home widget models preserve estimated activity evidence and use different 
  const breakdown=widgetView(card("activity-breakdown"),source);
  assert.equal(breakdown.segments[0].value,"56 min");
  assert.equal(breakdown.segments[0].fraction,1);
+ assert.equal(breakdown.value,"100%");
+ assert.equal(breakdown.detail,"Browsing · largest category");
+ assert.equal(recentWeightChange([{x:1,kg:76},{x:2,kg:76},{x:3,kg:76},{x:8,kg:77},{x:9,kg:77},{x:10,kg:77}],14),1);
+ assert.equal(recentWeightChange([{x:1,kg:76}],14),null);
+ const brief=widgetView(card("current-session"),{...source,digital:{...source.digital,lanes:[{start:0,end:23000,state:"active",app:"brave",domain:null}]}});
+ assert.equal(brief.rows[0].value,"23 s");
  const screen=widgetView(card("screen-time"),source);
  assert.equal(screen.value,"1h 9m");
  assert.equal(screen.context,"Confirmed 1h 0m");

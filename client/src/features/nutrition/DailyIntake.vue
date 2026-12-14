@@ -81,7 +81,7 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
 }
 .intake-calories strong {
   color: var(--text);
-  font-size: clamp(1.45rem, 5vw, 2rem);
+  font-size: var(--home-hero-size, clamp(1.45rem, 5vw, 2rem));
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.2;
@@ -135,8 +135,8 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
 .intake-macros {
   display: flex;
   justify-content: space-between;
-  margin: 10px 0;
-  gap: 8px;
+  margin: var(--intake-macro-margin, 10px 0);
+  gap: var(--home-space-sm, 8px);
 }
 .intake-macros > div {
   min-width: 0;
@@ -205,7 +205,7 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
 @media (max-width: 739px),
   (max-width: 1100px) and (hover: none) and (pointer: coarse) {
   .intake-calories strong {
-    font-size: 1.8rem;
+    font-size: var(--home-hero-size, 1.8rem);
     line-height: 1.15;
   }
   .intake-macros {

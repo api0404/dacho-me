@@ -375,7 +375,7 @@ const dates = (start: string, end: string) => {
 }
 .home-weekly-heading h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--home-title-size, 1rem);
   font-weight: 550;
 }
 .home-weekly
@@ -399,8 +399,10 @@ const dates = (start: string, end: string) => {
 .weekly-trends {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px clamp(14px, 2.4cqi, 30px);
+  gap: var(--home-space-lg, 16px) clamp(14px, 2.4cqi, 30px);
   margin: 4px 0 8px;
+  flex: 1;
+  align-content: space-evenly;
 }
 .weekly-trend {
   min-width: 0;

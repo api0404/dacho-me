@@ -1,0 +1,104 @@
+.home-page .home-add-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.home-page .home-edit-done {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 550;
+}
+.home-is-editing .home-card-content > .home-card {
+  padding-block-start: 40px;
+  padding-block-end: 40px;
+}
+.home-is-editing .home-card-slot {
+  border-radius: var(--panel-radius);
+}
+.home-card-slot.home-drag-source {
+  opacity: 0.48;
+}
+.home-card-slot.home-drop-target {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.home-page .home-card-edit {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--muted);
+}
+.home-page .home-card-edit:is(:hover, :focus-visible, :active) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.home-card-remove {
+  inset: 3px auto auto 3px;
+}
+.home-card-drag {
+  inset: 3px 3px auto auto;
+  cursor: grab;
+}
+.home-card-resize {
+  inset: auto 3px 3px auto;
+  cursor: ew-resize;
+}
+.home-page .home-card-edit:is(.home-card-drag, .home-card-resize) {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.home-card-edit .app-icon {
+  pointer-events: none;
+}
+.home-drag-preview {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, calc(-100% - 12px));
+  pointer-events: none;
+  padding: 8px 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  background: var(--panel);
+  font-size: 0.85rem;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+
+.home-card-context {
+  inset: auto auto 3px 3px;
+}
+.home-context-settings,
+.home-context-settings label:not(.home-context-check) {
+  display: grid;
+  gap: 8px;
+}
+.home-context-settings {
+  gap: 16px;
+}
+.home-context-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.home-context-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.home-context-times p {
+  grid-column: 1 / -1;
+}
+
+
+.home-context-weekdays { min-width:0; border:0; padding:0; margin:0; }
+.home-weekday-options { display:flex; flex-wrap:wrap; gap:10px; }
+.home-weekday-options label { min-width:36px; text-align:center; justify-items:center; }

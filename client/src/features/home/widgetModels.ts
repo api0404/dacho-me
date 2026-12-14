@@ -51,6 +51,9 @@ export type WidgetView = {
   coverage?: {label:string;days:boolean[]}[];
   dates?: string[];
   chartLabels?: string[];
+  chartUnit?: string;
+  totalRows?: number;
+  failure?: string;
   segments?: WidgetSegment[];
   context?: string;
   delta?: string;
@@ -88,7 +91,12 @@ function distribution(items: Ranked[]) {
 }
 const shortDay = (day:string) => new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z"));
 const timeLabel = (stamp:number, zone?:string) => new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",...(zone?{timeZone:zone}:{})}).format(stamp);
-const shortDuration = (ms:number) => duration(ms).replace(/ h /,"h ").replace(/ min/,"m");
+const shortDuration = (ms:number) => ms>0&&ms<60000?Math.max(1,Math.round(ms/1000))+" s":duration(ms).replace(/ h /,"h ").replace(/ min/,"m");
+export function recentWeightChange(points: {x:number;kg:number}[], end:number) {
+  const average=(items:{kg:number}[])=>items.reduce((sum,p)=>sum+p.kg,0)/items.length;
+  const current=points.filter(p=>p.x>end-7&&p.x<=end),previous=points.filter(p=>p.x>end-14&&p.x<=end-7);
+  return current.length>=3&&previous.length>=3?average(current)-average(previous):null;
+}
 export function widgetOptions(card: HomeCard, s: WidgetSources): {value:string;label:string}[] {
   switch (card.type) {
     case "strength": return [...new Map(s.training?.sessions.flatMap(session => session.exercises.map(e => [e.series,{value:e.series,label:e.name}] as const)) ?? []).values()].sort((a,b)=>a.label.localeCompare(b.label));
@@ -115,7 +123,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         context:totals.kcal==null?undefined:num(totals.kcal)+" / "+num(s.targets.kcal)+" kcal",
         rows:Object.entries(macroLabels).map(([key,label])=>{const k=key as keyof Goals;const used=totals[k];const target=s.targets![k];return {label,value:used==null?"—":num(Math.abs(target-used))+" g",amount:used==null?"—":num(Math.abs(target-used)),unit:used==null?"":"g",secondary:used==null?"Not recorded":used>target?"over":"left",fraction:used==null?undefined:ratio(used,target)};}),note:s.nutrition.partial?"Partial food log":undefined,href:addFoodHref,action:"Add food"};
     }
-    case "meals": return {context:s.nutrition?num(entries.length)+" entries":undefined,rows:[...entries].reverse().slice(0,4).map(e=>({label:e.name,value:e.macros.kcal==null?"—":num(e.macros.kcal)+" kcal",secondary:e.quantity==null?undefined:num(e.quantity,1)+" "+e.unit})),note:entries.length?undefined:"No food logged for this day.",href:nutritionHref,action:"View food log"};
+    case "meals": return {context:s.nutrition?num(entries.length)+(entries.length===1?" entry":" entries"):undefined,rows:[...entries].reverse().slice(0,4).map(e=>({label:e.name,value:e.macros.kcal==null?"—":num(e.macros.kcal)+" kcal",secondary:e.quantity==null?undefined:num(e.quantity,1)+" "+e.unit})),note:entries.length?undefined:"No food logged for this day.",href:nutritionHref,action:"View food log"};
     case "consistency": {
       const days=(s.nutritionHistory??[]).filter(d=>d.day>=dateAt(day,-6)&&d.day<=day&&d.count>0);
       const completed=days.filter(isCompleted);
@@ -128,7 +136,8 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     case "weight-velocity": {
       const points=dailyValues(s.measurements??[]).filter(p=>p.x<=dayNumber(day));
       const trend=fitWeightTrend(points,dayNumber(day));
-      return {value:trend?signed(trend.weeklyRate,2):"—",unit:"kg/wk",detail:"Weekly weight change",chart:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>p.kg),chartLabels:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>shortDay(new Date(p.x*86400000).toISOString().slice(0,10))),context:"Last 35 days",note:trend?"Daily weight medians":"No reliable nonzero trend",href};
+      const observed=recentWeightChange(points,dayNumber(day));
+      return {value:trend?signed(trend.weeklyRate,2):observed==null?"—":signed(observed,2),unit:trend?"kg/wk":"kg",detail:trend?"Weekly weight trend":"7-day average change",chartUnit:"kg",chart:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>p.kg),chartLabels:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>shortDay(new Date(p.x*86400000).toISOString().slice(0,10))),context:"Last 35 days",note:trend?"Robust daily median trend":observed==null?"Not enough measurements for a weekly comparison":"Compared with previous 7 days · not a projected trend",href};
     }
     case "measurements": {
       const field=card.selection;
@@ -142,7 +151,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const next=planned&&!workout?.logged.length?planned:program?.days.find(p=>p.name===workout?.next?.name);
       const indexed=program?.source==="boostcamp"&&program.nextDay!=null&&program.nextDay>0?program.days[program.nextDay-1]:undefined;
       const target=next??(day===s.today?indexed:undefined);
-      return {value:target?.name??"—",detail:target?(target===planned?"Scheduled today":target===next&&workout?.next?.day?shortDay(workout.next.day):"Program next day"):"No dated upcoming workout",context:target?.sets!=null?target.sets+" sets":undefined,rows:limited(target?.slots??[]).map(slot=>({label:slot.alias||slot.name,value:[slot.sets!=null?slot.sets+" ×":null,range(slot.reps)].filter(Boolean).join(" ")})),note:target&&target.slots.length>3?"+"+(target.slots.length-3)+" more exercises":undefined,href};
+      return {value:target?.name??"—",detail:target?(target===planned?"Scheduled today":target===next&&workout?.next?.day?shortDay(workout.next.day):"Program next day"):"No dated upcoming workout",context:target?.sets!=null?target.sets+" sets":undefined,rows:(target?.slots??[]).slice(0,6).map(slot=>({label:slot.alias||slot.name,value:[slot.sets!=null?slot.sets+" ×":null,range(slot.reps)].filter(Boolean).join(" ")})),totalRows:target?.slots.length,href};
     }
     case "strength": {
       const series=card.selection;
@@ -179,19 +188,20 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const unresolved=Math.max(0,(r?.unknown??0)-(r?.inferredDeviceTime??0));
       const deviceTotal=(r?.deviceTime??0)+(r?.inferredDeviceTime??0)+unresolved;
       const evidence=[{label:"Confirmed",value:shortDuration(r?.deviceTime??0),fraction:ratio(r?.deviceTime??0,deviceTotal),accent:palette[1]},{label:"Inferred",value:shortDuration(r?.inferredDeviceTime??0),fraction:ratio(r?.inferredDeviceTime??0,deviceTotal),accent:palette[0]},{label:"Unresolved",value:shortDuration(unresolved),fraction:ratio(unresolved,deviceTotal),accent:"#777b82"}].filter(item=>item.fraction>0);
-      return {value:r?.hasObservations?shortDuration(estimated):"—",detail:"Estimated active desktop time",context:r?.hasObservations?"Confirmed "+shortDuration(confirmed):undefined,segments:evidence,rows:r?.hasObservations?[{label:"Inferred active time",value:shortDuration(inferred)},{label:"Context switches",value:num(r.switches)}]:undefined,note:r?.hasObservations?(deviceTotal>0?"Evidence sums device intervals.":"Overlap counted once."):"No observed activity for this day.",href};
+      return {value:r?.hasObservations?shortDuration(estimated):"—",detail:"Estimated active desktop time",context:r?.hasObservations&&estimated!==confirmed?"Confirmed "+shortDuration(confirmed):undefined,segments:evidence,rows:r?.hasObservations?[...(inferred>0?[{label:"Inferred active time",value:shortDuration(inferred)}]:[]),{label:"Context switches",value:num(r.switches)}]:undefined,note:r?.hasObservations?(deviceTotal>0?"Evidence sums device intervals.":"Overlap counted once."):"No observed activity for this day.",href};
     }
     case "activity-breakdown": {
       const r=s.digital, ranks=combinedRanks(r?.categories??[],r?.inferredCategories??[]);
-      return {value:r?.hasObservations?shortDuration(r.estimatedUnique??r.unique):"—",detail:"Estimated active desktop time",segments:distribution(ranks),note:ranks.length?"Share of classified device time":"No classified activity.",href};
+      const total=ranks.reduce((sum,item)=>sum+item.milliseconds,0), leading=ranks[0];
+      return {value:leading?num(leading.milliseconds/total*100)+"%":"—",detail:leading?leading.name+" · largest category":"No classified activity",context:leading?shortDuration(leading.milliseconds)+" of "+shortDuration(total)+" classified device time":undefined,segments:distribution(ranks),note:ranks.length?"Share of classified device time":"No classified activity.",href};
     }
     case "top-apps": {
       const r=s.digital,ranks=combinedRanks(r?.apps??[],r?.inferredApps??[]);
       return {context:r?.hasObservations?shortDuration(r.estimatedUnique??r.unique)+" active":undefined,rows:timeRows(ranks,true),note:ranks.length?"Estimated device time · includes inferred intervals":"No observed applications.",href};
     }
     case "current-session": {
-      const last=[...(s.digital?.lanes??[])].filter(l=>l.state==="active"||l.inferred).sort((a,b)=>b.end-a.end)[0];
-      return {value:last?.domain??(last?.app?digitalName(last.app):"—"),detail:last?"Last recorded interval":"No recorded activity",context:last?(last.inferred?"Inferred":"Confirmed"):undefined,rows:last?[{label:"Duration",value:shortDuration(last.end-last.start)},{label:"Last seen",value:timeLabel(last.end)}]:undefined,note:"Not live presence.",href};
+      const last=[...(s.digital?.lanes??[])].filter(l=>(l.state==="active"||l.inferred)&&l.end>l.start&&(l.domain||l.app)).sort((a,b)=>b.end-a.end)[0];
+      return {value:last?.domain??(last?.app?digitalName(last.app):"—"),detail:last?"Latest recorded activity":"No recorded activity",context:last?(last.inferred?"Inferred":"Confirmed"):undefined,rows:last?[{label:"Duration",value:shortDuration(last.end-last.start)},{label:"Last seen",value:timeLabel(last.end)}]:undefined,note:"Not live presence.",href};
     }
     case "journal-quick": return {detail:"Capture a thought or daily reflection.",href:journalHref("calendar_day",day,day),action:"Write entry"};
     case "journal-history": return {context:s.journal?num(s.journal.length)+(s.journal.length===10?"+":"")+" recent":undefined,rows:limited(s.journal??[]).map(e=>({label:e.title||"Untitled entry",value:shortDay(e.effectiveDay),secondary:e.body?.trim().replace(/\s+/g," ").slice(0,110)})),note:s.journal?.length?undefined:"No recent entries.",href,action:"Open journal"};
@@ -204,7 +214,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const result=card.selection?s.savedMetrics?.[card.selection]:undefined;
       const points=result?.items.map(r=>r.points[0]?.value??null)??[];
       const latest=result?.items.filter(r=>r.points[0]?.value!=null).at(-1);
-      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,chartLabels:result?.items.map(r=>r.day),note:latest?latest.day+" · "+result?.grain+" · saved date range":result===null?"Saved query could not run.":saved?"No observed value on the latest page.":undefined,href};
+      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,chartLabels:result?.items.map(r=>r.day),failure:result===null?"Saved query could not run.":undefined,note:latest?latest.day+" · "+result?.grain+" · saved date range":saved?"No observed value on the latest page.":undefined,href};
     }
     case "coverage": {
       const start=dateAt(day,-6), inside=(d:string|null)=>!!d&&d>=start&&d<=day;
@@ -223,7 +233,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     case "milestones": {
       const items=(s.milestones?.milestones??[]).filter(m=>m.total>m.achieved).sort((a,b)=>a.deadline.localeCompare(b.deadline));
       const first=items[0];
-      return {context:first?daysLabel(first.remainingDays):undefined,rows:limited(items).map(m=>({label:m.name,value:m.achieved+"/"+m.total+" goals",secondary:daysLabel(m.remainingDays),fraction:ratio(m.achieved,m.total),href:"/goals"})),note:first?undefined:"No open milestone",href};
+      return {context:first?daysLabel(first.remainingDays):undefined,rows:limited(items).map(m=>{const goals=(s.milestones?.goals??[]).filter(g=>g.milestone===m.id);const known=goals.filter(g=>g.achievedAt||g.progress!=null);const progress=known.length?known.reduce((sum,g)=>sum+(g.achievedAt?1:ratio(g.progress!,100)),0)/known.length:undefined;return {label:m.name,value:m.achieved+"/"+m.total+" goals",secondary:daysLabel(m.remainingDays)+(progress!=null?" · "+num(progress*100)+"% progress · "+known.length+"/"+m.total+" measured":""),fraction:progress,href:"/goals"};}),note:first?undefined:"No open milestone",href};
     }
     default:return {href};
   }

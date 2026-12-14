@@ -26,13 +26,12 @@ async function save(){
 </script>
 <template>
   <article class="home-card home-quick-widget" :aria-busy="busy||undefined">
-    <a class="home-card-heading" :href="journalHref('calendar_day',day,day)"><h3><AppIcon name="journal"/>Quick journal</h3><AppIcon name="right" :size="18"/></a>
+    <a class="home-card-heading" :href="journalHref('calendar_day',day,day)"><h3><AppIcon name="edit"/>Quick journal</h3><AppIcon name="right" :size="18"/></a>
     <form class="home-quick-form" @submit.prevent="save">
       <textarea v-model="body" aria-label="Journal entry" placeholder="A thought, a moment, a reflection…" maxlength="12000" rows="3" :disabled="busy" required/>
-      <button type="submit" class="home-quick-submit dashboard-primary" :disabled="busy||!body.trim()">Save entry</button>
+      <div class="home-quick-actions"><a class="home-widget-action" :href="journalHref('calendar_day',day,day)">Full editor</a><button type="submit" class="home-quick-submit dashboard-primary" :disabled="busy||!body.trim()">Save entry</button></div>
     </form>
     <p v-if="message" class="home-note" role="status">{{message}}</p>
     <p v-if="error" class="home-note" role="alert">{{error}}</p>
-    <a class="home-widget-action" :href="journalHref('calendar_day',day,day)">Full editor</a>
   </article>
 </template>

@@ -132,6 +132,8 @@ onMounted(() => {
   list-style: none;
   padding: 0;
   margin: 10px 0 0;
+  flex: 1;
+  grid-auto-rows: minmax(min-content, 1fr);
 }
 .home-goals-list li {
   min-width: 0;
@@ -159,7 +161,7 @@ onMounted(() => {
 }
 .home-goal-performance {
   margin-block: 7px;
-  font-size: 1.2rem;
+  font-size: var(--home-text-hero-size, 1.2rem);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

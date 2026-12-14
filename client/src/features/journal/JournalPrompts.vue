@@ -56,7 +56,7 @@ onUnmounted(() => {
     v-if="prompts.length || props.home"
     :class="props.home ? 'home-card home-journal-prompts journal-prompts' : 'dashboard-panel dashboard-inset journal-prompts'"
   >
-    <a v-if="props.home" class="home-card-heading" :href="journalHref()"><h3><AppIcon name="journal"/>Daily check-in</h3><AppIcon name="right" :size="18"/></a>
+    <a v-if="props.home" class="home-card-heading" :href="journalHref()"><h3><AppIcon name="adherence"/>Daily check-in</h3><AppIcon name="right" :size="18"/></a>
     <header v-else class="home-card-heading"><strong>Journal</strong><a :href="journalHref()">View all</a></header>
     <p v-if="!loaded" class="home-note" role="status">Loading check-ins…</p>
     <div v-else-if="!prompts.length" class="journal-checkin-empty"><AppIcon :name="failed?'warning':'check'" :size="26"/><strong>{{failed ? "Check-ins unavailable" : "All caught up"}}</strong><p class="home-note">{{failed?"Could not refresh check-ins.":"No pending reflections."}}</p></div>
