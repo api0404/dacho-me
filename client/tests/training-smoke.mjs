@@ -519,12 +519,12 @@ try {
   }
   await page.getByRole("link", { name: "Training", exact: true }).click();
   await page.getByRole("heading", { name: "Current program" }).waitFor();
-  await page.getByRole("link", { name: /Limbs B.*sets/ }).click();
+  await page.locator(".training-program").getByRole("link", { name: /Limbs B.*sets/ }).click();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
-  await page.getByRole("link", { name: /Training/ }).first().click();
+  await page.locator("a.workout-back").click();
   await nav.getByRole("link", { name: "Sessions", exact: true }).click();
   const firstSession = page.getByRole("link", { name: /Limbs B.*1h 34min/ });
   await firstSession.waitFor();

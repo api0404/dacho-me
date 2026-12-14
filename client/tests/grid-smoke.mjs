@@ -20,6 +20,7 @@ const data = {
   "/api/account/profile": { name: "Tester", email: "test@example.test", modules: { files: true, boostcamp: true, nutrition: true, weight: true } },
   "/api/admin/users": { users: [] },
   "/api/admin/invites": { invites: [] },
+  "/api/training/sports": { items: [], nextOffset: null },
   "/api/training/sports/summary": { sessions: 0, reviewRequired: 0, sports: [], latest: [] },
   "/api/training/analytics": { connected: true, logSource: "log", planSource: "plan", program: { days: [], sets: null, versions: [], omitted: 0 }, sessions: [], omitted: 0 },
   "/api/boostcamp/settings": {},
@@ -190,53 +191,29 @@ try {
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await page.goto(base + "/training");
-    await page.locator(".activity-combined").waitFor();
+    await page.getByRole("heading", { name: "History" }).waitFor();
     const overviewWidth = await page.locator(".page-body").evaluate(el => el.getBoundingClientRect().width);
-    await page.getByRole("navigation",{name:"Activity"}).getByRole("link",{name:"Movement",exact:true}).click();
-    await page.locator(".activity-heatmap").waitFor();
-    await page.locator(".activity-hour").first().waitFor();
-    const firstWithSteps = page.getByRole("button", { name: "09:00, 225 steps", exact: true });
-    assert.equal(await firstWithSteps.getAttribute("aria-pressed"), "true");
-    await page.waitForFunction(() => {
-      const hour = document.querySelector(".activity-hour[aria-pressed=true]").getBoundingClientRect();
-      const bounds = document.querySelector(".activity-hour-scroll").getBoundingClientRect();
-      return hour.left >= bounds.left - 1 && hour.right <= bounds.right + 1;
+    await page.getByRole("link", { name: /Steps today/ }).click();
+    await page.locator(".steps-history").waitFor();
+    const chart = page.locator(".steps-period-chart");
+    await chart.locator(".steps-bar-track span").first().waitFor();
+    assert.equal(await page.locator(".activity-heatmap, .activity-hour-scroll").count(), 0);
+    assert.equal(await page.getByRole("navigation", { name: "Activity" }).count(), 0);
+    const layout = await chart.evaluate(el => {
+      const body = document.querySelector(".page-body").getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      return { width: body.width, documentFits: document.documentElement.scrollWidth <= innerWidth,
+        chartFits: bounds.left >= body.left - 1 && bounds.right <= body.right + 1,
+        chartScrolls: el.scrollWidth > el.clientWidth };
     });
-    if (width === 1280) {
-      const firstStat = await page.locator(".activity-movement-summary > :first-child").boundingBox();
-      const history = await page.getByRole("region", { name: "Daily history" }).boundingBox();
-      assert.ok(Math.abs(firstStat.width - history.width) < 1);
-      const chart = await page.locator(".activity-hour-scroll").boundingBox();
-      assert.ok(chart.height > history.height * .65, "the plot fills the tall section beside daily history");
-    }
-    const rowHeight=await page.locator(".activity-calendar .activity-date").first().evaluate(button=>button.getBoundingClientRect().height);
-    assert.ok(rowHeight>=44,"calendar date selection remains touch-friendly");
-    if (width < 740) {
-      await page.evaluate(() => scrollTo(0, 400));
-      const toolbarTop = await page.locator(".page-toolbar").evaluate(el => el.getBoundingClientRect().top);
-      const tabsBottom = await page.locator(".page-tabs").evaluate(el => el.getBoundingClientRect().bottom);
-      assert.ok(Math.abs(toolbarTop - tabsBottom) <= 2, "date toolbar sticks directly below the section tabs");
-      await page.evaluate(() => scrollTo(0, 0));
-    }
+    assert.equal(layout.width, overviewWidth, `Steps uses the shared content width at ${width}px`);
+    assert.equal(layout.documentFits, true, `Steps document overflow at ${width}px`);
+    assert.equal(layout.chartFits, true, `Steps chart containment at ${width}px`);
+    if (width < 400) assert.equal(layout.chartScrolls, true, `Steps chart scrolls internally at ${width}px`);
+    await page.getByLabel("Average period").selectOption("monthly");
+    await chart.locator(".steps-bar-track span").first().waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-    const layout = await page.evaluate(() => {
-      const body = document.querySelector(".page-body");
-      const bounds = body.getBoundingClientRect();
-      const scrollers = [...document.querySelectorAll(".activity-hour-scroll, .activity-heatmap-scroll")];
-      return {
-        width: bounds.width,
-        documentFits: document.documentElement.scrollWidth <= innerWidth,
-        chartsFit: scrollers.every(el => {
-          const box = el.getBoundingClientRect();
-          return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
-        }),
-        chartsScroll: scrollers.every(el => el.scrollWidth > el.clientWidth),
-      };
-    });
-    assert.equal(layout.width, overviewWidth, `Activity uses the shared content width at ${width}px`);
-    assert.equal(layout.documentFits, true, `Activity document overflow at ${width}px`);
-    assert.equal(layout.chartsFit, true, `Activity chart containment at ${width}px`);
-    if (width < 400) assert.equal(layout.chartsScroll, true, `Activity charts scroll internally at ${width}px`);
   }
 
   const privateViews = [
@@ -253,11 +230,12 @@ try {
     ["/weight", "Body", ".page-body section", "Weight"],
     ["/weight#body", "Body", ".page-body section", "Measurements"],
     ["/weight?view=body", "Body", ".page-body section", "Measurements"],
-    ["/training", "Activity", ".activity-combined", "Overview"],
-    ["/training#sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Training"],
+    ["/training", "Activity", ".steps-summary-link", "Sessions"],
+    ["/training#sessions", "Activity", 'input[aria-label="Filter sessions"]', "Sessions"],
     ["/training?view=program", "Activity", ".training-program", "Training"],
-    ["/training?view=sessions", "Activity", '.page-toolbar input[aria-label="Filter sessions"]', "Training"],
-    ["/training?view=exercises", "Activity", ".training-progression", "Training"],
+    ["/training?view=sessions", "Activity", 'input[aria-label="Filter sessions"]', "Sessions"],
+    ["/training?view=exercises", "Activity", ".training-progression"],
+    ["/training#movement", "Activity", ".steps-history"],
     ["/account", "Profile", ".account-profile"],
     ["/account#security", "Security", ".account-sessions"],
     ["/account#data", "Data & privacy", ".page-body section"],
@@ -468,14 +446,14 @@ try {
     await loadingBarrier;
     await route.fulfill({ status: 503, json: { error: "Training service unavailable." } });
   });
-  await page.goto(base + "/training");
-  await page.locator(".activity-combined .activity-combined-summary").waitFor();
+  await page.goto(base + "/training#workouts");
+  await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).waitFor();
   finishLoading();
   await page.getByRole("alert").getByText("Training service unavailable.").waitFor();
   assert.equal(await page.locator(".loading-skeleton").filter({ hasText: "Loading training data…" }).count(), 0);
   await page.unroute("**/api/training/analytics");
   await page.getByRole("button", { name: "Retry" }).click();
-  await page.locator(".activity-combined").waitFor();
+  await page.locator(".training-program").waitFor();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
