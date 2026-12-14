@@ -707,3 +707,9 @@
     text-align: start;
   }
 }
+
+.gym-occupancy-source {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
