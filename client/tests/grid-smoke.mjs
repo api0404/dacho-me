@@ -20,6 +20,7 @@ const data = {
   "/api/account/profile": { name: "Tester", email: "test@example.test", modules: { files: true, boostcamp: true, nutrition: true, weight: true } },
   "/api/admin/users": { users: [] },
   "/api/admin/invites": { invites: [] },
+  "/api/training/sports/summary": { sessions: 0, reviewRequired: 0, sports: [], latest: [] },
   "/api/training/analytics": { connected: true, logSource: "log", planSource: "plan", program: { days: [], sets: null, versions: [], omitted: 0 }, sessions: [], omitted: 0 },
   "/api/boostcamp/settings": {},
   "/api/boostcamp/status": {

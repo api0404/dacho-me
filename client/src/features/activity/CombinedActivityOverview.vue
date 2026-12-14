@@ -226,7 +226,7 @@ onMounted(load);
     />
     <section class="dashboard-panel dashboard-inset">
       <SectionHeading title="All sports"><a href="/training#all-sessions">Sessions</a><a href="/training?action=log#all-sessions">Add activity</a></SectionHeading>
-      <InlineNotice v-if="physicalError" tone="error">{{ physicalError }} <button type="button" @click="loadPhysical">Retry</button></InlineNotice>
+      <InlineNotice v-if="physicalError" tone="error">{{ physicalError }} <button type="button" @click="loadPhysical">Retry sport summary</button></InlineNotice>
       <LoadingSkeleton v-else-if="!physical" label="Loading sport summary…" />
       <template v-else>
         <dl class="activity-summary"><div class="dashboard-stat"><dt>Sessions</dt><dd>{{ physical.sessions }}</dd></div><div class="dashboard-stat"><dt>Sports</dt><dd>{{ physical.sports.length }}</dd></div></dl>
