@@ -11,10 +11,11 @@ const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeri
 const start=Date.parse(day+"T00:00:00Z");
 const deviceId="12345678-1234-4234-8234-123456789abc";
 const payload=(selected=devices)=>({from:day,to:day,timezone:"Europe/Vienna",day,start,end:start+12*3600000,calendarEnd:start+24*3600000,
-  unique:3600000,deviceTime:3600000,estimatedUnique:3720000,inferredDeviceTime:120000,foregroundDeviceTime:3720000,afk:1800000,unknown:125000,sessions:1,switches:0,hasObservations:selected.length>0,lanesTruncated:false,
-  daily:[{day,start,end:start+12*3600000,calendarEnd:start+24*3600000,unique:3600000,deviceTime:3600000,afk:1800000,unknown:0,sessions:1,switches:0}],
-  apps:[{name:"code",milliseconds:3600000}],domains:[],categories:[{name:"Development",milliseconds:3600000}],
-  deviceStats:selected.map(d=>({id:d.id,label:d.label,active:3600000,afk:1800000,ambiguous:0,unobserved:37800000,coverage:.125})),
+  unique:3620000,deviceTime:3620000,estimatedUnique:3740000,inferredDeviceTime:120000,foregroundDeviceTime:3740000,afk:1800000,unknown:125000,sessions:1,switches:0,hasObservations:selected.length>0,lanesTruncated:false,
+  daily:[{day,start,end:start+12*3600000,calendarEnd:start+24*3600000,unique:3620000,deviceTime:3620000,estimatedUnique:3740000,inferredDeviceTime:120000,afk:1800000,unknown:125000,sessions:1,switches:0}],
+  apps:[{name:"code",milliseconds:3600000},{name:"brave",milliseconds:20000}],domains:[{name:"example.com",milliseconds:20000}],categories:[{name:"Development",milliseconds:3600000},{name:"Browser",milliseconds:20000}],
+  inferredApps:[{name:"rainbowsix",milliseconds:120000}],inferredDomains:[],inferredCategories:[{name:"Gaming",milliseconds:120000}],
+  deviceStats:selected.map(d=>({id:d.id,label:d.label,active:3620000,afk:1800000,ambiguous:125000,inferredDeviceTime:120000,unobserved:37655000,coverage:5545000/43200000})),
   lanes:selected.flatMap(d=>[
     {device:d.id,start:start+3600000,end:start+7200000,state:"active",app:"code",domain:null},
     {device:d.id,start:start+7200000,end:start+7205000,state:"unknown",app:null,domain:null,reason:"window_missing"},
@@ -87,7 +88,27 @@ try {
   assert.deepEqual(rules,[{kind:"app",pattern:"code",category:"Development"}]);
   await tabs.getByRole("link",{name:"Overview",exact:true}).click();
   await page.getByRole("button",{name:"Refresh",exact:true}).click();
-  await page.getByText("Confirmed active time",{exact:true}).waitFor();
+  const stats=page.locator(".digital-stats");
+  const basis=page.getByRole("group",{name:"Activity basis",exact:true});
+  const distribution=page.getByRole("region",{name:"Time distribution",exact:true});
+  const evidence=page.locator(".digital-evidence-values");
+  await stats.getByText("Estimated active time",{exact:true}).waitFor();
+  assert.equal(await basis.getByRole("button",{name:"Estimated",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.equal(await stats.locator("dd").first().innerText(),"1h 2m");
+  assert.deepEqual(await evidence.locator("dd").allTextContents(),["1 h 0 min","2 min","5 s"]);
+  const gaming=distribution.locator("li").filter({hasText:"Gaming"});
+  assert.match(await gaming.innerText(),/2 min/);
+  await basis.getByRole("button",{name:"Confirmed",exact:true}).click();
+  await stats.getByText("Confirmed active time",{exact:true}).waitFor();
+  assert.equal(await stats.locator("dd").first().innerText(),"1h 0m");
+  assert.equal(await gaming.count(),0,"inferred-only category excluded from confirmed rankings");
+  await basis.getByRole("button",{name:"Estimated",exact:true}).click();
+  await distribution.getByRole("button",{name:"App",exact:true}).click();
+  assert.match(await distribution.locator("li").filter({hasText:"rainbowsix"}).innerText(),/2 min/);
+  await distribution.getByRole("button",{name:"Domain",exact:true}).click();
+  assert.match(await distribution.locator("li").filter({hasText:"example.com"}).innerText(),/20 s/);
+  await distribution.getByRole("button",{name:"Category",exact:true}).click();
+  assert.match(await gaming.innerText(),/2 min/);
   await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
   await page.getByRole("button",{name:"Categorize example.com",exact:true}).click();
   const categorySheet=page.getByRole("dialog",{name:"Assign category",exact:true});
@@ -105,6 +126,8 @@ try {
   }
   await tabs.getByRole("link",{name:"History",exact:true}).click();
   await page.getByRole("heading",{name:"Timeline",exact:true}).waitFor();
+  assert.equal(await stats.locator("dd").first().innerText(),"1h 2m");
+  assert.match(await gaming.innerText(),/2 min/);
   const entries=page.locator(".digital-hour .tracker-history-event");
   assert.equal(await entries.count(),3,"short uncertain intervals hidden, inferred foreground retained and adjacent identical spans merged");
    const inferred=entries.filter({hasText:"rainbowsix"});
@@ -125,6 +148,10 @@ try {
   await page.getByRole("group",{name:"History range",exact:true}).getByRole("button",{name:"Week",exact:true}).click();
   await page.getByRole("button",{name:"Previous period",exact:true}).click();
   await page.getByRole("heading",{name:"Daily active time",exact:true}).waitFor();
+  assert.equal(await page.locator(".tracker-period-chart-row strong").first().innerText(),"1h 2m");
+  await basis.getByRole("button",{name:"Confirmed",exact:true}).click();
+  assert.equal(await page.locator(".tracker-period-chart-row strong").first().innerText(),"1h 0m");
+  await basis.getByRole("button",{name:"Estimated",exact:true}).click();
   await page.getByRole("button",{name:"History filters",exact:true}).click();
   const sheet=page.getByRole("dialog",{name:"History filters",exact:true});
   await sheet.getByLabel("Device",{exact:true}).selectOption(deviceId);

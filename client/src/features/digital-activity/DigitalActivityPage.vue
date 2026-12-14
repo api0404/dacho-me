@@ -71,6 +71,9 @@ type Report = Day & {
   apps: Ranked[];
   domains: Ranked[];
   categories: Ranked[];
+  inferredApps?: Ranked[];
+  inferredDomains?: Ranked[];
+  inferredCategories?: Ranked[];
   daily: Day[];
   lanes: Span[];
   lanesTruncated: boolean;
@@ -81,6 +84,7 @@ type Report = Day & {
     active: number;
     afk: number;
     ambiguous: number;
+    inferredDeviceTime?: number;
     unobserved: number;
     coverage: number;
   }[];
@@ -256,13 +260,30 @@ function applyFilters() {
   filtersOpen.value = false;
 }
 const group = ref<"Category" | "App" | "Domain">("Category");
-const ranks = computed(() =>
-  group.value === "Category"
-    ? (report.value?.categories ?? [])
-    : group.value === "App"
-      ? (report.value?.apps ?? [])
-      : (report.value?.domains ?? []),
-);
+const basis = ref<"estimated" | "confirmed">("estimated");
+const inferredTime = (d: Day) => d.inferredDeviceTime ?? 0;
+const unresolvedTime = (d: Day) => Math.max(0, d.unknown - inferredTime(d));
+const uniqueTime = (d: Day) =>
+  basis.value === "estimated" ? d.estimatedUnique ?? d.unique : d.unique;
+const summedTime = (d: Day) =>
+  d.deviceTime + (basis.value === "estimated" ? inferredTime(d) : 0);
+const ranks = computed(() => {
+  const r = report.value;
+  if (!r) return [];
+  const confirmed = group.value === "Category" ? r.categories : group.value === "App" ? r.apps : r.domains;
+  if (basis.value === "confirmed") return confirmed;
+  const inferred = group.value === "Category" ? r.inferredCategories : group.value === "App" ? r.inferredApps : r.inferredDomains;
+  const totals = new Map<string, number>();
+  for (const item of [...confirmed, ...(inferred ?? [])])
+    totals.set(item.name, (totals.get(item.name) ?? 0) + item.milliseconds);
+  return [...totals].map(([name, milliseconds]) => ({ name, milliseconds }))
+    .sort((a, b) => b.milliseconds - a.milliseconds || a.name.localeCompare(b.name));
+});
+type DeviceStat = Report["deviceStats"][number];
+const deviceInferred = (d: DeviceStat) => d.inferredDeviceTime ?? 0;
+const deviceUnresolved = (d: DeviceStat) => Math.max(0, d.ambiguous - deviceInferred(d));
+const deviceActive = (d: DeviceStat) =>
+  d.active + (basis.value === "estimated" ? deviceInferred(d) : 0);
 const palette = [
   "#769bc9",
   "#79a98f",
@@ -334,7 +355,7 @@ const mergedSpans = computed(() => {
 });
 const recent = computed(() =>
   mergedSpans.value
-    .filter((s) => s.state === "active")
+    .filter((s) => s.state === "active" || (basis.value === "estimated" && s.inferred))
     .slice()
     .sort((a, b) => b.end - a.end)
     .slice(0, 6),
@@ -1230,36 +1251,39 @@ onUnmounted(stop);
                       <AppIcon name="sync" :size="19" />
                     </button>
                   </div>
-                  <dl
-                    class="tracker-history-stats tracker-today-stats digital-stats"
-                  >
+                  <div class="digital-basis-row">
+                    <div class="tracker-segment" role="group" aria-label="Activity basis">
+                      <button type="button" :aria-pressed="basis === 'estimated'" @click="basis = 'estimated'">Estimated</button>
+                      <button type="button" :aria-pressed="basis === 'confirmed'" @click="basis = 'confirmed'">Confirmed</button>
+                    </div>
+                  </div>
+                  <dl class="tracker-history-stats tracker-today-stats digital-stats">
                     <div>
-                      <dt>Confirmed active time</dt>
-                      <dd :title="duration(report.unique)">
-                        {{
-                          report.hasObservations
-                            ? compactDuration(report.unique)
-                            : "—"
-                        }}
-                      </dd>
+                      <dt>{{ basis === 'estimated' ? 'Estimated active time' : 'Confirmed active time' }}</dt>
+                      <dd :title="duration(uniqueTime(report))">{{ report.hasObservations ? compactDuration(uniqueTime(report)) : "—" }}</dd>
                     </div>
                     <div>
-                      <dt>Confirmed device time</dt>
-                      <dd :title="duration(report.deviceTime)">
-                        {{
-                          report.hasObservations
-                            ? compactDuration(report.deviceTime)
-                            : "—"
-                        }}
-                      </dd>
+                      <dt>{{ basis === 'estimated' ? 'Estimated device time' : 'Confirmed device time' }}</dt>
+                      <dd :title="duration(summedTime(report))">{{ report.hasObservations ? compactDuration(summedTime(report)) : "—" }}</dd>
                     </div>
                     <div>
-                      <dt>Context switches</dt>
-                      <dd>
-                        {{ report.hasObservations ? report.switches : "—" }}
-                      </dd>
+                      <dt>Confirmed context switches</dt>
+                      <dd>{{ report.hasObservations ? report.switches : "—" }}</dd>
                     </div>
                   </dl>
+                  <div v-if="report.hasObservations" class="digital-evidence">
+                    <div class="tracker-distribution-track digital-evidence-track" aria-hidden="true">
+                      <span class="digital-confirmed-fill" :style="{ width: percent(report.deviceTime, report.deviceTime + report.unknown) + '%' }" />
+                      <span class="digital-inferred-fill" :style="{ width: percent(inferredTime(report), report.deviceTime + report.unknown) + '%' }" />
+                      <span class="digital-unresolved-fill" :style="{ width: percent(unresolvedTime(report), report.deviceTime + report.unknown) + '%' }" />
+                    </div>
+                    <dl class="digital-evidence-values" aria-label="Activity evidence (device sum)">
+                      <div><dt><i class="active-dot" />Confirmed</dt><dd>{{ duration(report.deviceTime) }}</dd></div>
+                      <div><dt><i class="inferred-dot" />Inferred</dt><dd>{{ duration(inferredTime(report)) }}</dd></div>
+                      <div><dt><i class="ambiguous-dot" />Unresolved</dt><dd>{{ duration(unresolvedTime(report)) }}</dd></div>
+                    </dl>
+                    <small>Evidence breakdown sums devices; active time counts overlapping devices only once.</small>
+                  </div>
                   <p v-if="!report.hasObservations" class="muted">
                     No observed intervals. Usage is unknown, not zero.
                   </p>
@@ -1351,7 +1375,7 @@ onUnmounted(stop);
                       </div>
                     </div>
                     <p v-if="!ranks.length" class="muted">
-                      No confirmed active data.
+                      {{ basis === "confirmed" ? "No confirmed active data." : "No estimated active data." }}
                     </p>
                     <ul v-else class="tracker-distribution-list">
                       <li v-for="item in ranks.slice(0, 15)" :key="item.name">
@@ -1387,7 +1411,7 @@ onUnmounted(stop);
                           <span
                             :style="{
                               width:
-                                percent(item.milliseconds, report.deviceTime) +
+                                percent(item.milliseconds, summedTime(report)) +
                                 '%',
                               background: rankColor(item.name),
                             }"
@@ -1396,9 +1420,7 @@ onUnmounted(stop);
                       </li>
                     </ul>
                     <small
-                      >Share of active device time. Domains enrich application
-                      time rather than adding to it. Select App or Domain to
-                      assign a category.</small
+                      >Share of {{ basis }} active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small
                     >
                   </div>
                 </section>
@@ -1437,7 +1459,7 @@ onUnmounted(stop);
                           ><small
                             >{{ deviceName(span.device) }} ·
                             {{ clock(span.start) }} –
-                            {{ clock(span.end) }}</small
+                            {{ clock(span.end) }}<template v-if="span.inferred"> · Inferred</template></small
                           >
                         </div>
                       </div>
@@ -1452,7 +1474,7 @@ onUnmounted(stop);
                   class="tracker-section tracker-panel dashboard-panel dashboard-inset"
                 >
                   <div class="tracker-entry">
-                    <h2>Active time</h2>
+                    <h2>{{ basis === "estimated" ? "Estimated active time" : "Confirmed active time" }}</h2>
                     <small>Last 7 days</small>
                   </div>
                   <template v-if="dailyRows.length"
@@ -1470,18 +1492,12 @@ onUnmounted(stop);
                           })
                         }}</small>
                         <div class="tracker-distribution-track">
-                          <span
-                            :style="{
-                              width:
-                                percent(d.unique, d.calendarEnd - d.start) +
-                                '%',
-                              background: '#79a98f',
-                            }"
-                          />
+                          <span class="digital-confirmed-fill" :style="{ width: percent(d.unique, d.calendarEnd - d.start) + '%' }" />
+                          <span v-if="basis === 'estimated'" class="digital-inferred-fill" :style="{ width: percent(Math.max(0, uniqueTime(d) - d.unique), d.calendarEnd - d.start) + '%' }" />
                         </div>
                         <strong>{{
                           d.deviceTime || d.afk || d.unknown
-                            ? compactDuration(d.unique)
+                            ? compactDuration(uniqueTime(d))
                             : "—"
                         }}</strong>
                       </div>
@@ -1500,7 +1516,7 @@ onUnmounted(stop);
                     <li v-for="d in report.deviceStats" :key="d.id">
                       <div class="tracker-entry">
                         <strong>{{ d.label }}</strong
-                        ><strong>{{ duration(d.active) }}</strong>
+                        ><strong>{{ duration(deviceActive(d)) }}</strong>
                       </div>
                       <div
                         class="tracker-distribution-track"
@@ -1524,21 +1540,14 @@ onUnmounted(stop);
                               ) + '%',
                             background: '#88919f',
                           }"
-                        /><span
-                          :style="{
-                            width:
-                              percent(
-                                d.ambiguous,
-                                d.active + d.afk + d.ambiguous + d.unobserved,
-                              ) + '%',
-                            background: '#b69156',
-                          }"
-                        />
+                        /><span class="digital-inferred-fill" :style="{ width: percent(deviceInferred(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
+                        <span class="digital-unresolved-fill" :style="{ width: percent(deviceUnresolved(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
                       </div>
                       <small
                         >{{ Math.round(d.coverage * 100) }}% observed ·
                         {{ duration(d.afk) }} AFK ·
-                        {{ duration(d.ambiguous) }} ambiguous ·
+                        {{ duration(deviceInferred(d)) }} inferred ·
+                        {{ duration(deviceUnresolved(d)) }} unresolved ·
                         {{ duration(d.unobserved) }} unobserved</small
                       >
                     </li>
@@ -1554,36 +1563,39 @@ onUnmounted(stop);
               <section
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
-                <dl
-                  class="tracker-history-stats tracker-today-stats digital-stats"
-                >
-                  <div>
-                    <dt>Confirmed active time</dt>
-                    <dd :title="duration(report.unique)">
-                      {{
-                        report.hasObservations
-                          ? compactDuration(report.unique)
-                          : "—"
-                      }}
-                    </dd>
+                <div class="digital-basis-row">
+                    <div class="tracker-segment" role="group" aria-label="Activity basis">
+                      <button type="button" :aria-pressed="basis === 'estimated'" @click="basis = 'estimated'">Estimated</button>
+                      <button type="button" :aria-pressed="basis === 'confirmed'" @click="basis = 'confirmed'">Confirmed</button>
+                    </div>
                   </div>
-                  <div>
-                    <dt>Confirmed device time</dt>
-                    <dd :title="duration(report.deviceTime)">
-                      {{
-                        report.hasObservations
-                          ? compactDuration(report.deviceTime)
-                          : "—"
-                      }}
-                    </dd>
+                  <dl class="tracker-history-stats tracker-today-stats digital-stats">
+                    <div>
+                      <dt>{{ basis === 'estimated' ? 'Estimated active time' : 'Confirmed active time' }}</dt>
+                      <dd :title="duration(uniqueTime(report))">{{ report.hasObservations ? compactDuration(uniqueTime(report)) : "—" }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ basis === 'estimated' ? 'Estimated device time' : 'Confirmed device time' }}</dt>
+                      <dd :title="duration(summedTime(report))">{{ report.hasObservations ? compactDuration(summedTime(report)) : "—" }}</dd>
+                    </div>
+                    <div>
+                      <dt>Confirmed context switches</dt>
+                      <dd>{{ report.hasObservations ? report.switches : "—" }}</dd>
+                    </div>
+                  </dl>
+                  <div v-if="report.hasObservations" class="digital-evidence">
+                    <div class="tracker-distribution-track digital-evidence-track" aria-hidden="true">
+                      <span class="digital-confirmed-fill" :style="{ width: percent(report.deviceTime, report.deviceTime + report.unknown) + '%' }" />
+                      <span class="digital-inferred-fill" :style="{ width: percent(inferredTime(report), report.deviceTime + report.unknown) + '%' }" />
+                      <span class="digital-unresolved-fill" :style="{ width: percent(unresolvedTime(report), report.deviceTime + report.unknown) + '%' }" />
+                    </div>
+                    <dl class="digital-evidence-values" aria-label="Activity evidence (device sum)">
+                      <div><dt><i class="active-dot" />Confirmed</dt><dd>{{ duration(report.deviceTime) }}</dd></div>
+                      <div><dt><i class="inferred-dot" />Inferred</dt><dd>{{ duration(inferredTime(report)) }}</dd></div>
+                      <div><dt><i class="ambiguous-dot" />Unresolved</dt><dd>{{ duration(unresolvedTime(report)) }}</dd></div>
+                    </dl>
+                    <small>Evidence breakdown sums devices; active time counts overlapping devices only once.</small>
                   </div>
-                  <div>
-                    <dt>Context switches</dt>
-                    <dd>
-                      {{ report.hasObservations ? report.switches : "—" }}
-                    </dd>
-                  </div>
-                </dl>
                 <template v-if="singleDay"
                   ><div class="digital-timeline">
                     <div class="tracker-entry">
@@ -1665,25 +1677,18 @@ onUnmounted(stop);
                         })
                       }}</small>
                       <div class="tracker-distribution-track">
-                        <span
-                          :style="{
-                            width:
-                              percent(d.unique, d.calendarEnd - d.start) + '%',
-                            background: '#79a98f',
-                          }"
-                        />
+                        <span class="digital-confirmed-fill" :style="{ width: percent(d.unique, d.calendarEnd - d.start) + '%' }" />
+                          <span v-if="basis === 'estimated'" class="digital-inferred-fill" :style="{ width: percent(Math.max(0, uniqueTime(d) - d.unique), d.calendarEnd - d.start) + '%' }" />
                       </div>
                       <strong>{{
                         d.deviceTime || d.afk || d.unknown
-                          ? compactDuration(d.unique)
+                          ? compactDuration(uniqueTime(d))
                           : "—"
                       }}</strong>
                     </div>
                   </div></template
                 ><small
-                  >Active time is foreground intersected with observed not-AFK
-                  time. Concurrent devices contribute only once to unique active
-                  time.</small
+                  >Confirmed activity requires observed not-AFK time and foreground evidence. Estimated activity also includes reconstructed intervals; overlapping devices count only once.</small
                 >
               </section>
               <div
@@ -1875,7 +1880,7 @@ onUnmounted(stop);
                         </div>
                       </div>
                       <p v-if="!ranks.length" class="muted">
-                        No confirmed active data.
+                        {{ basis === "confirmed" ? "No confirmed active data." : "No estimated active data." }}
                       </p>
                       <ul v-else class="tracker-distribution-list">
                         <li v-for="item in ranks.slice(0, 15)" :key="item.name">
@@ -1914,7 +1919,7 @@ onUnmounted(stop);
                                 width:
                                   percent(
                                     item.milliseconds,
-                                    report.deviceTime,
+                                    summedTime(report),
                                   ) + '%',
                                 background: rankColor(item.name),
                               }"
@@ -1923,9 +1928,7 @@ onUnmounted(stop);
                         </li>
                       </ul>
                       <small
-                        >Share of active device time. Domains enrich application
-                        time rather than adding to it. Select App or Domain to
-                        assign a category.</small
+                        >Share of {{ basis }} active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small
                       >
                     </div>
                     <dl class="tracker-metrics">
@@ -1933,24 +1936,12 @@ onUnmounted(stop);
                         <dt>AFK (device sum)</dt>
                         <dd>{{ duration(report.afk) }}</dd>
                       </div>
-                      <div>
-                        <dt>Uncertain (includes inferred)</dt>
-                         <dd>{{ duration(report.unknown) }}</dd>
-                       </div>
-                       <div v-if="report.inferredDeviceTime">
-                         <dt>Inferred active (device sum)</dt>
-                         <dd>{{ duration(report.inferredDeviceTime) }}</dd>
-                       </div>
-                       <div v-if="report.estimatedUnique !== undefined">
-                         <dt>Estimated unique active time</dt>
-                         <dd>{{ duration(report.estimatedUnique) }}</dd>
-                       </div>
-                       <div v-if="report.foregroundDeviceTime !== undefined">
+                      <div v-if="report.foregroundDeviceTime !== undefined">
                          <dt>Observed foreground (includes AFK)</dt>
                          <dd>{{ duration(report.foregroundDeviceTime) }}</dd>
                       </div>
                       <div>
-                        <dt>Active stretches</dt>
+                        <dt>Confirmed active stretches</dt>
                         <dd>{{ report.sessions }}</dd>
                       </div>
                     </dl>
@@ -1966,7 +1957,7 @@ onUnmounted(stop);
                       <li v-for="d in report.deviceStats" :key="d.id">
                         <div class="tracker-entry">
                           <strong>{{ d.label }}</strong
-                          ><strong>{{ duration(d.active) }}</strong>
+                          ><strong>{{ duration(deviceActive(d)) }}</strong>
                         </div>
                         <div
                           class="tracker-distribution-track"
@@ -1990,21 +1981,14 @@ onUnmounted(stop);
                                 ) + '%',
                               background: '#88919f',
                             }"
-                          /><span
-                            :style="{
-                              width:
-                                percent(
-                                  d.ambiguous,
-                                  d.active + d.afk + d.ambiguous + d.unobserved,
-                                ) + '%',
-                              background: '#b69156',
-                            }"
-                          />
+                          /><span class="digital-inferred-fill" :style="{ width: percent(deviceInferred(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
+                        <span class="digital-unresolved-fill" :style="{ width: percent(deviceUnresolved(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
                         </div>
                         <small
                           >{{ Math.round(d.coverage * 100) }}% observed ·
                           {{ duration(d.afk) }} AFK ·
-                          {{ duration(d.ambiguous) }} ambiguous ·
+                          {{ duration(deviceInferred(d)) }} inferred ·
+                        {{ duration(deviceUnresolved(d)) }} unresolved ·
                           {{ duration(d.unobserved) }} unobserved</small
                         >
                       </li>
@@ -2331,7 +2315,33 @@ onUnmounted(stop);
   background: #88919f;
 }
 .digital-segment[data-state="inferred"], .inferred-dot {
-  background: #77968c;
+  background: #9ab7ad;
+}
+.digital-basis-row {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.digital-evidence {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.digital-evidence-track { height: 7px; }
+.digital-confirmed-fill { background: #79a98f; }
+.digital-inferred-fill { background: #9ab7ad; }
+.digital-unresolved-fill { background: #b69156; }
+.digital-evidence-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.digital-evidence-values dt { color: var(--muted); font-size: .75rem; }
+.digital-evidence-values dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.digital-evidence-values i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-inline-end: 4px; }
+@media (max-width: 360px) {
+  .digital-evidence-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .digital-segment[data-state="unknown"] {
   background: #b69156;
