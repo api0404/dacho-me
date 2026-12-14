@@ -218,9 +218,7 @@ export function summarize(
           ? "Development"
           : /^(chrome|msedge|firefox|brave|opera)$/.test(s.app ?? "")
             ? "Browser"
-            : "Uncategorized"),
-      n,
-    );
+            : "Uncategorized");
   };
   for (const s of spans) {
     const start = Math.max(first, s.start),
