@@ -98,3 +98,10 @@ Detailed history is opt-in. Existing summary grants and legacy Notion environmen
 
 Supply explicit inclusive local dates (`from`, `to`) or `day` as indicated. Timestamps are ISO UTC; results include their local timezone. List results use `limit` / `offset` and return `nextOffset`. No raw GPS coordinates, device identifiers, window titles, full URLs, or content are returned. Identical digital labels are unioned across devices; different labels can overlap. Unique active time is deduplicated and rankings are device-time. Focus blocks describe observed device activity, not measured concentration. Unknown location and missing digital coverage are not evidence of absence; visit-level unique active time is null without overlapping observations. Journey endpoints and times may be reconstructed rather than directly observed.
 
+
+### Digital Activity rule management
+
+- `list_digital_activity_rules` (requires `digital:summary` or `digital:settings`): returns the ordered rules and category labels, including built-in fallbacks.
+- `upsert_digital_activity_rules` (requires explicitly granted `digital:settings`): atomically creates or updates rules by kind and pattern. Input is `{"rules":[{"kind":"domain","pattern":"chatgpt.com","category":"AI Interaction"}]}`. App, exact domain and domain suffix rules are supported. A new category label is created by assigning it to a rule; there is no separate category table. Supplied rules move to the front in input order; unrelated rules retain their order. Exact matches take precedence over suffix matches. Duplicate input keys and batches exceeding 100 total rules are rejected. Historical reports use the current rules without rewriting observations.
+
+For Notion, enable **Manage category rules** in the account's Command Inbox permissions. Existing read-only and legacy grants do not authorize writes. For native MCP, reconnect with `digital:settings` consent.
