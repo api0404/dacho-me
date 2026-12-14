@@ -152,7 +152,7 @@ export function registerSupplementalTrackerTools(
       {
         ...read,
         description:
-          "AFK-aware aggregate digital activity, coverage and daily time in milliseconds; excludes raw device timelines.",
+          "AFK-aware aggregate digital activity, coverage and daily time in milliseconds. unique is confirmed; estimatedUnique includes bounded inferred activity. inferredDeviceTime is a subset of unknown. Excludes raw timelines.",
         inputSchema: range,
       },
       (input) =>
@@ -162,6 +162,10 @@ export function registerSupplementalTrackerTools(
             to,
             timezone,
             unique,
+            estimatedUnique,
+            inferredDeviceTime,
+            foregroundDeviceTime,
+            uncertainty,
             deviceTime,
             afk,
             unknown,
@@ -175,6 +179,10 @@ export function registerSupplementalTrackerTools(
             to,
             timezone,
             unique,
+            estimatedUnique,
+            inferredDeviceTime,
+            foregroundDeviceTime,
+            uncertainty,
             deviceTime,
             afk,
             unknown,
@@ -190,25 +198,30 @@ export function registerSupplementalTrackerTools(
       {
         ...read,
         description:
-          "Paginated aggregate application, domain or category time in milliseconds, not raw events.",
+          "Paginated application, domain or category time in milliseconds. Choose confirmed (default), inferred (uncertain subset) or foreground (apps only, includes AFK). Not raw events.",
         inputSchema: {
           ...range,
           groupBy: z
             .enum(["apps", "domains", "categories"])
             .default("categories"),
+          basis: z.enum(["confirmed", "inferred", "foreground"]).default("confirmed"),
           ...pageInput,
         },
       },
       (input) =>
         run(scope, async () => {
           const data = await report({ from: input.from, to: input.to });
+          if (input.basis === "foreground" && input.groupBy !== "apps")
+            throw new HttpError(400, "Foreground rankings are available for apps only.");
+          const rankings = input.basis === "foreground" ? data.foregroundApps : input.basis === "inferred" ? ({ apps: data.inferredApps, domains: data.inferredDomains, categories: data.inferredCategories })[input.groupBy] : data[input.groupBy];
           return {
             from: data.from,
             to: data.to,
             timezone: data.timezone,
             groupBy: input.groupBy,
+            basis: input.basis,
             hasObservations: data.hasObservations,
-            ...pageOf(data[input.groupBy], input),
+            ...pageOf(rankings, input),
           };
         }),
     );
