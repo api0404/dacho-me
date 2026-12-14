@@ -116,7 +116,9 @@ try {
   assert.match(await entries.last().innerText(),/code/);
   await page.getByText("Timeline filters",{exact:true}).click();
   await page.getByLabel("Show short uncertain intervals",{exact:true}).check();
-  assert.equal(await entries.count(),3);
+  assert.equal(await entries.count(),4,"enabling short uncertain intervals adds the previously hidden five-second window gap");
+  assert.equal(await entries.filter({hasText:"Foreground window missing"}).count(),1);
+  assert.equal(await inferred.count(),1,"the inferred interval remains visible");
   await page.locator(".digital-timeline-filters").getByRole("combobox",{name:"Category",exact:true}).selectOption("Education");
   assert.equal(await entries.count(),1);
   await page.getByRole("button",{name:"Reset timeline filters",exact:true}).click();
