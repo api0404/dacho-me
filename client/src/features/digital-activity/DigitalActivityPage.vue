@@ -48,6 +48,9 @@ type Day = {
   deviceTime: number;
   afk: number;
   unknown: number;
+  estimatedUnique?: number;
+  inferredDeviceTime?: number;
+  foregroundDeviceTime?: number;
   sessions: number;
   switches: number;
 };
@@ -56,6 +59,8 @@ type Span = {
   start: number;
   end: number;
   state: "active" | "afk" | "unknown";
+  reason?: "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
+  inferred?: true;
   app: string | null;
   domain: string | null;
 };
@@ -314,6 +319,8 @@ const mergedSpans = computed(() => {
       previous.device === span.device &&
       previous.end === span.start &&
       previous.state === span.state &&
+      previous.reason === span.reason &&
+      previous.inferred === span.inferred &&
       previous.app === span.app &&
       previous.domain === span.domain
     )
@@ -340,20 +347,21 @@ const uniqueNames = (names: (string | null)[]) =>
   [...new Set(names.filter((name): name is string => !!name))].sort((a, b) =>
     a.localeCompare(b),
   );
+const observedIdentity = (s: Span) => s.state !== "afk" && !!s.app;
 const historyApps = computed(() =>
   uniqueNames(
-    mergedSpans.value.filter((s) => s.state === "active").map((s) => s.app),
+    mergedSpans.value.filter(observedIdentity).map((s) => s.app),
   ),
 );
 const historyDomains = computed(() =>
   uniqueNames(
-    mergedSpans.value.filter((s) => s.state === "active").map((s) => s.domain),
+    mergedSpans.value.filter(observedIdentity).map((s) => s.domain),
   ),
 );
 const historyCategories = computed(() =>
   uniqueNames(
     mergedSpans.value
-      .filter((s) => s.state === "active")
+      .filter(observedIdentity)
       .map((s) => categoryFor(s.app, s.domain)),
   ),
 );
@@ -361,15 +369,14 @@ const historyRows = computed(() =>
   mergedSpans.value.filter(
     (s) =>
       (showShortAmbiguous.value ||
-        s.state !== "unknown" ||
+        s.state !== "unknown" || s.inferred ||
         s.end - s.start >= 60000) &&
       (!historyApp.value ||
-        (s.state === "active" && s.app === historyApp.value)) &&
+        (observedIdentity(s) && s.app === historyApp.value)) &&
       (!historyDomain.value ||
-        (s.state === "active" && s.domain === historyDomain.value)) &&
+        (observedIdentity(s) && s.domain === historyDomain.value)) &&
       (!historyCategory.value ||
-        (s.state === "active" &&
-          categoryFor(s.app, s.domain) === historyCategory.value)),
+        (observedIdentity(s) && categoryFor(s.app, s.domain) === historyCategory.value)),
   ),
 );
 const historyLimit = ref(80);
@@ -385,7 +392,7 @@ const hourFormatter = computed(
 const historyGroups = computed(() => {
   const groups = new Map<
     string,
-    { key: string; label: string; active: number; spans: Span[] }
+    { key: string; label: string; active: number; inferred: number; spans: Span[] }
   >();
   for (const span of historyRows.value) {
     const parts = hourFormatter.value.formatToParts(span.start);
@@ -394,11 +401,12 @@ const historyGroups = computed(() => {
     const key = hour + " " + offset;
     let group = groups.get(key);
     if (!group) {
-      group = { key, label: hour + ":00 · " + offset, active: 0, spans: [] };
+      group = { key, label: hour + ":00 · " + offset, active: 0, inferred: 0, spans: [] };
       groups.set(key, group);
     }
     group.spans.push(span);
     if (span.state === "active") group.active += span.end - span.start;
+    if (span.inferred) group.inferred += span.end - span.start;
   }
   let remaining = historyLimit.value;
   return [...groups.values()].flatMap((group) => {
@@ -579,8 +587,14 @@ const clock = (value: number) =>
     minute: "2-digit",
     hourCycle: "h23",
   }).format(value);
+const uncertaintyLabel = (s: Span) => {
+  const reason = { afk_conflict: "Conflicting AFK status", afk_missing: "AFK status missing",
+    window_conflict: "Conflicting foreground windows", window_missing: "Foreground window missing" };
+  return s.inferred ? "Inferred active · conflicting AFK status" :
+    s.reason ? reason[s.reason] : "Uncertain";
+};
 const spanLabel = (s: Span) =>
-  [clock(s.start) + "–" + clock(s.end), s.state, s.app, s.domain]
+  [clock(s.start) + "–" + clock(s.end), s.state === "unknown" ? uncertaintyLabel(s) : s.state, s.app, s.domain]
     .filter(Boolean)
     .join(" · ");
 const percent = (n: number, d: number) =>
@@ -1220,7 +1234,7 @@ onUnmounted(stop);
                     class="tracker-history-stats tracker-today-stats digital-stats"
                   >
                     <div>
-                      <dt>Unique active time</dt>
+                      <dt>Confirmed active time</dt>
                       <dd :title="duration(report.unique)">
                         {{
                           report.hasObservations
@@ -1230,7 +1244,7 @@ onUnmounted(stop);
                       </dd>
                     </div>
                     <div>
-                      <dt>Device time</dt>
+                      <dt>Confirmed device time</dt>
                       <dd :title="duration(report.deviceTime)">
                         {{
                           report.hasObservations
@@ -1287,7 +1301,7 @@ onUnmounted(stop);
                           :key="i"
                           type="button"
                           class="digital-segment"
-                          :data-state="span.state"
+                          :data-state="span.inferred ? 'inferred' : span.state"
                           :style="position(span)"
                           :title="spanLabel(span)"
                           :aria-label="spanLabel(span)"
@@ -1299,7 +1313,8 @@ onUnmounted(stop);
                     <div class="digital-legend">
                       <small><i class="active-dot" />Active</small
                       ><small><i class="afk-dot" />AFK</small
-                      ><small><i class="ambiguous-dot" />Ambiguous</small
+                      ><small><i class="inferred-dot" />Inferred active</small
+                      ><small><i class="ambiguous-dot" />Uncertain</small
                       ><small><i class="unknown-dot" />Unobserved</small>
                     </div>
                     <small v-if="report.lanesTruncated"
@@ -1543,7 +1558,7 @@ onUnmounted(stop);
                   class="tracker-history-stats tracker-today-stats digital-stats"
                 >
                   <div>
-                    <dt>Unique active time</dt>
+                    <dt>Confirmed active time</dt>
                     <dd :title="duration(report.unique)">
                       {{
                         report.hasObservations
@@ -1553,7 +1568,7 @@ onUnmounted(stop);
                     </dd>
                   </div>
                   <div>
-                    <dt>Device time</dt>
+                    <dt>Confirmed device time</dt>
                     <dd :title="duration(report.deviceTime)">
                       {{
                         report.hasObservations
@@ -1608,7 +1623,7 @@ onUnmounted(stop);
                           :key="i"
                           type="button"
                           class="digital-segment"
-                          :data-state="span.state"
+                          :data-state="span.inferred ? 'inferred' : span.state"
                           :style="position(span)"
                           :title="spanLabel(span)"
                           :aria-label="spanLabel(span)"
@@ -1620,7 +1635,8 @@ onUnmounted(stop);
                     <div class="digital-legend">
                       <small><i class="active-dot" />Active</small
                       ><small><i class="afk-dot" />AFK</small
-                      ><small><i class="ambiguous-dot" />Ambiguous</small
+                      ><small><i class="inferred-dot" />Inferred active</small
+                      ><small><i class="ambiguous-dot" />Uncertain</small
                       ><small><i class="unknown-dot" />Unobserved</small>
                     </div>
                     <small v-if="report.lanesTruncated"
@@ -1733,7 +1749,7 @@ onUnmounted(stop);
                         ><input
                           v-model="showShortAmbiguous"
                           type="checkbox"
-                        />Show ambiguous intervals shorter than 1 minute</label
+                        />Show short uncertain intervals</label
                       >
                       <button
                         type="button"
@@ -1749,7 +1765,7 @@ onUnmounted(stop);
                     </div>
                   </details>
                   <small v-if="!showShortAmbiguous"
-                    >Ambiguous intervals under 1 min are hidden from this list
+                    >Uncertain intervals under 1 min (except inferred) are hidden from this list
                     only.</small
                   >
                   <p v-if="!historyRows.length" class="muted">
@@ -1763,7 +1779,7 @@ onUnmounted(stop);
                     <div class="tracker-entry">
                       <strong>{{ hour.label }}</strong
                       ><small
-                        >{{ duration(hour.active) }} active · entries starting
+                        >{{ duration(hour.active) }} confirmed<template v-if="hour.inferred"> · {{ duration(hour.inferred) }} inferred</template> · entries starting
                         this hour</small
                       >
                     </div>
@@ -1789,8 +1805,7 @@ onUnmounted(stop);
                         <div class="tracker-history-event">
                           <button
                             v-if="
-                              span.state === 'active' &&
-                              (span.domain || span.app)
+                              span.state !== 'afk' && (span.domain || span.app)
                             "
                             type="button"
                             class="digital-category-trigger"
@@ -1808,15 +1823,14 @@ onUnmounted(stop);
                               ? "Activity"
                               : span.state === "afk"
                                 ? "AFK"
-                                : "Ambiguous"
-                          }}</strong
+                                : uncertaintyLabel(span)
+                           }}</strong
                           ><small
                             >{{ deviceName(span.device) }} ·
                             {{ duration(span.end - span.start) }} ·
                             {{ clock(span.end) }}</small
-                          ><small v-if="span.state === 'active'">{{
-                            categoryFor(span.app, span.domain)
-                          }}</small>
+                          ><small v-if="span.state === 'unknown' && span.app">{{ uncertaintyLabel(span) }}</small>
+                           <small v-if="observedIdentity(span)">{{ categoryFor(span.app, span.domain) }}</small>
                         </div>
                       </li>
                     </ol>
@@ -1920,8 +1934,20 @@ onUnmounted(stop);
                         <dd>{{ duration(report.afk) }}</dd>
                       </div>
                       <div>
-                        <dt>Ambiguous</dt>
-                        <dd>{{ duration(report.unknown) }}</dd>
+                        <dt>Uncertain (includes inferred)</dt>
+                         <dd>{{ duration(report.unknown) }}</dd>
+                       </div>
+                       <div v-if="report.inferredDeviceTime">
+                         <dt>Inferred active (device sum)</dt>
+                         <dd>{{ duration(report.inferredDeviceTime) }}</dd>
+                       </div>
+                       <div v-if="report.estimatedUnique !== undefined">
+                         <dt>Estimated unique active time</dt>
+                         <dd>{{ duration(report.estimatedUnique) }}</dd>
+                       </div>
+                       <div v-if="report.foregroundDeviceTime !== undefined">
+                         <dt>Observed foreground (includes AFK)</dt>
+                         <dd>{{ duration(report.foregroundDeviceTime) }}</dd>
                       </div>
                       <div>
                         <dt>Active stretches</dt>
@@ -2303,6 +2329,9 @@ onUnmounted(stop);
 }
 .digital-segment[data-state="afk"] {
   background: #88919f;
+}
+.digital-segment[data-state="inferred"], .inferred-dot {
+  background: #77968c;
 }
 .digital-segment[data-state="unknown"] {
   background: #b69156;
