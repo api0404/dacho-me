@@ -93,3 +93,72 @@ Detailed history is opt-in. Existing summary grants and legacy Notion environmen
 
 Supply explicit inclusive local dates (`from`, `to`) or `day` as indicated. Timestamps are ISO UTC; results include their local timezone. List results use `limit` / `offset` and return `nextOffset`. No raw GPS coordinates, device identifiers, window titles, full URLs, or content are returned. Identical digital labels are unioned across devices; different labels can overlap. Unique active time is deduplicated and rankings are device-time. Focus blocks describe observed device activity, not measured concentration. Unknown location and missing digital coverage are not evidence of absence; visit-level unique active time is null without overlapping observations. Journey endpoints and times may be reconstructed rather than directly observed.
 
+
+
+## Production release tools (owner-only opt-in)
+
+The release adapter dispatches the existing GitHub Actions workflow, not a shell
+command on the VPS. It is fixed to `api0404/dacho-me`, `main` and
+`release.yml`. It never accepts a repository, URL, workflow, branch or shell
+command from the assistant. By default these tools are disabled.
+
+### One-time server setup
+
+1. Create a fine-grained GitHub PAT restricted to `api0404/dacho-me`, with
+   Actions read/write and Contents read. Set an expiration and rotate before it
+   expires. Do not paste the token into chat or Notion.
+2. On the VPS identify the exact verified administrator account ID:
+   `sudo -u postgres psql -p 5434 -d dacho_me -c "SELECT id,name,email FROM identity.\\\"user\\\" WHERE role='admin';"`
+   (or run the SQL in a trusted database session; select the intended owner).
+3. Store the following in a root-owned, mode-0600
+   `/etc/dacho-me-release.env` file using `sudoedit`:
+
+   ```dotenv
+   DACHO_RELEASE_MCP_ENABLED=true
+   DACHO_RELEASE_OWNER_ID=<exact-account-id>
+   DACHO_RELEASE_GITHUB_TOKEN=<fine-grained-PAT>
+   ```
+
+4. Add a dedicated systemd drop-in to `dacho-me.service` via
+   `sudo systemctl edit dacho-me.service`:
+
+   ```ini
+   [Service]
+   EnvironmentFile=/etc/dacho-me-release.env
+   ```
+
+   Restart the service after the initial release containing the adapter is deployed.
+   Do not add these credentials to the repository, workflow secrets, command inbox,
+   or migration service. Set the enable flag to false and restart to disable.
+5. Native MCP: reconnect and explicitly grant `deployment:read` and
+   `deployment:write`. Notion: Settings → Notion adapter → Tool permissions →
+   Production deployment → enable Read release status and Deploy checked main to
+   production, then save. Only the configured, verified admin can enable them.
+   Keep the inbox private: editors can submit commands under its granted authority.
+
+### Commands
+
+| Tool | Input | Result |
+| --- | --- | --- |
+| `get_release_status` | `{}` | Exact main SHA, latest push checks, running server SHA, existing request and matching workflow |
+| `deploy_release` | `{"expectedSha":"<40-character main SHA>","confirm":true}` | Durable request reservation and GitHub dispatch outcome |
+| `get_deployment_status` | `{"sha":"<approved SHA>"}` | Matching run, job and step states, promotion outcome and running server revision |
+
+Approve the exact SHA before invoking the write tool. The current main push must
+have completed successfully. The workflow rechecks the approved SHA at dispatch
+and before promotion. It retains existing artifact, migration and health gates.
+A commit without a successful main push (including docs-only changes) must be
+handled through the existing manual release procedure.
+
+Each SHA has at most one adapter dispatch reservation per configured owner. The
+reservation and outcome are stored in the existing write receipt table before and
+after the external call. A network failure, restart or timeout may leave the
+outcome uncertain. Never re-dispatch automatically: inspect the matching GitHub
+Actions run and use the manual release procedure after review if necessary.
+Notion read commands require new request IDs for fresh results. A successful
+dispatch is not a successful deployment. The running server SHA is obtained from
+the deployed release path; local builds return null.
+
+If the application is unreachable, use the independent GitHub Actions UI or the
+existing CLI fallback, `gh workflow run release.yml --ref main -f deploy=true`.
+The first installation also needs the existing deployment path.
