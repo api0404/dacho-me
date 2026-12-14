@@ -124,6 +124,22 @@ export function outcome(message: string) {
   if (v.status !== "success") return "Error";
   return partial(v.data) ? "Partial" : "Success";
 }
+export async function recentCommandAttempts(user: string, sourceId: string, pageId: string, args: string, limit: number) {
+  const { rows } = await postgresConnection().query<{
+    status: string;
+    error_code: number | null;
+    read_only: boolean | null;
+    finished_at: Date;
+  }>(
+    `SELECT status,error_code,read_only,started_at+execution_ms*interval '1 millisecond' AS finished_at
+     FROM core.notion_command_attempts
+     WHERE user_id=$1 AND source_id=$2 AND page_id=$3 AND args_hash=$4
+     ORDER BY id DESC LIMIT $5`,
+    [user, sourceId, pageId, hash(args), limit],
+  );
+  return rows;
+}
+
 type Attempt = {
   user: string;
   sourceId: string;
@@ -176,7 +192,9 @@ export async function recordAttempt(a: Attempt) {
       [a.user, a.sourceId, a.pageId, argsHash],
     );
     attempts = count.rows[0].count;
-  } catch {
+  } catch (error) {
+    // Tool failures use this row as durable retry state.
+    if (!id && (a.errorCode ?? 0) >= 500) throw error;
     console.warn("Notion command diagnostics could not be recorded.");
   }
   return {

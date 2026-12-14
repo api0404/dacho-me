@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { seedAccount, signIn } from "./accounts.mjs";
 import { oauth, rpc } from "./oauth.mjs";
@@ -8,7 +8,8 @@ import { oauth, rpc } from "./oauth.mjs";
 test("Production release tools require explicit owner consent, verify exact main and reserve dispatch once", async t => {
   const fixture = await disposablePostgres();
   t.after(() => fixture.close());
-  const keys = ["DACHO_RELEASE_MCP_ENABLED", "DACHO_RELEASE_GITHUB_TOKEN", "DACHO_RELEASE_OWNER_ID"];
+  const keys = ["DACHO_RELEASE_MCP_ENABLED", "DACHO_RELEASE_GITHUB_TOKEN", "DACHO_RELEASE_OWNER_ID",
+    "DACHO_NOTION_ADAPTER_ENABLED", "DACHO_NOTION_COMMANDS_ENABLED"];
   const old = keys.map(key => process.env[key]);
   t.after(() => keys.forEach((key, i) => old[i] === undefined ? delete process.env[key] : process.env[key] = old[i]));
   const owner = "release-owner", other = "release-other";
@@ -19,7 +20,8 @@ test("Production release tools require explicit owner consent, verify exact main
   const app = await fixture.startApp();
   const ownerSession = (await signIn(app, await seedAccount(pool, owner, {}, "admin"))).headers;
   const otherSession = (await signIn(app, await seedAccount(pool, other, {}, "admin"))).headers;
-  const { executeNotionCommand: execute } = await import("../../dist/src/domains/notion/commands.js");
+  const { commandPoll, executeNotionCommand: execute } = await import("../../dist/src/domains/notion/commands.js");
+  const { seal } = await import("../../dist/src/shared/credential-seal.js");
   const { defaultNotionScopes, connectionPermissions } = await import("../../dist/src/domains/notion/permissions.js");
   const { noModules } = await import("../../dist/src/domains/identity/modules.js");
   const { deployRelease } = await import("../../dist/src/domains/integrations/release-tools.js");
@@ -92,6 +94,105 @@ test("Production release tools require explicit owner consent, verify exact main
   assert.equal(lost.request.state, "unknown");
   assert.equal((await deployRelease(owner, sha)).duplicate, true);
   assert.equal(sent, 2, "lost dispatch response must never trigger a second request");
+
+  await t.test("release API 502 stays local, retries back off and terminal acknowledgement does not execute again", async t => {
+    process.env.DACHO_NOTION_ADAPTER_ENABLED = "true";
+    process.env.DACHO_NOTION_COMMANDS_ENABLED = "true";
+    const { rows: [connection] } = await pool.query(
+      "UPDATE core.notion_connections SET token_sealed=$2 WHERE user_id=$1 RETURNING parent_id,command_database_id,command_source_id",
+      [owner, seal(owner, "notion-adapter", "test-token")],
+    );
+    const { parent_id: parent, command_database_id: database, command_source_id: source } = connection;
+    const pages = new Map();
+    const add = (action, input) => {
+      const { requestId, ...envelope } = command(action, input);
+      const page = { object: "page", id: randomUUID(), parent: { data_source_id: source }, properties: {
+        Arguments: { rich_text: [{ plain_text: JSON.stringify({ ...envelope, requestId }) }] },
+        Submitted: { checkbox: true },
+      }};
+      pages.set(page.id, page);
+      return page;
+    };
+    const result = page => JSON.parse(page.properties.Result.rich_text[0].text.content);
+    const failing = add("get_release_status"), healthy = add("describe_tools");
+    const deployment = add("deploy_release", { expectedSha: sha, confirm: true });
+    const seedFailure = async page => {
+      const args = page.properties.Arguments.rich_text[0].plain_text;
+      await pool.query(`INSERT INTO core.notion_command_attempts
+        (user_id,source_id,page_id,args_hash,trigger,started_at,execution_ms,status,error_code)
+        VALUES($1,$2,$3,$4,'Polling',now(),0,'Transport error',502)`,
+      [owner, source, page.id, createHash("sha256").update(args).digest("hex")]);
+    };
+    await seedFailure(deployment);
+    let queries = 0, githubReads = 0, rejectAck = false;
+    const remote = t.mock.method(globalThis, "fetch", async (input, init) => {
+      const url = new URL(input);
+      if (url.hostname === "api.github.com") {
+        assert.equal(init.method, "GET");
+        githubReads++;
+        return new Response(null, { status: 401 });
+      }
+      const [group, id, operation] = url.pathname.slice(4).split("/");
+      if (group === "databases") return json({ object: "database", id: database, parent: { page_id: parent }, data_sources: [{ id: source }] });
+      if (group === "data_sources" && operation !== "query") return json({
+        object: "data_source", id: source, parent: { database_id: database },
+        properties: { Name: { type: "title" }, Arguments: { type: "rich_text" }, Submitted: { type: "checkbox" }, Result: { type: "rich_text" } },
+      });
+      if (operation === "query") {
+        queries++;
+        const { start_cursor: cursor, page_size: size } = JSON.parse(init.body);
+        const rows = [...pages.values()];
+        const pending = rows.slice(cursor ? rows.findIndex(page => page.id === cursor) + 1 : 0)
+          .filter(page => page.properties.Submitted.checkbox);
+        const selected = pending.slice(0, size);
+        return json({ results: selected, has_more: pending.length > size, next_cursor: selected.at(-1)?.id });
+      }
+      const page = pages.get(id);
+      assert.ok(page);
+      if (init.method === "PATCH") {
+        if (rejectAck && page === failing) return new Response(null, { status: 502 });
+        Object.assign(page.properties, JSON.parse(init.body).properties);
+      }
+      return json(page);
+    });
+    const ageFailures = () => pool.query("UPDATE core.notion_command_attempts SET started_at=now()-interval '2 minutes' WHERE page_id=$1", [failing.id]);
+    try {
+      const first = await commandPoll(owner);
+      assert.ok(first.retryAt.getTime() - Date.now() > 10_000);
+      assert.equal(result(healthy).status, "success");
+      assert.match(result(deployment).message, /Check deployment status/);
+      assert.equal(githubReads, 1, "an older failed deployment must never be attempted again");
+      const coolingRows = [];
+      for (let i=0; i<9; i++) {
+        const cooling = add("get_release_status");
+        coolingRows.push(cooling.id);
+        await seedFailure(cooling);
+        await seedFailure(cooling);
+      }
+      const later = add("describe_tools"), before = queries;
+      await commandPoll(owner);
+      assert.ok(queries >= before + 2, "cooled commands cannot hide the next page of submissions");
+      assert.equal(result(later).status, "success");
+      assert.equal(githubReads, 1);
+      for (const id of coolingRows) pages.delete(id);
+      await ageFailures();
+      const second = await commandPoll(owner);
+      assert.ok(second.retryAt.getTime() - Date.now() > 35_000);
+      assert.equal(githubReads, 2);
+      await ageFailures();
+      rejectAck = true;
+      await commandPoll(owner);
+      assert.equal(failing.properties.Submitted.checkbox, true);
+      assert.equal(githubReads, 3);
+      rejectAck = false;
+      await commandPoll(owner);
+      assert.equal(failing.properties.Submitted.checkbox, false);
+      assert.equal(result(failing).status, "error");
+      assert.equal(githubReads, 3, "a dead-letter acknowledgement is retried without invoking the tool again");
+    } finally {
+      remote.mock.restore();
+    }
+  });
   await pool.query('UPDATE identity."user" SET role=$2 WHERE id=$1', [owner, "user"]);
   await assert.rejects(deployRelease(owner, sha), /not enabled/);
   await assert.rejects(execute(owner, command("get_release_status")), /Unsupported/);

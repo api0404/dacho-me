@@ -475,13 +475,13 @@ async function runCommandPoll(
     const target = hint && !hint.scan && hint.pages.size
       ? { pages: [...hint.pages], received: hint.received }
       : undefined;
-    const backlog = await commandPoll(user, target, hint ? "Webhook" : origin);
+    const result = await commandPoll(user, target, hint ? "Webhook" : origin);
     await db.query(
       `UPDATE core.notion_connections SET command_next_at=least(
-        CASE WHEN $4 THEN command_next_at END,
+        CASE WHEN $4 THEN command_next_at END,$5::timestamptz,
         now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 AND oauth_bot_id IS NULL THEN 600 ELSE 60 END)),
       command_error=NULL,command_last_poll_at=now() WHERE user_id=$1 AND command_enabled`,
-      [user, webhookSource() ?? null, backlog === true, target !== undefined],
+      [user, webhookSource() ?? null, result?.backlog === true, target !== undefined, result?.retryAt ?? null],
     );
   } catch (error) {
     notionCommandFailure("poll", error);
