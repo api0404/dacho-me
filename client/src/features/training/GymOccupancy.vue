@@ -371,6 +371,7 @@ onUnmounted(stopPolling);
           <div class="gym-occupancy-reading">
             <strong class="home-number" :title="display.unit === 'people' ? 'Estimated from provider occupancy' : 'Provider occupancy'">{{ formatOccupancy(live.percentage) }}</strong>
             <span class="home-note">{{ levelLabels[level] }}</span>
+            <span v-if="display.unit === 'people'" class="gym-occupancy-source">Provider estimate</span>
           </div>
         </template>
         <p
@@ -385,8 +386,8 @@ onUnmounted(stopPolling);
           No current occupancy reading.
         </p>
         <p v-if="experimental && experimental.estimatedPeople !== null" class="gym-occupancy-estimate">
-          <strong>~{{ Math.round(experimental.estimatedPeople) }}</strong>
-          <span>people · model estimate</span>
+          <strong>~{{ Math.round(experimental.estimatedPeople) }} {{ Math.round(experimental.estimatedPeople) === 1 ? "person" : "people" }}</strong>
+          <span>Model estimate</span>
         </p>
         <div v-if="latest || (standalone && trend)" class="gym-occupancy-details">
           <p v-if="standalone && trend" class="home-note">{{ trend }}</p>
