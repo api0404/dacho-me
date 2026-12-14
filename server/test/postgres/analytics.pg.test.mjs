@@ -124,4 +124,37 @@ test("digital active time at a place uses interval intersection, device union an
   assert.ok(!hidden.structuredContent.items.some(m=>m.id==="digital.active_at_place_minutes"));
   const denied=await call(digitalOnly,"query_metrics",{range:input.range,metrics:[input.metrics[0]]});
   assert.equal(denied.isError,true);
+
+  // Summary grants do not silently acquire detailed history.
+  const summaryTools=(await rpc(app,both,"tools/list")).json().result.tools.map(t=>t.name);
+  assert.ok(!summaryTools.includes("get_places_timeline"));
+  assert.ok(!summaryTools.includes("get_digital_activity_timeline"));
+  const detailed=(await oauth(app).connect(owner,"digital:detail places:detail")).access_token;
+  const placeOnly=(await oauth(app).connect(owner,"places:detail")).access_token;
+  const day={from:"2026-01-03",to:"2026-01-03"};
+  const visits=await call(detailed,"list_place_visits",day);
+  assert.ok(!visits.isError,JSON.stringify(visits));
+  assert.equal(visits.structuredContent.items[0].zone,"Fixture home");
+  assert.equal(visits.structuredContent.items[0].durationMilliseconds,40*60_000);
+  assert.ok(!("deviceId" in visits.structuredContent.items[0]));
+  const timeline=await call(detailed,"get_digital_activity_timeline",{...day,state:"active"});
+  assert.ok(!timeline.isError,JSON.stringify(timeline));
+  assert.equal(timeline.structuredContent.items.length,1);
+  assert.equal(timeline.structuredContent.items[0].durationMilliseconds,40*60_000);
+  assert.ok(!("device" in timeline.structuredContent.items[0]));
+  const focus=await call(detailed,"get_digital_focus_blocks",{day:day.from});
+  assert.equal(focus.structuredContent.items[0].uniqueActiveMilliseconds,40*60_000);
+  const joined=await call(detailed,"get_digital_activity_by_visit",{day:day.from});
+  assert.ok(!joined.isError,JSON.stringify(joined));
+  assert.equal(joined.structuredContent.items[0].uniqueActiveMilliseconds,30*60_000);
+  assert.equal(joined.structuredContent.items[0].deviceActiveMilliseconds,40*60_000);
+  const deniedJoin=await call(placeOnly,"get_digital_activity_by_visit",{day:day.from});
+  assert.equal(deniedJoin.isError,true);
+  const source=randomUUID();
+  await pool.query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_scopes,command_permission_source_id,command_permission_revision) VALUES($1,$2,$3,$4,$5,true,$6,$4,$7)",[user,"fixture-token",randomUUID(),source,randomUUID(),["places:detail","digital:detail"],randomUUID()]);
+  const {executeNotionCommand}=await import("../../dist/src/domains/notion/commands.js");
+  const receipt=await executeNotionCommand(user,{action:"get_digital_activity_by_visit",requestId:randomUUID(),input:{day:day.from}});
+  assert.deepEqual(receipt.data,joined.structuredContent);
+  await pool.query("UPDATE core.notion_connections SET command_scopes=ARRAY['places:summary','digital:summary'] WHERE user_id=$1",[user]);
+  await assert.rejects(executeNotionCommand(user,{action:"get_digital_activity_by_visit",requestId:randomUUID(),input:{day:day.from}}),/unavailable|authorized/);
 });
