@@ -189,7 +189,9 @@ The initial navigation, module grant, scales, reminder recurrence and OAuth deci
 
 Journal is a separate module with explicit admin/invite grants; existing non-admin accounts are not automatically enabled. Canonical PostgreSQL schema `journal` is additive. Entry references initially support workout stable session IDs, nutrition days, local days and ISO weeks; Places and goal references are deferred. Effective date and optional timestamp remain separate from creation time. Metric semantics are immutable per definition; create a new definition to change scale or meaning. Empty rating inputs are never persisted. The per-account Journal lock, revision tokens and shared write receipts guard mutations. Reminders use a single transaction with source changes for eligible new workout and explicit nutrition completion events; repeat or reopen/recomplete does not create another occurrence. Periodic rules use local IANA dates and PostgreSQL timezone conversion (spring gap shifts forward, autumn repeated time resolves to standard time); only the current local day is caught up and weekly occurrence identity is ISO week-year/week. Disable dismisses pending occurrences; pending prompts expire after 30 days. No empty entry is automatically created. Native MCP is separately scoped; explicit private Notion source binding is required. No live release authorized while 02A is open.
 
-## Historical verification checkpoint (2026-12-10)
+## Verification checkpoint (2026-12-10)
+
+> Historical verification record; heading retained for stable links.
 
 The 2026-12-14 release baseline passed full CI and deployment; account-specific live acceptance is separate. See [current release evidence](current-status.md).
 

@@ -288,7 +288,9 @@ Arbitrary SQL or user-defined executable expressions; speculative warehouse/cube
 
 Follow the [repository test and release guide](../development.md). Use disposable PostgreSQL databases, synthetic fixtures and mocked integrations. Record exact test commands, paths and results, CI evidence, changed contracts and unresolved blockers. Do not mark complete based on a proposed design or mocked UI alone. Keep production credentials and private records out of Git. Expand only from measured use cases and update this roadmap before additional scope.
 
-## Historical implementation checkpoint
+## Checkpoint
+
+> Historical implementation evidence; see the dated release checkpoint below.
 
 - Status: 12A–12C merged in fc3bf5a; 12D–12E candidate pending CI
 - Source baseline: `64eaf03` (2026-12-11)
