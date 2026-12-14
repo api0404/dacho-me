@@ -112,6 +112,17 @@ export function registerContextDetailTools(
       }));
       return { from: data.from, to: data.to, timezone: data.timezone, ...pageOf(items, input) };
     }));
+    server.registerTool("get_place_routines", {
+      ...read,
+      inputSchema: range,
+      description: "Summarize recurring named places, typical confirmed arrival/departure times and common travel routes. Up to 31 days; times may be unavailable when observations are sparse.",
+    }, (input) => run(scope, async () => {
+      bounded(input, 31);
+      const data = await readPlaces(user, input);
+      return { from: data.from, to: data.to, timezone: data.timezone,
+        zones: data.byZone.slice(0, 50), commonRoutes: data.mobility.pairs,
+        zoneCount: data.byZone.length };
+    }));
     server.registerTool("list_place_journeys", {
       ...read,
       inputSchema: { ...range, ...pageInput },
@@ -143,6 +154,34 @@ export function registerContextDetailTools(
         uniqueActiveMilliseconds: data.unique, hasObservations: data.hasObservations,
         overlappingLabels: true, ...pageOf(items, input) };
     }));
+    server.registerTool("get_digital_focus_blocks", {
+      annotations: readHints, _meta: security(scope),
+      inputSchema: { day: z.iso.date(), gapMinutes: z.number().int().min(0).max(15).default(5), ...pageInput },
+      description: "Group observed active device intervals into chronological work or leisure blocks, allowing short gaps. Includes unique active time, app/domain/category rankings and switches. Not a measurement of concentration.",
+    }, (input) => run(scope, async () => {
+      const { data, spans } = await digital(user, { from: input.day, to: input.day });
+      const groups: { start: number; end: number; spans: Span[] }[] = [];
+      for (const span of spans.filter(s => s.state === "active")) {
+        const last = groups.at(-1);
+        if (last && span.start <= last.end + input.gapMinutes * 60_000) {
+          last.end = Math.max(last.end, span.end);
+          last.spans.push(span);
+        } else groups.push({ start: span.start, end: span.end, spans: [span] });
+      }
+      const categoryRules = await rules(user);
+      const page = pageOf(groups, input);
+      const items = page.items.map(block => {
+        const s = summarize(block.spans, block.start, block.end, categoryRules);
+        return { ...interval(block), uniqueActiveMilliseconds: s.unique,
+          deviceActiveMilliseconds: s.deviceTime, switches: s.switches,
+          gapMilliseconds: block.end - block.start - s.unique,
+          topApps: s.apps.slice(0, 5), topDomains: s.domains.slice(0, 5),
+          topCategories: s.categories.slice(0, 5) };
+      });
+      return { day: input.day, timezone: data.timezone, gapMinutes: input.gapMinutes,
+        hasObservations: data.hasObservations, rankingBasis: "device-time",
+        ...page, items };
+    }));
   }
   if (has("digital:detail") && has("places:detail")) {
     const scopes: Scope[] = ["digital:detail", "places:detail"];
@@ -157,12 +196,15 @@ export function registerContextDetailTools(
         throw new HttpError(400, "Places and Digital Activity must use the same timezone for this query.");
       const names = new Map((await zonesFor(user)).map(z => [z.id, z]));
       const categoryRules = await rules(user);
-      const items = places.visits.map(v => {
-        const s = summarize(spans, v.start, v.end, categoryRules);
+      const page = pageOf(places.visits, input);
+      const items = page.items.map(v => {
+        const overlapping = spans.filter(s => s.start < v.end && s.end > v.start);
+        const s = summarize(overlapping, v.start, v.end, categoryRules);
         return { ...interval(v), zone: names.get(v.zoneId)?.name ?? null,
           category: names.get(v.zoneId)?.category ?? null, method: v.method,
           reconstructedMilliseconds: reconstructed(v),
-          uniqueActiveMilliseconds: s.unique, deviceActiveMilliseconds: s.deviceTime,
+          hasDigitalObservations: overlapping.length > 0,
+          uniqueActiveMilliseconds: overlapping.length ? s.unique : null, deviceActiveMilliseconds: overlapping.length ? s.deviceTime : null,
           afkDeviceMilliseconds: s.afk, unknownDeviceMilliseconds: s.unknown,
           sessions: s.sessions, switches: s.switches,
           topApps: s.apps.slice(0, 5), topDomains: s.domains.slice(0, 5),
@@ -171,7 +213,7 @@ export function registerContextDetailTools(
       return { day: input.day, timezone: places.timezone,
         hasDigitalObservations: data.hasObservations,
         rankingBasis: "device-time; overlapping devices may increase totals",
-        ...pageOf(items, input) };
+        ...page, items };
     }));
   }
 }
