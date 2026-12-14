@@ -23,12 +23,12 @@ export async function deleteManual(user:string,id:string) {
 export type SessionFilters={sport?:string;from?:string;to?:string};
 const sessionQuery=`
     SELECT * FROM (
-      SELECT s.id::text, s.sport, s.day::text, s.timezone, s.started_at AS "startedAt", s.completed_at AS "completedAt", s.duration_seconds AS "durationSeconds", s.duration_kind AS "durationKind",s.title,s.location,s.notes,s.rpe,s.origin,
+      SELECT s.id::text, s.sport, s.day::text, s.timezone, s.started_at AS "startedAt", s.completed_at AS "completedAt", s.duration_seconds AS "durationSeconds", s.duration_kind AS "durationKind",s.title,s.location,s.notes,s.rpe,s.origin,CASE WHEN EXISTS(SELECT 1 FROM physical_activity.place_decisions p WHERE p.user_id=s.user_id AND p.session_id=s.id) THEN 'places' ELSE s.origin END AS source,
         (SELECT count(*)::int FROM skiline.days d WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "sourceCount",
         EXISTS(SELECT 1 FROM skiline.days d JOIN skiline.days other ON other.user_id=d.user_id AND other.account_id=d.account_id AND other.local_day=d.local_day AND other.resort_id=d.resort_id AND other.session_id<>d.session_id WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "reviewRequired"
       FROM physical_activity.sessions s WHERE s.user_id=$1
       UNION ALL
-      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',coalesce(nullif(split,''),title),'','',NULL,'training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
+      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',coalesce(nullif(split,''),title),'','',NULL,'training','training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
     ) AS sessions`;
 export async function listSessions(user:string,limit=50,offset=0,filters:SessionFilters={}) {
   const {rows}=await postgresConnection().query(sessionQuery+` WHERE ($4::text IS NULL OR lower(sport)=lower($4)) AND ($5::text IS NULL OR day >= $5) AND ($6::text IS NULL OR day <= $6) ORDER BY day DESC,coalesce("startedAt","completedAt") DESC NULLS LAST,id LIMIT $2 OFFSET $3`,[user,limit+1,offset,filters.sport??null,filters.from??null,filters.to??null]);

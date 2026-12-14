@@ -432,6 +432,14 @@ export async function readCurrentPlace(user: string, now = Date.now()) {
   return { current, zones: enabled.map(({ id, name }) => ({ id, name })) };
 }
 
+// Activity suggestions need resolved visits, not map geometry or mobility analytics.
+export async function readActivityVisits(user: string, from: string, to: string, now = Date.now()) {
+  const { range, zones, timezone, reconstruction } = await filtersFor(user, { from, to }, now);
+  const { best, candidates } = await visitStreams(user, {}, now, range, zones, reconstruction);
+  const current = selectCurrentVisit(candidates, best, new Map(zones.map(zone => [zone.id, zone])), Math.min(range.end, now));
+  return { timezone, visits: best.filter(visit => visit.start >= range.start && visit.end <= now), current };
+}
+
 export async function readPlaces(
   user: string,
   input: Filters,

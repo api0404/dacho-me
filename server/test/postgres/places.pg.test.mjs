@@ -221,3 +221,35 @@ test("R5 keeps exports secret-free and tile requests account-scoped, bounded, an
   assert.equal(calls.length, 3);
   assert.equal((await tile(ref)).statusCode, 200);
 });
+
+test("Configured Places activity rules respect module grants and create one editable activity per visit", async () => {
+  await seedAccount(fixture.pool,"activity-rules",{places:true,boostcamp:true});
+  await seedAccount(fixture.pool,"activity-rules-other",{places:true,boostcamp:true});
+  const headers=(await signIn(app,"activity-rules@example.test")).headers;
+  const foreign=(await signIn(app,"activity-rules-other@example.test")).headers;
+  const zone=await ok("POST","/places/zones",headers,{name:"Synthetic court",category:"Leisure",lat:41,lon:12,radius:150,color:"#123456",icon:"leisure",notes:"",enabled:true,sync:false,commute:false},201);
+  const rule={zoneId:zone.id,sport:"Volleyball",minimumMinutes:30,maximumMinutes:240,enabled:true};
+  const base="/training/sports";
+  assert.equal((await send("PUT",base+"/place-rules",foreign,rule)).statusCode,404);
+  assert.equal((await send("GET",base+"/place-rules",owner)).statusCode,403);
+  await ok("PUT",base+"/place-rules",headers,rule);
+  assert.equal((await ok("GET",base+"/place-rules",headers)).rules[0].sport,"Volleyball");
+  const now=Math.floor(Date.now()/1000);
+  await fixture.pool.query("UPDATE physical_activity.place_rules SET active_from=to_timestamp($2) WHERE user_id=$1",["activity-rules",now-14400]);
+  const tracker=await device(headers);
+  await report(tracker.configuration,[location(now-10800,41),location(now-7200,41),location(now-6900,40)]);
+  const {items}=await ok("GET",base+"/place-suggestions",headers);
+  assert.equal(items.length,1);assert.equal(items[0].sport,"Volleyball");assert.equal(items[0].durationSeconds,3600);
+  assert.equal((await ok("GET",base+"/place-suggestions",foreign)).items.length,0);
+  assert.equal((await send("POST",base+"/place-suggestions/decision",foreign,{key:items[0].key,decision:"confirmed"})).statusCode,409);
+  const requests=await Promise.all([send("POST",base+"/place-suggestions/decision",headers,{key:items[0].key,decision:"confirmed"}),send("POST",base+"/place-suggestions/decision",headers,{key:items[0].key,decision:"confirmed"})]);
+  assert.deepEqual(requests.map(r=>r.statusCode).sort(),[200,409]);
+  const id=requests.find(r=>r.statusCode===200).json().id;
+  const recorded=await ok("GET",base+"/"+id,headers);
+  assert.equal(recorded.durationSeconds,3600);assert.equal(recorded.source,"places");assert.equal(recorded.origin,"manual");assert.equal(recorded.rpe,null);
+  assert.equal((await ok("GET",base+"/place-suggestions",headers)).items.length,0);
+  await ok("DELETE",base+"/"+id,headers);
+  assert.equal((await ok("GET",base+"/place-suggestions",headers)).items.length,0);
+  await ok("DELETE",base+"/place-rules/"+zone.id,headers);
+  assert.equal((await ok("GET",base+"/place-rules",headers)).rules.length,0);
+});
