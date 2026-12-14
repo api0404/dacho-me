@@ -44,7 +44,7 @@ export function trainingSeries(sessions: Session[], id: string, mode: string, me
     const value = aggregate(values, metric === "training.volume" ? "sum" : "max");
     if (value !== null) samples.push(sample(s.day, value, null, s.id));
   }
-  return { samples, timezone, unit, warnings: ["Only comparable recorded external loads; completeness of training logs is unknown."] };
+  return { samples, timezone, unit, warnings: ["Only comparable recorded external loads; completeness of training logs is unknown.", "Recorded workout date labels are retained across account timezone changes."] };
 }
 
 export async function readSeries(user: string, m: Definition, filters: Filters, start: string, end: string, sessionGrain: boolean, getTraining: () => Promise<Session[]>): Promise<Series> {
@@ -55,6 +55,7 @@ export async function readSeries(user: string, m: Definition, filters: Filters, 
     if (Object.keys(failures).length) throw new HttpError(502, "Analytics source could not be loaded.");
     result.samples = [...(values[m.legacy] ?? [])].map(([day, p]) => sample(day, p.value, p.complete));
     if (m.legacy === "steps") result.timezone = (await activitySettings(user)).timezone ?? defaultActivityZone;
+    else result.warnings.push("Historical recorded date labels are preserved; changing the account timezone does not rebucket historical daily records.");
     return result;
   }
   if (m.id === "nutrition.food_energy") {

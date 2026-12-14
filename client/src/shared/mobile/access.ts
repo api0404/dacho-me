@@ -13,8 +13,10 @@ export function loadAccess(refresh = false) {
   pending ??= (async () => {
     try {
       const session = await browserSession(refresh);
-      if (appUser.value && appUser.value.id !== session?.user?.id)
+      if (appUser.value && appUser.value.id !== session?.user?.id) {
         clearNavigationState();
+        setCalendarTimezone();
+      }
       appUser.value = session?.user || null;
       if (appUser.value) {
         try {

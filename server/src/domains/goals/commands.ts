@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { modulesFor } from "../identity/modules.js";
@@ -271,7 +272,7 @@ export async function saveGoal(
       origin: prior?.origin ?? "",
       revision: randomUUID(),
     };
-    draft.baseline ??= baselineFor(draft, data, draft.createdAt);
+    draft.baseline ??= baselineFor(draft, data, draft.createdAt, await accountTimezone(user, client));
     const result = await writeGoal(
       client,
       user,

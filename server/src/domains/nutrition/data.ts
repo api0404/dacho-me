@@ -6,7 +6,6 @@ import {
   dayOf,
   object,
   str,
-  today,
   validDay,
 } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
