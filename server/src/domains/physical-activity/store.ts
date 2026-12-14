@@ -23,10 +23,11 @@ export async function listSessions(user:string,limit=50,offset=0) {
   const {rows}=await postgresConnection().query(`
     SELECT * FROM (
       SELECT s.id::text, s.sport, s.day::text, s.started_at AS "startedAt", s.completed_at AS "completedAt", s.duration_seconds AS "durationSeconds", s.duration_kind AS "durationKind",s.title,s.location,s.notes,s.rpe,s.origin,
-        (SELECT count(*)::int FROM skiline.days d WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "sourceCount"
+        (SELECT count(*)::int FROM skiline.days d WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "sourceCount",
+        EXISTS(SELECT 1 FROM skiline.days d JOIN skiline.days other ON other.user_id=d.user_id AND other.account_id=d.account_id AND other.local_day=d.local_day AND other.resort_id=d.resort_id AND other.session_id<>d.session_id WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "reviewRequired"
       FROM physical_activity.sessions s WHERE s.user_id=$1
       UNION ALL
-      SELECT id,'Strength training',day::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',title,'','',NULL,'training',1 FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
+      SELECT id,'Strength training',day::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',title,'','',NULL,'training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
     ) AS sessions ORDER BY day DESC,id LIMIT $2 OFFSET $3`,[user,limit+1,offset]);
   return {items:rows.slice(0,limit),nextOffset:rows.length>limit?offset+limit:null};
 }

@@ -1,6 +1,6 @@
 import { runJsonWorker } from "../runtime/subprocess.js";
 import { workoutSchema } from "../../domains/training/import-contract.js";
-export type { Workout } from "../training/import-contract.js";
+export type { Workout } from "../../domains/training/import-contract.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";

@@ -2,7 +2,7 @@
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
-type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number};
+type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean};
 type Page={items:Session[];nextOffset:number|null};
 type Status={state:string;connected:boolean;running:boolean;lastSuccess?:string};
 type Preview={records:number;graphs:number;duplicateProfiles:number;possibleDuplicateGroups:number};
@@ -122,6 +122,7 @@ function profile(g:Graph){
         <strong>{{ s.sport }}<template v-if="s.location"> · {{ s.location }}</template></strong>
         <p>{{ s.day }} · {{ duration(s.durationSeconds) }} · {{ s.origin }}<template v-if="s.rpe!==null"> · RPE {{ s.rpe }}</template></p>
         <p v-if="s.notes">{{ s.notes }}</p>
+        <p v-if="s.reviewRequired" class="muted">Possible overlapping ski records at this resort. Review before totaling.</p>
         <a v-if="s.origin==='training'" :href="'/training?session='+encodeURIComponent(s.id)+'#sessions'">Workout details</a>
         <button v-if="s.origin==='manual'" type="button" :disabled="busy" @click="remove(s)">Delete</button>
         <button v-if="s.origin==='skiline'" type="button" :disabled="busy" @click="show(s)">{{ details[s.id]?'Hide ski records':'View ski records' }} ({{ s.sourceCount }})</button>
