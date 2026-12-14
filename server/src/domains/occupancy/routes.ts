@@ -236,20 +236,21 @@ async function collect(
 
 function runDue() {
   running ??= (async () => {
-    let studio:Studio|undefined;
+    const work:{studio?:Studio}={};
     const claim=await inTransaction(postgresPool(),client=>claimConnectionRun(client,null,"mysports",{
       trigger:"scheduled",leaseMs:300000,blockedStates:["reauthentication-required"],
       beforeStart:async row=>{
         if(!credentials(row.credential_secret))return false;
-        studio=await claimStudio(Date.now());return !!studio;
+        work.studio=await claimStudio(Date.now());return !!work.studio;
       },
     }));
+    const studio=work.studio;
     if(claim.kind!=="claimed"||!studio)return;
     const runId=claim.runId,auth=credentials(claim.row.credential_secret);
     try{
       if(!auth)throw new Error("Missing credentials");
       const outcome=await collect(studio,auth);
-      await inTransaction(postgresPool(),client=>finishConnectionRun(client,null,"mysports",runId,{state:outcome.state,error:outcome.error??null,result:{studioId:studio!.id}}));
+      await inTransaction(postgresPool(),client=>finishConnectionRun(client,null,"mysports",runId,{state:outcome.state,error:outcome.error??null,result:{studioId:studio.id}}));
     }catch{
       await inTransaction(postgresPool(),client=>finishConnectionRun(client,null,"mysports",runId,{state:"failed",error:"unavailable"}));
     }

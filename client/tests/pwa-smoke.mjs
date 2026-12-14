@@ -10,6 +10,7 @@ const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
 let historyRefreshGate;
 let syncRequests = 0;
+const sportRecords=[];
 let activityReads = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
 let releaseFirst;
@@ -43,6 +44,10 @@ async function mockWorkspace(route) {
   if (path === "/api/account/access") return json({ modules: grants });
   if (path === "/api/account/profile") return json({ ...user, modules: grants });
   if (path === "/api/account/public-pages") return json({ pages: [], collections: [], canCreateMultiple: true });
+  if (path === "/api/training/sports/providers") return json({skiline:{state:"disconnected",connected:false,running:false}});
+  if (path === "/api/training/sports/summary") return json({sessions:sportRecords.length,reviewRequired:0,sports:[],latest:sportRecords});
+  if (path === "/api/training/sports" && req.method()==="POST"){const body=req.postDataJSON();const record={...body,id:"22d7628c-82ed-4e51-95aa-167ee504810d",origin:"manual",durationKind:"manual",sourceCount:0,reviewRequired:false,rpe:body.rpe??null,durationSeconds:body.durationSeconds??null};sportRecords.unshift(record);return json({id:record.id});}
+  if (path === "/api/training/sports") return json({items:sportRecords,nextOffset:null});
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
   if (path === "/api/weight/settings") return json({ connected: true, source, target: 80 });
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }

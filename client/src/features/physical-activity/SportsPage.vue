@@ -21,6 +21,7 @@ const detailId=computed(()=>url.value.searchParams.get("sportSession"));
 const sessions=ref<Session[]>([]),nextOffset=ref<number|null>(null),loading=ref(false),loaded=ref(false),error=ref("");
 const sportFilter=ref(""),from=ref(""),to=ref("");
 const originalInterval=ref<{startedAt:string;completedAt:string;timezone:string}>();
+const filtersOpen=ref(false);
 const editor=ref(false),sheet=ref<InstanceType<typeof AppSheet>>(),advanced=ref(false),saving=ref(false),editError=ref(""),editing=ref<Session>();
 const sport=ref("Bouldering"),day=ref(today()),minutes=ref(""),rpe=ref(""),notes=ref(""),location=ref(""),start=ref(""),end=ref("");
 const sports=["Bouldering","Table tennis","Alpine skiing","Volleyball","Hiking","Swimming","Cycling","Running"];
@@ -42,7 +43,7 @@ async function load(offset=0){
   }catch(e){if(version===readVersion)error.value=e instanceof Error?e.message:"Could not load sessions.";}
   finally{if(version===readVersion)loading.value=false;}
 }
-onMounted(()=>{void load();});
+onMounted(()=>{void load();if(url.value.searchParams.get("action")==="log"){navigate("/training#all-sessions",{replace:true});open();}});
 watch([sportFilter,from,to],()=>{void load();});
 watch(detailId,(id,previous)=>{if(!id&&previous)void load();});
 const duration=(x:number|null)=>x===null?"Unknown duration":(Math.floor(x/3600)?Math.floor(x/3600)+"h ":"")+Math.round(x%3600/60)+"min";
@@ -95,8 +96,9 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
       </template>
     </template>
     <template v-else>
-      <PageToolbar title="Sessions"><button class="dashboard-primary" type="button" @click="open()">Add activity</button></PageToolbar>
-      <PageToolbar><label>Sport<select v-model="sportFilter"><option value="">All sports</option><option>Strength training</option><option v-for="name in sports" :key="name">{{ name }}</option><option v-for="name in [...new Set(sessions.map(s=>s.sport))].filter(s=>!sports.includes(s)&&s!=='Strength training')" :key="name">{{ name }}</option></select></label><label>From<DatePicker v-model="from" label="From" /></label><label>To<DatePicker v-model="to" label="To" /></label></PageToolbar>
+      <PageToolbar title="Sessions"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button><button class="dashboard-primary" type="button" @click="open()">Add activity</button></PageToolbar>
+      <AppSheet :open="filtersOpen" title="Session filters" close-text="Done" @close="filtersOpen=false"><div class="activity-editor"><label>Sport<select v-model="sportFilter"><option value="">All sports</option><option>Strength training</option><option v-for="name in sports" :key="name">{{ name }}</option><option v-for="name in [...new Set(sessions.map(s=>s.sport))].filter(s=>!sports.includes(s)&&s!=='Strength training')" :key="name">{{ name }}</option></select></label><label>From<DatePicker v-model="from" label="From" /></label><label>To<DatePicker v-model="to" label="To" /></label><button type="button" @click="sportFilter='';from='';to=''">Clear filters</button></div></AppSheet>
+
       <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="load()">Retry</button></InlineNotice>
       <LoadingSkeleton v-if="!loaded&&!error" layout="list" label="Loading sessions…" />
       <section v-else class="dashboard-panel dashboard-inset">

@@ -545,9 +545,9 @@ onMounted(() => {
       </template>
     </div>
     <div v-else class="page-body dashboard-stack">
-      <PageTabs v-if="trainingTabs.some(t=>t===active)" label="Training">
+      <nav v-if="trainingTabs.some(t=>t===active)" class="workout-views" aria-label="Training">
         <a v-for="tab in trainingTabs" :key="tab" :href="href(tab)" :aria-current="active===tab?'location':undefined" @click="follow">{{ tab }}</a>
-      </PageTabs>
+      </nav>
       <nav
         v-if="active === 'Workouts'"
         class="workout-views"

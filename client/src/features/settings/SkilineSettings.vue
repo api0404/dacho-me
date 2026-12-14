@@ -5,6 +5,7 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
+import "../activity/activity.css";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 type Status={state:string;connected:boolean;running:boolean;lastSuccess?:string};
 type Preview={records:number;graphs:number;duplicateProfiles:number;possibleDuplicateGroups:number};
