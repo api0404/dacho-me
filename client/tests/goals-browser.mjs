@@ -149,6 +149,14 @@ try{
  assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
  assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+ // A taller neighboring widget must not pull each goal's target away from its metric.
+ const goalGaps=await summary.evaluate(el=>{
+  const previous=el.style.minHeight;
+  el.style.minHeight='480px';
+  try { return [...el.querySelectorAll('.home-goal-link')].map(link=>link.querySelector('.widget-goal-progress').getBoundingClientRect().top-link.querySelector('.widget-metric').getBoundingClientRect().bottom); }
+  finally { el.style.minHeight=previous; }
+ });
+ assert.ok(goalGaps.every(gap=>gap>=0&&gap<=8.5),'Goals remain compact even in a stretched card: '+goalGaps.join(', '));
  for(const width of [320,375,390,430,1280]){
   await page.setViewportSize({width,height:1200});
   for(const theme of ['dark','light']){

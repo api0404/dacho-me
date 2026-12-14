@@ -93,10 +93,10 @@ onMounted(() => {
 .home-goals-milestone { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:var(--home-space-sm); }
 .home-goals-milestone p { margin:0; font-size:var(--home-text-hero-size); font-weight:550; }
 .home-goals-milestone span { color:var(--muted); font-size:var(--home-secondary-size); }
-.home-goals-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--home-space-md) var(--home-space-lg); list-style:none; margin:0; padding:0; flex:1; }
+.home-goals-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; align-items:start; gap:var(--home-space-md) var(--home-space-lg); list-style:none; margin:0; padding:0; }
 .home-goals-list li { min-width:0; border-top:1px solid var(--line); padding-block-start:var(--home-space-sm); }
-.home-goal-link { display:flex; flex-direction:column; gap:var(--home-space-sm); height:100%; min-width:0; color:inherit; text-decoration:none; }
+.home-goal-link { display:flex; flex-direction:column; gap:var(--home-space-sm); min-width:0; color:inherit; text-decoration:none; }
 .home-goal-link:is(:hover,:focus-visible) :deep(.widget-metric-label) { text-decoration:underline; text-underline-offset:3px; }
-.widget-goal-progress { margin-block-start:auto; }
+
 @container (max-width:245px) {.home-goals-list {grid-template-columns:minmax(0,1fr);}}
 </style>
