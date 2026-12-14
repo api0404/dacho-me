@@ -12,7 +12,7 @@ const repository = "api0404/dacho-me";
 const workflow = "release.yml";
 const root = "/repos/" + repository;
 const operation = "release-deployment";
-const shaSchema = z.string().regex(/^[a-f0-9]{40}$/);
+const shaSchema = z.string().length(40).regex(/^[a-f0-9]{40}$/);
 const runSchema = z.object({
   id: z.number().int().positive(),
   head_sha: shaSchema,
@@ -79,11 +79,13 @@ function formatRun(run: Run | undefined) {
   return run ? { runId: run.id, url: link(run.id), sha: run.head_sha, status: run.status, conclusion: run.conclusion,
     createdAt: run.created_at, updatedAt: run.updated_at } : null;
 }
-function currentServerSha() {
+function resolveServerSha() {
   try {
     return /\/srv\/dacho-releases\/([a-f0-9]{40})-[a-z0-9_]{8}\//.exec(realpathSync(fileURLToPath(import.meta.url)))?.[1] ?? null;
   } catch { return null; }
 }
+// Capture the revision of this running process, not a later filesystem switch.
+const runningServerSha = resolveServerSha();
 async function assertAccess(user: string) {
   if (!await activeReleaseAccess(user))
     throw new HttpError(403, "Production release access is not enabled for this account.");
@@ -102,7 +104,7 @@ export async function releaseStatus(user: string) {
   const [checks, dispatches, request] = await Promise.all([
     workflowRuns(sha, "push"), workflowRuns(sha, "workflow_dispatch"), receipt(user, sha),
   ]);
-  return { repository, workflow, branch: "main", mainSha: sha, runningServerSha: currentServerSha(),
+  return { repository, workflow, branch: "main", mainSha: sha, runningServerSha,
     mainChecks: formatRun(checks[0]), deploymentRequest: request,
     deploymentRun: formatRun(dispatches.find(run => run.display_title === title(sha))),
     actionsUrl: "https://github.com/" + repository + "/actions/workflows/" + workflow };
@@ -117,7 +119,7 @@ export async function deploymentStatus(user: string, sha: string) {
     z.object({ jobs: z.array(jobSchema) }))).jobs : [];
   const promotion = jobs.find(job => job.name === "deploy")?.steps?.find(step => step.name === "Migrate PostgreSQL and deploy to dacho.me");
   return { sha, request, run: formatRun(run), jobs, promotionSucceeded: promotion?.conclusion === "success",
-    runningServerSha: currentServerSha(), runningRequestedCommit: currentServerSha() === sha,
+    runningServerSha: runningServerSha, runningRequestedCommit: runningServerSha === sha,
     note: !run && request ? "Run not visible yet; never dispatch blindly again. Check Actions if the request remains unresolved." : null };
 }
 
@@ -130,7 +132,7 @@ export async function deployRelease(user: string, sha: string) {
   const check = (await workflowRuns(sha, "push"))[0];
   if (!check || check.status !== "completed" || check.conclusion !== "success")
     throw new HttpError(409, "The exact main commit must pass its push workflow before deployment.");
-  if (currentServerSha() === sha)
+  if (runningServerSha === sha)
     return { sha, alreadyRunning: true, duplicate: false };
   const existing = (await workflowRuns(sha, "workflow_dispatch")).find(run => run.display_title === title(sha));
   if (existing) return { sha, duplicate: true, run: formatRun(existing) };
