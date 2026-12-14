@@ -131,7 +131,7 @@
 @container (max-width:260px) {
   .widget-metric-pair-split { grid-template-columns:minmax(0,1fr); gap:var(--home-space-sm,8px); }
   .widget-metric-pair-secondary { border:0; padding:0; }
-  .widget-metric-pair-secondary .widget-metric { flex-direction:row; justify-content:space-between; align-items:baseline; flex-wrap:wrap; }
+  .widget-metric-pair-secondary .widget-metric { gap:var(--home-space-xs,4px); }
 }
 .widget-metric-label { font-size:var(--widget-label); color:var(--muted); line-height:1.35; margin:0; }
 .widget-metric-value { margin:0; }

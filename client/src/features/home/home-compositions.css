@@ -14,7 +14,7 @@
 
 /* Both nutrition variants use the same body, metric and stat grid. */
 .widget-intake { justify-content:flex-start; }
-@container (max-width:220px) { .widget-intake .widget-metric-label { min-block-size:2.7em; } }
+
 .widget-macro-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .widget-macro-grid > div + div { border-inline-start:1px solid var(--line); padding-inline-start:var(--home-space-md); }
 .widget-stat-preview { grid-template-columns:repeat(auto-fit,minmax(min(100%,4.5rem),1fr)); }
