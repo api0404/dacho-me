@@ -4,7 +4,7 @@ const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
 const browser=await chromium.launch();
 const metric={id:"10000000-0000-4000-8000-000000000001",revision:"10000000-0000-4000-8000-000000000002",name:"Energy",meaning:"Reported energy",unit:"rating",minimum:1,maximum:5,step:1,lowAnchor:"Low",highAnchor:"High",archived:false};
 try{
-  for(const width of [320,390,1280]){
+  for(const width of [320,390,800,1024,1280]){
     const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:"block"});
     let entries=[],saved;
     await page.route("**/*",route=>{
@@ -28,8 +28,28 @@ try{
     const workspace = page.locator(".journal-workspace");
     const editor = page.locator("form.journal-editor");
     await editor.waitFor();
-    assert.ok(Math.abs((await editor.boundingBox()).width - (await workspace.boundingBox()).width) <= 1,
-      "The editor fills the writing workspace instead of inheriting the account form width");
+    const layout = await workspace.evaluate(el => {
+      const bounds = node => node.getBoundingClientRect();
+      const pageBody = el.closest(".page-body");
+      const style = getComputedStyle(pageBody);
+      const contentWidth = pageBody.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const w = bounds(el), writing = bounds(el.querySelector(".journal-writing-column"));
+      const editor = bounds(el.querySelector(".journal-editor")), timeline = bounds(el.querySelector(".journal-timeline"));
+      return {contentWidth, workspaceWidth:w.width, writingWidth:writing.width, editorWidth:editor.width,
+        timelineWidth:timeline.width, timelineTop:timeline.top, writingTop:writing.top,
+        writingBottom:writing.bottom, writingRight:writing.right, timelineLeft:timeline.left,
+        columns:getComputedStyle(el).gridTemplateColumns.split(" ").length};
+    });
+    assert.ok(Math.abs(layout.workspaceWidth-layout.contentWidth)<=1,"Journal occupies the full page content width");
+    assert.ok(Math.abs(layout.editorWidth-layout.writingWidth)<=1,"Editor fills its writing column");
+    if(layout.contentWidth>=920){
+      assert.equal(layout.columns,2);
+      assert.ok(layout.writingWidth>layout.timelineWidth && layout.timelineWidth>=300,"Writing stays primary with usable history");
+      assert.ok(layout.timelineLeft>=layout.writingRight && Math.abs(layout.timelineTop-layout.writingTop)<=1,"Timeline sits beside the composer");
+    }else{
+      assert.equal(layout.columns,1);
+      assert.ok(Math.abs(layout.writingWidth-layout.workspaceWidth)<=1 && layout.timelineTop>=layout.writingBottom,"Narrow layouts retain the writing-first stack");
+    }
     const cardLayout = await page.locator(".journal-context-cards").evaluate(el => ({
       width: el.getBoundingClientRect().width,
       columns: getComputedStyle(el).gridTemplateColumns.split(" ").map(parseFloat),

@@ -428,6 +428,7 @@ onMounted(load);
           @changed="loadSettings"
         />
         <div v-else class="journal-workspace">
+          <div class="journal-writing-column">
           <section
             v-if="prompts.length && !hasDraftChanges"
             class="dashboard-panel dashboard-inset journal-section"
@@ -618,6 +619,7 @@ onMounted(load);
             </div>
             <p v-else class="muted">No tracked events for this day.</p>
           </section>
+          </div>
           <section class="journal-timeline journal-section">
             <div class="journal-row"><h2>Timeline</h2><div class="journal-toolbar">
               <button type="button" class="journal-icon-button" aria-label="Search timeline" title="Search timeline" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen"><AppIcon name="search" :size="20" /></button>
@@ -732,8 +734,9 @@ onMounted(load);
 <style src="./journal.css"></style>
 
 <style scoped>
-.journal-page .page-body { grid-template-columns: minmax(0, 1fr); }
-.journal-workspace { display: grid; gap: 24px; width: 100%; max-width: 860px; margin-inline: auto; min-width: 0; }
+.journal-page .page-body { grid-template-columns: minmax(0, 1fr); container: journal-content / inline-size; }
+.journal-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; width: 100%; min-width: 0; }
+.journal-writing-column { display: grid; align-content: start; gap: 24px; min-width: 0; }
 .journal-composer, .journal-day-context { display: grid; gap: 14px; min-width: 0; }
 .journal-workspace h2 { margin: 0; font-size: 1.15rem; }
 .journal-date-heading h2 { font-size: 1.3rem; }
@@ -759,7 +762,7 @@ onMounted(load);
 .journal-context-card strong, .journal-context-card span { overflow-wrap: anywhere; }
 .journal-context-card small { color: var(--muted); }
 .journal-day-context > h2 { color: var(--muted); font-size: .95rem; font-weight: 400; }
-.journal-timeline { gap: 12px; border-top: 1px solid var(--line); padding-top: 20px; }
+.journal-timeline { align-content: start; gap: 12px; border-top: 1px solid var(--line); padding-top: 20px; min-width: 0; }
 .journal-timeline .journal-day-heading { font-size: .82rem; color: var(--muted); font-weight: 500; margin: 10px 0 0; }
 .journal-timeline .journal-entry { border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; background: var(--panel); gap: 10px; }
 .journal-timeline .journal-body { line-height: 1.65; }
@@ -768,5 +771,20 @@ onMounted(load);
 .journal-empty p { margin: 4px 0; }
 .journal-page form.journal-inline-search { display: flex; max-width: none; gap: 8px; }
 .journal-inline-search input { flex: 1; min-width: 0; }
-@media (max-width: 480px) { .journal-workspace { gap: 20px; } .journal-editor .journal-writing-label textarea { min-height: 150px; } .journal-page form.journal-editor { padding: 12px; } }
+/* Desktop uses the same content width as the other workspace modules.
+   The writing column stays primary; history remains visible while composing.
+   Use actual available space rather than assuming viewport width. */
+@container journal-content (min-width: 920px) {
+  .journal-workspace { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(24px, 3cqi, 40px); }
+  .journal-writing-column { gap: 28px; }
+  .journal-timeline { border-top: 0; border-inline-start: 1px solid var(--line); padding-block-start: 0; padding-inline-start: clamp(20px, 2cqi, 32px); }
+  .journal-timeline > .journal-row:first-child { min-height: 44px; }
+  .journal-editor .journal-writing-label textarea { min-height: clamp(240px, 25vh, 320px); }
+  .journal-context-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+}
+@media (max-width: 480px) {
+  .journal-workspace, .journal-writing-column { gap: 20px; }
+  .journal-editor .journal-writing-label textarea { min-height: 150px; }
+  .journal-page form.journal-editor { padding: 12px; }
+}
 </style>
