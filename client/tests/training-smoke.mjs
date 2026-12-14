@@ -256,6 +256,34 @@ try {
   await remainingCard.screenshot({path:"/tmp/dacho-remaining-redesign.png"});
   await appsCard.screenshot({path:"/tmp/dacho-apps-redesign.png"});
   await customize.click();
+  await page.getByRole("button",{name:"Add card",exact:true}).click();
+  const remainingTypes=["Gym Observation","Meal history","Nutrition consistency","Quick add food","Weight velocity","Measurements","Plan adherence","Current place","Daily mobility","Time distribution","Screen time","Activity breakdown","Last digital session","Quick journal","Journal history","Insight","Saved metric","Data coverage","Upcoming milestones"];
+  for(const name of remainingTypes)await homeEditor.getByRole("button",{name,exact:true}).click();
+  await homeEditor.getByRole("button",{name:"Close",exact:true}).click();
+  const setWidths=async width=>{
+    const target=page.getByRole("button",{name:new RegExp(" · Make "+width+" width$")});
+    while(await target.count())await target.first().click();
+  };
+  await setWidths("half");
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  const expectedTypes=["nutrition","remaining","meals","consistency","quick-food","weight","weight-velocity","measurements","activity","training","gym","headcount","next-workout","strength","adherence","current-place","mobility","place-time","screen-time","activity-breakdown","current-session","top-apps","journal-quick","journal-prompts","journal-history","insight","saved-metric","coverage","goals","milestones","weeks"];
+  const validateAll=async(widthMode)=>{
+    for(const viewport of [320,390,1280]){
+      await page.setViewportSize({width:viewport,height:860});
+      const result=await page.locator(".home-card-slot").evaluateAll(slots=>slots.filter(s=>s.getClientRects().length).map(slot=>{
+        const card=slot.querySelector(".home-card-content > .home-card");
+        return {id:slot.dataset.homeCard,width:slot.dataset.width,shell:card?.hasAttribute("data-widget-shell"),header:card?.querySelectorAll(":scope > [data-widget-region=header]").length,body:card?.querySelectorAll(":scope > [data-widget-region=body]").length,fits:card&&card.scrollWidth<=card.clientWidth+1};
+      }));
+      assert.deepEqual(result.map(c=>c.id).sort(),[...expectedTypes].sort(),"all widget types render");
+      assert.ok(result.every(c=>c.width===widthMode&&c.shell&&c.header===1&&c.body===1&&c.fits),"shared shell and width at "+viewport+" "+JSON.stringify(result.filter(c=>c.width!==widthMode||!c.shell||c.header!==1||c.body!==1||!c.fits)));
+    }
+  };
+  await validateAll("half");
+  await customize.click();
+  await setWidths("full");
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  await validateAll("full");
+  await customize.click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Close", exact: true }).click();

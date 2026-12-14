@@ -204,9 +204,9 @@ const dates = (start: string, end: string) => {
     </label>
     <dl v-if="rows.length" class="weekly-trends">
       <div v-for="trend in trends" :key="trend.key" class="weekly-trend">
-        <dt class="visually-hidden">{{trend.label}}</dt>
+        <dt class="widget-metric-label">{{trend.label}} · {{trend.unit}}</dt>
         <dd class="weekly-trend-current">
-          <WidgetMetric :label="trend.label+' · '+trend.unit" :value="trend.current===null?'—':value(trend.current,trend.key)" compact/>
+          <WidgetMetric :value="trend.current===null?'—':value(trend.current,trend.key)" compact/>
         </dd>
         <dd class="weekly-trend-chart">
           <div class="weekly-trend-plot">
@@ -317,13 +317,13 @@ const dates = (start: string, end: string) => {
 .home-weekly {
   min-width: 0;
 }
-.home-weekly
-  :is(.home-card-heading, .weekly-reading-week)
-  :deep(.date-filter) {
+.home-weekly :deep(.widget-header-controls .date-filter),
+.weekly-reading-week :deep(.date-filter) {
   inline-size: auto;
   max-inline-size: 100%;
 }
-.home-weekly :is(.home-card-heading, .weekly-reading-week) :deep(select) {
+.home-weekly :deep(.widget-header-controls select),
+.weekly-reading-week :deep(select) {
   font-size: 0.8rem;
 }
 .weekly-reading-week {
@@ -343,13 +343,8 @@ const dates = (start: string, end: string) => {
   flex: 1;
   align-content: space-evenly;
 }
-.weekly-trend {
-  min-width: 0;
-  font-size: 0.85rem;
-}
-.weekly-trend dd {
-  margin-inline-start: 0;
-}
+.weekly-trend { display:flex; flex-direction:column; min-width:0; gap:var(--home-space-xs); }
+.weekly-trend dd { margin:0; }
 .weekly-trend dt small {
   margin-block: 0;
 }
@@ -457,17 +452,7 @@ small {
   font-size: 0.72rem;
   line-height: 1.45;
 }
-.home-weekly .home-weekly-toggle {
-  margin-top: 10px;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 10px;
-  font-size: 0.8rem;
-  border-color: var(--line);
-}
+.home-weekly-toggle { flex:1; }
 @media (max-width: 350px) {
   table {
     font-size: 0.75rem;

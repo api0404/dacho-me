@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import WidgetAction from "../home/WidgetAction.vue";
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetState from "../home/WidgetState.vue";
 import WidgetMetric from "../home/WidgetMetric.vue";
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { journalHref, type Prompt } from "./model";
 const props = defineProps<{ home?: boolean }>();
 const prompts = ref<Prompt[]>([]);
+const activePrompt = computed(()=>prompts.value[0]);
 const error = ref("");
 const busy = ref(false);
 const failed = ref(false);
@@ -58,27 +60,28 @@ onUnmounted(() => {
     <template v-if="!props.home" #controls><a :href="journalHref()">View all</a></template>
     <WidgetState v-if="!loaded" title="Loading check-ins…" icon="loading"/>
     <WidgetState v-else-if="!prompts.length" :title="failed?'Check-ins unavailable':'All caught up'" :description="failed?'Could not refresh check-ins.':'No pending reflections.'" :icon="failed?'warning':'check'" :action="failed?'Retry':undefined" @action="load"/>
-    <article v-for="p in prompts.slice(0, props.home ? 1 : 3)" :key="p.id">
-      <div>
-        <WidgetMetric v-if="props.home" :value="p.label" :context="p.reference.label" text-value/>
-        <template v-else><strong>{{p.label}}</strong><p class="muted">{{p.reference.label}}</p></template>
-        <p v-if="p.prompt">{{ p.prompt }}</p>
-      </div>
-      <div class="actions">
-        <a
-          v-if="p.reference.available"
-          :href="journalHref(p.kind, p.target, p.subjectDay, p.id)"
-          :class="props.home?'journal-checkin-primary':undefined">Reflect</a
-        ><button type="button" :disabled="busy" @click="dismiss(p.id)">
-          Dismiss
-        </button>
-      </div>
-    </article>
+    <div v-if="props.home&&activePrompt" class="widget-body">
+      <WidgetMetric :value="activePrompt.label" :context="activePrompt.reference.label" text-value/>
+      <p v-if="activePrompt.prompt" class="home-note">{{activePrompt.prompt}}</p>
+    </div>
+    <template v-if="props.home&&activePrompt" #footer>
+      <WidgetAction v-if="activePrompt.reference.available" :href="journalHref(activePrompt.kind,activePrompt.target,activePrompt.subjectDay,activePrompt.id)">Reflect</WidgetAction>
+      <WidgetAction :disabled="busy" @click="dismiss(activePrompt.id)">Dismiss</WidgetAction>
+    </template>
+    <template v-if="!props.home">
+      <article v-for="p in prompts.slice(0,3)" :key="p.id">
+        <div><strong>{{p.label}}</strong><p class="muted">{{p.reference.label}}</p><p v-if="p.prompt">{{p.prompt}}</p></div>
+        <div class="actions">
+          <a v-if="p.reference.available" :href="journalHref(p.kind,p.target,p.subjectDay,p.id)">Reflect</a>
+          <button type="button" :disabled="busy" @click="dismiss(p.id)">Dismiss</button>
+        </div>
+      </article>
+    </template>
     <p v-if="error" role="alert">{{ error }}</p>
   </WidgetCard>
 </template>
 <style scoped>
-.journal-prompts {
+.journal-prompts:not(.home-journal-prompts) {
   display: grid;
   gap: 0.6rem;
 }
@@ -104,7 +107,4 @@ onUnmounted(() => {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.home-journal-prompts article { display:flex; flex-direction:column; align-items:stretch; border:0; padding-top:0; }
-.home-journal-prompts article > div:first-child > p { font-size:.85rem; line-height:1.45; }
-.journal-checkin-primary { font-weight:550; color:var(--text); min-height:40px; display:inline-flex; align-items:center; }
 </style>

@@ -4,7 +4,6 @@ import WidgetStatGrid from "./WidgetStatGrid.vue";
 import WidgetProgress from "./WidgetProgress.vue";
 import WidgetAction from "./WidgetAction.vue";
 import { computed } from "vue";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { HomeCard } from "./layout";
 import { widgetDefinition } from "./widgetRegistry";
 import type { WidgetView } from "./widgetModels";

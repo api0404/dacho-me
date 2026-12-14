@@ -115,6 +115,8 @@
 .widget-progress-label { display:flex; justify-content:space-between; align-items:baseline; gap:var(--home-space-sm,8px); font-size:var(--home-secondary-size,.76rem); color:var(--muted); margin-block-end:6px; }
 .widget-progress-label strong { color:var(--text); font-weight:550; font-variant-numeric:tabular-nums; }
 .widget-heading-context { margin-inline-start:auto; text-align:end; }
+.widget-header-controls { display:flex; flex:0 1 auto; align-items:center; justify-content:flex-end; min-width:0; max-width:100%; gap:var(--home-space-sm,8px); }
+.widget-header-controls > * { min-width:0; max-width:100%; }
 .widget-body { display:flex; flex-direction:column; flex:1; min-width:0; gap:var(--widget-space); }
 .widget-body > * { min-width:0; }
 .widget-metric { display:flex; flex-direction:column; gap:var(--home-space-xs,4px); min-width:0; }
@@ -132,7 +134,7 @@
 .widget-state > .app-icon { color:var(--muted); }
 .widget-state strong { font-size:var(--home-value-size,1.03rem); font-weight:550; }
 .widget-state p { margin:0; color:var(--muted); font-size:var(--widget-label); line-height:1.45; }
-.widget-state button { display:inline-flex; align-items:center; gap:6px; min-height:36px; max-width:100%; font-size:var(--widget-label); }
+.widget-state .home-widget-action { margin:0; max-width:100%; }
 .widget-progress { display:block; appearance:none; border:0; width:100%; min-width:0; height:var(--home-track-size,6px); border-radius:4px; background:var(--line); overflow:hidden; accent-color:var(--widget-progress-ink,var(--widget-ink)); }
 .widget-progress::-webkit-progress-bar { background:var(--line); }
 .widget-progress::-webkit-progress-value { background:var(--widget-progress-ink,var(--widget-ink)); border-radius:4px; }
@@ -153,9 +155,11 @@
 @container (max-width:240px) {
   .home-card-heading { gap:5px; }
   .home-card-heading h3 { gap:5px; }
-  .home-card-heading:has(.widget-heading-context) { flex-wrap:wrap; }
+  .home-card-heading:has(.widget-heading-context),.home-card-heading:has(.widget-header-controls) { flex-wrap:wrap; }
   .widget-heading-context { order:3; flex-basis:100%; text-align:start; margin-inline-start:0; }
   .widget-body { gap:9px; }
+  .home-number:not(.widget-metric-compact):not(.widget-text-value) { font-size:1.45rem; }
+  .widget-text-value { font-size:1.15rem; }
 }
 @container (max-width:155px) {
   .home-card-heading h3 { font-size:.9rem; }

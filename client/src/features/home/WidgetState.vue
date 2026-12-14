@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WidgetAction from "./WidgetAction.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 defineProps<{title:string;description?:string;icon?:string;action?:string}>();
 defineEmits<{action:[]}>();
@@ -8,6 +9,6 @@ defineEmits<{action:[]}>();
     <AppIcon :name="icon||'history'" :size="26"/>
     <strong>{{title}}</strong>
     <p v-if="description">{{description}}</p>
-    <button v-if="action" type="button" @click="$emit('action')">{{action}}<AppIcon name="right" :size="15"/></button>
+    <WidgetAction v-if="action" trailing-icon="right" @click="$emit('action')">{{action}}</WidgetAction>
   </div>
 </template>

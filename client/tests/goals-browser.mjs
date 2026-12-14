@@ -145,7 +145,7 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.home-goal-link').length===4);
  assert.match(await summary.locator('.home-goal-link').first().textContent(),/Neutral-Grip Pull-Ups/);
  assert.match(await summary.locator('.home-goal-link').last().textContent(),/Body weight/);
- assert.match(await summary.locator('.home-goal-performance').last().textContent(),/kg/);
+ assert.match(await summary.locator('.widget-metric-value').last().textContent(),/kg/);
  assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
  assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');

@@ -4,6 +4,7 @@ import WidgetCard from "./WidgetCard.vue";
 import WidgetMetric from "./WidgetMetric.vue";
 import WidgetAction from "./WidgetAction.vue";
 import WidgetStatGrid from "./WidgetStatGrid.vue";
+import WidgetCoverage from "./WidgetCoverage.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
 import { toast } from "../../shared/mobile/toast";
@@ -828,8 +829,8 @@ onUnmounted(() => {
               />
               <div v-else-if="weight?.latest" class="home-weight-details">
                 <div class="home-card-summary">
-                  <WidgetMetric :value="weight.average==null?'—':kgText(weight.average)" unit="kg" label="7-day average"/>
-                  <button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="load"><AppIcon name="warning" :size="16"/></button>
+                  <WidgetMetric :value="weight.average==null?'—':kgText(weight.average)" unit="kg" label="7-day avg."/>
+                  <button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.','error',{label:'Retry',run:load})"><AppIcon name="warning" :size="16"/></button>
                   <p v-if="weightGap != null" class="home-note home-goal">
                     {{
                       weightGap === 0
@@ -913,24 +914,7 @@ onUnmounted(() => {
                     No dated schedule available.
                   </p>
                 </div>
-                <ol class="home-week" aria-label="Workouts this week">
-                  <li v-for="(item, index) in workout.week" :key="item.day">
-                    <span>{{ ["M", "T", "W", "T", "F", "S", "S"][index] }}</span
-                    ><span
-                      class="home-day"
-                      :class="{ recorded: item.logged, future: item.future }"
-                      :aria-label="
-                        item.day +
-                        (item.logged
-                          ? ': workout logged'
-                          : ': no workout logged')
-                      "
-                      ><AppIcon
-                        :name="item.logged ? 'check' : 'minus'"
-                        :size="14"
-                    /></span>
-                  </li>
-                </ol>
+                <WidgetCoverage single :rows="[{label:'Workouts this week',days:workout.week.map(item=>item.logged)}]" :dates="workout.week.map(item=>item.day)" :future="workout.week.map(item=>item.future)" present-label="Workout logged" missing-label="No workout logged"/>
               </div>
               <p v-else class="home-note">
                 {{ errors.training || "No training history recorded." }}
