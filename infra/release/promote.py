@@ -250,10 +250,23 @@ def restore_saved_link(path, saved, candidate):
     previous.rename(path)
 
 
-def verify_web():
-    subprocess.run(["/usr/bin/curl", "-fsS", "--max-time", "8",
-                    "--resolve", "dacho.me:443:127.0.0.1", "https://dacho.me/"],
-                   stdout=subprocess.DEVNULL, check=True)
+def verify_web(maintenance=False):
+    base = ["/usr/bin/curl", "-fsS", "--max-time", "8",
+            "--resolve", "dacho.me:443:127.0.0.1"]
+    if maintenance:
+        # The public profile shell intentionally returns 503 in maintenance.
+        # Check the real HTTPS proxy to the candidate DB health endpoint and
+        # a static resource from the switched web release, without admitting writes.
+        response = subprocess.run(base + ["https://dacho.me/api/health"],
+                                  capture_output=True, text=True, check=True)
+        health = json.loads(response.stdout)
+        if health.get("ok") is not True or health.get("maintenance") is not True:
+            raise RuntimeError("HTTPS candidate health check did not confirm maintenance.")
+        subprocess.run(base + ["https://dacho.me/manifest.json"],
+                       stdout=subprocess.DEVNULL, check=True)
+    else:
+        subprocess.run(base + ["https://dacho.me/"],
+                       stdout=subprocess.DEVNULL, check=True)
 
 
 def rollback_maintenance(state):
@@ -304,7 +317,7 @@ def maintenance_release(release, runtime, cfg, rows, pending):
         switch(WEB, release / "web")
         maint.clear(maint.BLOCKED)
         restart(expected_maintenance=True)
-        verify_web()
+        verify_web(maintenance=True)
         # Persist the irreversible rollback boundary before admitting writes.
         maint.phase(state, "committed")
         maint.clear(maint.MARKER)

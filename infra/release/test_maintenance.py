@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 from urllib.parse import urlsplit, parse_qs
 
 import maintenance as maint
@@ -14,6 +15,21 @@ import promote
 
 
 class MaintenanceTests(unittest.TestCase):
+    def test_https_probe_respects_maintenance_gate(self):
+        with patch.object(promote.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(stdout='{"ok":true,"maintenance":true}')
+            promote.verify_web(maintenance=True)
+            self.assertEqual([call.args[0][-1] for call in run.call_args_list],
+                             ["https://dacho.me/api/health", "https://dacho.me/manifest.json"])
+            run.reset_mock()
+            run.return_value = SimpleNamespace(stdout='{"ok":true}')
+            with self.assertRaisesRegex(RuntimeError, "did not confirm maintenance"):
+                promote.verify_web(maintenance=True)
+            self.assertEqual(run.call_count, 1)
+            run.reset_mock()
+            promote.verify_web()
+            self.assertEqual(run.call_args.args[0][-1], "https://dacho.me/")
+
     def test_pending_requires_matching_history(self):
         with tempfile.TemporaryDirectory() as directory:
             release = Path(directory)
