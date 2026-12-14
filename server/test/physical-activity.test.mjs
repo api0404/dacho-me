@@ -21,7 +21,7 @@ test("Manual activity supports date-only and rejects mismatched interval",()=>{
   assert.equal(manualInput.safeParse({...input,startedAt:"2026-01-03T10:00:00Z",completedAt:"2026-01-03T11:00:00Z",timezone:"Europe/Vienna",durationSeconds:120}).success,false);
 });
 
-import {skilineSeasons,nextSeason} from "../dist/src/integrations/jobs/skiline.js";
+import {skilineSeasons,nextSeason} from "../dist/src/integrations/providers/skiline-discovery.js";
 import {skilineAdapter} from "../dist/src/integrations/providers/skiline.js";
 test("Skiline discovery includes empty years and resumes failed seasons without starving later work",()=>{
   const now=new Date("2026-12-14T12:00:00Z");
