@@ -1,6 +1,6 @@
 # Optional Notion adapter — command-only transport
 
-**Status (2026-12-10):** The unified MCP inbox is verified in production. Projection retirement is implemented on main but not deployed. See [current status](current-status.md) and [retirement runbook](notion-projection-retirement.md).
+**Status (2026-12-14):** The unified typed Command Inbox and projection retirement are in the released baseline. Account-specific remote cleanup and live acceptance remain separate. See [current status](current-status.md) and [retirement runbook](notion-projection-retirement.md).
 
 ## Purpose and boundaries
 
