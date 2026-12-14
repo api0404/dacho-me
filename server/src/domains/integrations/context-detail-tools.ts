@@ -34,12 +34,12 @@ const reconstructed = (visit: { reconstructed: { start: number; end: number }[] 
 // across devices; durations of these rows are not additive unique time.
 export function activityTimeline(spans: Span[]) {
   const groups = new Map<string, Omit<Span, "device">[]>();
-  for (const { start, end, state, app, domain } of spans) {
-    const safeApp = state === "active" ? app : null;
-    const safeDomain = state === "active" ? domain : null;
-    const key = JSON.stringify([state, safeApp, safeDomain]);
+  for (const { start, end, state, app, domain, reason, inferred } of spans) {
+    const safeApp = state !== "afk" && (state === "active" || reason) ? app : null;
+    const safeDomain = safeApp ? domain : null;
+    const key = JSON.stringify([state, safeApp, safeDomain, reason, inferred]);
     const items = groups.get(key) ?? [];
-    items.push({ start, end, state, app: safeApp, domain: safeDomain });
+    items.push({ start, end, state, app: safeApp, domain: safeDomain, ...(reason ? { reason } : {}), ...(inferred ? { inferred } : {}) });
     groups.set(key, items);
   }
   const merged: Omit<Span, "device">[] = [];
@@ -144,14 +144,14 @@ export function registerContextDetailTools(
     server.registerTool("get_digital_activity_timeline", {
       annotations: readHints, _meta: security(scope),
       inputSchema: { ...range, state: z.enum(["active", "afk", "unknown"]).optional(), ...pageInput },
-      description: "Chronological AFK-aware app and hostname activity intervals with timestamps, deduplicated for identical labels. Up to 7 days, no raw device IDs, window titles, URLs or content. Different labels may overlap.",
+      description: "Chronological AFK-aware app and hostname activity intervals with timestamps, deduplicated for identical labels. Unknown intervals may include observed foreground and bounded inferred activity; inferred is not confirmed. Up to 7 days, no raw device IDs, window titles, URLs or content. Different labels may overlap.",
     }, (input) => run(scope, async () => {
       const { data, spans } = await digital(user, input);
       const items = activityTimeline(spans)
         .filter(s => !input.state || s.state === input.state)
-        .map(s => ({ ...interval(s), state: s.state, app: s.app, domain: s.domain }));
+        .map(s => ({ ...interval(s), state: s.state, app: s.app, domain: s.domain, ...(s.reason ? { reason: s.reason } : {}), ...(s.inferred ? { inferred: true } : {}) }));
       return { from: data.from, to: data.to, timezone: data.timezone,
-        uniqueActiveMilliseconds: data.unique, hasObservations: data.hasObservations,
+        uniqueActiveMilliseconds: data.unique, estimatedUniqueMilliseconds: data.estimatedUnique, inferredDeviceMilliseconds: data.inferredDeviceTime, hasObservations: data.hasObservations,
         overlappingLabels: true, ...pageOf(items, input) };
     }));
     server.registerTool("get_digital_focus_blocks", {
@@ -206,6 +206,9 @@ export function registerContextDetailTools(
           hasDigitalObservations: overlapping.length > 0,
           uniqueActiveMilliseconds: overlapping.length ? s.unique : null, deviceActiveMilliseconds: overlapping.length ? s.deviceTime : null,
           afkDeviceMilliseconds: s.afk, unknownDeviceMilliseconds: s.unknown,
+          estimatedUniqueMilliseconds: overlapping.length ? s.estimatedUnique : null,
+          inferredDeviceMilliseconds: s.inferredDeviceTime, foregroundDeviceMilliseconds: s.foregroundDeviceTime,
+          inferredTopApps: s.inferredApps.slice(0, 5),
           sessions: s.sessions, switches: s.switches,
           topApps: s.apps.slice(0, 5), topDomains: s.domains.slice(0, 5),
           topCategories: s.categories.slice(0, 5) };
