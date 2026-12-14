@@ -47,7 +47,7 @@ async function mockWorkspace(route) {
   if (path === "/api/training/sports/providers") return json({skiline:{state:"disconnected",connected:false,running:false,records:0,profiles:0,sessions:0,discovery:{total:18,completed:0,lastCompletedAt:null}}});
   if (path === "/api/training/sports/summary") return json({sessions:sportRecords.length,reviewRequired:0,sports:[],latest:sportRecords});
   if (path === "/api/training/sports" && req.method()==="POST"){const body=req.postDataJSON();const record={...body,id:"22d7628c-82ed-4e51-95aa-167ee504810d",origin:"manual",durationKind:"manual",sourceCount:0,reviewRequired:false,rpe:body.rpe??null,durationSeconds:body.durationSeconds??null};sportRecords.unshift(record);return json({id:record.id});}
-  if (path === "/api/training/sports") return json({items:sportRecords,nextOffset:null});
+  if (path === "/api/training/sports") return json({items:[...sportRecords,...sessions.map(s=>({id:s.id,day:s.day,title:s.split||s.title,sport:"Strength training",origin:"training",durationSeconds:s.durationSeconds,location:"",reviewRequired:false}))],nextOffset:null});
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
   if (path === "/api/weight/settings") return json({ connected: true, source, target: 80 });
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
@@ -97,7 +97,7 @@ try {
   assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Body", "Activity", "Goals"]);
   const origin = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await page.locator(".workout-history-list").waitFor();
+  await page.locator(".activity-day-group").waitFor();
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForFunction(() => scrollY >= 395);
   await tab("Nutrition").click();
@@ -124,7 +124,7 @@ try {
   await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76,25");
   await tab("Activity").click();
   assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
-  await page.locator(".workout-history-list").getByRole("link", { name: /Session 0/ }).click();
+  await page.locator(".activity-day-group").getByRole("link", { name: /Session 0/ }).click();
   await page.getByRole("link", { name: "Squat", exact: true }).click();
   await page.waitForURL("**/training?exercise=squat#exercises");
   await page.goBack();
@@ -406,7 +406,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   previousWeightReads = weightReads;
 
-  await page.goto(base + "/training");
+  await page.goto(base + "/home");
   const toolbarBounds = async (label, title) => {
     const field = page.getByLabel(label, { exact: true });
     await field.waitFor();
@@ -426,7 +426,7 @@ try {
       };
     }, title);
   };
-  const activityBar = await toolbarBounds("Activity overview date", "This week");
+  const activityBar = await toolbarBounds("Overview date", "Today");
   for (const [url, label, title] of [
     ["/weight", "Chart range", "Weight"],
     ["/nutrition", "Log date", "Daily intake"],
@@ -434,49 +434,32 @@ try {
   ]) {
     await page.goto(base + url);
     const bar = await toolbarBounds(label, title);
-    assert.deepEqual(bar, { ...activityBar, label: true, rightGap: 0, centered: true }, url + " matches Activity toolbar geometry");
+    assert.deepEqual(bar, { ...activityBar, label: true, rightGap: 0, centered: true }, url + " matches Home toolbar geometry");
   }
   await page.goto(base + "/training");
   const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
   await activityNav.waitFor();
-  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Overview", "Sessions", "Training", "Movement"]);
-  await page.locator(".activity-combined-summary").waitFor();
-  assert.equal(await page.locator(".activity-calendar").count(), 0, "Overview no longer duplicates the daily table");
-  const weekChart=page.getByRole('figure',{name:'Weekly steps and workouts'});
-  await weekChart.locator('.weekly-step-bar > span').first().waitFor();
+  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Sessions", "Training"]);
+  await page.getByRole("heading", { name: "History" }).waitFor();
+  await page.getByRole("link", { name: "Add activity", exact: true }).waitFor();
   for(const width of [320,375,390,430,1280]){
     await page.setViewportSize({width,height:844});
-    const positions=await page.evaluate(()=>({stats:document.querySelector('.activity-combined-summary').getBoundingClientRect().bottom,chart:document.querySelector('.weekly-activity').getBoundingClientRect(),next:document.querySelector('.activity-next-latest').getBoundingClientRect().top}));
-    assert.ok(positions.chart.top>=positions.stats&&positions.chart.bottom<=positions.next,'weekly chart sits between stats and next workout');
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'chart does not widen the page');
-    const legend = await weekChart.locator("figcaption").evaluate(node => {
-      const row = node.getBoundingClientRect();
-      const items = [...node.children].map(item => item.getBoundingClientRect());
-      return items.every(item => Math.abs(item.top - items[0].top) < 1)
-        && Math.abs(items[0].left - row.left) < 1
-        && Math.abs(items.at(-1).right - row.right) < 1;
-    });
-    assert.ok(legend, "Weekly activity legend fills one row at " + width + "px");
-    if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-weekly-${width}.png`,fullPage:true});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'session history fits');
+    if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-sessions-${width}.png`,fullPage:true});
   }
   await page.setViewportSize({width:390,height:844});
-
-  await activityNav.getByRole("link", { name: "Movement", exact: true }).click();
-  await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
-  await page.locator(".activity-calendar").waitFor();
-  assert.equal(await page.locator(".activity-calendar").count(),1);
-  for(const width of [320,375,390,430]){
+  await page.getByRole("link", { name: /Steps today/ }).click();
+  await page.getByRole("heading", { name: "Steps", exact: true }).waitFor();
+  await page.locator(".steps-history").waitFor();
+  assert.equal(await activityNav.count(),0,"detail view has no nested navigation");
+  for(const width of [320,375,390,430,1280]){
     await page.setViewportSize({width,height:844});
-    assert.equal(await activityNav.evaluate(el=>getComputedStyle(el).flexWrap),'nowrap');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    const summary=page.locator('.activity-movement-summary');
+    const summary=page.locator('.activity-summary-pair');
     await summary.waitFor();
     assert.equal(await summary.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
-    assert.equal(await page.locator('.activity-history').evaluate(el=>getComputedStyle(el).overflowY),'visible');
-    if(process.env.PWA_SCREENSHOT){
-      await page.screenshot({path:process.env.PWA_SCREENSHOT+`-movement-${width}.png`,fullPage:true});
-      if(width===390){const theme=await page.evaluate(()=>document.documentElement.dataset.theme);await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.screenshot({path:process.env.PWA_SCREENSHOT+'-activity-dark.png',fullPage:true});await page.evaluate(theme=>{if(theme)document.documentElement.dataset.theme=theme;else delete document.documentElement.dataset.theme;},theme);}
-    }
+    assert.equal(await page.locator('.steps-history').count(),1);
+    if(process.env.PWA_SCREENSHOT)await page.screenshot({path:process.env.PWA_SCREENSHOT+`-steps-${width}.png`,fullPage:true});
   }
   await page.setViewportSize({width:390,height:844});
 
@@ -485,7 +468,7 @@ try {
   await page.getByRole("link", { name: "Boostcamp synchronization", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("settings"), "activity");
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Steps", exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, "#movement");
   await page.goto(base + "/more?settings=boostcamp");
   await page.getByRole("button", { name: "Manage connection", exact: true }).waitFor();
@@ -503,13 +486,13 @@ try {
   await page.getByRole("button", { name: "Manage connection", exact: true }).click();
   await page.getByLabel("Boostcamp password", { exact: true }).waitFor();
   await page.goto(base + "/training#activity");
-  await page.getByRole("heading", { name: "Daily steps", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Steps", exact: true }).waitFor();
   await page.goto(base + "/training#activity-settings");
   await page.getByRole("button", { name: "Save shortcut", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("settings"), "apple-health");
 
   await page.goto(base + "/training#movement");
-  await page.getByLabel("Date range", { exact: true }).selectOption("90");
+  await page.getByLabel("Average period", { exact: true }).selectOption("monthly");
   await page.goto(base + "/weight");
   await page.getByLabel("Chart range", { exact: true }).selectOption("90D");
   await page.goto(base + "/nutrition#history");
@@ -558,7 +541,7 @@ try {
       await indicator.waitFor({ state: "hidden" });
     }
     await fresh.goto(base + "/training#movement");
-    assert.equal(await fresh.getByLabel("Date range", { exact: true }).inputValue(), "90");
+    assert.equal(await fresh.getByLabel("Average period", { exact: true }).inputValue(), "monthly");
     await fresh.goto(base + "/weight");
     assert.equal(await fresh.getByLabel("Chart range", { exact: true }).inputValue(), "90D");
 

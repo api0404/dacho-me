@@ -12,6 +12,9 @@ import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import { navigate,contextualBack } from "../../shared/navigation";
 import { today,formatDay } from "../nutrition/types";
+import StepsSummary from "../activity/StepsSummary.vue";
+import { useViewState } from "../../shared/mobile/runtime";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import SkiDetail from "./SkiDetail.vue";
 type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean;startedAt:string|null;completedAt:string|null;timezone:string|null};
 type Page={items:Session[];nextOffset:number|null};
@@ -19,12 +22,17 @@ const base="/training/sports";
 const {url,follow}=useLocationUrl();
 const detailId=computed(()=>url.value.searchParams.get("sportSession"));
 const sessions=ref<Session[]>([]),nextOffset=ref<number|null>(null),loading=ref(false),loaded=ref(false),error=ref("");
-const sportFilter=ref(""),from=ref(""),to=ref("");
+const sportFilter=useViewState("sport-filter",""),from=useViewState("sport-from",""),to=useViewState("sport-to","");
+const search=useViewState("sport-search","");
+const visibleSessions=computed(()=>sessions.value.filter(s=>[s.title,s.sport,s.location,s.day].some(value=>value?.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))));
+const groups=computed(()=>{const byDay=new Map<string,Session[]>();for(const session of visibleSessions.value){const group=byDay.get(session.day)??[];group.push(session);byDay.set(session.day,group);}return [...byDay];});
 const originalInterval=ref<{startedAt:string;completedAt:string;timezone:string}>();
 const filtersOpen=ref(false);
 const editor=ref(false),sheet=ref<InstanceType<typeof AppSheet>>(),advanced=ref(false),saving=ref(false),editError=ref(""),editing=ref<Session>();
-const sport=ref("Bouldering"),day=ref(today()),minutes=ref(""),rpe=ref(""),notes=ref(""),location=ref(""),start=ref(""),end=ref("");
+const sport=ref(""),day=ref(today()),minutes=ref(""),rpe=ref(""),notes=ref(""),location=ref(""),start=ref(""),end=ref("");
 const sports=["Bouldering","Table tennis","Alpine skiing","Volleyball","Hiking","Swimming","Cycling","Running"];
+const recentSports=ref<string[]>([]);
+const presets=computed(()=>[...new Set([...recentSports.value,...sports])].slice(0,6));
 const requestId=ref(crypto.randomUUID());
 let readVersion=0;
 const refresh=useRecordRefresh({domains:["training"],isActive:()=>!detailId.value,canRefresh:()=>!loading.value,load:()=>load()});
@@ -43,14 +51,15 @@ async function load(offset=0){
   }catch(e){if(version===readVersion)error.value=e instanceof Error?e.message:"Could not load sessions.";}
   finally{if(version===readVersion)loading.value=false;}
 }
-onMounted(()=>{void load();if(url.value.searchParams.get("action")==="log"){navigate("/training#all-sessions",{replace:true});open();}});
+onMounted(()=>{void load();void apiJson<Page>(base+"?limit=100").then(result=>{recentSports.value=[...new Set(result.items.filter(s=>s.origin!=="training").map(s=>s.sport))];}).catch(()=>{});});
+watch(()=>url.value.searchParams.get("action"),action=>{if(action==="log"){navigate("/training#all-sessions",{replace:true});open();}},{immediate:true,flush:"post"});
 watch([sportFilter,from,to],()=>{void load();});
 watch(detailId,(id,previous)=>{if(!id&&previous)void load();});
-const duration=(x:number|null)=>x===null?"Unknown duration":(Math.floor(x/3600)?Math.floor(x/3600)+"h ":"")+Math.round(x%3600/60)+"min";
+const duration=(x:number|null)=>{if(x===null)return "Unknown duration";const total=Math.round(x/60);return (Math.floor(total/60)?Math.floor(total/60)+"h ":"")+total%60+"min";};
 const title=(s:Session)=>s.origin==="training"&&s.title?s.title:s.sport;
 const href=(s:Session)=>s.origin==="training"?"/training?session="+encodeURIComponent(s.id)+"#sessions":"/training?sportSession="+encodeURIComponent(s.id)+"#all-sessions";
 function open(s?:Session){
-  editing.value=s;requestId.value=crypto.randomUUID();sport.value=s?.sport??"Bouldering";day.value=s?.day??today();
+  editing.value=s;requestId.value=crypto.randomUUID();sport.value=s?.sport??"";day.value=s?.day??today();
   minutes.value=s?.durationSeconds==null?"":String(s.durationSeconds/60);rpe.value=s?.rpe==null?"":String(s.rpe);
   notes.value=s?.notes??"";location.value=s?.location??"";start.value="";end.value="";originalInterval.value=s?.startedAt&&s.completedAt&&s.timezone?{startedAt:s.startedAt,completedAt:s.completedAt,timezone:s.timezone}:undefined;advanced.value=!!s;editError.value="";editor.value=true;
 }
@@ -62,7 +71,7 @@ async function save(){
     const interval:{startedAt?:string;completedAt?:string;timezone?:string}=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:originalInterval.value&&day.value===editing.value?.day&&minutes.value===String((editing.value?.durationSeconds??0)/60)?originalInterval.value:{};
     const payload={requestId:requestId.value,sport:sport.value,day:day.value,title:editing.value?.title??"",...interval,...(minutes.value&&!interval.startedAt?{durationSeconds:Math.round(Number(minutes.value)*60)}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value};
     await apiJson(base+(editing.value?"/"+editing.value.id:""),{method:editing.value?"PUT":"POST",body:JSON.stringify(payload)});
-    sheet.value?.dismiss();close();await load();
+    recentSports.value=[sport.value,...recentSports.value.filter(name=>name!==sport.value)];sheet.value?.dismiss();close();await load();
   }catch(e){editError.value=e instanceof Error?e.message:"Could not save activity.";}finally{saving.value=false;}
 }
 async function remove(s:Session){
@@ -96,27 +105,33 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
       </template>
     </template>
     <template v-else>
-      <PageToolbar title="Sessions"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button><button class="dashboard-primary" type="button" @click="open()">Add activity</button></PageToolbar>
+      <StepsSummary />
+      <PageToolbar title="History"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button></PageToolbar>
+      <input v-model="search" type="search" aria-label="Filter sessions" placeholder="Search loaded activities" />
       <AppSheet :open="filtersOpen" title="Session filters" close-text="Done" @close="filtersOpen=false"><div class="activity-editor"><label>Sport<select v-model="sportFilter"><option value="">All sports</option><option>Strength training</option><option v-for="name in sports" :key="name">{{ name }}</option><option v-for="name in [...new Set(sessions.map(s=>s.sport))].filter(s=>!sports.includes(s)&&s!=='Strength training')" :key="name">{{ name }}</option></select></label><label>From<DatePicker v-model="from" label="From" /></label><label>To<DatePicker v-model="to" label="To" /></label><button type="button" @click="sportFilter='';from='';to=''">Clear filters</button></div></AppSheet>
 
       <InlineNotice v-if="error" tone="error">{{ error }} <button type="button" @click="load()">Retry</button></InlineNotice>
       <LoadingSkeleton v-if="!loaded&&!error" layout="list" label="Loading sessions…" />
       <section v-else class="dashboard-panel dashboard-inset">
-        <p v-if="loaded&&!sessions.length" class="muted">No matching activities.</p>
-        <a v-for="s in sessions" :key="s.origin+':'+s.id" class="activity-session-link" :href="href(s)" @click="follow">
-          <div><strong>{{ title(s) }}</strong><small>{{ formatDay(s.day) }} · {{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
-          <small>{{ s.origin==='training'?'Training':s.origin==='skiline'?'Skiline':'Manual' }}</small>
-        </a>
+        <p v-if="loaded&&!visibleSessions.length" class="muted">No matching activities.</p>
+        <div v-for="[date,items] in groups" :key="date" class="activity-day-group">
+          <h3 class="activity-day-heading">{{ formatDay(date) }}</h3>
+          <a v-for="s in items" :key="s.origin+':'+s.id" class="activity-session-link" :href="href(s)" @click="follow">
+            <AppIcon :name="s.origin === 'training' ? 'training' : 'activity'" :size="20" />
+            <div class="activity-session-content"><strong>{{ title(s) }}</strong><small>{{ s.sport === title(s) ? "" : s.sport + " · " }}{{ duration(s.durationSeconds) }}<template v-if="s.location"> · {{ s.location }}</template></small><small v-if="s.reviewRequired">Overlapping source records — review required</small></div>
+            <AppIcon name="right" :size="18" />
+          </a>
+        </div>
         <button v-if="nextOffset!==null" :disabled="loading" @click="load(nextOffset!)">Load more</button>
       </section>
     </template>
     <AppSheet ref="sheet" :open="editor" :title="editing?'Edit activity':'Add activity'" close-text="Close" @close="close">
       <InlineNotice v-if="editError" tone="error">{{ editError }}</InlineNotice>
       <form class="activity-editor" @submit.prevent="save">
-        <label>Sport<input v-model="sport" list="sport-types" required maxlength="80" /></label>
-        <div class="app-segmented activity-sport-presets"><button v-for="name in sports.slice(0,6)" :key="name" type="button" :aria-pressed="sport===name" @click="sport=name">{{ name }}</button></div>
+        <div v-if="!editing" class="activity-sport-presets"><button v-for="name in presets" :key="name" type="button" :aria-pressed="sport===name" @click="sport=name">{{ name }}</button></div>
+        <label>Sport<input v-model="sport" list="sport-types" required maxlength="80" placeholder="Choose or enter a sport" /></label>
         <datalist id="sport-types"><option v-for="name in sports" :key="name">{{ name }}</option></datalist>
-        <label>Date<DatePicker v-model="day" label="Activity date" required /></label>
+        <template v-if="sport.trim()"><label>Date<DatePicker v-model="day" label="Activity date" required /></label>
         <label>Duration (minutes, optional)<input v-model="minutes" type="number" min="1" max="1440" step="any" :disabled="!!start&&!!end" /></label>
         <div class="app-segmented"><button v-for="m in [30,60,90,120]" :key="m" type="button" :disabled="!!start&&!!end" :aria-pressed="minutes===String(m)" @click="minutes=String(m)">{{ m }}min</button></div>
         <label>Session effort (optional)<select v-model="rpe"><option value="">Not recorded</option><option v-for="v in 11" :key="v" :value="String(v-1)">{{ v-1 }}/10</option></select></label>
@@ -127,7 +142,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
           <label>Location<input v-model="location" maxlength="160" /></label>
           <label>Notes<textarea v-model="notes" maxlength="4000" rows="3" /></label>
         </template>
-        <button class="dashboard-primary" :disabled="saving">{{ saving?'Saving…':'Save activity' }}</button>
+        <button class="dashboard-primary" :disabled="saving">{{ saving?'Saving…':'Save activity' }}</button></template>
       </form>
     </AppSheet>
   </div>

@@ -251,7 +251,8 @@ try {
   const filters = page.getByRole("group", { name: "Recording filters" });
   await filters.getByLabel("Filter by exercise").waitFor();
   await fits(filters);
-  await fits(page.getByRole("navigation", { name: "Activity", exact: true }));
+  assert.equal(await page.getByRole("navigation", { name: "Activity", exact: true }).count(),0,"recordings are a detail page");
+  await fits(page.locator(".training-page > .page-body"));
   assert.ok(await filters.evaluate(group => {
     const [exercise, from, to] = [...group.querySelectorAll("select, input")].map(el => el.getBoundingClientRect());
     return exercise.top < from.top && from.top === to.top && from.left < to.left &&
