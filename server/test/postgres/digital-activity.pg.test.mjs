@@ -152,7 +152,8 @@ test("Digital Activity device scope, consent, replay, privacy, overlap and delet
 
 test("Digital Activity export clips to half-hour local-day boundaries",async()=>{
   const device=await ok("POST",endpoint+"/devices",other,{label:"Half-hour test",consent:true},201);
-  await ok("PUT",endpoint+"/settings",other,{timezone:"Asia/Kolkata",retentionDays:365});
+  await ok("PUT","/account/calendar",other,{timezone:"Asia/Kolkata"});
+  await ok("PUT",endpoint+"/settings",other,{retentionDays:365});
   const day=new Date(Date.now()-86400000).toISOString().slice(0,10);
   const localStart=Date.parse(day+"T00:00:00+05:30");
   const hourStart=localStart-1800000;
@@ -164,4 +165,20 @@ test("Digital Activity export clips to half-hour local-day boundaries",async()=>
   const result=await ok("GET",endpoint+"/export?from="+day+"&to="+day,other);
   const intervals=result.intervals.filter(i=>i.device_id===device.id);
   assert.deepEqual(intervals.map(i=>[i.app,i.start_at,i.end_at]),[["clipped",iso(localStart),iso(hourStart+3600000)]]);
+});
+
+test("Account calendar is authoritative across trackers; legacy settings cannot overwrite it",async()=>{
+  await fixture.pool.query("UPDATE identity.user_modules SET places=true WHERE user_id='other'");
+  const updated=await ok("PUT","/account/calendar",other,{timezone:"America/New_York"});
+  assert.equal(updated.timezone,"America/New_York");
+  assert.equal((await ok("GET","/account/access",other)).timezone,"America/New_York");
+  assert.equal((await ok("GET",endpoint+"/config",other)).settings.timezone,"America/New_York");
+  assert.equal((await ok("GET","/places/config",other)).settings.timezone,"America/New_York");
+  await ok("PUT",endpoint+"/settings",other,{timezone:"Europe/Vienna",retentionDays:365});
+  assert.equal((await ok("GET",endpoint+"/config",other)).settings.timezone,"America/New_York");
+  assert.equal((await send("PUT","/account/calendar",other,{timezone:"not/a-zone"})).statusCode,400);
+  const {calendarFor}=await import("../../dist/src/shared/calendar.js");
+  const calendar=calendarFor("America/New_York");
+  assert.equal(calendar.buckets("2026-03-08").size,23);
+  assert.equal(calendar.buckets("2026-11-01").size,25);
 });

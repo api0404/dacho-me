@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import {
   createHash,
   createHmac,
@@ -12,7 +13,6 @@ import {
 } from "../../shared/postgres.js";
 import { authSecret } from "../../shared/config.js";
 import { HttpError } from "../../shared/errors.js";
-import { defaultActivityZone, activityZone } from "../activity/model.js";
 import { modulesFor } from "../identity/modules.js";
 import {
   categories,
@@ -86,7 +86,7 @@ export async function settingsFor(user: string): Promise<Settings> {
   );
   if (row)
     return {
-      timezone: row.timezone,
+      timezone: await accountTimezone(user),
       retentionDays: row.retentionDays,
       streetMap: row.streetMap,
       reconstruction: {
@@ -103,7 +103,7 @@ export async function settingsFor(user: string): Promise<Settings> {
     [user],
   );
   return {
-    timezone: defaultActivityZone,
+    timezone: await accountTimezone(user),
     retentionDays: null,
     streetMap: !!enabled.rowCount,
     reconstruction: { ...defaultReconstruction },
@@ -112,12 +112,12 @@ export async function settingsFor(user: string): Promise<Settings> {
 
 export function saveSettings(
   user: string,
-  input: Omit<Settings, "streetMap" | "reconstruction"> & {
+  input: Omit<Settings, "timezone" | "streetMap" | "reconstruction"> & {
+    timezone?: string;
     streetMap?: boolean;
     reconstruction?: Reconstruction;
   },
 ) {
-  const timezone = activityZone(input.timezone);
   return changePlaces(user, async () => {
     const prior = await settingsFor(user);
     const reconstruction = input.reconstruction ?? prior.reconstruction;
@@ -130,7 +130,7 @@ export function saveSettings(
     `,
       [
         user,
-        timezone,
+        prior.timezone,
         input.retentionDays,
         input.streetMap ?? prior.streetMap,
         reconstruction.bridgeMinutes,
@@ -342,16 +342,6 @@ export function createDevice(
         .length >= 12
     )
       throw new HttpError(409, "Revoke a device before connecting another.");
-    if (
-      input.timezone &&
-      !(
-        await db.query("SELECT 1 FROM places.settings WHERE user_id=$1", [user])
-      ).rowCount
-    )
-      await saveSettings(user, {
-        timezone: input.timezone,
-        retentionDays: null,
-      });
     await validateSource(user, input);
     const id = randomUUID();
     const password = randomBytes(32).toString("base64url");

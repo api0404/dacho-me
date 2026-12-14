@@ -81,7 +81,7 @@ export const defaultReconstruction: Reconstruction = {
   geofenceHours: 24,
 };
 export const settingsInput = z.strictObject({
-  timezone: z.string().max(80),
+  timezone: z.string().max(80).optional(),
   retentionDays: z.number().int().min(7).max(3650).nullable(),
   streetMap: z.boolean().optional(),
   reconstruction: reconstructionInput.optional(),

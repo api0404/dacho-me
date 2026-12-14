@@ -852,7 +852,6 @@ async function save() {
     await apiJson("/digital-activity/settings", {
       method: "PUT",
       body: JSON.stringify({
-        timezone: zone.value,
         retentionDays: retention.value,
       }),
     });
@@ -2206,7 +2205,6 @@ onUnmounted(stop);
               >
                 <h2>Data &amp; privacy</h2>
                 <form class="tracker-form" @submit.prevent="save">
-                  <label>IANA timezone<input v-model="zone" required /></label>
                   <label
                     >Remote retention (days)<input
                       v-model.number="retention"

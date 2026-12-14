@@ -1,79 +1,12 @@
 import { HttpError } from "../../shared/errors.js";
 
-export const HOUR = 3_600_000;
+import { HOUR, defaultTimezone, instant, calendarDate, shiftDay, normalizeTimezone as activityZone, calendarFor as activityCalendar } from "../../shared/calendar.js";
+export { HOUR, instant, calendarDate, shiftDay, activityZone, activityCalendar };
 const DAY = 24 * HOUR;
 export const maxBackfill = 365;
-export const defaultActivityZone = "Europe/Vienna";
+export const defaultActivityZone = defaultTimezone;
 const maxSteps = 100_000;
 const maxSamples = (maxBackfill + 1) * 25;
-
-export const instant = (value: number) => new Date(value).toISOString();
-
-export function calendarDate(value: unknown): number {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return NaN;
-  const stamp = Date.parse(value + "T00:00:00Z");
-  return Number.isFinite(stamp) && instant(stamp).slice(0, 10) === value
-    ? stamp
-    : NaN;
-}
-
-export function shiftDay(day: string, count: number): string {
-  return instant(calendarDate(day) + count * DAY).slice(0, 10);
-}
-
-export function activityZone(value: unknown): string {
-  if (
-    typeof value === "string" &&
-    value.length <= 80 &&
-    /^[A-Za-z][A-Za-z0-9_+/-]*$/.test(value)
-  ) {
-    try {
-      return new Intl.DateTimeFormat("en", {
-        timeZone: value,
-      }).resolvedOptions().timeZone;
-    } catch {
-      /* Invalid or unsupported time zone. */
-    }
-  }
-  throw new HttpError(400, "Use an IANA time zone such as Europe/Vienna.");
-}
-
-export function activityCalendar(zone: string) {
-  const formatter = new Intl.DateTimeFormat("sv-SE", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: zone,
-  });
-  const dayAt = (stamp: number) => formatter.format(stamp);
-  const starts = new Map<string, number>();
-  function startOfDay(day: string): number {
-    const cached = starts.get(day);
-    if (cached !== undefined) return cached;
-    const utc = calendarDate(day) / 1000;
-    // Search for the first second of the date. Midnight itself can be skipped or repeated.
-    let lower = utc - (2 * DAY) / 1000,
-      upper = utc + (2 * DAY) / 1000;
-    while (lower < upper) {
-      const middle = Math.floor((lower + upper) / 2);
-      if (dayAt(middle * 1000) < day) lower = middle + 1;
-      else upper = middle;
-    }
-    const start = lower * 1000;
-    starts.set(day, start);
-    return start;
-  }
-  function buckets(day: string) {
-    const start = startOfDay(day);
-    const end = startOfDay(shiftDay(day, 1));
-    const result = new Map<string, number>();
-    for (let at = start; at < end; at += HOUR)
-      result.set(instant(at), Math.min(at + HOUR, end));
-    return result;
-  }
-  return { dayAt, buckets, startOfDay };
-}
 
 function timestamp(value: unknown, label: string) {
   const parts =

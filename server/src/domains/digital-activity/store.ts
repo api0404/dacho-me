@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   postgresConnection,
@@ -34,7 +35,7 @@ export async function settings(user: string) {
     [user],
   );
   return (
-    row ?? { timezone: "Europe/Vienna", retentionDays: 365, purgedBefore: null }
+    { ...(row ?? { retentionDays: 365, purgedBefore: null }), timezone: await accountTimezone(user) }
   );
 }
 export async function devices(user: string) {
@@ -159,7 +160,6 @@ export async function revoke(user: string, id: string) {
 }
 export async function saveSettings(
   user: string,
-  timezone: string,
   retentionDays: number,
 ) {
   return inTransaction(postgresPool(), async (db) => {
@@ -176,7 +176,7 @@ export async function saveSettings(
     );
     await db.query(
       "INSERT INTO digital_activity.settings(user_id,timezone,retention_days,purged_before) VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET timezone=excluded.timezone,retention_days=excluded.retention_days,purged_before=greatest(digital_activity.settings.purged_before,excluded.purged_before)",
-      [user, timezone, retentionDays, cutoff],
+      [user, await accountTimezone(user), retentionDays, cutoff],
     );
     return settings(user);
   });

@@ -99,7 +99,7 @@ export const deviceInput = z.strictObject({
   consent: z.literal(true),
 });
 export const settingsInput = z.strictObject({
-  timezone: z.string(),
+  timezone: z.string().max(80).optional(),
   retentionDays: z.number().int().min(7).max(365),
 });
 export function validPartition(
