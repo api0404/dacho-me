@@ -24,6 +24,7 @@ featured.performance = { bestSet: featured.sets[0], metric: "estimate", estimate
 Object.assign(featured.sets[0], { pageId: "page23", mediaIdentity: "set-ref", estimate: 117, previous: { load: 80, reps: 9 }, rir: 2 });
 const source = "421c198e-f614-8155-982a-000b12e74f50";
 const settings = { connected: true, logSource: "log", planSource: source };
+await page.route("**/api/training/sports?*", route => route.fulfill({ json: { items: sessions.map(s=>({id:s.id,day:s.day,sport:"Strength training",title:s.split,durationSeconds:s.durationSeconds,origin:"training",location:"",reviewRequired:false})).concat([{id:"ski-fixture",day:"2026-11-19",sport:"Alpine skiing",title:"",durationSeconds:14400,origin:"skiline",location:"",reviewRequired:false}]), nextOffset:null } }));
 await page.route("**/api/training/sports/summary?*", route => route.fulfill({ json: { sessions: 0, reviewRequired: 0, sports: [], latest: [] } }));
 await page.route("**/api/training/analytics", route => route.fulfill({
   json: { ...settings, sessions, omitted: 0,
@@ -374,26 +375,18 @@ try {
   await gym.locator(".gym-occupancy-summary").waitFor({ state: "hidden" });
   assert.equal(savedStudio, null);
   await page.goto(base + "/training");
-  await page.locator(".activity-combined").waitFor();
-  assert.equal(await gym.count(), 0);
-  await page.getByText("1h 34min", { exact: true }).first().waitFor();
-  assert.equal(await page.locator(".activity-combined-summary > div").count(), 4);
-  const weekly=page.getByRole('figure',{name:'Weekly steps and workouts'});
-  await weekly.waitFor();
-  assert.equal(await weekly.locator('.weekly-step-bar').count(),7);
-  const completed=weekly.locator('.weekly-workout-marker a').first();
-  assert.equal(await completed.getAttribute('href'),'/training?session=workout%3A23#sessions');
-  assert.equal(await weekly.locator('.weekly-step-bar > span').count(),0,'missing step data has no fabricated zero bars');
-  for(const width of [320,375,390,430,1280]){
-    await page.setViewportSize({width,height:860});
-    assert.ok(await weekly.evaluate(el=>el.scrollWidth<=el.clientWidth),'weekly chart fits at '+width);
-  }
-  await page.setViewportSize({width:320,height:860});
-  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  await page.getByRole("heading", { name: "History" }).waitFor();
+  await page.getByRole("link", { name: /Alpine skiing/ }).waitFor();
   const nav = page.getByRole("navigation", { name: "Activity" });
+  assert.equal(await nav.getByRole("link").count(), 2);
+  assert.equal(await page.getByRole("navigation", { name: "Training" }).count(), 0);
+  await page.getByRole("button", { name: "Add activity" }).click();
+  await page.getByRole("button", { name: "Alpine skiing", exact: true }).click();
+  await page.getByRole("button", { name: "Save activity" }).waitFor();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await nav.getByRole("link", { name: "Training", exact: true }).click();
-  const trainingNav = page.getByRole("navigation", { name: "Training", exact: true });
-  await trainingNav.getByRole("link", { name: "Exercises", exact: true }).click();
+  await page.getByRole("link", { name: "All exercises" }).click();
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const topSets = page.locator(".training-preview");
   await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
   await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
@@ -478,7 +471,8 @@ try {
   await page.getByLabel("Date range").selectOption("0");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await trainingNav.getByRole("link", { name: "Gym occupancy" }).click();
+  await page.getByRole("link", { name: "Training", exact: true }).click();
+  await page.getByRole("link", { name: "Gym occupancy" }).click();
   await page.getByRole("heading", { name: "Occupancy history" }).waitFor();
   await page.getByRole("button", { name: "Previous day" }).click();
   assert.equal(await page.getByLabel("History date").inputValue(), "2026-11-23");
@@ -506,26 +500,21 @@ try {
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await page.evaluate(() => scrollTo(0, 0));
-    assert.ok(await page.evaluate(() => {
-      const tabs = document.querySelectorAll('nav[aria-label="Training"] a');
-      const label = document.createRange();
-      label.selectNodeContents(tabs[2]);
-      return document.documentElement.scrollWidth <= innerWidth &&
-        label.getBoundingClientRect().right + 4 <= tabs[3].getBoundingClientRect().left;
-    }), "occupancy tab has room beside Media");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: `/tmp/dacho-activity-occupancy-${width}.png`, fullPage: true });
   }
-  await trainingNav.getByRole("link", { name: "Workouts" }).click();
-  const workouts = page.getByRole("navigation", { name: "Workouts" });
+  await page.getByRole("link", { name: "Training", exact: true }).click();
   await page.getByRole("heading", { name: "Current program" }).waitFor();
+  await page.getByRole("link", { name: /Limbs B.*sets/ }).click();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();
   assert.equal(await page.getByText(/— RIR/).count(), 0);
-  await workouts.getByRole("link", { name: "Sessions" }).click();
-  const firstSession = page.locator(".workout-history-list").getByRole("link", { name: /Limbs B.*1h 33m 53s/ });
+  await page.getByRole("link", { name: /Training/ }).first().click();
+  await nav.getByRole("link", { name: "Sessions", exact: true }).click();
+  const firstSession = page.getByRole("link", { name: /Limbs B.*1h 34min/ });
   await firstSession.waitFor();
-  await page.locator(".workout-history-list").getByRole("link", { name: /Limbs A.*—/ }).waitFor();
+  await page.getByRole("link", { name: /Limbs A.*Unknown duration/ }).waitFor();
   await page.setViewportSize({ width: 320, height: 860 });
   const search = page.getByRole("searchbox", { name: "Filter sessions" });
   await search.fill("Limbs B");

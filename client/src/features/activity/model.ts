@@ -160,3 +160,20 @@ export function workoutsInHour(sessions: Session[], bucket: ActivityBucket) {
       (point ? (session.startedAt ? " started" : " completed") : ""),
   );
 }
+
+/** Calendar-period averages use complete days only. Missing dates are never zero. */
+export function stepPeriods(history: ActivityHistory, period: "weekly" | "monthly") {
+  const key = (day: string) => {
+    if (period === "monthly") return day.slice(0, 7);
+    const stamp = dayStamp(day);
+    return new Date(stamp - ((new Date(stamp).getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
+  };
+  const groups = new Map<string, ActivityDay[]>();
+  for (const date of daysInRange(history.from, history.to)) groups.set(key(date), []);
+  for (const day of history.days) if (day.day < history.to && completeDay(day)) groups.get(key(day.day))?.push(day);
+  return [...groups].sort(([a],[b]) => a.localeCompare(b)).map(([start, days]) => ({ start, average: average(days), count: days.length }));
+}
+export function recentStepAverage(history: ActivityHistory) {
+  const from = dayStamp(history.to) - 7 * DAY;
+  return average(history.days.filter(day => day.day < history.to && dayStamp(day.day) >= from && completeDay(day)));
+}
