@@ -24,14 +24,14 @@ export async function connectionStatus(user: string, provider: PullProvider) {
   );
   return rows[0] ?? { provider, state: "disconnected", connected: false, running: false };
 }
-export async function bindConnection<T, Selection>(user: string, adapter: PullAdapter<T, Selection>, secret: string) {
+export async function bindConnection<T, Selection>(user: string, adapter: PullAdapter<T, Selection>, secret: string, checkBinding?: (client:PoolClient,user:string,account:string)=>Promise<void>) {
   const account = await adapter.account(secret);
   return inTransaction(postgresPool(), async client => {
     // Serializes initial connection and import, including when a connection does not exist yet.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [user, adapter.id]);
     const prior = await locked(client, user, adapter.id);
     available(prior);
-    await adapter.checkBinding?.(client,user,account);
+    await checkBinding?.(client,user,account);
     if (prior && prior.external_account_id !== account)
       throw new HttpError(409, "This provider is bound to a different account.");
     await client.query(

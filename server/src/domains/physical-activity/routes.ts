@@ -9,7 +9,7 @@ import { skilineAdapter,requestCode,exchangeCode,validSession } from "../../inte
 import { snapshotSchema } from "../../integrations/providers/skiline-model.js";
 import { manualInput,parse } from "./model.js";
 import { saveManual,deleteManual,listSessions,skiDetail } from "./store.js";
-import { previewSnapshot,importSnapshot,saveSnapshot } from "./skiline-ingest.js";
+import { previewSnapshot,importSnapshot,saveSnapshot,checkSkilineBinding } from "./skiline-ingest.js";
 const base="/training/sports";
 const page=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(1000000).default(0)});
 const params=z.object({id:z.uuid()});
@@ -35,11 +35,11 @@ export async function registerPhysicalActivityRoutes(app:FastifyInstance){
   app.post(base+"/skiline/request-code",rate,async r=>auth(()=>requestCode(parse(z.object({email}),r.body).email)));
   app.post(base+"/skiline/verify-code",rate,async r=>{
     const p=parse(z.object({email,code:z.string().regex(/^\d{5}$/)}),r.body);
-    return auth(async()=>bindConnection(r.principal!.id,skilineAdapter,await exchangeCode(p.email,p.code)));
+    return auth(async()=>bindConnection(r.principal!.id,skilineAdapter,await exchangeCode(p.email,p.code),checkSkilineBinding));
   });
   app.put(base+"/skiline/connection",rate,async r=>{
     const p=parse(z.object({token:z.string().max(16384)}),r.body);
-    return auth(()=>bindConnection(r.principal!.id,skilineAdapter,validSession(p.token)));
+    return auth(()=>bindConnection(r.principal!.id,skilineAdapter,validSession(p.token),checkSkilineBinding));
   });
   app.delete(base+"/skiline/connection",async r=>disconnect(r.principal!.id,"skiline"));
   app.post(base+"/skiline/sync",rate,async r=>{

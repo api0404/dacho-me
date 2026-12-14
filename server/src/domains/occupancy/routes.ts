@@ -1,3 +1,4 @@
+import { startPoller } from "../../integrations/runtime/poller.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { registerHeadcountRoutes } from "./headcounts.js";
@@ -249,18 +250,12 @@ function runDue() {
 }
 
 export function startOccupancyScheduler() {
-  const wake = () => {
-    void runDue()?.catch(() =>
-      console.error("Gym occupancy scheduler failed."),
-    );
-  };
-  const timer = setInterval(wake, 30_000);
-  timer.unref();
-  wake();
-  return async () => {
-    clearInterval(timer);
-    await running;
-  };
+  return startPoller({
+    intervalMs: 30_000, immediate: true,
+    errorMessage: "Gym occupancy scheduler failed.",
+    poll: runDue,
+    drain: async () => { await running; },
+  });
 }
 
 const config = z.object({

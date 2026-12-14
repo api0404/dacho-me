@@ -87,3 +87,9 @@ export async function saveSnapshot(client:PoolClient,user:string,snapshot:SkiSna
   }
   return {...previewSnapshot(snapshot),added,updated,unchanged,merged};
 }
+
+export async function checkSkilineBinding(client:PoolClient,user:string,account:string){
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('skiline.ingest'),hashtext($1))",[user]);
+  const {rows}=await client.query("SELECT account_id FROM skiline.days WHERE user_id=$1 UNION SELECT account_id FROM skiline.passes WHERE user_id=$1",[user]);
+  if(rows.some(row=>row.account_id!==account))throw new HttpError(409,"This provider is bound to another imported Skiline account.");
+}

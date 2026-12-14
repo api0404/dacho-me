@@ -14,6 +14,5 @@ export class ProviderFailure extends Error {
 export interface PullAdapter<T, Selection> {
   readonly id: PullProvider;
   account(secret: string): Promise<string>;
-  checkBinding?(client: import('pg').PoolClient, user: string, account: string): Promise<void>;
   pull(secret: string, expectedAccount: string, selection: Selection): Promise<T>;
 }
