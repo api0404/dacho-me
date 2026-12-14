@@ -17,10 +17,68 @@ export type Span = {
   start: number;
   end: number;
   state: "active" | "afk" | "unknown";
+  reason?: "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
+  inferred?: true;
   app: string | null;
   domain: string | null;
 };
 const normalized = (value: string) => value.toLowerCase().replace(/\.exe$/, "");
+// Foreground switches are evidence of interaction, not proof of continuous activity.
+const INFERENCE_RADIUS = 5 * 60_000;
+const SWITCH_GAP = 5_000;
+
+// Process contiguous AFK-conflict blocks independently. Never bridge missing
+// observations, infer from static foreground alone, or count a window gap.
+function inferConflicts(spans: Span[]): Span[] {
+  const result: Span[] = [];
+  for (let i = 0; i < spans.length;) {
+    if (spans[i].reason !== "afk_conflict") {
+      result.push(spans[i++]);
+      continue;
+    }
+    let j = i + 1;
+    while (j < spans.length && spans[j].reason === "afk_conflict" &&
+      spans[j].start === spans[j - 1].end) j++;
+    const ranges: { start: number; end: number }[] = [];
+    let prior: Span | undefined;
+    for (let k = i; k < j; k++) {
+      const span = spans[k];
+      if (!span.app) continue;
+      if (prior && prior.app !== span.app && span.start - prior.end <= SWITCH_GAP) {
+        const start = Math.max(spans[i].start, span.start - INFERENCE_RADIUS);
+        const end = Math.min(spans[j - 1].end, span.start + INFERENCE_RADIUS);
+        const last = ranges.at(-1);
+        if (last && last.end >= start) last.end = Math.max(last.end, end);
+        else ranges.push({ start, end });
+      }
+      prior = span;
+    }
+    let n = 0;
+    for (let k = i; k < j; k++) {
+      const span = spans[k];
+      if (!span.app) {
+        result.push(span);
+        continue;
+      }
+      let at = span.start;
+      while (n < ranges.length && ranges[n].end <= at) n++;
+      while (n < ranges.length && ranges[n].start < span.end) {
+        const range = ranges[n];
+        const start = Math.max(at, range.start);
+        const end = Math.min(span.end, range.end);
+        if (at < start) result.push({ ...span, start: at, end: start });
+        if (start < end) result.push({ ...span, start, end, inferred: true });
+        at = end;
+        if (range.end <= at) n++;
+        else break;
+      }
+      if (at < span.end) result.push({ ...span, start: at });
+    }
+    i = j;
+  }
+  return result;
+}
+
 export function sweep(rows: Interval[], first: number, last: number): Span[] {
   const groups = new Map<string, Interval[]>();
   for (const row of rows) {
@@ -73,6 +131,7 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
     };
     const only = (map: Map<string, number> | undefined) =>
       map?.size === 1 ? (map.keys().next().value ?? null) : null;
+    const deviceSpans: Span[] = [];
     let prior: Span | undefined;
     for (let i = 0; i < times.length - 1; i++) {
       const start = times[i],
@@ -85,20 +144,26 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
         afk = only(afks);
       const state =
         afk === "afk" ? "afk" : afk === "not-afk" && app ? "active" : "unknown";
-      const domain = state === "active" && app ? only(browsers.get(app)) : null;
+      const reason: Span["reason"] = state !== "unknown" ? undefined :
+        afks.size > 1 ? "afk_conflict" :
+        windows.size > 1 ? "window_conflict" :
+        !afk ? "afk_missing" : "window_missing";
+      const domain = state !== "afk" && app ? only(browsers.get(app)) : null;
       if (
         prior &&
         prior.end === start &&
         prior.state === state &&
+        prior.reason === reason &&
         prior.app === app &&
         prior.domain === domain
       )
         prior.end = end;
       else {
-        prior = { device, start, end, state, app, domain };
-        result.push(prior);
+        prior = { device, start, end, state, app, domain, ...(reason ? { reason } : {}) };
+        deviceSpans.push(prior);
       }
     }
+    for (const span of inferConflicts(deviceSpans)) result.push(span);
   }
   return result.sort(
     (a, b) => a.start - b.start || a.device.localeCompare(b.device),
@@ -112,34 +177,29 @@ export function summarize(
 ) {
   const apps = new Map<string, number>(),
     domains = new Map<string, number>(),
-    categories = new Map<string, number>();
+    categories = new Map<string, number>(),
+    inferredApps = new Map<string, number>(),
+    inferredDomains = new Map<string, number>(),
+    inferredCategories = new Map<string, number>(),
+    foregroundApps = new Map<string, number>(),
+    uncertainty = new Map<string, number>();
   const points = new Map<number, number>();
+  const estimatedPoints = new Map<number, number>();
+  const record = (map: Map<number, number>, start: number, end: number) => {
+    map.set(start, (map.get(start) ?? 0) + 1);
+    map.set(end, (map.get(end) ?? 0) - 1);
+  };
   let deviceTime = 0,
     afk = 0,
     unknown = 0,
+    inferredDeviceTime = 0,
+    foregroundDeviceTime = 0,
     switches = 0,
     sessions = 0;
   const lastActive = new Map<string, Span>();
   const add = (m: Map<string, number>, key: string, n: number) =>
     m.set(key, (m.get(key) ?? 0) + n);
-  for (const s of spans) {
-    const start = Math.max(first, s.start),
-      end = Math.min(last, s.end);
-    if (end <= start) continue;
-    const n = end - start;
-    if (s.state === "afk") {
-      afk += n;
-      continue;
-    }
-    if (s.state === "unknown") {
-      unknown += n;
-      continue;
-    }
-    deviceTime += n;
-    points.set(start, (points.get(start) ?? 0) + 1);
-    points.set(end, (points.get(end) ?? 0) - 1);
-    add(apps, s.app ?? "Unknown", n);
-    if (s.domain) add(domains, s.domain, n);
+  const category = (s: Span) => {
     const exact = categoryRules.find((rule) =>
       rule.kind === "app"
         ? s.app === normalized(rule.pattern)
@@ -153,9 +213,7 @@ export function summarize(
           !!s.domain &&
           (s.domain === rule.pattern || s.domain.endsWith("." + rule.pattern)),
       );
-    add(
-      categories,
-      match?.category ??
+    return match?.category ??
         (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app ?? "")
           ? "Development"
           : /^(chrome|msedge|firefox|brave|opera)$/.test(s.app ?? "")
@@ -163,25 +221,68 @@ export function summarize(
             : "Uncategorized"),
       n,
     );
+  };
+  for (const s of spans) {
+    const start = Math.max(first, s.start),
+      end = Math.min(last, s.end);
+    if (end <= start) continue;
+    const n = end - start;
+    if (s.app) {
+      foregroundDeviceTime += n;
+      add(foregroundApps, s.app, n);
+    }
+    if (s.state === "afk") {
+      afk += n;
+      continue;
+    }
+    if (s.state === "unknown") {
+      unknown += n;
+      add(uncertainty, s.reason ?? "unknown", n);
+      if (s.inferred && s.app) {
+        inferredDeviceTime += n;
+        record(estimatedPoints, start, end);
+        add(inferredApps, s.app, n);
+        if (s.domain) add(inferredDomains, s.domain, n);
+        add(inferredCategories, category(s), n);
+      }
+      continue;
+    }
+    deviceTime += n;
+    record(points, start, end);
+    record(estimatedPoints, start, end);
+    add(apps, s.app ?? "Unknown", n);
+    if (s.domain) add(domains, s.domain, n);
+    add(categories, category(s), n);
     const previous = lastActive.get(s.device);
     if (!previous || previous.end !== start) sessions++;
     else if (previous.app !== s.app || previous.domain !== s.domain) switches++;
     lastActive.set(s.device, { ...s, start, end });
   }
-  let unique = 0,
-    count = 0,
-    prior = first;
-  for (const [at, delta] of [...points.entries()].sort(([a], [b]) => a - b)) {
-    if (count > 0) unique += at - prior;
-    count += delta;
-    prior = at;
-  }
+  const union = (events: Map<number, number>) => {
+    let total = 0, count = 0, prior = first;
+    for (const [at, delta] of [...events.entries()].sort(([a], [b]) => a - b)) {
+      if (count > 0) total += at - prior;
+      count += delta;
+      prior = at;
+    }
+    return total;
+  };
+  const unique = union(points);
+  const estimatedUnique = union(estimatedPoints);
   const ranking = (m: Map<string, number>) =>
     [...m]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([name, milliseconds]) => ({ name, milliseconds }));
   return {
     unique,
+    estimatedUnique,
+    inferredDeviceTime,
+    foregroundDeviceTime,
+    inferredApps: ranking(inferredApps),
+    inferredDomains: ranking(inferredDomains),
+    inferredCategories: ranking(inferredCategories),
+    foregroundApps: ranking(foregroundApps),
+    uncertainty: ranking(uncertainty),
     deviceTime,
     afk,
     unknown,
@@ -208,6 +309,9 @@ export async function overview(
     throw new HttpError(400, "Invalid includeRevoked flag.");
   const r = range(rangeInput, zone),
     last = Math.min(r.last, Date.now());
+  const context = INFERENCE_RADIUS + SWITCH_GAP;
+  const scanFirst = r.first - context;
+  const scanLast = Math.min(Date.now(), last + context);
   const owned = (await devices(user)) as {
     id: string;
     label: string;
@@ -232,17 +336,18 @@ export async function overview(
     WHERE user_id=$1 AND hour_start>=$2 AND hour_start<$3 AND device_id=ANY($4::uuid[]) ORDER BY start_at LIMIT 150001`,
     [
       user,
-      new Date(Math.floor(r.first / HOUR) * HOUR),
-      new Date(r.last),
+      new Date(Math.floor(scanFirst / HOUR) * HOUR),
+      new Date(scanLast),
       selected.map((d) => d.id),
     ],
   );
   if (rows.length > 150000) throw new HttpError(409, "Choose a smaller range.");
   const spans = sweep(
     rows.map((s) => ({ ...s, start: s.start.getTime(), end: s.end.getTime() })),
-    r.first,
-    last,
-  );
+    scanFirst,
+    scanLast,
+  ).filter(s => s.start < last && s.end > r.first)
+    .map(s => ({ ...s, start: Math.max(s.start, r.first), end: Math.min(s.end, last) }));
   // Internal analytics consumers may aggregate intervals; never add them to the summary response.
   inspectSpans?.(spans);
   const categoryRules = await rules(user);
@@ -258,6 +363,8 @@ export async function overview(
       active: summary.unique,
       afk: summary.afk,
       ambiguous: summary.unknown,
+      inferredDeviceTime: summary.inferredDeviceTime,
+      foregroundDeviceTime: summary.foregroundDeviceTime,
       unobserved: Math.max(0, end - start - covered),
       coverage: Math.max(0, Math.min(1, covered / Math.max(1, end - start))),
     };
@@ -274,6 +381,9 @@ export async function overview(
       end,
       calendarEnd,
       unique: s.unique,
+      estimatedUnique: s.estimatedUnique,
+      inferredDeviceTime: s.inferredDeviceTime,
+      foregroundDeviceTime: s.foregroundDeviceTime,
       deviceTime: s.deviceTime,
       afk: s.afk,
       unknown: s.unknown,
@@ -293,6 +403,6 @@ export async function overview(
     deviceStats,
     lanes: r.from === r.to ? spans.slice(-10000) : [],
     lanesTruncated: r.from === r.to && spans.length > 10000,
-    hasObservations: rows.length > 0,
+    hasObservations: spans.length > 0,
   };
 }
