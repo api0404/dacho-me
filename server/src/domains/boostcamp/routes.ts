@@ -5,9 +5,9 @@ import { HttpError } from "../../shared/errors.js";
 import { seal } from "../../shared/credential-seal.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { worker } from "./worker.js";
-import { minimumIntervalMinutes, status, startBoostcampRun } from "./service.js";
-export { boostcampStatus, boostcampRun, startBoostcampRun, startBoostcampScheduler } from "./service.js";
+import { worker } from "../../integrations/providers/boostcamp.js";
+import { minimumIntervalMinutes, status, startBoostcampRun } from "../../integrations/jobs/boostcamp.js";
+export { boostcampStatus, boostcampRun, startBoostcampRun, startBoostcampScheduler } from "../../integrations/jobs/boostcamp.js";
 
 function requireOrigin(request: FastifyRequest) {
   if (

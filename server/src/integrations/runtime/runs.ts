@@ -46,7 +46,7 @@ export async function finishConnectionRun(client:PoolClient,user:string|null,pro
   state:string;result?:unknown;error?:string|null;connectionState?:string;retryAt?:Date|null;successful?:boolean;
 }){
   const id=connectionId(user,provider);
-  const fenced=await client.query("SELECT 1 FROM integrations.connections WHERE id=$1 AND running_id=$2 FOR UPDATE",[id,runId]);
+  const fenced=await client.query("SELECT 1 FROM integrations.connections WHERE id=$1 AND running_id=$2 AND lease_until>now() FOR UPDATE",[id,runId]);
   if(!fenced.rowCount)return false;
   await client.query("UPDATE integrations.sync_runs SET state=$3,finished_at=now(),result=$4,error=$5 WHERE connection_id=$1 AND id=$2 AND state='running'",
     [id,runId,options.state,options.result===undefined?null:JSON.stringify(options.result),options.error??null]);
