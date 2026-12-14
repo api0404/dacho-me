@@ -226,12 +226,13 @@ try {
     assert.equal(await card.locator("[data-widget-region=body] .widget-intake").count(),1);
     assert.equal(await card.locator("[data-widget-region=footer]").count(),1);
     assert.equal(await card.locator(".widget-macro-grid .widget-progress").count(),3);
+    assert.equal(await card.locator(".widget-metric-pair .widget-metric").count(),2);
   }
   const geometry=card=>card.evaluate(el=>{const base=el.getBoundingClientRect();return [".widget-metric-label",".widget-metric-value",".widget-intake > .widget-progress",".widget-macro-grid",".widget-macro-grid dt"].map(selector=>{const node=el.querySelector(selector);const bounds=node.getBoundingClientRect();const style=getComputedStyle(node);return {y:Math.round(bounds.top-base.top),font:style.fontSize,line:style.lineHeight};});});
   await customize.click();
   await page.getByRole("button",{name:"Nutrition · Make half width",exact:true}).click();
   await page.getByRole("button",{name:"Done",exact:true}).click();
-  for(const width of [390,1280]){
+  for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:860});
     assert.deepEqual(await geometry(nutritionCard),await geometry(remainingCard),"nutrition variants share actual vertical geometry at "+width);
   }

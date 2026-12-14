@@ -6,6 +6,7 @@ import {nutritionWidgetView} from "./widgetModels";
 import {widgetDefinition} from "./widgetRegistry";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetMetric from "./WidgetMetric.vue";
+import WidgetMetricPair from "./WidgetMetricPair.vue";
 import WidgetStatGrid from "./WidgetStatGrid.vue";
 import WidgetProgress from "./WidgetProgress.vue";
 import WidgetAction from "./WidgetAction.vue";
@@ -21,7 +22,10 @@ const definition=computed(()=>widgetDefinition(props.card.type)!);
     <WidgetState v-else-if="error&&!view.rows" title="Unable to refresh" description="No current intake summary." icon="warning" action="Retry" @action="$emit('retry')"/>
     <WidgetState v-else-if="!view.rows" title="No intake summary" description="Record food to see the daily intake." icon="nutrition"/>
     <div v-else class="widget-body widget-intake">
-      <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context"/>
+      <WidgetMetricPair>
+        <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context"/>
+        <template v-if="view.companion" #secondary><WidgetMetric :value="view.companion.value" :label="view.companion.label" :unit="view.companion.unit" compact/></template>
+      </WidgetMetricPair>
       <WidgetProgress v-if="view.progress!=null" :value="view.progress" label="Energy target progress"/>
       <WidgetStatGrid :rows="view.rows" variant="macros"/>
     </div>

@@ -1,4 +1,4 @@
-import { isCompleted, macroLabels, type Day, type Food, type Goals, type Summary } from "../nutrition/types";
+import { completenessLabel, isCompleted, macroLabels, type Day, type Food, type Goals, type Summary } from "../nutrition/types";
 import { dailyValues, dayNumber, fitWeightTrend, type Measurement } from "../weight/model";
 import type { BodyRow } from "../weight/bodyModel";
 import { sessionDay, sessionLabel, range, type Analytics } from "../training/model";
@@ -47,6 +47,7 @@ export type WidgetRow = { label: string; value: string; fraction?: number; secon
 export type WidgetSegment = {label:string;value:string;fraction:number;accent:string};
 export type WidgetView = {
   value?: string; unit?: string; detail?: string;
+  companion?: WidgetRow;
   rows?: WidgetRow[]; chart?: (number | null)[]; note?: string;
   coverage?: {label:string;days:boolean[]}[];
   dates?: string[];
@@ -112,8 +113,9 @@ export function nutritionWidgetView(mode:"nutrition"|"remaining", s:Pick<WidgetS
   const totals=summary.totals, kcal=totals.kcal, target=targets?.kcal;
   const gap=kcal==null||target==null?null:target-kcal;
   return {value:num(remaining?(gap==null?null:Math.abs(gap)):kcal),unit:"kcal",
-    detail:remaining?(gap==null?"Intake unknown":gap<0?"Over daily target":"Left to daily target"):"Consumed today",
-    context:kcal!=null&&target!=null?num(kcal)+" / "+num(target)+" kcal":undefined,
+    detail:remaining?(gap==null?"Intake unknown":gap<0?"Over target":"Remaining"):"Consumed",
+    companion:remaining&&kcal!=null?{label:"Consumed",value:num(kcal),unit:"kcal"}:!remaining&&gap!=null?{label:gap<0?"Over target":"Remaining",value:num(Math.abs(gap)),unit:"kcal"}:undefined,
+    context:target!=null?"Daily target · "+num(target)+" kcal":undefined,
     progress:kcal!=null&&target!=null&&target>0?ratio(kcal,target):undefined,
     rows:Object.entries(macroLabels).map(([key,label])=>{
       const k=key as keyof Goals, used=totals[k], goal=targets?.[k];
@@ -121,7 +123,7 @@ export function nutritionWidgetView(mode:"nutrition"|"remaining", s:Pick<WidgetS
       return {label,value:amount==null?"—":num(amount)+" g",amount:num(amount),unit:amount==null?undefined:"g",
         secondary:used==null?"Not recorded":remaining&&goal!=null?(used>goal?"over":"left"):goal!=null?"of "+num(goal)+" g":undefined,
         fraction:used!=null&&goal!=null&&goal>0?ratio(used,goal):undefined};
-    }),note:summary.partial?"Partial food log":undefined,href,action:"Add food"};
+    }),note:!summary.count||!isCompleted(summary)?completenessLabel(summary):summary.partial?"Partial food log":undefined,href,action:"Add food"};
 }
 export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
   const day = s.day;

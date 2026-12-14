@@ -2,8 +2,8 @@
 import WidgetPlot from "./WidgetPlot.vue";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetMetric from "./WidgetMetric.vue";
+import WidgetMetricPair from "./WidgetMetricPair.vue";
 import WidgetAction from "./WidgetAction.vue";
-import WidgetStatGrid from "./WidgetStatGrid.vue";
 import WidgetCoverage from "./WidgetCoverage.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
@@ -857,15 +857,10 @@ onUnmounted(() => {
                 :count="2"
                 label="Loading activity…"
               />
-              <div v-else-if="activity" class="home-movement-details">
-                <div class="home-card-summary">
-                  <p v-if="movement.historical" class="home-note">
-                    Latest · {{ formatDay(activityDay!.day) }}
-                  </p>
-                  <WidgetMetric :value="count(activityDay?.steps)" label="Steps"/>
-                </div>
-                <WidgetStatGrid class="home-average" :rows="[{label:'7-day average',value:count(activityAverage)}]"/>
-              </div>
+              <WidgetMetricPair v-else-if="activity">
+                <WidgetMetric :value="count(activityDay?.steps)" label="Steps" :context="movement.historical?'Latest · '+formatDay(activityDay!.day):undefined"/>
+                <template #secondary><WidgetMetric :value="count(activityAverage)" label="7-day avg." compact/></template>
+              </WidgetMetricPair>
               <p v-else class="home-note">
                 {{ errors.activity || "No activity recorded yet." }}
               </p>

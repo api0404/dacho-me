@@ -201,6 +201,8 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(remaining.progress,450/4250);
  const intake=nutritionWidgetView("nutrition",{day,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});
  assert.equal(intake.value,"450");
+ assert.equal(intake.companion.value,"3,800");
+ assert.equal(remaining.companion.value,"450");
  assert.deepEqual(intake.rows.map(r=>r.fraction),remaining.rows.map(r=>r.fraction));
  assert.equal(intake.context,remaining.context);
  assert.equal(intake.rows[0].amount,"7");

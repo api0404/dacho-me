@@ -1,11 +1,10 @@
 /* Original cards consume the same foundation and fill their available body. */
 .home-card-summary { min-width:0; }
-.home-weight-details,.home-training-details,.home-movement-details { display:grid; min-width:0; align-items:start; flex:1; gap:var(--home-space-md); }
+.home-weight-details,.home-training-details { display:grid; min-width:0; align-items:start; flex:1; gap:var(--home-space-md); }
 .home-page .home-refresh-status { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:8px; border:0; background:transparent; color:var(--muted); }
 
 @container (min-width:360px) {
-  .home-movement-details:has(.home-average),.home-weight-details:has(.widget-trend-chart) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-  .home-movement-details .home-average { border-block-start:0; border-inline-start:1px solid var(--line); padding:0 0 0 var(--home-space-lg); margin:0; }
+  .home-weight-details:has(.widget-trend-chart) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .home-weight-details .widget-trend-chart { justify-self:end; max-width:480px; }
 }
 @container (min-width:420px) {
@@ -120,6 +119,7 @@
   .widget-adherence-ring { width:44px; height:44px; }
 }
 @container (max-width:155px) {
+  .widget-stat-preview { grid-template-columns:minmax(0,1fr); }
   .widget-macro-grid { grid-template-columns:minmax(0,1fr); padding:6px 0 0; }
   .widget-macro-grid > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 4px; align-items:baseline; }
   .widget-macro-grid > div + div { border:0; padding:0; }
