@@ -35,6 +35,7 @@ async function authenticate(context:RunContext,provider:MySports,studio:Studio,a
     await storeSession(context,provider);
     await context.write(client=>client.query("UPDATE integrations.connections SET state='connected',retry_at=to_timestamp(0) WHERE id='mysports'"));
   }catch(error){
+    if(error instanceof HttpError)throw error;
     const status=error instanceof ProviderError?error.status:502;
     await context.write(client=>client.query("UPDATE integrations.connections SET state=$1,retry_at=$2 WHERE id='mysports'",
       [status===401||status===403?"reauthentication-required":"unavailable",new Date(Math.max(Date.now()+pollInterval,error instanceof ProviderError?error.retryAt??0:0))]));

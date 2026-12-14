@@ -1,4 +1,4 @@
-import { localHour } from "./mysports.js";
+import { localHour } from "./import-contract.js";
 
 const minute = 60_000;
 const hour = 60 * minute;

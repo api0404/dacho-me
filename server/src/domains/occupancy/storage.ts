@@ -9,7 +9,7 @@ import {
   type Forecast,
   type Hour,
   type StudioIdentity,
-} from "./mysports.js";
+} from "./import-contract.js";
 import { recommendationHorizon, recommendTraining } from "./recommendations.js";
 import { readAdaptiveOccupancy } from "./adaptive-storage.js";
 import {

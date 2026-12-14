@@ -1,6 +1,6 @@
 import { startPoller } from "../runtime/poller.js";
 import { claimConnectionRun } from "../runtime/runs.js";
-import { executeClaimed,type LifecycleAdapter } from "../runtime/lifecycle.js";
+import { executeClaimed,assertConnectionIdle,type LifecycleAdapter } from "../runtime/lifecycle.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { HttpError } from "../../shared/errors.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
@@ -10,6 +10,7 @@ import {
   postgresConnection,
   postgresPool,
 } from "../../shared/postgres.js";
+import { withAccountWrite } from "../../domains/identity/account-deletion.js";
 import { modulesFor } from "../../domains/identity/modules.js";
 import { McpToolError } from "../../domains/integrations/tool-contract.js";
 import { saveWorkouts } from "../../domains/training/ingest.js";
@@ -150,6 +151,7 @@ export const boostcampLifecycle:LifecycleAdapter<Connection,Record<string,unknow
   id:"boostcamp",
   async execute(context,config){
     const user=config.user_id;
+    if(context.user!==user)throw new HttpError(409,"Provider account mismatch.");
     const {rows:exercises}=await postgresConnection().query<{providerId:string;name:string}>(
       'SELECT DISTINCT provider_id AS "providerId",name FROM training.exercise_variants WHERE user_id=$1',[user]);
     const priorAudit=programAuditSchema.safeParse((config.summary as {programAudit?:unknown}|null)?.programAudit);
@@ -204,7 +206,7 @@ export async function startBoostcampRun(
   requestId?: string,
   trigger: Trigger = "manual",
 ) {
-  const claim=await inTransaction(postgresPool(),async client=>{
+  const claim=await withAccountWrite(user,()=>inTransaction(postgresPool(),async client=>{
     const claimed=await claimConnectionRun(client,user,"boostcamp",{trigger,requestId,reuse,cooldownMs:30000,leaseMs:780000,advanceSchedule:true,blockedStates:["auth_required"]});
     if(claimed.kind==="reused")return {runId:claimed.runId,reused:true,config:undefined};
     if(claimed.kind==="busy")throw new McpToolError(409,"A sync is already running. Try again shortly.","sync_busy",{retryAfterSeconds:5});
@@ -212,7 +214,7 @@ export async function startBoostcampRun(
     if(claimed.kind!=="claimed")throw new McpToolError(409,"Connect Boostcamp in Activity settings.","sync_not_configured");
     const {rows:[config]}=await client.query<Connection>(`SELECT ${connectionColumns} FROM integrations.connections WHERE id=$1`,[claimed.row.id]);
     return {runId:claimed.runId,reused:false,config};
-  });
+  }));
   if (claim.config) {
     const running = launch(claim.config, claim.runId, trigger);
     jobs.add(running);
@@ -241,5 +243,43 @@ export function startBoostcampScheduler() {
           await startBoostcampRun(user_id, true, undefined, "scheduled").catch(() => undefined);
     },
     drain: async () => { await Promise.allSettled(jobs); },
+  });
+}
+
+export async function configureBoostcampSchedule(user:string,minutes:number){
+  return withAccountWrite(user,async()=>{
+    await postgresConnection().query(`
+      INSERT INTO integrations.connections AS previous (user_id,provider,configuration,interval_minutes)
+      VALUES ($1,'boostcamp',jsonb_build_object('cutoff',CURRENT_DATE::text),$2)
+      ON CONFLICT (user_id,provider) DO UPDATE SET interval_minutes=excluded.interval_minutes,
+        next_run=CASE WHEN previous.credential_secret IS NOT NULL THEN CURRENT_TIMESTAMP+make_interval(mins=>excluded.interval_minutes) END
+    `,[user,minutes]);
+    return status(user);
+  });
+}
+export async function connectBoostcamp(user:string,credentials:{email:string;password:string}){
+  return withAccountWrite(user,async()=>{
+    await inTransaction(postgresPool(),client=>assertConnectionIdle(client,"boostcamp:"+user));
+    const outcome=await worker({operation:"connect",...credentials},35_000);
+    if(!outcome.ok||!outcome.refreshToken)throw new HttpError(422,"Boostcamp sign-in failed. Check your email and password.");
+    const secret=seal(user,"boostcamp",outcome.refreshToken);
+    await inTransaction(postgresPool(),async client=>{
+      await client.query(`INSERT INTO integrations.connections(user_id,provider,configuration,interval_minutes)
+        VALUES($1,'boostcamp',jsonb_build_object('cutoff',CURRENT_DATE::text),20) ON CONFLICT(user_id,provider) DO NOTHING`,[user]);
+      await assertConnectionIdle(client,"boostcamp:"+user);
+      await client.query(`UPDATE integrations.connections SET credential_secret=$2,next_run=CURRENT_TIMESTAMP,
+        last_error=NULL,state='connected',retry_at=NULL WHERE user_id=$1 AND provider='boostcamp'`,[user,secret]);
+    });
+    return status(user);
+  });
+}
+export async function disconnectBoostcamp(user:string){
+  return withAccountWrite(user,async()=>{
+    await inTransaction(postgresPool(),async client=>{
+      await assertConnectionIdle(client,"boostcamp:"+user);
+      await client.query(`UPDATE integrations.connections SET credential_secret=NULL,next_run=NULL,
+        last_error=NULL,state='disconnected',retry_at=NULL WHERE user_id=$1 AND provider='boostcamp'`,[user]);
+    });
+    return status(user);
   });
 }

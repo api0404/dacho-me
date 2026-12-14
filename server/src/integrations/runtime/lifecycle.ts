@@ -43,9 +43,11 @@ export async function executeClaimed<S,R>(
   });
   const context:RunContext={...identity,provider,write};
   try{
+    // Do not start upstream work with a stale or mismatched claim.
+    await write(async()=>undefined);
     const outcome=await adapter.execute(context,selection);
     return await write(async client=>{
-      const result=outcome.commit ? await outcome.commit(client) : outcome.result;
+      const result=outcome.commit !== undefined ? await outcome.commit(client) : outcome.result;
       if(!await finishConnectionRun(client,user,provider,runId,{...outcome,result}))
         throw new HttpError(409,"Provider run expired.");
       return result;

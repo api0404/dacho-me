@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import type { ProviderId } from "./registry.js";
+import { providers,type ProviderId } from "./registry.js";
 type Trigger="manual"|"scheduled";
 export type ConnectionRow={
   id:string;user_id:string|null;provider:ProviderId;external_account_id:string|null;
   credential_secret:string|null;state:string;running_id:string|null;lease_until:Date|null;
   last_attempt:Date|null;retry_at:Date|null;
 };
-export const connectionId=(user:string|null,provider:ProviderId)=>user===null?provider:provider+":"+user;
+export function connectionId(user:string|null,provider:ProviderId){
+  if((user===null)!==(providers[provider].scope==="system"))throw new Error("Invalid provider owner scope.");
+  return user===null?provider:provider+":"+user;
+}
 type Claim=
   | {kind:"claimed";runId:string;row:ConnectionRow}
   | {kind:"reused";runId:string}

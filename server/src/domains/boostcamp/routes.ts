@@ -2,11 +2,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { seal } from "../../shared/credential-seal.js";
-import { postgresConnection } from "../../shared/postgres.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { worker } from "../../integrations/providers/boostcamp.js";
-import { minimumIntervalMinutes, status, startBoostcampRun } from "../../integrations/jobs/boostcamp.js";
+import { minimumIntervalMinutes, status, startBoostcampRun,configureBoostcampSchedule,connectBoostcamp,disconnectBoostcamp } from "../../integrations/jobs/boostcamp.js";
 export { boostcampStatus, boostcampRun, startBoostcampRun, startBoostcampScheduler } from "../../integrations/jobs/boostcamp.js";
 
 function requireOrigin(request: FastifyRequest) {
@@ -45,57 +42,17 @@ export async function registerBoostcampRoutes(app: FastifyInstance) {
           400,
           `Enter a whole number of minutes, at least ${minimumIntervalMinutes}.`,
         );
-      const user = request.principal!.id;
-      await postgresConnection().query(
-        `
-      INSERT INTO integrations.connections AS previous (user_id,provider,configuration,interval_minutes) VALUES ($1,'boostcamp',jsonb_build_object('cutoff',CURRENT_DATE::text),$2)
-      ON CONFLICT (user_id,provider) DO UPDATE SET interval_minutes=excluded.interval_minutes,
-        next_run=CASE WHEN previous.credential_secret IS NOT NULL THEN CURRENT_TIMESTAMP+make_interval(mins=>excluded.interval_minutes) END
-    `,
-        [user, value.data],
-      );
-      return status(user);
+      return configureBoostcampSchedule(request.principal!.id,value.data);
     },
   );
   app.put("/boostcamp/connection", rate, async (request) => {
     const value = credential.safeParse(request.body);
     if (!value.success)
       throw new HttpError(400, "Enter your Boostcamp email and password.");
-    const user = request.principal!.id;
-    const outcome = await worker(
-      { operation: "connect", ...value.data },
-      35_000,
-    );
-    if (!outcome.ok || !outcome.refreshToken)
-      throw new HttpError(
-        422,
-        "Boostcamp sign-in failed. Check your email and password.",
-      );
-    const result = await postgresConnection().query(
-      `
-      INSERT INTO integrations.connections AS previous (user_id,provider,configuration,interval_minutes,credential_secret,next_run,state) VALUES ($1,'boostcamp',jsonb_build_object('cutoff',CURRENT_DATE::text),20,$2,CURRENT_TIMESTAMP,'connected')
-      ON CONFLICT (user_id,provider) DO UPDATE SET credential_secret=excluded.credential_secret,next_run=excluded.next_run,last_error=NULL,state='connected'
-      WHERE previous.lease_until IS NULL OR previous.lease_until<=CURRENT_TIMESTAMP
-    `,
-      [user, seal(user, "boostcamp", outcome.refreshToken)],
-    );
-    if (!result.rowCount)
-      throw new HttpError(409, "A sync is running. Try again shortly.");
-    return status(user);
+    return connectBoostcamp(request.principal!.id,value.data);
   });
   app.delete("/boostcamp/connection", rate, async (request) => {
-    const user = request.principal!.id;
-    const result = await postgresConnection().query(
-      `
-      UPDATE integrations.connections SET credential_secret=NULL,next_run=NULL,last_error=NULL,state='disconnected'
-      WHERE user_id=$1 AND provider='boostcamp' AND (lease_until IS NULL OR lease_until<=CURRENT_TIMESTAMP)
-    `,
-      [user],
-    );
-    const current = await status(user);
-    if (!result.rowCount && current.running)
-      throw new HttpError(409, "A sync is running. Try again shortly.");
-    return current;
+    return disconnectBoostcamp(request.principal!.id);
   });
   app.post("/boostcamp/sync", rate, async (request, reply) => {
     await startBoostcampRun(request.principal!.id, false);
