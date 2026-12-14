@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import WidgetCard from "../home/WidgetCard.vue";
+import WidgetState from "../home/WidgetState.vue";
 import WidgetMetric from "../home/WidgetMetric.vue";
 import WidgetAction from "../home/WidgetAction.vue";
 import ChartInspection from "../../shared/ChartInspection.vue";
@@ -339,7 +340,7 @@ onUnmounted(stopPolling);
       'dashboard-panel dashboard-inset gym-occupancy-standalone': standalone,
     }"
     aria-labelledby="gym-occupancy-heading"
-    :data-level="level"
+    :data-level="level" :refresh-error="!standalone&&error?error:undefined" @retry="load"
   >
     <template #controls>
       <label class="gym-occupancy-picker">
@@ -461,9 +462,12 @@ onUnmounted(stopPolling);
       </dl>
       <p class="home-note">Experimental headcount estimate, not a measured count. The chart and recommendation use provider-scale occupancy.</p>
     </details>
-    <p v-if="error" role="status" class="home-note gym-occupancy-status">
+    <p v-if="standalone&&error" role="status" class="home-note gym-occupancy-status">
       {{ error }}
     </p>
+  </WidgetCard>
+  <WidgetCard v-else-if="!standalone&&error" tag="section" title="Gym Occupancy" icon="gymOccupancy" v-bind="$attrs" aria-label="Gym Occupancy">
+    <WidgetState title="Unable to refresh gym occupancy" :description="error" icon="warning" action="Retry" @action="load"/>
   </WidgetCard>
   <slot
     v-if="standalone && data?.studio"

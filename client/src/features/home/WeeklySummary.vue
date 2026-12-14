@@ -18,7 +18,9 @@ const props = defineProps<{
   sessions?: Session[];
   loading: boolean;
   error: boolean;
+  errorDetail?: string;
 }>();
+defineEmits<{retry:[]}>();
 const expanded = ref(false);
 const weeks = computed(() =>
   weeklyOverview(
@@ -185,7 +187,7 @@ const dates = (start: string, end: string) => {
 };
 </script>
 <template>
-  <WidgetCard title="Weekly trends" icon="calendar" heading-id="weekly-title" class="home-weekly" aria-labelledby="weekly-title" :aria-busy="loading">
+  <WidgetCard title="Weekly trends" icon="calendar" heading-id="weekly-title" class="home-weekly" aria-labelledby="weekly-title" :aria-busy="loading" :refresh-error="error?(errorDetail||'Some records could not refresh.')+' Showing available data.':undefined" :refresh-busy="loading" @retry="$emit('retry')">
     <template #controls>
       <PeriodSelector
         v-model="range"
@@ -229,9 +231,6 @@ const dates = (start: string, end: string) => {
     </dl>
     <p v-else class="home-note">
       {{ loading ? "Loading weekly records…" : "No weekly records yet." }}
-    </p>
-    <p v-if="error" class="home-note" role="status">
-      Some records could not refresh. Showing available data.
     </p>
     <template #footer>
       <WidgetAction class="home-weekly-toggle" :aria-expanded="expanded" :trailing-icon="expanded?'minus':'right'" @click="expanded=!expanded">{{ expanded ? "Hide weekly breakdown" : "View weekly breakdown" }}</WidgetAction>

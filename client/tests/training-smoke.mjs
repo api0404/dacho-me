@@ -31,6 +31,14 @@ await page.route("**/api/training/analytics", route => route.fulfill({
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
 let currentZoneId = null;
 const captured = [];
+let discoveryRequests=0, discoveryFailure=false;
+await page.route("**/api/analytics/discover", route=>{
+  discoveryRequests++;
+  const {range}=route.request().postDataJSON();
+  if("lastDays" in range)assert.equal(range.lastDays,60);
+  else {assert.ok(range.end<"2026-11-24");assert.equal((Date.parse(range.end)-Date.parse(range.start))/86400000,59);}
+  return discoveryFailure?route.fulfill({status:503,json:{message:"Synthetic discovery failure"}}):route.fulfill({json:{insights:[]}});
+});
 await page.route("**/api/places/home-context", route => route.fulfill({ json: { currentZoneId, zones: [{ id: "zone-gym", name: "Training zone" }] } }));
 await page.route("**/api/training/occupancy/headcount-studios", route => route.fulfill({ json: { studios: [studio] } }));
 await page.route("**/api/training/occupancy/headcounts", route => {
@@ -573,7 +581,40 @@ try {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
-  console.log("Training tabs, progression, historical drilldown and plan settings passed");
+  // Context-only Discovery failures must not leak into unrelated Home widgets.
+  await page.goto(base+"/home");
+  const homeKey="dacho-preference:test:home-layout";
+  const setInsightLayout=async (visible,conditional)=>{
+    await page.evaluate(({key,visible,conditional})=>{
+      const current=JSON.parse(localStorage.getItem(key)||"[]");
+      const nutrition={id:"nutrition",type:"nutrition",visible:true,width:"full"};
+      const insight={id:"insight",type:"insight",visible,width:"half",...(conditional?{context:{condition:"insight-available"}}:{})};
+      localStorage.setItem(key,JSON.stringify([nutrition,insight,...current.filter(c=>c.id!=="nutrition"&&c.id!=="insight").map(c=>({...c,visible:false}))]));
+    },{key:homeKey,visible,conditional});
+  };
+  discoveryFailure=true;
+  await setInsightLayout(true,true);
+  const hiddenResponse=page.waitForResponse(r=>r.url().endsWith("/api/analytics/discover")&&r.status()===503);
+  await page.reload();
+  await (await hiddenResponse).finished();
+  await page.locator(".home-nutrition .widget-macro-grid").waitFor();
+  assert.equal(await page.locator("[data-home-card=insight]").count(),0);
+  assert.equal(await page.locator(".widget-refresh-notice").count(),0);
+  assert.equal(await page.getByRole("button",{name:"Retry summaries",exact:true}).count(),0);
+  await setInsightLayout(false,false);
+  const beforeHidden=discoveryRequests;
+  await page.reload();
+  await page.locator(".home-nutrition .widget-macro-grid").waitFor();
+  assert.equal(discoveryRequests,beforeHidden,"disabled Insight is not queried");
+  await setInsightLayout(true,false);
+  await page.reload();
+  const visibleInsight=page.locator("[data-home-card=insight]");
+  await visibleInsight.getByText("Unable to refresh",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Retry summaries",exact:true}).count(),0);
+  discoveryFailure=false;
+  await visibleInsight.getByRole("button",{name:"Retry",exact:true}).click();
+  await visibleInsight.getByText("No ranked insights yet",{exact:true}).waitFor();
+  console.log("Training tabs, progression, historical drilldown, plan settings and Home error isolation passed");
 } finally {
   await browser.close();
 }

@@ -14,6 +14,11 @@ export const dateAt = (day: string, offset: number) =>
   new Date(Date.parse(day + "T12:00:00Z") + offset * DAY)
     .toISOString()
     .slice(0, 10);
+
+/** Discovery excludes today; use the server's elapsed-day range for today's dashboard. */
+export function homeDiscoveryRange(day: string, currentDay: string): {lastDays:number}|{start:string;end:string} {
+  return day >= currentDay ? {lastDays:60} : {start:dateAt(day,-59),end:day};
+}
 export function weightOverview(
   measurements: Measurement[],
   day: string,

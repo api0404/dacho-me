@@ -115,15 +115,16 @@ export function widgetAllowed(type: WidgetType, available: HomeAvailability): bo
   if (module === "workspace") return available.nutrition || available.weight || available.training;
   return module ? available[module] === true : false;
 }
-export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "type" | "visible" | "selection" | "context">[], available: HomeAvailability) {
+type ReadCard = Pick<HomeCard, "id" | "type" | "visible" | "selection" | "context">;
+export function homeReadNeeds(cards: readonly ReadCard[], available: HomeAvailability, conditionCards: readonly ReadCard[] = cards) {
   const shown = (...types: WidgetType[]) => cards.some(card => types.includes(card.type) && card.visible);
   const weeks = shown("weeks"), coverage = shown("coverage");
-  const condition = (name: DataCondition) => cards.some(card => card.visible && card.context?.condition === name);
+  const condition = (name: DataCondition) => conditionCards.some(card => card.visible && card.context?.condition === name);
   const nutritionDay = shown("nutrition", "remaining", "meals") || condition("intake-gap");
   const nutritionHistory = weeks || coverage || shown("consistency");
   const weight = weeks || coverage || shown("weight", "weight-velocity") || condition("weight-missing");
   return {
-    nutritionSettings: available.nutrition && (nutritionDay || nutritionHistory),
+    nutritionSettings: available.nutrition && (nutritionDay || shown("consistency")),
     nutritionDay: available.nutrition && nutritionDay,
     nutritionHistory: available.nutrition && nutritionHistory,
     weightSettings: available.weight && weight,
@@ -143,4 +144,17 @@ export function homeReadNeeds(cards: readonly Pick<HomeCard, "id" | "type" | "vi
     journalCoverage: !!available.journal && coverage,
     savedMetricIds: available.analytics ? [...new Set(cards.filter(card => card.visible && card.type === "saved-metric" && card.selection).map(card => card.selection!))].sort() : [],
   };
+}
+
+/** Map data dependencies to actual read operations. Conditional probes are never widget errors by themselves. */
+export function homeReadSourceKeys(needs: ReturnType<typeof homeReadNeeds>): string[] {
+  return [
+    ...(needs.nutritionDay ? ["nutrition"] : needs.nutritionSettings ? ["nutritionSettings"] : []),
+    ...(needs.nutritionHistory ? ["weeks"] : []),
+    ...(needs.weightSettings || needs.weightHistory ? ["weight"] : []),
+    ...(needs.training ? ["training"] : []),
+    ...(needs.activityHistory ? ["activity"] : []),
+    ...(["body", "foods", "places", "digital", "journal", "milestones", "insight", "sync", "placesCoverage", "digitalCoverage", "journalCoverage"] as const).filter(key => needs[key]),
+    ...(needs.savedMetricIds.length ? ["savedMetrics"] : []),
+  ];
 }

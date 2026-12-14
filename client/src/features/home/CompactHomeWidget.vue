@@ -27,10 +27,10 @@ const headerContext = computed(()=>["top-apps","meals","journal-history","covera
 const link= computed(()=>props.view.href||definition.value.href);
 </script>
 <template>
-  <WidgetCard :title="card.label" :icon="definition.icon" :href="link" :context="headerContext" class="home-designed-widget" :class="'home-widget-'+card.type" :data-width="card.width" :aria-busy="loading||undefined">
+  <WidgetCard :title="card.label" :icon="definition.icon" :href="link" :context="headerContext" class="home-designed-widget" :class="'home-widget-'+card.type" :data-width="card.width" :aria-busy="loading||undefined" :refresh-error="!needsSetup&&populated?(view.failure||error):undefined" :refresh-busy="loading" @retry="emit('retry')">
     <WidgetState v-if="needsSetup" :title="'Choose ' + definition.selection?.toLowerCase()" description="Select what this widget should display." icon="settings" action="Configure widget" @action="emit('configure')"/>
     <WidgetState v-else-if="loading && !populated" title="Loading…" icon="loading"/>
-    <WidgetState v-else-if="(error || view.failure) && !populated" title="Unable to refresh"  :description="view.failure || 'No current data is available.'" icon="warning" action="Retry" @action="emit('retry')"/>
+    <WidgetState v-else-if="(error || view.failure) && !populated" title="Unable to refresh"  :description="view.failure || error || 'No current data is available.'" icon="warning" action="Retry" @action="emit('retry')"/>
     <WidgetState v-else-if="card.type==='insight'&&!populated" title="No ranked insights yet" description="More paired observations are needed for a reliable association." icon="analysis"/>
     <WidgetState v-else-if="trend&&!populated" title="No recorded values" :description="view.detail" icon="history"/>
     <template v-else>
@@ -62,10 +62,8 @@ const link= computed(()=>props.view.href||definition.value.href);
       <div v-else-if="card.type==='next-workout'" class="widget-body widget-workout">
         <WidgetMetric :value="view.value" :label="view.detail" :context="view.context" text-value/>
         <WidgetRecordList v-if="rows.length" :rows="rows" kind="workout"/>
-        <p v-if="(view.totalRows??0)>3" class="widget-workout-more">
-          <span class="widget-workout-more-narrow">+{{(view.totalRows??0)-3}} more exercises</span>
-          <span v-if="(view.totalRows??0)>6" class="widget-workout-more-wide">+{{(view.totalRows??0)-6}} more exercises</span>
-        </p>
+        <p v-if="(view.totalRows??0)>3" class="widget-workout-more widget-workout-more-narrow">+{{(view.totalRows??0)-3}} more exercises</p>
+        <p v-if="(view.totalRows??0)>6" class="widget-workout-more widget-workout-more-wide">+{{(view.totalRows??0)-6}} more exercises</p>
       </div>
       <div v-else-if="card.type==='adherence'" class="widget-body widget-adherence">
         <div class="widget-adherence-hero">
@@ -95,9 +93,8 @@ const link= computed(()=>props.view.href||definition.value.href);
       </div>
       <p v-else class="widget-empty">No records yet.</p>
     </template>
-    <template v-if="!needsSetup && (populated || !(error||view.failure)) && (error||view.failure||view.note||view.action)" #footer>
-      <p v-if="error||view.failure" class="widget-footnote" role="status">{{view.failure||"Could not refresh data."}}</p>
-      <p v-else-if="view.note && (populated || !['meals','journal-history','milestones','top-apps'].includes(card.type))" class="widget-footnote">{{view.note}}</p>
+    <template v-if="!needsSetup && (populated || !(error||view.failure)) && (view.note||view.action)" #footer>
+      <p v-if="view.note && !error && !view.failure && (populated || !['meals','journal-history','milestones','top-apps'].includes(card.type))" class="widget-footnote">{{view.note}}</p>
       <WidgetAction v-if="view.action" :href="link" icon="right">{{view.action}}</WidgetAction>
     </template>
   </WidgetCard>

@@ -30,13 +30,15 @@
 /* Trends have a real chart region with flexible height, not a decorative line in a box. */
 .widget-trend { justify-content:flex-start; }
 .widget-trend-chart { flex:1 1 54px; min-height:48px; max-height:130px; min-width:0; display:flex; align-items:stretch; color:var(--home-trend-ink); padding-block:5px; }
+.home-movement-trend { display:flex; flex:1; flex-direction:column; gap:var(--home-space-xs); }
+.home-movement-trend .widget-trend-chart { flex:1 1 48px; max-height:72px; }
 .widget-trend-chart > * { width:100%; min-height:48px; display:flex; align-items:stretch; }
 .widget-trend-chart svg { display:block; width:100%; height:100%; min-height:48px; overflow:visible; }
 .widget-chart-guide { stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke; }
 .widget-chart-selection { stroke:var(--muted); stroke-dasharray:2 3; vector-effect:non-scaling-stroke; }
 .widget-trend-chart.widget-plot-compact { height:38px; min-height:38px; padding:0; }
 .widget-plot-compact > *, .widget-plot-compact svg { min-height:38px; }
-.widget-status .widget-stat-grid { margin-block-start:auto; }
+/* Status metrics flow together; only the common footer anchors to the card bottom. */
 .widget-record-list { display:flex; flex-direction:column; list-style:none; margin:0; padding:0; flex:1; gap:0; }
 .widget-record-list li { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; justify-content:center; padding:9px 0; }
 .widget-record-list li + li { border-top:1px solid var(--line); }
@@ -81,7 +83,7 @@
 .home-quick-form textarea { resize:vertical; flex:1 1 4.5rem; min-height:4.5rem; }
 @container (max-width:240px) { .home-quick-fields { grid-template-columns:minmax(0,1fr); } .widget-stat-preview { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 /* Composition-specific sizing: widen only when the content has room. */
-.widget-workout .widget-record-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-content:start; gap:var(--home-space-sm) var(--home-space-lg); }
+.widget-workout .widget-record-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr)); align-content:start; gap:var(--home-space-sm) var(--home-space-lg); }
 .widget-workout-more { margin:0; color:var(--muted); font-size:var(--home-secondary-size); }
 .widget-workout-more-narrow { display:none; }
 @container (max-width:350px) {
@@ -89,10 +91,10 @@
   .widget-workout-more-wide { display:none; }
   .widget-workout-more-narrow { display:block; }
 }
-.widget-workout .widget-record-list li { border-top:1px solid var(--line); padding:8px 0; }
-.widget-workout .widget-record-line { gap:6px; }
-.widget-workout .widget-record-copy { flex-basis:0; }
-.widget-workout .widget-record-value { white-space:normal; }
+.widget-workout .widget-record-list li { border-top:1px solid var(--line); padding:8px 0; justify-content:flex-start; }
+.widget-workout .widget-record-line { display:grid; grid-template-columns:1rem minmax(0,1fr); align-items:start; gap:var(--home-space-xs) 6px; }
+.widget-workout .widget-record-index { line-height:1.55; }
+.widget-workout .widget-record-value { grid-column:2; text-align:start; white-space:normal; color:var(--muted); font-size:var(--home-secondary-size); }
 .widget-record-milestone .widget-progress { height:var(--home-track-size); }
 .widget-coverage-single { gap:4px; }
 .widget-consistency .widget-stat-grid { margin-block-start:0; }

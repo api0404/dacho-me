@@ -7,7 +7,7 @@ import WidgetAction from "./WidgetAction.vue";
 import WidgetCoverage from "./WidgetCoverage.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
-import { toast } from "../../shared/mobile/toast";
+import WidgetSparkline from "./WidgetSparkline.vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import {
@@ -67,6 +67,7 @@ import { average, completeDay, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
 import {
   dateAt,
+  homeDiscoveryRange,
   recordedDuration,
   trainingOverview,
   weightOverview,
@@ -76,6 +77,7 @@ import {
   defaultHomeLayout,
   restoreHomeLayout,
   homeReadNeeds,
+  homeReadSourceKeys,
   homeCardMatches,
   widgetAllowed,
   createHomeCard,
@@ -191,7 +193,6 @@ const matchesContext = (card: HomeCard) =>
   homeCardMatches(card, context.value?.currentZoneId ?? null, contextLocalTime.value, new Date(contextClock.value).getDay());
 const headcountNeedsSetup = (card:HomeCard) => card.type==="headcount" && (!card.studioId || !card.context?.zoneId);
 const candidateCards = computed(() => eligibleCards.value.filter(card => card.visible && (editingLayout.value || headcountNeedsSetup(card) || matchesContext(card))));
-const readNeeds = computed(() => homeReadNeeds(candidateCards.value, available.value));
 function matchesData(card: HomeCard) {
   if (!card.context?.condition) return true;
   // These conditions are live; historical dates must not pretend to be current context.
@@ -214,6 +215,12 @@ const shownCards = computed(() => {
   const cards = candidateCards.value.filter(card=>editingLayout.value||headcountNeedsSetup(card)||matchesData(card));
   return editingLayout.value ? cards : [...cards].sort((a,b)=>Number(!!b.pinWhenActive&&!headcountNeedsSetup(b))-Number(!!a.pinWhenActive&&!headcountNeedsSetup(a)));
 });
+// First resolve context/condition prerequisites, then load the content of cards that actually render.
+// The editor intentionally previews selected cards without applying their rules.
+const readNeeds = computed(() => homeReadNeeds(
+  shownCards.value, available.value,
+  day.value===today() && !editingLayout.value ? candidateCards.value : [],
+));
 
 let contextGeneration = 0;
 let contextTimer: ReturnType<typeof setInterval> | undefined;
@@ -326,7 +333,7 @@ watch(
       location.pathname.replace(/\/$/, "") !== "/home"
     )
       return;
-    void load();
+    if (!reading) void load();
   },
   { flush: "post" },
 );
@@ -455,6 +462,8 @@ const completeActivity = computed(
     ) ?? [],
 );
 const activityAverage = computed(() => average(completeActivity.value));
+const movementTrendDates = computed(()=>Array.from({length:7},(_,i)=>dateAt(day.value,i-6)));
+const movementTrend = computed(()=>movementTrendDates.value.map(date=>completeActivity.value.find(item=>item.day===date)?.steps??null));
 const workout = computed(() =>
   training.value ? trainingOverview(training.value, day.value) : null,
 );
@@ -483,18 +492,32 @@ const widgetSources = computed<WidgetSources>(() => ({
   training: readNeeds.value.training ? training.value : undefined,
 }));
 const selectionOptions = computed(() => contextCard.value ? widgetOptions(contextCard.value, widgetSources.value) : []);
-function widgetStatus(card: HomeCard) {
-  const keys: Partial<Record<HomeCard["type"], string>> = {
-    remaining:"nutrition", meals:"nutrition", consistency:"weeks", "quick-food":"foods", "weight-velocity":"weight",
-    measurements:"body", "next-workout":"training", strength:"training", adherence:"training",
-    "current-place":"places", mobility:"places", "place-time":"places", "screen-time":"digital",
-    "activity-breakdown":"digital", "current-session":"digital", "top-apps":"digital", "journal-history":"journal",
-    insight:"insight", "saved-metric":"savedMetrics", milestones:"milestones",
-  };
-  return keys[card.type] ?? "";
+const sourceLabels: Record<string,string> = {
+  nutrition:"intake", nutritionSettings:"calorie target", weeks:"nutrition history", weight:"weight",
+  activity:"movement", training:"training", body:"measurements", foods:"favorites", places:"Places",
+  digital:"digital activity", journal:"journal", milestones:"milestones", insight:"insights",
+  savedMetrics:"saved metrics", placesCoverage:"Places coverage", digitalCoverage:"digital coverage",
+  journalCoverage:"journal coverage",
+};
+function widgetSourceKeys(card: HomeCard) {
+  return homeReadSourceKeys(homeReadNeeds([card],available.value,[]))
+    .map(key=>key==="nutritionSettings"&&readNeeds.value.nutritionDay?"nutrition":key);
+}
+function widgetLoading(card: HomeCard) {
+  return widgetSourceKeys(card).some(key=>loading[key]);
+}
+function widgetError(card: HomeCard) {
+  const failed=widgetSourceKeys(card).filter(key=>errors[key]);
+  return failed.length?"Could not refresh "+failed.map(key=>sourceLabels[key]??key).join(", ")+".":"";
+}
+function retryWidget(card: HomeCard) {
+  const keys=widgetSourceKeys(card);
+  const failed=keys.filter(key=>errors[key]);
+  return reading ? load() : loadSources(failed.length?failed:keys);
 }
 watch(() => appUser.value?.id, () => {
   extras.value = {};
+  for(const key of Object.keys(errors))errors[key]="";
   for(const key of Object.keys(sourceReady))sourceReady[key]=false;
   insightCacheKey=""; insightLoadedAt=0;
   savedQueries.value = [];
@@ -506,7 +529,8 @@ watch(() => appUser.value?.id, () => {
   training.value = undefined;
   activity.value = undefined;
 });
-async function load() {
+async function load() { return loadSources(); }
+async function loadSources(only?: readonly string[]) {
   reading = true;
   const version = ++revision,
     selectedDay = day.value,
@@ -514,8 +538,10 @@ async function load() {
   try {
     await loadAccess();
   } catch {
-    errors.connection = "Could not check your session. Reconnect and retry.";
-    reading = false;
+    if(version===revision) {
+      errors.connection = "Could not check your session. Reconnect and retry.";
+      reading = false;
+    }
     return;
   }
   if (version !== revision) return;
@@ -526,12 +552,16 @@ async function load() {
   }
   savedQueries.value = readSaved(localStorage, appUser.value.id);
   const needs = readNeeds.value;
-  readSignature = JSON.stringify(needs);
-  for (const key of ["nutrition", "weeks", "weight", "training", "activity", "body", "foods", "places", "digital", "journal", "milestones", "insight", "savedMetrics", "sync", "placesCoverage", "digitalCoverage", "journalCoverage", "nutritionSettings"]) {
-    loading[key] = false;
-    errors[key] = "";
-  }
+  const signature = JSON.stringify(needs);
+  // A changed layout needs a full read even when the user requested a scoped retry.
+  if (only && signature!==readSignature) only=undefined;
+  readSignature = signature;
+  const planned = new Set(homeReadSourceKeys(needs));
+  for (const key of Object.keys(loading)) loading[key]=false;
+  for (const key of Object.keys(errors)) if(key!=="connection"&&!planned.has(key)) errors[key]="";
+  if(!planned.has("insight")) { insightCacheKey=""; insightLoadedAt=0; }
   async function card(key: string, read: () => Promise<() => void>) {
+    if(only&&!only.includes(key)) return;
     loading[key] = true;
     errors[key] = "";
     try {
@@ -543,7 +573,10 @@ async function load() {
         errors[key] = cause instanceof Error ? cause.message : "Could not refresh this summary.";
       }
     } finally {
-      if (version === revision) loading[key] = false;
+      if (version === revision) {
+        loading[key] = false;
+        if(key==="insight"){insightCacheKey=selectedDay;insightLoadedAt=Date.now();}
+      }
     }
   }
   await Promise.all([
@@ -608,11 +641,11 @@ async function load() {
       const data = await apiJson<GoalOverview>("/goals/overview", {cache:"no-store"});
       return () => { extras.value.milestones = data; };
     }) : Promise.resolve(),
-    needs.insight && !(sourceReady.insight && insightCacheKey === selectedDay && Date.now()-insightLoadedAt < 300000) ? card("insight", async () => {
+    needs.insight && (only?.includes("insight") || insightCacheKey !== selectedDay || Date.now()-insightLoadedAt >= 300000) ? card("insight", async () => {
       const data = await apiJson<DiscoveryResult>("/analytics/discover", {
-        method:"POST",body:JSON.stringify({range:{start:dateAt(selectedDay,-30),end:selectedDay},limit:3}),cache:"no-store"
+        method:"POST",body:JSON.stringify({range:homeDiscoveryRange(selectedDay,today()),limit:3}),cache:"no-store"
       });
-      return () => { extras.value.insight = data; insightCacheKey=selectedDay; insightLoadedAt=Date.now(); };
+      return () => { extras.value.insight = data; };
     }) : Promise.resolve(),
     needs.savedMetricIds.length ? card("savedMetrics", async () => {
       const definitions = savedQueries.value.filter(q=>needs.savedMetricIds.includes(q.id)&&q.draft.mode==="query"&&!q.draft.second&&!q.draft.groupBy);
@@ -683,8 +716,12 @@ async function load() {
       : Promise.resolve(),
   ]);
   if (version === revision) {
-    refresh.freshness.markFresh(freshnessVersion);
     reading = false;
+    if(onHome()&&JSON.stringify(readNeeds.value)!==readSignature) {
+      void load();
+      return;
+    }
+    if(!only)refresh.freshness.markFresh(freshnessVersion);
   }
 }
 const awaitingActivityShortcut = ref(false);
@@ -714,6 +751,7 @@ function rollover() {
 watch(day, (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today()) return;
   nutrition.value = undefined;
+  insightCacheKey=""; insightLoadedAt=0; errors.insight="";
   for(const key of ["nutrition","places","digital","journal","insight","placesCoverage","digitalCoverage","journalCoverage"])sourceReady[key]=false;
   extras.value = { ...extras.value, places: undefined, digital: undefined, journal: undefined, insight: undefined, placesCoverage: undefined, digitalCoverage: undefined, journalCoverage: undefined };
   void load();
@@ -815,12 +853,12 @@ onUnmounted(() => {
           <div class="home-card-content" :inert="editingLayout">
             <NutritionHomeWidget v-if="(card.type==='nutrition'||card.type==='remaining') && card.visible"
               :card="card" :day="day" :summary="nutrition" :targets="goals"
-              :data-width="card.width" :loading="loading.nutrition" :error="errors.nutrition" @retry="load"/>
+              :data-width="card.width" :loading="loading.nutrition" :error="widgetError(card)" @retry="retryWidget(card)"/>
             <WidgetCard
               v-else-if="card.type === 'weight' && card.visible"
               title="Weight" icon="weight" href="/weight" class="home-weight"
               :data-width="card.width"
-              :aria-busy="loading.weight"
+              :aria-busy="loading.weight" :refresh-error="weight?.latest&&errors.weight?'Could not refresh weight. Showing saved data.':undefined" :refresh-busy="loading.weight" @retry="retryWidget(card)"
             >
               <LoadingSkeleton
                 v-if="loading.weight && !weight"
@@ -830,7 +868,6 @@ onUnmounted(() => {
               <div v-else-if="weight?.latest" class="home-weight-details">
                 <div class="home-card-summary">
                   <WidgetMetric :value="weight.average==null?'—':kgText(weight.average)" unit="kg" label="7-day avg."/>
-                  <button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.','error',{label:'Retry',run:load})"><AppIcon name="warning" :size="16"/></button>
                   <p v-if="weightGap != null" class="home-note home-goal">
                     {{
                       weightGap === 0
@@ -841,36 +878,33 @@ onUnmounted(() => {
                 </div>
                 <WidgetPlot v-if="weightChartPoints.length>=2" :points="weightChartPoints" label="Daily median weight"/>
               </div>
-              <p v-else class="home-note">
-                {{ errors.weight || "No weight recorded yet." }}
-              </p>
+              <WidgetState v-else-if="errors.weight" title="Unable to refresh weight" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
+              <p v-else class="home-note">No weight recorded yet.</p>
               <template #footer><WidgetAction href="/weight?action=log#weight" icon="add">Log weight</WidgetAction></template>
             </WidgetCard>
             <WidgetCard
               v-else-if="card.type === 'activity' && card.visible"
               title="Movement" icon="activity" href="/training#movement" class="home-activity"
               :data-width="card.width"
-              :aria-busy="loading.activity"
+              :aria-busy="loading.activity" :refresh-error="activity&&errors.activity?widgetError(card)+' Showing loaded data.':undefined" :refresh-busy="loading.activity" @retry="retryWidget(card)"
             >
               <LoadingSkeleton
                 v-if="loading.activity && !activity"
                 :count="2"
                 label="Loading activity…"
               />
-              <WidgetMetricPair v-else-if="activity">
-                <WidgetMetric :value="count(activityDay?.steps)" label="Steps" :context="movement.historical?'Latest · '+formatDay(activityDay!.day):undefined"/>
-                <template #secondary><WidgetMetric :value="count(activityAverage)" label="7-day avg." compact/></template>
-              </WidgetMetricPair>
-              <p v-else class="home-note">
-                {{ errors.activity || "No activity recorded yet." }}
-              </p>
-              <p
-                v-if="activity && errors.activity"
-                class="home-note"
-                role="status"
-              >
-                Could not refresh · showing loaded data.
-              </p>
+              <template v-else-if="activity">
+                <WidgetMetricPair>
+                  <WidgetMetric :value="count(activityDay?.steps)" label="Steps" :context="movement.historical?'Latest · '+formatDay(activityDay!.day):undefined"/>
+                  <template #secondary><WidgetMetric :value="count(activityAverage)" label="7-day avg." secondary/></template>
+                </WidgetMetricPair>
+                <div v-if="completeActivity.length" class="home-movement-trend">
+                  <p class="widget-metric-label">{{completeActivity.length}}/7 complete days</p>
+                  <WidgetSparkline :values="movementTrend" :labels="movementTrendDates" label="Completed daily steps" unit="steps"/>
+                </div>
+              </template>
+              <WidgetState v-else-if="errors.activity" title="Unable to refresh movement" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
+              <p v-else class="home-note">No activity recorded yet.</p>
               <template #footer>
                 <WidgetAction v-if="activityShortcutUrl" :href="activityShortcutUrl" trailing-icon="external" rel="external" @click="awaitingActivityShortcut=true">Sync activity</WidgetAction>
                 <WidgetAction v-else href="/training#activity-settings">Set up shortcut</WidgetAction>
@@ -880,7 +914,7 @@ onUnmounted(() => {
               v-else-if="card.type === 'training' && card.visible"
               title="Training" icon="training" :href="workout?.logged.length===1?'/training?session='+encodeURIComponent(workout.logged[0].id)+'#sessions':'/training#sessions'" class="home-training"
               :data-width="card.width"
-              :aria-busy="loading.training"
+              :aria-busy="loading.training" :refresh-error="training&&errors.training?widgetError(card)+' Showing loaded data.':undefined" :refresh-busy="loading.training" @retry="retryWidget(card)"
             >
               <LoadingSkeleton
                 v-if="loading.training && !training"
@@ -911,16 +945,8 @@ onUnmounted(() => {
                 </div>
                 <WidgetCoverage single :rows="[{label:'Workouts this week',days:workout.week.map(item=>item.logged)}]" :dates="workout.week.map(item=>item.day)" :future="workout.week.map(item=>item.future)" present-label="Workout logged" missing-label="No workout logged"/>
               </div>
-              <p v-else class="home-note">
-                {{ errors.training || "No training history recorded." }}
-              </p>
-              <p
-                v-if="training && errors.training"
-                class="home-note"
-                role="status"
-              >
-                Could not refresh · showing loaded data.
-              </p>
+              <WidgetState v-else-if="errors.training" title="Unable to refresh training" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
+              <p v-else class="home-note">No training history recorded.</p>
             </WidgetCard>
             <GymOccupancy
               v-else-if="card.type === 'gym' && card.visible"
@@ -949,34 +975,20 @@ onUnmounted(() => {
               :sessions="
                 training && !training.omitted ? training.sessions : undefined
               "
-              :loading="
-                !!(
-                  loading.weeks ||
-                  loading.weight ||
-                  loading.activity ||
-                  loading.training
-                )
-              "
-              :error="
-                !!(
-                  errors.weeks ||
-                  errors.weight ||
-                  errors.activity ||
-                  errors.training
-                )
-              "
+              :loading="widgetLoading(card)"
+              :error="!!widgetError(card)" :error-detail="widgetError(card)" @retry="retryWidget(card)"
             />
             <JournalPrompts v-else-if="card.type === 'journal-prompts'" :data-width="card.width" home />
-            <QuickFoodWidget v-else-if="card.type === 'quick-food'" :data-width="card.width" :day="day" :foods="extras.foods" :loading="loading.foods" :error="errors.foods" @saved="load" />
+            <QuickFoodWidget v-else-if="card.type === 'quick-food'" :data-width="card.width" :day="day" :foods="extras.foods" :loading="loading.foods" :error="widgetError(card)" @saved="load" @retry="retryWidget(card)" />
             <QuickJournalWidget v-else-if="card.type === 'journal-quick'" :data-width="card.width" :day="day" @saved="load" />
             <CompactHomeWidget
               v-else-if="!standardWidgets.has(card.type)"
               :card="card"
               :view="widgetView(card, widgetSources)"
-              :loading="loading[widgetStatus(card)]"
-              :error="errors[widgetStatus(card)]"
+              :loading="widgetLoading(card)"
+              :error="widgetError(card)"
               @configure="editContext(card)"
-              @retry="load"
+              @retry="retryWidget(card)"
             />
           </div>
           <template v-if="editingLayout && card.visible">
@@ -1040,13 +1052,10 @@ onUnmounted(() => {
       <p v-else-if="!hasTrackers" class="muted">
         Open the account menu to access your enabled tools and settings.
       </p>
-      <button
-        v-if="Object.values(errors).some(Boolean)"
-        type="button"
-        @click="load"
-      >
-        Retry summaries
-      </button>
+      <div v-if="errors.connection" class="home-connection-error" role="alert">
+        <p class="home-note">{{errors.connection}}</p>
+        <WidgetAction @click="load">Retry connection</WidgetAction>
+      </div>
     </div>
     <AppSheet :open="!!contextCard" :title="contextCard ? contextCard.label + (widgetDefinition(contextCard.type)?.selection ? ' · Settings' : ' · Visibility') : 'Widget visibility'" @close="saveContext">
       <div v-if="contextCard" class="home-context-settings">

@@ -10,7 +10,7 @@ import { appUser } from "../../shared/mobile/access";
 import { pendingBooking, confirmBooking } from "../../shared/pendingBooking";
 import type { Food, Entry } from "../nutrition/types";
 const props=defineProps<{day:string;foods?:Food[];loading?:boolean;error?:string}>();
-const emit=defineEmits<{saved:[]}>();
+const emit=defineEmits<{saved:[];retry:[]}>();
 const formId=useId();
 const favorite=computed(()=> (props.foods??[]).filter(f=>f.favorite&&f.unit).sort((a,b)=>a.name.localeCompare(b.name)));
 const selection=ref(""),quantity=ref<number|string>(""),busy=ref(false),message=ref(""),failure=ref("");
@@ -37,7 +37,7 @@ async function save(){
 }
 </script>
 <template>
-  <WidgetCard title="Quick add food" icon="foodCapture" :href="'/nutrition?date='+day+'&action=quick-add#today'" class="home-quick-widget" :aria-busy="busy||loading||undefined">
+  <WidgetCard title="Quick add food" icon="foodCapture" :href="'/nutrition?date='+day+'&action=quick-add#today'" class="home-quick-widget" :aria-busy="busy||loading||undefined" :refresh-error="favorite.length&&error?error+' Showing loaded favorites.':undefined" :refresh-busy="loading" @retry="emit('retry')">
     <form v-if="favorite.length" :id="formId" class="home-quick-form" @submit.prevent="save">
       <div v-if="favorite.length>1" class="home-quick-favorites" aria-label="Favorite food shortcuts"><button v-for="f in favorite.slice(0,3)" :key="f.id" type="button" :aria-pressed="selection===f.id" :disabled="busy" @click="selection=f.id">{{f.name}}</button></div>
       <div class="home-quick-fields">
@@ -46,7 +46,7 @@ async function save(){
       </div>
       <WidgetStatGrid v-if="preview.length" :rows="preview" variant="preview" aria-label="Estimated portion macros"/>
     </form>
-    <WidgetState v-else :title="loading?'Loading favorites…':error?'Unable to load favorites':'No favorites yet'" :description="!loading&&!error?'Mark foods as favorites in Nutrition.':undefined" :icon="error?'warning':'foodCapture'"/>
+    <WidgetState v-else :title="loading?'Loading favorites…':error?'Unable to load favorites':'No favorites yet'" :description="error||(!loading?'Mark foods as favorites in Nutrition.':undefined)" :icon="error?'warning':'foodCapture'" :action="error?'Retry':undefined" @action="emit('retry')"/>
     <p v-if="failure" class="home-note" role="alert">{{failure}}</p>
     <p v-if="message" class="home-note" role="status">{{message}}</p>
     <template #footer>

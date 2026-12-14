@@ -2,6 +2,7 @@
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetMetric from "../home/WidgetMetric.vue";
 import WidgetProgress from "../home/WidgetProgress.vue";
+import WidgetState from "../home/WidgetState.vue";
 import {percent,targetLabel} from "./model";
 import { computed, onMounted, ref } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
@@ -68,7 +69,7 @@ onMounted(() => {
 });
 </script>
 <template>
-  <WidgetCard tag="section" title="Goals" icon="goals" href="/goals" class="home-goals" aria-label="Goals overview" :context="milestone?dateLabel(milestone.deadline)+' · '+daysLabel(milestone.remainingDays):undefined">
+  <WidgetCard tag="section" title="Goals" icon="goals" href="/goals" class="home-goals" aria-label="Goals overview" :context="milestone?dateLabel(milestone.deadline)+' · '+daysLabel(milestone.remainingDays):undefined" :refresh-error="error&&data?'Could not refresh goals. Showing loaded data.':undefined" @retry="load">
     <div v-if="milestone" class="home-goals-milestone">
       <p>{{ milestone.name }}</p>
       <span>{{ milestone.achieved }} of {{ milestone.total }} achieved</span>
@@ -84,15 +85,8 @@ onMounted(() => {
         </a>
       </li>
     </ul>
-    <p v-else class="home-note">
-      <a href="/goals">{{
-        error
-          ? "Goals unavailable · retry"
-          : data?.goals.length
-            ? "All goals achieved · view goals"
-            : "Set your next goals"
-      }}</a>
-    </p>
+    <WidgetState v-else-if="error&&!data" title="Goals unavailable" icon="warning" action="Retry" @action="load"/>
+    <p v-else class="home-note"><a href="/goals">{{data?.goals.length?"All goals achieved · view goals":"Set your next goals"}}</a></p>
   </WidgetCard>
 </template>
 <style scoped>

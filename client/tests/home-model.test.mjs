@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeContextMatches, homeCardMatches, dataConditionMatches } from "../src/features/home/layout.ts";
+import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeReadSourceKeys, homeContextMatches, homeCardMatches, dataConditionMatches } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay, homeDiscoveryRange } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
   const layout = restoreHomeLayout([
     { id: "activity", width: "full", visible: false },
@@ -208,4 +208,23 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(intake.rows[0].amount,"7");
  const coverage=widgetView(card("coverage"),base);
  assert.equal(coverage.dates.length,7);
+});
+
+test("Discovery Home queries use 60 elapsed calendar days, never today's incomplete records",()=>{
+  assert.deepEqual(homeDiscoveryRange("2026-12-14","2026-12-14"),{lastDays:60});
+  assert.deepEqual(homeDiscoveryRange("2026-12-13","2026-12-14"),{start:"2026-10-15",end:"2026-12-13"});
+  assert.deepEqual(homeDiscoveryRange("2026-01-01","2026-01-02"),{start:"2025-11-03",end:"2026-01-01"});
+});
+test("Conditional visibility probes do not load hidden widget content or become unrelated widget errors",()=>{
+  const available={nutrition:true,weight:true,training:true,analytics:true,digital:true};
+  const candidate={...defaultHomeLayout.find(card=>card.id==="top-apps"),visible:true,context:{condition:"intake-gap"}};
+  const hidden=homeReadNeeds([],available,[candidate]);
+  assert.deepEqual(homeReadSourceKeys(hidden),["nutrition"]);
+  const visible=homeReadNeeds([candidate],available,[candidate]);
+  assert.deepEqual(homeReadSourceKeys(visible),["nutrition","digital"]);
+  const insight={...defaultHomeLayout.find(card=>card.id==="insight"),visible:true,context:{condition:"insight-available"}};
+  assert.deepEqual(homeReadSourceKeys(homeReadNeeds([],available,[insight])),["insight"]);
+  assert.deepEqual(homeReadSourceKeys(homeReadNeeds([],available,[{...insight,visible:false}])),[]);
+  assert.deepEqual(homeReadSourceKeys(homeReadNeeds([defaultHomeLayout.find(card=>card.id==="nutrition")],available,[])),["nutrition"]);
+  assert.equal(homeReadNeeds([defaultHomeLayout.find(card=>card.id==="weeks")],available,[]).nutritionSettings,false);
 });

@@ -20,3 +20,6 @@ Every Home widget renders WidgetCard (one header, content region, optional foote
 Ranked applications now specialize the same record-list renderer used by other list widgets. The training week uses the same day-strip/matrix primitive as nutrition consistency and data coverage, with an explicit future-day state. Capture and check-in submit actions occupy the shared footer. Browser regression coverage exercises the complete widget catalog in both widths and checks the common shell contract.
 
 The paired-metric primitive is shared by intake and movement. Both calorie metrics remain visible even if only one nutrition card is selected; both variants use identical rendering geometry.
+
+## Source isolation and refresh
+Home plans context/visibility prerequisites separately from the contents of rendered cards. A hidden conditional card may need a small probe, but its unrelated content is not fetched, and it cannot create a global summary failure. Visible widgets own their source-specific retry and stale-data notices through WidgetCard. Coverage and trends aggregate only their required source errors. Discovery uses a 60-day elapsed range (server-relative for Today) and caches both successful and failed attempts for five minutes unless explicitly retried. Browser regression tests cover disabled, conditional-hidden, and visible failed Insight cards.
