@@ -20,3 +20,40 @@ test("Digital Activity handles unknown AFK, conflicts and DST day lengths withou
   assert.equal(calendar.startOfDay("2026-03-30")-calendar.startOfDay("2026-03-29"),23*3600000);
   assert.equal(calendar.startOfDay("2026-10-26")-calendar.startOfDay("2026-10-25"),25*3600000);
 });
+
+test("AFK duplicate states preserve foreground evidence and bound inference to real switches",()=>{
+  const minute=60_000, end=40*minute, split=20*minute;
+  const rows=[
+    row("a","afk",0,end,{afk:"afk"}),
+    row("a","afk",0,end,{afk:"not-afk"}),
+    row("a","window",0,split,{app:"rainbowsix.exe"}),
+    row("a","window",split+1000,end,{app:"brave.exe"}),
+    row("a","browser",split+1000,end,{app:"brave",domain:"example.com"}),
+    row("b","window",18*minute,22*minute,{app:"code"}),
+    row("b","afk",18*minute,22*minute,{afk:"not-afk"}),
+  ];
+  const spans=sweep(rows,0,end);
+  const s=summarize(spans,0,end);
+  assert.equal(s.unique,4*minute);
+  assert.equal(s.unknown,end);
+  assert.equal(s.inferredDeviceTime,10*minute-1000);
+  assert.equal(s.estimatedUnique,10*minute);
+  assert.equal(s.foregroundDeviceTime,end-1000+4*minute);
+  assert.equal(s.inferredApps.reduce((n,x)=>n+x.milliseconds,0),s.inferredDeviceTime);
+  assert.ok(spans.some(x=>x.reason==="afk_conflict"&&x.app==="rainbowsix"&&x.inferred));
+  assert.ok(spans.some(x=>x.reason==="afk_conflict"&&x.app==="rainbowsix"&&!x.inferred));
+  assert.ok(spans.some(x=>x.reason==="afk_conflict"&&!x.app&&!x.inferred));
+  assert.deepEqual(s.uncertainty,[{name:"afk_conflict",milliseconds:end}]);
+  assert.deepEqual(summarize(sweep([...rows].reverse(),0,end),0,end),s);
+});
+test("Static foreground, missing AFK, and conflicting windows are not inferred",()=>{
+  const end=3600000;
+  const conflict=[row("a","afk",0,end,{afk:"afk"}),row("a","afk",0,end,{afk:"not-afk"})];
+  const windows=[row("a","window",0,end,{app:"rainbowsix.exe"})];
+  assert.equal(summarize(sweep([...conflict,...windows],0,end),0,end).inferredDeviceTime,0);
+  assert.equal(sweep(windows,0,end)[0].reason,"afk_missing");
+  assert.equal(sweep([row("a","afk",0,end,{afk:"not-afk"})],0,end)[0].reason,"window_missing");
+  const conflicting=sweep([...windows,row("a","window",0,end,{app:"code"}),row("a","afk",0,end,{afk:"not-afk"})],0,end);
+  assert.equal(conflicting[0].reason,"window_conflict");
+  assert.equal(summarize(conflicting,0,end).estimatedUnique,0);
+});

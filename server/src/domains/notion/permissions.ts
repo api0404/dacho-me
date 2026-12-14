@@ -12,12 +12,13 @@ export const permissionGroups = [
   { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }, { scope: "places:detail", label: "Read named visits, journeys and timestamps" }] },
   { name: "Digital activity", permissions: [{ scope: "digital:summary", label: "Read app and domain summaries" }, { scope: "digital:detail", label: "Read chronological app and hostname activity" }] },
   { name: "Journal", permissions: [{ scope: "journal:read", label: "Read private entries" }, { scope: "journal:write", label: "Write entries" }, { scope: "journal:settings", label: "Manage settings" }] },
+  { name: "Production deployment", permissions: [{ scope: "deployment:read", label: "Read release status" }, { scope: "deployment:write", label: "Deploy checked main to production" }] },
   { name: "Public Pages", permissions: [{ scope: "pages:read", label: "Read pages and drafts" }, { scope: "pages:write", label: "Create and edit drafts" }, { scope: "pages:publish", label: "Publish, unpublish and edit live pages" }] },
 ] as const satisfies readonly { name: string; permissions: readonly { scope: Scope; label: string }[] }[];
 
 export const notionScopes: Scope[] = permissionGroups.flatMap<Scope>(group => group.permissions.map(permission => permission.scope));
 const detail = (scope: Scope) => scope === "places:detail" || scope === "digital:detail";
-const restricted = (scope: Scope) => detail(scope) || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
+const restricted = (scope: Scope) => scope.startsWith("deployment:") || detail(scope) || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
 export const defaultNotionScopes = notionScopes.filter(scope => !restricted(scope));
 
 export type PermissionConnection = {
@@ -33,7 +34,7 @@ export async function permissionConnection(user: string, lock = false) {
   )).rows[0];
 }
 
-export function connectionPermissions(connection: PermissionConnection | undefined, grants: ModuleGrants) {
+export function connectionPermissions(connection: PermissionConnection | undefined, grants: ModuleGrants, releaseAllowed = false) {
   const source = connection?.command_source_id ?? null;
   const matches = (value: string | undefined) => !!source && !!value && value.replace(/-/g, "").toLowerCase() === source.replace(/-/g, "").toLowerCase();
   // Only pre-migration connections can have null scopes. Preserve their existing
@@ -45,17 +46,17 @@ export function connectionPermissions(connection: PermissionConnection | undefin
   const pagePublish = pages && matches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
   const selected: Scope[] = !source ? [] : legacy
     ? notionScopes.filter(scope => !restricted(scope) ||
-      (detail(scope) ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
+      (detail(scope) || scope.startsWith("deployment:") ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
         scope.startsWith("journal:") ? journal : scope === "pages:publish" ? pagePublish : pages))
     : connection?.command_permission_source_id === source
       ? notionScopes.filter(scope => connection?.command_scopes?.includes(scope))
       : [];
-  const effective = selected.filter(scope => scopeEnabled(grants, scope));
+  const effective = selected.filter(scope => scopeEnabled(grants, scope, releaseAllowed));
   return { sourceId: source, revision: connection?.command_permission_revision ?? null, legacy, sensitive, journal, pages, pagePublish, selected, effective };
 }
 
-export function permissionState(connection: PermissionConnection | undefined, grants: ModuleGrants) {
-  const policy = connectionPermissions(connection, grants);
+export function permissionState(connection: PermissionConnection | undefined, grants: ModuleGrants, releaseAllowed = false) {
+  const policy = connectionPermissions(connection, grants, releaseAllowed);
   return {
     sourceId: policy.sourceId,
     revision: policy.revision,
@@ -63,7 +64,7 @@ export function permissionState(connection: PermissionConnection | undefined, gr
     selected: policy.effective,
     groups: permissionGroups.map(group => ({
       name: group.name,
-      permissions: group.permissions.map(permission => ({ ...permission, available: scopeEnabled(grants, permission.scope) })),
+      permissions: group.permissions.map(permission => ({ ...permission, available: scopeEnabled(grants, permission.scope, releaseAllowed) })),
     })),
   };
 }

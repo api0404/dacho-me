@@ -1,3 +1,4 @@
+import { releaseAccess } from "../integrations/release-access.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -75,7 +76,7 @@ async function access(user: string, lock = false) {
       403,
       "Sign in with a verified account before using tracker tools.",
     );
-  const policy = connectionPermissions(await permissionConnection(user, lock), grants);
+  const policy = connectionPermissions(await permissionConnection(user, lock), grants, releaseAccess(user, account.role));
   return { grants, admin: account.role === "admin", ...policy };
 }
 type Access = Awaited<ReturnType<typeof access>>;
@@ -220,7 +221,7 @@ export async function executeInboxTool(
   };
   // Starting an import has its own durable request-ID handling and starts
   // asynchronous work after committing; never wrap the launch in a transaction.
-  if (item.action === "start_boostcamp_sync") {
+  if (item.action === "start_boostcamp_sync" || item.action === "deploy_release") {
     const current = await access(user);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");

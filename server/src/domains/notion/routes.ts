@@ -1,3 +1,4 @@
+import { activeReleaseAccess } from "../integrations/release-access.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { requireBrowser } from "../identity/authorization.js";
@@ -56,7 +57,7 @@ async function state(user: string) {
     parentId: connection?.parent_id ?? null,
     commandsAvailable:
       enabled() && process.env.DACHO_NOTION_COMMANDS_ENABLED === "true",
-    permissions: permissionState(await permissionConnection(user), await notionGrants(user)),
+    permissions: permissionState(await permissionConnection(user), await notionGrants(user), await activeReleaseAccess(user)),
     commands: {
       enabled: commands?.command_enabled ?? false,
       ready: !!commands?.command_source_id,
@@ -214,7 +215,8 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         throw new HttpError(409, "Inbox permissions changed. Reload settings.");
       const grants = await notionGrants(user);
       const selected = notionScopes.filter(scope => requested.includes(scope));
-      if (selected.some(scope => !scopeEnabled(grants, scope)))
+      const releaseAllowed = await activeReleaseAccess(user);
+      if (selected.some(scope => !scopeEnabled(grants, scope, releaseAllowed)))
         throw new HttpError(403, "A requested module is not enabled.");
       if (current.command_permission_source_id === current.command_source_id &&
           JSON.stringify(current.command_scopes) === JSON.stringify(selected))
