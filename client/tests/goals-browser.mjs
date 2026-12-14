@@ -225,11 +225,11 @@ try{
  await done.click();
  await page.reload();
  await cards.first().waitFor();
- const layout=await cards.evaluateAll(items=>items.map(card=>[card.classList[1],card.dataset.width]));
+ const layout=await cards.evaluateAll(items=>items.map(card=>[card.closest('[data-home-card]').dataset.homeCard,card.dataset.width]));
  assert.deepEqual(layout,[
-  ['home-weight','full'],['home-nutrition','half'],['home-training','full'],
-  ['home-goals','full'],['home-weekly','half'],
-  ['home-journal-prompts','half'],
+  ['weight','full'],['nutrition','half'],['training','full'],
+  ['goals','full'],['weeks','half'],
+  ['journal-prompts','half'],
  ]);
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:844});
