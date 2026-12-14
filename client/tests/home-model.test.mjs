@@ -166,3 +166,33 @@ test("Data-driven visibility fails closed when data is missing and loads require
   assert.equal(homeReadNeeds([card],{nutrition:true,weight:false,training:true}).nutritionDay,true);
   assert.equal(homeReadNeeds([card],{nutrition:false,weight:false,training:true}).nutritionDay,false);
 });
+
+test("Home widget models preserve estimated activity evidence and use different visual payloads",async()=>{
+ const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
+ const {widgetView,combinedRanks}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const day="2026-12-14";
+ const base={day,today:day,saved:[]};
+ const card=(type)=>({type,id:type,width:"half",label:type,visible:true});
+ const source={...base,digital:{unique:60*60000,estimatedUnique:69*60000,hasObservations:true,apps:[{name:"brave",milliseconds:50*60000},{name:"rainbowsix",milliseconds:7*60000}],inferredApps:[{name:"brave",milliseconds:6*60000}],categories:[{name:"Browsing",milliseconds:50*60000}],inferredCategories:[{name:"Browsing",milliseconds:6*60000}],deviceTime:60*60000,inferredDeviceTime:9*60000,unknown:12*60000,lanes:[]}};
+ assert.deepEqual(combinedRanks(source.digital.apps,source.digital.inferredApps).map(r=>[r.name,r.milliseconds]),[["brave",56*60000],["rainbowsix",7*60000]]);
+ const ranks=widgetView(card("top-apps"),source);
+ assert.equal(ranks.value,undefined,"rank widget does not duplicate the large screen time metric");
+ assert.equal(ranks.rows[0].label,"Brave");
+ assert.equal(ranks.rows[0].value,"56 min");
+ assert.ok(ranks.rows[0].fraction>ranks.rows[1].fraction);
+ const breakdown=widgetView(card("activity-breakdown"),source);
+ assert.equal(breakdown.segments[0].value,"56 min");
+ assert.equal(breakdown.segments[0].fraction,1);
+ const screen=widgetView(card("screen-time"),source);
+ assert.equal(screen.value,"1h 9m");
+ assert.equal(screen.context,"Confirmed 1h 0m");
+ assert.equal(screen.segments.length,3);
+ const missing=widgetView(card("screen-time"),base);
+ assert.equal(missing.value,"—");
+ const remaining=widgetView(card("remaining"),{...base,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});
+ assert.equal(remaining.rows[0].amount,"173");
+ assert.equal(remaining.rows[0].secondary,"left");
+ assert.equal(remaining.progress,450/4250);
+ const coverage=widgetView(card("coverage"),base);
+ assert.equal(coverage.dates.length,7);
+});

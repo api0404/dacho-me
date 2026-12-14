@@ -7,3 +7,6 @@ Cards use container queries and intrinsic height with equal-height grid neighbor
 Visibility supports location, local time, weekdays, and optional live data conditions for missing weight, calorie gap, recent workouts, available ranked insight and overdue desktop sync. Conditions fail closed if data cannot be read. Rules apply to Today, not historical selections. Shared sources are read when a candidate card needs them, including visibility dependencies.
 
 Verification: existing home model tests extended for repeated instances, legacy restoration, conditional reads and visibility. Training browser checks include configurable strength card and compact widths 320/390/1280. Full CI must pass before merge.
+
+## Presentation
+The generic summary/details split is replaced by content-specific compositions: macro gap, ranked applications, categorical distributions, time series, record lists, plan completion, place/session status, check-ins and coverage. Common typography, chart primitives, row components, actions and tokens remain reusable. Digital activity cards use the same estimated/confirmed evidence contract as the module. Wide layouts only switch to columns where the content benefits; row height remains intrinsic and paired cards stretch. New visual components preserve the stored layout and ID contracts.

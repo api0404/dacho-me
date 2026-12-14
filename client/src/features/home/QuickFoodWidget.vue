@@ -10,6 +10,7 @@ const emit=defineEmits<{saved:[]}>();
 const favorite=computed(()=> (props.foods??[]).filter(f=>f.favorite&&f.unit).sort((a,b)=>a.name.localeCompare(b.name)));
 const selection=ref(""),quantity=ref<number|string>(""),busy=ref(false),message=ref(""),failure=ref("");
 const food=computed(()=>favorite.value.find(f=>f.id===selection.value));
+const preview=computed(()=>food.value&&typeof quantity.value==="number"&&quantity.value>0&&food.value.macros.kcal!=null?Math.round(food.value.macros.kcal*quantity.value/100):null);
 const valid=computed(()=>!!food.value && typeof quantity.value==="number"&&Number.isFinite(quantity.value)&&quantity.value>0);
 watch(favorite, items=>{if(!items.some(f=>f.id===selection.value))selection.value=items[0]?.id??"";},{immediate:true});
 watch(selection,()=>{quantity.value=food.value?.suggested??food.value?.typical??"";message.value="";failure.value="";},{immediate:true});
@@ -36,9 +37,10 @@ async function save(){
     <form v-if="favorite.length" class="home-quick-form" @submit.prevent="save">
       <label>Favorite food<select v-model="selection" :disabled="busy"><option v-for="f in favorite" :key="f.id" :value="f.id">{{f.name}}</option></select></label>
       <label>Amount ({{food?.unit??"g"}})<input v-model.number="quantity" type="number" min="0.01" step="any" inputmode="decimal" :disabled="busy" required/></label>
-      <button type="submit" :disabled="!valid||busy" class="home-quick-submit"><AppIcon name="add" :size="16"/>Add food</button>
+      <button type="submit" :disabled="!valid||busy" class="home-quick-submit dashboard-primary"><AppIcon name="add" :size="16"/>Add food</button>
     </form>
     <p v-else class="home-note">{{loading?"Loading favorites…":error?"Could not load favorites.":"Mark foods as favorites in Nutrition."}}</p>
+    <p v-if="preview!=null&&!message&&!failure" class="widget-footnote">Estimated {{preview.toLocaleString()}} kcal</p>
     <p v-if="failure" class="home-note" role="alert">{{failure}}</p>
     <p v-if="message" class="home-note" role="status">{{message}}</p>
     <a class="home-widget-action" :href="'/nutrition?date='+day+'&action=quick-add#today'">All foods</a>
