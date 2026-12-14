@@ -9,14 +9,15 @@ export const permissionGroups = [
   { name: "Training & movement", permissions: [{ scope: "training:read", label: "Read workouts" }, { scope: "training:sync", label: "Start imports" }, { scope: "activity:read", label: "Read movement" }] },
   { name: "Goals", permissions: [{ scope: "goals:read", label: "Read" }, { scope: "goals:write", label: "Write" }] },
   { name: "Gym occupancy", permissions: [{ scope: "occupancy:read", label: "Read forecasts" }] },
-  { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }] },
-  { name: "Digital activity", permissions: [{ scope: "digital:summary", label: "Read app and domain summaries" }] },
+  { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }, { scope: "places:detail", label: "Read named visits, journeys and timestamps" }] },
+  { name: "Digital activity", permissions: [{ scope: "digital:summary", label: "Read app and domain summaries" }, { scope: "digital:detail", label: "Read chronological app and hostname activity" }] },
   { name: "Journal", permissions: [{ scope: "journal:read", label: "Read private entries" }, { scope: "journal:write", label: "Write entries" }, { scope: "journal:settings", label: "Manage settings" }] },
   { name: "Public Pages", permissions: [{ scope: "pages:read", label: "Read pages and drafts" }, { scope: "pages:write", label: "Create and edit drafts" }, { scope: "pages:publish", label: "Publish, unpublish and edit live pages" }] },
 ] as const satisfies readonly { name: string; permissions: readonly { scope: Scope; label: string }[] }[];
 
 export const notionScopes: Scope[] = permissionGroups.flatMap<Scope>(group => group.permissions.map(permission => permission.scope));
-const restricted = (scope: Scope) => scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
+const detail = (scope: Scope) => scope === "places:detail" || scope === "digital:detail";
+const restricted = (scope: Scope) => detail(scope) || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
 export const defaultNotionScopes = notionScopes.filter(scope => !restricted(scope));
 
 export type PermissionConnection = {
@@ -44,7 +45,7 @@ export function connectionPermissions(connection: PermissionConnection | undefin
   const pagePublish = pages && matches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
   const selected: Scope[] = !source ? [] : legacy
     ? notionScopes.filter(scope => !restricted(scope) ||
-      (scope === "places:summary" || scope === "digital:summary" ? sensitive :
+      (detail(scope) ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
         scope.startsWith("journal:") ? journal : scope === "pages:publish" ? pagePublish : pages))
     : connection?.command_permission_source_id === source
       ? notionScopes.filter(scope => connection?.command_scopes?.includes(scope))
