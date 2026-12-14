@@ -13,8 +13,11 @@ Der Connector läuft am bestehenden Streamable-HTTP-Endpunkt `https://app.dacho.
 | `training:sync` | `start_boostcamp_sync`, `get_boostcamp_sync` |
 | `activity:read` | `get_movement` |
 | `places:summary` | `get_places_overview`, `get_time_distribution`, `get_mobility_summary`, `list_zones` |
+| `places:detail` | `get_places_timeline`, `list_place_visits`, `list_place_journeys`, `get_place_routines` |
 | `occupancy:read` | `get_gym_forecast`, `get_gym_occupancy_history`, `get_gym_model_evaluation` |
 | `digital:summary` | `get_digital_activity`, `get_digital_activity_breakdown` |
+| `digital:detail` | `get_digital_activity_timeline`, `get_digital_focus_blocks` |
+| Both detail scopes | `get_digital_activity_by_visit` |
 | `goals:read` | `get_goals` |
 | `goals:write` | `save_goal`, `save_milestone`, `remove_goal_or_milestone` |
 | `files:read` | `search_files`, `get_file` |
@@ -72,3 +75,21 @@ Optional scopes: `pages:read` for owned drafts and published page content, `page
 See [Semantic Analytics](semantic-analytics.md) for the shared native MCP and Notion metric catalog, bounded query and correlation contracts. Confirm availability through tool discovery after release verification.
 
 The 12D candidate adds `discover_insights` to the shared analytics tool catalog. See [Semantic Analytics](semantic-analytics.md).
+
+
+### Context detail (Places and Digital Activity)
+
+Detailed history is opt-in. Existing summary grants and legacy Notion environment grants do not imply either new detail scope. Native MCP clients must authorize the new scope; Notion users select the corresponding permission in the command-inbox settings. Both use the same tool catalog and account-scoped data sources.
+
+| Tool | Scope | Result |
+| --- | --- | --- |
+| `get_places_timeline` | `places:detail` | Chronological known zones, municipalities, movement, uncertainty and reconstruction; up to 7 days |
+| `list_place_visits` | `places:detail` | Named visits with timestamps, duration and evidence, optional zone/category filter; up to 31 days |
+| `list_place_journeys` | `places:detail` | Reconstructed journeys between named zones, commute flag and common routes; up to 31 days |
+| `get_place_routines` | `places:detail` | Typical confirmed arrival/departure and frequent routes; up to 31 days |
+| `get_digital_activity_timeline` | `digital:detail` | AFK-aware app/hostname intervals, optionally filtered by state; up to 7 days |
+| `get_digital_focus_blocks` | `digital:detail` | Active blocks, configurable short gaps (0–15 minutes), top apps/domains/categories, switches; one day |
+| `get_digital_activity_by_visit` | both detail scopes | Digital activity intersected with individual named visits, unique active time and device-time rankings; one day |
+
+Supply explicit inclusive local dates (`from`, `to`) or `day` as indicated. Timestamps are ISO UTC; results include their local timezone. List results use `limit` / `offset` and return `nextOffset`. No raw GPS coordinates, device identifiers, window titles, full URLs, or content are returned. Identical digital labels are unioned across devices; different labels can overlap. Unique active time is deduplicated and rankings are device-time. Focus blocks describe observed device activity, not measured concentration. Unknown location and missing digital coverage are not evidence of absence; visit-level unique active time is null without overlapping observations. Journey endpoints and times may be reconstructed rather than directly observed.
+
