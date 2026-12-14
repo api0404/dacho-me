@@ -99,6 +99,9 @@ export interface Analytics {
     days: {
       name: string;
       weekday: string;
+      /** Raw provider position, which may be zero-based or nonconsecutive. */
+      providerDay?: number;
+      providerWorkoutId?: string;
       sets: number | null;
       slots: Slot[];
     }[];

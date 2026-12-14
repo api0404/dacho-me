@@ -160,11 +160,23 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     }
     case "next-workout": {
       const program=s.training?.program;
-      const planned=workout?.planned[0];
-      const next=planned&&!workout?.logged.length?planned:program?.days.find(p=>p.name===workout?.next?.name);
-      const indexed=program?.source==="boostcamp"&&program.nextDay!=null&&program.nextDay>0?program.days[program.nextDay-1]:undefined;
-      const target=next??(day===s.today?indexed:undefined);
-      return {value:target?.name??"—",detail:target?(target===planned?"Scheduled today":target===next&&workout?.next?.day?shortDay(workout.next.day):"Program next day"):"No dated upcoming workout",context:target?.sets!=null?target.sets+" sets":undefined,rows:(target?.slots??[]).slice(0,6).map(slot=>({label:slot.alias||slot.name,value:[slot.sets!=null?slot.sets+" ×":null,range(slot.reps)].filter(Boolean).join(" ")})),totalRows:target?.slots.length,href};
+      const planned=workout?.planned.find(p=>!workout.logged.some(session=>sessionLabel(session).trim().toLowerCase()===p.name.trim().toLowerCase()));
+      const scheduledNext=program?.days.find(p=>p.name===workout?.next?.name);
+      // Boostcamp's nextWorkout.day is a raw provider key, not an array index.
+      // Its calendar date is unknown unless a real schedule is available.
+      const providerMatches=program?.source==="boostcamp"&&program.nextDay!=null
+        ?program.days.filter(p=>p.providerDay===program.nextDay):[];
+      const indexed=day===s.today&&providerMatches.length===1?providerMatches[0]:undefined;
+      const target=planned??scheduledNext??indexed;
+      const detail=target
+        ?target===planned?(day===s.today?"Scheduled today":shortDay(day))
+        :target===scheduledNext&&workout?.next?.day?shortDay(workout.next.day)
+        :"Next in program"
+        :"No upcoming workout confirmed";
+      return {value:target?.name??"—",detail,context:target?.sets!=null?target.sets+" sets":undefined,
+        rows:(target?.slots??[]).slice(0,6).map(slot=>({label:slot.alias||slot.name,value:[slot.sets!=null?slot.sets+" ×":null,range(slot.reps)].filter(Boolean).join(" ")})),
+        totalRows:target?.slots.length,
+        note:target&&target===indexed&&target!==planned&&target!==scheduledNext?"Calendar date not provided by Boostcamp.":undefined,href};
     }
     case "strength": {
       const series=card.selection;

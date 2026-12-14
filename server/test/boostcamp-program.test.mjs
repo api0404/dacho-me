@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nextPlanVersion, planHash, currentProgramSlots } from "../dist/src/domains/training/boostcamp-program.js";
+import { nextPlanVersion, planHash, currentProgramSlots, currentProgramDays } from "../dist/src/domains/training/boostcamp-program.js";
 const set = {target:8,targetMin:6,targetMax:8,targetType:"reps",targetUnit:"reps",intensity:[1,2],intensityUnit:"RIR",source:"",from:""};
 const exercise={id:"e",key:"k",name:"Squat",type:"",muscles:["Quads"],note:"",alternatives:[],sets:[set]};
 const plan={programId:"p",enrollmentId:"a",week:1,day:1,snapshot:{title:"Plan",variation:"Default",variationIndex:0,workouts:[{id:"w",week:1,day:1,name:"A",exercises:[exercise]}]}};
@@ -37,4 +37,17 @@ test("projection reads Boostcamp rep and RPE ranges and fixed RPE", () => {
  assert.deepEqual(fixedSlot.rir, [1.5, 1.5]);
  assert.deepEqual(rangedSlot.reps, [6, 8]);
  assert.deepEqual(rangedSlot.rir, [1, 2]);
+});
+
+test("current Boostcamp workouts retain raw position, order and repeated workout names",()=>{
+  const snapshot={...plan.snapshot,workouts:[
+    {id:"later",week:3,day:5,name:"Torso A",exercises:[exercise]},
+    {id:"earlier",week:3,day:0,name:"Limbs A",exercises:[exercise]},
+    {id:"repeat",week:3,day:2,name:"Limbs A",exercises:[{...exercise,name:"Leg curl"}]},
+    {id:"other-week",week:4,day:0,name:"Unrelated",exercises:[exercise]},
+  ]};
+  const days=currentProgramDays({snapshot,current_week:3,next_day:2,observed_at:new Date("2026-12-12")});
+  assert.deepEqual(days.map(d=>[d.providerDay,d.providerWorkoutId,d.name]),[[0,"earlier","Limbs A"],[2,"repeat","Limbs A"],[5,"later","Torso A"]]);
+  assert.equal(days.find(d=>d.providerDay===2).slots[0].name,"Leg curl");
+  assert.ok(days.every(d=>d.weekday===""));
 });

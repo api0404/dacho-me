@@ -1,5 +1,5 @@
 import { postgresConnection } from "../../shared/postgres.js";
-import { currentProgramSlots, type StoredPlan } from "./boostcamp-program.js";
+import { currentProgramSlots, currentProgramDays, type StoredPlan } from "./boostcamp-program.js";
 import { withWorkoutPerformance } from "./workout-performance.js";
 import {
   programFrom,
@@ -60,6 +60,7 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
     .sort((a, b) => a - b);
   const program = current ? {
     ...programFrom(currentProgramSlots(current)),
+    days: currentProgramDays(current),
     source: "boostcamp" as const, title: current.snapshot.title,
     version: `v${current.major}.${current.minor}`, versionCount: imported.rows.length,
     currentWeek: weeks.indexOf(current.current_week) + 1, nextDay: current.next_day,

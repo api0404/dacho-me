@@ -110,3 +110,18 @@ export function workoutSlots(plan: StoredPlan, w: Snapshot["workouts"][number]):
       providerExerciseId:e.id, alternatives:e.alternatives, prescriptions:e.sets,
     }));
 }
+
+/** Keep each provider workout's raw position. Names and array offsets are not identities. */
+export function currentProgramDays(plan: StoredPlan) {
+  return plan.snapshot.workouts.filter(w => w.week === plan.current_week)
+    .sort((a,b) => a.day - b.day)
+    .map(w => {
+      const slots = workoutSlots(plan,w);
+      return {
+        name: w.name, weekday: "", providerDay: w.day, providerWorkoutId: w.id,
+        sets: slots.every(slot => slot.sets !== null)
+          ? slots.reduce((sum,slot) => sum + slot.sets!,0) : null,
+        slots,
+      };
+    });
+}

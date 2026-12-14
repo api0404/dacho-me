@@ -228,3 +228,26 @@ test("Conditional visibility probes do not load hidden widget content or become 
   assert.deepEqual(homeReadSourceKeys(homeReadNeeds([defaultHomeLayout.find(card=>card.id==="nutrition")],available,[])),["nutrition"]);
   assert.equal(homeReadNeeds([defaultHomeLayout.find(card=>card.id==="weeks")],available,[]).nutritionSettings,false);
 });
+
+test("Next Workout resolves raw Boostcamp position instead of indexing sorted names",async()=>{
+ const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
+ const {widgetView}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const today="2026-12-14";
+ const card={type:"next-workout",id:"next-workout",width:"half",label:"Next workout",visible:true};
+ const workout=(name,providerDay,exercise,weekday="")=>({name,providerDay,weekday,sets:3,slots:[{name:exercise,sets:3,reps:[8,10]}]});
+ const days=[workout("Torso A",5,"Bench Press"),workout("Limbs A",0,"Squat"),workout("Limbs A",2,"Leg curl")];
+ const get=(nextDay,options={})=>widgetView(card,{day:today,today,saved:[],training:{sessions:[],program:{source:"boostcamp",nextDay,days}},...options});
+ assert.equal(get(0).value,"Limbs A");
+ assert.equal(get(0).rows[0].label,"Squat");
+ assert.equal(get(2).rows[0].label,"Leg curl");
+ assert.equal(get(2).detail,"Next in program");
+ assert.equal(get(5).value,"Torso A");
+ assert.equal(get(1).value,"—","missing raw position never falls back to array offset");
+ assert.equal(get(0,{day:"2026-12-13"}).value,"—","today's pointer is not projected into history");
+ const schedule=[workout("Limbs A",0,"Squat","Montag"),workout("Torso A",5,"Bench Press","Mittwoch")];
+ const scheduled=(sessions=[])=>get(5,{training:{sessions,program:{source:"boostcamp",nextDay:5,days:schedule}}});
+ assert.equal(scheduled().value,"Limbs A");
+ assert.equal(scheduled().detail,"Scheduled today");
+ assert.equal(scheduled([{day:today,split:"Unrelated",exercises:[]}]).value,"Limbs A");
+ assert.equal(scheduled([{day:today,split:"Limbs A",exercises:[]}]).value,"Torso A");
+});
