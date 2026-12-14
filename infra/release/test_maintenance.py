@@ -87,7 +87,10 @@ class MaintenanceTests(unittest.TestCase):
                 def metadata():
                     return maint.sql(cfg, f"""
                         SELECT json_build_object('owner',pg_get_userbyid(datdba),
-                          'acl',datacl::text,'limit',datconnlimit,
+                          'acl',(SELECT json_agg(json_build_array(grantor,grantee,privilege_type,is_grantable)
+                            ORDER BY grantor,grantee,privilege_type,is_grantable)
+                            FROM aclexplode(datacl)),
+                          'limit',datconnlimit,
                           'settings',(SELECT json_agg(json_build_array(setrole,setconfig) ORDER BY setrole)
                             FROM pg_db_role_setting WHERE setdatabase=pg_database.oid))
                         FROM pg_database WHERE datname='{name}'
