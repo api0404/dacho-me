@@ -1,5 +1,5 @@
 import { startPoller } from "../../integrations/runtime/poller.js";
-import { randomUUID } from "node:crypto";
+import { claimConnectionRun,fenceRun,finishConnectionRun } from "../../integrations/runtime/runs.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { HttpError } from "../../shared/errors.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
@@ -152,21 +152,12 @@ async function finish(
   error: string | null,
 ) {
   await inTransaction(postgresPool(), async (client) => {
-    await client.query(
-      "UPDATE integrations.sync_runs SET finished_at=CURRENT_TIMESTAMP,result=$3,error=$4,state=CASE WHEN $4::text IS NULL THEN 'success' ELSE 'failed' END WHERE user_id=$1 AND provider='boostcamp' AND id=$2",
-      [user, runId, result, error],
-    );
-    await client.query(
-      `
-      UPDATE integrations.connections SET lease_until=NULL,running_id=NULL,last_error=$3,
-        last_success=CASE WHEN $3::text IS NULL THEN CURRENT_TIMESTAMP ELSE last_success END,
-        summary=coalesce($4,summary),
-        provider_state=jsonb_set(provider_state,'{latestWorkoutFinishedAt}',coalesce(to_jsonb(greatest((provider_state->>'latestWorkoutFinishedAt')::timestamptz,$5::timestamptz)),'null'::jsonb)),
-        state=CASE WHEN $3::text IS NULL THEN 'connected' ELSE 'unavailable' END
-      WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2
-    `,
-      [user, runId, error, result, result?.latestWorkoutFinishedAt ?? null],
-    );
+    // Provider-specific state is updated only while this run still owns the connection.
+    const updated=await client.query(`UPDATE integrations.connections SET summary=coalesce($3,summary),
+      provider_state=jsonb_set(provider_state,'{latestWorkoutFinishedAt}',coalesce(to_jsonb(greatest((provider_state->>'latestWorkoutFinishedAt')::timestamptz,$4::timestamptz)),'null'::jsonb))
+      WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2`,[user,runId,result,result?.latestWorkoutFinishedAt??null]);
+    if(updated.rowCount)await finishConnectionRun(client,user,"boostcamp",runId,{state:error?"failed":"success",result,error,connectionState:error?"unavailable":"connected",successful:!error});
+
   });
 }
 
@@ -196,7 +187,7 @@ async function launch(config: Connection, runId: string, trigger: Trigger) {
     );
     if (response.refreshToken)
       await postgresConnection().query(
-        "UPDATE integrations.connections SET credential_secret=$3 WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2",
+        "UPDATE integrations.connections SET credential_secret=$3 WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2 AND lease_until>now()",
         [user, runId, seal(user, "boostcamp", response.refreshToken)],
       );
     if (!response.ok || !response.workouts) {
@@ -204,11 +195,7 @@ async function launch(config: Connection, runId: string, trigger: Trigger) {
       return;
     }
     await inTransaction(postgresPool(), async (client) => {
-      const lock = await client.query(
-        "SELECT 1 FROM integrations.connections WHERE user_id=$1 AND provider='boostcamp' AND running_id=$2 AND lease_until>CURRENT_TIMESTAMP FOR UPDATE",
-        [user, runId],
-      );
-      if (!lock.rowCount) return;
+      if(!(await fenceRun(client,user,"boostcamp",runId)))return;
       const stats = await saveWorkouts(client, user, response.workouts!);
       let programSync: Record<string, unknown> = { state: "unavailable", reason: "missing_program_result" };
       if (response.programResult?.state === "verified") {
@@ -252,64 +239,14 @@ export async function startBoostcampRun(
   requestId?: string,
   trigger: Trigger = "manual",
 ) {
-  const claim = await inTransaction(postgresPool(), async (client) => {
-    const {
-      rows: [row],
-    } = await client.query<Connection>(
-      `SELECT ${connectionColumns} FROM integrations.connections WHERE user_id=$1 AND provider='boostcamp' FOR UPDATE`,
-      [user],
-    );
-    if (requestId) {
-      const {
-        rows: [prior],
-      } = await client.query<{ id: string }>(
-        "SELECT id FROM integrations.sync_runs WHERE user_id=$1 AND provider='boostcamp' AND request_id=$2",
-        [user, requestId],
-      );
-      if (prior) return { runId: prior.id, reused: true };
-    }
-    if (!row?.refresh_secret)
-      throw new McpToolError(
-        409,
-        "Connect Boostcamp in Activity settings.",
-        "sync_not_configured",
-      );
-    if (
-      row.running_id &&
-      row.lease_until &&
-      row.lease_until.getTime() > Date.now()
-    ) {
-      if (reuse) return { runId: row.running_id, reused: true };
-      throw new McpToolError(
-        409,
-        "A sync is already running. Try again shortly.",
-        "sync_busy",
-        { retryAfterSeconds: 5 },
-      );
-    }
-    const wait = Math.ceil(
-      ((row.last_attempt?.getTime() ?? 0) + 30_000 - Date.now()) / 1000,
-    );
-    if (wait > 0)
-      throw new McpToolError(
-        429,
-        "Wait 30 seconds before starting another sync.",
-        "sync_cooldown",
-        { retryAfterSeconds: wait },
-      );
-    const runId = randomUUID();
-    await client.query(
-      "INSERT INTO integrations.sync_runs (id,user_id,provider,started_at,trigger,request_id) VALUES ($1,$2,'boostcamp',CURRENT_TIMESTAMP,$3,$4)",
-      [runId, user, trigger, requestId ?? null],
-    );
-    await client.query(
-      `
-      UPDATE integrations.connections SET last_attempt=CURRENT_TIMESTAMP,next_run=CURRENT_TIMESTAMP+make_interval(mins=>interval_minutes),
-        last_error=NULL,lease_until=CURRENT_TIMESTAMP+interval '13 minutes',running_id=$2 WHERE user_id=$1 AND provider='boostcamp'
-    `,
-      [user, runId],
-    );
-    return { runId, reused: false, config: row };
+  const claim=await inTransaction(postgresPool(),async client=>{
+    const claimed=await claimConnectionRun(client,user,"boostcamp",{trigger,requestId,reuse,cooldownMs:30000,leaseMs:780000,advanceSchedule:true});
+    if(claimed.kind==="reused")return {runId:claimed.runId,reused:true,config:undefined};
+    if(claimed.kind==="busy")throw new McpToolError(409,"A sync is already running. Try again shortly.","sync_busy",{retryAfterSeconds:5});
+    if(claimed.kind==="cooldown")throw new McpToolError(429,"Wait 30 seconds before starting another sync.","sync_cooldown",{retryAfterSeconds:claimed.retryAfterSeconds});
+    if(claimed.kind!=="claimed")throw new McpToolError(409,"Connect Boostcamp in Activity settings.","sync_not_configured");
+    const {rows:[config]}=await client.query<Connection>(`SELECT ${connectionColumns} FROM integrations.connections WHERE id=$1`,[claimed.row.id]);
+    return {runId:claimed.runId,reused:false,config};
   });
   if (claim.config) {
     const running = launch(claim.config, claim.runId, trigger);

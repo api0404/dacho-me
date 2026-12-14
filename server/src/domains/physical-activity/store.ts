@@ -56,6 +56,7 @@ export async function updateManual(user:string,id:string,input:ManualInput){
   recordsChanged(user);return result;
 }
 export async function sessionSummary(user:string,from:string,to:string){
+  if(from>to||Date.parse(to)-Date.parse(from)>366*86400000)throw new HttpError(400,"Choose a date range of at most one year.");
   const {rows}=await postgresConnection().query(sessionQuery+` WHERE day >= $2 AND day <= $3 ORDER BY day DESC,coalesce("startedAt","completedAt") DESC NULLS LAST,id`,[user,from,to]);
   const sports=new Map<string,{sport:string;sessions:number;seconds:number;timed:number}>();
   for(const row of rows){

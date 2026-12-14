@@ -120,6 +120,8 @@ export const skilineAdapter:PullAdapter<SkiSnapshot,SkiSelection>={
       }catch(error){graphFailure=error instanceof ProviderFailure?error:new ProviderFailure("invalid_response");break;}
     }
     const value=parse(snapshotSchema,{accountId,tickets,seasons:[{season,days,graphs}]});
-    return {value,partial:!!graphFailure||candidates.length>24,failure:graphFailure};
+    const fetched=new Set(graphs.map(g=>String(g.detail.skiingDayId)));
+    const missing=candidates.some(d=>!previous.get(d.id)&&!fetched.has(d.id));
+    return {value,partial:!!graphFailure||missing,failure:graphFailure};
   },
 };

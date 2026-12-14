@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { claimConnectionRun,fenceRun,finishConnectionRun } from "./runs.js";
 import type { PoolClient } from "pg";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { HttpError } from "../../shared/errors.js";
@@ -50,38 +50,29 @@ export async function disconnect(user: string, provider: PullProvider) {
   });
 }
 export async function runPull<T, Selection, R>(user: string, adapter: PullAdapter<T, Selection>, selection: Selection, ingest: (client: PoolClient, value: T) => Promise<R>) {
-  const provider = adapter.id, run = randomUUID();
-  const claim = await inTransaction(postgresPool(), async client => {
-    const row = await locked(client, user, provider);
-    available(row);
-    if (!row?.credential_secret || row.state === "auth_required")
-      throw new HttpError(409, "Connect the provider first.");
-    if (row.retry_at && row.retry_at.getTime() > Date.now())
-      throw new HttpError(429, "Provider retry cooldown is active.");
-    await client.query("UPDATE integrations.sync_runs SET state='interrupted',finished_at=now() WHERE user_id=$1 AND provider=$2 AND state='running'", [user, provider]);
-    await client.query("INSERT INTO integrations.sync_runs(user_id,provider,id) VALUES($1,$2,$3)", [user, provider, run]);
-    await client.query("UPDATE integrations.connections SET running_id=$3,lease_until=now()+interval '10 minutes',last_attempt=now(),retry_at=now()+interval '30 seconds' WHERE user_id=$1 AND provider=$2", [user,provider,run]);
-    return { secret: row.credential_secret, account: row.external_account_id };
-  });
+  const provider=adapter.id;
+  const claim=await inTransaction(postgresPool(),client=>claimConnectionRun(client,user,provider,{trigger:"manual",leaseMs:600000,cooldownMs:30000,blockedStates:["auth_required"]}));
+  if(claim.kind!=="claimed")throw new HttpError(claim.kind==="cooldown"?429:409,claim.kind==="cooldown"?"Provider retry cooldown is active.":claim.kind==="busy"?"Provider sync is already running.":"Connect the provider first.");
+  const run=claim.runId;
+  const secret=claim.row.credential_secret,account=claim.row.external_account_id;
+  if(!secret||!account){
+    await inTransaction(postgresPool(),client=>finishConnectionRun(client,user,provider,run,{state:"auth_required",connectionState:"auth_required"}));
+    throw new HttpError(409,"Connect the provider first.");
+  }
   try {
-    const outcome = await adapter.pull(unseal(user,purpose(provider),claim.secret),claim.account,selection);
+    const outcome = await adapter.pull(unseal(user,purpose(provider),secret),account,selection);
     return await inTransaction(postgresPool(), async client => {
-      const row = await locked(client,user,provider);
-      if (row?.running_id !== run || !row.lease_until || row.lease_until.getTime() <= Date.now())
+      if (!(await fenceRun(client,user,provider,run)))
         throw new HttpError(409,"Provider run expired.");
       const result = await ingest(client,outcome.value);
       const state=outcome.failure?.code??(outcome.partial?"partial":"connected");
-      await client.query("UPDATE integrations.sync_runs SET state=$5,finished_at=now(),result=$4 WHERE user_id=$1 AND provider=$2 AND id=$3",[user,provider,run,JSON.stringify(result),outcome.partial?"partial":"success"]);
-      await client.query("UPDATE integrations.connections SET state=$4,last_success=CASE WHEN $4='connected' THEN now() ELSE last_success END,running_id=NULL,lease_until=NULL,retry_at=greatest(retry_at,$5::timestamptz) WHERE user_id=$1 AND provider=$2 AND running_id=$3",[user,provider,run,state,outcome.failure?.retryAt??null]);
+      await finishConnectionRun(client,user,provider,run,{state:outcome.partial?"partial":"success",result,connectionState:state,retryAt:outcome.failure?.retryAt,successful:!outcome.partial,error:outcome.failure?.code??null});
       return result;
     });
   } catch (error) {
     const code = error instanceof ProviderFailure ? error.code : "unavailable";
     const retry = error instanceof ProviderFailure ? error.retryAt : null;
-    await inTransaction(postgresPool(), async client => {
-      await client.query("UPDATE integrations.sync_runs SET state=$4,finished_at=now() WHERE user_id=$1 AND provider=$2 AND id=$3 AND state='running'",[user,provider,run,code]);
-      await client.query("UPDATE integrations.connections SET state=$4,running_id=NULL,lease_until=NULL,retry_at=greatest(retry_at,$5::timestamptz) WHERE user_id=$1 AND provider=$2 AND running_id=$3",[user,provider,run,code,retry]);
-    });
+    await inTransaction(postgresPool(),client=>finishConnectionRun(client,user,provider,run,{state:code,connectionState:code,retryAt:retry,error:code}));
     if (error instanceof HttpError) throw error;
     throw new HttpError(code==="auth_required" ? 409 : code==="rate_limited" ? 429 : 502, "Provider sync failed: "+code);
   }

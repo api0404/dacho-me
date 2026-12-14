@@ -1,3 +1,4 @@
+import { claimConnectionRun,finishConnectionRun } from "../../integrations/runtime/runs.js";
 import { startPoller } from "../../integrations/runtime/poller.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -165,7 +166,7 @@ async function collect(
           "UPDATE occupancy.studios SET forecast_due=$1 WHERE id=$2",
           [new Date(now + 24 * ceiling), studio.id],
         );
-        return;
+        return {state:"success"};
       }
       try {
         const week = await provider.utilization(studio, "v2/historic/week");
@@ -195,6 +196,7 @@ async function collect(
         }
       }
     }
+    return {state:"success"};
   } catch (error) {
     const now = Date.now();
     const status = error instanceof ProviderError ? error.status : 502;
@@ -228,21 +230,30 @@ async function collect(
         "UPDATE integrations.connections SET retry_at=$1 WHERE id='mysports'",
         [next],
       );
+    return {state:"failed",error:result};
   }
 }
 
 function runDue() {
   running ??= (async () => {
-    const stored = await connection();
-    if (
-      stored.state === "reauthentication-required" ||
-      stored.retry_at > Date.now()
-    )
-      return;
-    const auth = credentials(stored.credential_secret);
-    if (!auth) return;
-    const studio = await claimStudio(Date.now());
-    if (studio) await collect(studio, auth);
+    let studio:Studio|undefined;
+    const claim=await inTransaction(postgresPool(),client=>claimConnectionRun(client,null,"mysports",{
+      trigger:"scheduled",leaseMs:300000,blockedStates:["reauthentication-required"],
+      beforeStart:async row=>{
+        if(!credentials(row.credential_secret))return false;
+        studio=await claimStudio(Date.now());return !!studio;
+      },
+    }));
+    if(claim.kind!=="claimed"||!studio)return;
+    const runId=claim.runId,auth=credentials(claim.row.credential_secret);
+    try{
+      if(!auth)throw new Error("Missing credentials");
+      const outcome=await collect(studio,auth);
+      await inTransaction(postgresPool(),client=>finishConnectionRun(client,null,"mysports",runId,{state:outcome.state,error:outcome.error??null,result:{studioId:studio!.id}}));
+    }catch{
+      await inTransaction(postgresPool(),client=>finishConnectionRun(client,null,"mysports",runId,{state:"failed",error:"unavailable"}));
+    }
+
   })().finally(() => {
     running = undefined;
   });
