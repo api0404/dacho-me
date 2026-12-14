@@ -87,11 +87,21 @@ try {
   await page.getByText("Category rules saved.",{exact:true}).waitFor();
   assert.deepEqual(rules,[{kind:"app",pattern:"code",category:"Development"}]);
   await tabs.getByRole("link",{name:"Overview",exact:true}).click();
-  await page.getByRole("button",{name:"Refresh",exact:true}).click();
   const stats=page.locator(".digital-stats");
   const basis=page.getByRole("group",{name:"Activity basis",exact:true});
   const distribution=page.getByRole("region",{name:"Time distribution",exact:true});
   const evidence=page.locator(".digital-evidence-values");
+  // The initial Overview may still be visible while refresh first reloads config.
+  // Wait for the new daily response, not the previous report's heading.
+  await evidence.getByText("5 s",{exact:true}).waitFor();
+  const refreshed=page.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return url.pathname==="/api/digital-activity/overview"&&
+      url.searchParams.get("from")===day&&url.searchParams.get("to")===day&&response.ok();
+  });
+  await page.getByRole("button",{name:"Refresh",exact:true}).click();
+  await (await refreshed).finished();
+  await evidence.getByText("5 s",{exact:true}).waitFor();
   await stats.getByText("Estimated active time",{exact:true}).waitFor();
   assert.equal(await basis.getByRole("button",{name:"Estimated",exact:true}).getAttribute("aria-pressed"),"true");
   assert.equal(await stats.locator("dd").first().innerText(),"1h 2m");
