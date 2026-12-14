@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import WidgetPlot from "./WidgetPlot.vue";
+import PlaceActivitySuggestions from "../physical-activity/PlaceActivitySuggestions.vue";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetMetric from "./WidgetMetric.vue";
 import WidgetMetricPair from "./WidgetMetricPair.vue";
@@ -823,6 +824,7 @@ onUnmounted(() => {
           />
         </template>
       </PageToolbar>
+      <PlaceActivitySuggestions v-if="appUser && permitted('places') && permitted('boostcamp') && !editingLayout && day === today()" />
       <div
         ref="cardGrid"
         class="home-cards"

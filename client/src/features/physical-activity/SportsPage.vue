@@ -16,7 +16,12 @@ import StepsSummary from "../activity/StepsSummary.vue";
 import { useViewState } from "../../shared/mobile/runtime";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import SkiDetail from "./SkiDetail.vue";
-type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;reviewRequired:boolean;startedAt:string|null;completedAt:string|null;timezone:string|null};
+import PlaceActivitySuggestions from "./PlaceActivitySuggestions.vue";
+import PlaceActivityRules from "./PlaceActivityRules.vue";
+import { appUser, appGrants } from "../../shared/mobile/access";
+const placesAllowed=computed(()=>appUser.value?.role==="admin"||appGrants.value?.places===true);
+const placeRulesOpen=ref(false);
+type Session={id:string;sport:string;day:string;durationSeconds:number|null;durationKind:string;title:string;location:string;notes:string;origin:string;rpe:number|null;sourceCount:number;source?:string;reviewRequired:boolean;startedAt:string|null;completedAt:string|null;timezone:string|null};
 type Page={items:Session[];nextOffset:number|null};
 const base="/training/sports";
 const {url,follow}=useLocationUrl();
@@ -97,7 +102,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
         <section class="dashboard-panel dashboard-inset">
           <SectionHeading :title="title(selected)"><button v-if="selected.origin==='manual'" type="button" @click="open(selected)">Edit</button></SectionHeading>
           <p class="muted">{{ formatDay(selected.day) }}<template v-if="selected.location"> · {{ selected.location }}</template></p>
-          <dl class="activity-summary"><div class="dashboard-stat"><dt>Duration</dt><dd>{{ duration(selected.durationSeconds) }}</dd><small>{{ selected.durationKind }}</small></div><div class="dashboard-stat"><dt>Session effort</dt><dd>{{ selected.rpe??'—' }}</dd></div></dl>
+          <dl class="activity-summary"><div class="dashboard-stat"><dt>Duration</dt><dd>{{ duration(selected.durationSeconds) }}</dd><small>{{ selected.source==='places'?'Places visit duration':selected.durationKind }}</small></div><div class="dashboard-stat"><dt>Session effort</dt><dd>{{ selected.rpe??'—' }}</dd></div></dl>
           <p v-if="selected.notes">{{ selected.notes }}</p>
           <button v-if="selected.origin==='manual'" type="button" @click="remove(selected)">Delete activity</button>
         </section>
@@ -105,8 +110,9 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
       </template>
     </template>
     <template v-else>
+      <PlaceActivitySuggestions v-if="placesAllowed" />
       <StepsSummary />
-      <PageToolbar title="History"><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button></PageToolbar>
+      <PageToolbar title="History"><button v-if="placesAllowed" type="button" @click="placeRulesOpen=true">Activity rules</button><button type="button" @click="filtersOpen=true">Filters{{ sportFilter||from||to?' • active':'' }}</button></PageToolbar>
       <input v-model="search" type="search" aria-label="Filter sessions" placeholder="Search loaded activities" />
       <AppSheet :open="filtersOpen" title="Session filters" close-text="Done" @close="filtersOpen=false"><div class="activity-editor"><label>Sport<select v-model="sportFilter"><option value="">All sports</option><option>Strength training</option><option v-for="name in sports" :key="name">{{ name }}</option><option v-for="name in [...new Set(sessions.map(s=>s.sport))].filter(s=>!sports.includes(s)&&s!=='Strength training')" :key="name">{{ name }}</option></select></label><label>From<DatePicker v-model="from" label="From" /></label><label>To<DatePicker v-model="to" label="To" /></label><button type="button" @click="sportFilter='';from='';to=''">Clear filters</button></div></AppSheet>
 
@@ -125,6 +131,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
         <button v-if="nextOffset!==null" :disabled="loading" @click="load(nextOffset!)">Load more</button>
       </section>
     </template>
+    <PlaceActivityRules v-if="placesAllowed" :open="placeRulesOpen" @close="placeRulesOpen=false" />
     <AppSheet ref="sheet" :open="editor" :title="editing?'Edit activity':'Add activity'" close-text="Close" @close="close">
       <InlineNotice v-if="editError" tone="error">{{ editError }}</InlineNotice>
       <form class="activity-editor" @submit.prevent="save">

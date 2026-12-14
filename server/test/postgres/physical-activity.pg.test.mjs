@@ -49,3 +49,23 @@ test("Skiline discovery reconciles profiles received across separate batches",as
   const result=await saveSnapshot("ski-batches",snapshot());
   assert.equal(result.unchanged,2);
 });
+
+
+test("Places activity candidates are rule-driven and reject open, duplicate and out-of-range visits",async()=>{
+  const {activityCandidates}=await import("../../dist/src/domains/physical-activity/place-suggestions.js");
+  const start=Date.parse("2026-12-14T17:00:00Z"),end=start+7200000,now=end+600000;
+  const zone={id:"zone-1",name:"Sports hall",enabled:true};
+  const rule={zoneId:zone.id,sport:"Volleyball",minimumMinutes:30,maximumMinutes:240,enabled:true,activeFrom:new Date(start-1000)};
+  const visit={zoneId:zone.id,deviceId:"device",start,end,open:false,method:"confirmed",reconstructed:[]};
+  const run=(rules=[rule],visits=[visit],existing=[],decisions=[],current=null)=>activityCandidates(rules,[zone],visits,current,existing,decisions,"Europe/Vienna",now);
+  const [candidate]=run();assert.equal(candidate.durationSeconds,7200);assert.equal(candidate.day,"2026-12-14");assert.equal(candidate.sport,"Volleyball");
+  assert.equal(run([{...rule,sport:"Table tennis"}])[0].sport,"Table tennis");
+  assert.equal(run([{...rule,sport:"Any custom sport"}])[0].sport,"Any custom sport");
+  assert.equal(run([{...rule,enabled:false}]).length,0);
+  assert.equal(run([{...rule,minimumMinutes:150}]).length,0);
+  assert.equal(run([{...rule,activeFrom:new Date(start+1)}]).length,0);
+  assert.equal(run([rule],[{...visit,open:true}]).length,0);
+  assert.equal(run([rule],[visit],[],[],{...visit,open:true}).length,0);
+  assert.equal(run([rule],[visit],[{sport:"Volleyball",day:candidate.day,startedAt:null,completedAt:null}]).length,0);
+  assert.equal(run([rule],[{...visit,start:start+1000}],[],[{zoneId:zone.id,startedAt:new Date(start),completedAt:new Date(end)}]).length,0);
+});
