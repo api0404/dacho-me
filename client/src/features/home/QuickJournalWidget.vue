@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import {useId} from "vue";
+import WidgetCard from "./WidgetCard.vue";
+import WidgetAction from "./WidgetAction.vue";
 import { ref, watch } from "vue";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
 import { pendingBooking, confirmBooking } from "../../shared/pendingBooking";
 import { journalHref, timezone } from "../journal/model";
 const props=defineProps<{day:string}>();
 const emit=defineEmits<{saved:[]}>();
+const formId=useId();
 const body=ref(""),busy=ref(false),message=ref(""),error=ref("");
 watch([()=>appUser.value?.id,()=>props.day],()=>{body.value="";message.value="";error.value="";});
 async function save(){
@@ -25,13 +28,15 @@ async function save(){
 }
 </script>
 <template>
-  <article class="home-card home-quick-widget" :aria-busy="busy||undefined">
-    <a class="home-card-heading" :href="journalHref('calendar_day',day,day)"><h3><AppIcon name="edit"/>Quick journal</h3><AppIcon name="right" :size="18"/></a>
-    <form class="home-quick-form" @submit.prevent="save">
+  <WidgetCard title="Quick journal" icon="edit" :href="journalHref('calendar_day',day,day)" class="home-quick-widget" :aria-busy="busy||undefined">
+    <form :id="formId" class="home-quick-form" @submit.prevent="save">
       <textarea v-model="body" aria-label="Journal entry" placeholder="A thought, a moment, a reflection…" maxlength="12000" rows="3" :disabled="busy" required/>
-      <div class="home-quick-actions"><a class="home-widget-action" :href="journalHref('calendar_day',day,day)">Full editor</a><button type="submit" class="home-quick-submit dashboard-primary" :disabled="busy||!body.trim()">Save entry</button></div>
     </form>
     <p v-if="message" class="home-note" role="status">{{message}}</p>
     <p v-if="error" class="home-note" role="alert">{{error}}</p>
-  </article>
+    <template #footer>
+      <WidgetAction :href="journalHref('calendar_day',day,day)">Full editor</WidgetAction>
+      <WidgetAction type="submit" :form="formId" primary :disabled="busy||!body.trim()">Save entry</WidgetAction>
+    </template>
+  </WidgetCard>
 </template>

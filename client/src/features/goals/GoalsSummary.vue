@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import WidgetCard from "../home/WidgetCard.vue";
+import WidgetMetric from "../home/WidgetMetric.vue";
+import WidgetProgress from "../home/WidgetProgress.vue";
+import {percent,targetLabel} from "./model";
 import { computed, onMounted, ref } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { apiJson } from "../../shared/api";
 import { appUser, loadAccess } from "../../shared/mobile/access";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
-import GoalProgress from "./GoalProgress.vue";
 import {
   dateLabel,
   daysLabel,
@@ -66,16 +68,7 @@ onMounted(() => {
 });
 </script>
 <template>
-  <section class="home-card home-goals" aria-label="Goals overview">
-    <div class="home-goals-header">
-      <a class="home-card-heading" href="/goals"
-        ><h3><AppIcon name="goals" />Goals</h3></a
-      >
-      <span v-if="milestone"
-        >{{ dateLabel(milestone.deadline) }} ·
-        {{ daysLabel(milestone.remainingDays) }}</span
-      >
-    </div>
+  <WidgetCard tag="section" title="Goals" icon="goals" href="/goals" class="home-goals" aria-label="Goals overview" :context="milestone?dateLabel(milestone.deadline)+' · '+daysLabel(milestone.remainingDays):undefined">
     <div v-if="milestone" class="home-goals-milestone">
       <p>{{ milestone.name }}</p>
       <span>{{ milestone.achieved }} of {{ milestone.total }} achieved</span>
@@ -83,11 +76,11 @@ onMounted(() => {
     <ul v-if="goals.length" class="home-goals-list">
       <li v-for="goal in goals" :key="goal.id">
         <a class="home-goal-link" :href="'/goals?goal=' + goal.id">
-          <span class="home-goal-name">{{ goal.name }}</span>
-          <strong class="home-goal-performance">{{
-            currentValue(goal)
-          }}</strong>
-          <GoalProgress :goal="goal" compact />
+          <WidgetMetric :label="goal.name" :value="currentValue(goal)" compact/>
+          <div class="widget-goal-progress">
+            <div class="widget-progress-label"><span>Target · {{targetLabel(goal)}}</span><strong>{{percent(goal.proximity)}}</strong></div>
+            <WidgetProgress v-if="goal.proximity!=null" :value="goal.proximity/100" :label="goal.name+' target proximity'"/>
+          </div>
         </a>
       </li>
     </ul>
@@ -100,101 +93,16 @@ onMounted(() => {
             : "Set your next goals"
       }}</a>
     </p>
-  </section>
+  </WidgetCard>
 </template>
 <style scoped>
-.home-goals-header,
-.home-goals-milestone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 12px;
-}
-.home-goals-header .home-card-heading {
-  margin: 0;
-  min-height: 36px;
-}
-.home-goals-header span,
-.home-goals-milestone span {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-.home-goals-milestone p {
-  margin: 4px 0;
-  font-size: 1.13rem;
-  font-weight: 600;
-}
-.home-goals-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(12px, 4cqi, 24px);
-  list-style: none;
-  padding: 0;
-  margin: 10px 0 0;
-  flex: 1;
-  grid-auto-rows: minmax(min-content, 1fr);
-}
-.home-goals-list li {
-  min-width: 0;
-  border-top: 1px solid var(--line);
-}
-.home-goal-link {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-width: 0;
-  padding: 10px 0;
-  color: inherit;
-  text-decoration: none;
-}
-.home-goal-link:is(:hover, :focus-visible) .home-goal-name {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.home-goal-link:active {
-  opacity: 0.65;
-}
-.home-goal-name {
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
-}
-.home-goal-performance {
-  margin-block: 7px;
-  font-size: var(--home-text-hero-size, 1.2rem);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.home-goals-list :deep(.goal-progress) {
-  margin-block-start: auto;
-}
-.home-goals-list :deep(.goal-progress-heading) {
-  gap: 4px;
-  font-size: 0.8rem;
-}
-.home-goals-list :deep(.goal-progress-heading strong) {
-  white-space: nowrap;
-  font-size: 0.75rem;
-}
-.home-goals-list :deep(.goal-progress-compact progress) {
-  height: 4px;
-  margin-block: 6px 2px;
-  accent-color: var(--home-trend-ink);
-}
-.home-goals-list :deep(progress::-webkit-progress-value) {
-  background: var(--home-trend-ink);
-}
-.home-goals-list :deep(progress::-moz-progress-bar) {
-  background: var(--home-trend-ink);
-}
-@container (max-width:245px) {
-  .home-goals-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container (max-width:335px) {
-  .home-goals-list :deep(.goal-progress-heading) {
-    font-size: 0.72rem;
-  }
-}
+.home-goals-milestone { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:var(--home-space-sm); }
+.home-goals-milestone p { margin:0; font-size:var(--home-text-hero-size); font-weight:550; }
+.home-goals-milestone span { color:var(--muted); font-size:var(--home-secondary-size); }
+.home-goals-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--home-space-md) var(--home-space-lg); list-style:none; margin:0; padding:0; flex:1; }
+.home-goals-list li { min-width:0; border-top:1px solid var(--line); padding-block-start:var(--home-space-sm); }
+.home-goal-link { display:flex; flex-direction:column; gap:var(--home-space-sm); height:100%; min-width:0; color:inherit; text-decoration:none; }
+.home-goal-link:is(:hover,:focus-visible) :deep(.widget-metric-label) { text-decoration:underline; text-underline-offset:3px; }
+.widget-goal-progress { margin-block-start:auto; }
+@container (max-width:245px) {.home-goals-list {grid-template-columns:minmax(0,1fr);}}
 </style>

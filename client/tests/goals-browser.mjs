@@ -125,7 +125,7 @@ try{
  goals.push({...goals[0],id:'88888888-8888-4888-8888-888888888888',name:'Achieved goal',achievedAt:'2026-12-01'});
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
- await page.locator('.home-nutrition .intake-remaining').getByText('750',{exact:true}).waitFor();
+ await page.locator('.home-nutrition .widget-metric-pair-secondary .widget-metric-amount').getByText('750',{exact:true}).waitFor();
  assert.match(await page.locator('.home-weight .home-number').textContent(),/77/);
  assert.equal(await page.locator('.home-weight').getByText('7-day avg.',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('.home-weight').getByText('5.0 kg to target',{exact:true}).isVisible(),true);
@@ -145,7 +145,7 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.home-goal-link').length===4);
  assert.match(await summary.locator('.home-goal-link').first().textContent(),/Neutral-Grip Pull-Ups/);
  assert.match(await summary.locator('.home-goal-link').last().textContent(),/Body weight/);
- assert.match(await summary.locator('.home-goal-performance').last().textContent(),/kg/);
+ assert.match(await summary.locator('.widget-metric-value').last().textContent(),/kg/);
  assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
  assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
@@ -225,11 +225,11 @@ try{
  await done.click();
  await page.reload();
  await cards.first().waitFor();
- const layout=await cards.evaluateAll(items=>items.map(card=>[card.classList[1],card.dataset.width]));
+ const layout=await cards.evaluateAll(items=>items.map(card=>[card.closest('[data-home-card]').dataset.homeCard,card.dataset.width]));
  assert.deepEqual(layout,[
-  ['home-weight','full'],['home-nutrition','half'],['home-training','full'],
-  ['home-goals','full'],['home-weekly','half'],
-  ['home-journal-prompts','half'],
+  ['weight','full'],['nutrition','half'],['training','full'],
+  ['goals','full'],['weeks','half'],
+  ['journal-prompts','half'],
  ]);
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:844});
@@ -268,14 +268,16 @@ try{
   assert.equal(matchingEdges,true,'half-width cards align at '+width+'px');
   if(width===390)await page.screenshot({path:screenshots+'/home-mobile-aligned.png',fullPage:true});
  }
- await page.locator('.home-nutrition .intake-macros').waitFor();
+ await page.locator('.home-nutrition .widget-macro-grid').waitFor();
  const wideMacros=await page.evaluate(()=>{
   const rect=selector=>document.querySelector(selector).getBoundingClientRect();
-  const nutrition=rect('.home-nutrition .daily-intake'), totals=rect('.home-nutrition .intake-total'), macros=rect('.home-nutrition .intake-macros');
-  const protein=rect('.home-nutrition .intake-macros > :first-child'), fat=rect('.home-nutrition .intake-macros > :last-child');
-  return macros.top>=totals.bottom&&macros.width>=nutrition.width*.95&&fat.left-protein.right>macros.width*.5;
+  const nutrition=rect('.home-nutrition .widget-intake'), totals=rect('.home-nutrition .widget-metric-pair'), macros=rect('.home-nutrition .widget-macro-grid');
+  const columns=[...document.querySelectorAll('.home-nutrition .widget-macro-grid > div')].map(el=>el.getBoundingClientRect());
+  return macros.top>=totals.bottom&&macros.width>=nutrition.width*.95&&columns.length===3&&
+    columns.every(c=>Math.abs(c.width-columns[0].width)<1&&Math.abs(c.top-columns[0].top)<1)&&
+    Math.abs(columns[0].left-macros.left)<1&&Math.abs(columns[2].right-macros.right)<1;
  });
- assert.equal(wideMacros,true,'full-width Home macros spread out below the calorie summary');
+ assert.equal(wideMacros,true,'full-width Home macros use three aligned, equal-width columns below the calorie summary');
  await page.screenshot({path:screenshots+'/home-desktop-aligned.png',fullPage:true});
  assert.deepEqual(errors,[]);
  assert.deepEqual(unexpected,[],'all Goals API requests have an explicit contract fixture');

@@ -169,7 +169,7 @@ test("Data-driven visibility fails closed when data is missing and loads require
 
 test("Home widget models preserve estimated activity evidence and use different visual payloads",async()=>{
  const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
- const {widgetView,combinedRanks,recentWeightChange}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const {widgetView,combinedRanks,recentWeightChange,nutritionWidgetView}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
  const day="2026-12-14";
  const base={day,today:day,saved:[]};
  const card=(type)=>({type,id:type,width:"half",label:type,visible:true});
@@ -199,6 +199,13 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(remaining.rows[0].amount,"173");
  assert.equal(remaining.rows[0].secondary,"left");
  assert.equal(remaining.progress,450/4250);
+ const intake=nutritionWidgetView("nutrition",{day,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});
+ assert.equal(intake.value,"450");
+ assert.equal(intake.companion.value,"3,800");
+ assert.equal(remaining.companion.value,"450");
+ assert.deepEqual(intake.rows.map(r=>r.fraction),remaining.rows.map(r=>r.fraction));
+ assert.equal(intake.context,remaining.context);
+ assert.equal(intake.rows[0].amount,"7");
  const coverage=widgetView(card("coverage"),base);
  assert.equal(coverage.dates.length,7);
 });

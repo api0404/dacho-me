@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import WidgetCard from "./WidgetCard.vue";
+import WidgetStatGrid from "./WidgetStatGrid.vue";
+import WidgetProgress from "./WidgetProgress.vue";
+import WidgetAction from "./WidgetAction.vue";
 import { computed } from "vue";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { HomeCard } from "./layout";
 import { widgetDefinition } from "./widgetRegistry";
 import type { WidgetView } from "./widgetModels";
@@ -24,37 +27,18 @@ const headerContext = computed(()=>["top-apps","meals","journal-history","covera
 const link= computed(()=>props.view.href||definition.value.href);
 </script>
 <template>
-  <article class="home-card home-designed-widget" :class="'home-widget-'+card.type" :data-width="card.width" :aria-busy="loading || undefined">
-    <a class="home-card-heading widget-heading" :href="link">
-      <h3><AppIcon :name="definition.icon" />{{ card.label }}</h3>
-      <span class="widget-heading-context" v-if="headerContext">{{headerContext}}</span>
-      <AppIcon name="right" :size="18"/>
-    </a>
-    <p v-if="headerContext" class="widget-narrow-context">{{headerContext}}</p>
+  <WidgetCard :title="card.label" :icon="definition.icon" :href="link" :context="headerContext" class="home-designed-widget" :class="'home-widget-'+card.type" :data-width="card.width" :aria-busy="loading||undefined">
     <WidgetState v-if="needsSetup" :title="'Choose ' + definition.selection?.toLowerCase()" description="Select what this widget should display." icon="settings" action="Configure widget" @action="emit('configure')"/>
     <WidgetState v-else-if="loading && !populated" title="Loading…" icon="loading"/>
     <WidgetState v-else-if="(error || view.failure) && !populated" title="Unable to refresh"  :description="view.failure || 'No current data is available.'" icon="warning" action="Retry" @action="emit('retry')"/>
     <WidgetState v-else-if="card.type==='insight'&&!populated" title="No ranked insights yet" description="More paired observations are needed for a reliable association." icon="analysis"/>
     <WidgetState v-else-if="trend&&!populated" title="No recorded values" :description="view.detail" icon="history"/>
     <template v-else>
-      <!-- Nutrition: energy and macro gap are complementary, not two copies of the daily intake. -->
-      <div v-if="card.type==='remaining'" class="widget-body widget-remaining">
-        <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context"/>
-        <progress v-if="view.progress!=null" class="widget-progress widget-energy-progress" :value="view.progress" max="1" aria-label="Energy target progress"/>
-        <dl v-if="rows.length" class="widget-macro-grid">
-          <div v-for="row in rows" :key="row.label">
-            <dt>{{row.label}}</dt><dd>{{row.amount??row.value}}<small v-if="row.unit">{{row.unit}}</small></dd>
-            <small class="widget-macro-state">{{row.secondary}}</small>
-          </div>
-        </dl>
-      </div>
       <!-- Time distributions: a single proportional strip and a readable legend. -->
-      <div v-else-if="distribution" class="widget-body widget-distribution-body" :class="{'widget-screen':card.type==='screen-time'}">
+      <div v-if="distribution" class="widget-body widget-distribution-body" :class="{'widget-screen':card.type==='screen-time'}">
         <WidgetMetric :value="view.value" :label="view.detail" :context="view.context"/>
         <WidgetDistribution v-if="view.segments?.length" :segments="view.segments"/>
-        <dl v-if="card.type==='screen-time'&&rows.length" class="widget-stat-grid">
-          <div v-for="row in rows" :key="row.label"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>
-        </dl>
+        <WidgetStatGrid v-if="card.type==='screen-time'&&rows.length" :rows="rows"/>
       </div>
       <!-- Application ranking has no unrelated oversized total on the left. -->
       <div v-else-if="card.type==='top-apps'" class="widget-body widget-ranking">
@@ -69,9 +53,7 @@ const link= computed(()=>props.view.href||definition.value.href);
       <div v-else-if="card.type==='consistency'" class="widget-body widget-consistency">
         <WidgetMetric :value="view.value" :label="view.detail"/>
         <WidgetCoverage v-if="view.coverage?.length" :rows="view.coverage" :dates="view.dates" single/>
-        <dl v-if="rows.length" class="widget-stat-grid">
-          <div v-for="row in rows" :key="row.label"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>
-        </dl>
+        <WidgetStatGrid v-if="rows.length" :rows="rows"/>
       </div>
       <div v-else-if="card.type==='coverage'" class="widget-body widget-coverage-body">
         <WidgetCoverage v-if="view.coverage?.length" :rows="view.coverage" :dates="view.dates"/>
@@ -93,9 +75,7 @@ const link= computed(()=>props.view.href||definition.value.href);
             <circle cx="22" cy="22" r="18" fill="none" class="widget-ring-fill" stroke-width="4" pathLength="100" :stroke-dasharray="view.progress*100+' 100'" transform="rotate(-90 22 22)" stroke-linecap="round"/>
           </svg>
         </div>
-        <dl v-if="rows.length" class="widget-stat-grid widget-adherence-stats">
-          <div v-for="row in rows" :key="row.label"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>
-        </dl>
+        <WidgetStatGrid v-if="rows.length" :rows="rows"/>
       </div>
       <div v-else-if="card.type==='meals'||card.type==='journal-history'||card.type==='milestones'" class="widget-body widget-list-body">
         <WidgetRecordList v-if="rows.length" :rows="rows" :kind="card.type==='meals'?'meal':card.type==='milestones'?'milestone':'journal'"/>
@@ -103,26 +83,22 @@ const link= computed(()=>props.view.href||definition.value.href);
       </div>
       <div v-else-if="card.type==='current-place'||card.type==='current-session'||card.type==='mobility'" class="widget-body widget-status">
         <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context" :text-value="card.type!=='mobility'"/>
-        <dl v-if="rows.length" class="widget-stat-grid">
-          <div v-for="row in rows" :key="row.label"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>
-        </dl>
+        <WidgetStatGrid v-if="rows.length" :rows="rows"/>
       </div>
       <div v-else-if="card.type==='insight'" class="widget-body widget-insight">
         <p class="widget-insight-title">{{view.detail}}</p>
         <WidgetMetric :value="view.value" :label="view.context"/>
         <div v-if="view.progress!=null" class="widget-insight-coverage">
-          <progress class="widget-progress" :value="view.progress" max="1" aria-label="Paired data coverage"/>
+          <WidgetProgress :value="view.progress" label="Paired data coverage"/>
         </div>
-        <dl v-if="rows.length" class="widget-stat-grid">
-          <div v-for="row in rows" :key="row.label"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>
-        </dl>
+        <WidgetStatGrid v-if="rows.length" :rows="rows"/>
       </div>
       <p v-else class="widget-empty">No records yet.</p>
     </template>
-    <footer v-if="!needsSetup && (populated || !(error||view.failure)) && (error||view.failure||view.note||view.action)" class="widget-footer">
+    <template v-if="!needsSetup && (populated || !(error||view.failure)) && (error||view.failure||view.note||view.action)" #footer>
       <p v-if="error||view.failure" class="widget-footnote" role="status">{{view.failure||"Could not refresh data."}}</p>
       <p v-else-if="view.note && (populated || !['meals','journal-history','milestones','top-apps'].includes(card.type))" class="widget-footnote">{{view.note}}</p>
-      <a v-if="view.action" class="home-widget-action" :href="link"><AppIcon :name="card.type==='remaining'?'add':'right'" :size="16"/>{{view.action}}</a>
-    </footer>
-  </article>
+      <WidgetAction v-if="view.action" :href="link" icon="right">{{view.action}}</WidgetAction>
+    </template>
+  </WidgetCard>
 </template>

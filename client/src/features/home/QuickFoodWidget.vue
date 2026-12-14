@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import {useId} from "vue";
+import WidgetCard from "./WidgetCard.vue";
+import WidgetStatGrid from "./WidgetStatGrid.vue";
+import WidgetAction from "./WidgetAction.vue";
+import WidgetState from "./WidgetState.vue";
 import { computed, ref, watch } from "vue";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
 import { pendingBooking, confirmBooking } from "../../shared/pendingBooking";
 import type { Food, Entry } from "../nutrition/types";
 const props=defineProps<{day:string;foods?:Food[];loading?:boolean;error?:string}>();
 const emit=defineEmits<{saved:[]}>();
+const formId=useId();
 const favorite=computed(()=> (props.foods??[]).filter(f=>f.favorite&&f.unit).sort((a,b)=>a.name.localeCompare(b.name)));
 const selection=ref(""),quantity=ref<number|string>(""),busy=ref(false),message=ref(""),failure=ref("");
 const food=computed(()=>favorite.value.find(f=>f.id===selection.value));
@@ -32,21 +37,21 @@ async function save(){
 }
 </script>
 <template>
-  <article class="home-card home-quick-widget" :aria-busy="busy||loading||undefined">
-    <a class="home-card-heading" :href="'/nutrition?date='+day+'&action=quick-add#today'"><h3><AppIcon name="foodCapture"/>Quick add food</h3><AppIcon name="right" :size="18"/></a>
-    <form v-if="favorite.length" class="home-quick-form" @submit.prevent="save">
+  <WidgetCard title="Quick add food" icon="foodCapture" :href="'/nutrition?date='+day+'&action=quick-add#today'" class="home-quick-widget" :aria-busy="busy||loading||undefined">
+    <form v-if="favorite.length" :id="formId" class="home-quick-form" @submit.prevent="save">
       <div v-if="favorite.length>1" class="home-quick-favorites" aria-label="Favorite food shortcuts"><button v-for="f in favorite.slice(0,3)" :key="f.id" type="button" :aria-pressed="selection===f.id" :disabled="busy" @click="selection=f.id">{{f.name}}</button></div>
       <div class="home-quick-fields">
       <label>Favorite food<select v-model="selection" :disabled="busy"><option v-for="f in favorite" :key="f.id" :value="f.id">{{f.name}}</option></select></label>
       <label>Amount ({{food?.unit??"g"}})<input v-model.number="quantity" type="number" min="0.01" step="any" inputmode="decimal" :disabled="busy" required/></label>
       </div>
-      <dl v-if="preview.length" class="home-quick-preview" aria-label="Estimated portion macros"><div v-for="item in preview" :key="item.label"><dt>{{item.label}}</dt><dd>{{item.value}}</dd></div></dl>
-      <div class="home-quick-actions"><a class="home-widget-action" :href="'/nutrition?date='+day+'&action=quick-add#today'">All foods</a>
-      <button type="submit" :disabled="!valid||busy" class="home-quick-submit dashboard-primary"><AppIcon name="add" :size="16"/>Add food</button></div>
+      <WidgetStatGrid v-if="preview.length" :rows="preview" variant="preview" aria-label="Estimated portion macros"/>
     </form>
-    <p v-else class="home-note">{{loading?"Loading favorites…":error?"Could not load favorites.":"Mark foods as favorites in Nutrition."}}</p>
+    <WidgetState v-else :title="loading?'Loading favorites…':error?'Unable to load favorites':'No favorites yet'" :description="!loading&&!error?'Mark foods as favorites in Nutrition.':undefined" :icon="error?'warning':'foodCapture'"/>
     <p v-if="failure" class="home-note" role="alert">{{failure}}</p>
     <p v-if="message" class="home-note" role="status">{{message}}</p>
-    <a v-if="!favorite.length" class="home-widget-action" :href="'/nutrition?date='+day+'&action=quick-add#today'">All foods</a>
-  </article>
+    <template #footer>
+      <WidgetAction :href="'/nutrition?date='+day+'&action=quick-add#today'">All foods</WidgetAction>
+      <WidgetAction v-if="favorite.length" type="submit" :form="formId" :disabled="!valid||busy" primary icon="add">Add food</WidgetAction>
+    </template>
+  </WidgetCard>
 </template>

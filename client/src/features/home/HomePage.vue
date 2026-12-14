@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import ChartInspection from "../../shared/ChartInspection.vue";
+import WidgetPlot from "./WidgetPlot.vue";
+import WidgetCard from "./WidgetCard.vue";
+import WidgetMetric from "./WidgetMetric.vue";
+import WidgetMetricPair from "./WidgetMetricPair.vue";
+import WidgetAction from "./WidgetAction.vue";
+import WidgetCoverage from "./WidgetCoverage.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
 import { toast } from "../../shared/mobile/toast";
@@ -24,7 +29,7 @@ import AppSheet from "../../shared/mobile/AppSheet.vue";
 import WeeklySummary from "./WeeklySummary.vue";
 import HomeCardGallery from "./HomeCardGallery.vue";
 import { useHomeLayoutGestures } from "./useHomeLayoutGestures";
-import DailyIntake from "../nutrition/DailyIntake.vue";
+import NutritionHomeWidget from "./NutritionHomeWidget.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import JournalPrompts from "../journal/JournalPrompts.vue";
 import CompactHomeWidget from "./CompactHomeWidget.vue";
@@ -808,52 +813,15 @@ onUnmounted(() => {
           }"
         >
           <div class="home-card-content" :inert="editingLayout">
-            <article
-              v-if="card.type === 'nutrition' && card.visible"
-              class="home-card home-nutrition"
-              :data-width="card.width"
-              :aria-busy="loading.nutrition"
-            >
-              <a class="home-card-heading" :href="'/nutrition?date=' + day"
-                ><h3><AppIcon name="nutrition" />Nutrition</h3>
-                <AppIcon name="right" :size="18"
-              /></a>
-              <LoadingSkeleton
-                v-if="loading.nutrition && !nutrition"
-                :count="2"
-                label="Loading daily intake…"
-              />
-              <DailyIntake
-                v-else-if="nutrition"
-                :summary="nutrition"
-                :goals="goals"
-              />
-              <p v-else class="home-note">
-                {{ errors.nutrition || "Summary unavailable." }}
-              </p>
-              <p
-                v-if="nutrition && errors.nutrition"
-                class="home-note"
-                role="status"
-              >
-                Could not refresh · showing loaded data.
-              </p>
-              <a
-                class="home-widget-action"
-                :href="'/nutrition?date=' + day + '&action=quick-add#today'"
-                ><AppIcon name="add" :size="16" />Add food</a
-              >
-            </article>
-            <article
+            <NutritionHomeWidget v-if="(card.type==='nutrition'||card.type==='remaining') && card.visible"
+              :card="card" :day="day" :summary="nutrition" :targets="goals"
+              :data-width="card.width" :loading="loading.nutrition" :error="errors.nutrition" @retry="load"/>
+            <WidgetCard
               v-else-if="card.type === 'weight' && card.visible"
-              class="home-card home-weight"
+              title="Weight" icon="weight" href="/weight" class="home-weight"
               :data-width="card.width"
               :aria-busy="loading.weight"
             >
-              <a class="home-card-heading" href="/weight"
-                ><h3><AppIcon name="weight" />Weight</h3>
-                <AppIcon name="right" :size="18"
-              /></a>
               <LoadingSkeleton
                 v-if="loading.weight && !weight"
                 :count="2"
@@ -861,29 +829,8 @@ onUnmounted(() => {
               />
               <div v-else-if="weight?.latest" class="home-weight-details">
                 <div class="home-card-summary">
-                  <p class="home-number">
-                    {{ weight.average == null ? "—" : kgText(weight.average) }}
-                    <small v-if="weight.average != null">kg</small>
-                  </p>
-                  <p class="home-note home-weight-label">
-                    <span>7-day avg.</span
-                    ><button
-                      v-if="errors.weight"
-                      type="button"
-                      class="home-refresh-status"
-                      aria-label="Weight refresh failed"
-                      title="Weight refresh failed"
-                      @click="
-                        toast(
-                          'Could not refresh weight. Showing saved data.',
-                          'error',
-                          { label: 'Retry', run: load },
-                        )
-                      "
-                    >
-                      <AppIcon name="warning" :size="16" />
-                    </button>
-                  </p>
+                  <WidgetMetric :value="weight.average==null?'—':kgText(weight.average)" unit="kg" label="7-day avg."/>
+                  <button v-if="errors.weight" type="button" class="home-refresh-status" aria-label="Weight refresh failed" title="Weight refresh failed" @click="toast('Could not refresh weight. Showing saved data.','error',{label:'Retry',run:load})"><AppIcon name="warning" :size="16"/></button>
                   <p v-if="weightGap != null" class="home-note home-goal">
                     {{
                       weightGap === 0
@@ -892,67 +839,28 @@ onUnmounted(() => {
                     }}
                   </p>
                 </div>
-                <ChartInspection
-                  v-if="weight.sparklinePoints.length >= 2"
-                  class="home-sparkline"
-                  :points="weightChartPoints"
-                  label="Daily median weight"
-                >
-                  <svg
-                    viewBox="0 0 220 60"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                    style="display: block; width: 100%; height: 100%"
-                  >
-                    <polyline
-                      v-if="weight.sparkline"
-                      :points="weight.sparkline"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      vector-effect="non-scaling-stroke"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <circle v-else cx="110" cy="30" r="2" fill="currentColor" />
-                  </svg>
-                </ChartInspection>
+                <WidgetPlot v-if="weightChartPoints.length>=2" :points="weightChartPoints" label="Daily median weight"/>
               </div>
               <p v-else class="home-note">
                 {{ errors.weight || "No weight recorded yet." }}
               </p>
-              <a class="home-widget-action" href="/weight?action=log#weight"
-                ><AppIcon name="add" :size="16" />Log weight</a
-              >
-            </article>
-            <article
+              <template #footer><WidgetAction href="/weight?action=log#weight" icon="add">Log weight</WidgetAction></template>
+            </WidgetCard>
+            <WidgetCard
               v-else-if="card.type === 'activity' && card.visible"
-              class="home-card home-activity"
+              title="Movement" icon="activity" href="/training#movement" class="home-activity"
               :data-width="card.width"
               :aria-busy="loading.activity"
             >
-              <a class="home-card-heading" href="/training#movement"
-                ><h3><AppIcon name="activity" />Movement</h3>
-                <AppIcon name="right" :size="18"
-              /></a>
               <LoadingSkeleton
                 v-if="loading.activity && !activity"
                 :count="2"
                 label="Loading activity…"
               />
-              <div v-else-if="activity" class="home-movement-details">
-                <div class="home-card-summary">
-                  <p v-if="movement.historical" class="home-note">
-                    Latest · {{ formatDay(activityDay!.day) }}
-                  </p>
-                  <p class="home-number">{{ count(activityDay?.steps) }}</p>
-                  <p class="home-note">Steps</p>
-                </div>
-                <p class="home-note home-average">
-                  <span>7-day avg.</span
-                  ><strong>{{ count(activityAverage) }}</strong>
-                </p>
-              </div>
+              <WidgetMetricPair v-else-if="activity">
+                <WidgetMetric :value="count(activityDay?.steps)" label="Steps" :context="movement.historical?'Latest · '+formatDay(activityDay!.day):undefined"/>
+                <template #secondary><WidgetMetric :value="count(activityAverage)" label="7-day avg." compact/></template>
+              </WidgetMetricPair>
               <p v-else class="home-note">
                 {{ errors.activity || "No activity recorded yet." }}
               </p>
@@ -963,39 +871,17 @@ onUnmounted(() => {
               >
                 Could not refresh · showing loaded data.
               </p>
-              <a
-                v-if="activityShortcutUrl"
-                class="home-widget-action"
-                :href="activityShortcutUrl"
-                rel="external"
-                @click="awaitingActivityShortcut = true"
-                >Sync activity <AppIcon name="external" :size="16"
-              /></a>
-              <a
-                v-else
-                class="home-widget-action"
-                href="/training#activity-settings"
-                >Set up shortcut</a
-              >
-            </article>
-            <article
+              <template #footer>
+                <WidgetAction v-if="activityShortcutUrl" :href="activityShortcutUrl" trailing-icon="external" rel="external" @click="awaitingActivityShortcut=true">Sync activity</WidgetAction>
+                <WidgetAction v-else href="/training#activity-settings">Set up shortcut</WidgetAction>
+              </template>
+            </WidgetCard>
+            <WidgetCard
               v-else-if="card.type === 'training' && card.visible"
-              class="home-card home-training"
+              title="Training" icon="training" :href="workout?.logged.length===1?'/training?session='+encodeURIComponent(workout.logged[0].id)+'#sessions':'/training#sessions'" class="home-training"
               :data-width="card.width"
               :aria-busy="loading.training"
             >
-              <a
-                class="home-card-heading"
-                :href="
-                  workout?.logged.length === 1
-                    ? '/training?session=' +
-                      encodeURIComponent(workout.logged[0].id) +
-                      '#sessions'
-                    : '/training#sessions'
-                "
-                ><h3><AppIcon name="training" />Training</h3>
-                <AppIcon name="right" :size="18"
-              /></a>
               <LoadingSkeleton
                 v-if="loading.training && !training"
                 :count="2"
@@ -1006,7 +892,7 @@ onUnmounted(() => {
                 class="home-training-details"
               >
                 <div class="home-card-summary">
-                  <p class="home-training-title">{{ trainingTitle }}</p>
+                  <WidgetMetric :value="trainingTitle" text-value label="Workout"/>
                   <p v-if="workoutDuration" class="home-note">
                     {{ durationLabel(workoutDuration) }} recorded
                   </p>
@@ -1023,24 +909,7 @@ onUnmounted(() => {
                     No dated schedule available.
                   </p>
                 </div>
-                <ol class="home-week" aria-label="Workouts this week">
-                  <li v-for="(item, index) in workout.week" :key="item.day">
-                    <span>{{ ["M", "T", "W", "T", "F", "S", "S"][index] }}</span
-                    ><span
-                      class="home-day"
-                      :class="{ recorded: item.logged, future: item.future }"
-                      :aria-label="
-                        item.day +
-                        (item.logged
-                          ? ': workout logged'
-                          : ': no workout logged')
-                      "
-                      ><AppIcon
-                        :name="item.logged ? 'check' : 'minus'"
-                        :size="14"
-                    /></span>
-                  </li>
-                </ol>
+                <WidgetCoverage single :rows="[{label:'Workouts this week',days:workout.week.map(item=>item.logged)}]" :dates="workout.week.map(item=>item.day)" :future="workout.week.map(item=>item.future)" present-label="Workout logged" missing-label="No workout logged"/>
               </div>
               <p v-else class="home-note">
                 {{ errors.training || "No training history recorded." }}
@@ -1052,7 +921,7 @@ onUnmounted(() => {
               >
                 Could not refresh · showing loaded data.
               </p>
-            </article>
+            </WidgetCard>
             <GymOccupancy
               v-else-if="card.type === 'gym' && card.visible"
               :data-width="card.width"
@@ -1063,10 +932,9 @@ onUnmounted(() => {
               :zone-id="card.context.zoneId"
               :data-width="card.width"
             />
-            <article v-else-if="card.type === 'headcount'" class="home-card" :data-width="card.width">
-              <div class="home-card-heading"><h3><AppIcon name="gymObservation"/>Gym Observation</h3></div>
+            <WidgetCard v-else-if="card.type === 'headcount'" title="Gym Observation" icon="gymObservation" :data-width="card.width">
               <WidgetState title="Set up gym observation" description="Choose a studio and Places zone." icon="settings" action="Configure widget" @action="editContext(card)"/>
-            </article>
+            </WidgetCard>
             <GoalsSummary
               v-else-if="card.type === 'goals' && card.visible"
               :data-width="card.width"

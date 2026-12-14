@@ -1,10 +1,10 @@
 <script setup lang="ts">
-defineProps<{value?:string;unit?:string;label?:string;delta?:string;context?:string;textValue?:boolean}>();
+defineProps<{value?:string;unit?:string;label?:string;delta?:string;context?:string;textValue?:boolean;compact?:boolean}>();
 </script>
 <template>
   <div class="widget-metric">
     <p v-if="label" class="widget-metric-label">{{label}}</p>
-    <p class="home-number widget-metric-value" :class="{'widget-text-value':textValue}">{{value??'—'}}<small v-if="unit && value && value!=='—'">{{unit}}</small></p>
+    <p class="home-number widget-metric-value" :class="{'widget-text-value':textValue,'widget-metric-compact':compact}"><span class="widget-metric-amount">{{value??'—'}}</span><small v-if="unit && value && value!=='—'">{{unit}}</small></p>
     <div v-if="delta||context" class="widget-metric-context">
       <strong v-if="delta">{{delta}}</strong><span v-if="context">{{context}}</span>
     </div>

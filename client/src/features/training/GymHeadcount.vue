@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {useId} from "vue";
+import WidgetCard from "../home/WidgetCard.vue";
+import WidgetAction from "../home/WidgetAction.vue";
+const formId=useId();
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -50,22 +54,19 @@ async function save() {
 </script>
 
 <template>
-  <article class="home-card gym-headcount">
-    <header class="home-card-heading">
-      <h3><AppIcon name="gymOccupancy" />Gym Observation</h3>
-    </header>
+  <WidgetCard title="Gym Observation" icon="gymObservation" class="gym-headcount">
     <p class="home-note">How many people are here? Include yourself.</p>
-    <form class="headcount-form" @submit.prevent="save">
+    <form :id="formId" class="headcount-form" @submit.prevent="save">
       <div class="headcount-stepper">
         <button type="button" aria-label="One fewer person" :disabled="busy || !valid || count <= 1" @click="step(-1)"><AppIcon name="minus" /></button>
         <input v-model="people" type="number" inputmode="numeric" min="1" max="10000" step="1" placeholder="—" aria-label="Observed people" required :disabled="busy" />
         <button type="button" aria-label="One more person" :disabled="busy || count >= 10000" @click="step(1)"><AppIcon name="add" /></button>
       </div>
-      <button type="submit" class="headcount-save" :disabled="busy || !valid">{{ busy ? "Saving…" : "Save observation" }}</button>
     </form>
     <p v-if="saved" class="home-note" role="status">Saved {{ saved.people }} people · {{ new Date(saved.observedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }}</p>
     <p v-if="error" class="home-note" role="alert">{{ error }}</p>
-  </article>
+    <template #footer><WidgetAction primary type="submit" :form="formId" :disabled="busy||!valid">{{busy?"Saving…":"Save observation"}}</WidgetAction></template>
+  </WidgetCard>
 </template>
 
 <style scoped>
@@ -73,5 +74,4 @@ async function save() {
 .headcount-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
 .headcount-stepper button { min-height: 44px; display: grid; place-items: center; }
 .headcount-stepper input { width: 100%; min-width: 0; min-height: 44px; text-align: center; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
-.headcount-save { min-height: 44px; }
 </style>
