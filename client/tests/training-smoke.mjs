@@ -109,6 +109,9 @@ await page.route("**/api/boostcamp/status", route => route.fulfill({ json: {
 } }));
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "test", name: "Test", role: "admin" } } }));
 await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { boostcamp: true, files: true, journal: true } } }));
+await page.route("**/api/nutrition/day?*", route=>route.fulfill({json:{day:"2026-11-24",count:1,totals:{kcal:450,protein:7,carbs:103,fat:1},completeness:"Unvollständig",confidence:"high",partial:true,entries:[]}}));
+await page.route("**/api/nutrition/goals", route=>route.fulfill({json:{kcal:4250,protein:180,carbs:579,fat:135}}));
+await page.route("**/api/digital-activity/overview?*", route=>route.fulfill({json:{unique:3600000,estimatedUnique:4140000,deviceTime:3600000,inferredDeviceTime:540000,unknown:720000,hasObservations:true,apps:[{name:"brave",milliseconds:3000000},{name:"rainbowsix",milliseconds:420000},{name:"windowsterminal",milliseconds:300000}],inferredApps:[{name:"brave",milliseconds:360000}],categories:[{name:"Browsing",milliseconds:3000000}],inferredCategories:[{name:"Browsing",milliseconds:360000}],lanes:[],daily:[]}}));
 await page.route("**/api/fitness-media/training/counts", route => route.fulfill({json: {
   sets: [{ setId: "set23", pageId: "page23", identity: "set-ref", count: 1 }],
 }}));
@@ -205,6 +208,34 @@ try {
     await page.setViewportSize({width,height:860});
     assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"full-width compact widget fits at "+width);
   }
+  await customize.click();
+  await page.getByRole("button",{name:"Add card",exact:true}).click();
+  await homeEditor.getByRole("button",{name:"Remaining intake",exact:true}).click();
+  await homeEditor.getByRole("button",{name:"Top applications",exact:true}).click();
+  await homeEditor.getByRole("button",{name:"Close",exact:true}).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  const remainingCard=page.locator("[data-home-card=remaining] .home-card");
+  const appsCard=page.locator("[data-home-card=top-apps] .home-card");
+  await remainingCard.locator(".widget-macro-grid").waitFor();
+  await appsCard.getByText("Brave",{exact:true}).waitFor();
+  assert.equal(await appsCard.locator(".widget-rank-list li").count(),3);
+  assert.equal(await appsCard.locator(".widget-metric").count(),0,"ranking does not repeat screen time hero");
+  assert.equal(await remainingCard.locator(".widget-macro-grid > div").count(),3);
+  assert.ok(await appsCard.locator(".widget-rank-track").first().evaluate(el=>el.getBoundingClientRect().height>=6),"ranking bars remain visible");
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:860});
+    for(const c of [remainingCard,appsCard])assert.ok(await c.evaluate(el=>el.scrollWidth<=el.clientWidth),"half-width redesigned widget fits at "+width);
+  }
+  await customize.click();
+  await page.getByRole("button",{name:"Remaining intake · Make full width",exact:true}).click();
+  await page.getByRole("button",{name:"Top applications · Make full width",exact:true}).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:860});
+    for(const c of [remainingCard,appsCard])assert.ok(await c.evaluate(el=>el.scrollWidth<=el.clientWidth),"full-width redesigned widget fits at "+width);
+  }
+  await remainingCard.screenshot({path:"/tmp/dacho-remaining-redesign.png"});
+  await appsCard.screenshot({path:"/tmp/dacho-apps-redesign.png"});
   await customize.click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();

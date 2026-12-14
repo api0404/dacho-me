@@ -16,15 +16,17 @@ const trend = computed(()=>["weight-velocity","strength","measurements","saved-m
 const distribution = computed(()=>["activity-breakdown","place-time","screen-time"].includes(props.card.type));
 const populated = computed(()=>!!(props.view.value&&props.view.value!=="—"||props.view.rows?.length||props.view.segments?.length||props.view.coverage?.length));
 const rows = computed(()=>props.view.rows??[]);
+const headerContext = computed(()=>["top-apps","meals","journal-history","coverage","milestones"].includes(props.card.type)?props.view.context:undefined);
 const link= computed(()=>props.view.href||definition.value.href);
 </script>
 <template>
   <article class="home-card home-designed-widget" :class="'home-widget-'+card.type" :data-width="card.width" :aria-busy="loading || undefined">
     <a class="home-card-heading widget-heading" :href="link">
       <h3><AppIcon :name="definition.icon" />{{ card.label }}</h3>
-      <span class="widget-heading-context" v-if="view.context && ['top-apps','meals','journal-history','coverage','milestones'].includes(card.type)">{{view.context}}</span>
+      <span class="widget-heading-context" v-if="headerContext">{{headerContext}}</span>
       <AppIcon name="right" :size="18"/>
     </a>
+    <p v-if="headerContext" class="widget-narrow-context">{{headerContext}}</p>
     <div v-if="loading && !populated" class="widget-empty" role="status">Loading…</div>
     <template v-else>
       <!-- Nutrition: energy and macro gap are complementary, not two copies of the daily intake. -->
@@ -54,7 +56,7 @@ const link= computed(()=>props.view.href||definition.value.href);
       <!-- Series widgets share the chart primitives but keep their own measurement and period. -->
       <div v-else-if="trend" class="widget-body widget-trend">
         <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context" :delta="view.delta"/>
-        <WidgetSparkline v-if="view.chart?.some(v=>v!=null)" :values="view.chart" :label="view.detail||card.label"/>
+        <WidgetSparkline v-if="view.chart?.some(v=>v!=null)" :values="view.chart" :labels="view.chartLabels" :unit="view.unit" :label="view.detail||card.label"/>
       </div>
       <div v-else-if="card.type==='consistency'" class="widget-body widget-consistency">
         <WidgetMetric :value="view.value" :label="view.detail"/>

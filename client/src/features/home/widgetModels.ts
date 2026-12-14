@@ -50,6 +50,7 @@ export type WidgetView = {
   rows?: WidgetRow[]; chart?: (number | null)[]; note?: string;
   coverage?: {label:string;days:boolean[]}[];
   dates?: string[];
+  chartLabels?: string[];
   segments?: WidgetSegment[];
   context?: string;
   delta?: string;
@@ -127,13 +128,13 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     case "weight-velocity": {
       const points=dailyValues(s.measurements??[]).filter(p=>p.x<=dayNumber(day));
       const trend=fitWeightTrend(points,dayNumber(day));
-      return {value:trend?signed(trend.weeklyRate,2):"—",unit:"kg/wk",detail:"Weekly weight change",chart:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>p.kg),context:"Last 35 days",note:trend?"Daily weight medians":"No reliable nonzero trend",href};
+      return {value:trend?signed(trend.weeklyRate,2):"—",unit:"kg/wk",detail:"Weekly weight change",chart:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>p.kg),chartLabels:points.filter(p=>p.x>=dayNumber(day)-34).map(p=>shortDay(new Date(p.x*86400000).toISOString().slice(0,10))),context:"Last 35 days",note:trend?"Daily weight medians":"No reliable nonzero trend",href};
     }
     case "measurements": {
       const field=card.selection;
       const rows=sorted(s.body?.rows??[]).filter(r=>r.day<=day).flatMap(r=>r.values.filter(v=>v.field===field).map(v=>({day:r.day,value:v.value})));
       const latest=rows.at(-1),first=rows[0];
-      return {value:num(latest?.value,1),unit:field?.match(/\(([^)]+)\)$/)?.[1],detail:field?.replace(/\s*\([^)]+\)$/,"")??"Choose a measurement in widget settings.",chart:rows.slice(-14).map(r=>r.value),context:latest?shortDay(latest.day):undefined,delta:latest&&first&&rows.length>1?signed(latest.value-first.value,1)+" "+(field?.match(/\(([^)]+)\)$/)?.[1]??""):undefined,note:latest&&first&&rows.length>1?"Since "+shortDay(first.day):undefined,href};
+      return {value:num(latest?.value,1),unit:field?.match(/\(([^)]+)\)$/)?.[1],detail:field?.replace(/\s*\([^)]+\)$/,"")??"Choose a measurement in widget settings.",chart:rows.slice(-14).map(r=>r.value),chartLabels:rows.slice(-14).map(r=>shortDay(r.day)),context:latest?shortDay(latest.day):undefined,delta:latest&&first&&rows.length>1?signed(latest.value-first.value,1)+" "+(field?.match(/\(([^)]+)\)$/)?.[1]??""):undefined,note:latest&&first&&rows.length>1?"Since "+shortDay(first.day):undefined,href};
     }
     case "next-workout": {
       const program=s.training?.program;
@@ -149,7 +150,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const latest=data.at(-1);
       const comparable=data.filter(e=>e.metric===latest?.metric);
       const best=latest?.exercise.performance?.bestSet;
-      return {value:num(latest?.value,1),unit:latest?.metric==="estimate"?"kg e1RM":latest?.metric==="reps"?"reps":undefined,detail:latest?.exercise.name??"Choose an exercise in widget settings.",chart:comparable.slice(-14).map(e=>e.value),delta:latest&&comparable.length>1?signed(latest.value!-comparable.at(-2)!.value!,1)+(latest.metric==="estimate"?" kg":" reps"):undefined,context:latest?.day?shortDay(latest.day):undefined,note:latest&&best?"Latest best set · "+(best.load!=null?num(best.load,1)+" kg × ":"")+num(best.reps):undefined,href};
+      return {value:num(latest?.value,1),unit:latest?.metric==="estimate"?"kg e1RM":latest?.metric==="reps"?"reps":undefined,detail:latest?.exercise.name??"Choose an exercise in widget settings.",chart:comparable.slice(-14).map(e=>e.value),chartLabels:comparable.slice(-14).map(e=>e.day?shortDay(e.day):""),delta:latest&&comparable.length>1?signed(latest.value!-comparable.at(-2)!.value!,1)+(latest.metric==="estimate"?" kg":" reps"):undefined,context:latest?.day?shortDay(latest.day):undefined,note:latest&&best?"Latest best set · "+(best.load!=null?num(best.load,1)+" kg × ":"")+num(best.reps):undefined,href};
     }
     case "adherence": {
       const latest=sessions.filter(session=>!!session.adherence).at(-1);
@@ -203,7 +204,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const result=card.selection?s.savedMetrics?.[card.selection]:undefined;
       const points=result?.items.map(r=>r.points[0]?.value??null)??[];
       const latest=result?.items.filter(r=>r.points[0]?.value!=null).at(-1);
-      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,note:latest?latest.day+" · "+result?.grain+" · saved date range":result===null?"Saved query could not run.":saved?"No observed value on the latest page.":undefined,href};
+      return {value:num(latest?.points[0]?.value,2),unit:result?.metrics[0]?.unit,detail:saved?.name??"Choose a saved time series in widget settings.",chart:points,chartLabels:result?.items.map(r=>r.day),note:latest?latest.day+" · "+result?.grain+" · saved date range":result===null?"Saved query could not run.":saved?"No observed value on the latest page.":undefined,href};
     }
     case "coverage": {
       const start=dateAt(day,-6), inside=(d:string|null)=>!!d&&d>=start&&d<=day;

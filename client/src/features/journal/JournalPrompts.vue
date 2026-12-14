@@ -8,6 +8,7 @@ const prompts = ref<Prompt[]>([]);
 const error = ref("");
 const busy = ref(false);
 const failed = ref(false);
+const loaded = ref(false);
 async function load() {
   try {
     prompts.value = (
@@ -19,7 +20,7 @@ async function load() {
   } catch {
     failed.value = true;
     prompts.value = [];
-  }
+  } finally { loaded.value = true; }
 }
 async function dismiss(id: string) {
   busy.value = true;
@@ -57,7 +58,8 @@ onUnmounted(() => {
   >
     <a v-if="props.home" class="home-card-heading" :href="journalHref()"><h3><AppIcon name="journal"/>Daily check-in</h3><AppIcon name="right" :size="18"/></a>
     <header v-else class="home-card-heading"><strong>Journal</strong><a :href="journalHref()">View all</a></header>
-    <div v-if="!prompts.length" class="journal-checkin-empty"><AppIcon :name="failed?'warning':'check'" :size="26"/><strong>{{failed ? "Check-ins unavailable" : "All caught up"}}</strong><p class="home-note">{{failed?"Could not refresh check-ins.":"No pending reflections."}}</p></div>
+    <p v-if="!loaded" class="home-note" role="status">Loading check-ins…</p>
+    <div v-else-if="!prompts.length" class="journal-checkin-empty"><AppIcon :name="failed?'warning':'check'" :size="26"/><strong>{{failed ? "Check-ins unavailable" : "All caught up"}}</strong><p class="home-note">{{failed?"Could not refresh check-ins.":"No pending reflections."}}</p></div>
     <article v-for="p in prompts.slice(0, props.home ? 1 : 3)" :key="p.id">
       <div>
         <strong>{{ p.label }}</strong>
