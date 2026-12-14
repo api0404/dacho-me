@@ -205,6 +205,7 @@ onMounted(load);
       :average="average(full)"
       :scheduled="!!schedule"
     />
+    <PageToolbar title="All sports"><a href="/training#all-sessions">Sessions and activity recording</a></PageToolbar>
     <div class="activity-next-latest">
       <section class="dashboard-panel dashboard-inset">
         <h2>Next workout</h2>

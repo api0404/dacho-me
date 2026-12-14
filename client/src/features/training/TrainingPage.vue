@@ -69,14 +69,16 @@ const SportsPage = defineAsyncComponent(() => import("../physical-activity/Sport
 const tabs = [
   "Overview",
   "Movement",
-  "Sports",
+  "Sessions",
   "Exercises",
   "Workouts",
   "Gym occupancy",
   "Media",
 ] as const;
 const slug = (tab: (typeof tabs)[number]) =>
-  tab === "Gym occupancy" ? "occupancy" : tab.toLowerCase();
+  tab === "Gym occupancy" ? "occupancy" : tab === "Sessions" ? "all-sessions" : tab.toLowerCase();
+const primaryTabs = ["Overview", "Sessions", "Workouts", "Movement"] as const;
+const trainingTabs = ["Workouts", "Exercises", "Gym occupancy", "Media"] as const;
 type Tab = (typeof tabs)[number] | "Settings";
 const settingsAnchors = new Set([
   "#settings",
@@ -102,7 +104,7 @@ const active = computed(() => {
   )
     return "Movement";
   const tabFor = (value: string | null) =>
-    value === "program" || value === "sessions"
+    value === "sports" ? "Sessions" : value === "program" || value === "sessions"
       ? "Workouts"
       : tabs.find((tab) => slug(tab) === value);
   return (
@@ -430,7 +432,7 @@ const refresh = useRecordRefresh({
   load: () => load(true),
 });
 async function load(force = false) {
-  if (settings.value || active.value === "Gym occupancy") return;
+  if (settings.value || active.value === "Gym occupancy" || active.value === "Sessions") return;
   if (!force && data.value && !refresh.freshness.stale(90_000)) return;
   const version = ++readVersion,
     freshnessVersion = refresh.freshness.capture();
@@ -504,7 +506,7 @@ onMounted(() => {
             !settingsOnly &&
             active !== 'Movement' &&
             active !== 'Gym occupancy' &&
-            active !== 'Sports' &&
+            active !== 'Sessions' &&
             data &&
             !settings
           "
@@ -521,12 +523,12 @@ onMounted(() => {
     </PageHeader>
     <PageTabs v-if="!settingsOnly && !detailId" class="training-tabs" label="Activity">
       <a
-        v-for="tab in tabs"
+        v-for="tab in primaryTabs"
         :key="tab"
         :href="href(tab)"
-        :aria-current="active === tab ? 'location' : undefined"
+        :aria-current="active === tab || (tab==='Workouts' && trainingTabs.some(t=>t===active)) ? 'location' : undefined"
         @click="follow"
-        >{{ tab }}</a
+        >{{ tab === "Workouts" ? "Training" : tab }}</a
       >
     </PageTabs>
     <div v-if="detailId" class="page-body workout-detail-page">
@@ -543,6 +545,9 @@ onMounted(() => {
       </template>
     </div>
     <div v-else class="page-body dashboard-stack">
+      <PageTabs v-if="trainingTabs.some(t=>t===active)" label="Training">
+        <a v-for="tab in trainingTabs" :key="tab" :href="href(tab)" :aria-current="active===tab?'location':undefined" @click="follow">{{ tab }}</a>
+      </PageTabs>
       <nav
         v-if="active === 'Workouts'"
         class="workout-views"
@@ -614,7 +619,7 @@ onMounted(() => {
         </section>
       </template>
       <GymOccupancyPage v-else-if="active === 'Gym occupancy'" />
-      <SportsPage v-else-if="active === 'Sports'" />
+      <SportsPage v-else-if="active === 'Sessions'" />
       <FitnessMedia
         v-else-if="active === 'Media'"
         area="training"
