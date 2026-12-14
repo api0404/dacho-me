@@ -13,8 +13,8 @@ test("Home keeps saved card order and appends cards missing from an older layout
     { id: "nutrition", width: "invalid" },
   ]);
   assert.deepEqual(layout.slice(0, 2), [
-    { id: "activity", label: "Movement", width: "full", visible: false },
-    { id: "nutrition", label: "Nutrition", width: "full", visible: true },
+    { id: "activity", type: "activity", label: "Movement", width: "full", visible: false },
+    { id: "nutrition", type: "nutrition", label: "Nutrition", width: "full", visible: true },
   ]);
   assert.deepEqual(layout.slice(2), defaultHomeLayout.filter(({ id }) => id !== "activity" && id !== "nutrition"));
   assert.ok(!layout.some(card => card.id === "actions"));
@@ -96,15 +96,15 @@ test('Home labels historical movement and never replaces an unobserved day with 
 test("Home reads only visible-card dependencies and preserves shared sources", () => {
   const available = { nutrition: true, weight: true, training: true };
   const only = (...ids) => defaultHomeLayout.map(card => ({ ...card, visible: ids.includes(card.id) }));
-  assert.ok(Object.values(homeReadNeeds(only("gym", "goals"), available)).every(value => !value));
-  assert.ok(Object.values(homeReadNeeds(only("actions"), available)).every(value => !value));
+  assert.ok(Object.values(homeReadNeeds(only("gym", "goals"), available)).every(value => Array.isArray(value) ? !value.length : !value));
+  assert.ok(Object.values(homeReadNeeds(only("actions"), available)).every(value => Array.isArray(value) ? !value.length : !value));
   const weeks = homeReadNeeds(only("weeks"), available);
   assert.equal(weeks.nutritionHistory, true);
   assert.equal(weeks.nutritionDay, false);
   assert.equal(weeks.weightHistory, true);
   assert.equal(weeks.training, true);
   assert.equal(weeks.activityHistory, true);
-  assert.ok(Object.values(homeReadNeeds(only("weeks"), { nutrition: false, weight: false, training: false })).every(value => !value));
+  assert.ok(Object.values(homeReadNeeds(only("weeks"), { nutrition: false, weight: false, training: false })).every(value => Array.isArray(value) ? !value.length : !value));
 });
 
  test("Home exposes the plotted daily medians, including a single observation", () => {
@@ -129,4 +129,27 @@ test("Home context matches zones and local time windows including overnight", ()
   assert.equal(homeCardMatches(card, null, "01:00"), false);
   assert.equal(homeCardMatches({ ...card, studioId: undefined }, "gym", "01:00"), false);
   assert.equal(defaultHomeLayout.find(card => card.id === "headcount").visible, false);
+});
+
+test("repeatable widgets restore independent selections and width while singleton types remain unique", () => {
+  const saved = restoreHomeLayout([
+    {id:"strength",type:"strength",selection:"Squat",width:"half",visible:true},
+    {id:"strength:second",type:"strength",selection:"Bench",width:"full",visible:true},
+    {id:"strength:second",type:"strength",selection:"Duplicate"},
+    {id:"nutrition",type:"nutrition",visible:false},
+    {id:"nutrition:duplicate",type:"nutrition",visible:true},
+  ]);
+  assert.deepEqual(saved.filter(c=>c.type==="strength").map(c=>[c.id,c.selection,c.width]),[["strength","Squat","half"],["strength:second","Bench","full"]]);
+  assert.equal(saved.filter(c=>c.type==="nutrition").length,1);
+  assert.equal(saved.find(c=>c.type==="nutrition").visible,false);
+  assert.equal(saved.find(c=>c.type==="current-place").visible,false);
+  assert.equal(saved.find(c=>c.type==="screen-time").visible,false);
+  const needs=homeReadNeeds(saved.filter(c=>c.type==="strength"),{nutrition:true,weight:true,training:true});
+  assert.equal(needs.training,true);
+  assert.equal(needs.nutritionDay,false);
+});
+test("shared digital source is requested only when permitted and a digital card is visible", () => {
+  const cards=defaultHomeLayout.filter(c=>["screen-time","activity-breakdown"].includes(c.type)).map(c=>({...c,visible:true}));
+  assert.equal(homeReadNeeds(cards,{nutrition:false,weight:false,training:false,digital:true}).digital,true);
+  assert.equal(homeReadNeeds(cards,{nutrition:false,weight:false,training:false,digital:false}).digital,false);
 });

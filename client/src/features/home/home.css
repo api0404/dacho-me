@@ -452,3 +452,35 @@
 .home-context-times p {
   grid-column: 1 / -1;
 }
+
+/* Widgets use intrinsic heights, not fixed pixel-sized bodies. Grid rows stretch
+   their neighbors; all inner layouts respond to card width rather than viewport. */
+.home-card-content { min-width: 0; min-height: 0; }
+.home-card-content > .home-card { min-block-size: 13.25rem; box-sizing: border-box; }
+.home-card-heading h3 { overflow-wrap: anywhere; }
+.home-compact-widget { gap: 0; }
+.home-compact-widget .home-card-heading { flex: none; }
+.home-compact-content, .home-compact-primary, .home-compact-details { min-width: 0; }
+.home-compact-content { display: grid; align-content: start; gap: 10px; }
+.home-compact-primary .home-number { margin: 2px 0; overflow-wrap: anywhere; font-size: clamp(1.25rem, 8cqi, 1.9rem); }
+.home-compact-primary .home-number small { font-size: .65em; color: var(--muted); }
+.home-compact-primary .home-note { margin: 3px 0; }
+.home-compact-rows { margin: 0; padding: 0; display: grid; gap: 7px; }
+.home-compact-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; align-items: baseline; font-size: .8rem; border-top: 1px solid var(--line); padding-top: 6px; }
+.home-compact-row dt { color: var(--muted); overflow-wrap: anywhere; }
+.home-compact-row dd { margin: 0; min-width: 0; max-width: 100%; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.home-compact-row progress { grid-column: 1/-1; width: 100%; height: 4px; accent-color: var(--home-trend-ink); }
+.home-compact-chart { display: block; width: 100%; height: 44px; margin-block: 4px 8px; overflow: visible; color: var(--home-trend-ink); }
+.home-compact-note { font-size: .76rem; margin-block: 10px 0; }
+.home-compact-widget .home-widget-action { align-self: start; }
+.home-journal-prompts > article { min-width: 0; }
+.home-journal-prompts .actions { margin-top: auto; }
+@container (min-width: 350px) {
+  .home-compact-content.has-details { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 18px; }
+  .home-compact-content.has-details .home-compact-details { border-inline-start: 1px solid var(--line); padding-inline-start: 16px; }
+}
+@container (max-width: 210px) {
+  .home-compact-row { grid-template-columns: minmax(0,1fr); gap: 3px; }
+  .home-compact-row dd { text-align: start; }
+  .home-compact-primary .home-number { font-size: 1.3rem; }
+}
