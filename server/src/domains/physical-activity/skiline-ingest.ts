@@ -53,7 +53,7 @@ export async function saveSnapshot(client:PoolClient,user:string,snapshot:SkiSna
         "SELECT session_id,graph,graph_fingerprint,local_day::text,resort_id,summary,season FROM skiline.days WHERE user_id=$1 AND account_id=$2 AND day_id=$3",[user,snapshot.accountId,d.id]);
       const graph=graphs.get(d.id)??prior?.graph??undefined;
       const day=skiLocalDate(d,graph),resort=d.resortId??null,hash=graphKey(graph);
-      let session=prior?.session_id;
+      let session:string|undefined=prior?.session_id;
       if(prior&&(prior.graph_fingerprint!==hash||prior.local_day!==day||prior.resort_id!==resort)){
         // A corrected record can diverge from an earlier exact duplicate. Never rewrite its siblings.
         const {rows:[count]}=await client.query<{n:number}>("SELECT count(*)::int AS n FROM skiline.days WHERE user_id=$1 AND session_id=$2",[user,session]);

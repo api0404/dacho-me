@@ -65,9 +65,11 @@ const props = defineProps<{ settingsOnly?: boolean }>();
 const GymOccupancyPage = defineAsyncComponent(
   () => import("./GymOccupancyPage.vue"),
 );
+const SportsPage = defineAsyncComponent(() => import("../physical-activity/SportsPage.vue"));
 const tabs = [
   "Overview",
   "Movement",
+  "Sports",
   "Exercises",
   "Workouts",
   "Gym occupancy",
@@ -502,6 +504,7 @@ onMounted(() => {
             !settingsOnly &&
             active !== 'Movement' &&
             active !== 'Gym occupancy' &&
+            active !== 'Sports' &&
             data &&
             !settings
           "
@@ -611,6 +614,7 @@ onMounted(() => {
         </section>
       </template>
       <GymOccupancyPage v-else-if="active === 'Gym occupancy'" />
+      <SportsPage v-else-if="active === 'Sports'" />
       <FitnessMedia
         v-else-if="active === 'Media'"
         area="training"

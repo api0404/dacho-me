@@ -38,6 +38,8 @@ const additionalScopes = [
   "training:read",
   "training:sync",
   "activity:read",
+  "physical-activity:read",
+  "physical-activity:write",
   "goals:read",
   "goals:write",
   "files:content",
@@ -96,6 +98,8 @@ const scopeLabels: Record<Scope, string> = {
   "training:read": "Read workouts, exercise performance and training plans",
   "training:sync": "Start Boostcamp imports and read their results",
   "activity:read": "Read step counts and activity sync status",
+  "physical-activity:read": "Read sport sessions and ski profiles",
+  "physical-activity:write": "Record manual sport sessions",
   "goals:read":
     "Read goals, milestones and their supporting weight and training records",
   "goals:write":
@@ -314,6 +318,7 @@ export function scopeEnabled(grants: ModuleGrants, scope: Scope, releaseAllowed 
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;
   if (scope.startsWith("body:")) return grants.weight;
+  if (scope.startsWith("physical-activity:")) return grants.boostcamp;
   if (scope.startsWith("training:") || scope.startsWith("activity:"))
     return grants.boostcamp;
   if (scope.startsWith("goals:")) return grants.weight || grants.boostcamp;

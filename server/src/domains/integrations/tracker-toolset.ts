@@ -1,3 +1,4 @@
+import { registerPhysicalActivityTools } from "../physical-activity/mcp-tools.js";
 import { registerReleaseTools } from "./release-tools.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Scope } from "./oauth.js";
@@ -51,5 +52,6 @@ export function registerTrackerToolset(
   registerAnalyticsTools(server, user, run, has);
   registerJournalTools(server, user, run, has);
   registerPublicPageTools(server, user, run, has);
+  registerPhysicalActivityTools(server, user, run, has);
   registerReleaseTools(server, user, run, has);
 }
