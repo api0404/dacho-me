@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import WidgetCard from "./WidgetCard.vue";
+import WidgetPlot from "./WidgetPlot.vue";
+import WidgetMetric from "./WidgetMetric.vue";
+import WidgetAction from "./WidgetAction.vue";
 import { computed, ref } from "vue";
-import ChartInspection from "../../shared/ChartInspection.vue";
-import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import type { Summary } from "../nutrition/types";
 import type { ActivityDay } from "../activity/model";
@@ -183,19 +185,14 @@ const dates = (start: string, end: string) => {
 };
 </script>
 <template>
-  <article
-    class="home-card home-weekly"
-    aria-labelledby="weekly-title"
-    :aria-busy="loading"
-  >
-    <div class="home-weekly-heading">
-      <h2 id="weekly-title">Weekly trends</h2>
+  <WidgetCard title="Weekly trends" icon="calendar" heading-id="weekly-title" class="home-weekly" aria-labelledby="weekly-title" :aria-busy="loading">
+    <template #controls>
       <PeriodSelector
         v-model="range"
         :options="ranges"
         label="Weekly trend range"
       />
-    </div>
+    </template>
     <label v-if="rows.length" class="weekly-reading-week">
       Week shown
       <PeriodSelector
@@ -207,52 +204,13 @@ const dates = (start: string, end: string) => {
     </label>
     <dl v-if="rows.length" class="weekly-trends">
       <div v-for="trend in trends" :key="trend.key" class="weekly-trend">
-        <dt>
-          {{ trend.label }} <small>{{ trend.unit }}</small>
-        </dt>
-        <dd
-          class="weekly-trend-current"
-          :class="{ 'weekly-trend-missing': trend.current === null }"
-        >
-          {{
-            trend.current === null ? "No data" : value(trend.current, trend.key)
-          }}
+        <dt class="visually-hidden">{{trend.label}}</dt>
+        <dd class="weekly-trend-current">
+          <WidgetMetric :label="trend.label+' · '+trend.unit" :value="trend.current===null?'—':value(trend.current,trend.key)" compact/>
         </dd>
         <dd class="weekly-trend-chart">
           <div class="weekly-trend-plot">
-            <ChartInspection
-              :points="trend.inspection"
-              :label="trend.label + ' by week'"
-            >
-              <svg
-                viewBox="0 0 100 30"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <line
-                  :x1="selectedX"
-                  :x2="selectedX"
-                  y1="0"
-                  y2="30"
-                  class="weekly-selected-line"
-                />
-                <path
-                  :d="trend.line"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  vector-effect="non-scaling-stroke"
-                />
-                <circle
-                  v-for="point in trend.points"
-                  :key="point.x"
-                  :cx="point.x"
-                  :cy="point.y"
-                  :r="point.selected ? 1.6 : 1"
-                  fill="currentColor"
-                ></circle>
-              </svg>
-            </ChartInspection>
+            <WidgetPlot :points="trend.inspection" :label="trend.label+' by week'" :selected-x="selectedX/100" compact/>
             <div class="weekly-trend-axis">
               <span
                 v-for="tick in ticks"
@@ -275,15 +233,9 @@ const dates = (start: string, end: string) => {
     <p v-if="error" class="home-note" role="status">
       Some records could not refresh. Showing available data.
     </p>
-    <button
-      class="home-weekly-toggle"
-      type="button"
-      :aria-expanded="expanded"
-      @click="expanded = !expanded"
-    >
-      {{ expanded ? "Hide weekly breakdown" : "View weekly breakdown"
-      }}<AppIcon :name="expanded ? 'minus' : 'right'" :size="14" />
-    </button>
+    <template #footer>
+      <WidgetAction class="home-weekly-toggle" :aria-expanded="expanded" :trailing-icon="expanded?'minus':'right'" @click="expanded=!expanded">{{ expanded ? "Hide weekly breakdown" : "View weekly breakdown" }}</WidgetAction>
+    </template>
     <table
       v-if="expanded && rows.length"
       role="table"
@@ -359,32 +311,19 @@ const dates = (start: string, end: string) => {
         </tr>
       </tbody>
     </table>
-  </article>
+  </WidgetCard>
 </template>
 <style scoped>
 .home-weekly {
   min-width: 0;
 }
-.home-weekly-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.home-weekly-heading h2 {
-  margin: 0;
-  font-size: var(--home-title-size, 1rem);
-  font-weight: 550;
-}
 .home-weekly
-  :is(.home-weekly-heading, .weekly-reading-week)
+  :is(.home-card-heading, .weekly-reading-week)
   :deep(.date-filter) {
   inline-size: auto;
   max-inline-size: 100%;
 }
-.home-weekly :is(.home-weekly-heading, .weekly-reading-week) :deep(select) {
+.home-weekly :is(.home-card-heading, .weekly-reading-week) :deep(select) {
   font-size: 0.8rem;
 }
 .weekly-reading-week {
@@ -414,32 +353,8 @@ const dates = (start: string, end: string) => {
 .weekly-trend dt small {
   margin-block: 0;
 }
-.weekly-trend-current {
-  font-size: 1.13rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  min-height: 1.7em;
-}
-.weekly-trend-missing {
-  color: var(--muted);
-  font-size: 0.85rem;
-  min-height: 2.26em;
-  font-weight: 400;
-}
 .weekly-trend-plot {
   margin: 6px 12px 0;
-}
-.weekly-trend svg {
-  display: block;
-  width: 100%;
-  height: 38px;
-  overflow: visible;
-  color: var(--home-trend-ink);
-}
-.weekly-selected-line {
-  stroke: var(--muted);
-  stroke-dasharray: 2 3;
-  vector-effect: non-scaling-stroke;
 }
 .weekly-trend-axis {
   position: relative;
@@ -570,7 +485,7 @@ small {
   }
 }
 @container (max-width: 249px) {
-  .home-weekly-heading {
+  .home-card-heading {
     flex-wrap: wrap;
     gap: 2px 8px;
   }

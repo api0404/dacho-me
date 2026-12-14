@@ -218,6 +218,24 @@ try {
   const remainingCard=page.locator("[data-home-card=remaining] .home-card");
   const appsCard=page.locator("[data-home-card=top-apps] .home-card");
   await remainingCard.locator(".widget-macro-grid").waitFor();
+  const nutritionCard=page.locator("[data-home-card=nutrition] .home-card");
+  await nutritionCard.locator(".widget-macro-grid").waitFor();
+  for(const card of [nutritionCard,remainingCard]){
+    assert.equal(await card.getAttribute("data-widget-shell"),"");
+    assert.equal(await card.locator("[data-widget-region=header]").count(),1);
+    assert.equal(await card.locator("[data-widget-region=body] .widget-intake").count(),1);
+    assert.equal(await card.locator("[data-widget-region=footer]").count(),1);
+    assert.equal(await card.locator(".widget-macro-grid .widget-progress").count(),3);
+  }
+  const geometry=card=>card.evaluate(el=>{const base=el.getBoundingClientRect();return [".widget-metric-label",".widget-metric-value",".widget-intake > .widget-progress",".widget-macro-grid",".widget-macro-grid dt"].map(selector=>{const node=el.querySelector(selector);const bounds=node.getBoundingClientRect();const style=getComputedStyle(node);return {y:Math.round(bounds.top-base.top),font:style.fontSize,line:style.lineHeight};});});
+  await customize.click();
+  await page.getByRole("button",{name:"Nutrition · Make half width",exact:true}).click();
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:860});
+    assert.deepEqual(await geometry(nutritionCard),await geometry(remainingCard),"nutrition variants share actual vertical geometry at "+width);
+  }
+  assert.ok(await page.locator(".home-card-content > .home-card").evaluateAll(cards=>cards.every(c=>c.hasAttribute("data-widget-shell"))),"all visible Home cards use the shell");
   await appsCard.getByText("Brave",{exact:true}).waitFor();
   assert.equal(await appsCard.locator(".widget-rank-list li").count(),3);
   assert.equal(await appsCard.locator(".widget-metric").count(),0,"ranking does not repeat screen time hero");

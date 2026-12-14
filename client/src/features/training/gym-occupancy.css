@@ -642,13 +642,6 @@
   block-size: clamp(68px, 16cqi, 100px);
   flex: none;
 }
-.gym-occupancy:not(.gym-occupancy-standalone) .gym-occupancy-footer {
-  margin-block-start: auto;
-  padding-block-start: 8px;
-}
-.gym-occupancy:not(.gym-occupancy-standalone) .gym-occupancy-summary {
-  margin-block-end: 10px;
-}
 .gym-occupancy-footer strong {
   white-space: normal;
 }
@@ -719,3 +712,6 @@
   font-size: 0.72rem;
   line-height: 1.3;
 }
+
+.gym-occupancy .widget-footer { justify-content:space-between; border-top:1px solid var(--line); }
+.gym-occupancy .widget-footer .home-note { margin:0; }

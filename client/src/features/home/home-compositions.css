@@ -81,7 +81,6 @@
 .widget-coverage-body .widget-coverage { flex:1; align-content:space-evenly; }
 
 /* Capture: use the card body for interaction and reserve the footer for actions. */
-.home-quick-widget { gap:var(--home-space-xs); }
 .home-quick-form { flex:1; display:flex; flex-direction:column; gap:var(--home-space-md); min-width:0; }
 .home-quick-form label { display:grid; gap:var(--home-space-xs); font-size:var(--widget-label); min-width:0; color:var(--muted); }
 .home-quick-form :is(input,select,textarea) { box-sizing:border-box; width:100%; min-width:0; max-width:100%; font-size:.92rem; }
@@ -89,17 +88,9 @@
 .home-quick-favorites { display:flex; flex-wrap:wrap; gap:6px; }
 .home-quick-favorites button { min-width:0; max-width:100%; font-size:var(--home-secondary-size); padding:6px 9px; text-align:start; min-height:32px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .home-quick-favorites button[aria-pressed=true] { border-color:var(--muted); background:var(--panel-hover); color:var(--text); }
-.home-quick-preview { margin:0; padding-block-start:8px; border-top:1px solid var(--line); display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,3.4rem),1fr)); gap:8px; }
-.home-quick-preview dt { font-size:var(--home-secondary-size); color:var(--muted); }
-.home-quick-preview dd { margin:4px 0 0; font-variant-numeric:tabular-nums; font-weight:550; }
 .home-quick-form textarea { resize:vertical; flex:1 1 4.5rem; min-height:4.5rem; }
-.home-quick-submit { display:flex; align-items:center; justify-content:center; gap:6px; min-height:40px; }
-.home-quick-actions { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-block-start:auto; }
-.home-quick-actions .home-widget-action { margin:0; min-height:36px; }
-.home-journal-prompts > article { min-width:0; flex:1; }
 .home-journal-prompts .actions { margin-top:auto; }
-@container (max-width:240px) { .home-quick-fields { grid-template-columns:minmax(0,1fr); } .home-quick-preview { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-
+@container (max-width:240px) { .home-quick-fields { grid-template-columns:minmax(0,1fr); } 
 /* Composition-specific sizing: widen only when the content has room. */
 .widget-workout .widget-record-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-content:start; gap:var(--home-space-sm) var(--home-space-lg); }
 .widget-workout-more { margin:0; color:var(--muted); font-size:var(--home-secondary-size); }

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import WidgetCard from "../home/WidgetCard.vue";
+import WidgetMetric from "../home/WidgetMetric.vue";
+import WidgetAction from "../home/WidgetAction.vue";
 import ChartInspection from "../../shared/ChartInspection.vue";
 import { usePageRefresh } from "../../shared/pageRefresh";
 import {
@@ -327,21 +330,18 @@ onUnmounted(stopPolling);
 </script>
 
 <template>
-  <section
+  <WidgetCard
+    tag="section" :title="standalone?'Live occupancy':'Gym Occupancy'" :icon="standalone?undefined:'gymOccupancy'" heading-id="gym-occupancy-heading" :heading-level="standalone?2:3"
     v-if="data?.studios.length"
     v-bind="$attrs"
-    class="home-card gym-occupancy"
+    class="gym-occupancy"
     :class="{
       'dashboard-panel dashboard-inset gym-occupancy-standalone': standalone,
     }"
     aria-labelledby="gym-occupancy-heading"
     :data-level="level"
   >
-    <header class="home-card-heading">
-      <h2 v-if="standalone" id="gym-occupancy-heading">Live occupancy</h2>
-      <h3 v-else id="gym-occupancy-heading">
-        <AppIcon name="gymOccupancy" />Gym Occupancy
-      </h3>
+    <template #controls>
       <label class="gym-occupancy-picker">
         <span class="visually-hidden">{{
           standalone ? "Gym" : "Preferred gym"
@@ -359,7 +359,7 @@ onUnmounted(stopPolling);
           </option>
         </select>
       </label>
-    </header>
+    </template>
 
     <div
       v-if="data.studio"
@@ -369,7 +369,7 @@ onUnmounted(stopPolling);
       <div class="gym-occupancy-stat">
         <template v-if="live && level">
           <div class="gym-occupancy-reading">
-            <strong class="home-number" :title="display.unit === 'people' ? 'Estimated from provider occupancy' : 'Provider occupancy'">{{ formatOccupancy(live.percentage) }}</strong>
+            <WidgetMetric :value="formatOccupancy(live.percentage)" :title="display.unit === 'people' ? 'Estimated from provider occupancy' : 'Provider occupancy'"/>
             <span class="home-note">{{ levelLabels[level] }}</span>
             <span v-if="display.unit === 'people'" class="gym-occupancy-source">Provider estimate</span>
           </div>
@@ -438,15 +438,11 @@ onUnmounted(stopPolling);
       </figure>
     </div>
 
-    <div v-if="data.studio" class="gym-occupancy-footer">
-      <p v-if="gymAdvice" class="home-note">
-        <strong>{{ gymAdvice }}</strong>
-      </p>
-      <a v-if="standalone" class="home-widget-action" href="/more?settings=activity#bedtime"
-        ><AppIcon name="calendar" :size="16" />Bedtime</a
-      >
-      <a v-else class="home-widget-action" href="/training#occupancy">Details</a>
-    </div>
+    <template v-if="data.studio" #footer>
+      <p v-if="gymAdvice" class="home-note"><strong>{{gymAdvice}}</strong></p>
+      <WidgetAction v-if="standalone" href="/more?settings=activity#bedtime" icon="calendar">Bedtime</WidgetAction>
+      <WidgetAction v-else href="/training#occupancy">Details</WidgetAction>
+    </template>
     <details v-if="standalone && experimental && experimental.estimatedPeople !== null" class="gym-occupancy-model">
       <summary>Experimental model</summary>
       <dl>
@@ -468,7 +464,7 @@ onUnmounted(stopPolling);
     <p v-if="error" role="status" class="home-note gym-occupancy-status">
       {{ error }}
     </p>
-  </section>
+  </WidgetCard>
   <slot
     v-if="standalone && data?.studio"
     :studio="data.studio"
