@@ -4,7 +4,6 @@ import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
-import SectionHeading from "../../shared/SectionHeading.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
@@ -33,6 +32,7 @@ const visibleSessions=computed(()=>sessions.value.filter(s=>[s.title,s.sport,s.l
 const groups=computed(()=>{const byDay=new Map<string,Session[]>();for(const session of visibleSessions.value){const group=byDay.get(session.day)??[];group.push(session);byDay.set(session.day,group);}return [...byDay];});
 const originalInterval=ref<{startedAt:string;completedAt:string;timezone:string}>();
 const filtersOpen=ref(false);
+const annotationsOnly=computed(()=>!!editing.value&&editing.value.origin!=="manual");
 const editor=ref(false),sheet=ref<InstanceType<typeof AppSheet>>(),advanced=ref(false),saving=ref(false),editError=ref(""),editing=ref<Session>();
 const sport=ref(""),day=ref(today()),minutes=ref(""),rpe=ref(""),notes=ref(""),location=ref(""),start=ref(""),end=ref("");
 const sports=["Bouldering","Table tennis","Alpine skiing","Volleyball","Hiking","Swimming","Cycling","Running"];
@@ -61,6 +61,8 @@ watch(()=>url.value.searchParams.get("action"),action=>{if(action==="log"){navig
 watch([sportFilter,from,to],()=>{void load();});
 watch(detailId,(id,previous)=>{if(!id&&previous)void load();});
 const duration=(x:number|null)=>{if(x===null)return "Unknown duration";const total=Math.round(x/60);return (Math.floor(total/60)?Math.floor(total/60)+"h ":"")+total%60+"min";};
+const sourceLabel=(s:Session)=>s.origin==="skiline"?"Skiline":s.source==="places"?"Places":s.origin==="manual"?"Manual entry":"Training";
+const timeLabel=(s:Session)=>{if(!s.startedAt||!s.completedAt)return "";const fmt=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",...(s.timezone?{timeZone:s.timezone}:{})});return fmt.format(new Date(s.startedAt))+"–"+fmt.format(new Date(s.completedAt));};
 const title=(s:Session)=>s.origin==="training"&&s.title?s.title:s.sport;
 const href=(s:Session)=>s.origin==="training"?"/training?session="+encodeURIComponent(s.id)+"#sessions":"/training?sportSession="+encodeURIComponent(s.id)+"#all-sessions";
 function open(s?:Session){
@@ -72,6 +74,11 @@ function close(){editor.value=false;}
 async function save(){
   if(saving.value)return;saving.value=true;editError.value="";
   try{
+    if(annotationsOnly.value&&editing.value){
+      await apiJson(base+"/"+editing.value.id+"/annotations",{method:"PATCH",body:JSON.stringify({requestId:requestId.value,rpe:rpe.value===""?null:Number(rpe.value),notes:notes.value})});
+      if(selected.value?.id===editing.value.id)selected.value={...selected.value,rpe:rpe.value===""?null:Number(rpe.value),notes:notes.value};
+      sheet.value?.dismiss();close();return;
+    }
     if(Boolean(start.value)!==Boolean(end.value))throw Error("Enter both start and end.");
     const interval:{startedAt?:string;completedAt?:string;timezone?:string}=start.value&&end.value?{startedAt:new Date(day.value+"T"+start.value).toISOString(),completedAt:new Date(day.value+"T"+end.value).toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:originalInterval.value&&day.value===editing.value?.day&&minutes.value===String((editing.value?.durationSeconds??0)/60)?originalInterval.value:{};
     const payload={requestId:requestId.value,sport:sport.value,day:day.value,title:editing.value?.title??"",...interval,...(minutes.value&&!interval.startedAt?{durationSeconds:Math.round(Number(minutes.value)*60)}:{}),...(rpe.value?{rpe:Number(rpe.value)}:{}),notes:notes.value,location:location.value};
@@ -90,24 +97,30 @@ watch(detailId,async id=>{
   try{const s=await apiJson<Session>(base+"/"+encodeURIComponent(id));if(detailId.value===id)selected.value=s;}
   catch(e){if(detailId.value===id)detailError.value=e instanceof Error?e.message:"Activity unavailable.";}
 },{immediate:true});
-watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+encodeURIComponent(detailId.value)).then(s=>selected.value=s).catch(()=>{});});
+watch(editor,open=>{const id=detailId.value;if(!open&&id)void apiJson<Session>(base+"/"+encodeURIComponent(id)).then(s=>{if(detailId.value===id)selected.value=s;}).catch(()=>{});});
 </script>
 <template>
   <div class="dashboard-stack">
     <template v-if="detailId">
-      <PageToolbar title="Activity details"><button type="button" @click="contextualBack('/training#all-sessions')">Back</button></PageToolbar>
-      <InlineNotice v-if="detailError" tone="error">{{ detailError }}</InlineNotice>
-      <LoadingSkeleton v-else-if="!selected" label="Loading activity…" />
-      <template v-else>
-        <section class="dashboard-panel dashboard-inset">
-          <SectionHeading :title="title(selected)"><button v-if="selected.origin==='manual'" type="button" @click="open(selected)">Edit</button></SectionHeading>
-          <p class="muted">{{ formatDay(selected.day) }}<template v-if="selected.location"> · {{ selected.location }}</template></p>
-          <dl class="activity-summary"><div class="dashboard-stat"><dt>Duration</dt><dd>{{ duration(selected.durationSeconds) }}</dd><small>{{ selected.source==='places'?'Places visit duration':selected.durationKind }}</small></div><div class="dashboard-stat"><dt>Session effort</dt><dd>{{ selected.rpe??'—' }}</dd></div></dl>
-          <p v-if="selected.notes">{{ selected.notes }}</p>
-          <button v-if="selected.origin==='manual'" type="button" @click="remove(selected)">Delete activity</button>
-        </section>
-        <SkiDetail v-if="selected.origin==='skiline'" :id="selected.id" :review-required="selected.reviewRequired" />
-      </template>
+      <article class="workout-detail sport-detail">
+        <a class="workout-back sport-back" href="/training#all-sessions" data-app-navigation="ignore" @click.prevent="contextualBack('/training#all-sessions')"><AppIcon name="back" :size="18" /> Sessions</a>
+        <InlineNotice v-if="detailError" tone="error">{{ detailError }}</InlineNotice>
+        <LoadingSkeleton v-else-if="!selected" label="Loading activity…" />
+        <template v-else>
+          <header class="sport-detail-header">
+            <div class="sport-title-row"><h1>{{ title(selected) }}</h1><button type="button" class="toolbar-icon-button sport-edit" aria-label="Edit activity" @click="open(selected)"><AppIcon name="edit" :size="19" /></button></div>
+            <p class="muted workout-metadata">{{ formatDay(selected.day) }}<template v-if="selected.location"> · {{ selected.location }}</template><template v-if="timeLabel(selected)"> · {{ timeLabel(selected) }}</template></p>
+            <dl class="workout-kpis sport-kpis">
+              <div><dt>{{ selected.source==='places'?'Visit duration':'Duration' }}</dt><dd>{{ duration(selected.durationSeconds) }}</dd></div>
+              <div><dt>Session RPE</dt><dd><button type="button" class="sport-effort" @click="open(selected)" :aria-label="selected.rpe==null?'Add session effort':'Edit session effort'">{{ selected.rpe==null?'Add':selected.rpe+'/10' }}</button></dd></div>
+            </dl>
+            <p v-if="selected.notes" class="sport-notes">{{ selected.notes }}</p>
+            <p class="muted sport-source">{{ sourceLabel(selected) }}<template v-if="selected.source==='places'"> · Time at location</template></p>
+          </header>
+          <SkiDetail v-if="selected.origin==='skiline'" :id="selected.id" :review-required="selected.reviewRequired" />
+          <footer v-if="selected.origin==='manual'" class="sport-detail-footer"><button type="button" class="sport-delete" @click="remove(selected)">Delete activity</button></footer>
+        </template>
+      </article>
     </template>
     <template v-else>
       <PlaceActivitySuggestions v-if="placesAllowed" />
@@ -132,9 +145,16 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
       </section>
     </template>
     <PlaceActivityRules v-if="placesAllowed" :open="placeRulesOpen" @close="placeRulesOpen=false" />
-    <AppSheet ref="sheet" :open="editor" :title="editing?'Edit activity':'Add activity'" close-text="Close" @close="close">
+    <AppSheet ref="sheet" :open="editor" :title="annotationsOnly?'Edit session effort and notes':editing?'Edit activity':'Add activity'" close-text="Close" @close="close">
       <InlineNotice v-if="editError" tone="error">{{ editError }}</InlineNotice>
       <form class="activity-editor" @submit.prevent="save">
+        <template v-if="annotationsOnly">
+          <p class="muted">Imported activity data is read-only. Add personal effort or notes.</p>
+          <label>Session effort (optional)<select v-model="rpe"><option value="">Not recorded</option><option v-for="v in 11" :key="v" :value="String(v-1)">{{ v-1 }}/10</option></select></label>
+          <label>Notes<textarea v-model="notes" maxlength="4000" rows="3" /></label>
+          <button class="dashboard-primary" :disabled="saving">{{ saving?'Saving…':'Save activity' }}</button>
+        </template>
+        <template v-else>
         <div v-if="!editing" class="activity-sport-presets"><button v-for="name in presets" :key="name" type="button" :aria-pressed="sport===name" @click="sport=name">{{ name }}</button></div>
         <label>Sport<input v-model="sport" list="sport-types" required maxlength="80" placeholder="Choose or enter a sport" /></label>
         <datalist id="sport-types"><option v-for="name in sports" :key="name">{{ name }}</option></datalist>
@@ -150,6 +170,7 @@ watch(editor,open=>{if(!open&&detailId.value)void apiJson<Session>(base+"/"+enco
           <label>Notes<textarea v-model="notes" maxlength="4000" rows="3" /></label>
         </template>
         <button class="dashboard-primary" :disabled="saving">{{ saving?'Saving…':'Save activity' }}</button></template>
+        </template>
       </form>
     </AppSheet>
   </div>

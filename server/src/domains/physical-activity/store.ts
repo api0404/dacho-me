@@ -3,7 +3,7 @@ import { postgresConnection } from "../../shared/postgres.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { HttpError } from "../../shared/errors.js";
 import { recordsChanged } from "../../shared/record-events.js";
-import type { ManualInput } from "./model.js";
+import type { ManualInput, AnnotationInput } from "./model.js";
 export async function saveManual(user:string,input:ManualInput) {
   const result=await postgresWriteReceipt(user,"physical_activity.create",input.requestId,input,async()=>{
     const id=randomUUID();
@@ -66,4 +66,13 @@ export async function sessionSummary(user:string,from:string,to:string){
     sports.set(row.sport,group);
   }
   return {sessions:rows.length,sports:[...sports.values()],reviewRequired:rows.filter(r=>r.reviewRequired).length,latest:rows.slice(0,5)};
+}
+
+export async function updateActivityAnnotations(user:string,id:string,input:AnnotationInput){
+  const result=await postgresWriteReceipt(user,"physical_activity.annotations",input.requestId,{id,input},async()=>{
+    const updated=await postgresConnection().query("UPDATE physical_activity.sessions SET rpe=$3,notes=$4,revision=revision+1 WHERE user_id=$1 AND id=$2",[user,id,input.rpe,input.notes]);
+    if(!updated.rowCount)throw new HttpError(404,"Activity not found.");
+    return {id};
+  });
+  recordsChanged(user);return result;
 }

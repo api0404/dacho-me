@@ -115,7 +115,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
   assert.equal((await pool.query("SELECT 1 FROM body.weight_entries WHERE user_id='notion-owner'")).rowCount,2);
   loseAck=false;
   assert.equal((await post("/commands/poll")).statusCode,200);
-  assert.deepEqual(JSON.parse(row.properties.Result.rich_text[0].text.content).status,"success");
+  assert.deepEqual(JSON.parse(row.properties.Result.rich_text.map(segment=>segment.text.content).join("")).status,"success");
   assert.equal(row.properties.Submitted.checkbox,false);
   const diagnostics=await app.inject({method:"GET",url:path+"/diagnostics",headers:owner});
   assert.equal(diagnostics.statusCode,200,diagnostics.body);
@@ -287,7 +287,7 @@ test("Notion routes and scheduler enforce opt-in, backoff, isolation and replay 
       const before = calls.length;
       assert.equal((await notify({...event,entity:{id:directPage.id,type:"page"}})).statusCode,204);
       await waitFor(() => directPage.properties.Submitted.checkbox === false);
-      assert.equal(JSON.parse(directPage.properties.Result.rich_text[0].text.content).status,"success");
+      assert.equal(JSON.parse(directPage.properties.Result.rich_text.map(segment=>segment.text.content).join("")).status,"success");
       assert.ok(!calls.slice(before).some(([method,path])=>method==="POST"&&path===`/data_sources/${inbox}/query`));
     } finally {
       await stop();

@@ -3,8 +3,8 @@ import { z } from "zod";
 import type { Scope } from "../integrations/oauth.js";
 import { readHints,security,type RunTool } from "../integrations/tool-contract.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
-import { manualInput,parse } from "./model.js";
-import { listSessions,saveManual,skiDetail,getSession,updateManual,deleteManual,sessionSummary } from "./store.js";
+import { manualInput,annotationInput,parse } from "./model.js";
+import { listSessions,saveManual,skiDetail,getSession,updateManual,deleteManual,sessionSummary,updateActivityAnnotations } from "./store.js";
 export function registerPhysicalActivityTools(server:McpServer,user:string,run:RunTool,has:(scope:Scope)=>boolean){
   if(has("physical-activity:read")){
     server.registerTool("list_activity_sessions",{
@@ -21,6 +21,7 @@ export function registerPhysicalActivityTools(server:McpServer,user:string,run:R
   }
   if(has("physical-activity:write")){
     server.registerTool("update_activity_session",{description:"Replace the fields of a manual activity. Preserve optional existing values by reading the record first.",inputSchema:{id:z.uuid(),activity:manualInput},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:security("physical-activity:write")},p=>run("physical-activity:write",()=>withAccountWrite(user,()=>updateManual(user,p.id,p.activity))));
+    server.registerTool("update_activity_annotations",{description:"Update only personal session RPE and notes, including imported ski activities. Read existing values first; null clears RPE. Provider data is unchanged.",inputSchema:{id:z.uuid(),annotations:annotationInput},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:security("physical-activity:write")},p=>run("physical-activity:write",()=>withAccountWrite(user,()=>updateActivityAnnotations(user,p.id,p.annotations))));
     server.registerTool("delete_activity_session",{description:"Delete a manual activity; imported workouts and ski records cannot be deleted here.",inputSchema:{id:z.uuid()},annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false},_meta:security("physical-activity:write")},p=>run("physical-activity:write",()=>withAccountWrite(user,()=>deleteManual(user,p.id))));
     server.registerTool("create_activity_session",{
       description:"Record a manual activity. Only sport, local date and request ID are required. Optional interval requires timezone; no fabricated timestamps. Retry identical request with the same ID.",

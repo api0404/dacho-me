@@ -69,3 +69,22 @@ test("Places activity candidates are rule-driven and reject open, duplicate and 
   assert.equal(run([rule],[visit],[{sport:"Volleyball",day:candidate.day,startedAt:null,completedAt:null}]).length,0);
   assert.equal(run([rule],[{...visit,start:start+1000}],[],[{zoneId:zone.id,startedAt:new Date(start),completedAt:new Date(end)}]).length,0);
 });
+
+
+test("Personal ski annotations do not overwrite imported metrics and survive refresh",async()=>{
+  await seedAccount(f.pool,"ski-annotations",{boostcamp:true});await seedAccount(f.pool,"ski-annotations-other",{boostcamp:true});
+  await saveSnapshot("ski-annotations",snapshot());
+  const [before]=(await store.listSessions("ski-annotations")).items;
+  const input=manual.annotationInput.parse({requestId:randomUUID(),rpe:7,notes:"Tiring afternoon"});
+  await assert.rejects(store.updateActivityAnnotations("ski-annotations-other",before.id,input),/not found/i);
+  await store.updateActivityAnnotations("ski-annotations",before.id,input);
+  const updated=snapshot();updated.seasons[0].days.forEach(day=>day.duration=5400);
+  await saveSnapshot("ski-annotations",updated);
+  const after=await store.getSession("ski-annotations",before.id);
+  assert.equal(after.rpe,7);assert.equal(after.notes,"Tiring afternoon");assert.equal(after.durationSeconds,5400);assert.equal(after.origin,"skiline");assert.equal(after.sourceCount,2);
+  assert.equal((await store.skiDetail("ski-annotations",before.id)).records.length,2);
+  await store.updateActivityAnnotations("ski-annotations",before.id,{requestId:randomUUID(),rpe:null,notes:""});
+  assert.equal((await store.getSession("ski-annotations",before.id)).rpe,null);
+  assert.equal(manual.annotationInput.safeParse({...input,rpe:11}).success,false);
+  assert.equal(manual.annotationInput.safeParse({...input,durationSeconds:60}).success,false);
+});

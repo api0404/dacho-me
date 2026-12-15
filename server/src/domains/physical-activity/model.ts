@@ -38,3 +38,7 @@ export function parse<T>(schema:z.ZodType<T>, value:unknown):T {
   if (!result.success) throw new HttpError(400,"Invalid activity input.");
   return result.data;
 }
+
+// User-owned annotations are independent of provider-owned session fields.
+export const annotationInput=z.strictObject({requestId:z.uuid(),rpe:z.number().int().min(0).max(10).nullable(),notes:z.string().max(4000)});
+export type AnnotationInput=z.infer<typeof annotationInput>;
