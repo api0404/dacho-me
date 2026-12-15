@@ -15,7 +15,9 @@ export type DigitalReport = {
   unique: number; estimatedUnique?: number; hasObservations: boolean; apps: Ranked[]; categories: Ranked[];
   inferredApps?: Ranked[]; inferredCategories?: Ranked[];
   deviceTime?: number; inferredDeviceTime?: number; unknown?: number; afk?: number; switches?: number;
+  timezone?: string; start?: number; end?: number; calendarEnd?: number; lanesTruncated?: boolean;
   daily?: {day:string;unique:number;estimatedUnique?:number;afk:number;deviceTime:number;unknown?:number;inferredDeviceTime?:number}[];
+  previousDaily?: DigitalReport["daily"];
   lanes: { start: number; end: number; state: string; app: string | null; domain: string | null; inferred?: true }[];
 };
 export type HomeExtraData = {
@@ -94,6 +96,43 @@ function distribution(items: Ranked[]) {
 const shortDay = (day:string) => new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z"));
 const timeLabel = (stamp:number, zone?:string) => new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",...(zone?{timeZone:zone}:{})}).format(stamp);
 const shortDuration = (ms:number) => ms>0&&ms<60000?Math.max(1,Math.round(ms/1000))+" s":duration(ms).replace(/ h /,"h ").replace(/ min/,"m");
+// The category totals are device-time; the hero and late usage use the union of active intervals.
+export function lateDesktopTime(report: DigitalReport): number | undefined {
+  const {start, end, calendarEnd, timezone} = report;
+  if (!report.hasObservations || report.lanesTruncated || start == null || end == null || calendarEnd == null || !timezone) return;
+  const formatter = new Intl.DateTimeFormat("en-GB", {timeZone:timezone,hour:"2-digit",hourCycle:"h23"});
+  // Search the account's calendar day, rather than assuming the browser's timezone.
+  let low=start, high=calendarEnd;
+  while(low<high) {
+    const mid=Math.floor((low+high)/2);
+    if(Number(formatter.format(mid))>=22) high=mid;
+    else low=mid+1;
+  }
+  const intervals=report.lanes.filter(l=>l.state==="active"||(l.state==="unknown"&&l.inferred&&l.app))
+    .map(l=>({start:Math.max(low,l.start),end:Math.min(end,l.end)}))
+    .filter(l=>l.end>l.start).sort((a,b)=>a.start-b.start);
+  let total=0, last=low;
+  for(const interval of intervals) {
+    total+=Math.max(0,interval.end-Math.max(last,interval.start));
+    last=Math.max(last,interval.end);
+  }
+  return total;
+}
+export function placeHistory(report: Analysis, zones: Zone[]): NonNullable<WidgetView["timeline"]> {
+  const names=new Map(zones.map(z=>[z.id,z.name]));
+  const current=report.current;
+  const visits:{zoneId:string;start:number;end:number}[]=[];
+  for(const span of [...(report.spans??[])].sort((a,b)=>a.start-b.start)) {
+    if(span.type!=="known"||!span.zoneId||!names.has(span.zoneId)||span.end<=span.start) continue;
+    const start=Math.max(report.start,span.start),end=Math.min(report.end,span.end);
+    if(end<=start) continue;
+    const last=visits.at(-1);
+    if(last&&last.zoneId===span.zoneId&&last.end===start) last.end=end;
+    else visits.push({zoneId:span.zoneId,start,end});
+  }
+  return visits.filter(v=>!current||v.zoneId!==current.zoneId||v.end<=current.start||v.start>=current.end)
+    .reverse().map(v=>({label:names.get(v.zoneId)!,value:timeLabel(v.start,report.timezone)+" – "+timeLabel(v.end,report.timezone),secondary:shortDuration(v.end-v.start)}));
+}
 export function recentWeightChange(points: {x:number;kg:number}[], end:number) {
   const average=(items:{kg:number}[])=>items.reduce((sum,p)=>sum+p.kg,0)/items.length;
   const current=points.filter(p=>p.x>end-7&&p.x<=end),previous=points.filter(p=>p.x>end-14&&p.x<=end-7);
@@ -196,7 +235,8 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       if(day!==s.today) return {note:"Current place is available for today only.",href};
       const report=s.places?.report,visit=report?.current;
       const zone=s.places?.zones.find(z=>z.id===visit?.zoneId);
-      return {value:zone?.name??"—",detail:visit?undefined:"No current zone confirmed",context:visit?(visit.method==="confirmed"?"Confirmed visit":"Inferred visit"):undefined,timeline:visit?[{label:"Arrival",value:timeLabel(visit.start,report?.timezone)},{label:"Last observed",value:timeLabel(visit.end,report?.timezone)}]:undefined,delta:visit?shortDuration(Math.max(0,visit.end-visit.start))+" recorded":undefined,note:report?coveragePercent(report.totals,report.reconstructedDuration??0)+"% observed coverage":undefined,href};
+      const arrival=visit&&report ? (visit.start<report.start?new Intl.DateTimeFormat(undefined,{timeZone:report.timezone,month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}).format(visit.start):timeLabel(visit.start,report.timezone)):undefined;
+      return {value:zone?.name??"—",detail:zone?"Current visit":"No current zone confirmed",context:arrival?"Since "+arrival:undefined,timeline:report?placeHistory(report,s.places?.zones??[]):undefined,href};
     }
     case "mobility": {
       const m=s.places?.report.mobility;
@@ -209,12 +249,15 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
     }
     case "screen-time": {
       const r=s.digital;
-      const confirmed=r?.unique??0, estimated=r?.estimatedUnique??confirmed;
-      const inferred=Math.max(0,estimated-confirmed);
-      const unresolved=Math.max(0,(r?.unknown??0)-(r?.inferredDeviceTime??0));
-      const deviceTotal=(r?.deviceTime??0)+(r?.inferredDeviceTime??0)+unresolved;
-      const evidence=[{label:"Confirmed",value:shortDuration(r?.deviceTime??0),fraction:ratio(r?.deviceTime??0,deviceTotal),accent:"var(--accent)"},{label:"Inferred",value:shortDuration(r?.inferredDeviceTime??0),fraction:ratio(r?.inferredDeviceTime??0,deviceTotal),accent:"var(--accent-secondary)"},{label:"Unresolved",value:shortDuration(unresolved),fraction:ratio(unresolved,deviceTotal),accent:"var(--muted)"}].filter(item=>item.fraction>0);
-      return {value:r?.hasObservations?shortDuration(estimated):"—",detail:"Estimated active desktop time",context:r?.hasObservations&&estimated!==confirmed?"Confirmed "+shortDuration(confirmed):undefined,segments:evidence,rows:r?.hasObservations?[...(inferred>0?[{label:"Inferred active time",value:shortDuration(inferred)}]:[]),{label:"Context switches",value:num(r.switches)}]:undefined,note:r?.hasObservations?(deviceTotal>0?"Evidence sums device intervals.":"Overlap counted once."):"No observed activity for this day.",href};
+      if(!r?.hasObservations) return {value:"—",detail:"Estimated active desktop time",note:"No observed activity for this day.",href};
+      const estimated=r.estimatedUnique??r.unique;
+      const previous=(r.previousDaily??[]).filter(d=>d.day<day&&d.day>=dateAt(day,-7)&&(d.deviceTime>0||d.afk>0||(d.unknown??0)>0));
+      const average=previous.length?previous.reduce((sum,d)=>sum+(d.estimatedUnique??d.unique),0)/previous.length:undefined;
+      const difference=average==null?undefined:estimated-average;
+      const context=difference==null?undefined:(Math.abs(difference)<30000?"On par with":shortDuration(Math.abs(difference))+(difference>0?" above":" below"))+" 7-day avg. ("+previous.length+"/7 days)";
+      const ranks=combinedRanks(r.categories,r.inferredCategories??[]);
+      const late=lateDesktopTime(r);
+      return {value:shortDuration(estimated),detail:"Estimated active desktop time",context,segments:distribution(ranks),rows:late==null?undefined:[{label:"After 22:00",value:shortDuration(late)}],note:ranks.length?"Categories: device time":"No classified activity.",href};
     }
     case "activity-breakdown": {
       const r=s.digital, ranks=combinedRanks(r?.categories??[],r?.inferredCategories??[]);
