@@ -55,3 +55,26 @@ test("projection needs a recent, consistent trend and projects only from adequat
   const oneOff = regular.map((point, index) => ({ ...point, kg: point.kg + (index === 3 ? 5 : 0) }));
   assert.ok(Math.abs(fitWeightTrend(oneOff, end).weightAt(end + 30) - 82) < 1e-9);
 });
+
+import { measurementProfiles, profileSteps, vitalFields, pressureError, pressureReadings, pressureAverage, validMeasurement } from "../src/features/weight/bodyModel.ts";
+test("profiles preserve anatomical guides, custom fields and paired pressure steps", () => {
+  const profiles = measurementProfiles(["Height (cm)", "Waist circumference (cm)", "Custom width (mm)", ...vitalFields]);
+  assert.equal(profiles[0].steps.find(step => step.id === "Waist circumference (cm)").illustration, "Waist circumference");
+  assert.ok(profiles[0].groups.some(group => group.fields.includes("Custom width (mm)")));
+  const vital = profiles[1];
+  assert.deepEqual(profileSteps(vital, [...vitalFields])[0].fields, [...vitalFields]);
+  assert.equal(profileSteps(vital, [vitalFields[2]])[0].id, "heart-rate");
+  assert.ok(pressureError({ [vitalFields[0]]: 142 }));
+  assert.equal(pressureError({ [vitalFields[0]]: 142, [vitalFields[1]]: 67 }), "");
+  assert.equal(validMeasurement(vitalFields[0], 220), true);
+  assert.equal(validMeasurement(vitalFields[0], 0), false);
+});
+test("pressure readings retain paired sessions and timestamps", () => {
+  const rows = [67, 70].map((value, i) => ({
+    id: String(i), day: "2026-12-15", measuredAt: "2026-12-15T0" + (8+i) + ":00:00Z",
+    values: [{ field: vitalFields[0], value: 142-i*10 }, { field: vitalFields[1], value }], notes: "", revision: "x"
+  }));
+  const paired = pressureReadings(rows);
+  assert.equal(paired.length, 2);
+  assert.deepEqual(pressureAverage(paired, "2026-12-09"), { systolic: 137, diastolic: 68.5, count: 2 });
+});

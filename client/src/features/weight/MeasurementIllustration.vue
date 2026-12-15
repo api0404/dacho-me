@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { bodyGroups } from "./bodyModel";
+
 
 const props = defineProps<{ name: string }>();
-const known = bodyGroups.flatMap((group) => group.names);
+// Geometry identifiers are independent of measurement profile ordering.
+const known = ["Height", "Bideltoid width", "Shoulder circumference", "Chest circumference", "Upper arm circumference", "Forearm circumference", "Neck circumference", "Waist circumference", "Hip circumference", "Thigh circumference", "Calf circumference"];
 const index = computed(() => known.indexOf(props.name));
 const framing = computed(() => {
   if (index.value === 0) return "0 0 220 310";
@@ -38,7 +39,22 @@ const torsoPath = computed(() => {
 </script>
 
 <template>
-  <div v-if="index >= 0" class="measurement-illustration">
+  <div v-if="name === 'blood-pressure'" class="measurement-illustration">
+    <svg viewBox="0 0 280 150" role="img" aria-label="Seated blood pressure measurement with supported arm">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="62" cy="28" r="15"/>
+        <path d="M57 44 L47 85 L85 92 L106 132 H146 M39 49 V116 H86 M86 116 V143 M39 116 V143 M47 85 L39 112 M66 50 L82 79 H135 M119 88 H258 M139 88 V144 M242 88 V144"/>
+        <rect x="187" y="46" width="59" height="39" rx="6"/>
+        <path d="M187 72 C153 72 163 39 85 61" stroke-dasharray="4 3"/>
+        <rect x="64" y="58" width="23" height="14" rx="3" transform="rotate(58 75 65)" fill="currentColor"/>
+        <path d="M80 79 H168" stroke-dasharray="3 4"/>
+      </g>
+      <text x="216" y="61" font-size="9" text-anchor="middle" fill="currentColor">SYS</text>
+      <text x="216" y="73" font-size="9" text-anchor="middle" fill="currentColor">DIA</text>
+    </svg>
+    <small>Seated position · supported arm at heart level</small>
+  </div>
+  <div v-else-if="index >= 0" class="measurement-illustration">
     <svg
       :viewBox="framing"
       role="img"

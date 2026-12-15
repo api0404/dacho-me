@@ -630,3 +630,87 @@
   white-space: nowrap;
   font-size: clamp(.95rem, 4vw, 1.45rem);
 }
+
+/* Training overview: section headings are not sticky page filter toolbars. */
+.training-program-heading,
+.training-overview-section > .training-section-title {
+  padding-block: .35rem .65rem;
+  border-bottom: 1px solid var(--line);
+}
+.training-program-heading h2,
+.training-overview-section .training-section-title h2 {
+  font-size: 1rem;
+  font-weight: 550;
+}
+.training-program-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin-block: .55rem;
+  font-size: .85rem;
+}
+.training-program-grid {
+  align-items: start;
+}
+.training-program-grid.training-program-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+.training-plan-day {
+  min-width: 0;
+}
+.training-plan-day-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  color: inherit;
+  text-decoration: none;
+  padding-block-end: .6rem;
+}
+.training-plan-day-heading h3,
+.training-plan-day-heading small {
+  overflow-wrap: anywhere;
+}
+a.training-plan-day-heading:hover h3,
+.training-slot-link:hover {
+  text-decoration: underline;
+}
+.training-plan-day-heading svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.training-next-workout {
+  margin-block: -.2rem .55rem;
+}
+.training-plan-slots li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: baseline;
+  padding-block: .45rem;
+}
+.training-plan-slots li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.training-plan-slots li > span {
+  max-width: min(24ch, 100%);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.training-slot-link {
+  color: inherit;
+  text-decoration: none;
+}
+.training-overview-section .activity-session-link {
+  min-width: 0;
+  padding-block: .55rem;
+}
+.training-performance-change {
+  text-align: end;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.training-program > details {
+  margin-block-start: .55rem;
+}

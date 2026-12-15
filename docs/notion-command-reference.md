@@ -117,3 +117,7 @@ Existing Activity access is still the compatibility grant named boostcamp; an ac
 | `physical-activity:write` | `create_activity_session` |
 
 A manual activity requires sport, local day and a UUID requestId. Optional durationSeconds, start/end with IANA timezone, location, notes and RPE (0–10). Unknown durations remain null. Ski records contain provider estimates and graph evidence; multiple records can describe one canonical session. Do not treat them as GPS or sum overlapping records. Skiline connection and file import are browser-only. See [roadmap 13](roadmap/13-provider-adapters-and-physical-activity.md) for pending verification.
+
+### Vitals
+
+Use `get_body` to discover available measurement types and units. Log systolic and diastolic pressure together as a single `measurements` item with the keys `Systolic blood pressure (mmHg)` and `Diastolic blood pressure (mmHg)`. Optionally include `Heart rate (bpm)`, local measurement time, and notes describing the measurement context. Correct existing readings by ID and revision. Home and clinical measurements remain distinct sessions; summary averages are descriptive, not diagnostic.

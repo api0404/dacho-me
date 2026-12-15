@@ -40,18 +40,20 @@ import {
   number,
   periodStart,
   programNote,
+  programSlotSeries,
+  programTargetLabel,
   progression,
   referenceValues,
   sessionDay,
   sessionLabel,
   setLabel,
-  targetLabel,
   type Analytics,
   type Exercise,
   type History,
   type Metric,
   type Session,
   type SetEntry,
+  type Slot,
 } from "./model";
 import "./training.css";
 import "../physical-activity/activity-editor.css";
@@ -173,8 +175,22 @@ const nextWorkout = computed(() => {
   const day = today(), overview = trainingOverview(data.value, day);
   return overview.planned.length && !overview.logged.length ? { name: overview.planned[0].name, day } : overview.next;
 });
-const recentAdherence = computed(() => sessions.value.filter(item => item.adherence && item.adherence.prescribed > 0).slice(0, 4));
+const recentAdherence = computed(() => sessions.value.filter(item => item.adherence && item.adherence.prescribed > 0).slice(0, 3));
 const series = computed(() => exerciseHistory(sessions.value));
+const slotSeries = computed(() => {
+  const result = new Map<string, string>();
+  for (const day of data.value?.program.days ?? []) {
+    for (const slot of day.slots) {
+      const match = programSlotSeries(slot, sessions.value);
+      if (match) result.set(slot.id, match);
+    }
+  }
+  return result;
+});
+const slotHref = (slot: Slot) => {
+  const id = slotSeries.value.get(slot.id);
+  return id ? exerciseHref(id) : undefined;
+};
 const canUseMedia = computed(() => appGrants.value?.files === true);
 const mediaContext = computed<Context>(() => ({
   exerciseId: url.value.searchParams.get("mediaExercise") ?? "",
@@ -295,6 +311,15 @@ const updatedPlan = computed(() =>
 const comparison = computed(() =>
   latestSetImprovements(sessions.value, series.value),
 );
+const strengthComparison = computed(() => {
+  const result = latestSetImprovements(sessions.value, series.value, "strength");
+  const seen = new Set<string>();
+  return result.improvements.filter(item => {
+    if (seen.has(item.exercise.series)) return false;
+    seen.add(item.exercise.series);
+    return true;
+  }).slice(0, 3);
+});
 const improvementIndex = ref(0);
 const selectedImprovement = computed(
   () => comparison.value.improvements[improvementIndex.value],
@@ -792,53 +817,48 @@ onMounted(() => {
           v-if="active === 'Workouts'"
           class="training-program"
         >
-          <PageToolbar title="Current program">
-            <span v-if="updatedPlan" class="muted"
-              >Updated {{ dateLabel(updatedPlan) }}</span
-            >
-          </PageToolbar>
-          <p v-if="data.program.title" class="muted">{{ [data.program.title, data.program.currentWeek ? "Week " + data.program.currentWeek : "", data.program.version].filter(Boolean).join(" · ") }}</p>
-          <div v-if="data.program.days.length" class="training-program-grid" :class="{ 'training-program-summary': !programDay }">
-            <template v-for="day in data.program.days.filter(item => !programDay || item.name === programDay)" :key="day.name">
-              <article :id="day.name" class="dashboard-panel dashboard-inset">
-                <a v-if="!programDay" :href="programHref(day.name)" class="activity-session-link" @click="follow">
-                  <div><strong>{{ day.name }}</strong><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small><small v-if="nextWorkout?.name === day.name">{{ nextWorkout.day === today() ? "Next workout · Today" : "Next workout · " + dateLabel(nextWorkout.day) }}</small></div>
-                  <AppIcon name="right" :size="18" />
-                </a>
-                <template v-else>
-                <h3>{{ day.name }}</h3>
-                <p class="muted">
-                  <template v-if="day.weekday">{{ day.weekday }} · </template>{{ number(day.sets) }} sets
-                </p>
-                <ol class="training-plan-slots">
-                  <li v-for="slot in day.slots" :key="slot.id">
-                    <strong>{{ slot.name }}</strong>
-                    <span>{{ targetLabel(slot) }}</span>
-                    <small v-if="slot.muscle || programNote(slot)">{{
-                      [slot.muscle, programNote(slot)]
-                        .filter(Boolean)
-                        .join(" · ")
-                    }}</small>
-                  </li>
-                </ol>
-                </template>
-              </article>
-            </template>
+          <div class="training-section-title training-program-heading">
+            <h2>Current program</h2>
+            <span v-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
+          </div>
+          <div class="training-program-meta muted">
+            <span>{{ [data.program.title, data.program.currentWeek ? "Week " + data.program.currentWeek : "", data.program.version].filter(Boolean).join(" · ") }}</span>
+            <span v-if="!programDay && data.program.days.length">{{ data.program.days.length }} days · {{ number(data.program.sets) }} sets</span>
+          </div>
+          <div v-if="data.program.days.length" class="training-program-grid" :class="{ 'training-program-detail': programDay }">
+            <article v-for="day in data.program.days.filter(item => !programDay || item.name === programDay)" :key="day.providerWorkoutId ?? day.name" :id="day.name" class="dashboard-panel dashboard-inset training-plan-day">
+              <a v-if="!programDay" :href="programHref(day.name)" class="training-plan-day-heading" @click="follow">
+                <div><h3>{{ day.name }}</h3><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small></div>
+                <AppIcon name="right" :size="18" />
+              </a>
+              <div v-else class="training-plan-day-heading">
+                <div><h3>{{ day.name }}</h3><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small></div>
+              </div>
+              <small v-if="nextWorkout?.name === day.name" class="training-next-workout">{{ nextWorkout.day === today() ? "Next workout · Today" : "Next workout · " + dateLabel(nextWorkout.day) }}</small>
+              <ol class="training-plan-slots">
+                <li v-for="slot in day.slots" :key="slot.id">
+                  <a v-if="slotHref(slot)" :href="slotHref(slot)" class="training-slot-link" @click="follow"><strong>{{ slot.name }}</strong></a>
+                  <strong v-else>{{ slot.name }}</strong>
+                  <span>{{ programTargetLabel(slot) }}</span>
+                  <small v-if="programDay && (slot.muscle || programNote(slot))">{{ [slot.muscle, programNote(slot)].filter(Boolean).join(" · ") }}</small>
+                </li>
+              </ol>
+            </article>
           </div>
           <p v-else class="muted">No active program slots are available.</p>
           <p v-if="programDay && !data.program.days.some(day => day.name === programDay)" class="muted">Workout no longer in the active program.</p>
           <details v-if="!programDay && data.program.versions.length" class="muted"><summary>Program versions<template v-if="data.program.versionCount"> · {{ data.program.versionCount }}</template></summary><ul><li v-for="version in data.program.versions" :key="version">{{ version }}</li></ul></details>
         </section>
-        <section v-if="active === 'Workouts' && !programDay" class="dashboard-panel dashboard-inset">
-          <PageToolbar title="Performance"><a :href="href('Exercises')" @click="follow">All exercises</a></PageToolbar>
-          <a v-for="item in comparison.improvements.slice(0, 3)" :key="item.exercise.series + ':' + item.order" :href="exerciseHref(item.exercise.series)" class="activity-session-link" @click="follow">
+        <section v-if="active === 'Workouts' && !programDay" class="training-overview-section">
+          <div class="training-section-title"><h2>Performance</h2><a :href="href('Exercises')" @click="follow">All exercises</a></div>
+          <a v-for="item in strengthComparison" :key="item.exercise.series + ':' + item.order" :href="exerciseHref(item.exercise.series)" class="activity-session-link" @click="follow">
             <div><strong>{{ item.exercise.name }}</strong><small>{{ comparedSetLabel(item.current, item.exercise) }}</small></div>
-            <small>{{ improvementPercent.format(item.change) }} {{ item.metric }}</small>
+            <small class="training-performance-change">{{ improvementPercent.format(item.change) }} {{ item.metric }}</small>
           </a>
-          <p v-if="!comparison.improvements.length" class="muted">No recent comparable improvements.</p>
+          <p v-if="!strengthComparison.length" class="muted">No recent comparable strength improvements.</p>
         </section>
-        <section v-if="active === 'Workouts' && !programDay" class="dashboard-panel dashboard-inset">
-          <PageToolbar title="Plan adherence" />
+        <section v-if="active === 'Workouts' && !programDay" class="training-overview-section">
+          <div class="training-section-title"><h2>Plan adherence</h2><span v-if="recentAdherence.length" class="muted">Recent sessions</span></div>
           <template v-if="recentAdherence.length">
             <a v-for="item in recentAdherence" :key="item.id" :href="sessionHref(item.id)" class="activity-session-link" @click="follow">
               <div><strong>{{ sessionLabel(item) }}</strong><small>{{ dateLabel(sessionDay(item)) }}</small></div>

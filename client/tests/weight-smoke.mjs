@@ -11,7 +11,7 @@ let settings = { source: "421c198e-f614-8192-a4e5-000b6efd64cc", target: 85, con
 let nextId = 1;
 let bodySettings = { source: null, connected: true };
 let bodyRows = [];
-const bodyFields = ["Height (cm)", "Waist circumference (cm)", "Shoulder circumference (cm)", "Custom width (mm)"];
+const bodyFields = ["Height (cm)", "Waist circumference (cm)", "Shoulder circumference (cm)", "Custom width (mm)", "Systolic blood pressure (mmHg)", "Diastolic blood pressure (mmHg)", "Heart rate (bpm)"];
 let records = [];
 const create = ({ kg, day, time = "" }) => ({
   id: String(nextId++), kg, day, time, stamp: day, revision: "v1", source: "Manuell", recordedAt: new Date().toISOString(),
@@ -36,8 +36,8 @@ async function open(width) {
         bodyRows = bodyRows.filter(row => row.id !== parts[5]);
         return route.fulfill({ status: 204 });
       }
-      const { day, notes, values } = request.postDataJSON();
-      const row = { id: parts[5] ?? String(nextId++), day, notes,
+      const { day, notes, values, time } = request.postDataJSON();
+      const row = { id: parts[5] ?? String(nextId++), day, notes, measuredAt: time ? day + "T" + time + ":00+01:00" : day, recordedAt: new Date().toISOString(),
         values: Object.entries(values).filter(([, value]) => value !== null).map(([field, value]) => ({ field, value })), revision: "fixture" };
       bodyRows = [row, ...bodyRows.filter(item => item.id !== row.id)];
       return route.fulfill({ json: row });
@@ -314,6 +314,20 @@ try {
   await fresh.getByRole("button", { name: "Delete" }).click();
   await unconfigured.getByText("Session deleted.").waitFor();
   assert.equal(bodyRows.length, 3);
+  await unconfigured.getByRole("button", { name: "Vitals", exact: true }).click();
+  await unconfigured.getByLabel("Systolic blood pressure (mmHg)", { exact: true }).fill("142");
+  await unconfigured.getByLabel("Diastolic blood pressure (mmHg)", { exact: true }).fill("67");
+  await unconfigured.getByLabel("Time (optional)", { exact: true }).fill("08:00");
+  await unconfigured.getByRole("button", { name: "Save session" }).click();
+  await unconfigured.getByText("142/67 mmHg", { exact: true }).first().waitFor();
+  await unconfigured.getByRole("button", { name: "Guided session" }).click();
+  await unconfigured.getByLabel("Time (optional)", { exact: true }).fill("09:00");
+  await unconfigured.getByRole("button", { name: "Start measurements" }).click();
+  await unconfigured.getByLabel("Systolic blood pressure (mmHg)", { exact: true }).fill("130");
+  await unconfigured.getByLabel("Diastolic blood pressure (mmHg)", { exact: true }).fill("70");
+  await unconfigured.getByRole("button", { name: "Continue" }).click();
+  await unconfigured.getByRole("button", { name: "Save session" }).click();
+  await unconfigured.getByText("130/70 mmHg", { exact: true }).first().waitFor();
   settings={connected:true,source:'weight',target:82,goalsManaged:true,activeGoal:{id:'weight-goal',name:'Weight',target:82,targetMax:null,deadline:'2027-02-13',milestone:'Winter milestone',achievedAt:null}};
   records=[create({day:daysAgo(2),kg:80}),create({day:daysAgo(1),kg:81}),create({day:today,kg:83})];
   const linked=await open(390);
