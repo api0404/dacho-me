@@ -306,7 +306,7 @@
   height: 24px;
   border: 1px solid currentColor;
   border-radius: 50%;
-  color: #438d69;
+  color: var(--success);
 }
 .places-page .places-current .places-spotted {
   align-items: center;
@@ -581,7 +581,7 @@
   gap: 6px;
 }
 .places-page .places-ongoing {
-  color: #438d69;
+  color: var(--success);
 }
 .places-page .places-time-bar > .places-time-pending {
   background: repeating-linear-gradient(
@@ -709,7 +709,7 @@
   height: 9px;
 }
 .places-page .period-known {
-  background: #769bc9;
+  background: var(--accent);
 }
 .places-page .places-period-accessible {
   position: absolute;

@@ -286,7 +286,7 @@
 }
 
 .weight-page {
-  --weight-projection-color: var(--warning);
+  --weight-projection-color: var(--accent);
 }
 .weight-projection {
   display: flex;
@@ -367,9 +367,6 @@
   width: 100%;
 }
 
-.body-measurements {
-  --training-accent: var(--text);
-}
 .weight-page .body-session-form {
   max-width: none;
   gap: 10px;

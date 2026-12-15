@@ -79,13 +79,13 @@
 }
 .places-page .private-map-surface .places-fix {
   border-radius: 50%;
-  background: #769bc9;
+  background: var(--accent);
   border: 1px solid var(--panel);
   cursor: pointer;
 }
 .places-page .private-map-surface .places-fix-active {
   border: 2px solid var(--text);
-  box-shadow: 0 0 0 3px #769bc955;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 33%, transparent);
 }
 .places-page .private-map-surface .places-zone-pin {
   border-radius: 50%;

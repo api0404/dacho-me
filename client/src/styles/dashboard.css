@@ -269,7 +269,7 @@ body.app-surface {
   height: 17px;
   min-height: 0;
   margin: 0;
-  accent-color: var(--check-accent);
+  accent-color: var(--accent);
 }
 .account-page fieldset .check {
   display: flex;

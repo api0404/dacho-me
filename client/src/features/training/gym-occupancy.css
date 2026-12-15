@@ -498,7 +498,7 @@
 }
 .occupancy-performance {
   --occupancy-own: var(--success);
-  --occupancy-provider: #bc8545;
+  --occupancy-provider: var(--accent);
 }
 .occupancy-performance-kpis {
   grid-template-columns: repeat(2, minmax(0, 1fr));

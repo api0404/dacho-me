@@ -1110,7 +1110,7 @@ async function erase() {
   margin-inline: 5px;
 }
 .source-reporting {
-  background: #438d69;
+  background: var(--success);
 }
 .physical-device .places-row {
   min-height: 40px;
@@ -1126,7 +1126,7 @@ async function erase() {
 .geofence-progress {
   width: 100%;
   height: 6px;
-  accent-color: #769bc9;
+  accent-color: var(--accent);
 }
 .connect-device {
   border: 1px dashed var(--control);

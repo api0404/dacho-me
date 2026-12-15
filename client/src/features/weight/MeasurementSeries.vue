@@ -47,7 +47,8 @@ const endpoints = computed(() => {
 .measurement-series svg { width: 100%; display: block; }
 .grid-line { stroke: var(--line); }
 text { font: 12px system-ui; fill: var(--muted); }
-.series-0 { color: var(--training-accent, #6383af); }
-.series-1 { color: #438d83; }
+.series-0 { color: var(--accent); }
+.series-1 { color: var(--accent-secondary); }
+.series-1 polyline { stroke-dasharray: 6 4; }
 figcaption { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; font-size: 0.85rem; }
 </style>

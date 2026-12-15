@@ -1,4 +1,3 @@
-.analytics-page{--analytics-accent:#218d85}
 .analytics-page .page-body{min-width:0}
 .analytics-page h2,.analytics-page h3,.analytics-page p{margin:0}
 .analytics-page h2{font-size:1.05rem}
@@ -41,7 +40,7 @@
 .analytics-matrix th{max-width:110px;overflow-wrap:anywhere}
 .analytics-matrix td{text-align:center}
 .analytics-page button.analytics-cell{min-width:54px;font-variant-numeric:tabular-nums;padding:6px}
-.analytics-page button.analytics-cell.is-candidate{border-color:var(--analytics-accent);color:var(--analytics-accent);font-weight:600}
+.analytics-page button.analytics-cell.is-candidate{border-color:var(--accent);color:var(--accent);font-weight:600}
 .analytics-provenance,.analytics-insight{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .analytics-provenance dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px;margin:0;font-size:.84rem}
 .analytics-provenance dd{margin:0;text-align:right}
