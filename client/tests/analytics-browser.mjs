@@ -36,6 +36,9 @@ try{
   await page.getByRole("button",{name:"Run analysis",exact:true}).click();
   const scatter = page.getByRole("img",{name:"Paired observations scatterplot"});
   await scatter.waitFor();
+  // Results collapse the analysis settings. Reopen them to test the visible primary action.
+  await page.locator(".analytics-builder > summary").click();
+  await page.getByRole("button",{name:"Run analysis",exact:true}).waitFor();
   await page.mouse.move(0, 0);
   for (const [theme, expected] of [["dark", "rgb(111, 159, 231)"], ["light", "rgb(196, 61, 50)"], ["dark", "rgb(111, 159, 231)"]]) {
     await page.evaluate(value => {
