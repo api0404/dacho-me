@@ -631,8 +631,13 @@ async function loadSources(only?: readonly string[]) {
       return () => { extras.value.places = {report,zones:config.zones}; };
     }) : Promise.resolve(),
     needs.digital ? card("digital", async () => {
-      const data = await apiJson<DigitalReport>("/digital-activity/overview?from="+selectedDay+"&to="+selectedDay, {cache:"no-store"});
-      return () => { extras.value.digital = data; };
+      const [data, previous] = await Promise.all([
+        apiJson<DigitalReport>("/digital-activity/overview?from="+selectedDay+"&to="+selectedDay, {cache:"no-store"}),
+        shownCards.value.some(card=>card.type==="screen-time")
+          ? apiJson<DigitalReport>("/digital-activity/overview?from="+dateAt(selectedDay,-7)+"&to="+dateAt(selectedDay,-1), {cache:"no-store"}).catch(()=>undefined)
+          : Promise.resolve(undefined),
+      ]);
+      return () => { extras.value.digital = {...data,previousDaily:previous?.daily}; };
     }) : Promise.resolve(),
     needs.journal ? card("journal", async () => {
       const data = await apiJson<{items:JournalEntry[]}>("/journal/entries?end="+selectedDay+"&limit=10", {cache:"no-store"});
