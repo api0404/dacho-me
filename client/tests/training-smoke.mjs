@@ -54,6 +54,13 @@ await page.route("**/api/analytics/discover", route=>{
   return discoveryFailure?route.fulfill({status:503,json:{message:"Synthetic discovery failure"}}):route.fulfill({json:{insights:[]}});
 });
 await page.route("**/api/places/home-context", route => route.fulfill({ json: { currentZoneId, zones: [{ id: "zone-gym", name: "Training zone" }] } }));
+const homePlaceZones=[{id:"zone-gym",name:"Training zone"},{id:"zone-school",name:"School"},{id:"zone-home",name:"Home"}];
+const placeStart=Date.parse("2026-11-23T23:00:00Z");
+const visitSpans=Array.from({length:8},(_,i)=>({type:"known",zoneId:homePlaceZones[i%3].id,start:placeStart+i*3600000,end:placeStart+i*3600000+1800000}));
+const currentVisit={zoneId:"zone-home",start:placeStart+10*3600000,end:placeStart+12*3600000,open:true,method:"inferred"};
+await page.route("**/api/places/config",route=>route.fulfill({json:{zones:homePlaceZones,settings:{timezone:"Europe/Vienna"},devices:[]}}));
+await page.route("**/api/places/history?*",route=>route.fulfill({json:{timezone:"Europe/Vienna",today:"2026-11-24",from:"2026-11-24",to:"2026-11-24",start:placeStart,end:placeStart+13*3600000,calendarEnd:placeStart+86400000,current:currentVisit,spans:[...visitSpans,{...currentVisit,type:"known"}],sampleCount:10,totals:{known:6*3600000,movement:0,unknown:7*3600000},byZone:[{id:"zone-home",name:"Home",duration:2*3600000}],mobility:{observedMeters:0,tripCount:0,travelDuration:0,commuteDuration:0},periods:{daily:[{day:"2026-11-24",known:6*3600000,movement:0,unknown:0}]}}}));
+
 await page.route("**/api/training/occupancy/headcount-studios", route => route.fulfill({ json: { studios: [studio] } }));
 await page.route("**/api/training/occupancy/headcounts", route => {
   const input = route.request().postDataJSON();
@@ -302,10 +309,35 @@ try {
     }
   };
   await validateAll("half");
+  const currentPlaceCard=page.locator("[data-home-card=current-place]");
+  const screenTimeCard=page.locator("[data-home-card=screen-time]");
+  await currentPlaceCard.getByText("Home",{exact:true}).first().waitFor();
+  await screenTimeCard.getByText("Browsing",{exact:true}).waitFor();
+  assert.equal(await screenTimeCard.getByText("Context switches",{exact:true}).count(),0);
+  assert.equal(await currentPlaceCard.getByText("Last observed",{exact:true}).count(),0);
+  const recentVisits=currentPlaceCard.locator(".widget-timeline li:not(.widget-timeline-hidden)");
+  const neighbor=await currentPlaceCard.evaluate(slot=>{
+    const rect=slot.getBoundingClientRect();
+    const sibling=[...slot.parentElement.children].find(el=>el!==slot&&Math.abs(el.getBoundingClientRect().top-rect.top)<1);
+    if(!sibling)return null;
+    sibling.dataset.timelineTestNeighbor="true";
+    return sibling.dataset.homeCard;
+  });
+  assert.ok(neighbor,"half-width Current place has a grid neighbor");
+  await page.waitForFunction(()=>document.querySelector("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)"));
+  const before=await recentVisits.count();
+  const neighborCard=page.locator("[data-timeline-test-neighbor]");
+  await neighborCard.evaluate(el=>el.style.minHeight="850px");
+  await page.waitForFunction(count=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length>count,before);
+  assert.ok(await recentVisits.count()>before);
+  await neighborCard.evaluate(el=>{el.style.minHeight="";delete el.dataset.timelineTestNeighbor;});
+  await page.waitForFunction(count=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length===count,before);
+
   await customize.click();
   await setWidths("full");
   await page.getByRole("button",{name:"Done",exact:true}).click();
   await validateAll("full");
+  await page.waitForFunction(()=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length===8);
   await customize.click();
   await page.getByRole("button", { name: "Add card", exact: true }).click();
   await homeEditor.getByRole("button", { name: "Restore default layout", exact: true }).click();
