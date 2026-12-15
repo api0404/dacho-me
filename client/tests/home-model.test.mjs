@@ -191,9 +191,10 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(brief.rows[0].value,"23 s");
  const screen=widgetView(card("screen-time"),source);
  assert.equal(screen.value,"1h 9m");
- assert.equal(screen.context,"Confirmed 1h 0m");
- assert.equal(screen.segments.length,3);
- assert.deepEqual(screen.segments.map(item=>item.accent),["var(--accent)","var(--accent-secondary)","var(--muted)"]);
+ assert.equal(screen.context,undefined);
+ assert.deepEqual(screen.segments.map(item=>[item.label,item.value,item.fraction]),[["Browsing","56 min",1]]);
+ assert.equal(screen.rows,undefined);
+ assert.equal(screen.note,"Categories: device time");
  const missing=widgetView(card("screen-time"),base);
  assert.equal(missing.value,"—");
  const remaining=widgetView(card("remaining"),{...base,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});
@@ -263,4 +264,45 @@ test("step averages exclude incomplete and missing days, and group calendar week
   assert.deepEqual(stepPeriods(history, "monthly"), [{start:"2026-11",average:8000,count:3},{start:"2026-12",average:12000,count:1}]);
   assert.equal(recentStepAverage({...history,days:[]}),null);
   assert.ok(stepPeriods({...history,days:[]},"weekly").every(period=>period.average===null));
+});
+
+test("Screen time compares recorded prior days and unions late activity in the account timezone",async()=>{
+ const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
+ const {widgetView,lateDesktopTime}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const day="2026-12-14", minute=60000;
+ const at=(hhmm)=>Date.parse(day+"T"+hhmm+":00+01:00");
+ const lane=(start,end,state="active",inferred=false)=>({start:at(start),end:at(end),state,app:"code",domain:null,...(inferred?{inferred:true}:{})});
+ const digital={unique:60*minute,estimatedUnique:70*minute,hasObservations:true,apps:[],categories:[{name:"School",milliseconds:60*minute},{name:"Gaming",milliseconds:20*minute}],inferredCategories:[{name:"School",milliseconds:10*minute}],timezone:"Europe/Vienna",start:at("00:00"),end:at("23:45"),calendarEnd:at("00:00")+86400000,lanes:[lane("21:50","22:10"),lane("22:05","22:25"),lane("22:20","22:30","unknown",true),lane("22:30","22:45","afk"),lane("23:00","23:15","unknown")],previousDaily:[{day:"2026-12-13",unique:60*minute,deviceTime:60*minute,afk:0},{day:"2026-12-12",unique:0,deviceTime:0,afk:60*minute},{day:"2026-12-11",unique:0,deviceTime:0,afk:0},{day:"2026-12-06",unique:100*minute,deviceTime:100*minute,afk:0}]};
+ assert.equal(lateDesktopTime(digital),30*minute);
+ assert.equal(lateDesktopTime({...digital,lanesTruncated:true}),undefined);
+ assert.equal(lateDesktopTime({...digital,hasObservations:false}),undefined);
+ assert.equal(lateDesktopTime({...digital,end:at("21:59"),lanes:[]}),0);
+ const card={type:"screen-time",id:"screen-time",width:"half",label:"Screen time",visible:true};
+ const base={day,today:day,saved:[]};
+ const view=widgetView(card,{...base,digital});
+ assert.equal(view.context,"40m above 7-day avg. (2/7 days)");
+ assert.deepEqual(view.rows,[{label:"After 22:00",value:"30m"}]);
+ assert.deepEqual(view.segments.map(x=>x.label),["School","Gaming"]);
+ assert.equal(view.segments[0].fraction,70/90);
+ assert.equal(widgetView(card,{...base,digital:{...digital,hasObservations:false}}).value,"—");
+ assert.equal(widgetView(card,{...base,digital:{...digital,estimatedUnique:0,unique:0}}).value,"0m");
+});
+
+test("Current place shows reverse chronological recorded visits without duplicating the current visit",async()=>{
+ const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
+ const {widgetView,placeHistory}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const day="2026-12-14",at=(hhmm)=>Date.parse(day+"T"+hhmm+":00+01:00");
+ const span=(zoneId,start,end,type="known")=>({zoneId,start:at(start),end:at(end),type});
+ const zones=[{id:"home",name:"Home"},{id:"school",name:"School"}];
+ const report={timezone:"Europe/Vienna",start:at("00:00"),end:at("21:00"),current:{zoneId:"home",start:at("18:00"),end:at("20:00"),open:true},spans:[span("home","18:00","20:00"),span("home","06:00","07:00"),span("school","08:00","10:00"),span("school","10:00","12:00"),span("home","12:00","13:00","unknown"),span("missing","14:00","15:00")]};
+ assert.deepEqual(placeHistory(report,zones).map(x=>[x.label,x.secondary]),[["School","4h 0m"],["Home","1h 0m"]]);
+ const card={type:"current-place",id:"current-place",width:"half",label:"Current place",visible:true};
+ const base={day,today:day,saved:[],places:{report,zones}};
+ const view=widgetView(card,base);
+ assert.equal(view.value,"Home");
+ assert.match(view.context,/^Since /);
+ assert.equal(view.note,undefined);
+ assert.equal(view.timeline.length,2);
+ assert.equal(widgetView(card,{...base,places:{report:{...report,current:null},zones}}).timeline.length,3);
+ assert.equal(widgetView(card,{...base,day:"2026-12-13"}).timeline,undefined);
 });
