@@ -146,15 +146,15 @@ body.app-surface {
   margin: 0 0 9px;
 }
 
-.dashboard-page .dashboard-primary {
-  color: var(--text);
-  background: var(--panel-hover);
-  border-color: var(--line);
+:is(.dashboard-page, .account-page) .dashboard-primary {
+  color: var(--accent-on);
+  background: var(--accent);
+  border-color: var(--accent);
   font-weight: 550;
 }
-.dashboard-page .dashboard-primary:not(:disabled):hover {
-  background: var(--app-nav-active, var(--line));
-  border-color: var(--control);
+:is(.dashboard-page, .account-page) .dashboard-primary:not(:disabled):hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .dashboard-stack {

@@ -549,9 +549,9 @@
   font-size: 0.82rem;
 }
 .occupancy-segments button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--text) 8%, var(--panel));
-  color: var(--text);
-  border-color: var(--line);
+  background: var(--accent-surface);
+  color: var(--accent);
+  border-color: var(--accent-border);
   font-weight: 600;
 }
 .occupancy-comparison-plot {

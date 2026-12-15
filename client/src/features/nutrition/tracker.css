@@ -253,7 +253,7 @@
   height: 100%;
 }
 .nutrition-history-fill {
-  background: var(--text);
+  background: var(--accent);
   border-radius: 4px 0 0 4px;
 }
 .nutrition-history-over,
@@ -294,8 +294,9 @@
   text-align: end;
 }
 .nutrition-tracker button[aria-pressed="true"] {
-  background: var(--panel);
-  border-color: var(--text);
+  background: var(--accent-surface);
+  border-color: var(--accent-border);
+  color: var(--accent);
 }
 .nutrition-food-filters {
   display: flex;

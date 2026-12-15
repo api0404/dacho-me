@@ -124,7 +124,7 @@ function draw() {
   ctx.stroke();
   for (const [i, point] of points.entries()) {
     ctx.beginPath();
-    ctx.fillStyle = point === active.value ? color("--text") : accent;
+    ctx.fillStyle = point === active.value ? color("--accent-secondary") : accent;
     ctx.arc(
       xCoordinates[i],
       y(point.value),

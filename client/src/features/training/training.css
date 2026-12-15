@@ -498,7 +498,7 @@
 }
 .workout-views a:hover,
 .workout-views a[aria-current] {
-  color: var(--text);
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 0.3em;
 }
@@ -581,7 +581,7 @@
   background: transparent;
 }
 .workout-segments button::before { content: ""; display: block; height: 3px; border-radius: 2px; background: var(--line); }
-.workout-segments button[aria-current="step"]::before { background: var(--text); }
+.workout-segments button[aria-current="step"]::before { background: var(--accent); }
 .workout-pager {
   display: flex;
   align-items: flex-start;

@@ -448,8 +448,8 @@
 :is(.places-page, .digital-page)
   :is(.places-period, .tracker-period)
   [aria-expanded="true"] {
-  background: var(--panel-hover);
-  color: var(--text);
+  background: var(--accent-surface);
+  color: var(--accent);
   font-weight: 600;
 }
 .places-page .places-history-content {
@@ -641,8 +641,8 @@
 :is(.places-page, .digital-page)
   :is(.places-segment, .tracker-segment)
   button[aria-pressed="true"] {
-  background: var(--panel-hover);
-  color: var(--text);
+  background: var(--accent-surface);
+  color: var(--accent);
   font-weight: 600;
 }
 :is(.places-page, .digital-page)

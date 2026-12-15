@@ -3,7 +3,7 @@
 
 .activity-sport-presets { display:flex; flex-wrap:wrap; gap:.5rem; }
 .activity-sport-presets button { flex:1 1 30%; }
-.activity-sport-presets button[aria-pressed=true] { border-color:var(--text); }
+.activity-sport-presets button[aria-pressed=true] { border-color:var(--accent-border); background:var(--accent-surface); color:var(--accent); }
 
 /* Use the workout detail hierarchy for all physical activities. */
 .sport-detail { display:grid; gap:.9rem; }

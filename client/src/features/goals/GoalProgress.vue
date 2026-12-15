@@ -79,18 +79,18 @@ withDefaults(defineProps<{ goal: EvaluatedGoal; compact?: boolean }>(), {
   border-radius: 6px;
   margin: 12px 0;
   background: var(--line);
-  accent-color: var(--text);
+  accent-color: var(--accent);
 }
 .goal-progress progress::-webkit-progress-bar {
   background: var(--line);
   border-radius: 6px;
 }
 .goal-progress progress::-webkit-progress-value {
-  background: var(--text);
+  background: var(--accent);
   border-radius: 6px;
 }
 .goal-progress progress::-moz-progress-bar {
-  background: var(--text);
+  background: var(--accent);
   border-radius: 6px;
 }
 .goal-progress-compact progress {

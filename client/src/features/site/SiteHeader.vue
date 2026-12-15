@@ -174,12 +174,14 @@ onMounted(() => {
   cursor: pointer;
 }
 .dacho-header :is(a, button):hover,
-.dacho-header a[aria-current="page"],
 .dacho-header .dacho-brand {
   color: var(--text);
 }
+.dacho-header .dacho-nav a[aria-current="page"] {
+  color: var(--accent);
+}
 .dacho-header :is(a, button):focus-visible {
-  outline: 1px solid var(--text);
+  outline: 1px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .dacho-brand {

@@ -56,8 +56,12 @@ defineProps<{
 .settings-row > .app-icon:last-child {
   color: var(--muted);
 }
-.settings-row:is(:active, [aria-current="page"]) {
+.settings-row:active {
   background: var(--panel-hover);
+}
+.settings-row[aria-current="page"] {
+  background: var(--accent-surface);
+  color: var(--accent);
 }
 .settings-row:focus-visible {
   outline-offset: -2px;

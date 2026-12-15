@@ -121,16 +121,16 @@ defineProps<{ summary?: Summary; goals?: Goals }>();
   overflow: hidden;
   appearance: none;
   background: var(--line);
-  accent-color: var(--muted);
+  accent-color: var(--accent);
 }
 .daily-intake progress::-webkit-progress-bar {
   background: var(--line);
 }
 .daily-intake progress::-webkit-progress-value {
-  background: var(--muted);
+  background: var(--accent);
 }
 .daily-intake progress::-moz-progress-bar {
-  background: var(--muted);
+  background: var(--accent);
 }
 .intake-macros {
   display: flex;

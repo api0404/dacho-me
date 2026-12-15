@@ -350,7 +350,7 @@ try {
   });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   assert.equal(await tileFilter(), "none");
-  assert.equal(await fix.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(180, 35, 53)");
+  assert.equal(await fix.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(196, 61, 50)");
   assert.equal(await pin.evaluate(el => getComputedStyle(el).backgroundColor), originalZoneColor, "Zone category color is independent of the theme accent");
   await page.getByRole("link", { name: "History", exact: true }).first().click();
   await page.locator(".places-history-layout").waitFor();

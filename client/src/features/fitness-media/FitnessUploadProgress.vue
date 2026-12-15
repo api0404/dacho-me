@@ -122,6 +122,6 @@ const phaseLabels: Record<Transfer["phase"], string> = {
   grid-column: 1 / -1;
   width: 100%;
   height: 5px;
-  accent-color: var(--text);
+  accent-color: var(--accent);
 }
 </style>

@@ -26,7 +26,11 @@
   --accent-secondary: #a6c4ee;
   --accent-subtle: color-mix(in srgb, var(--text) 58%, var(--accent));
   --accent-quiet: color-mix(in srgb, var(--text) 72%, var(--accent-subtle));
-  --focus-ring: var(--text);
+  --accent-on: #0f1011;
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--text));
+  --accent-surface: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  --accent-border: color-mix(in srgb, var(--accent) 65%, var(--line));
+  --focus-ring: var(--accent);
   --control-height: 40px;
   --control-radius: 9px;
   --panel-radius: 14px;
@@ -47,8 +51,9 @@
   --danger: #a12732;
   --success: #26643d;
   --warning: #83541d;
-  --accent: #b42335;
-  --accent-secondary: #934052;
+  --accent: #c43d32;
+  --accent-secondary: #a65b52;
+  --accent-on: #fff;
   --primary-hover: #363b45;
 }
 * {
@@ -178,7 +183,9 @@ body {
   color: var(--text);
 }
 .page-tabs a[aria-current] {
+  color: var(--accent);
   text-decoration: underline;
+  text-decoration-color: var(--accent);
   text-underline-offset: 6px;
 }
 

@@ -95,6 +95,7 @@ try {
   await page.goto(base + "/training?session=workout%3A0#sessions");
   await page.getByRole("cell", { name: "50 kg", exact: true }).waitFor();
   assert.deepEqual(await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link").allTextContents(), ["Home", "Nutrition", "Body", "Activity", "Goals"]);
+  assert.equal(await tab("Activity").evaluate(el => getComputedStyle(el).color), "rgb(111, 159, 231)");
   const origin = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.locator(".activity-day-group").waitFor();

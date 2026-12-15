@@ -85,7 +85,8 @@
   padding-block: 3px;
 }
 .library-page .listing-tools button[aria-pressed="true"] {
-  background: var(--panel);
+  background: var(--accent-surface);
+  color: var(--accent);
 }
 .library-page .file-row {
   display: grid;
@@ -162,7 +163,7 @@
   width: 17px;
   min-height: 17px;
   margin-inline: 8px 2px;
-  accent-color: var(--text);
+  accent-color: var(--accent);
 }
 .library-page .file-menu {
   position: relative;

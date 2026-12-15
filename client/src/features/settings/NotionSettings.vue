@@ -912,9 +912,9 @@ onMounted(async () => {
   color: var(--muted);
 }
 .notion-navigation button.active {
-  border-color: var(--line);
-  color: var(--text);
-  background: var(--line);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--accent-surface);
   font-weight: 600;
 }
 .notion-pane, .notion-panel, .notion-inbox, .notion-permissions {

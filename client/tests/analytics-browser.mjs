@@ -36,13 +36,16 @@ try{
   await page.getByRole("button",{name:"Run analysis",exact:true}).click();
   const scatter = page.getByRole("img",{name:"Paired observations scatterplot"});
   await scatter.waitFor();
-  for (const [theme, expected] of [["dark", "rgb(111, 159, 231)"], ["light", "rgb(180, 35, 53)"], ["dark", "rgb(111, 159, 231)"]]) {
+  await page.mouse.move(0, 0);
+  for (const [theme, expected] of [["dark", "rgb(111, 159, 231)"], ["light", "rgb(196, 61, 50)"], ["dark", "rgb(111, 159, 231)"]]) {
     await page.evaluate(value => {
       localStorage.setItem("dacho-theme", value);
       window.dispatchEvent(new StorageEvent("storage", { key: "dacho-theme" }));
     }, theme);
     await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
     assert.equal(await scatter.locator("circle").first().evaluate(el => getComputedStyle(el).fill), expected);
+    assert.equal(await page.getByRole("button",{name:"Run analysis",exact:true}).evaluate(el => getComputedStyle(el).backgroundColor), expected);
+    assert.equal(await page.getByRole("link",{name:"Correlation",exact:true}).evaluate(el => getComputedStyle(el).color), expected);
   }
   await page.getByRole("link",{name:"Discover",exact:true}).click();
   await page.getByRole("button",{name:"Discover insights",exact:true}).click();

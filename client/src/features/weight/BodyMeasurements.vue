@@ -681,7 +681,9 @@ onMounted(() => {
   margin-block: 0.75rem;
 }
 .measurement-mode button[aria-pressed="true"] {
-  border-color: currentColor;
+  border-color: var(--accent-border);
+  background: var(--accent-surface);
+  color: var(--accent);
   font-weight: 600;
 }
 .measurement-wizard {
@@ -721,7 +723,7 @@ onMounted(() => {
 .measurement-progress progress {
   width: 100%;
   height: 0.5rem;
-  accent-color: currentColor;
+  accent-color: var(--accent);
 }
 .measurement-reference {
   color: var(--muted);

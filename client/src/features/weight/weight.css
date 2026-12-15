@@ -163,8 +163,9 @@
   font-size: 0.8rem;
 }
 .weight-page .weight-ranges button[aria-pressed="true"] {
-  background: var(--line);
-  color: var(--text);
+  background: var(--accent-surface);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 .weight-chart {
   padding: 10px var(--weight-inset) 12px;
@@ -414,7 +415,9 @@
   gap: 6px;
 }
 .body-ratio-list button[aria-pressed="true"] {
-  border-color: var(--text);
+  border-color: var(--accent-border);
+  background: var(--accent-surface);
+  color: var(--accent);
 }
 .body-measurements .training-chart {
   min-width: 0;
