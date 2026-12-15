@@ -115,7 +115,7 @@ function draw() {
     L.polyline(
       [first, ...segment.slice(1).map((point) => latLng(point, first[1]))],
       {
-        color: "#769bc9",
+        color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
         weight: 3,
         dashArray: "5 6",
         opacity: 0.85,
@@ -270,6 +270,7 @@ watch(
   },
 );
 watch(() => props.activePoint, draw);
+watch(lightMode, draw, { flush: "post" });
 watch(() => props.streetMap, drawStreets);
 onMounted(mount);
 onActivated(mount);

@@ -807,7 +807,7 @@ onMounted(async () => {
   padding: 0;
   margin: 2px 0 0;
   flex: 0 0 17px;
-  accent-color: var(--check-accent);
+  accent-color: var(--accent);
 }
 .notion-settings :where(input:not([type="checkbox"]), select) {
   max-width: 100%;

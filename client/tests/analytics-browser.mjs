@@ -34,7 +34,16 @@ try{
   await page.getByRole("button",{name:"Save query",exact:true}).click();
   await page.getByRole("link",{name:"Correlation",exact:true}).click();
   await page.getByRole("button",{name:"Run analysis",exact:true}).click();
-  await page.getByRole("img",{name:"Paired observations scatterplot"}).waitFor();
+  const scatter = page.getByRole("img",{name:"Paired observations scatterplot"});
+  await scatter.waitFor();
+  for (const [theme, expected] of [["dark", "rgb(111, 159, 231)"], ["light", "rgb(180, 35, 53)"], ["dark", "rgb(111, 159, 231)"]]) {
+    await page.evaluate(value => {
+      localStorage.setItem("dacho-theme", value);
+      window.dispatchEvent(new StorageEvent("storage", { key: "dacho-theme" }));
+    }, theme);
+    await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
+    assert.equal(await scatter.locator("circle").first().evaluate(el => getComputedStyle(el).fill), expected);
+  }
   await page.getByRole("link",{name:"Discover",exact:true}).click();
   await page.getByRole("button",{name:"Discover insights",exact:true}).click();
   await page.getByRole("heading",{name:"Correlation matrix"}).waitFor();

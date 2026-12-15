@@ -319,6 +319,10 @@ try {
   const desktopMap = desktopOverview.getByRole("group", { name: /Private location map/ });
   const pin = desktopMap.locator(".places-zone-pin").first();
   await pin.waitFor();
+  const originalZoneColor = await pin.evaluate(el => getComputedStyle(el).backgroundColor);
+  const fix = desktopMap.locator(".places-fix").first();
+  await fix.waitFor();
+  assert.equal(await fix.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(111, 159, 231)");
   const pinBox = await pin.boundingBox(), glyphBox = await pin.locator("svg").boundingBox();
   assert.ok(Math.abs(pinBox.x + pinBox.width / 2 - glyphBox.x - glyphBox.width / 2) <= 0.5, "Zone icon is horizontally centered");
   assert.ok(Math.abs(pinBox.y + pinBox.height / 2 - glyphBox.y - glyphBox.height / 2) <= 0.5, "Zone icon is vertically centered");
@@ -346,6 +350,8 @@ try {
   });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   assert.equal(await tileFilter(), "none");
+  assert.equal(await fix.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(180, 35, 53)");
+  assert.equal(await pin.evaluate(el => getComputedStyle(el).backgroundColor), originalZoneColor, "Zone category color is independent of the theme accent");
   await page.getByRole("link", { name: "History", exact: true }).first().click();
   await page.locator(".places-history-layout").waitFor();
   // Wait for desktop layout after navigation; visibility alone does not guarantee settled styles.

@@ -104,7 +104,7 @@ function draw() {
             : "center";
     ctx.fillText(tickDate.format(stamp), x(stamp), bottom + 16);
   }
-  const accent = color("--training-accent");
+  const accent = color("--accent");
   if (selected.value !== null && xCoordinates[selected.value] !== undefined) {
     ctx.strokeStyle = color("--muted");
     ctx.setLineDash([3, 4]);

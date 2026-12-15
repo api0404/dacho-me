@@ -1,6 +1,3 @@
-:root[data-theme="light"] .nutrition-tracker {
-  --nutrition-history-over: var(--warning);
-}
 .dashboard-heading > span,
 .dashboard-heading > a {
   color: var(--muted);
@@ -241,7 +238,7 @@
     ) minmax(0, clamp(5.75rem, 18vw, 8rem));
 }
 .nutrition-tracker {
-  --nutrition-history-over: #e8ab62;
+  --nutrition-history-over: var(--warning);
 }
 .nutrition-history-bar {
   position: relative;

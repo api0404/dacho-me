@@ -20,8 +20,8 @@
   --home-track-size: 6px;
   --home-card-min-height: 13.25rem;
   --home-control-min-height: 40px;
-  --home-trend-ink: color-mix(in srgb, var(--text) 58%, var(--training-accent));
-  --home-data-ink: color-mix(in srgb, var(--text) 72%, var(--home-trend-ink));
+  --home-trend-ink: var(--accent-subtle);
+  --home-data-ink: var(--accent-quiet);
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }

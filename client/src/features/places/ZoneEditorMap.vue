@@ -101,7 +101,7 @@ function drawContext() {
   if (props.nearby)
     L.circleMarker(latLng(props.nearby), {
       radius: 4,
-      color: "#a9bace",
+      color: getComputedStyle(document.documentElement).getPropertyValue("--accent-secondary").trim(),
       fillOpacity: 0.75,
       interactive: false,
     }).addTo(context);
@@ -130,6 +130,7 @@ watch(
   },
 );
 watch(() => [props.nearby, props.zones], drawContext);
+watch(lightMode, drawContext, { flush: "post" });
 watch(() => props.streetMap, drawStreets);
 onUnmounted(() => {
   resize?.disconnect();
