@@ -185,10 +185,34 @@
   .home-number.widget-metric-secondary { font-size:1.25rem; }
 }
 @container (max-width:155px) {
-  .home-card-heading h3 { font-size:.9rem; }
-  .home-card-heading h3 > .app-icon,.home-card-heading h2 > .app-icon { width:14px; height:14px; }
-  .home-card-heading :is(h2,h3) { min-width:0; overflow-wrap:anywhere; }
-  .home-card-heading > .app-icon { width:14px; height:14px; }
+  .home-card-heading :is(h2,h3) { font-size:.9rem; min-width:0; overflow-wrap:anywhere; }
+  .home-card-heading :is(h2,h3) > .app-icon,.home-card-heading > .app-icon { width:14px; height:14px; }
+  /* A linked header on very narrow cards has one shared icon row and a
+     two-line title slot. Keep the title's entire width available, so longer
+     names do not shift otherwise identical widget bodies vertically. */
+  .home-card-heading:is(a):has(> :is(h2,h3) > .app-icon) {
+    position:relative;
+    align-items:flex-start;
+    min-height:calc(14px + 4px + 2 * .9rem * 1.35);
+  }
+  .home-card-heading:is(a):has(> :is(h2,h3) > .app-icon) > :is(h2,h3) {
+    flex:1;
+    flex-direction:column;
+    align-items:flex-start;
+    gap:4px;
+    min-height:calc(14px + 4px + 2 * .9rem * 1.35);
+  }
+  .home-card-heading:is(a):has(> :is(h2,h3) > .app-icon) > .app-icon {
+    position:absolute;
+    inset-inline-end:0;
+    inset-block-start:0;
+  }
+  .home-card-heading:is(a):has(> :is(h2,h3) > .app-icon):has(> .widget-heading-context) {
+    padding-block-end:0;
+  }
+  .home-card-heading:is(a):has(> :is(h2,h3) > .app-icon) > .widget-heading-context {
+    flex-basis:100%;
+  }
   .widget-stat-grid { grid-template-columns:minmax(0,1fr); }
   .widget-stat-grid > div { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:3px; }
   .widget-stat-grid .widget-progress { grid-column:1/-1; }
