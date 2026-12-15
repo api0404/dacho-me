@@ -1,3 +1,4 @@
+import { accountToday } from "../../shared/account-calendar.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
@@ -15,7 +16,6 @@ import {
   setDayComplete,
   setGoals,
   shift,
-  today,
   validDay,
 } from "./data.js";
 
@@ -30,7 +30,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   const user = (request: FastifyRequest) => request.principal!.id;
 
   app.get("/nutrition/foods", async (request) => {
-    const end = today();
+    const end = await accountToday(user(request));
     const [foods, recent] = await Promise.all([
       catalog(user(request)),
       range(user(request), shift(end, -29), end),
@@ -65,7 +65,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { date?: string } }>(
     "/nutrition/day",
     async (request) => {
-      const day = request.query.date ? validDay(request.query.date) : today();
+      const day = request.query.date ? validDay(request.query.date) : await accountToday(user(request));
       const [result] = await nutritionDays(user(request), day, day);
       return result;
     },
@@ -83,7 +83,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     async (request) => {
       const days =
         request.query.days === "7" ? 7 : request.query.days === "98" ? 98 : 30;
-      const end = today(),
+      const end = await accountToday(user(request)),
         start = shift(end, 1 - days);
       const history = await nutritionDays(user(request), start, end);
       return {

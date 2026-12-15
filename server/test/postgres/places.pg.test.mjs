@@ -14,6 +14,7 @@ before(async () => {
   for (const [id, grants] of [["owner", true], ["other", true], ["disabled", false]]) {
     await seedAccount(fixture.pool, id, { places: grants });
   }
+  await fixture.pool.query(`UPDATE identity."user" SET calendar_timezone='UTC' WHERE id IN ('owner','other')`);
   owner = (await signIn(app, "owner@example.test")).headers;
   other = (await signIn(app, "other@example.test")).headers;
   disabled = (await signIn(app, "disabled@example.test")).headers;

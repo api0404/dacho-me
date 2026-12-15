@@ -1,3 +1,4 @@
+import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -5,7 +6,6 @@ import {
   dayOf,
   object,
   str,
-  today,
   validDay,
 } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
@@ -307,7 +307,7 @@ export async function setDayComplete(
   });
 }
 
-export function entryTime(day: string, value: unknown) {
+export function entryTime(day: string, value: unknown, timezone?: string) {
   if (value === undefined || value === null) return null;
   if (
     typeof value !== "string" ||
@@ -315,11 +315,11 @@ export function entryTime(day: string, value: unknown) {
       value,
     ) ||
     !Number.isFinite(Date.parse(value)) ||
-    dayOf(value) !== day
+    dayOf(value, timezone) !== day
   )
     throw new HttpError(
       400,
-      "consumedAt must include a timezone and fall on the specified day in Europe/Vienna.",
+      "consumedAt must include a timezone and fall on the specified day in the account calendar.",
     );
   return new Date(value).toISOString();
 }
@@ -358,9 +358,9 @@ export function createEntry(
     foodId = recordId(input.foodId),
     day = validDay(input.day);
   const quantity = amount(input.quantity, 100_000, 0.01);
-  const stamp = entryTime(day, input.consumedAt);
   const notes = input.notes === undefined ? "" : str(input.notes, 800);
   return changeNutrition(user, async () => {
+    const stamp = entryTime(day, input.consumedAt, await accountTimezone(user));
     const db = postgresConnection();
     const {
       rows: [prior],
@@ -447,7 +447,7 @@ export function editEntry(
         ? day === entry.day
           ? entry.consumedAt
           : null
-        : entryTime(day, input.consumedAt);
+        : day === entry.day && input.consumedAt === entry.consumedAt ? entry.consumedAt : entryTime(day, input.consumedAt, await accountTimezone(user));
     const notes =
       input.notes === undefined ? entry.notes : str(input.notes, 800);
     const quantity =
@@ -661,7 +661,7 @@ export function setGoals(user: string, input: Json, partial = false) {
       );
     const result = goalsWithCarbs(goals);
     const db = postgresConnection(),
-      effectiveDate = today();
+      effectiveDate = await accountToday(user);
     if (macroKeys.some((key) => previous[key] !== result[key])) {
       await db.query(
         `

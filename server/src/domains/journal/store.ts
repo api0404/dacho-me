@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { randomUUID } from "node:crypto";
 import {
   inTransaction,
@@ -365,13 +366,13 @@ export function saveDefaults(
 }
 export function saveEntry(user: string, input: EntryInput) {
   return mutate(user, "entry", input, async () => {
-    const timezone = validateEffective(input),
+    const previous = input.id ? await getEntry(user, input.id) : null;
+    const timezone = validateEffective(input, previous?.timezone ?? await accountTimezone(user)),
       id = input.id ?? randomUUID(),
       revision = randomUUID();
-    const previous = input.id ? await getEntry(user, input.id) : null;
     if (previous && previous.revision !== input.revision)
       throw new HttpError(409, "Entry changed. Reload first.");
-    const refs = input.references.map(normalizeReference),
+    const refs = input.references.map(ref => normalizeReference(ref, timezone)),
       keys = refs.map((r) => JSON.stringify([r.kind, r.target, r.timezone]));
     if (
       new Set(keys).size !== keys.length ||
@@ -494,7 +495,7 @@ export async function listRules(user: string) {
 }
 export function saveRule(user: string, input: RuleInput) {
   return mutate(user, "rule", input, async () => {
-    const timezone = normalizeZone(input.timezone),
+    const timezone = normalizeZone(input.timezone || await accountTimezone(user)),
       id = input.id ?? randomUUID(),
       revision = randomUUID();
     if (

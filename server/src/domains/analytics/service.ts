@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { shift, today } from "../../shared/calendar.js";
@@ -30,9 +31,9 @@ export const pagination = { ...pageInput, limit: z.number().int().min(1).max(50)
 export const common = { range, grain: grain.default("day"), ...pagination };
 type Anchor = { day: string; key: string; days: string[] };
 type Point = { value: number | null; observed: number; expected: number; incomplete: number; unknownCompleteness: number };
-export function resolveRange(input: z.infer<typeof range>) {
-  const result = "lastDays" in input ? dates({ start: shift(today(), 1-input.lastDays), end: today() }) : dates(input);
-  if (result.end > today()) throw new HttpError(400, "Analytics cannot include future dates.");
+export function resolveRange(input: z.infer<typeof range>, localToday = today()) {
+  const result = "lastDays" in input ? dates({ start: shift(localToday, 1-input.lastDays), end: localToday }) : dates(input, 30, localToday);
+  if (result.end > localToday) throw new HttpError(400, "Analytics cannot include future dates.");
   return result;
 }
 function findDefinition(definitions: Definition[], expr: Expression) {
@@ -93,7 +94,8 @@ function periodKey(day: string, grain: Grain) {
   return day;
 }
 export async function plan(user: string, has: (s: Scope)=>boolean, expressions: Expression[], input: { range: z.infer<typeof range>; grain: Grain; groupBy?: "weekday" }) {
-  const { start, end } = resolveRange(input.range);
+  const timezone = await accountTimezone(user), localToday = today(timezone);
+  const { start, end } = resolveRange(input.range, localToday);
   const definitions = await catalog(user, has);
   const resolved = expressions.map(expr => ({ expr, metric: findDefinition(definitions, expr) }));
   const session = input.grain === "training_session";
@@ -128,7 +130,7 @@ export async function plan(user: string, has: (s: Scope)=>boolean, expressions: 
     const first = shift(start, dayOffset(expr)+1-(expr.window?.days??1));
     const last = shift(end, dayOffset(expr));
     const journalSession = session && metric.source === "journal" && !expr.window && !expr.lagDays;
-    const sourceEnd = last > today() ? today() : last;
+    const sourceEnd = last > localToday ? localToday : last;
     if (first > sourceEnd) throw new HttpError(400, "Requested alignment has no elapsed source dates.");
     const chunked = metric.source.includes("places") || metric.source.includes("digital_activity");
     if (chunked && sourceEnd > shift(first, 89)) throw new HttpError(400, "Place and digital sources allow at most 90 days including lookback.");
@@ -155,11 +157,11 @@ export async function plan(user: string, has: (s: Scope)=>boolean, expressions: 
     loaded.push({expr,metric,series,index,sourceStart:first,sourceEnd});
   }
   const timezones = [...new Set(loaded.map(x=>x.series.timezone))];
-  if (session) timezones.push("Europe/Vienna");
+  if (session) timezones.push(timezone);
   if (new Set(timezones).size > 1) throw new HttpError(400, "Metric calendar timezones differ; no implicit timezone conversion.");
   const rows = anchors.map(a=>({ key:a.key, day:a.day, end:a.days.at(-1), points:loaded.map(({expr,metric,index})=>makePoint(expr,metric,index,a,session)) }));
   return {
-    start,end,grain:input.grain,...(input.groupBy&&{groupBy:input.groupBy}),timezone:timezones[0] ?? "Europe/Vienna",rows,
+    start,end,grain:input.grain,...(input.groupBy&&{groupBy:input.groupBy}),timezone:timezones[0] ?? timezone,rows,
     metrics:loaded.map(({expr,metric,series,sourceStart,sourceEnd},i)=>({ expression:expr, definition:publicDefinition(metric), unit:series.unit, warnings:series.warnings, sourceRange:{start:sourceStart,end:sourceEnd}, lastObservationDay:series.samples.reduce<string|null>((latest,s)=>latest===null||s.day>latest?s.day:latest,null), coverage:{observedAnchors:rows.filter(r=>r.points[i].value!==null).length,eligibleAnchors:rows.length,
       observedSourceSamples:rows.reduce((sum,r)=>sum+r.points[i].observed,0),
       expectedSourceSamples:rows.reduce((sum,r)=>sum+r.points[i].expected,0),

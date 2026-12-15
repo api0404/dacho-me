@@ -1,3 +1,4 @@
+import { calendarDay } from "../../shared/calendar.ts";
 import { formatNumber, formatDate } from "../../shared/format";
 export type Macros = Record<
   "kcal" | "protein" | "carbs" | "fat",
@@ -46,13 +47,7 @@ export const targets: Goals = {
   carbs: 408,
   fat: 100,
 };
-const vienna = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Vienna",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-export const today = () => vienna.format(new Date());
+export const today = () => calendarDay();
 export const formatDay = formatDate;
 export const fmt = formatNumber;
 export const macroLabels = {

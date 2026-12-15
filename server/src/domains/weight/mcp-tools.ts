@@ -1,8 +1,9 @@
+import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import type { Scope } from "../integrations/oauth.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/calendar.js";
+import { shift } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { serialize } from "../../shared/serialize.js";
 import { effectiveWeightSettings } from "../goals/service.js";
@@ -34,7 +35,7 @@ import { dailyValues, dayNumber, rollingTrend, summary } from "./trend.js";
 const time = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
-  .describe("Local measurement time in Europe/Vienna, HH:mm.");
+  .describe("Local measurement time in the account timezone, HH:mm.");
 const kg = z.number().min(1).max(1000);
 const values = z
   .record(
@@ -94,7 +95,7 @@ export async function bodyReport(
     offset: number;
   },
 ) {
-  const { start, end } = dates(input, 90);
+  const { start, end } = dates(input, 90, await accountToday(user));
   const [weight, body, target] = await Promise.all([
     readWeights(user, shift(start, -27), end),
     readBodyRows(user, start, end),
@@ -107,7 +108,7 @@ export async function bodyReport(
   return {
     start,
     end,
-    timezone: "Europe/Vienna",
+    timezone: await accountTimezone(user),
     weightTargetKg: target.target,
     targetSource: target.goalsManaged ? "goal" : "settings",
     measurements: range.length,
@@ -166,7 +167,7 @@ export function registerBodyTools(
   const trends = async () => {
     try {
       const body = await bodyReport(user, {
-        start: shift(today(), -29),
+        start: shift(await accountToday(user), -29),
         includeRaw: false,
         limit: 1,
         offset: 0,

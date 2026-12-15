@@ -50,7 +50,6 @@ watch(
     persisted.value = value;
   },
 );
-const timezone = ref(props.config.settings.timezone);
 const streetMap = ref(props.config.settings.streetMap);
 const retentionDays = ref<number | "">(
   props.config.settings.retentionDays ?? "",
@@ -244,7 +243,6 @@ async function connect() {
       json("POST", {
         name: name.value,
         tracker: tracker.value,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         sourceKind: sourceKind.value,
         linkedDeviceId:
           sourceKind.value === "shortcut" ? linkedDeviceId.value || null : null,
@@ -362,7 +360,7 @@ async function copy(value: string) {
   }
 }
 async function save(
-  field: "timezone" | "streetMap" | "retentionDays" | "reconstruction",
+  field: "streetMap" | "retentionDays" | "reconstruction",
 ) {
   if (
     field === "retentionDays" &&
@@ -377,8 +375,6 @@ async function save(
     const saved = await apiJson<Settings>(
       "/places/settings",
       json("PUT", {
-        timezone:
-          field === "timezone" ? timezone.value : persisted.value.timezone,
         retentionDays:
           field === "retentionDays"
             ? retentionDays.value === ""
@@ -394,7 +390,6 @@ async function save(
       }),
     );
     persisted.value = saved;
-    if (field === "timezone") timezone.value = saved.timezone;
     if (field === "reconstruction")
       reconstruction.value = {
         ...defaultReconstruction,
@@ -927,22 +922,6 @@ async function erase() {
                   Reset defaults
                 </button>
               </div>
-            </form>
-          </PlacesDisclosure>
-          <PlacesDisclosure
-            label="Time zone"
-            icon="history"
-            :value="persisted.timezone"
-          >
-            <form class="places-form" @submit.prevent="save('timezone')">
-              <label
-                >Time zone<input
-                  v-model.trim="timezone"
-                  required
-                  maxlength="80"
-                  placeholder="Europe/Vienna"
-              /></label>
-              <button type="submit" :disabled="busy">Save time zone</button>
             </form>
           </PlacesDisclosure>
           <PlacesDisclosure

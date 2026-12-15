@@ -1,3 +1,4 @@
+import { accountTimezone, setAccountTimezone } from "../../shared/account-calendar.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -58,7 +59,12 @@ export async function registerAccountRoutes(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
   app.get("/account/access", async (request) => ({
     modules: await modulesFor(request.principal!.id),
+    timezone: await accountTimezone(request.principal!.id),
   }));
+  app.get("/account/calendar", async request => ({ timezone: await accountTimezone(request.principal!.id) }));
+  app.put<{ Body: { timezone: string } }>("/account/calendar", {
+    schema: { body: { type: "object", required: ["timezone"], additionalProperties: false, properties: { timezone: { type: "string", minLength: 1, maxLength: 80 } } } },
+  }, request => setAccountTimezone(request.principal!.id, request.body.timezone));
   app.addContentTypeParser(/^image\/(jpeg|png|webp)$/, streamParser);
 
   app.get("/account/profile", async (request) =>

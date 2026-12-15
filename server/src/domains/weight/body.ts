@@ -1,21 +1,14 @@
+import { accountToday } from "../../shared/account-calendar.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { bodyRepository } from "./repository.js";
 import { postgresPool } from "../../shared/postgres.js";
 
-const localDay = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Vienna",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-const day = z.iso
-  .date()
-  .refine(
-    (value) => value <= localDay.format(new Date()),
-    "Choose today or a past date.",
-  );
+const day = z.iso.date();
+async function checkDay(user: string, day: string) {
+  if (day > await accountToday(user)) throw new HttpError(400, "Choose today or a past date.");
+}
 const stamp = {
   day,
   time: z
@@ -71,8 +64,9 @@ export async function readWeights(user: string, start?: string, end?: string) {
   };
 }
 
-export function createWeight(user: string, body: unknown) {
+export async function createWeight(user: string, body: unknown) {
   const value = input(createWeightBody, body);
+  await checkDay(user, value.day);
   return repository().createWeight(
     user,
     value.booking,
@@ -81,8 +75,9 @@ export function createWeight(user: string, body: unknown) {
   );
 }
 
-export function updateWeight(user: string, id: string, body: unknown) {
+export async function updateWeight(user: string, id: string, body: unknown) {
   const value = input(editWeight, body);
+  await checkDay(user, value.day);
   return repository().updateWeight(user, id, value.revision, value);
 }
 
@@ -94,13 +89,15 @@ export async function deleteWeight(user: string, id: string, token: unknown) {
 export const readBodyRows = (user: string, start?: string, end?: string) =>
   repository().readBody(user, start, end);
 
-export function createBodyRow(user: string, body: unknown) {
+export async function createBodyRow(user: string, body: unknown) {
   const value = input(createBody, body);
+  await checkDay(user, value.day);
   return repository().createBody(user, value.booking, value);
 }
 
-export function updateBodyRow(user: string, id: string, body: unknown) {
+export async function updateBodyRow(user: string, id: string, body: unknown) {
   const value = input(editBody, body);
+  await checkDay(user, value.day);
   return repository().updateBody(user, id, value.revision, value);
 }
 

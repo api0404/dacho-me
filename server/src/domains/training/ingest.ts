@@ -1,15 +1,11 @@
+import { calendarFor } from "../../shared/calendar.js";
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { normalize, type Mode } from "./model.js";
 import type { Workout } from "./import-contract.js";
 
-const day = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Vienna",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 const modePatterns: [RegExp, Mode][] = [
   [/unterstütz|assist/i, "assisted"],
   [/zusatzgewicht zum körpergewicht/i, "weighted"],
@@ -139,6 +135,7 @@ export async function saveWorkouts(
   user: string,
   workouts: Workout[],
 ) {
+  const calendar = calendarFor(await accountTimezone(user, client));
   const createdSessionIds: string[] = [],
     changedSessionIds: string[] = [];
   let createdSets = 0,
@@ -178,7 +175,7 @@ export async function saveWorkouts(
         user,
         id,
         workout.key,
-        day.format(completed),
+        calendar.dayAt(completed.getTime()),
         completed,
         workout.duration_seconds,
         workout.day ?? "",
@@ -264,7 +261,7 @@ export async function saveWorkouts(
         user,
         "workout",
         id,
-        day.format(completed),
+        calendar.dayAt(completed.getTime()),
         completed,
       );
     if (prior && modified) changedSessionIds.push(id);

@@ -1,3 +1,4 @@
+import { dayOf as calendarDay, defaultTimezone } from "../../shared/calendar.js";
 import {
   dailyValues,
   rollingTrend,
@@ -38,15 +39,9 @@ export type Point = {
   id: string;
   achieved: boolean;
 };
-const clock = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Vienna",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-export const createdDay = (stamp: string) =>
+export const createdDay = (stamp: string, timezone = defaultTimezone) =>
   stamp.length > 10 && Number.isFinite(Date.parse(stamp))
-    ? clock.format(new Date(stamp))
+    ? calendarDay(stamp, timezone)
     : stamp.slice(0, 10);
 const perHand = (series: string) => {
   try {
@@ -276,6 +271,7 @@ export function evaluateGoal(
   weights: Weight[],
   sessions: Session[],
   today: string,
+  timezone = defaultTimezone,
 ) {
   const valid =
     (goal.targetMax == null ||
@@ -306,7 +302,7 @@ export function evaluateGoal(
   const remainingDays = Number.isFinite(dayNumber(deadline))
     ? Math.ceil(dayNumber(deadline) - dayNumber(today))
     : 0;
-  const creation = createdDay(goal.createdAt);
+  const creation = createdDay(goal.createdAt, timezone);
   const previous = history.filter((point) => point.day < creation).at(-1);
   // Strength milestones measure the highest demonstrated performance, not the last training load.
   // Ties prefer the latest session. Keep the unaggregated history for inspection.

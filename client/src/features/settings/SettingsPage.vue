@@ -7,6 +7,7 @@ import { appUser, appGrants, loadAccess } from "../../shared/mobile/access";
 import { locationUrl } from "../../shared/navigation";
 import { appearance, setAppearance } from "../../shared/theme";
 import { apiJson } from "../../shared/api";
+import { accountTimezone, setCalendarTimezone } from "../../shared/calendar";
 import type { BoostcampStatus } from "../boostcamp/status";
 import type { IconName } from "../../shared/icons";
 import SettingsRow from "./SettingsRow.vue";
@@ -37,12 +38,26 @@ const allowed = (key: string) =>
   appGrants.value?.[key as "nutrition"] === true;
 const boostcampStatus = ref("Checking…"),
   healthStatus = ref("Checking…"), skilineStatus = ref("Checking…");
+const timezoneDraft = ref(accountTimezone.value), timezoneBusy = ref(false), timezoneNotice = ref("");
+watch(accountTimezone, value => { timezoneDraft.value = value; });
+async function saveTimezone() {
+  timezoneBusy.value = true;
+  timezoneNotice.value = "";
+  try {
+    const saved = await apiJson<{timezone: string}>("/account/calendar", { method:"PUT", body:JSON.stringify({timezone:timezoneDraft.value.trim()}) });
+    setCalendarTimezone(saved.timezone);
+    timezoneNotice.value = "Time zone saved.";
+  } catch (error) {
+    timezoneNotice.value = error instanceof Error ? error.message : "Could not save time zone.";
+  } finally { timezoneBusy.value = false; }
+}
 const groups = computed(() =>
   [
     {
       label: "Account",
       rows: [
         row("profile", "Profile", "Name, photo, email", "account"),
+        row("general", "General", accountTimezone.value, "account"),
         row(
           "appearance",
           "Appearance",
@@ -222,6 +237,15 @@ watch(area, () => {
           "
           :settings-panel="area"
         />
+        <section v-else-if="area === 'general'" class="dashboard-panel dashboard-inset">
+          <h2>Time zone</h2>
+          <p class="muted">Account calendar for tracking and reports. Stored source dates and past reminders are preserved.</p>
+          <form class="tracker-form" @submit.prevent="saveTimezone">
+            <label>IANA time zone<input v-model.trim="timezoneDraft" required maxlength="80" placeholder="Europe/Vienna" /></label>
+            <button type="submit" :disabled="timezoneBusy || timezoneDraft === accountTimezone">Save time zone</button>
+          </form>
+          <p v-if="timezoneNotice" role="status">{{ timezoneNotice }}</p>
+        </section>
         <Nutrition v-else-if="area === 'nutrition'" settings-only />
         <Tracking
           v-else-if="area === 'body' || area === 'activity'"

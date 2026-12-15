@@ -1,3 +1,4 @@
+import { setCalendarTimezone } from "../calendar";
 import { ref } from "vue";
 import { browserSession } from "../browserSession";
 import { clearNavigationState } from "../navigation";
@@ -12,20 +13,23 @@ export function loadAccess(refresh = false) {
   pending ??= (async () => {
     try {
       const session = await browserSession(refresh);
-      if (appUser.value && appUser.value.id !== session?.user?.id)
+      if (appUser.value && appUser.value.id !== session?.user?.id) {
         clearNavigationState();
+        setCalendarTimezone();
+      }
       appUser.value = session?.user || null;
       if (appUser.value) {
         try {
-          appGrants.value = (
-            await apiJson<{ modules: ModuleGrants }>("/account/access", {
-              cache: "no-store",
-            })
-          ).modules;
+          const access = await apiJson<{ modules: ModuleGrants; timezone?: string }>("/account/access", { cache: "no-store" });
+          appGrants.value = access.modules;
+          setCalendarTimezone(access.timezone);
         } catch {
           /* Keep the last known grants until the server can revalidate them. */
         }
-      } else appGrants.value = undefined;
+      } else {
+        appGrants.value = undefined;
+        setCalendarTimezone();
+      }
       accessReady.value = true;
     } finally {
       pending = undefined;

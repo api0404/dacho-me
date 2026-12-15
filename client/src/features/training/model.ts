@@ -1,3 +1,4 @@
+import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
 import { epley } from "../../../../server/src/domains/training/strength.ts";
 type Range = readonly [number | null, number | null];
 export interface Slot {
@@ -127,31 +128,21 @@ export interface Point {
   detail: string;
 }
 
-const date = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeZone: "Europe/Vienna",
-});
-const calendar = new Intl.DateTimeFormat("sv-SE", {
-  dateStyle: "short",
-  timeZone: "Europe/Vienna",
-});
+const date = (stamp: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? "UTC" : accountTimezone.value }).format(new Date(stamp));
 export function periodStart(days: number) {
-  const today = Date.parse(calendar.format(new Date()));
+  const today = Date.parse(calendarDay());
   return new Date(today - (days - 1) * 86_400_000).toISOString().slice(0, 10);
 }
 export const sessionDay = (session: Session) =>
   session.day ||
-  (session.completedAt ? calendar.format(new Date(session.completedAt)) : null);
-const time = new Intl.DateTimeFormat(undefined, {
-  timeStyle: "short",
-  timeZone: "Europe/Vienna",
-});
+  (session.completedAt ? calendarDay(new Date(session.completedAt)) : null);
+const time = (stamp: string) => new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone: accountTimezone.value }).format(new Date(stamp));
 export const number = (value: number | null | undefined) =>
   value == null
     ? "—"
     : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 export const dateLabel = (stamp: string | null) =>
-  stamp ? date.format(new Date(stamp)) : "Date unavailable";
+  stamp ? date(stamp) : "Date unavailable";
 export const sessionLabel = (session: Session) =>
   session.split || session.title || "Unclassified workout";
 
@@ -183,7 +174,7 @@ export const loadType = (mode: Mode) =>
 export function sessionTime(session: Session) {
   const stamp = session.startedAt ?? session.completedAt;
   if (!stamp) return dateLabel(session.day);
-  return `${dateLabel(stamp)} · ${session.startedAt ? "Started" : "Completed"} ${time.format(new Date(stamp))}`;
+  return `${dateLabel(stamp)} · ${session.startedAt ? "Started" : "Completed"} ${time(stamp)}`;
 }
 
 export function durationLabel(seconds: number | null | undefined): string {

@@ -1,6 +1,7 @@
+import { accountToday } from "../../shared/account-calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/calendar.js";
+import { shift } from "../../shared/calendar.js";
 import { inSavepoint } from "../../shared/postgres.js";
 import { dates, localDays } from "../integrations/tool-contract.js";
 import type { Scope } from "../integrations/oauth.js";
@@ -41,14 +42,14 @@ function curated(defs:Definition[],exercise?:string):Candidate[] {
   }
   return out.slice(0,discoveryPolicy.maxCurated);
 }
-function rangeFor(input:DiscoveryInput) {
-  const yesterday=shift(today(),-1);
+function rangeFor(input:DiscoveryInput, localToday:string) {
+  const yesterday=shift(localToday,-1);
   const r="lastDays" in input.range?dates({start:shift(yesterday,1-input.range.lastDays),end:yesterday}):dates(input.range);
   if(r.end>yesterday||r.end<shift(r.start,29)||r.end>shift(r.start,89))throw new HttpError(400,"Discovery requires 30–90 elapsed calendar days, ending before today.");
   return r;
 }
 export async function discoverInsights(user:string,has:(s:Scope)=>boolean,input:DiscoveryInput) {
-  const {start,end}=rangeFor(input), days=localDays(start,end), definitions=await catalog(user,has);
+  const {start,end}=rangeFor(input, await accountToday(user)), days=localDays(start,end), definitions=await catalog(user,has);
   const candidates=definitions.filter(dailyEligible);
   const explicit=input.metrics?.map(id=>{
     const m=candidates.find(d=>d.id===id);

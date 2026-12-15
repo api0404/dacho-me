@@ -4,7 +4,6 @@ import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { activityZone } from "../activity/model.js";
 import {
   batchSchema,
   deviceInput,
@@ -181,7 +180,7 @@ export async function registerDigitalActivity(app: FastifyInstance) {
   );
   app.put("/digital-activity/settings", limited, (r) => {
     const p = parse(settingsInput, r.body);
-    return saveSettings(user(r), activityZone(p.timezone), p.retentionDays);
+    return saveSettings(user(r), p.retentionDays);
   });
   app.get("/digital-activity/overview", limited, async (r) =>
     overview(user(r), r.query, (await settings(user(r))).timezone),

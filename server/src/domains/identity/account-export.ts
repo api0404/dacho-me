@@ -28,7 +28,7 @@ async function accountData(user: string) {
     rows: [profile],
   } = await db.query(
     `
-    SELECT id,name,email,"emailVerified",image,${epochMillis('"createdAt"')} AS "createdAt"
+    SELECT id,name,email,"emailVerified",image,calendar_timezone AS timezone,${epochMillis('"createdAt"')} AS "createdAt"
     FROM identity."user" WHERE id=$1
   `,
     [user],

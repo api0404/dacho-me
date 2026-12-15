@@ -1,3 +1,4 @@
+import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -38,7 +39,7 @@ const requestId = z
   );
 const day = z.iso
   .date()
-  .describe("Calendar date in Europe/Vienna (YYYY-MM-DD).");
+  .describe("Calendar date in the account time zone (YYYY-MM-DD).");
 const consumedAt = z.iso
   .datetime({ offset: true })
   .describe(
@@ -164,10 +165,11 @@ function profileFields(input: Profile) {
 function dateFor(
   explicit: string | undefined,
   stamp: string | null | undefined,
-  fallback = today(),
+  timezone: string,
+  fallback = today(timezone),
 ) {
-  const result = validDay(explicit ?? (stamp ? dayOf(stamp) : fallback));
-  entryTime(result, stamp);
+  const result = validDay(explicit ?? (stamp ? dayOf(stamp, timezone) : fallback));
+  entryTime(result, stamp, timezone);
   return result;
 }
 
@@ -427,25 +429,26 @@ export function registerNutritionTools(
         _meta: metadata("nutrition:read"),
       },
       (input) =>
-        read(() => {
+        read(async () => {
+          const timezone = await accountTimezone(userId);
           const firstWindow = input.timeWindows
-            ?.map((window) => dayOf(window.after))
+            ?.map((window) => dayOf(window.after, timezone))
             .sort()[0];
           const lastWindow = input.timeWindows
-            ?.map((window) => dayOf(window.before))
+            ?.map((window) => dayOf(window.before, timezone))
             .sort()
             .at(-1);
           const start =
             input.start ??
             (input.consumedAfter
-              ? dayOf(input.consumedAfter)
-              : (firstWindow ?? input.end ?? today()));
+              ? dayOf(input.consumedAfter, timezone)
+              : (firstWindow ?? input.end ?? await accountToday(userId)));
           const end =
             input.end ??
             (input.consumedBefore
-              ? dayOf(input.consumedBefore)
+              ? dayOf(input.consumedBefore, timezone)
               : (lastWindow ??
-                (input.start || input.consumedAfter ? today() : start)));
+                (input.start || input.consumedAfter ? await accountToday(userId) : start)));
           return readNutrition(userId, start, end, {
             ...input,
             includeEntries:
@@ -517,7 +520,7 @@ export function registerNutritionTools(
           let food: Food | undefined;
           let date: string | undefined;
           try {
-            const selectedDay = dateFor(item.day ?? input.day, item.consumedAt);
+            const selectedDay = dateFor(item.day ?? input.day, item.consumedAt, await accountTimezone(userId));
             date = selectedDay;
             // The inbox retains the nutrition lock across the batch. Take it before
             // per-item receipts in both transports to avoid reversing lock order.
@@ -688,7 +691,7 @@ export function registerNutritionTools(
                   422,
                   "Select a food profile before changing the quantity.",
                 );
-              const date = dateFor(item.day, item.consumedAt, current.day);
+              const date = dateFor(item.day, item.consumedAt, await accountTimezone(userId), current.day);
               const food =
                 item.quantity && foodId
                   ? await findFood(userId, foodId)
@@ -746,7 +749,7 @@ export function registerNutritionTools(
     {
       title: "Mark a nutrition day complete or reopen it",
       description:
-        "Set an existing tracked day as complete (include in completed-day averages) or incomplete (reopen). Defaults to today in Europe/Vienna.",
+        "Set an existing tracked day as complete (include in completed-day averages) or incomplete (reopen). Defaults to today in the account time zone.",
       inputSchema: {
         day: day.optional(),
         days: z.array(day).min(1).max(14).optional(),
@@ -760,7 +763,7 @@ export function registerNutritionTools(
         if (input.day && input.days)
           throw new HttpError(400, "Supply day or days.");
         if (!input.days) {
-          const date = validDay(input.day ?? today());
+          const date = validDay(input.day ?? await accountToday(userId));
           await setDayComplete(userId, date, input.complete);
           return {
             day: date,
@@ -820,7 +823,7 @@ export function registerNutritionTools(
             previous,
             targets: goals,
             effectiveDate,
-            timezone: "Europe/Vienna",
+            timezone: await accountTimezone(userId),
             balances: await balances(userId, new Set([effectiveDate])),
           };
         };

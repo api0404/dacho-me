@@ -1,7 +1,8 @@
+import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/calendar.js";
+import { shift } from "../../shared/calendar.js";
 import { activityCalendar, defaultActivityZone } from "../activity/model.js";
 import {
   activityDiagnostics,
@@ -130,9 +131,9 @@ export function registerTrackerTools(
     return [...new Set(selection)];
   };
   const timezones = async () => ({
-    ...(permitted("nutrition:read") && { nutrition: "Europe/Vienna" }),
-    ...(permitted("body:read") && { body: "Europe/Vienna" }),
-    ...(permitted("training:read") && { training: "Europe/Vienna" }),
+    ...(permitted("nutrition:read") && { nutrition: await accountTimezone(user) }),
+    ...(permitted("body:read") && { body: await accountTimezone(user) }),
+    ...(permitted("training:read") && { training: await accountTimezone(user) }),
     ...(permitted("activity:read") && { activity: await activityZone(user) }),
   });
   const errors = async (tasks: Record<string, () => Promise<unknown>>) =>
@@ -184,7 +185,7 @@ export function registerTrackerTools(
       (input) =>
         run(trackerScopes.slice(0, 4), async () => {
           const selected = checkMetrics(input.metrics),
-            { start, end } = dates(input);
+            { start, end } = dates(input, 30, await accountToday(user));
           const { values, failures } = await observations(
             user,
             selected,
@@ -265,8 +266,8 @@ export function registerTrackerTools(
       (input) =>
         run(trackerScopes.slice(0, 4), async () => {
           const selected = checkMetrics(input.metrics),
-            baseline = dates(input.baseline),
-            comparison = dates(input.comparison);
+            baseline = dates(input.baseline, 30, await accountToday(user)),
+            comparison = dates(input.comparison, 30, await accountToday(user));
           const first = localDays(baseline.start, baseline.end),
             second = localDays(comparison.start, comparison.end);
           const loaded = await Promise.all([
@@ -414,7 +415,7 @@ export function registerTrackerTools(
     },
     (input) =>
       run([...trackerScopes], async () => {
-        const day = input.day ?? today();
+        const day = input.day ?? await accountToday(user);
         const tasks: Record<string, () => Promise<unknown>> = {};
         if (permitted("nutrition:read"))
           tasks.nutrition = async () => {
@@ -559,8 +560,8 @@ export function registerTrackerTools(
           tasks.nutrition = async () => {
             const days = await nutritionDays(
               user,
-              shift(today(), -29),
-              today(),
+              shift(await accountToday(user), -29),
+              await accountToday(user),
             );
             return {
               configured: true,

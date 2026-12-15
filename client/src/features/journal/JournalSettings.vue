@@ -260,7 +260,7 @@ async function saveDefaults() {
             <option value="nutrition_complete">Nutrition day completed</option>
           </select></label
         >
-        <label>Time zone<input v-model="ruleDraft.timezone" required /></label>
+        <p v-if="ruleDraft.timezone !== timezone()" class="muted">Existing reminder time zone: {{ ruleDraft.timezone }}</p>
         <label
           v-if="ruleDraft.trigger === 'daily' || ruleDraft.trigger === 'weekly'"
           >Local time<TimePicker

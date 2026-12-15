@@ -22,7 +22,7 @@ const active = computed(
 const tickDate = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
-  timeZone: "Europe/Vienna",
+  timeZone: "UTC",
 });
 let observer: ResizeObserver | undefined;
 let xCoordinates: number[] = [];
