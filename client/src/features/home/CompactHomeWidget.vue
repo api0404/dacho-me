@@ -14,13 +14,14 @@ import WidgetRankList from "./WidgetRankList.vue";
 import WidgetRecordList from "./WidgetRecordList.vue";
 import WidgetCoverage from "./WidgetCoverage.vue";
 import WidgetState from "./WidgetState.vue";
+import WidgetTimeline from "./WidgetTimeline.vue";
 const props = defineProps<{ card: HomeCard; view: WidgetView; loading?: boolean; error?: string }>();
 const emit=defineEmits<{configure:[];retry:[]}>();
 const definition = computed(()=>widgetDefinition(props.card.type)!);
 const trend = computed(()=>["weight-velocity","strength","measurements","saved-metric"].includes(props.card.type));
 const distribution = computed(()=>["activity-breakdown","place-time","screen-time"].includes(props.card.type));
 const chartAvailable=computed(()=>(props.view.chart??[]).filter(v=>v!=null&&Number.isFinite(v)).length>=2);
-const populated = computed(()=>!!(props.view.value&&props.view.value!=="—"||props.view.rows?.length||props.view.segments?.length||props.view.coverage?.length||chartAvailable.value));
+const populated = computed(()=>!!(props.view.value&&props.view.value!=="—"||props.view.rows?.length||props.view.timeline?.length||props.view.segments?.length||props.view.coverage?.length||chartAvailable.value));
 const needsSetup=computed(()=>!!definition.value.selection&&!props.card.selection);
 const rows = computed(()=>props.view.rows??[]);
 const headerContext = computed(()=>["top-apps","meals","journal-history","coverage","milestones"].includes(props.card.type)?props.view.context:undefined);
@@ -79,7 +80,12 @@ const link= computed(()=>props.view.href||definition.value.href);
         <WidgetRecordList v-if="rows.length" :rows="rows" :kind="card.type==='meals'?'meal':card.type==='milestones'?'milestone':'journal'"/>
         <p v-else class="widget-empty">{{view.note||'No records yet.'}}</p>
       </div>
-      <div v-else-if="card.type==='current-place'||card.type==='current-session'||card.type==='mobility'" class="widget-body widget-status">
+      <div v-else-if="card.type==='current-place'" class="widget-body widget-status">
+        <WidgetMetric :value="view.value" :label="view.detail" :context="view.context" text-value/>
+        <WidgetTimeline v-if="view.timeline?.length" :events="view.timeline"/>
+        <p v-if="view.delta" class="widget-timeline-duration">{{view.delta}}</p>
+      </div>
+      <div v-else-if="card.type==='current-session'||card.type==='mobility'" class="widget-body widget-status">
         <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context" :text-value="card.type!=='mobility'"/>
         <WidgetStatGrid v-if="rows.length" :rows="rows"/>
       </div>

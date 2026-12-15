@@ -8,6 +8,7 @@ const props = defineProps<{
   label: string;
   options: { value: T; label: string }[];
   toolbar?: boolean;
+  compact?: boolean;
 }>();
 const emit = defineEmits<{ "update:modelValue": [value: T] }>();
 
@@ -19,8 +20,8 @@ function change(event: Event) {
 </script>
 
 <template>
-  <span class="date-filter" :class="{ 'date-filter-toolbar': toolbar }">
-    <AppIcon name="calendar" :size="17" />
+  <span class="date-filter" :class="{ 'date-filter-toolbar': toolbar, 'date-filter-compact': compact }">
+    <AppIcon v-if="!compact" name="calendar" :size="17" />
     <select
       class="date-control-input"
       :value="modelValue"

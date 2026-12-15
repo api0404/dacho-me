@@ -193,6 +193,7 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(screen.value,"1h 9m");
  assert.equal(screen.context,"Confirmed 1h 0m");
  assert.equal(screen.segments.length,3);
+ assert.deepEqual(screen.segments.map(item=>item.accent),["var(--accent)","var(--accent-secondary)","var(--muted)"]);
  const missing=widgetView(card("screen-time"),base);
  assert.equal(missing.value,"—");
  const remaining=widgetView(card("remaining"),{...base,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});

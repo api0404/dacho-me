@@ -48,6 +48,7 @@ export type WidgetSegment = {label:string;value:string;fraction:number;accent:st
 export type WidgetView = {
   value?: string; unit?: string; detail?: string;
   companion?: WidgetRow;
+  timeline?: {label:string;value:string;secondary?:string}[];
   rows?: WidgetRow[]; chart?: (number | null)[]; note?: string;
   coverage?: {label:string;days:boolean[]}[];
   dates?: string[];
@@ -195,7 +196,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       if(day!==s.today) return {note:"Current place is available for today only.",href};
       const report=s.places?.report,visit=report?.current;
       const zone=s.places?.zones.find(z=>z.id===visit?.zoneId);
-      return {value:zone?.name??"—",detail:visit?"Since "+timeLabel(visit.start,report?.timezone):"No current zone confirmed",context:visit?(visit.method==="confirmed"?"Confirmed visit":"Inferred visit"):undefined,rows:visit?[{label:"Recorded stay",value:shortDuration(Math.max(0,visit.end-visit.start))},{label:"Last observed end",value:timeLabel(visit.end,report?.timezone)}]:undefined,note:report?coveragePercent(report.totals,report.reconstructedDuration??0)+"% observed coverage":undefined,href};
+      return {value:zone?.name??"—",detail:visit?undefined:"No current zone confirmed",context:visit?(visit.method==="confirmed"?"Confirmed visit":"Inferred visit"):undefined,timeline:visit?[{label:"Arrival",value:timeLabel(visit.start,report?.timezone)},{label:"Last observed",value:timeLabel(visit.end,report?.timezone)}]:undefined,delta:visit?shortDuration(Math.max(0,visit.end-visit.start))+" recorded":undefined,note:report?coveragePercent(report.totals,report.reconstructedDuration??0)+"% observed coverage":undefined,href};
     }
     case "mobility": {
       const m=s.places?.report.mobility;
@@ -212,7 +213,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const inferred=Math.max(0,estimated-confirmed);
       const unresolved=Math.max(0,(r?.unknown??0)-(r?.inferredDeviceTime??0));
       const deviceTotal=(r?.deviceTime??0)+(r?.inferredDeviceTime??0)+unresolved;
-      const evidence=[{label:"Confirmed",value:shortDuration(r?.deviceTime??0),fraction:ratio(r?.deviceTime??0,deviceTotal),accent:palette[1]},{label:"Inferred",value:shortDuration(r?.inferredDeviceTime??0),fraction:ratio(r?.inferredDeviceTime??0,deviceTotal),accent:palette[0]},{label:"Unresolved",value:shortDuration(unresolved),fraction:ratio(unresolved,deviceTotal),accent:"#777b82"}].filter(item=>item.fraction>0);
+      const evidence=[{label:"Confirmed",value:shortDuration(r?.deviceTime??0),fraction:ratio(r?.deviceTime??0,deviceTotal),accent:"var(--accent)"},{label:"Inferred",value:shortDuration(r?.inferredDeviceTime??0),fraction:ratio(r?.inferredDeviceTime??0,deviceTotal),accent:"var(--accent-secondary)"},{label:"Unresolved",value:shortDuration(unresolved),fraction:ratio(unresolved,deviceTotal),accent:"var(--muted)"}].filter(item=>item.fraction>0);
       return {value:r?.hasObservations?shortDuration(estimated):"—",detail:"Estimated active desktop time",context:r?.hasObservations&&estimated!==confirmed?"Confirmed "+shortDuration(confirmed):undefined,segments:evidence,rows:r?.hasObservations?[...(inferred>0?[{label:"Inferred active time",value:shortDuration(inferred)}]:[]),{label:"Context switches",value:num(r.switches)}]:undefined,note:r?.hasObservations?(deviceTotal>0?"Evidence sums device intervals.":"Overlap counted once."):"No observed activity for this day.",href};
     }
     case "activity-breakdown": {

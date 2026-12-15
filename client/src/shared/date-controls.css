@@ -76,3 +76,11 @@
 .date-filter:has(.date-control-input:disabled) {
   opacity: 0.5;
 }
+
+/* Compact period presets use the same accessible native select without a calendar glyph. */
+.date-filter.date-filter-compact { min-block-size:36px; }
+:is(.dashboard-page,.account-page) .date-filter-compact > .date-control-input,
+.date-filter-compact > .date-control-input {
+  min-block-size:36px; padding:4px 6px; border:0; background:transparent;
+  font-size:.8rem; color:var(--muted);
+}

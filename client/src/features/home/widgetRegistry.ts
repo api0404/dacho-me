@@ -33,7 +33,7 @@ const places = [
   contribution("place-time", "Time distribution", "places", "half", "distribution", "/places#history"),
 ] as const;
 const digital = [
-  contribution("screen-time", "Screen time", "digital", "half", "clock", "/more?view=digital-activity"),
+  contribution("screen-time", "Screen time", "digital", "half", "digitalActivity", "/more?view=digital-activity"),
   contribution("activity-breakdown", "Activity breakdown", "digital", "half", "distribution", "/more?view=digital-activity"),
   contribution("current-session", "Last digital session", "digital", "half", "session", "/more?view=digital-activity"),
   contribution("top-apps", "Top applications", "digital", "half", "ranking", "/more?view=digital-activity"),
