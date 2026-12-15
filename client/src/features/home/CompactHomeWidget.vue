@@ -80,10 +80,9 @@ const link= computed(()=>props.view.href||definition.value.href);
         <WidgetRecordList v-if="rows.length" :rows="rows" :kind="card.type==='meals'?'meal':card.type==='milestones'?'milestone':'journal'"/>
         <p v-else class="widget-empty">{{view.note||'No records yet.'}}</p>
       </div>
-      <div v-else-if="card.type==='current-place'" class="widget-body widget-status">
+      <div v-else-if="card.type==='current-place'" class="widget-body widget-status widget-place">
         <WidgetMetric :value="view.value" :label="view.detail" :context="view.context" text-value/>
-        <WidgetTimeline v-if="view.timeline?.length" :events="view.timeline"/>
-        <p v-if="view.delta" class="widget-timeline-duration">{{view.delta}}</p>
+        <WidgetTimeline v-if="view.timeline?.length" :events="view.timeline" :expanded="card.width==='full'"/>
       </div>
       <div v-else-if="card.type==='current-session'||card.type==='mobility'" class="widget-body widget-status">
         <WidgetMetric :value="view.value" :unit="view.unit" :label="view.detail" :context="view.context" :text-value="card.type!=='mobility'"/>
