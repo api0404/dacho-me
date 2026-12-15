@@ -227,7 +227,10 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
   assert.equal(importedWeight.stamp, "2026-01-02");
   assert.equal(importedWeight.kg, 73.875);
   const importedBody = await repo.readBody(userId);
-  assert.deepEqual(importedBody.fields, ["Waist (cm)", "Chest (cm)"]);
+  assert.deepEqual(importedBody.fields, [
+    "Waist (cm)", "Chest (cm)", "Systolic blood pressure (mmHg)",
+    "Diastolic blood pressure (mmHg)", "Heart rate (bpm)",
+  ]);
   assert.deepEqual(importedBody.rows[0].values, [{ field: "Waist (cm)", value: 0 }]);
   assert.equal(importedBody.rows[0].measuredAt, "2026-01-02T09:00:00.000Z");
   assert.deepEqual(await repo.readWeights("other-account"), []);
