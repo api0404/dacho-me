@@ -30,7 +30,7 @@ Omit names to list the currently available tools and descriptions. Specify names
 | --- | --- |
 | Nutrition | search_nutrition_foods, get_nutrition, log_nutrition, save_nutrition_food, correct_nutrition_entries, set_nutrition_day_status, set_nutrition_targets |
 | Training | get_exercise_progress, get_training_overview, list_training_sessions, get_training_session, search_training_exercises, get_training_program, start_boostcamp_sync, get_boostcamp_sync |
-| Analytics | get_daily_brief, get_body, get_timeseries, compare_periods, get_goals, get_tracker_status, get_movement; candidate: describe_metrics, explain_metric, query_metrics, correlate_metrics |
+| Analytics | get_daily_brief, get_body, get_timeseries, compare_periods, get_goals, get_tracker_status, get_movement; describe_metrics, explain_metric, query_metrics, correlate_metrics, discover_insights |
 | Body writes | log_body_measurements, correct_body_measurements |
 | Goal writes | save_goal, save_milestone, remove_goal_or_milestone |
 | Places | get_places_overview, get_time_distribution, get_mobility_summary, list_zones |
@@ -75,11 +75,11 @@ Discover each tool with `describe_tools` before calling it. Create a draft with 
 
 See the [typed page and publication guide](public-pages-v2.md). Use `describe_tools` for `create_public_page`, `update_public_page`, `edit_page_blocks` and `list_page_assets`. Private working edits to live pages use `saveAsDraft: true`; block edits always save privately. Publish the reviewed revision separately.
 
-## Semantic Analytics (candidate)
+## Semantic Analytics
 
-See [Semantic Analytics](semantic-analytics.md) for the initial cross-domain query and correlation contracts. Discover live support with `describe_tools`; do not assume the candidate has been deployed.
+See [Semantic Analytics](semantic-analytics.md) for the initial cross-domain query and correlation contracts. The initial implementation is in the released baseline. Discover account-authorized tools with `describe_tools`. See [current status](current-status.md).
 
-The `discover_insights` read tool is included in the 12D candidate. Discover its current schema and supported metrics through tool discovery; see [Semantic Analytics](semantic-analytics.md).
+The `discover_insights` read tool is included in the initial 12D implementation. Discover its current schema and supported metrics through tool discovery; see [Semantic Analytics](semantic-analytics.md).
 
 
 ### Context detail (Places and Digital Activity)
@@ -105,3 +105,19 @@ Supply explicit inclusive local dates (`from`, `to`) or `day` as indicated. Time
 - `upsert_digital_activity_rules` (requires explicitly granted `digital:settings`): atomically creates or updates rules by kind and pattern. Input is `{"rules":[{"kind":"domain","pattern":"chatgpt.com","category":"AI Interaction"}]}`. App, exact domain and domain suffix rules are supported. A new category label is created by assigning it to a rule; there is no separate category table. Supplied rules move to the front in input order; unrelated rules retain their order. Exact matches take precedence over suffix matches. Duplicate input keys and batches exceeding 100 total rules are rejected. Historical reports use the current rules without rewriting observations.
 
 For Notion, enable **Manage category rules** in the account's Command Inbox permissions. Existing read-only and legacy grants do not authorize writes. For native MCP, reconnect with `digital:settings` consent.
+
+
+## Physical activity (PR #27 implementation candidate)
+
+Existing Activity access is still the compatibility grant named boostcamp; an actual connected Boostcamp account is not required. Enable the dedicated Physical activity permissions in the private Command Inbox. Neither scope is granted by default or by legacy environment consent:
+
+| Scope | Tools |
+| --- | --- |
+| `physical-activity:read` | `list_activity_sessions`, `get_ski_activity` |
+| `physical-activity:write` | `create_activity_session` |
+
+A manual activity requires sport, local day and a UUID requestId. Optional durationSeconds, start/end with IANA timezone, location, notes and RPE (0–10). Unknown durations remain null. Ski records contain provider estimates and graph evidence; multiple records can describe one canonical session. Do not treat them as GPS or sum overlapping records. Skiline connection and file import are browser-only. See [roadmap 13](roadmap/13-provider-adapters-and-physical-activity.md) for pending verification.
+
+### Vitals
+
+Use `get_body` to discover available measurement types and units. Log systolic and diastolic pressure together as a single `measurements` item with the keys `Systolic blood pressure (mmHg)` and `Diastolic blood pressure (mmHg)`. Optionally include `Heart rate (bpm)`, local measurement time, and notes describing the measurement context. Correct existing readings by ID and revision. Home and clinical measurements remain distinct sessions; summary averages are descriptive, not diagnostic.

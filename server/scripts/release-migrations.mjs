@@ -145,7 +145,7 @@ async function verifyRuntimeTarget(client, {database, pid, keys}) {
   if (!result.matches)
     throw new ReleaseError("Migration database or cluster does not match the live service, or the runtime probe disconnected. Check both local targets.");
 }
-export async function releaseMigrations(connection, runtimeRole, backupRoot, expectedTarget) {
+export async function releaseMigrations(connection, runtimeRole, backupRoot, expectedTarget, { allowPending = true } = {}) {
   if (!connection || !backupRoot || !expectedTarget?.role || !expectedTarget?.database ||
       !Number.isInteger(expectedTarget.pid) || expectedTarget.keys?.length !== 2)
     throw new ReleaseError("Migration DATABASE_URL, verified runtime target and StateDirectory are required.");
@@ -169,6 +169,7 @@ export async function releaseMigrations(connection, runtimeRole, backupRoot, exp
         const database=await assertRoles(client,runtimeRole);
         await checkLedger(client,runtimeRole);
         before=await relations(client);
+        if(pending.length && !allowPending) throw new ReleaseError("Pending migrations require a maintenance release.");
         if(pending.length){
           console.log("Pending migrations: "+pending.map(m=>m.name).join(", "));
           await backup(connection,database,backupRoot);
@@ -204,7 +205,7 @@ if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href){
       await runtimeProbe();
     }else if(process.argv[2]==="--migrate-v2"){
       const expected=JSON.parse(process.env.DACHO_MIGRATION_EXPECTED_TARGET??"null");
-      const applied=await releaseMigrations(process.env.DATABASE_URL,process.env.DACHO_MIGRATION_RUNTIME_ROLE,process.env.STATE_DIRECTORY,expected);
+      const applied=await releaseMigrations(process.env.DATABASE_URL,process.env.DACHO_MIGRATION_RUNTIME_ROLE,process.env.STATE_DIRECTORY,expected,{allowPending:process.env.DACHO_RELEASE_ALLOW_PENDING==="true"});
       console.log(applied.length ? "Applied PostgreSQL migrations: "+applied.join(", ") : "PostgreSQL schema is up to date.");
     }else{
       throw new ReleaseError("Incompatible release helper. Install migration deployment helper protocol 2 on the VPS.");

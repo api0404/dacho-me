@@ -1,6 +1,6 @@
 # 03 — Notion adapter: read-only MVP
 
-**Status:** Superseded; removal implemented on main, production release and cleanup pending
+**Status:** Superseded; projection runtime retired in released baseline. Remote cleanup remains separate.
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 01–02 regression verification and 02A operational backup release gate. Capability spike may run earlier using disposable data. Larger production feature releases must wait for the backup gate.
@@ -77,3 +77,8 @@ and regression coverage.
 Remaining gates: hosted CI, real Notion API and assistant pilot,
 remaining R6/R7 regression cases, and operational package 02A.
 No production deployment or activation was performed.
+
+
+## Release checkpoint (2026-12-14)
+
+Full validation [49280737930](https://github.com/api0404/dacho-me/actions/runs/49280737930) and deployment [49281878781](https://github.com/api0404/dacho-me/actions/runs/49281878781) passed for `185ab98`. This supersedes earlier release-blocked status for the overall release, not individual unverified acceptance items. See [current status](../current-status.md). No independent live account/device checks were performed in this documentation review.

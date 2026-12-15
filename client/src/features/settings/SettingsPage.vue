@@ -21,6 +21,7 @@ const Nutrition = defineAsyncComponent(
 const Boostcamp = defineAsyncComponent(
   () => import("../boostcamp/BoostcampSettings.vue"),
 );
+const Skiline = defineAsyncComponent(() => import("./SkilineSettings.vue"));
 const Health = defineAsyncComponent(
   () => import("../activity/ActivitySettings.vue"),
 );
@@ -36,7 +37,7 @@ const allowed = (key: string) =>
   appUser.value?.role === "admin" ||
   appGrants.value?.[key as "nutrition"] === true;
 const boostcampStatus = ref("Checking…"),
-  healthStatus = ref("Checking…");
+  healthStatus = ref("Checking…"), skilineStatus = ref("Checking…");
 const timezoneDraft = ref(accountTimezone.value), timezoneBusy = ref(false), timezoneNotice = ref("");
 watch(accountTimezone, value => { timezoneDraft.value = value; });
 async function saveTimezone() {
@@ -99,6 +100,7 @@ const groups = computed(() =>
         allowed("boostcamp")
           ? row("apple-health", "Apple Health", healthStatus.value, "health")
           : null,
+        allowed("boostcamp") ? row("skiline", "Skiline", skilineStatus.value, "activity") : null,
         row(
           "notion",
           "Notion",
@@ -136,6 +138,7 @@ async function load() {
   await loadAccess();
   const tasks: Promise<unknown>[] = [];
   if (allowed("boostcamp")) {
+    tasks.push(apiJson<{skiline:{state:string}}>("/training/sports/providers").then(v=>{skilineStatus.value=v.skiline.state.replaceAll("_"," ");}).catch(()=>{skilineStatus.value="Status unavailable";}));
     tasks.push(
       apiJson<BoostcampStatus>("/boostcamp/status")
         .then((status) => {
@@ -250,6 +253,7 @@ watch(area, () => {
         />
         <Boostcamp v-else-if="area === 'boostcamp'" />
         <Health v-else-if="area === 'apple-health'" />
+        <Skiline v-else-if="area === 'skiline'" />
         <Notion v-else-if="area === 'notion'" />
         <Integrations
           v-else-if="area === 'integrations'"

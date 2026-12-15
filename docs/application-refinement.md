@@ -1,5 +1,7 @@
 # Application refinement
 
+> Historical refinement notes. Notion-era data ownership statements below are superseded by PostgreSQL domain services. Do not treat this file as current architecture; use the [documentation index](README.md), [architecture](architecture-and-integrations.md) and current source. Preserve existing behavior only where it is still supported by the implementation.
+
 The existing monochrome UI, five tabs, module permissions and APIs remain in place.
 
 ## Data interpretation

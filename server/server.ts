@@ -1,10 +1,10 @@
+import { releaseMaintenance } from "./src/shared/release-maintenance.js";
 import { startJournalScheduler } from "./src/domains/journal/events.js";
 import { pruneDigitalActivity } from "./src/domains/digital-activity/store.js";
 import { pruneHistory } from "./src/domains/places/store.js";
 import { startNotionScheduler } from "./src/domains/notion/routes.js";
 import { startGoalScheduler } from "./src/domains/goals/scheduler.js";
-import { startOccupancyScheduler } from "./src/domains/occupancy/routes.js";
-import { startBoostcampScheduler } from "./src/domains/boostcamp/routes.js";
+import { startProviderSchedulers } from "./src/integrations/jobs/index.js";
 import { buildApp } from "./src/app.js";
 import { cleanup } from "./src/domains/library/storage.js";
 import { cleanupAccountFiles } from "./src/domains/identity/account-deletion.js";
@@ -15,12 +15,15 @@ import { verifyDatabaseMigrations } from "./src/shared/database-readiness.js";
 await verifyDatabaseMigrations();
 await Promise.all([mkdir(uploadDir, { recursive: true }), mkdir(tempDir, { recursive: true })]);
 const app = await buildApp();
-if (process.env.DACHO_PAUSE_JOBS !== "true") {
+let closing=false;
+let background:Promise<(() => Promise<void>) | undefined> | undefined;
+let maintenanceTimer:ReturnType<typeof setInterval> | undefined;
+async function startBackground(){
+  if (closing || releaseMaintenance()) return;
   await cleanup();
   await pruneHistory();
   await pruneDigitalActivity();
-  const stopBoostcamp = startBoostcampScheduler();
-  const stopOccupancy = startOccupancyScheduler();
+  const stopProviders = startProviderSchedulers();
   const stopGoals = startGoalScheduler();
   const stopNotion = startNotionScheduler();
   const stopJournal = startJournalScheduler();
@@ -30,16 +33,36 @@ if (process.env.DACHO_PAUSE_JOBS !== "true") {
     void pruneDigitalActivity().catch(() => console.error("Could not prune Digital Activity history"));
   }, 60 * 60 * 1000);
   timer.unref();
-  app.addHook("onClose", async () => {
+
+  return async()=>{
     clearInterval(timer);
-    await stopBoostcamp();
-    await stopOccupancy();
+    await stopProviders();
     await stopGoals();
     await stopNotion();
     await stopJournal();
     await cleanupAccountFiles().catch(console.error);
-  });
+  };
 }
+if (process.env.DACHO_PAUSE_JOBS !== "true") {
+  if (!releaseMaintenance()) {
+    background=startBackground();
+    await background;
+  } else {
+    maintenanceTimer=setInterval(()=>{
+      if(closing || releaseMaintenance() || background)return;
+      clearInterval(maintenanceTimer);
+      background=startBackground();
+      void background.catch(error=>{console.error("Could not start background jobs after release.",error);});
+    },1000);
+    maintenanceTimer.unref();
+  }
+}
+app.addHook("onClose",async()=>{
+  closing=true;
+  clearInterval(maintenanceTimer);
+  const stop=await background;
+  await stop?.();
+});
 app.addHook("onClose", closePostgres);
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

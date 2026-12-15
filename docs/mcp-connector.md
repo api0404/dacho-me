@@ -56,9 +56,11 @@ Der Tracker-Toolkatalog wird auch vom [Notion Command Inbox](notion-command-refe
 
 To attach an owned, permanent Library file or edit an existing association, also grant `body:media-write` or `training:media-write`. Send an optional UUID as `requestId` when attaching a file so the same operation can be safely retried. Fitness media tools return file IDs and metadata. Photo-sharing controls are available in the workspace.
 
-## Journal (candidate — targeted tests passed, not deployed)
+## Journal
 
-[CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
+The 2026-12-14 release baseline passed full CI and deployment; account-specific live acceptance is separate. See [current release evidence](current-status.md).
+
+Historical 2026-12-10 checkpoint: [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped.
 
 The `journal` module exposes private user-authored text and optional subjective numeric observations. OAuth scopes `journal:read`, `journal:write`, and `journal:settings` must be explicitly granted. List/get entries, list metrics/reminders/prompts, save/remove entry, save metric/defaults/reminder and dismiss prompt use the same domain services as REST. A write requires `requestId`; edits/deletion require `id` and `revision`, deletion requires confirmation. `save_journal_entry` can complete an occurrence atomically with `promptId` and its original reference. Never invent ratings or observations. See [Journal design](journal-design.md). The shared Notion catalog exposes Journal only when `DACHO_NOTION_JOURNAL_SOURCE_ID` exactly matches the provisioned private Command Inbox source, independently of other sensitive scopes. Journal responses contain user-authored private content; do not enable this setting in a shared workspace.
 
@@ -70,11 +72,11 @@ The `journal` module exposes private user-authored text and optional subjective 
 
 Optional scopes: `pages:read` for owned drafts and published page content, `pages:write` for draft creation and edits, `pages:publish` for publishing, unpublishing and explicitly confirmed live edits (which also require write access). Reconnect to grant new scopes. Create a draft using `create_public_page`; read it using `get_public_page` and use the returned revision for every subsequent change. The published URL is null until publishing. Indexing defaults to disabled for new MCP drafts. All writes require a stable request UUID and use durable receipts. The homepage address cannot be unpublished or changed through these tools. Browser editing, existing page limits and image handling remain intact. Notion uses the same registry but requires independently bound sources; see the [Notion command reference](notion-command-reference.md).
 
-## Semantic Analytics (candidate)
+## Semantic Analytics
 
-See [Semantic Analytics](semantic-analytics.md) for the shared native MCP and Notion metric catalog, bounded query and correlation contracts. Confirm availability through tool discovery after release verification.
+See [Semantic Analytics](semantic-analytics.md) for the shared native MCP and Notion metric catalog, bounded query and correlation contracts. Discover the current authorized schemas through tool discovery; deployed code does not imply a particular account grant.
 
-The 12D candidate adds `discover_insights` to the shared analytics tool catalog. See [Semantic Analytics](semantic-analytics.md).
+The initial 12D implementation adds `discover_insights` to the shared analytics tool catalog. See [Semantic Analytics](semantic-analytics.md).
 
 
 ### Context detail (Places and Digital Activity)
@@ -169,3 +171,15 @@ The first installation also needs the existing deployment path.
 - `upsert_digital_activity_rules` (requires explicitly granted `digital:settings`): atomically creates or updates rules by kind and pattern. Input is `{"rules":[{"kind":"domain","pattern":"chatgpt.com","category":"AI Interaction"}]}`. App, exact domain and domain suffix rules are supported. A new category label is created by assigning it to a rule; there is no separate category table. Supplied rules move to the front in input order; unrelated rules retain their order. Exact matches take precedence over suffix matches. Duplicate input keys and batches exceeding 100 total rules are rejected. Historical reports use the current rules without rewriting observations.
 
 For Notion, enable **Manage category rules** in the account's Command Inbox permissions. Existing read-only and legacy grants do not authorize writes. For native MCP, reconnect with `digital:settings` consent.
+
+
+## Physical activity (PR #27 implementation candidate)
+
+Existing Activity access is still the compatibility grant named boostcamp; an actual connected Boostcamp account is not required. New scopes are explicit and not added to legacy grants:
+
+| Scope | Tools |
+| --- | --- |
+| `physical-activity:read` | `list_activity_sessions`, `get_ski_activity` |
+| `physical-activity:write` | `create_activity_session` |
+
+A manual activity requires sport, local day and a UUID requestId. Optional durationSeconds, start/end with IANA timezone, location, notes and RPE (0–10). Unknown durations remain null. Ski records contain provider estimates and graph evidence; multiple records can describe one canonical session. Do not treat them as GPS or sum overlapping records. Skiline connection and file import are browser-only. See [roadmap 13](roadmap/13-provider-adapters-and-physical-activity.md) for pending verification.

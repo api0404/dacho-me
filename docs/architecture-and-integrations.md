@@ -1,16 +1,19 @@
 # Architecture, integrations and operations
 
-[Back to project overview](../README.md)
+[Documentation index](README.md) · [Current status](current-status.md)
 
 dacho.me is a personal site and a set of private tools. The frontend is a Vue and TypeScript single-page app built with Vite. The Fastify backend uses PostgreSQL and Better Auth, with a Python subprocess for Boostcamp sync. PostgreSQL has been the sole authoritative application database since the [December 2026 cutover](migration/progress.md). File bytes remain on the filesystem.
 
 | Area | Where to find it |
 | --- | --- |
 | Public profiles and pages | `/` and `/{name}`. Manage your profile and public pages in `/account` and `/pages`. |
-| Home | `/home` combines daily tracking, weekly comparisons and goals. |
+| Home | `/home` provides configurable widget instances, visibility conditions, weekly comparisons and goals. See [Home widgets](home-widgets.md). |
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
 | Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
 | Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |
+| Digital Activity | More → Digital Activity: opt-in desktop interval collection, categories, history and device controls. See [implementation](digital-activity-implementation.md). |
+| Journal | More → Journal: private entries, references, reusable metrics and prompts. See [Journal](journal-design.md). |
+| Analytics | More → Analytics: metric catalog, queries, correlations and discovery. See [semantic analytics](semantic-analytics.md). |
 | Goals | `/goals` manages PostgreSQL-backed milestones and body/training goals. |
 | Nutrition and Weight | `/nutrition` and `/weight` use account-scoped PostgreSQL records. |
 | Settings and administration | The header avatar opens account actions. `/more` hosts centralized Settings and integrations; `/account` links remain compatible. `/admin` manages invitations, module grants and sessions. |
@@ -58,7 +61,7 @@ Secrets live in `/etc/dacho-me.env`. The production PostgreSQL cluster uses a Un
 
 Current implementation and release status: [current status](current-status.md).
 
-**Boostcamp.** Connect the provider in Activity settings and configure its sync interval. `Sync now` starts a manual run. The Python subprocess retrieves and normalizes provider records; backend-owned PostgreSQL transactions persist workouts and sync state. Review provider and matching issues in the sync diagnostics. See the [Boostcamp runbook](../infra/boostcamp-runbook.md). Notion is not required. The separate [optional Notion adapter](notion-adapter-design.md) is verified in production as a shared MCP Command Inbox. The removal of periodic projections is implemented on main and awaiting release.
+**Boostcamp.** Connect the provider in Activity settings and configure its sync interval. `Sync now` starts a manual run. The Python subprocess retrieves and normalizes provider records; backend-owned PostgreSQL transactions persist workouts and sync state. Review provider and matching issues in the sync diagnostics. See the [Boostcamp runbook](../infra/boostcamp-runbook.md) and [program sync audit](boostcamp-program-sync-audit.md) for active plan versions. Notion is not required. Provider-independent physical activity and the shared integration lifecycle are implemented in [roadmap 13](roadmap/13-provider-adapters-and-physical-activity.md). The API-only Skiline candidate queues initial history discovery on connect, persists per-season progress, and refreshes the current season periodically; the historical upload route is retired. See current release evidence before assuming the candidate is live. The separate [optional Notion adapter](notion-adapter-design.md) is verified in production as a shared MCP Command Inbox. Periodic projections are retired from the released source; account-specific remote cleanup is a separate task. See the [retirement guide](notion-projection-retirement.md), [command reference](notion-command-reference.md) and [optional OAuth onboarding](notion-oauth.md).
 
 **GYMPOD occupancy.** In **Admin → Gym Occupancy**, save the credentials for one GYMPOD membership, choose a studio from the public directory, and enable collection if the membership can access its occupancy. Credentials and member sessions are encrypted in PostgreSQL. The admin screen shows connection status and can reauthenticate. Share a studio with Activity users only where permitted. Each account can choose an available studio or hide its occupancy data on Home. Activity's studio selector does not change the Home preference. Set a preferred bedtime under **Settings → Activity**; visit recommendations consider the next three hours and reserve 90 minutes before bedtime.
 
@@ -76,7 +79,7 @@ Collection and evaluation are independent of page visits:
 - **Provider forecasts:** MySports weekly profiles are archived separately, with hourly snapshots near the target and daily deduplication beyond 36 hours. They act as a fallback until sufficient local coverage is available (six sufficiently covered days within a week).
 - **Own model:** uses up to 12 weeks of completed hourly observations, prefers the same weekday and local hour, and falls back to weekday/weekend profiles with at least two prior days. Older readings receive less weight (0.8 per week). A fresh live reading adjusts the baseline, with the correction decaying with a one-hour half-life.
 - **Original predictions:** each newly recorded valid poll saves available own-model predictions for the next six hourly targets in `occupancy.model_forecasts`. Each snapshot stores its issue time, target hour, percentage and model version. Duplicate polls do not overwrite snapshots. The schema is managed by versioned SQL migrations; bump `occupancyModelVersion` when changing the model or its parameters.
-- **Evaluation:** reconstructed forecasts replay the current algorithm with data available at the historical cutoff. Archived forecasts are immutable original predictions; they are not backfilled. A completed hour needs at least eight readings to count toward error metrics. The reconstructed overview uses up to eight weeks of history; archived comparisons currently report the selected day. Provider comparisons use matching hours only. All errors are in percentage points.
+- **Evaluation:** reconstructed forecasts replay the current algorithm with data available at the historical cutoff. Archived forecasts are immutable original predictions; they are not backfilled. A completed hour needs at least eight readings to count toward error metrics. The reconstructed overview uses up to eight weeks of history; archived comparisons currently report the selected day. Provider comparisons use matching hours only. All errors are in percentage points. The configurable people display is a conversion using the chosen capacity, not a direct count. Manual headcounts are separate observations; see [headcounts](../server/src/domains/occupancy/headcounts.ts) and migrations 0029/0033.
 
 The history export accepts a date range of up to 366 days and includes hourly observations and both supported lead times, independent of the UI selection. Exports of up to 31 days additionally include raw five-minute observations, provider forecast records and original model snapshots. The legacy top-level model fields remain reconstructed; use `comparisons`, `archivedForecasts`, `archivedScores` and `forecastSnapshots` to distinguish the datasets. For larger exports, raw records and full snapshots are omitted; split the range into smaller exports if needed.
 
@@ -95,7 +98,7 @@ File access rules still apply after following a short link. OAuth discovery is a
 
 Search for a product, then call `log_nutrition` with its food ID and a quantity such as `{ "value": 1, "unit": "l" }`. For an unknown meal, supply `newFood`, choose `source: "estimate"`, and describe assumptions in notes. Quantity estimates have a separate `estimated` flag. Pieces use a stored amount per piece or an explicitly supplied base amount per item. Retrieve a day with `get_nutrition` before using its entries' IDs and revisions to make corrections.
 
-Use a distinct client-generated UUID per booking and reuse it with identical inputs when retrying, preferably with an explicit date. A batch can partially succeed. Retry unconfirmed items with the original ID so a lost response does not trigger a duplicate write. Dates use Europe/Vienna and missing macro values stay null.
+Use a distinct client-generated UUID per booking and reuse it with identical inputs when retrying, preferably with an explicit date. A batch can partially succeed. Retry unconfirmed items with the original ID so a lost response does not trigger a duplicate write. Use the current account/date contract from the tool schema and retain missing macro values as null.
 
 ## Internal responsibilities
 
@@ -107,4 +110,4 @@ Use a distinct client-generated UUID per booking and reuse it with identical inp
 - The Goals scheduler persists calculated baselines and achievement dates, and leaves weight-target ownership in Goals. Body derives its target and milestone context from the same evaluated Goals records; the stored Body target is only a fallback when no weight goal exists. Successful tracking mutations and completed Boostcamp syncs mark it due; it checks every 10 seconds, rechecks unchanged sources every five minutes and retries failures after one minute. PostgreSQL stores the durable goal records; startup schedules eligible accounts for reconciliation. Synchronization errors appear in the overview without preventing reads.
 - Files uses a typed controller with separate collection/short-link adapters, presentation helpers, checked DOM contracts and resumable upload transport. Disposal aborts active uploads/listeners and releases preview URLs.
 
-The refactor plan and verification notes are in [docs/technical-debt-rework.md](technical-debt-rework.md).
+The [historical refactor plan](technical-debt-rework.md) is retained for context. Use the current source, [development guide](development.md) and [roadmap](roadmap/README.md) for new changes.

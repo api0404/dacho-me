@@ -27,7 +27,7 @@ async function ok(method, url, headers, payload, status = 200) {
 test("Gym headcounts use current owner zone, allowed studio, paired provider sample and safe retries", async () => {
   const now = Math.floor(Date.now() / 1000);
   const { rows: [studio] } = await fixture.pool.query(`
-    INSERT INTO occupancy.connections (id) VALUES ('mysports') ON CONFLICT DO NOTHING;
+    INSERT INTO integrations.connections (provider,retry_at) VALUES ('mysports',to_timestamp(0)) ON CONFLICT DO NOTHING;
     INSERT INTO occupancy.studios (connection_id,tenant,external_id,name,time_zone,enabled,shared,next_run)
     VALUES ('mysports','fixture','one','Fixture studio','UTC',true,true,now()+interval '1 day')
     RETURNING id::float8 AS id

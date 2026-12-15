@@ -1,6 +1,6 @@
 # 04 — Notion adapter: shared MCP commands and projection retirement
 
-**Status:** Shared MCP transport verified in production; projection retirement implemented and targeted tests passed, full release blocked
+**Status:** Shared MCP transport and projection retirement in released baseline; remote cleanup and full field/filter parity remain separate.
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 03 verified MVP; write phase conditional on actual client workflow.
@@ -112,4 +112,9 @@ Release `c41a029` fixed shared nutrition savepoints and advisory-lock ordering, 
 
 ## Projection retirement (2026-12-10)
 
-`e286d53` removes the projection implementation, endpoints, scheduler, UI and projection-specific remote helpers. Migration 0023 retains database identities in `core.notion_retired_databases`, then drops the old mapping tables. No historical migration is rewritten. The offline cleanup script defaults to dry run and verifies managed remote identity before moving a database to trash. The inbox, receipts, native MCP and webhook processing remain. [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped. Live Notion copies remain until an operator performs the [cleanup](../notion-projection-retirement.md). All 15 historical projection kinds have corresponding tool families; complete field/filter parity is not yet demonstrated.
+`e286d53` removes the projection implementation, endpoints, scheduler, UI and projection-specific remote helpers. Migration 0023 retains database identities in `core.notion_retired_databases`, and retains the old projection tables through the rollback window; a later migration may drop them. No historical migration is rewritten. The offline cleanup script defaults to dry run and verifies managed remote identity before moving a database to trash. The inbox, receipts, native MCP and webhook processing remain. [CI 48667420718](https://github.com/api0404/dacho-me/actions/runs/48667420718) on `cb5dc37`: production build, 59 backend unit tests, 36 PostgreSQL tests, 33 client model tests, Journal browser and Files/Notion settings smoke passed. Full release failed on navigation-smoke (Journal menu item absent from expected list) and goals-browser (missing fixture for GET /api/journal/prompts); deploy skipped. Live Notion copies remain until an operator performs the [cleanup](../notion-projection-retirement.md). All 15 historical projection kinds have corresponding tool families; complete field/filter parity is not yet demonstrated.
+
+
+## Release checkpoint (2026-12-14)
+
+Full validation [49280737930](https://github.com/api0404/dacho-me/actions/runs/49280737930) and deployment [49281878781](https://github.com/api0404/dacho-me/actions/runs/49281878781) passed for `185ab98`. This supersedes earlier release-blocked status for the overall release, not individual unverified acceptance items. See [current status](../current-status.md). No independent live account/device checks were performed in this documentation review.

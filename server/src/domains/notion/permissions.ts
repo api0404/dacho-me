@@ -7,6 +7,7 @@ export const permissionGroups = [
   { name: "Nutrition", permissions: [{ scope: "nutrition:read", label: "Read" }, { scope: "nutrition:write", label: "Write" }] },
   { name: "Body", permissions: [{ scope: "body:read", label: "Read" }, { scope: "body:write", label: "Write" }] },
   { name: "Training & movement", permissions: [{ scope: "training:read", label: "Read workouts" }, { scope: "training:sync", label: "Start imports" }, { scope: "activity:read", label: "Read movement" }] },
+  { name: "Physical activity", permissions: [{ scope: "physical-activity:read", label: "Read sport sessions and ski profiles" }, { scope: "physical-activity:write", label: "Record manual sport sessions" }] },
   { name: "Goals", permissions: [{ scope: "goals:read", label: "Read" }, { scope: "goals:write", label: "Write" }] },
   { name: "Gym occupancy", permissions: [{ scope: "occupancy:read", label: "Read forecasts" }] },
   { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }, { scope: "places:detail", label: "Read named visits, journeys and timestamps" }] },
@@ -18,7 +19,7 @@ export const permissionGroups = [
 
 export const notionScopes: Scope[] = permissionGroups.flatMap<Scope>(group => group.permissions.map(permission => permission.scope));
 const detail = (scope: Scope) => scope === "places:detail" || scope === "digital:detail";
-const restricted = (scope: Scope) => scope.startsWith("deployment:") || detail(scope) || scope === "digital:settings" || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
+const restricted = (scope: Scope) => scope.startsWith("physical-activity:") || scope.startsWith("deployment:") || detail(scope) || scope === "digital:settings" || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
 export const defaultNotionScopes = notionScopes.filter(scope => !restricted(scope));
 
 export type PermissionConnection = {
@@ -46,7 +47,7 @@ export function connectionPermissions(connection: PermissionConnection | undefin
   const pagePublish = pages && matches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
   const selected: Scope[] = !source ? [] : legacy
     ? notionScopes.filter(scope => !restricted(scope) ||
-      (detail(scope) || scope === "digital:settings" || scope.startsWith("deployment:") ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
+      (detail(scope) || scope === "digital:settings" || scope.startsWith("deployment:") || scope.startsWith("physical-activity:") ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
         scope.startsWith("journal:") ? journal : scope === "pages:publish" ? pagePublish : pages))
     : connection?.command_permission_source_id === source
       ? notionScopes.filter(scope => connection?.command_scopes?.includes(scope))

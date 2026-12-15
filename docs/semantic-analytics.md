@@ -1,6 +1,6 @@
 # Semantic analytics — initial backend contracts
 
-Status: 12A–12C merged; 12D–12E implementation candidate pending verification.
+**Status (2026-12-14):** Initial 12A–12E implementation in the released baseline, including discovery and browser Explorer. Wider metric coverage, representative workload benchmarks and live source parity remain open. See [current status](current-status.md).
 
 Use the shared native MCP toolset or the Notion Command Inbox. Discover the live schemas using `describe_tools`; discover authorized metric IDs using `describe_metrics`. Existing `get_timeseries` and `compare_periods` remain unchanged.
 
@@ -33,7 +33,7 @@ The catalog includes the original nine daily metrics, selected-food energy, reta
 
 Coefficients are null for fewer than three pairs or constant inputs. Fewer than 30 pairs are descriptive only. The API reports associations, not causes; no inferential p-values; automatic discovery is described below.
 
-Remaining work: additional grouping dimensions/filters and wider metric coverage (including historical goal progress, not reconstructed from current snapshots), representative query-cost benchmarks, broader workload benchmarks and production verification. See [roadmap 12](roadmap/12-semantic-analytics.md).
+Remaining work: additional grouping dimensions/filters and wider metric coverage (including historical goal progress, not reconstructed from current snapshots), representative query-cost benchmarks, broader workload benchmarks and live source verification. See [roadmap 12](roadmap/12-semantic-analytics.md).
 
 ## Discovery and Explorer
 

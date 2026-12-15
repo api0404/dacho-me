@@ -22,6 +22,8 @@ install -d -o root -g root -m 0755 /var/lib/dacho-deploy /var/lib/dacho-deploy/.
 install -d -o dacho-deploy -g dacho-deploy -m 0755 /srv/dacho-releases
 install -d -o dacho-deploy -g dacho-deploy -m 0700 /var/cache/dacho-deploy
 install -o root -g root -m 0755 "$here/receive.py" /usr/local/libexec/dacho-receive-release
+install -d -o root -g root -m 0755 /usr/local/libexec/dacho-release /var/lib/dacho-release-control
+install -o root -g root -m 0644 "$here/maintenance.py" /usr/local/libexec/dacho-release/maintenance.py
 install -o root -g root -m 0755 "$here/promote.py" /usr/local/sbin/dacho-promote-release
 sudo_rule=$(mktemp)
 auth_file=$(mktemp)

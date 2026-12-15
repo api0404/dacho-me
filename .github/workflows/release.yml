@@ -193,7 +193,7 @@ jobs:
       needs.find-package.result == 'success' &&
       (needs.find-package.outputs.run_id != '' || needs.check.result == 'success') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     concurrency:
       group: ${{ inputs.deploy && 'dacho-production' || format('dacho-verify-{0}', github.run_id) }}
       cancel-in-progress: false
@@ -237,7 +237,7 @@ jobs:
           # Require the upgraded, root-owned VPS deployment helper before upload.
           ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
-            dacho-deploy@vps.dacho.me "probe-migrations" </dev/null
+            dacho-deploy@vps.dacho.me "probe-migrations 3" </dev/null
           ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
             dacho-deploy@vps.dacho.me "deploy $GITHUB_SHA" < dacho-release.tar.gz

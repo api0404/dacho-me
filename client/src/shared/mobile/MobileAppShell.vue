@@ -120,6 +120,7 @@ const deep = computed(
     !!locationUrl.value.searchParams.get("session") ||
     !!locationUrl.value.searchParams.get("exercise"),
 );
+const activityRoot = computed(() => currentPage.value === "boostcamp" && !deep.value && !locationUrl.value.searchParams.has("sportSession") && !locationUrl.value.searchParams.has("day") && ["", "#overview", "#sessions", "#all-sessions", "#workouts", "#program"].includes(locationUrl.value.hash) && !["activity","movement","exercises","media","occupancy"].includes(locationUrl.value.searchParams.get("view") || ""));
 const title = computed(() =>
   settingsArea.value
     ? settingsArea.value === "all"
@@ -363,6 +364,7 @@ async function runToastAction() {
         href="#upload"
         >Upload</a
       >
+      <a v-if="activityRoot" class="app-icon-button" href="/training?action=log#all-sessions" aria-label="Add activity"><AppIcon name="add" /></a>
       <button
         v-if="settingsLink || exportAvailable"
         type="button"

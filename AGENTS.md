@@ -1,6 +1,6 @@
 # dacho.me repository guide
 
-Read [the developer guide](docs/development.md) for setup, targeted tests, and host-routing details. [README.md](README.md) describes the product and integrations.
+Start with the [documentation index](docs/README.md) and [current status](docs/current-status.md). Read [the developer guide](docs/development.md) for setup, targeted tests, and host-routing details. [README.md](README.md) describes the product and integrations.
 
 ## Find the code
 
@@ -13,6 +13,12 @@ Read [the developer guide](docs/development.md) for setup, targeted tests, and h
 ## Planned work
 
 For post-cutover feature work, start with the [implementation roadmap](docs/roadmap/README.md) and the selected numbered package. Verify prerequisites, read the linked design documents, and record implementation/test evidence in the package checkpoint. The roadmap is planning context, not proof of shipped behavior.
+
+## Documentation maintenance
+
+- Keep current domain behavior, roadmap proposals, research and historical checkpoints distinct; follow [documentation rules](docs/README.md#documentation-rules).
+- Update affected reference docs and the roadmap checkpoint alongside material changes. Record source, CI, deployment and real-device acceptance separately. Do not use a historical checkpoint as current release status.
+- Preserve established documentation links unless performing a repository-wide link migration. Do not put personal exports or secrets into Git.
 
 ## Work in this codebase
 

@@ -4,7 +4,6 @@ import { useViewPreference } from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { navigate } from "../../shared/navigation";
-import { useViewState } from "../../shared/mobile/runtime";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -21,8 +20,7 @@ import {
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import { useLocationUrl } from "../../shared/useLocationUrl";
-import CombinedActivityOverview from "../activity/CombinedActivityOverview.vue";
-import ActivityOverview from "../activity/ActivityOverview.vue";
+import StepsPage from "../activity/StepsPage.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
@@ -33,7 +31,6 @@ import { appUser, appGrants } from "../../shared/mobile/access";
 import {
   bestPoint,
   dateLabel,
-  durationLabel,
   eligible,
   exerciseHistory,
   latestSetImprovements,
@@ -43,38 +40,43 @@ import {
   number,
   periodStart,
   programNote,
+  programSlotSeries,
+  programTargetLabel,
   progression,
   referenceValues,
   sessionDay,
   sessionLabel,
-  sessionPlanLabel,
-  sessionTime,
   setLabel,
-  targetLabel,
   type Analytics,
   type Exercise,
   type History,
   type Metric,
   type Session,
   type SetEntry,
+  type Slot,
 } from "./model";
 import "./training.css";
+import "../physical-activity/activity-editor.css";
+import { trainingOverview } from "../home/model";
+import { today } from "../nutrition/types";
 
 const { url, follow } = useLocationUrl();
 const props = defineProps<{ settingsOnly?: boolean }>();
 const GymOccupancyPage = defineAsyncComponent(
   () => import("./GymOccupancyPage.vue"),
 );
+const SportsPage = defineAsyncComponent(() => import("../physical-activity/SportsPage.vue"));
 const tabs = [
-  "Overview",
   "Movement",
+  "Sessions",
   "Exercises",
   "Workouts",
   "Gym occupancy",
   "Media",
 ] as const;
 const slug = (tab: (typeof tabs)[number]) =>
-  tab === "Gym occupancy" ? "occupancy" : tab.toLowerCase();
+  tab === "Gym occupancy" ? "occupancy" : tab === "Sessions" ? "all-sessions" : tab.toLowerCase();
+const primaryTabs = ["Sessions", "Workouts"] as const;
 type Tab = (typeof tabs)[number] | "Settings";
 const settingsAnchors = new Set([
   "#settings",
@@ -84,13 +86,6 @@ const settingsAnchors = new Set([
   "#training-sync",
   "#activity-settings",
 ]);
-const workoutView = computed(() => {
-  const current = url.value;
-  const legacyView = current.searchParams.get("view") ?? current.hash.slice(1);
-  if (legacyView === "sessions") return "Sessions";
-  if (legacyView === "program") return "Program";
-  return current.searchParams.has("session") ? "Sessions" : "Program";
-});
 const active = computed(() => {
   if (props.settingsOnly) return "Settings";
   const current = url.value;
@@ -100,7 +95,7 @@ const active = computed(() => {
   )
     return "Movement";
   const tabFor = (value: string | null) =>
-    value === "program" || value === "sessions"
+    value === "sports" || value === "overview" || value === "sessions" ? (current.searchParams.has("session") ? "Workouts" : "Sessions") : value === "program"
       ? "Workouts"
       : tabs.find((tab) => slug(tab) === value);
   return (
@@ -114,7 +109,7 @@ const active = computed(() => {
       ? "Workouts"
       : current.searchParams.has("exercise")
         ? "Exercises"
-        : "Overview")
+        : "Sessions")
   );
 });
 const settings = computed(() => active.value === "Settings");
@@ -134,7 +129,7 @@ const programHref = (day: string) =>
   "/training?day=" + encodeURIComponent(day) + "#program";
 const data = ref<Analytics>();
 const programDay = computed(() => {
-  if (active.value !== "Workouts" || workoutView.value !== "Program") return;
+  if (active.value !== "Workouts") return;
   return (
     url.value.searchParams.get("day") ??
     data.value?.program.days.find(
@@ -142,7 +137,8 @@ const programDay = computed(() => {
     )?.name
   );
 });
-const activityAvailable = ref(false);
+const sportDetail = computed(() => url.value.searchParams.has("sportSession"));
+const subpage = computed(() => !primaryTabs.some(tab => tab === active.value) || !!programDay.value || sportDetail.value);
 const error = ref("");
 const seriesId = ref("");
 const measureOptions: Record<Metric, string> = {
@@ -171,12 +167,30 @@ const dateRange = useViewPreference(
 const referenceChoice = ref<number>();
 const compareDays = ref(false);
 const detailId = computed(() => !props.settingsOnly ? url.value.searchParams.get("session") : null);
-const sessionLimit = useViewState<number>("session-limit", 15);
-const search = useViewState("search", "");
 const limit = ref(15);
 
 const sessions = computed(() => data.value?.sessions ?? []);
+const nextWorkout = computed(() => {
+  if (!data.value) return;
+  const day = today(), overview = trainingOverview(data.value, day);
+  return overview.planned.length && !overview.logged.length ? { name: overview.planned[0].name, day } : overview.next;
+});
+const recentAdherence = computed(() => sessions.value.filter(item => item.adherence && item.adherence.prescribed > 0).slice(0, 3));
 const series = computed(() => exerciseHistory(sessions.value));
+const slotSeries = computed(() => {
+  const result = new Map<string, string>();
+  for (const day of data.value?.program.days ?? []) {
+    for (const slot of day.slots) {
+      const match = programSlotSeries(slot, sessions.value);
+      if (match) result.set(slot.id, match);
+    }
+  }
+  return result;
+});
+const slotHref = (slot: Slot) => {
+  const id = slotSeries.value.get(slot.id);
+  return id ? exerciseHref(id) : undefined;
+};
 const canUseMedia = computed(() => appGrants.value?.files === true);
 const mediaContext = computed<Context>(() => ({
   exerciseId: url.value.searchParams.get("mediaExercise") ?? "",
@@ -217,7 +231,7 @@ function setCount(set: SetEntry) {
 const countsActive = () =>
   location.pathname.replace(/\/$/, "") === "/training" &&
   (active.value === "Exercises" ||
-    (active.value === "Workouts" && workoutView.value === "Sessions"));
+    !!detailId.value);
 async function loadMediaCounts() {
   if (!canUseMedia.value || !countsActive()) return;
   const revision = mediaRefresh.freshness.capture();
@@ -243,7 +257,7 @@ const mediaRefresh = useRecordRefresh({
   isActive: countsActive,
   load: loadMediaCounts,
 });
-watch([canUseMedia, active, workoutView], () => {
+watch([canUseMedia, active, detailId], () => {
   if (!canUseMedia.value) attachments.value = new Map();
   else if (countsActive()) void mediaRefresh.refresh();
 });
@@ -297,6 +311,15 @@ const updatedPlan = computed(() =>
 const comparison = computed(() =>
   latestSetImprovements(sessions.value, series.value),
 );
+const strengthComparison = computed(() => {
+  const result = latestSetImprovements(sessions.value, series.value, "strength");
+  const seen = new Set<string>();
+  return result.improvements.filter(item => {
+    if (seen.has(item.exercise.series)) return false;
+    seen.add(item.exercise.series);
+    return true;
+  }).slice(0, 3);
+});
 const improvementIndex = ref(0);
 const selectedImprovement = computed(
   () => comparison.value.improvements[improvementIndex.value],
@@ -405,14 +428,6 @@ function setMetric(event: Event) {
   referenceChoice.value = undefined;
 }
 const selected = computed(() => sessions.value.find(item => item.id === detailId.value));
-const visibleSessions = computed(() => {
-  const q = search.value.trim().toLocaleLowerCase();
-  const filtered = q ? sessions.value.filter(session =>
-    [sessionLabel(session), session.day, session.title, sessionPlanLabel(session),
-      ...session.exercises.map(exercise => exercise.name)]
-      .some(value => value?.toLocaleLowerCase().includes(q))) : sessions.value;
-  return { more: filtered.length > sessionLimit.value, items: filtered.slice(0, sessionLimit.value) };
-});
 function choose(event: Event) {
   seriesId.value = (event.target as HTMLSelectElement).value;
   navigate(exerciseHref(seriesId.value), { replace: true, restore: true });
@@ -428,7 +443,7 @@ const refresh = useRecordRefresh({
   load: () => load(true),
 });
 async function load(force = false) {
-  if (settings.value || active.value === "Gym occupancy") return;
+  if (settings.value || (!detailId.value && ["Gym occupancy", "Sessions", "Movement"].includes(active.value))) return;
   if (!force && data.value && !refresh.freshness.stale(90_000)) return;
   const version = ++readVersion,
     freshnessVersion = refresh.freshness.capture();
@@ -447,7 +462,6 @@ async function load(force = false) {
 watch(
   [
     active,
-    workoutView,
     () => url.value.searchParams.get("exercise"),
     () => url.value.searchParams.get("session"),
     () => url.value.searchParams.get("day"),
@@ -461,13 +475,6 @@ watch(
     void load();
   },
   { immediate: true },
-);
-watch(
-  [data, programDay],
-  ([, day]) => {
-    if (day) document.getElementById(day)?.scrollIntoView();
-  },
-  { flush: "post" },
 );
 async function showActivitySettings() {
   if (url.value.hash !== "#activity-settings") return;
@@ -488,12 +495,13 @@ onMounted(() => {
     class="training-page account-page dashboard-page page-grid site-frame"
   >
     <PageHeader
-      v-if="!settingsOnly && !detailId"
+      v-if="!settingsOnly && !detailId && !sportDetail"
       :title="settingsOnly ? 'Activity settings' : 'Activity'"
     >
       <template #actions>
+        <a v-if="!subpage" class="toolbar-icon-button" href="/training?action=log#all-sessions" aria-label="Add activity" title="Add activity" @click="follow"><AppIcon name="add" :size="22" /></a>
         <JsonExportButton
-          v-if="!settingsOnly && active === 'Movement' && activityAvailable"
+          v-if="!settingsOnly && active === 'Movement'"
           key="activity"
           scope="activity"
         />
@@ -502,6 +510,7 @@ onMounted(() => {
             !settingsOnly &&
             active !== 'Movement' &&
             active !== 'Gym occupancy' &&
+            active !== 'Sessions' &&
             data &&
             !settings
           "
@@ -516,14 +525,14 @@ onMounted(() => {
         ></template
       >
     </PageHeader>
-    <PageTabs v-if="!settingsOnly && !detailId" class="training-tabs" label="Activity">
+    <PageTabs v-if="!settingsOnly && !detailId && !subpage" class="training-tabs" label="Activity">
       <a
-        v-for="tab in tabs"
+        v-for="tab in primaryTabs"
         :key="tab"
         :href="href(tab)"
         :aria-current="active === tab ? 'location' : undefined"
         @click="follow"
-        >{{ tab }}</a
+        >{{ tab === "Workouts" ? "Training" : tab }}</a
       >
     </PageTabs>
     <div v-if="detailId" class="page-body workout-detail-page">
@@ -540,20 +549,7 @@ onMounted(() => {
       </template>
     </div>
     <div v-else class="page-body dashboard-stack">
-      <nav
-        v-if="active === 'Workouts'"
-        class="workout-views"
-        aria-label="Workouts"
-      >
-        <a
-          v-for="view in ['Program', 'Sessions'] as const"
-          :key="view"
-          :href="'/training#' + view.toLowerCase()"
-          :aria-current="workoutView === view ? 'location' : undefined"
-          @click="follow"
-          >{{ view }}</a
-        >
-      </nav>
+      <a v-if="subpage && !settings && !sportDetail" class="workout-back" :href="href(active === 'Movement' ? 'Sessions' : 'Workouts')" data-app-navigation="ignore" @click.prevent="navigate(href(active === 'Movement' ? 'Sessions' : 'Workouts'), { restore: true, direction: 'back' })"><AppIcon name="back" :size="18" />{{ active === 'Movement' ? 'Sessions' : 'Training' }}</a>
       <PageToolbar
         v-if="active === 'Exercises' && focused"
         class="exercise-toolbar"
@@ -611,6 +607,7 @@ onMounted(() => {
         </section>
       </template>
       <GymOccupancyPage v-else-if="active === 'Gym occupancy'" />
+      <SportsPage v-else-if="active === 'Sessions'" />
       <FitnessMedia
         v-else-if="active === 'Media'"
         area="training"
@@ -618,18 +615,7 @@ onMounted(() => {
         :context="mediaContext"
         @clear-context="navigate(href('Media'), { replace: true })"
       />
-      <ActivityOverview
-        v-else-if="active === 'Movement'"
-        :sessions="sessions"
-        :training-available="!!data"
-        @available="activityAvailable = $event"
-      />
-      <CombinedActivityOverview
-        v-else-if="active === 'Overview'"
-        :data="data"
-        :error="error"
-        @retry="load(true)"
-      />
+      <StepsPage v-else-if="active === 'Movement'" />
       <InlineNotice v-else-if="error" tone="error"
         >{{ error }}
         <button type="button" @click="load(true)">Retry</button></InlineNotice
@@ -637,11 +623,7 @@ onMounted(() => {
       <LoadingSkeleton
         v-else-if="!data"
         :layout="
-          active === 'Workouts' && workoutView === 'Sessions'
-            ? 'list'
-            : active === 'Exercises'
-              ? 'chart'
-              : 'cards'
+          active === 'Exercises' ? 'chart' : 'cards'
         "
         label="Loading training data…"
       />
@@ -832,62 +814,62 @@ onMounted(() => {
         </section>
 
         <section
-          v-if="active === 'Workouts' && workoutView === 'Program'"
+          v-if="active === 'Workouts'"
           class="training-program"
         >
-          <PageToolbar title="Current program">
-            <span v-if="updatedPlan" class="muted"
-              >Updated {{ dateLabel(updatedPlan) }}</span
-            >
-          </PageToolbar>
-          <p v-if="data.program.source === 'boostcamp'" class="muted">{{ data.program.title }} · {{ data.program.version }} · Boostcamp · Week {{ data.program.currentWeek }} · {{ data.program.versionCount }} saved versions</p>
-          <div v-if="data.program.days.length" class="training-program-grid">
-            <template v-for="day in data.program.days" :key="day.name">
-              <article :id="day.name" class="dashboard-panel dashboard-inset">
-                <h3>{{ day.name }}</h3>
-                <p class="muted">
-                  <template v-if="day.weekday">{{ day.weekday }} · </template>{{ number(day.sets) }} sets
-                </p>
-                <ol class="training-plan-slots">
-                  <li v-for="slot in day.slots" :key="slot.id">
-                    <strong>{{ slot.name }}</strong>
-                    <span>{{ targetLabel(slot) }}</span>
-                    <small v-if="slot.muscle || programNote(slot)">{{
-                      [slot.muscle, programNote(slot)]
-                        .filter(Boolean)
-                        .join(" · ")
-                    }}</small>
-                  </li>
-                </ol>
-              </article>
-            </template>
+          <div class="training-section-title training-program-heading">
+            <h2>Current program</h2>
+            <span v-if="updatedPlan" class="muted">Updated {{ dateLabel(updatedPlan) }}</span>
+          </div>
+          <div class="training-program-meta muted">
+            <span>{{ [data.program.title, data.program.currentWeek ? "Week " + data.program.currentWeek : "", data.program.version].filter(Boolean).join(" · ") }}</span>
+            <span v-if="!programDay && data.program.days.length">{{ data.program.days.length }} days · {{ number(data.program.sets) }} sets</span>
+          </div>
+          <div v-if="data.program.days.length" class="training-program-grid" :class="{ 'training-program-detail': programDay }">
+            <article v-for="day in data.program.days.filter(item => !programDay || item.name === programDay)" :key="day.providerWorkoutId ?? day.name" :id="day.name" class="dashboard-panel dashboard-inset training-plan-day">
+              <a v-if="!programDay" :href="programHref(day.name)" class="training-plan-day-heading" @click="follow">
+                <div><h3>{{ day.name }}</h3><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small></div>
+                <AppIcon name="right" :size="18" />
+              </a>
+              <div v-else class="training-plan-day-heading">
+                <div><h3>{{ day.name }}</h3><small>{{ [day.weekday, number(day.sets) + ' sets'].filter(Boolean).join(' · ') }}</small></div>
+              </div>
+              <small v-if="nextWorkout?.name === day.name" class="training-next-workout">{{ nextWorkout.day === today() ? "Next workout · Today" : "Next workout · " + dateLabel(nextWorkout.day) }}</small>
+              <ol class="training-plan-slots">
+                <li v-for="slot in day.slots" :key="slot.id">
+                  <a v-if="slotHref(slot)" :href="slotHref(slot)" class="training-slot-link" @click="follow"><strong>{{ slot.name }}</strong></a>
+                  <strong v-else>{{ slot.name }}</strong>
+                  <span>{{ programTargetLabel(slot) }}</span>
+                  <small v-if="programDay && (slot.muscle || programNote(slot))">{{ [slot.muscle, programNote(slot)].filter(Boolean).join(" · ") }}</small>
+                </li>
+              </ol>
+            </article>
           </div>
           <p v-else class="muted">No active program slots are available.</p>
+          <p v-if="programDay && !data.program.days.some(day => day.name === programDay)" class="muted">Workout no longer in the active program.</p>
+          <details v-if="!programDay && data.program.versions.length" class="muted"><summary>Program versions<template v-if="data.program.versionCount"> · {{ data.program.versionCount }}</template></summary><ul><li v-for="version in data.program.versions" :key="version">{{ version }}</li></ul></details>
         </section>
-
-        <section v-if="active === 'Workouts' && workoutView === 'Sessions'">
-          <PageToolbar title="Workout history"
-            ><input
-              v-model="search"
-              type="search"
-              aria-label="Filter sessions"
-              placeholder="Filter sessions"
-              @input="sessionLimit = 15"
-          /></PageToolbar>
-          <p v-if="!visibleSessions.items.length" class="muted">
-            {{ search ? "No sessions match this filter." : "No workout sessions are available." }}
-          </p>
-          <ul class="workout-history-list">
-            <li v-for="session in visibleSessions.items" :key="session.id">
-              <a :href="sessionHref(session.id)" @click="follow">
-                <strong>{{ sessionLabel(session) }}</strong>
-                <small>{{ [sessionTime(session), sessionPlanLabel(session)].filter(Boolean).join(" · ") }}</small>
-                <small>{{ durationLabel(session.durationSeconds) }} · {{ session.count }} sets<template v-if="session.adherence">
-                  · {{ session.adherence.matched }}/{{ session.adherence.prescribed }} plan sets</template></small>
-              </a>
-            </li>
-          </ul>
-          <button v-if="visibleSessions.more" type="button" @click="sessionLimit += 15">Show older sessions</button>
+        <section v-if="active === 'Workouts' && !programDay" class="training-overview-section">
+          <div class="training-section-title"><h2>Performance</h2><a :href="href('Exercises')" @click="follow">All exercises</a></div>
+          <a v-for="item in strengthComparison" :key="item.exercise.series + ':' + item.order" :href="exerciseHref(item.exercise.series)" class="activity-session-link" @click="follow">
+            <div><strong>{{ item.exercise.name }}</strong><small>{{ comparedSetLabel(item.current, item.exercise) }}</small></div>
+            <small class="training-performance-change">{{ improvementPercent.format(item.change) }} {{ item.metric }}</small>
+          </a>
+          <p v-if="!strengthComparison.length" class="muted">No recent comparable strength improvements.</p>
+        </section>
+        <section v-if="active === 'Workouts' && !programDay" class="training-overview-section">
+          <div class="training-section-title"><h2>Plan adherence</h2><span v-if="recentAdherence.length" class="muted">Recent sessions</span></div>
+          <template v-if="recentAdherence.length">
+            <a v-for="item in recentAdherence" :key="item.id" :href="sessionHref(item.id)" class="activity-session-link" @click="follow">
+              <div><strong>{{ sessionLabel(item) }}</strong><small>{{ dateLabel(sessionDay(item)) }}</small></div>
+              <small>{{ item.adherence!.matched }}/{{ item.adherence!.prescribed }} sets</small>
+            </a>
+          </template>
+          <p v-else class="muted">No comparable plan sessions yet.</p>
+        </section>
+        <section v-if="active === 'Workouts' && !programDay" class="dashboard-panel dashboard-inset">
+          <a :href="href('Gym occupancy')" class="activity-session-link" @click="follow"><strong>Gym occupancy</strong><AppIcon name="right" :size="18" /></a>
+          <a v-if="canUseMedia" :href="href('Media')" class="activity-session-link" @click="follow"><strong>Training media</strong><AppIcon name="right" :size="18" /></a>
         </section>
 
         <section v-if="active === 'Exercises' && filteredHistory">

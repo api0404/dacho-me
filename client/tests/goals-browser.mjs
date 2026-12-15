@@ -43,6 +43,7 @@ try{
   if(path==='/api/nutrition/goals')return route.fulfill({json:{kcal:3500,protein:200,carbs:450,fat:100}});
   if(path==='/api/nutrition/history')return route.fulfill({json:{days:[]}});
   if(path==='/api/training/occupancy'&&request.method()==='GET')return route.fulfill({json:{studios:[],studio:null,bedtime:null}});
+  if(path==='/api/training/sports/place-suggestions'&&request.method()==='GET')return route.fulfill({json:{items:[]}});
   if(path==='/api/training/analytics')return route.fulfill({json:{connected:false,program:{days:[]},sessions:[]}});
   if(path==='/api/journal/prompts'&&request.method()==='GET')return route.fulfill({json:{prompts:[]}});
   if(path==='/api/activity/history')return route.fulfill({json:{connected:false,days:[]}});

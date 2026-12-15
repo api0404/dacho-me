@@ -1,6 +1,6 @@
 # PostgreSQL migration roadmap
 
-**Status:** Proposed execution plan; implementation not started by this document.  
+**Status:** Historical execution plan; PostgreSQL cutover completed 2026-12-09. Current follow-up work is tracked in the [post-cutover roadmap](roadmap/README.md).  
 **Date:** 2026-12-08 (Europe/Vienna)  
 **Architecture and acceptance criteria:** [postgresql-migration.md](postgresql-migration.md)  
 **Scope:** Historical PostgreSQL consolidation and production cutover. See the [completed migration record](migration/progress.md). The optional [Notion adapter](notion-adapter-design.md) is deferred to a separate post-cutover feature; the analytical layer is also excluded.

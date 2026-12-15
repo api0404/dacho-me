@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from "pg";
 import { HttpError } from "../../shared/errors.js";
 import { inTransaction, postgresConnection } from "../../shared/postgres.js";
 import { dateValue, localTime } from "./date.js";
+import { vitalFields, validateVitalValues } from "./measurement-fields.js";
 
 type Stamp = { day: string; time?: string | null };
 type WeightInput = Stamp & { kg: number };
@@ -50,9 +51,27 @@ type SessionRow = {
   notes: string;
   values: BodyValue[];
 };
-type Field = { id: string; original_field_name: string };
+type Field = { id: string; original_field_name: string; unit: string | null };
 
 const defaultFields = ["Waist (cm)", "Hips (cm)", "Chest (cm)"];
+
+function fieldDefinitions(fields: Field[]) {
+  const base = fields.length ? fields.map(field => ({
+    name: field.original_field_name,
+    unit: field.unit ?? field.original_field_name.match(/\(([^)]+)\)$/)?.[1] ?? "",
+  })) : defaultFields.map(name => ({ name, unit: "cm" }));
+  return [...base, ...vitalFields.filter(field => !base.some(item => item.name === field.name))];
+}
+
+async function ensureVitalFields(client: PoolClient, user: string) {
+  for (const [index, field] of vitalFields.entries()) {
+    await client.query(
+      `INSERT INTO body.measurement_fields (user_id,original_field_name,unit,position)
+       VALUES ($1,$2,$3,10000+$4) ON CONFLICT (user_id,original_field_name) DO NOTHING`,
+      [user, field.name, field.unit, index],
+    );
+  }
+}
 
 const weightColumns = "id,revision,day::text,measured_at,recorded_at,kg,source,timezone";
 const inputStamp = (input: Stamp, timezone: string) => {
@@ -180,6 +199,8 @@ async function writeValues(
       );
     }
   }
+  const row = (await bodyRows(client, user, undefined, undefined, session))[0];
+  validateVitalValues(row.values);
 }
 
 export function bodyRepository(pool: Pool) {
@@ -323,18 +344,13 @@ export function bodyRepository(pool: Pool) {
     async readBody(user: string, start?: string, end?: string) {
       const [fields, rows] = await Promise.all([
         postgresConnection(pool).query<Field>(
-          "SELECT id,original_field_name FROM body.measurement_fields WHERE user_id=$1 ORDER BY position,id",
+          "SELECT id,original_field_name,unit FROM body.measurement_fields WHERE user_id=$1 ORDER BY position,id",
           [user],
         ),
         bodyRows(postgresConnection(pool), user, start, end),
       ]);
-      return {
-        fields: fields.rows.length
-          ? fields.rows.map((field) => field.original_field_name)
-          : defaultFields,
-        notes: true,
-        rows,
-      };
+      const definitions = fieldDefinitions(fields.rows);
+      return { fields: definitions.map(field => field.name), fieldDefinitions: definitions, notes: true, rows };
     },
 
     async createBody(user: string, booking: string, input: BodyInput) {
@@ -359,6 +375,7 @@ export function bodyRepository(pool: Pool) {
           `,
               [user, defaultFields],
             );
+            await ensureVitalFields(client, user);
             await client.query(
               `
             INSERT INTO body.measurement_sessions
@@ -413,6 +430,7 @@ export function bodyRepository(pool: Pool) {
         `,
           [user, id, input.day, instant, input.notes ?? null, randomUUID()],
         );
+        await ensureVitalFields(client, user);
         await writeValues(client, user, id, orderedValues(input.values));
         return (await bodyRows(client, user, undefined, undefined, id))[0];
       });

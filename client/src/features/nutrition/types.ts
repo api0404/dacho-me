@@ -1,4 +1,4 @@
-import { calendarDay } from "../../shared/calendar";
+import { calendarDay } from "../../shared/calendar.ts";
 import { formatNumber, formatDate } from "../../shared/format";
 export type Macros = Record<
   "kcal" | "protein" | "carbs" | "fat",

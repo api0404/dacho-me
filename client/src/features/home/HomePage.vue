@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import WidgetPlot from "./WidgetPlot.vue";
+import PlaceActivitySuggestions from "../physical-activity/PlaceActivitySuggestions.vue";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetMetric from "./WidgetMetric.vue";
 import WidgetMetricPair from "./WidgetMetricPair.vue";
@@ -823,6 +824,7 @@ onUnmounted(() => {
           />
         </template>
       </PageToolbar>
+      <PlaceActivitySuggestions v-if="appUser && permitted('places') && permitted('boostcamp') && !editingLayout && day === today()" />
       <div
         ref="cardGrid"
         class="home-cards"
@@ -947,6 +949,7 @@ onUnmounted(() => {
               </div>
               <WidgetState v-else-if="errors.training" title="Unable to refresh training" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
               <p v-else class="home-note">No training history recorded.</p>
+              <template #footer><WidgetAction href="/training?action=log#all-sessions" icon="add">Add activity</WidgetAction></template>
             </WidgetCard>
             <GymOccupancy
               v-else-if="card.type === 'gym' && card.visible"

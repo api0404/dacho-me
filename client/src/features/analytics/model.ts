@@ -1,4 +1,4 @@
-import { calendarDay } from "../../shared/calendar";
+import { calendarDay } from "../../shared/calendar.ts";
 export type Grain = "day" | "week" | "month" | "training_session";
 export type Mode = "query" | "correlate" | "discover";
 export type Operation = "sum" | "avg" | "min" | "max";

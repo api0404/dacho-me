@@ -7,7 +7,7 @@
 Track training, nutrition, body metrics, goals and the places you spend time.<br>
 Bring your personal data together, understand patterns and make better decisions.
 
-[Website](https://dacho.me) · [Open app](https://app.dacho.me) · [Documentation](#documentation)
+[Website](https://dacho.me) · [Open app](https://app.dacho.me) · [Documentation](docs/README.md)
 
 Vue 3 · TypeScript · Fastify · PostgreSQL · PWA · MCP
 
@@ -26,10 +26,12 @@ dacho.me brings together tools that would otherwise live in separate fitness app
 | **Home** | A customizable dashboard for daily tracking, trends and goal progress. |
 | **Activity** | Workout programs, session history, exercise progression, estimated one-rep maxes, movement and fitness media. |
 | **Nutrition** | Food and meal logging, calorie and macronutrient tracking, daily totals and nutritional analysis. |
-| **Body** | Weight history, trends and progress toward body-weight targets. |
+| **Body** | Weight history, body measurements, trends and goal context. |
 | **Goals** | Personal milestones and strength or body-weight targets, linked to recorded progress. |
 | **Places** | Private location history, maps, saved zones, visit timelines and mobility analysis. |
 | **Digital Activity** | Opt-in ActivityWatch bridge, private device timelines, AFK-aware application/domain summaries and category rules. |
+| **Journal** | Private reflections, reusable subjective metrics and contextual prompts. |
+| **Analytics** | Cross-domain metric catalog, queries, correlations and insight discovery. |
 | **Gym occupancy** | Live studio utilization, historical patterns, predictive training-time recommendations and model evaluation. |
 | **Library** | File uploads, collections, controlled sharing, short links and upload API keys. |
 | **Public pages** | Personal profiles and published pages, separate from the authenticated workspace. |
@@ -61,7 +63,7 @@ flowchart LR
 | Frontend | Vue 3, TypeScript, Vite |
 | Backend | Fastify, TypeScript, Better Auth |
 | Persistence | PostgreSQL and file storage |
-| Integrations | Boostcamp, Apple Health, MySports and OAuth-secured MCP |
+| Integrations | Boostcamp, Apple Health, MySports, OwnTracks, ActivityWatch, native MCP and optional Notion Command Inbox |
 | Infrastructure | GitHub Actions, Nginx, systemd, VPS |
 
 The public website and private workspace use separate hosts. Private modules enforce account-level authorization, and share links have their own access rules. The application is designed around self-managed infrastructure and explicit access boundaries.
@@ -90,24 +92,13 @@ docs/     Architecture and development documentation
 
 ## Documentation
 
-| Guide | Description |
-| :--- | :--- |
-| [Architecture & integrations](docs/architecture-and-integrations.md) | Detailed module behavior, forecast evaluation, data storage and configuration. |
-| [Development](docs/development.md) | Local setup, testing and development workflows. |
-| [MCP connector](docs/mcp-connector.md) | Supported tools, OAuth scopes and data limits. |
-| [Notion Command Inbox](docs/notion-command-reference.md) | Command-only Notion transport for the shared typed MCP tools; PostgreSQL remains authoritative. |
-| [Notion webhooks](docs/notion-webhooks.md) | Production configuration and latency measurements. |
-| [Boostcamp integration](infra/boostcamp-runbook.md) | Import setup and synchronization behavior. |
-| [Deployment](infra/release/README.md) | VPS release workflow, health checks and recovery. |
-| [PostgreSQL migration record](docs/migration/progress.md) | Completed storage cutover and verification evidence. |
-| [PostgreSQL regression audit](docs/postgresql-regression-audit.md) | Retained test contracts, coverage gaps and prioritized follow-up. |
+Start with the [documentation index](docs/README.md).
 
-### Future designs (not implemented)
-
-The [implementation roadmap](docs/roadmap/README.md) defines the next work packages, dependencies and acceptance gates.
-
-- [Digital activity](docs/digital-activity-implementation.md): desktop activity and privacy-aware ingestion.
-- [Journal](docs/journal-design.md) and [iOS widgets](docs/ios-widgets-design.md).
+- [Current status and release evidence](docs/current-status.md)
+- [Architecture](docs/architecture-and-integrations.md) and [development guide](docs/development.md)
+- [MCP](docs/mcp-connector.md) and [Notion Command Inbox](docs/notion-command-reference.md)
+- [Production release and recovery](infra/release/README.md)
+- [Implementation roadmap](docs/roadmap/README.md)
 
 ## Project status
 

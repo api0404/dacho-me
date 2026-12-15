@@ -1,3 +1,4 @@
+import { releaseMaintenance } from "./shared/release-maintenance.js";
 import Fastify from "fastify";
 import { postgresConnection } from "./shared/postgres.js";
 import { registerFileDeliveryHost } from "./hosts/file-delivery.js";
@@ -11,6 +12,10 @@ export async function buildApp() {
   const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 0 });
   app.decorateRequest("current", null);
   app.decorateRequest("principal", null);
+  app.addHook("onRequest", async (request, reply) => {
+    if (releaseMaintenance() && !(request.method === "GET" && request.url === "/health"))
+      return reply.code(503).header("Retry-After", "30").header("Cache-Control", "no-store").send({error:"Release maintenance in progress."});
+  });
   app.addHook("onSend", async (request, reply, payload) => {
     // Only the explicit public HTML routes can opt into indexing.
     const publicHtml =
@@ -60,7 +65,13 @@ export async function buildApp() {
       await postgresConnection().query(
         "SELECT 1 FROM identity.schema_migrations LIMIT 1",
       );
-      return { ok: true };
+      if (releaseMaintenance()) {
+        await postgresConnection().query("SELECT provider FROM integrations.connections LIMIT 0");
+        await postgresConnection().query("SELECT sport FROM physical_activity.sessions LIMIT 0");
+        await postgresConnection().query("SELECT id FROM training.sessions LIMIT 0");
+        await postgresConnection().query("SELECT id FROM occupancy.studios LIMIT 0");
+      }
+      return { ok: true, ...(releaseMaintenance() ? {maintenance:true} : {}) };
     } catch {
       return reply.code(503).send({ ok: false });
     }

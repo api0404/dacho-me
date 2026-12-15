@@ -1,4 +1,4 @@
-import { accountTimezone } from "../../shared/calendar";
+import { accountTimezone } from "../../shared/calendar.ts";
 export type Kind =
   "workout" | "nutrition_day" | "calendar_day" | "calendar_week";
 export type Reference = {

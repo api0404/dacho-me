@@ -46,7 +46,7 @@ test("R4 recovery boots a fresh app from a PostgreSQL dump, matching files, and 
     { _type: "location", tst: 1767438000, lat: 42, lon: 12 });
 
   const { seal } = await import("../../dist/src/shared/credential-seal.js");
-  await pool.query("INSERT INTO training.sync_connections (user_id,refresh_secret) VALUES ($1,$2)",
+  await pool.query("INSERT INTO integrations.connections (user_id,provider,credential_secret) VALUES ($1,'boostcamp',$2)",
     ["recoverable", seal("recoverable", "boostcamp", "offline fixture refresh token")]);
 
   // Both writers and fixture jobs are idle from here until the dump and file copy finish.

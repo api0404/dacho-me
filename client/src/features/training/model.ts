@@ -1,4 +1,4 @@
-import { accountTimezone, calendarDay } from "../../shared/calendar";
+import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
 import { epley } from "../../../../server/src/domains/training/strength.ts";
 type Range = readonly [number | null, number | null];
 export interface Slot {
@@ -13,8 +13,9 @@ export interface Slot {
   technique: boolean;
   note: string;
   version: string;
+  providerExerciseId?: string;
   prescriptions?: { target: number | null; targetMin: number | null; targetMax: number | null;
-    targetType: string; targetUnit: string }[];
+    targetType: string; targetUnit: string; intensity?: (number | null)[]; intensityUnit?: string }[];
 }
 type Mode =
   | "barbell"
@@ -221,7 +222,7 @@ function numberedSets(sets: SetEntry[]) {
   return byNumber;
 }
 
-function compareSets(current: SetEntry, previous: SetEntry, mode: Mode) {
+function compareSets(current: SetEntry, previous: SetEntry, mode: Mode, strategy: "volume" | "strength") {
   if (
     current.reps === null ||
     previous.reps === null ||
@@ -232,6 +233,8 @@ function compareSets(current: SetEntry, previous: SetEntry, mode: Mode) {
   )
     return null;
 
+  const knownEffort = current.rir != null && previous.rir != null;
+  if (strategy === "strength" && knownEffort && current.rir !== previous.rir) return null;
   const repChange = (current.reps - previous.reps) / previous.reps;
   if (mode === "bodyweight") return { change: repChange, metric: "reps" };
 
@@ -256,6 +259,17 @@ function compareSets(current: SetEntry, previous: SetEntry, mode: Mode) {
     return null;
   }
 
+  if (strategy === "strength") {
+    if (mode === "barbell" && knownEffort && current.reps <= 10 && previous.reps <= 10) {
+      const before = epley(previous.load, previous.reps);
+      return { change: (epley(current.load, current.reps) - before) / before, metric: "est. 1RM" };
+    }
+    if (current.reps === previous.reps)
+      return { change: (current.load - previous.load) / previous.load, metric: "load at same reps" };
+    if (current.load === previous.load) return { change: repChange, metric: "reps at same load" };
+    return null;
+  }
+
   const prior = previous.load * previous.reps;
   return {
     change: (current.load * current.reps - prior) / prior,
@@ -266,6 +280,7 @@ function compareSets(current: SetEntry, previous: SetEntry, mode: Mode) {
 export function latestSetImprovements(
   sessions: Session[],
   histories: History[],
+  strategy: "volume" | "strength" = "volume",
 ) {
   const latest = sessions[0];
   let compared = false;
@@ -291,7 +306,8 @@ export function latestSetImprovements(
       const previous = previousSets.get(order);
       if (!current || !previous) continue;
 
-      const result = compareSets(current, previous, exercise.mode);
+      if (strategy === "strength" && (current.setType === "warmup" || previous.setType === "warmup")) continue;
+      const result = compareSets(current, previous, exercise.mode, strategy);
       if (!result) continue;
       compared = true;
       if (result.change > 0) {
@@ -419,6 +435,54 @@ export function targetLabel(slot: Slot) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Only navigate when a planned exercise resolves to one recorded series. */
+export function programSlotSeries(slot: Slot, sessions: Session[]) {
+  const recorded = sessions.flatMap(session => session.exercises);
+  const names = new Set([slot.name, slot.alias].filter(Boolean).map(name => name.trim().toLowerCase()));
+  const providerId = (exercise: Exercise) => {
+    if (exercise.target?.providerExerciseId && !exercise.substitution) return exercise.target.providerExerciseId;
+    try {
+      const parsed = JSON.parse(exercise.mediaExerciseId ?? "null");
+      return Array.isArray(parsed) && typeof parsed[0] === "string" ? parsed[0] : null;
+    } catch { return null; }
+  };
+  const exact = new Set(recorded.filter(exercise => slot.providerExerciseId
+    ? providerId(exercise) === slot.providerExerciseId
+    : !exercise.substitution && (exercise.target?.id === slot.id || names.has(exercise.name.trim().toLowerCase()))).map(exercise => exercise.series));
+  return exact.size === 1 ? [...exact][0] : undefined;
+}
+
+/** Preserve varying prescriptions instead of displaying an unknown aggregate range. */
+export function programTargetLabel(slot: Slot) {
+  if (!slot.prescriptions?.length) return targetLabel(slot);
+  const labels = slot.prescriptions.map(set => {
+    const repUnits = ["rep", "reps", "reps_range", "repetition", "repetitions"];
+    const isReps = [set.targetType, set.targetUnit].some(unit => repUnits.includes(unit.toLowerCase()));
+    const target = range([set.targetMin ?? set.target, set.targetMax ?? set.target]);
+    const unit = set.targetUnit || set.targetType;
+    const effort = set.intensity ?? [];
+    const effortUnit = (set.intensityUnit ?? "").replace(/_range$/i, "").toUpperCase();
+    const [min, max = min] = effort;
+    const validEffort = min != null && max != null && min <= max && max <= 10 && min >= 0;
+    const effortLabel = validEffort && effortUnit === "RPE" && min > 0
+      ? range([10 - max, 10 - min]) + " RIR"
+      : validEffort && effortUnit === "RIR"
+        ? range([min, max]) + " RIR"
+        : min != null && effortUnit
+          ? range([min, max ?? min]) + " " + effortUnit : "";
+    // Boostcamp can supply a time unit on a repetition target. The rep type
+    // takes precedence, matching the server's normalized prescription.
+    return [target + (unit && !isReps ? " " + unit : ""), effortLabel].filter(Boolean).join(" · ");
+  });
+  const groups: { label: string; count: number }[] = [];
+  for (const label of labels) {
+    const last = groups.at(-1);
+    if (last?.label === label) last.count++;
+    else groups.push({ label, count: 1 });
+  }
+  return groups.map(group => `${group.count} × ${group.label}`).join("; ");
 }
 
 export function programNote(slot: Slot) {

@@ -43,7 +43,7 @@ const values = z
     z.number().min(0).max(1_000_000).nullable(),
   )
   .describe(
-    "Keys from get_body.measurementTypes. Use the configured unit for each measurement field (for example cm).",
+    "Keys from get_body.measurementTypes. Use the configured unit. Record systolic and diastolic blood pressure together; heart rate is optional.",
   );
 const location = { day, time: time.optional() };
 const notes = z.string().max(1800);
@@ -115,6 +115,7 @@ export async function bodyReport(
     measuredDays: trend.length,
     omittedWeightRows: weight.omitted,
     measurementTypes: body.fields,
+    measurementDefinitions: body.fieldDefinitions,
     ...(input.includeRaw && {
       weight: pageOf([...range].reverse(), input),
       otherMeasurements: pageOf(rows, input),
