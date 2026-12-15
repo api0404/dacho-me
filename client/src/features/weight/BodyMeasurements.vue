@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import DatePicker from "../../shared/DatePicker.vue";
+import TimePicker from "../../shared/TimePicker.vue";
+import MeasurementSeries from "./MeasurementSeries.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { usePageRefresh } from "../../shared/pageRefresh";
 import { useViewPreference } from "../../shared/mobile/preferences";
@@ -13,10 +15,16 @@ import TrainingChart from "../training/TrainingChart.vue";
 import MeasurementIllustration from "./MeasurementIllustration.vue";
 import { periodStart } from "../training/model";
 import {
-  bodyGroups,
-  cm,
+  measurementProfiles,
+  profileSteps,
+  validMeasurement,
+  fieldUnit,
+  fieldLabel,
+  vitalFields,
+  pressureError,
+  pressureReadings,
+  pressureAverage,
   formatValue,
-  guidance,
   ratioReading,
   ratios,
   reading,
@@ -31,6 +39,9 @@ const ranges = [30, 90, 180, 365, 0];
 const range = useViewPreference("body-measurements:history-range", 90, ranges);
 const selectedRatio = ref(0);
 const day = ref(today());
+const time = ref("");
+const fieldUnits = ref<Record<string, string>>({});
+const profileId = ref("body");
 const notes = ref("");
 const draft = ref<Record<string, number | string>>({});
 const editing = ref<BodyRow>();
@@ -42,44 +53,47 @@ const message = ref("");
 const showReferences = ref(false);
 let pending: { fingerprint: string; booking: string } | undefined;
 
-const known = bodyGroups.flatMap((group) => group.names.map(cm));
-const groups = computed(() =>
-  [
-    ...bodyGroups.map((group) => ({
-      label: group.label,
-      fields: group.names.map(cm).filter((name) => fields.value.includes(name)),
-    })),
-    {
-      label: "Other",
-      fields: fields.value.filter((name) => !known.includes(name)),
-    },
-  ].filter((group) => group.fields.length),
-);
-const labels = computed(() => [
-  ...known.filter((name) => fields.value.includes(name)),
-  ...fields.value.filter((name) => !known.includes(name)),
-]);
+const profiles = computed(() => measurementProfiles(fields.value));
+const profile = computed(() => profiles.value.find(item => item.id === profileId.value) ?? profiles.value[0]);
+const groups = computed(() => editing.value ? profiles.value.flatMap(item => item.groups) : profile.value.groups);
+const labels = computed(() => groups.value.flatMap(group => group.fields));
 const mode = ref<"quick" | "guided">("quick");
 const wizardStep = ref(-1);
 const selectedFields = ref<string[]>([]);
-const wizardFields = computed(() =>
-  labels.value.filter((name) => selectedFields.value.includes(name)),
-);
-const currentField = computed(() => wizardFields.value[wizardStep.value]);
-const validValue = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1000000;
-const recorded = computed(() => labels.value.filter((name) => validValue(draft.value[name])));
-const invalidFields = computed(() =>
-  labels.value.filter((name) => {
-    const value = draft.value[name];
-    return value !== undefined && value !== "" && !validValue(value);
-  }),
-);
-const reviewFields = computed(() =>
-  labels.value.filter((name) =>
-    selectedFields.value.includes(name) || recorded.value.includes(name) || invalidFields.value.includes(name),
-  ),
-);
+const wizardSteps = computed(() => profileSteps(profile.value, selectedFields.value));
+const currentStep = computed(() => wizardSteps.value[wizardStep.value]);
+const validValue = (value: unknown, name: string) => validMeasurement(name, value);
+const isVital = (name: string) => (vitalFields as readonly string[]).includes(name);
+const recorded = computed(() => labels.value.filter(name => validValue(draft.value[name], name)));
+const invalidFields = computed(() => labels.value.filter(name => {
+  const value = draft.value[name];
+  return value !== undefined && value !== "" && !validValue(value, name);
+}));
+const pairError = computed(() => pressureError(draft.value));
+const stepValid = computed(() => {
+  const step = currentStep.value;
+  return !!step && step.required.every(name => validValue(draft.value[name], name))
+    && !invalidFields.value.some(name => step.fields.includes(name))
+    && (step.id !== "blood-pressure" || !pairError.value);
+});
+const reviewFields = computed(() => labels.value.filter(name =>
+  selectedFields.value.includes(name) || recorded.value.includes(name) || invalidFields.value.includes(name),
+));
+function changeProfile(id: string) {
+  if (id === profileId.value) return;
+  if (Object.values(draft.value).some(value => value !== "" && value !== undefined) &&
+      !confirm("Discard the current measurement draft?")) return;
+  resetForm();
+  profileId.value = id;
+  metric.value = labels.value[0] ?? "";
+}
+function selectField(name: string, checked: boolean) {
+  const pair = vitalFields.slice(0, 2) as readonly string[];
+  const names = pair.includes(name) ? pair : [name];
+  selectedFields.value = checked
+    ? [...new Set([...selectedFields.value, ...names])]
+    : selectedFields.value.filter(field => !names.includes(field));
+}
 const stepHeading = ref<HTMLElement>();
 async function goToStep(index: number) {
   wizardStep.value = index;
@@ -97,32 +111,36 @@ function selectGroup(names: string[]) {
 function reviewEdit(name: string) {
   if (!selectedFields.value.includes(name))
     selectedFields.value = [...selectedFields.value, name];
-  void goToStep(wizardFields.value.indexOf(name));
+  selectField(name, true);
+  void goToStep(wizardSteps.value.findIndex(step => step.fields.includes(name)));
 }
 function skipCurrent() {
-  if (currentField.value) delete draft.value[currentField.value];
+  for (const field of currentStep.value?.fields ?? []) delete draft.value[field];
   void goToStep(wizardStep.value + 1);
 }
 function submitForm() {
   if (mode.value === "quick") return save();
-  if (wizardStep.value === wizardFields.value.length) {
-    if (recorded.value.length && !invalidFields.value.length) return save();
+  if (wizardStep.value === wizardSteps.value.length) {
+    if (recorded.value.length && !invalidFields.value.length && !pairError.value) return save();
     return;
   }
-  if (wizardStep.value === -1 && wizardFields.value.length)
+  if (wizardStep.value === -1 && wizardSteps.value.length)
     return goToStep(0);
-  if (currentField.value && validValue(draft.value[currentField.value]))
+  if (stepValid.value)
     return goToStep(wizardStep.value + 1);
 }
-const unit = computed(() => metric.value.match(/\(([^)]+)\)$/)?.[1] ?? "");
+const unit = computed(() => fieldUnits.value[metric.value] ?? fieldUnit(metric.value));
 const chronological = computed(() =>
-  [...rows.value].sort((a, b) => b.day.localeCompare(a.day)),
+  [...rows.value].sort((a, b) => b.day.localeCompare(a.day) || (b.measuredAt ?? b.day).localeCompare(a.measuredAt ?? a.day) || (b.recordedAt ?? "").localeCompare(a.recordedAt ?? "")),
 );
-const filtered = computed(() =>
-  range.value
-    ? chronological.value.filter((row) => row.day >= periodStart(range.value))
-    : chronological.value,
-);
+const filtered = computed(() => chronological.value.filter(row =>
+  (!range.value || row.day >= periodStart(range.value)) && row.values.some(({ field }) => labels.value.includes(field)),
+));
+const pressures = computed(() => pressureReadings(filtered.value));
+const allPressures = computed(() => pressureReadings(rows.value));
+const lastPressure = computed(() => allPressures.value.at(-1));
+const averages = computed(() => [7, 30].map(days => ({ days, value: pressureAverage(allPressures.value, periodStart(days)) })));
+const readingTime = (row: BodyRow) => row.measuredAt && row.measuredAt.includes("T") ? new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna", hourCycle: "h23" }).format(new Date(row.measuredAt)) : "";
 const reference = computed(() => {
   const latest = new Map<string, number>();
   for (const row of chronological.value)
@@ -133,7 +151,7 @@ const reference = computed(() => {
 function pointsFor(list: BodyRow[]) {
   return [...list].reverse().flatMap((row) => {
     const value = reading(row, metric.value);
-    return value !== undefined ? [{ date: row.day, value, detail: "" }] : [];
+    return value !== undefined ? [{ date: row.measuredAt ?? row.day, value, detail: "" }] : [];
   });
 }
 const points = computed(() => pointsFor(filtered.value));
@@ -180,14 +198,17 @@ async function run(action: () => Promise<void>) {
 async function load() {
   const result = await apiJson<{
     fields: string[];
+    fieldDefinitions?: { name: string; unit: string }[];
     notes: boolean;
     rows: BodyRow[];
   }>("/weight/body/readings");
   fields.value = result.fields;
+  fieldUnits.value = Object.fromEntries((result.fieldDefinitions ?? []).map(({ name, unit }) => [name, unit]));
   hasNotes.value = result.notes;
   rows.value = result.rows;
   readingsLoaded.value = true;
-  if (!fields.value.includes(metric.value))
+  if (!profiles.value.some(item => item.id === profileId.value)) profileId.value = "body";
+  if (!labels.value.includes(metric.value))
     metric.value = labels.value[0] ?? "";
 }
 function resetForm() {
@@ -196,6 +217,7 @@ function resetForm() {
   wizardStep.value = -1;
   selectedFields.value = [];
   day.value = today();
+  time.value = "";
   draft.value = {};
   notes.value = "";
   pending = undefined;
@@ -206,6 +228,7 @@ async function startEdit(row: BodyRow) {
   selectedFields.value = [];
   editing.value = row;
   day.value = row.day;
+  time.value = readingTime(row);
   draft.value = Object.fromEntries(
     row.values.map(({ field, value }) => [field, value]),
   );
@@ -216,8 +239,12 @@ async function startEdit(row: BodyRow) {
 async function save() {
   if (busy.value) return;
   const previous = editing.value;
+  if (pairError.value || invalidFields.value.length || (!previous && !recorded.value.length)) {
+    error.value = pairError.value || "Supply at least one valid measurement.";
+    return;
+  }
   const values = Object.fromEntries(
-    fields.value.flatMap<[string, number | null]>((name) => {
+    labels.value.flatMap<[string, number | null]>((name) => {
       const value = draft.value[name];
       if (value === "" || value === undefined)
         return previous && reading(previous, name) !== undefined
@@ -228,6 +255,7 @@ async function save() {
   );
   const input = {
     day: day.value,
+    time: time.value,
     values,
     ...(hasNotes.value && { notes: notes.value }),
   };
@@ -274,7 +302,6 @@ async function remove(row: BodyRow) {
     message.value = "Session deleted.";
   });
 }
-const fieldLabel = (name: string) => name.replace(/ \(cm\)$/, "");
 const signed = (value: number) => (value > 0 ? "+" : "") + formatValue(value);
 usePageRefresh(() => {
   if (!busy.value) return run(load);
@@ -314,6 +341,9 @@ onMounted(() => {
       label="Loading body measurements…"
     />
     <template v-if="fields.length">
+      <div v-if="profiles.length > 1" class="measurement-mode" aria-label="Measurement profiles">
+        <button v-for="item in profiles" :key="item.id" type="button" :disabled="busy || !!editing" :aria-pressed="profileId === item.id" @click="changeProfile(item.id)">{{ item.label }}</button>
+      </div>
       <section class="dashboard-panel dashboard-inset">
         <h2 ref="formHeading" tabindex="-1">
           {{
@@ -333,8 +363,9 @@ onMounted(() => {
             <div class="measurement-wizard">
               <template v-if="wizardStep === -1">
                 <h3 ref="stepHeading" tabindex="-1">Prepare your session</h3>
-                <p class="muted">Use a flexible measuring tape and a straight measuring tool. Keep the same side, posture, landmarks and time of day between sessions.</p>
+                <p class="muted">{{ profile.preparation }}</p>
                 <label>Date<DatePicker v-model="day" :max="today()" required /></label>
+                <label>Time (optional)<TimePicker v-model="time" /></label>
                 <div class="measurement-mode" aria-label="Measurement presets">
                   <button type="button" @click="selectGroup(labels)">All</button>
                   <button
@@ -345,45 +376,43 @@ onMounted(() => {
                   >{{ group.label }}</button>
                 </div>
                 <fieldset class="measurement-selection">
-                  <legend>Measurements ({{ wizardFields.length }})</legend>
+                  <legend>Measurements ({{ selectedFields.length }})</legend>
                   <label v-for="name in labels" :key="name">
-                    <input type="checkbox" v-model="selectedFields" :value="name" />
+                    <input type="checkbox" :checked="selectedFields.includes(name)" @change="selectField(name, ($event.target as HTMLInputElement).checked)" />
                     {{ name }}
                   </label>
                 </fieldset>
-                <button class="weight-primary" :disabled="busy || !wizardFields.length">Start measurements</button>
+                <button class="weight-primary" :disabled="busy || !wizardSteps.length">Start measurements</button>
               </template>
-              <template v-else-if="currentField">
+              <template v-else-if="currentStep">
                 <div class="measurement-progress">
-                  <small>Step {{ wizardStep + 1 }} of {{ wizardFields.length }}</small>
-                  <progress :value="wizardStep" :max="wizardFields.length" aria-label="Measurement progress" />
+                  <small>Step {{ wizardStep + 1 }} of {{ wizardSteps.length }}</small>
+                  <progress :value="wizardStep" :max="wizardSteps.length" aria-label="Measurement progress" />
                 </div>
-                <h3 ref="stepHeading" tabindex="-1">{{ currentField }}</h3>
-                <MeasurementIllustration :name="fieldLabel(currentField)" />
+                <h3 ref="stepHeading" tabindex="-1">{{ currentStep.title }}</h3>
+                <MeasurementIllustration v-if="currentStep.illustration" :name="currentStep.illustration" />
                 <p class="measurement-instruction">
-                  {{ guidance[fieldLabel(currentField)] ?? 'Use the same measurement technique and unit as in previous sessions.' }}
+                  {{ currentStep.instruction ?? 'Use the same measurement technique and unit as in previous sessions.' }}
                 </p>
-                <div v-if="reference.has(currentField)" class="measurement-reference">
-                  Previous reading: {{ formatValue(reference.get(currentField)!) }}
+                <div v-for="name in currentStep.fields" :key="name" class="measurement-wizard">
+                  <div v-if="reference.has(name)" class="measurement-reference">
+                    Previous reading: {{ formatValue(reference.get(name)!) }}
+                  </div>
+                  <label>
+                    {{ name }}
+                    <input v-model.number="draft[name]" type="number" min="0" max="1000000"
+                      :step="isVital(name) ? 1 : 'any'" inputmode="decimal" />
+                  </label>
+                  <small v-if="!currentStep.required.includes(name)" class="muted">Optional</small>
+                  <div v-if="reference.has(name) && validValue(draft[name], name)" class="measurement-reference">
+                    Change: {{ signed(Number(draft[name]) - reference.get(name)!) }}
+                  </div>
                 </div>
-                <label>
-                  {{ currentField }}
-                  <input
-                    :key="currentField"
-                    v-model.number="draft[currentField]"
-                    type="number" min="0" max="1000000" step="any" inputmode="decimal"
-                  />
-                </label>
-                <div
-                  v-if="reference.has(currentField) && validValue(draft[currentField])"
-                  class="measurement-reference"
-                >
-                  Change: {{ signed(Number(draft[currentField]) - reference.get(currentField)!) }}
-                </div>
+                <p v-if="currentStep.id === 'blood-pressure' && pairError" class="muted">{{ pairError }}</p>
                 <div class="measurement-actions">
                   <button type="button" :disabled="busy" @click="goToStep(wizardStep - 1)">Back</button>
                   <button type="button" :disabled="busy" @click="skipCurrent">Skip</button>
-                  <button class="weight-primary" :disabled="busy || !validValue(draft[currentField])">Continue</button>
+                  <button class="weight-primary" :disabled="busy || !stepValid">Continue</button>
                 </div>
               </template>
               <template v-else>
@@ -392,17 +421,17 @@ onMounted(() => {
                 <div v-for="name in reviewFields" :key="name" class="measurement-review">
                   <div>
                     <strong>{{ name }}</strong>
-                    <small v-if="validValue(draft[name]) && reference.has(name)" class="muted">
+                    <small v-if="validValue(draft[name], name) && reference.has(name)" class="muted">
                       {{ signed(Number(draft[name]) - reference.get(name)!) }} vs. previous
                     </small>
                   </div>
-                  <span>{{ invalidFields.includes(name) ? "Invalid" : validValue(draft[name]) ? formatValue(Number(draft[name])) : "Skipped" }}</span>
+                  <span>{{ invalidFields.includes(name) ? "Invalid" : validValue(draft[name], name) ? formatValue(Number(draft[name])) : "Skipped" }}</span>
                   <button type="button" class="weight-link" @click="reviewEdit(name)" :disabled="busy">Edit</button>
                 </div>
                 <label v-if="hasNotes">Notes<textarea v-model="notes" maxlength="1800" rows="2"></textarea></label>
                 <div class="measurement-actions">
-                  <button type="button" :disabled="busy" @click="goToStep(Math.max(-1, wizardFields.length - 1))">Back</button>
-                  <button class="weight-primary" :disabled="busy || !recorded.length || !!invalidFields.length">Save session</button>
+                  <button type="button" :disabled="busy" @click="goToStep(Math.max(-1, wizardSteps.length - 1))">Back</button>
+                  <button class="weight-primary" :disabled="busy || !recorded.length || !!invalidFields.length || !!pairError">Save session</button>
                 </div>
               </template>
               <button type="button" class="weight-link" :disabled="busy" @click="mode = 'quick'">
@@ -424,7 +453,7 @@ onMounted(() => {
             v-for="group in groups"
             :key="group.label"
             :open="
-              !!editing || group.label === 'General' || group.label === 'Torso'
+              !!editing || group.label === 'General' || group.label === 'Torso' || profileId === 'vitals'
             "
           >
             <summary>{{ group.label }}</summary>
@@ -439,7 +468,7 @@ onMounted(() => {
                   type="number"
                   min="0"
                   max="1000000"
-                  step="any"
+                  :step="isVital(name) ? 1 : 'any'"
                   inputmode="decimal"
                   :placeholder="
                     showReferences && reference.has(name)
@@ -453,6 +482,8 @@ onMounted(() => {
           <label v-if="!groups.some((group) => group.label === 'General')"
             >Date<DatePicker v-model="day" :max="today()" required
           /></label>
+          <label>Time (optional)<TimePicker v-model="time" /></label>
+          <p v-if="pairError" class="muted">{{ pairError }}</p>
           <label v-if="hasNotes"
             >Notes<textarea
               v-model="notes"
@@ -461,7 +492,7 @@ onMounted(() => {
             ></textarea>
           </label>
           <div class="actions">
-            <button class="weight-primary" :disabled="busy">
+            <button class="weight-primary" :disabled="busy || !!pairError || !!invalidFields.length">
               {{ editing ? "Save changes" : "Save session" }}
             </button>
             <button
@@ -478,14 +509,35 @@ onMounted(() => {
         <details class="body-guidance">
           <summary>How to measure consistently</summary>
           <dl>
-            <template v-for="(tip, name) in guidance" :key="name"
-              ><dt>{{ name }}</dt>
-              <dd><MeasurementIllustration :name="String(name)" />{{ tip }}</dd></template
+            <template v-for="step in profile.steps" :key="step.id"
+              ><dt>{{ step.title }}</dt>
+              <dd><MeasurementIllustration v-if="step.illustration" :name="step.illustration" />{{ step.instruction ?? "Use a consistent measurement technique." }}</dd></template
             >
           </dl>
         </details>
       </section>
 
+      <section v-if="profileId === 'vitals'" class="dashboard-panel dashboard-inset">
+        <h2>Blood pressure</h2>
+        <template v-if="lastPressure">
+          <dl class="body-fields vital-summary">
+            <div><dt>Latest reading</dt><dd>{{ lastPressure.systolic }}/{{ lastPressure.diastolic }} mmHg</dd></div>
+            <div><dt>Pulse pressure</dt><dd>{{ lastPressure.systolic - lastPressure.diastolic }} mmHg</dd></div>
+            <div v-for="average in averages" :key="average.days">
+              <dt>{{ average.days }}-day average</dt>
+              <dd v-if="average.value">{{ formatValue(average.value.systolic, 1) }}/{{ formatValue(average.value.diastolic, 1) }} mmHg</dd>
+              <dd v-else>—</dd>
+              <small v-if="average.value" class="muted">{{ average.value.count }} readings · all contexts</small>
+            </div>
+          </dl>
+          <MeasurementSeries v-if="pressures.length" :series="[
+            { label: 'Systolic', points: pressures.map(p => ({ date: p.date, value: p.systolic })) },
+            { label: 'Diastolic', points: pressures.map(p => ({ date: p.date, value: p.diastolic })) },
+          ]" unit="mmHg" />
+          <p v-else>No readings in this range.</p>
+        </template>
+        <p v-else>No paired blood pressure readings yet.</p>
+      </section>
       <section class="dashboard-panel dashboard-inset">
         <h2>Progression</h2>
         <div class="body-fields">
@@ -498,7 +550,7 @@ onMounted(() => {
         </div>
         <p v-if="latest">
           Latest <strong>{{ formatValue(latest.value) }} {{ unit }}</strong> ·
-          {{ formatDay(latest.date) }}
+          {{ formatDay(latest.date.slice(0,10)) }}
           <span v-if="delta !== null">
             · Change in range {{ signed(delta) }} {{ unit
             }}<span v-if="percent !== null">
@@ -521,7 +573,7 @@ onMounted(() => {
         </p>
       </section>
 
-      <section class="dashboard-panel dashboard-inset">
+      <section v-if="profileId === 'body'" class="dashboard-panel dashboard-inset">
         <h2>Calculated ratios</h2>
         <div class="body-ratio-list">
           <button
@@ -586,8 +638,7 @@ onMounted(() => {
                 <strong
                   ><time :datetime="row.day">{{
                     formatDay(row.day)
-                  }}</time></strong
-                >
+                  }}</time><small v-if="readingTime(row)" class="muted"> · {{ readingTime(row) }}</small></strong>
                 <div class="actions">
                   <button
                     class="weight-link"
@@ -608,7 +659,7 @@ onMounted(() => {
                 </div>
               </div>
               <dl v-if="row.values.length" class="body-session-values">
-                <div v-for="item in row.values" :key="item.field">
+                <div v-for="item in row.values.filter(({ field }) => labels.includes(field))" :key="item.field">
                   <dt>{{ item.field }}</dt>
                   <dd>{{ formatValue(item.value, 6) }}</dd>
                 </div>
@@ -699,4 +750,7 @@ onMounted(() => {
   display: grid;
   gap: 0.5rem;
 }
+.vital-summary { margin-block: 0.75rem; }
+.vital-summary dt { color: var(--muted); font-size: 0.85rem; }
+.vital-summary dd { margin: 0.25rem 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>

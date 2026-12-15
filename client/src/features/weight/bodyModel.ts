@@ -1,6 +1,8 @@
 export interface BodyRow {
   id: string;
   day: string;
+  measuredAt?: string;
+  recordedAt?: string;
   values: { field: string; value: number }[];
   notes: string;
   revision: string;
@@ -64,4 +66,101 @@ export function ratioReading(row: BodyRow, ratio: (typeof ratios)[number]) {
   return a !== undefined && b !== undefined && a > 0 && b > 0
     ? { value: a / b, detail: `${formatValue(a)} cm ÷ ${formatValue(b)} cm` }
     : undefined;
+}
+
+export const vitalFields = [
+  "Systolic blood pressure (mmHg)",
+  "Diastolic blood pressure (mmHg)",
+  "Heart rate (bpm)",
+] as const;
+
+export interface MeasurementGroup { label: string; fields: string[] }
+export interface MeasurementStep {
+  id: string; title: string; fields: string[];
+  instruction?: string; illustration?: string; required: string[];
+}
+export interface MeasurementProfile {
+  id: string; label: string; groups: MeasurementGroup[];
+  preparation: string; steps: MeasurementStep[];
+}
+export const fieldLabel = (name: string) => name.replace(/ \([^)]+\)$/, "");
+export const fieldUnit = (name: string) => name.match(/\(([^)]+)\)$/)?.[1] ?? "";
+
+export function measurementProfiles(fields: string[]): MeasurementProfile[] {
+  const known = bodyGroups.flatMap(group => group.names.map(cm));
+  const groups = [
+    ...bodyGroups.map(group => ({ label: group.label, fields: group.names.map(cm).filter(name => fields.includes(name)) })),
+    { label: "Other", fields: fields.filter(name => !known.includes(name) && !(vitalFields as readonly string[]).includes(name)) },
+  ].filter(group => group.fields.length);
+  const scalar = (field: string): MeasurementStep => ({
+    id: field, title: field, fields: [field], required: [field],
+    instruction: guidance[fieldLabel(field)],
+    illustration: guidance[fieldLabel(field)] ? fieldLabel(field) : undefined,
+  });
+  const result: MeasurementProfile[] = [{
+    id: "body", label: "Body measurements", groups,
+    preparation: "Use a flexible measuring tape and a straight measuring tool. Keep the same side, posture, landmarks and time of day between sessions.",
+    steps: groups.flatMap(group => group.fields.map(scalar)),
+  }];
+  const pressure = vitalFields.slice(0, 2).filter(name => fields.includes(name));
+  const heart = fields.includes(vitalFields[2]) ? [vitalFields[2]] : [];
+  if (pressure.length === 2 || heart.length) {
+    const steps: MeasurementStep[] = [];
+    if (pressure.length === 2) steps.push({
+      id: "blood-pressure", title: "Blood pressure", fields: [...pressure, ...heart], required: pressure,
+      instruction: "Sit quietly for five minutes. Support your back and arm, keep both feet flat on the floor, and position the upper-arm cuff at heart level. Do not speak while measuring.",
+      illustration: "blood-pressure",
+    });
+    if (heart.length) steps.push({
+      id: "heart-rate", title: "Heart rate", fields: heart, required: heart,
+      instruction: "Measure while resting. Record the displayed pulse in beats per minute.",
+    });
+    result.push({
+      id: "vitals", label: "Vitals", groups: [{ label: "Vitals", fields: [...pressure, ...heart] }],
+      preparation: "Prepare your measurement device and rest quietly before recording a reading.", steps,
+    });
+  }
+  return result;
+}
+
+export function profileSteps(profile: MeasurementProfile, selected: string[]): MeasurementStep[] {
+  const remaining = new Set(selected);
+  return profile.steps.flatMap(step => {
+    const fields = step.fields.filter(name => remaining.has(name));
+    if (!fields.length || !step.required.every(name => fields.includes(name))) return [];
+    for (const field of fields) remaining.delete(field);
+    return [{ ...step, fields }];
+  });
+}
+
+export function validMeasurement(field: string, value: unknown) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1_000_000) return false;
+  return !(vitalFields as readonly string[]).includes(field) || (value > 0 && Number.isInteger(value));
+}
+
+export function pressureError(values: Record<string, number | string | undefined>) {
+  const [systolic, diastolic] = vitalFields.map(field => values[field]);
+  const present = (value: unknown) => value !== undefined && value !== "";
+  if (present(systolic) !== present(diastolic)) return "Record systolic and diastolic pressure together.";
+  if (typeof systolic === "number" && typeof diastolic === "number" && systolic <= diastolic)
+    return "Systolic pressure must be greater than diastolic pressure. Check the reading.";
+  return "";
+}
+
+export function pressureReadings(rows: BodyRow[]) {
+  return rows.flatMap(row => {
+    const systolic = reading(row, vitalFields[0]), diastolic = reading(row, vitalFields[1]);
+    return systolic === undefined || diastolic === undefined ? [] : [{
+      id: row.id, day: row.day, date: row.measuredAt ?? row.day, recordedAt: row.recordedAt ?? "", systolic, diastolic,
+      pulse: reading(row, vitalFields[2]), notes: row.notes,
+    }];
+  }).sort((a,b) => a.date.localeCompare(b.date) || a.recordedAt.localeCompare(b.recordedAt));
+}
+
+export function pressureAverage(readings: ReturnType<typeof pressureReadings>, from: string) {
+  const selected = readings.filter(item => item.day >= from);
+  if (!selected.length) return undefined;
+  return { systolic: selected.reduce((sum, item) => sum + item.systolic, 0) / selected.length,
+    diastolic: selected.reduce((sum, item) => sum + item.diastolic, 0) / selected.length,
+    count: selected.length };
 }
