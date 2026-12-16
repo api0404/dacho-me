@@ -9,7 +9,7 @@ const limit = ref(10);
 function toggle(id: string) { expanded.value = expanded.value.includes(id) ? expanded.value.filter(item => item !== id) : [...expanded.value, id]; }
 </script>
 <template>
-  <section class="dashboard-panel dashboard-inset measurement-history">
+  <section class="dashboard-panel dashboard-inset measurement-history" aria-label="Measurement history">
     <header class="history-heading"><h2>Measurement history</h2><span class="muted">{{ rows.length }} sessions</span></header>
     <p v-if="!rows.length" class="muted">No sessions in this range.</p>
     <article v-for="row in rows.slice(0, limit)" :key="row.id" class="history-item">

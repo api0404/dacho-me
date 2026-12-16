@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useAccountPreference } from "../../shared/mobile/preferences";
 import { formatDay } from "../nutrition/types";
 import { canonicalField, fieldLabel, fieldUnit, formatValue, type latestMeasurements } from "./bodyModel";
@@ -8,12 +8,13 @@ const props = defineProps<{ values: Item[]; ratios: { label: string; reading?: {
 const emit = defineEmits<{ select: [string]; start: ["guided" | "quick"] }>();
 const pinned = useAccountPreference<string[]>("body-measurements:overview-fields", [], value =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, 3) : []);
-const configuring = useAccountPreference("body-measurements:configure-overview", false, value => value === true);
+const configuring = ref(false);
 const available = computed(() => props.values.filter(item => item.latest));
 const featured = computed(() => {
   const requested = pinned.value.length ? pinned.value : ["Shoulder circumference (cm)", "Waist circumference (cm)"];
   const matched = requested.flatMap(field => available.value.filter(item => canonicalField(item.field) === canonicalField(field)));
-  return (matched.length ? matched : available.value.filter(item => fieldLabel(item.field) !== "Height")).slice(0, 3);
+  const fallback = available.value.filter(item => fieldLabel(item.field) !== "Height");
+  return (matched.length ? matched : fallback.length ? fallback : available.value).slice(0, 3);
 });
 function toggle(field: string) {
   const current = pinned.value.length ? pinned.value : featured.value.map(item => item.field);

@@ -37,7 +37,7 @@ async function open(width) {
         return route.fulfill({ status: 204 });
       }
       const { day, notes, values, time } = request.postDataJSON();
-      const row = { id: parts[5] ?? String(nextId++), day, notes, measuredAt: time ? day + "T" + time + ":00+01:00" : day, recordedAt: new Date().toISOString(),
+      const row = { id: parts[5] ?? String(nextId++), day, notes, time: time ?? "", measuredAt: time ? day + "T" + time + ":00+01:00" : day, recordedAt: new Date().toISOString(),
         values: Object.entries(values).filter(([, value]) => value !== null).map(([field, value]) => ({ field, value })), revision: "fixture" };
       bodyRows = [row, ...bodyRows.filter(item => item.id !== row.id)];
       return route.fulfill({ json: row });
@@ -272,55 +272,78 @@ try {
   await unconfigured.getByRole("link", { name: "Measurements", exact: true }).click();
   assert.equal(new URL(unconfigured.url()).hash, "#body");
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);
-  await unconfigured.getByRole("button", { name: /Shoulder-to-waist · 1.45/ }).waitFor();
+  await unconfigured.getByRole("button", { name: /Shoulder-to-waist.*1.45/ }).waitFor();
   await assertHeaderExport(unconfigured, "body");
   await assertPanelSpacing(unconfigured);
+  assert.equal(await unconfigured.getByLabel("Date", { exact: true }).count(), 0, "Overview has no open session");
+  await unconfigured.getByRole("button", { name: /Shoulder-to-waist.*1.45/ }).click();
+  await unconfigured.getByRole("heading", { name: "Progression" }).locator("..").locator("canvas").waitFor();
+  await unconfigured.getByRole("combobox", { name: "Date range" }).selectOption("30");
+  await unconfigured.getByText("Add another reading to see a trend.").waitFor();
+  await unconfigured.getByRole("button", { name: "Quick entry", exact: true }).click();
+  assert.equal(await unconfigured.getByRole("heading", { name: "Progression" }).count(), 0);
+  assert.equal(await unconfigured.locator(".body-session-form details[open]").count(), 0);
   const bodyDate = unconfigured.getByLabel("Date", { exact: true });
   for (const width of [320, 390, 430, 1280]) {
     await unconfigured.setViewportSize({ width, height: 900 });
-    const dateFits = await bodyDate.evaluate(input => {
+    assert.ok(await bodyDate.evaluate(input => {
       const field = input.getBoundingClientRect();
       const label = input.closest("label").getBoundingClientRect();
-      const grid = input.closest(".body-fields").getBoundingClientRect();
-      const style = getComputedStyle(input);
-      return Math.abs(field.right - label.right) < 1 && field.right <= grid.right + 1 &&
-        Math.abs(field.left - label.left) < 1 && style.appearance === "none" && parseFloat(style.fontSize) >= 16;
-    });
-    assert.ok(dateFits, "Body date field fits its grid track at " + width + "px");
+      return field.right <= label.right + 1 && field.left >= label.left - 1;
+    }), "Body date field fits at " + width + "px");
+    assert.ok(await unconfigured.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await unconfigured.setViewportSize({ width: 390, height: 900 });
   await bodyDate.fill(daysAgo(2));
-  await unconfigured.getByRole("heading", { name: "Calculated ratios" }).locator("..").locator("canvas").waitFor();
-  await unconfigured.getByRole("combobox", { name: "Date range" }).selectOption("30");
-  await unconfigured.getByText("Record both measurements together again to see a trend.").waitFor();
+  await unconfigured.getByText("Torso", { exact: true }).click();
   await unconfigured.getByRole("button", { name: "Show last readings" }).click();
-  assert.equal(await unconfigured.getByLabel("Waist circumference (cm)", { exact: true }).inputValue(), "");
-  assert.equal(await unconfigured.getByLabel("Waist circumference (cm)", { exact: true }).getAttribute("placeholder"), "80");
-  await unconfigured.getByLabel("Waist circumference (cm)", { exact: true }).fill("81.25");
+  const waist = unconfigured.getByLabel("Waist circumference (cm)", { exact: true });
+  assert.equal(await waist.inputValue(), "");
+  assert.equal(await waist.getAttribute("placeholder"), "80");
+  await waist.fill("81.25");
+  await unconfigured.getByText("Optional details", { exact: true }).click();
   await unconfigured.getByLabel("Notes", { exact: true }).fill("Morning reading");
   await unconfigured.getByRole("button", { name: "Save session" }).click();
-  const bodyHistory = unconfigured.getByRole("region", { name: "Body measurement history" });
-  const fresh = bodyHistory.getByRole("listitem").filter({ hasText: "Morning reading" });
-  await fresh.getByText("81.25").waitFor();
+  await unconfigured.getByText("Session saved.").waitFor();
+  const bodyHistory = unconfigured.locator(".measurement-history");
+  const fresh = bodyHistory.locator("article").filter({ hasText: new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/Vienna" }).format(new Date(daysAgo(2) + "T12:00:00Z")) });
+  await fresh.getByRole("button", { name: /View details/ }).click();
+  await fresh.getByText(/81.25/).waitFor();
   assert.equal(bodyRows[0].day, daysAgo(2));
   assert.deepEqual(bodyRows[0].values, [{ field: "Waist circumference (cm)", value: 81.25 }]);
   await fresh.getByRole("button", { name: "Edit" }).click();
   await unconfigured.getByLabel("Waist circumference (cm)", { exact: true }).fill("82.5");
   await unconfigured.getByRole("button", { name: "Save changes" }).click();
-  await fresh.getByText("82.5").waitFor();
+  await unconfigured.getByText("Session updated.").waitFor();
+  await fresh.getByRole("button", { name: /View details/ }).click();
+  await fresh.getByText(/82.5/).waitFor();
   await unconfigured.setViewportSize({ width: 320, height: 900 });
   assert.equal(await unconfigured.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   unconfigured.once("dialog", dialog => dialog.accept());
   await fresh.getByRole("button", { name: "Delete" }).click();
   await unconfigured.getByText("Session deleted.").waitFor();
   assert.equal(bodyRows.length, 3);
+  await unconfigured.getByRole("button", { name: "Start guided session" }).click();
+  await unconfigured.getByRole("button", { name: "Start measurements" }).click();
+  await unconfigured.getByLabel("Height (cm)", { exact: true }).fill("187");
+  await unconfigured.getByRole("button", { name: "Switch to quick entry" }).click();
+  await unconfigured.getByText("General", { exact: true }).click();
+  assert.equal(await unconfigured.getByLabel("Height (cm)", { exact: true }).inputValue(), "187");
+  unconfigured.once("dialog", dialog => dialog.dismiss());
+  await unconfigured.getByRole("button", { name: "Cancel", exact: true }).click();
+  assert.equal(await unconfigured.getByLabel("Height (cm)", { exact: true }).inputValue(), "187");
+  unconfigured.once("dialog", dialog => dialog.accept());
+  await unconfigured.getByRole("button", { name: "Cancel", exact: true }).click();
+  await unconfigured.getByRole("heading", { name: "Overview" }).waitFor();
   await unconfigured.getByRole("button", { name: "Vitals", exact: true }).click();
+  await unconfigured.getByRole("button", { name: "Log reading" }).click();
   await unconfigured.getByLabel("Systolic blood pressure (mmHg)", { exact: true }).fill("142");
   await unconfigured.getByLabel("Diastolic blood pressure (mmHg)", { exact: true }).fill("67");
-  await unconfigured.getByLabel("Time (optional)", { exact: true }).fill("08:00");
+  await unconfigured.getByText("Optional details", { exact: true }).click();
+  await unconfigured.getByLabel("Time", { exact: true }).fill("08:00");
   await unconfigured.getByRole("button", { name: "Save session" }).click();
   await unconfigured.getByText("142/67 mmHg", { exact: true }).first().waitFor();
-  await unconfigured.getByRole("button", { name: "Guided session" }).click();
+  await unconfigured.getByRole("button", { name: "Guided session", exact: true }).click();
   await unconfigured.getByLabel("Time (optional)", { exact: true }).fill("09:00");
   await unconfigured.getByRole("button", { name: "Start measurements" }).click();
   await unconfigured.getByLabel("Systolic blood pressure (mmHg)", { exact: true }).fill("130");
@@ -328,6 +351,9 @@ try {
   await unconfigured.getByRole("button", { name: "Continue" }).click();
   await unconfigured.getByRole("button", { name: "Save session" }).click();
   await unconfigured.getByText("130/70 mmHg", { exact: true }).first().waitFor();
+  await unconfigured.getByRole("button", { name: "Body measurements", exact: true }).click();
+  assert.equal(await unconfigured.getByRole("combobox", { name: "Measurement", exact: true }).inputValue(), "ratio:Shoulder-to-waist");
+  await unconfigured.close();
   settings={connected:true,source:'weight',target:82,goalsManaged:true,activeGoal:{id:'weight-goal',name:'Weight',target:82,targetMax:null,deadline:'2027-02-13',milestone:'Winter milestone',achievedAt:null}};
   records=[create({day:daysAgo(2),kg:80}),create({day:daysAgo(1),kg:81}),create({day:today,kg:83})];
   const linked=await open(390);

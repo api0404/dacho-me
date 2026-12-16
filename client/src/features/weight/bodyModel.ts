@@ -79,14 +79,15 @@ export const ratios = [
   { label: "Bideltoid-to-height", a: cm("Bideltoid width"), b: cm("Height") },
 ];
 export const reading = (row: BodyRow, field: string) =>
-  (row.values.find(value => value.field === field)
-    ?? row.values.find(value => canonicalField(value.field) === canonicalField(field)))?.value;
+  row.values.find(value => value.field === field)?.value;
+const anatomicalReading = (row: BodyRow, field: string) =>
+  reading(row, field) ?? row.values.find(value => canonicalField(value.field) === canonicalField(field))?.value;
 export const formatValue = (value: number, digits = 2) =>
   value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
 export function ratioReading(row: BodyRow, ratio: (typeof ratios)[number]) {
-  const a = reading(row, ratio.a),
-    b = reading(row, ratio.b);
+  const a = anatomicalReading(row, ratio.a),
+    b = anatomicalReading(row, ratio.b);
   return a !== undefined && b !== undefined && a > 0 && b > 0
     ? { value: a / b, detail: `${formatValue(a)} cm ÷ ${formatValue(b)} cm` }
     : undefined;

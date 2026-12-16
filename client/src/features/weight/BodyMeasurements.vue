@@ -189,7 +189,7 @@ const reference = computed(() => {
 function pointsFor(list: BodyRow[]) {
   return [...list].reverse().flatMap((row) => {
     const value = activeRatio.value ? ratioReading(row, activeRatio.value)?.value : reading(row, metric.value);
-    return value !== undefined ? [{ date: row.measuredAt ?? row.day, value, detail: "" }] : [];
+    return value !== undefined ? [{ date: row.day, value, detail: row.time ?? "" }] : [];
   });
 }
 const points = computed(() => pointsFor(filtered.value));
@@ -210,6 +210,7 @@ function ratioPointsFor(index: number, list: BodyRow[]) {
     return value ? [{ date: row.day, ...value }] : [];
   });
 }
+const selectedRatioDetail = computed(() => activeRatio.value ? [...chronological.value].find(row => ratioReading(row, activeRatio.value!)) : undefined);
 const ratioLatest = computed(() =>
   ratios.map((_, i) => ratioPointsFor(i, chronological.value).at(-1)),
 );
@@ -565,9 +566,9 @@ onMounted(() => {
             <div><dt>Pulse pressure</dt><dd>{{ lastPressure.systolic - lastPressure.diastolic }} mmHg</dd></div>
             <div v-for="average in averages" :key="average.days">
               <dt>{{ average.days }}-day average</dt>
-              <dd v-if="average.value">{{ formatValue(average.value.systolic, 1) }}/{{ formatValue(average.value.diastolic, 1) }} mmHg</dd>
+              <dd v-if="average.value && average.value.count > 1">{{ formatValue(average.value.systolic, 1) }}/{{ formatValue(average.value.diastolic, 1) }} mmHg</dd>
               <dd v-else>—</dd>
-              <small v-if="average.value" class="muted">{{ average.value.count }} readings · all contexts</small>
+              <small v-if="average.value" class="muted">{{ average.value.count }} {{ average.value.count === 1 ? "reading" : "readings" }} · all contexts</small>
             </div>
           </dl>
           <MeasurementSeries v-if="pressures.length" :series="[
@@ -598,21 +599,16 @@ onMounted(() => {
             ></span
           >
         </p>
+        <p v-if="activeRatio && selectedRatioDetail" class="muted">{{ ratioReading(selectedRatioDetail, activeRatio)?.detail }} · same session</p>
         <TrainingChart
-          v-if="points.length > 1"
+          v-if="points.length > 0"
           :points="points"
           :unit="unit"
           :label="activeRatio?.label ?? metric"
           :min-span="activeRatio ? 0.02 : undefined"
           :digits="activeRatio ? 3 : undefined"
         />
-        <p v-else>
-          {{
-            points.length
-              ? "Add another reading to see a trend."
-              : "No readings in this range."
-          }}
-        </p>
+        <p v-if="points.length < 2">{{ points.length ? "Add another reading to see a trend." : "No readings in this range." }}</p>
       </section>
 
       <MeasurementHistory :rows="filtered" :fields="viewFields" :busy="busy" @edit="startEdit" @remove="remove" />
