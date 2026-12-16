@@ -408,7 +408,8 @@ try {
     } });
   });
   await page.goto(base + "/weight#body");
-  await page.getByRole("button", { name: "Guided session", exact: true }).click();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Start guided session", exact: true }).click();
   await page.getByRole("heading", { name: "Prepare your session" }).waitFor();
   await page.getByRole("button", { name: "Start measurements" }).click();
   const wizard = page.locator(".measurement-wizard");
