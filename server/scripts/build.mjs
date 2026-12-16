@@ -31,7 +31,7 @@ for (const script of ["postgres-migrations.mjs", "release-migrations.mjs", "impo
 }
 await writeFile(new URL("scripts/release-migration-protocol", output), "3\n");
 const workerFiles = [
-  "boostcamp_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
+  "boostcamp_site.py", "renpho_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
   "syncworkouts/models.py", "syncworkouts/normalize.py", "syncworkouts/plan.py",
   "syncworkouts/transport.py", "syncworkouts/program_audit.py", "syncworkouts/program_sync.py",
 ];

@@ -25,6 +25,7 @@ const PlaceActivityRules = defineAsyncComponent(() => import("../physical-activi
 const Boostcamp = defineAsyncComponent(
   () => import("../boostcamp/BoostcampSettings.vue"),
 );
+const Renpho = defineAsyncComponent(() => import("./RenphoSettings.vue"));
 const Skiline = defineAsyncComponent(() => import("./SkilineSettings.vue"));
 const Health = defineAsyncComponent(
   () => import("../activity/ActivitySettings.vue"),
@@ -41,14 +42,14 @@ const allowed = (key: keyof ModuleGrants) =>
   appUser.value?.role === "admin" ||
   appGrants.value?.[key] === true;
 const boostcampStatus = ref("Checking…"),
-  healthStatus = ref("Checking…"), skilineStatus = ref("Checking…"), notionStatus = ref("Checking…");
+  healthStatus = ref("Checking…"), skilineStatus = ref("Checking…"), renphoStatus = ref("Checking…"), notionStatus = ref("Checking…");
 const groups = computed(() => visibleSettingsGroups(settingsGroups, allowed));
 const providers = computed(() => visibleSettingsGroups(integrationGroups, allowed));
 const selection = computed(() => settingsEntry(area.value));
 const access = computed(() => area.value === "all" || (!!selection.value && settingsAllowed(selection.value, allowed)));
 function description(entry: SettingsEntry) {
   if (entry.key === "appearance") return appearance.value[0].toUpperCase() + appearance.value.slice(1) + " · Colors, density and surfaces";
-  const statuses: Partial<Record<SettingsEntry["key"], string>> = { boostcamp: boostcampStatus.value, "apple-health": healthStatus.value, skiline: skilineStatus.value, notion: notionStatus.value };
+  const statuses: Partial<Record<SettingsEntry["key"], string>> = { boostcamp: boostcampStatus.value, "apple-health": healthStatus.value, skiline: skilineStatus.value, renpho: renphoStatus.value, notion: notionStatus.value };
   return statuses[entry.key] ? entry.description + " · " + statuses[entry.key] : entry.description;
 }
 async function load() {
@@ -58,6 +59,7 @@ async function load() {
   tasks.push(apiJson<{ enabled: boolean; connected: boolean; commands?: { error: string | null } }>("/notion-adapter", { cache: "no-store" }).then(status => {
     notionStatus.value = !status.enabled ? "Unavailable" : !status.connected ? "Disconnected" : status.commands?.error ? "Command error" : "Connected";
   }).catch(() => { notionStatus.value = "Status unavailable"; }));
+  if (allowed("weight")) tasks.push(apiJson<{state:string;connected:boolean}>("/weight/renpho").then(v=>{renphoStatus.value=v.state.replaceAll("_"," ");}).catch(()=>{renphoStatus.value="Status unavailable";}));
   if (allowed("boostcamp")) {
     tasks.push(apiJson<{skiline:{state:string}}>("/training/sports/providers").then(v=>{skilineStatus.value=v.skiline.state.replaceAll("_"," ");}).catch(()=>{skilineStatus.value="Status unavailable";}));
     tasks.push(
@@ -103,7 +105,7 @@ async function refresh() {
   try {
     await load();
   } catch {
-    boostcampStatus.value = healthStatus.value = skilineStatus.value = notionStatus.value = "Status unavailable";
+    boostcampStatus.value = healthStatus.value = skilineStatus.value = renphoStatus.value = notionStatus.value = "Status unavailable";
   }
 }
 onMounted(() => {
@@ -180,6 +182,7 @@ watch(area, () => {
         <Boostcamp v-else-if="area === 'boostcamp'" />
         <Health v-else-if="area === 'apple-health'" />
         <Skiline v-else-if="area === 'skiline'" />
+        <Renpho v-else-if="area === 'renpho'" />
         <Notion v-else-if="area === 'notion'" />
         <Integrations
           v-else-if="area === 'api-access'"
