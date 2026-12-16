@@ -94,7 +94,7 @@ onMounted(async () => {
   } catch (error) {
     state.value =
       error instanceof ApiError && error.status === 404 ? "missing" : "error";
-    document.title = state.value === "missing" ? "Missing" : "Unavailable";
+    document.title = state.value === "missing" ? "Page not found · dacho.me" : "Unavailable · dacho.me";
   }
 });
 </script>

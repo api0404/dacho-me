@@ -5,7 +5,7 @@ import {
 } from "../../../../server/src/domains/identity/public-information";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import PageHeader from "../../shared/PageHeader.vue";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
 const props = defineProps<{ pathname: string }>();
@@ -28,11 +28,6 @@ const loading = ref(false);
 const sent = ref(false);
 const error = ref("");
 
-function title() {
-  document.title = privacy.value ? "Privacy · dacho.me" : "Support · dacho.me";
-}
-onMounted(title);
-watch(privacy, title);
 async function submit() {
   if (loading.value) return;
   loading.value = true;

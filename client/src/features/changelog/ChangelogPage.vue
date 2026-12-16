@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted } from "vue";
+import { computed } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import { formatDate } from "../../shared/format";
@@ -20,11 +20,6 @@ const visible = computed(() => {
   })).filter(period => period.changes.length);
 });
 const visibleCount = computed(() => visible.value.reduce((sum, period) => sum + period.changes.length, 0));
-function setTitle() {
-  document.title = "Changelog · dacho.me";
-}
-onMounted(setTitle);
-onActivated(setTitle);
 </script>
 
 <template>

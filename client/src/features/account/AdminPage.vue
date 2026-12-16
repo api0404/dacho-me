@@ -234,7 +234,6 @@ function accountDeleted() {
   status.value = "Account deleted for " + target.email + ".";
 }
 onMounted(async () => {
-  document.title = "Admin";
   try {
     await refresh();
   } catch (error) {

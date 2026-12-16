@@ -483,7 +483,6 @@ async function showActivitySettings() {
 }
 watch(() => url.value.hash, showActivitySettings);
 onMounted(() => {
-  document.title = "Activity";
   void showActivitySettings();
 });
 </script>

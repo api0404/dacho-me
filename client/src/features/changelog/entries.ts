@@ -4,6 +4,48 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-16", to: "2026-12-16",
+    changes: [
+      ["Workspace", "Appearance and shared theme controls", "Customize theme, accent colors, density, and surfaces. Shared design tokens keep navigation, inputs, charts, and selected states consistent."],
+      ["Workspace", "Device-specific dashboards", "Keep separate Home layouts for different devices on the same account. Configuration tools expose workspace layouts and preserve device-specific drafts."],
+      ["Workspace", "Task-oriented settings", "Group personal settings, tracking preferences, activity rules, data controls, and integrations by purpose. Reuse scoped editors and keep existing settings links working."],
+      ["Integrations", "One integration hub and configuration tools", "Find Boostcamp, Apple Health, Skiline, Notion, location devices, ActivityWatch, upload access, and AI assistants in one place. Scoped MCP tools support configuration and activity rules."],
+      ["Nutrition & Body", "Overview-first body measurements", "Review latest measurements, changes, and configurable overview values before opening a guided or quick session. Select measurements and same-session ratios in a shared progression chart; browse compact session history."],
+      ["Nutrition & Body", "Compact nutrition history coverage", "Integrate recorded-day coverage with daily averages and distinguish excluded days without a redundant coverage panel."],
+      ["Goals", "Goals own weight targets", "Derive weight targets and intent from active goals instead of maintaining separate weight-target settings."],
+      ["Workspace", "Consistent browser tab titles", "Use centrally resolved, branded titles across workspace pages, settings, detail views, and authentication routes; preserve custom public-page SEO titles."],
+    ],
+  },
+  {
+    from: "2026-12-15", to: "2026-12-15",
+    changes: [
+      ["Nutrition & Body", "Vitals and measurement profiles", "Record paired systolic and diastolic blood pressure and optional pulse using the existing measurement workflow. Review paired history and descriptive averages."],
+      ["Workspace", "More useful digital activity on Home", "Show estimated unique active desktop time, recent recorded-day averages, activity after 22:00, and category distribution. Keep data-quality diagnostics in Digital Activity."],
+      ["Places", "Adaptive current-place timeline", "Show recent recorded visits in Home and let compact timelines fit the height of neighboring cards."],
+      ["Workspace", "Refined Home charts and theme accents", "Simplify sparklines, improve visit timelines, align icon colors, and apply shared theme accents consistently."],
+      ["Activity", "Consistent activity details", "Align imported and manually recorded session detail layouts and allow perceived exertion to be recorded for imported sessions."],
+      ["Platform", "Account-based tracker calendars", "Use account time zone settings consistently for local dates across trackers."],
+    ],
+  },
+  {
+    from: "2026-12-13", to: "2026-12-14",
+    changes: [
+      ["Workspace", "Configurable Home workspace", "Choose from a larger module-based widget catalog, including repeatable measurement and strength cards. Refine card composition, typography, responsive sizes, visibility rules, and refresh isolation."],
+      ["Activity", "Session-first Activity workspace", "Prioritize recent physical activity sessions, workouts, and the complete training plan. Make movement statistics, exercise history, gym occupancy, and media available as focused views."],
+      ["Activity", "Skiline ski history", "Connect Skiline as a read-only provider, discover seasons directly from the API, and import ski days and lift history incrementally. Resume interrupted discovery without requiring JSON uploads."],
+      ["Activity", "Places-based activity suggestions", "Configure zones and visit duration rules to suggest physical activities such as table tennis or volleyball. Review suggestions before recording sessions."],
+      ["Activity", "Gym attendance observations", "Record manual headcounts and compare reported occupancy with estimated attendance. Add experimental self-calibration and context-aware Home access."],
+      ["Activity", "Training plan and next-workout accuracy", "Show the complete active plan, normalize provider rep targets and effort, and resolve the next workout from its actual position in the imported plan."],
+      ["Nutrition & Body", "Standalone food discovery", "Search the BLS reference catalog and explicitly look up Open Food Facts without depending on Notion for food discovery."],
+      ["Nutrition & Body", "Refined measurement illustrations", "Improve the anatomical diagrams used during guided body measurement sessions."],
+      ["Journal", "Writing-first contextual timeline", "Use responsive writing and timeline columns, preserve contextual references, and improve editor spacing."],
+      ["Digital Activity", "Estimated activity and category rules", "Handle conflicting AFK evidence, label desktop activity as estimated, and manage categorization rules through shared MCP tools."],
+      ["Integrations", "Notion OAuth and shared provider lifecycle", "Support Notion OAuth onboarding and multi-account webhook handling. Consolidate provider connections, persistent sync runs, retry handling, and adapter orchestration."],
+      ["Integrations", "Expanded context and deployment tools", "Expose more Places and Digital Activity context through MCP and provide owner-only release operations. Isolate failed Notion commands and bound retries."],
+      ["Platform", "Recoverable deployment and documentation", "Rehearse PostgreSQL recovery and maintenance-only migrations, improve health checks and rollout safeguards, and reorganize architecture and integration documentation."],
+    ],
+  },
+  {
     from: "2026-12-12", to: "2026-12-12",
     changes: [
       ["Activity", "Version-aware workout history", "Activity and MCP associate sessions with the relevant Boostcamp program version. Earlier sessions use the first matching imported version as an approximate baseline. Workout details have an exercise pager, set comparisons, plan adherence, Journal links, and recordings."],

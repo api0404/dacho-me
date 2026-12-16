@@ -243,7 +243,7 @@ const escape = (value: string) =>
       ]!,
   );
 const page = (title: string, body: string, head = "", connections = false) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>${head}<style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}${connections ? connectionStyle : ""}</style></head><body><main${connections ? ' class="connections"' : ""}>${body}</main></body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title} · dacho.me</title>${head}<style>${standaloneStyle}main{max-width:640px;margin:8vh auto;padding:24px}h1{line-height:1.2}button{margin:12px 8px 12px 0}li{margin:12px 0}small{color:var(--muted);overflow-wrap:anywhere}section{border-top:1px solid var(--line);padding:16px 0}${connections ? connectionStyle : ""}</style></head><body><main${connections ? ' class="connections"' : ""}>${body}</main></body></html>`;
 function html(
   reply: FastifyReply,
   title: string,

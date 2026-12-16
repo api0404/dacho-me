@@ -46,12 +46,12 @@ try {
 
   page = await open("/nutrition", { "/api/nutrition/settings": { connected: false, sources: null } });
   assert.equal(await page.locator("h1").textContent(), "Nutrition");
-  assert.equal(await page.title(), "Nutrition");
+  assert.equal(await page.title(), "Nutrition · dacho.me");
   await page.close();
 
   page = await open("/missing/route");
   assert.equal(await page.locator("h1").textContent(), "nothing here.");
-  assert.equal(await page.title(), "Missing");
+  assert.equal(await page.title(), "Page not found · dacho.me");
   await page.close();
 
   page = await open("/sign-in", {
@@ -87,7 +87,7 @@ try {
   });
   await page.locator("#library-app").waitFor({ state: "visible" });
   assert.equal(await page.getByRole("heading", { name: "Files", exact: true }).isVisible(), true);
-  assert.equal(await page.title(), "Files");
+  assert.equal(await page.title(), "Files · dacho.me");
   assert.equal(await page.locator("#library-app > section").first().getAttribute("id"), "library");
   assert.equal(await page.getByRole("link", { name: "Upload", exact: true }).getAttribute("href"), "#upload");
   assert.equal(await page.getByRole("link", { name: "Library", exact: true }).getAttribute("aria-current"), "location");
@@ -95,13 +95,13 @@ try {
   await page.close();
 
   page = await open("/landmarking/old-project");
-  assert.equal(await page.title(), "Missing");
+  assert.equal(await page.title(), "Page not found · dacho.me");
   await page.close();
 
   for (const [path, title] of [
     ["/sign-up", "Create account · dacho.me"], ["/forgot-password", "Reset password · dacho.me"], ["/reset-password", "Reset password · dacho.me"],
-    ["/verify-email", "Verify email · dacho.me"], ["/admin", "Admin"], ["/weight", "Body"],
-    ["/training", "Activity"], ["/training/settings", "Sign in · dacho.me"],
+    ["/verify-email", "Verify email · dacho.me"], ["/admin", "Admin · dacho.me"], ["/weight", "Body · dacho.me"],
+    ["/training", "Activity · dacho.me"], ["/training/settings", "Sign in · dacho.me"],
   ]) {
     page = await open(path, { "/auth/get-session": { user: null } });
     await page.waitForFunction(expected => document.title === expected, title);

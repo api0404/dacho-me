@@ -247,21 +247,7 @@ const removeAvatar = () =>
     await apiJson("/account/avatar", { method: "DELETE" });
     if (profile.value) profile.value.image = null;
   }, "Profile image removed.");
-const authTitles = {
-  signin: "Sign in · dacho.me",
-  signup: "Create account · dacho.me",
-  forgot: "Reset password · dacho.me",
-  reset: "Reset password · dacho.me",
-  verify: "Verify email · dacho.me",
-};
 onMounted(async () => {
-  document.title = props.settingsPanel
-    ? { account: "Account", data: "Data & privacy" }[
-        props.settingsPanel
-      ]
-    : pathname === "/account"
-      ? "Account"
-      : authTitles[mode.value];
   try {
     await loadAccount();
   } catch (error) {

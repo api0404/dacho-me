@@ -25,6 +25,7 @@ try {
   await page.getByRole("link", { name: "Open app", exact: true }).click();
   await page.waitForURL("https://app.dacho.me/home");
   await page.getByRole("heading", { name: "Today", exact: true }).waitFor();
+  assert.equal(await page.title(), "Home · dacho.me");
   assert.equal(await page.getByRole("navigation", { name: "Application tabs" }).isVisible(), true);
   assert.equal(await page.getByRole("button", { name: "Account menu", exact:true }).isVisible(), true);
   await page.getByRole("button", { name: "Account menu", exact: true }).click();
@@ -32,6 +33,8 @@ try {
   await page.waitForURL("https://app.dacho.me/changelog");
   const history = page.locator(".changelog-page");
   await history.getByRole("heading", { name: "Version-aware workout history" }).waitFor();
+  await history.getByRole("heading", { name: "Overview-first body measurements" }).waitFor();
+  assert.equal(await page.title(), "Changelog · dacho.me");
   await history.getByRole("heading", { name: "Repository and checked releases" }).waitFor();
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -47,6 +50,10 @@ try {
   await history.getByRole("searchbox", { name: "Search" }).fill("no matching change phrase");
   await history.getByRole("status").getByText("No matching changes.").waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goBack();
+  await page.waitForFunction(() => document.title === "Home · dacho.me");
+  await page.goForward();
+  await page.waitForFunction(() => document.title === "Changelog · dacho.me");
   await page.goto("https://dacho.me/changelog");
   await page.getByRole("heading", { name: "Public profile named Changelog" }).waitFor();
   assert.equal(await history.count(), 0);

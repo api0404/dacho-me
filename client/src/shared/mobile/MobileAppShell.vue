@@ -276,11 +276,9 @@ watch(
 );
 watch(locationUrl, () => {
   sheet.value = false;
-  if (isWorkspace(location.pathname)) document.title = title.value;
 });
 onMounted(async () => {
   viewport();
-  if (isWorkspace(location.pathname)) document.title = title.value;
   window.visualViewport?.addEventListener("resize", scheduleViewport);
   window.visualViewport?.addEventListener("scroll", scheduleViewport);
   window.addEventListener("resize", scheduleViewport);

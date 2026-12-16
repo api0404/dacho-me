@@ -628,7 +628,6 @@ async function saveGoals() {
   }
 }
 onMounted(() => {
-  document.title = "Nutrition";
   void load();
 });
 

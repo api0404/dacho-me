@@ -3,7 +3,6 @@ import { onBeforeUnmount, onMounted } from "vue";
 
 let robots: HTMLMetaElement | undefined;
 onMounted(() => {
-  document.title = "Missing";
   robots = document.createElement("meta");
   robots.name = "robots";
   robots.content = "noindex,nofollow";

@@ -50,7 +50,6 @@ function openView(focus = false) {
 
 watch(hash, () => openView(true), { flush: "post" });
 onMounted(async () => {
-  document.title = "Files";
   const mounted = (controller = mountLibrary(root.value!));
   try {
     const session = await browserSession();

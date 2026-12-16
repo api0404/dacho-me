@@ -9,6 +9,7 @@ import {
 } from "vue";
 import { publicSite } from "./shared/hosts";
 import { normalizePath, pageForPath, routeForPath } from "./shared/page";
+import { pageTitle } from "./shared/pageTitle";
 import LoadingSkeleton from "./shared/LoadingSkeleton.vue";
 import PublicProfilePage from "./features/site/PublicProfilePage.vue";
 import SiteHeader from "./features/site/SiteHeader.vue";
@@ -96,6 +97,12 @@ const routeSkeleton = computed(() => {
 const wideApp = computed(
   () => !publicWorkspaceSlug.value && isWorkspace(pathname.value),
 );
+watchEffect(() => {
+  if (page.value !== "profile") {
+    const title = pageTitle(locationUrl.value);
+    if (title) document.title = title;
+  }
+});
 watchEffect(() => {
   document.body.classList.toggle(
     "app-surface",

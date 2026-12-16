@@ -10,7 +10,6 @@ import PublicPagesEditor from "./PublicPagesEditor.vue";
 const name = ref<string>();
 const error = ref("");
 onMounted(async () => {
-  document.title = "Pages · dacho.me";
   try {
     const session = await browserSession();
     if (!session?.user) {

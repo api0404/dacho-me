@@ -309,7 +309,6 @@ watch(view, (next) => {
   if (next === "weight") void load(false, true);
 });
 onMounted(() => {
-  document.title = "Body";
   if (view.value === "weight") void load();
 });
 
