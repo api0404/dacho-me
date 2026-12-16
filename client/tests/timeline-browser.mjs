@@ -11,6 +11,10 @@ const items=[
  {id:"activity:1",source:"activity",kind:"workout",title:"Test workout",time:{kind:"interval",start:day+"T10:00:00Z",end:day+"T11:00:00Z"},evidence:"reported",href:"/training?session=1#sessions",metrics:{durationSeconds:3600}},
  {id:"nutrition:1",source:"nutrition",kind:"food",title:"Untimed food",time:{kind:"date",day},evidence:"reported",href:"/nutrition?date="+day,metrics:{kcal:500}}
 ];
+// Mirror the API's chronological ordering, with date-only records last.
+// The dense fixture intentionally exercises the first 80 events and pagination.
+const stamp = e => e.time.kind === "interval" ? e.time.start : e.time.kind === "instant" ? e.time.at : "\uffff"+e.time.day;
+items.sort((a,b)=>stamp(a).localeCompare(stamp(b))||a.id.localeCompare(b.id));
 try {
  for(const width of [320,390,800,1280]){
   const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:"block"});
@@ -57,6 +61,11 @@ try {
   assert.equal(await page.getByText("Untimed food",{exact:true}).count(),1);
   assert.equal(await page.locator(".timeline-logged").count(),1);
   await page.getByRole("button",{name:/Logged meal.*15:00.*Logged/}).waitFor();
+  const loggedHistory=page.locator(".timeline-list").getByRole("button",{name:/Logged meal/});
+  assert.equal(await loggedHistory.count(),0);
+  await page.getByRole("button",{name:/Show more .* remaining/}).click();
+  await loggedHistory.waitFor();
+  assert.match(await loggedHistory.innerText(),/15:00.*Logged/s);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.locator(".timeline-lane[data-source=activity] .timeline-segment").click();
   const detail=width>=1000?page.locator(".timeline-desktop-detail"):page.getByRole("dialog",{name:"Test workout"});
