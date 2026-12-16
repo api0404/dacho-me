@@ -9,7 +9,7 @@ import { rules } from "../digital-activity/store.js";
 import { range as nutritionRange, dayStates, summarize as summarizeNutrition } from "../nutrition/data.js";
 import { timelineSessions } from "../physical-activity/store.js";
 import { activeMcpUser, scopeEnabled, type Scope } from "../integrations/oauth.js";
-import { bounds, eventTime, eventOnDay, eventOrder, sourceNames, unionIntervals, activityWindows, consolidatePlaces, type TimelineEvent, type Source, type TimelineInput, type Evidence } from "./model.js";
+import { bounds, eventTime, recordedTime, eventOnDay, eventOrder, sourceNames, unionIntervals, activityWindows, consolidatePlaces, type TimelineEvent, type Source, type TimelineInput, type Evidence } from "./model.js";
 export const timelineScopes: Scope[] = ["places:detail", "digital:detail", "training:read", "physical-activity:read", "nutrition:read", "journal:read"];
 type Access = (scope: Scope) => boolean;
 type Day = ReturnType<typeof bounds>[number];
@@ -91,7 +91,7 @@ async function nutrition(user:string,days:Day[],zone:string):Promise<SourceRead>
   const first=days[0],last=days.at(-1)!;
   const [rows,states]=await Promise.all([nutritionRange(user,shiftDay(first.day,-1),shiftDay(last.day,1)),dayStates(user,first.day,last.day)]);
   const calendar=calendarFor(zone);
-  const events=rows.map(e=>make("nutrition",e.id,"food",e.name,e.consumedAt?{kind:"instant",at:e.consumedAt}:{kind:"date",day:e.day},"reported",dayHref("nutrition",e.day),e.macros,e.quantity==null?undefined:e.quantity+" "+e.unit));
+  const events=rows.map(e=>make("nutrition",e.id,"food",e.name,recordedTime(e.day,e.consumedAt,e.createdAt,zone),"reported",dayHref("nutrition",e.day),e.macros,e.quantity==null?undefined:e.quantity+" "+e.unit));
   const summaries=Object.fromEntries(days.map(day=>{
     const entries=rows.filter(e=>e.consumedAt?calendar.dayAt(Date.parse(e.consumedAt))===day.day:e.day===day.day);
     const s=summarizeNutrition(day.day,entries,states.find(x=>x.day===day.day));
@@ -99,14 +99,14 @@ async function nutrition(user:string,days:Day[],zone:string):Promise<SourceRead>
   }));
   return {events,summaries};
 }
-async function journal(user:string,days:Day[]):Promise<SourceRead>{
+async function journal(user:string,days:Day[],zone:string):Promise<SourceRead>{
   const first=days[0],last=days.at(-1)!;
   // Minimal projection: no hydrated cross-domain labels or private body text.
-  const {rows}=await postgresConnection().query<{id:string;title:string;day:string;at:Date|null}>(
-    'SELECT id,title,effective_day::text AS day,effective_at AS at FROM journal.entries WHERE user_id=$1 AND ((effective_at IS NULL AND effective_day BETWEEN $2 AND $3) OR (effective_at >= $4 AND effective_at < $5)) ORDER BY effective_day,id LIMIT 2001',
+  const {rows}=await postgresConnection().query<{id:string;title:string;day:string;at:Date|null;created:Date}>(
+    'SELECT id,title,effective_day::text AS day,effective_at AS at,created_at AS created FROM journal.entries WHERE user_id=$1 AND ((effective_at IS NULL AND effective_day BETWEEN $2 AND $3) OR (effective_at >= $4 AND effective_at < $5)) ORDER BY effective_day,id LIMIT 2001',
     [user,first.day,last.day,new Date(first.start),new Date(last.end)]);
   if(rows.length>2000)throw new HttpError(422,"Choose fewer days.");
-  const events=rows.map(e=>make("journal",e.id,"reflection",e.title||"Journal entry",e.at?{kind:"instant",at:e.at.toISOString()}:{kind:"date",day:e.day},"reported","/more?view=journal&entry="+encodeURIComponent(e.id)+"#entries"));
+  const events=rows.map(e=>make("journal",e.id,"reflection",e.title||"Journal entry",recordedTime(e.day,e.at,e.created,zone),"reported","/more?view=journal&entry="+encodeURIComponent(e.id)+"#entries"));
   return {events,summaries:Object.fromEntries(days.map(day=>[day.day,{entries:events.filter(e=>eventOnDay(e,day)).length||null}]))};
 }
 export function sourceAllowed(source:Source,has:Access) {
@@ -135,7 +135,7 @@ export async function readTimeline(user:string,input:TimelineInput,has:Access,su
     digital:()=>digital(user,observedDays,timezone),
     activity:()=>activity(user,observedDays,granted),
     nutrition:()=>nutrition(user,observedDays,timezone),
-    journal:()=>journal(user,observedDays),
+    journal:()=>journal(user,observedDays,timezone),
   };
   const readSource=async (source:Source)=>{
     try {

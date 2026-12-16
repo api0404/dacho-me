@@ -10,7 +10,7 @@ export const timelineInput = {
 export type TimelineInput = z.infer<z.ZodObject<typeof timelineInput>>;
 export type EventTime =
   | { kind: "interval"; start: string; end: string }
-  | { kind: "instant"; at: string; boundary?: "start" | "end" }
+  | { kind: "instant"; at: string; boundary?: "start" | "end"; basis?: "created" }
   | { kind: "date"; day: string };
 export type Evidence = "observed" | "reported" | "estimated" | "reconstructed" | "unknown";
 export type TimelineEvent = {
@@ -40,6 +40,16 @@ export function eventTime(day: string, start?: string | Date | null, end?: strin
   if (Number.isFinite(a)) return { kind: "instant", at: iso(a), boundary: "start" };
   if (Number.isFinite(b)) return { kind: "instant", at: iso(b), boundary: "end" };
   return { kind: "date", day };
+}
+/** A creation timestamp is a logging time, not an asserted occurrence time.
+ * Never move a backdated record to the day it was entered. */
+export function recordedTime(day:string,explicit:string|Date|null,created:string|Date|null,timezone:string):EventTime {
+  if(explicit!=null&&Number.isFinite(new Date(explicit).getTime()))return {kind:"instant",at:new Date(explicit).toISOString()};
+  if(created!=null){
+    const stamp=new Date(created).getTime();
+    if(Number.isFinite(stamp)&&calendarFor(timezone).dayAt(stamp)===day)return {kind:"instant",at:iso(stamp),basis:"created"};
+  }
+  return {kind:"date",day};
 }
 export function eventOnDay(event: TimelineEvent, day: {day: string; start: number; end: number}) {
   const time = event.time;

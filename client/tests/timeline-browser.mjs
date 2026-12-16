@@ -4,6 +4,7 @@ const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
 const browser=await chromium.launch();
 const day="2026-12-16",start=Date.parse(day+"T00:00:00Z");
 const items=[
+ {id:"nutrition:logged",source:"nutrition",kind:"food",title:"Logged meal",time:{kind:"instant",at:day+"T15:00:00Z",basis:"created"},evidence:"reported",href:"/nutrition?date="+day,metrics:{kcal:300}},
  {id:"places:1",source:"places",kind:"known",title:"Home",time:{kind:"interval",start:day+"T00:00:00Z",end:day+"T08:00:00Z"},evidence:"observed",href:"/places",metrics:{},color:"#77998a"},
  {id:"places:2",source:"places",kind:"movement",title:"Home → School",time:{kind:"interval",start:day+"T08:00:00Z",end:day+"T08:30:00Z"},evidence:"estimated",href:"/places",metrics:{}},
  ...Array.from({length:96},(_,i)=>({id:"digital:"+i,source:"digital",kind:"activity-window",title:"Development",time:{kind:"interval",start:new Date(start+9*3600000+i*60000).toISOString(),end:new Date(start+9*3600000+i*60000+30000).toISOString()},evidence:"observed",href:"/more?view=digital-activity",metrics:{estimatedSeconds:30}})),
@@ -34,6 +35,8 @@ try {
   assert.equal(await page.getByRole("button",{name:/Home → School/}).count()>=1,true);
   assert.ok(await page.locator(".timeline-axis").evaluate(el=>el.getBoundingClientRect().height<1000));
   assert.equal(await page.getByText("Untimed food",{exact:true}).count(),1);
+  assert.equal(await page.locator(".timeline-logged").count(),1);
+  await page.getByRole("button",{name:/Logged meal.*15:00.*Logged/}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.locator(".timeline-lane[data-source=activity] .timeline-segment").click();
   const detail=width>=1000?page.locator(".timeline-desktop-detail"):page.getByRole("dialog",{name:"Test workout"});

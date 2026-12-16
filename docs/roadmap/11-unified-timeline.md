@@ -49,3 +49,5 @@ Follow the repository test and release guide. Record exact test commands, paths 
 - Decisions / remaining work: Read-only source projections, account-local day bounds, per-source scopes, no database migration. Calendar deferred pending separate consent and synchronization design; optional device-specific Home widget added. Verify performance, browser and PostgreSQL isolation.
 
 - Production feedback: dense foreground switches made the initial chart unbounded. Follow-up groups digital observations into daily activity windows (up to five-minute gaps, excluded from active duration), consolidates adjacent visits with evidence retained, exposes named trips and zone colors, and removes artificial interval collision width. Dense regression cases added; production visual acceptance remains pending.
+
+- Food and journal entries use same-account-calendar-day creation timestamps when no explicit occurrence time exists; label them as logged time. Backdated entries retain their original date and unknown time. No source writes or summary date changes.

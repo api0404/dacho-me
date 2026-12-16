@@ -53,3 +53,5 @@
 .timeline-page [data-source="activity"] { --lane-color:#8ba477; }
 .timeline-page [data-source="nutrition"] { --lane-color:#b69156; }
 .timeline-page [data-source="journal"] { --lane-color:#a58abf; }
+
+.timeline-page .timeline-point.timeline-logged { background:transparent; border:1px dashed var(--lane-color,currentColor); box-shadow:none; }

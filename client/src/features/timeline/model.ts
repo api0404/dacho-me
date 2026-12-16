@@ -1,6 +1,6 @@
 export type Source = "places"|"digital"|"activity"|"nutrition"|"journal";
 export const labels:Record<Source,string>={places:"Places",digital:"Digital Activity",activity:"Activity",nutrition:"Nutrition",journal:"Journal"};
-export type EventTime={kind:"interval";start:string;end:string}|{kind:"instant";at:string;boundary?:"start"|"end"}|{kind:"date";day:string};
+export type EventTime={kind:"interval";start:string;end:string}|{kind:"instant";at:string;boundary?:"start"|"end";basis?:"created"}|{kind:"date";day:string};
 export type TimelineEvent={id:string;source:Source;kind:string;title:string;time:EventTime;evidence:string;href:string;metrics:Record<string,number|null>;detail?:string;color?:string;evidenceSegments?:{start:string;end:string;evidence:string}[]};
 export type Day={day:string;start:number;end:number;future:boolean;observedUntil?:number;eventCount?:number;coverage?:Partial<Record<Source,string>>;events:TimelineEvent[];summaries:Partial<Record<Source,Record<string,number|null>|null>>};
 export type Report={timezone:string;availableSources:Source[];sources:{source:Source;status:"ok"|"error"}[];days:Day[]};

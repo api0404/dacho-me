@@ -25,7 +25,7 @@ const refresh=useRecordRefresh({domains:["nutrition","training","activity","jour
 watch([()=>props.day,()=>appUser.value?.id],()=>{report.value=undefined;void load();},{immediate:true});
 const rows=computed(()=>[...(report.value?.days[0]?.events??[])].filter(e=>e.time.kind!=="date"&&e.evidence!=="unknown").reverse().slice(0,4).map(e=>{
   const at=e.time.kind==="interval"?e.time.start:e.time.kind==="instant"?e.time.at:"";
-  return {label:e.title,value:new Intl.DateTimeFormat(undefined,{timeZone:report.value?.timezone,hour:"2-digit",minute:"2-digit"}).format(new Date(at)),secondary:labels[e.source],href:e.href};
+  return {label:e.title,value:new Intl.DateTimeFormat(undefined,{timeZone:report.value?.timezone,hour:"2-digit",minute:"2-digit"}).format(new Date(at)),secondary:labels[e.source]+(e.time.kind==="instant"&&e.time.basis==="created"?" · Logged":""),href:e.href};
 }));
 const partial=computed(()=>report.value?.sources.some(s=>s.status==="error"));
 </script>

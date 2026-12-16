@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {bounds,eventTime,eventOnDay,unionIntervals,activityWindows,consolidatePlaces} from "../dist/src/domains/timeline/model.js";
+import {bounds,eventTime,recordedTime,eventOnDay,unionIntervals,activityWindows,consolidatePlaces} from "../dist/src/domains/timeline/model.js";
 test("local day bounds follow daylight saving",()=>{
   assert.equal((bounds("2026-03-29","2026-03-29","Europe/Vienna")[0].end-bounds("2026-03-29","2026-03-29","Europe/Vienna")[0].start)/3600000,23);
   const [day]=bounds("2026-10-25","2026-10-25","Europe/Vienna");assert.equal((day.end-day.start)/3600000,25);
@@ -32,4 +32,14 @@ test("contiguous visits consolidate without losing reconstructed evidence",()=>{
  const groups=consolidatePlaces([event(0,1000,"observed"),event(1000,2000,"reconstructed"),event(3000,4000,"observed")]);
  assert.equal(groups.length,2);assert.equal(groups[0].evidenceSegments.length,2);
  assert.equal(groups[0].evidence,"reconstructed");
+});
+
+test("creation time is a same-day fallback, not a new effective date",()=>{
+ const tz="Europe/Vienna",day="2026-12-16",created="2026-12-16T18:20:00Z";
+ assert.deepEqual(recordedTime(day,null,created,tz),{kind:"instant",at:"2026-12-16T18:20:00.000Z",basis:"created"});
+ assert.deepEqual(recordedTime(day,"2026-12-16T12:00:00Z",created,tz),{kind:"instant",at:"2026-12-16T12:00:00.000Z"});
+ assert.deepEqual(recordedTime("2026-12-15",null,created,tz),{kind:"date",day:"2026-12-15"});
+ assert.deepEqual(recordedTime(day,null,"2026-12-16T23:30:00Z",tz),{kind:"date",day});
+ assert.deepEqual(recordedTime("2026-12-17",null,"2026-12-16T23:30:00Z",tz),{kind:"instant",at:"2026-12-16T23:30:00.000Z",basis:"created"});
+ assert.deepEqual(recordedTime(day,null,null,tz),{kind:"date",day});
 });
