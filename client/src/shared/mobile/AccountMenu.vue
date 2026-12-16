@@ -39,16 +39,8 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
       /></a>
     </div>
     <div class="app-account-group" role="group" aria-label="Configuration">
-      <a href="/more?settings=profile"
-        ><AppIcon name="account" :size="20" /><span>Account</span
-        ><AppIcon name="right" :size="16" class="app-menu-chevron"
-      /></a>
       <a href="/more?settings=all"
         ><AppIcon name="settings" :size="20" /><span>Settings</span
-        ><AppIcon name="right" :size="16" class="app-menu-chevron"
-      /></a>
-      <a href="/more?settings=integrations"
-        ><AppIcon name="integrations" :size="20" /><span>Integrations</span
         ><AppIcon name="right" :size="16" class="app-menu-chevron"
       /></a>
       <a href="/changelog"

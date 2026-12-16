@@ -9,7 +9,9 @@ import { appearance, setAppearance } from "../../shared/theme";
 import { apiJson } from "../../shared/api";
 import { accountTimezone, setCalendarTimezone } from "../../shared/calendar";
 import type { BoostcampStatus } from "../boostcamp/status";
-import type { IconName } from "../../shared/icons";
+import type { ModuleGrants } from "../../shared/types";
+import { settingsGroups, integrationGroups, settingsEntry, settingsHref, settingsParent, visibleSettingsGroups } from "../../shared/settings";
+import type { SettingsEntry } from "../../shared/settings";
 import SettingsRow from "./SettingsRow.vue";
 import "./settings.css";
 const Account = defineAsyncComponent(
@@ -33,11 +35,11 @@ const Tracking = defineAsyncComponent(() => import("./TrackingSettings.vue"));
 const area = computed(
   () => locationUrl.value.searchParams.get("settings") || "all",
 );
-const allowed = (key: string) =>
+const allowed = (key: keyof ModuleGrants) =>
   appUser.value?.role === "admin" ||
-  appGrants.value?.[key as "nutrition"] === true;
+  appGrants.value?.[key] === true;
 const boostcampStatus = ref("Checking…"),
-  healthStatus = ref("Checking…"), skilineStatus = ref("Checking…");
+  healthStatus = ref("Checking…"), skilineStatus = ref("Checking…"), notionStatus = ref("Checking…");
 const timezoneDraft = ref(accountTimezone.value), timezoneBusy = ref(false), timezoneNotice = ref("");
 watch(accountTimezone, value => { timezoneDraft.value = value; });
 async function saveTimezone() {
@@ -51,92 +53,23 @@ async function saveTimezone() {
     timezoneNotice.value = error instanceof Error ? error.message : "Could not save time zone.";
   } finally { timezoneBusy.value = false; }
 }
-const groups = computed(() =>
-  [
-    {
-      label: "Account",
-      rows: [
-        row("profile", "Profile", "Name, photo, email", "account"),
-        row("general", "General", accountTimezone.value, "account"),
-        row(
-          "appearance",
-          "Appearance",
-          appearance.value[0].toUpperCase() + appearance.value.slice(1),
-          "appearance",
-        ),
-        row("security", "Security", "Password and sessions", "security"),
-      ],
-    },
-    {
-      label: "Tracking",
-      rows: [
-        allowed("nutrition")
-          ? row(
-              "nutrition",
-              "Nutrition",
-              "Daily calorie and macro targets",
-              "nutrition",
-            )
-          : null,
-        allowed("weight")
-          ? row("body", "Body", "Weight target and measurements", "weight")
-          : null,
-        allowed("boostcamp")
-          ? row(
-              "activity",
-              "Activity",
-              "Training plan and preferences",
-              "activity",
-            )
-          : null,
-      ].filter(Boolean),
-    },
-    {
-      label: "Connected services",
-      rows: [
-        allowed("boostcamp")
-          ? row("boostcamp", "Boostcamp", boostcampStatus.value, "training")
-          : null,
-        allowed("boostcamp")
-          ? row("apple-health", "Apple Health", healthStatus.value, "health")
-          : null,
-        allowed("boostcamp") ? row("skiline", "Skiline", skilineStatus.value, "activity") : null,
-        row(
-          "notion",
-          "Notion",
-          "Tracker exports and command inbox",
-          "notion",
-        ),
-        row(
-          "integrations",
-          "Integrations & API access",
-          allowed("files")
-            ? "AI assistants, upload keys, ShareX"
-            : "AI assistant access",
-          "integrations",
-        ),
-      ].filter(Boolean),
-    },
-    {
-      label: "Data",
-      rows: [
-        row("data", "Data & privacy", "Exports and account management", "data"),
-      ],
-    },
-  ].filter((group) => group.rows.length),
-);
-function row(key: string, title: string, description: string, icon: IconName) {
-  return { key, title, description, icon };
+const groups = computed(() => visibleSettingsGroups(settingsGroups, allowed));
+const providers = computed(() => visibleSettingsGroups(integrationGroups, allowed));
+const selection = computed(() => settingsEntry(area.value));
+const access = computed(() => area.value === "all" || (!!selection.value && (!selection.value.grant || allowed(selection.value.grant))));
+function description(entry: SettingsEntry) {
+  if (entry.key === "general") return accountTimezone.value;
+  if (entry.key === "appearance") return appearance.value[0].toUpperCase() + appearance.value.slice(1);
+  const statuses: Partial<Record<SettingsEntry["key"], string>> = { boostcamp: boostcampStatus.value, "apple-health": healthStatus.value, skiline: skilineStatus.value, notion: notionStatus.value };
+  return statuses[entry.key] ? entry.description + " · " + statuses[entry.key] : entry.description;
 }
-const selection = computed(() =>
-  groups.value
-    .flatMap((group) => group.rows)
-    .find((item) => item?.key === area.value),
-);
-const access = computed(() => !!selection.value || area.value === "all");
 async function load() {
   await loadAccess();
+  if (area.value !== "integrations") return;
   const tasks: Promise<unknown>[] = [];
+  tasks.push(apiJson<{ enabled: boolean; connected: boolean; commands?: { error: string | null } }>("/notion-adapter", { cache: "no-store" }).then(status => {
+    notionStatus.value = !status.enabled ? "Unavailable" : !status.connected ? "Disconnected" : status.commands?.error ? "Command error" : "Connected";
+  }).catch(() => { notionStatus.value = "Status unavailable"; }));
   if (allowed("boostcamp")) {
     tasks.push(apiJson<{skiline:{state:string}}>("/training/sports/providers").then(v=>{skilineStatus.value=v.skiline.state.replaceAll("_"," ");}).catch(()=>{skilineStatus.value="Status unavailable";}));
     tasks.push(
@@ -182,14 +115,14 @@ async function refresh() {
   try {
     await load();
   } catch {
-    boostcampStatus.value = healthStatus.value = "Status unavailable";
+    boostcampStatus.value = healthStatus.value = skilineStatus.value = notionStatus.value = "Status unavailable";
   }
 }
 onMounted(() => {
   void refresh();
 });
 watch(area, () => {
-  if (area.value === "all") void refresh();
+  if (area.value === "integrations" || area.value === "all") void refresh();
 });
 </script>
 <template>
@@ -219,11 +152,11 @@ watch(area, () => {
             <template v-for="item in group.rows" :key="item!.key"
               ><SettingsRow
                 v-if="item"
-                :href="'/more?settings=' + item.key"
+                :href="settingsHref(item)"
                 :title="item.title"
-                :description="item.description"
+                :description="description(item)"
                 :icon="item.icon"
-                :selected="area === item.key"
+                :selected="area === item.key || (item.key === 'integrations' && settingsParent(area) === 'integrations')"
                 :compact="area !== 'all'"
             /></template>
           </div>
@@ -231,6 +164,16 @@ watch(area, () => {
       </nav>
       <div v-if="area !== 'all'" class="settings-detail" :key="area">
         <p v-if="!access">Access unavailable.</p>
+        <template v-else-if="area === 'integrations'">
+          <p class="muted">Manage connected services, device sources and application access.</p>
+          <section v-for="group in providers" :key="group.label" class="settings-section">
+            <h2>{{ group.label }}</h2>
+            <div class="settings-group">
+              <SettingsRow v-for="entry in group.rows" :key="entry.key"
+                :href="settingsHref(entry)" :title="entry.title" :description="description(entry)" :icon="entry.icon" />
+            </div>
+          </section>
+        </template>
         <Account
           v-else-if="
             area === 'profile' || area === 'security' || area === 'data'
@@ -256,7 +199,7 @@ watch(area, () => {
         <Skiline v-else-if="area === 'skiline'" />
         <Notion v-else-if="area === 'notion'" />
         <Integrations
-          v-else-if="area === 'integrations'"
+          v-else-if="area === 'api-access'"
           :can-upload="allowed('files')"
         />
         <section

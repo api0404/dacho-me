@@ -33,7 +33,7 @@ let controller: ReturnType<typeof mountLibrary> | undefined;
 function openView(focus = false) {
   if (!signedIn.value) return;
   if (hash.value === "api-keys") {
-    navigate("/more?settings=integrations", { replace: true });
+    navigate("/more?settings=api-access", { replace: true });
     return;
   }
   if (view.value === "links") controller?.openLinks();

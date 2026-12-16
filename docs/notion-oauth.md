@@ -33,7 +33,7 @@ A signed event only wakes an enabled inbox with the exact stored workspace and s
 
 ## New account
 
-Open Settings → Notion, optionally authorize the private Command Inbox, and choose **Connect Notion**. In Notion choose **Duplicate template**, in a private destination. The OAuth response contains the duplicated page ID; no ID or key is copied manually. The guide and consented inbox are provisioned using the existing helpers. If provisioning cannot be confirmed, the connection is retained and the settings page exposes the existing guide/repair controls. Choosing existing pages instead of the template for a new connection is not supported in this initial flow; retry with the template or use manual connection.
+Open Settings → Integrations → Notion, optionally authorize the private Command Inbox, and choose **Connect Notion**. In Notion choose **Duplicate template**, in a private destination. The OAuth response contains the duplicated page ID; no ID or key is copied manually. The guide and consented inbox are provisioned using the existing helpers. If provisioning cannot be confirmed, the connection is retained and the settings page exposes the existing guide/repair controls. Choosing existing pages instead of the template for a new connection is not supported in this initial flow; retry with the template or use manual connection.
 
 Connect the user's own Notion workspace to their ChatGPT Notion connector separately. Ask the assistant to find the START HERE guide and run a harmless `describe_tools` command with a fresh request ID. Confirm the result before attempting writes.
 

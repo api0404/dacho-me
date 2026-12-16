@@ -109,6 +109,11 @@ onMounted(load);
         href="/more?settings=apple-health"
         title="Apple Health & Shortcuts"
       />
+      <SettingsRow
+        v-if="area === 'activity'"
+        href="/more?settings=skiline"
+        title="Skiline synchronization"
+      />
     </div>
   </div>
 </template>

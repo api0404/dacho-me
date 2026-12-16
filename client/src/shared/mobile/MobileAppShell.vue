@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { settingsEntry, settingsParent, settingsUrl } from "../settings";
 import { pageForPath } from "../page";
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { appUser, appGrants, loadAccess } from "./access";
@@ -100,7 +101,7 @@ const root = computed(() =>
   settingsArea.value
     ? settingsArea.value === "all"
       ? "/more"
-      : "/more?settings=all"
+      : settingsUrl(settingsParent(settingsArea.value))
     : locationUrl.value.searchParams.has("session")
       ? "/training#sessions"
       : locationUrl.value.searchParams.has("exercise")
@@ -125,22 +126,7 @@ const title = computed(() =>
   settingsArea.value
     ? settingsArea.value === "all"
       ? "Settings"
-      : (
-          {
-            goals: "Goals",
-            nutrition: "Nutrition",
-            body: "Body",
-            activity: "Activity",
-            profile: "Profile",
-            appearance: "Appearance",
-            security: "Security",
-            boostcamp: "Boostcamp",
-            "apple-health": "Apple Health",
-            notion: "Notion",
-            integrations: "Integrations & API access",
-            data: "Data & privacy",
-          } as Record<string, string>
-        )[settingsArea.value] || "Settings"
+      : settingsEntry(settingsArea.value)?.title || "Settings"
     : locationUrl.value.searchParams.has("session")
       ? "Sessions"
       : locationUrl.value.searchParams.has("exercise")

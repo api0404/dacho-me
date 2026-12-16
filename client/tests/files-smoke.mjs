@@ -188,7 +188,7 @@ try {
   assert.equal(resumeReads,1);
   assert.ok(await page.evaluate(key=>localStorage.getItem(key),resumeKey));
   await page.goto(base + "/files#api-keys");
-  await page.waitForURL("**/more?settings=integrations");
+  await page.waitForURL("**/more?settings=api-access");
   const integrations = page.locator("#integrations");
   await integrations.getByRole("heading", { name: "AI assistants", exact: true }).waitFor();
   assert.equal(await integrations.getByRole("link", { name: /Manage access/ }).getAttribute("href"), "/oauth/connections");
