@@ -51,7 +51,7 @@ async function mockWorkspace(route) {
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
   if (path === "/api/weight/settings") return json({ connected: true, source, target: 80 });
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
-  if (path === "/api/activity/history") { activityReads++; return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-24", to: "2026-11-30", days: [{ day: "2026-11-30", steps: 8420, capturedAt: "2026-11-30T17:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, 30, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, 30, hour + 1)).toISOString(), steps: hour === 1 ? 8420 : 0, complete: true })) }] }); }
+  if (path === "/api/activity/history") { activityReads++; return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-23", to: "2026-11-30", days: Array.from({ length: 8 }, (_, index) => { const date = 23 + index, day = "2026-11-" + date, steps = index === 7 ? 8420 : 6000 + index * 1000; return { day, steps, capturedAt: day + "T23:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, date, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, date, hour + 1)).toISOString(), steps: hour === 1 ? steps : 0, complete: true })) }; }) }); }
   if (path === "/api/nutrition/settings") return json({ connected: true, sources: { catalog: source, entries: source, daily: source, goals: source } });
   if (path === "/api/nutrition/history") {
     await historyRefreshGate;
@@ -276,7 +276,8 @@ try {
   await tab("Home").click();
   await page.locator(".home-nutrition .widget-metric-pair-main .widget-metric-amount").getByText("502", { exact: true }).waitFor();
   await page.locator(".home-activity .widget-metric-pair-main .widget-metric-amount").getByText("8,420", { exact: true }).waitFor();
-  await page.locator(".home-activity .widget-metric-pair-secondary .widget-metric-amount").getByText("8,420", { exact: true }).waitFor();
+  await page.locator(".home-activity .widget-metric-pair-secondary .widget-metric-amount").getByText("9,000", { exact: true }).waitFor();
+  assert.equal(await page.locator(".home-movement-trend").getByText("7/7 complete days", { exact: true }).count(), 0);
   assert.equal(await page.locator(".home-card-content > .home-card:visible").count(), 6);
   assert.equal(await page.locator('[data-home-card="actions"]').count(), 0);
   await page.getByRole("button", { name: "Customize Home", exact: true }).click();
