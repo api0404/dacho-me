@@ -441,7 +441,7 @@ onUnmounted(stopPolling);
 
     <template v-if="data.studio" #footer>
       <p v-if="gymAdvice" class="home-note"><strong>{{gymAdvice}}</strong></p>
-      <WidgetAction v-if="standalone" href="/more?settings=activity#bedtime" icon="calendar">Bedtime</WidgetAction>
+      <WidgetAction v-if="standalone" href="/more?settings=preferences#bedtime" icon="calendar">Bedtime</WidgetAction>
       <WidgetAction v-else href="/training#occupancy">Details</WidgetAction>
     </template>
     <details v-if="standalone && experimental && experimental.estimatedPeople !== null" class="gym-occupancy-model">

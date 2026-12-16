@@ -114,7 +114,7 @@ const active = computed(() => {
 });
 const settings = computed(() => active.value === "Settings");
 const href = (tab: Tab, query = "") => {
-  if (tab === "Settings") return "/more?settings=activity";
+  if (tab === "Settings") return "/more?settings=preferences";
   const exercise =
     tab === "Exercises" && seriesId.value
       ? "?exercise=" + encodeURIComponent(seriesId.value)
@@ -520,7 +520,7 @@ onMounted(() => {
         <a
           v-if="!settingsOnly"
           class="module-link"
-          href="/more?settings=activity"
+          href="/more?settings=preferences"
           >Settings</a
         ></template
       >
@@ -603,7 +603,7 @@ onMounted(() => {
       </PageToolbar>
       <template v-if="settings">
         <section id="activity-settings" class="dashboard-panel dashboard-inset">
-          <a href="/more?settings=activity">Manage Activity settings</a>
+          <a href="/more?settings=preferences">Manage Activity settings</a>
         </section>
       </template>
       <GymOccupancyPage v-else-if="active === 'Gym occupancy'" />

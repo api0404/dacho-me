@@ -190,7 +190,7 @@ watch(area, () => {
         <PlacesConfiguration v-if="access && area === 'data' && allowed('places')" section="privacy" />
         <DigitalConfiguration v-if="access && area === 'data' && allowed('digital_activity')" settings-section="privacy" />
         <section
-          v-if="access && area === 'data'
+          v-if="access && area === 'data'"
           class="dashboard-panel dashboard-inset settings-data-exports"
         >
           <h2>Tracking exports</h2>

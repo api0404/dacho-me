@@ -43,10 +43,7 @@ async function open(width) {
       return route.fulfill({ json: row });
     }
     if (type === "settings") return route.fulfill({ json: settings });
-    if (type === "target") {
-      settings = { ...settings, ...request.postDataJSON() };
-      return route.fulfill({ json: { target: settings.target } });
-    }
+    if (type === "target") return route.fulfill({status:409,json:{error:"Manage goals instead"}});
     if (method === "POST") {
       const values = request.postDataJSON();
       assert.match(values.booking, /^[0-9a-f-]{36}$/);
@@ -185,18 +182,13 @@ try {
   mobile.once("dialog", dialog => dialog.accept());
   await list.getByRole("button", { name: "Remove measurement 77.0 kg" }).click();
   await mobile.getByText("Measurement removed.").waitFor();
-  await mobile.getByRole("button", { name: "Edit target weight" }).click();
-  await mobile.getByLabel("Target weight (kg)").fill("84.5");
-  await mobile.getByRole("button", { name: "Save target" }).click();
-  await mobile.getByText("Target updated.").waitFor();
-  assert.equal(settings.target, 84.5);
+  assert.equal(await mobile.getByRole("button", {name:"Edit target weight"}).count(),0);
+  assert.equal(await mobile.getByRole("link", {name:"Manage goals",exact:true}).getAttribute("href"),"/goals");
   const timeOrigin = await mobile.evaluate(() => performance.timeOrigin);
   const nav = mobile.getByRole("navigation", { name: "Body" });
   await mobile.getByRole("button", { name: "Body actions" }).click();
-  await mobile.getByRole("link", { name: "Body settings" }).click();
-  await mobile.getByRole("heading", { name: "Weight target" }).waitFor();
-  assert.equal(new URL(mobile.url()).searchParams.get("settings"), "body");
-  await mobile.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Body", exact: true }).click();
+  assert.equal(await mobile.getByRole("link", { name: "Weight goals" }).getAttribute("href"), "/goals");
+  await mobile.keyboard.press("Escape");
   await mobile.getByRole("heading", { name: "Overview" }).waitFor();
   assert.equal(await mobile.evaluate(() => performance.timeOrigin), timeOrigin);
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -255,10 +247,8 @@ try {
   await targetCard.getByText(estimatedDate, { exact: true }).waitFor();
   await chartHorizon.selectOption("0");
   await targetCard.getByText(estimatedDate, { exact: true }).waitFor();
-  await targetPage.getByRole("button", { name: "Edit target weight" }).click();
-  await targetPage.getByLabel("Target weight (kg)").fill("75");
-  await targetPage.getByRole("button", { name: "Save target" }).click();
-  await targetPage.getByText("Target updated.").waitFor();
+  settings = { ...settings, target:75, direction:"loss" };
+  await targetPage.reload();
   await targetCard.getByText("The recent trend is moving away from your goal.").waitFor();
   await targetPage.close();
 

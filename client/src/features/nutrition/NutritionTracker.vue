@@ -683,7 +683,7 @@ onActivated(() => {
         ><JsonExportButton v-if="!settingsOnly" scope="nutrition" /><a
           v-if="!settingsOnly"
           class="module-link"
-          href="/more?settings=nutrition"
+          href="/more?settings=preferences"
           >Settings</a
         ></template
       >

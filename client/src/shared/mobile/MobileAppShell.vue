@@ -197,15 +197,9 @@ const exportAvailable = computed(
     [...exportActions.values()].includes(exportScope.value),
 );
 const settingsLink = computed(() =>
-  section.value === "goals"
-    ? "/more?settings=goals"
-    : section.value === "boostcamp"
-      ? "/more?settings=activity"
-      : section.value === "weight"
-        ? "/more?settings=body"
-        : section.value === "nutrition"
-          ? "/more?settings=nutrition"
-          : undefined,
+  section.value === "boostcamp" || section.value === "nutrition"
+    ? "/more?settings=preferences"
+    : section.value === "weight" ? "/goals" : undefined,
 );
 let lastResume = 0;
 let relaxedHeight = innerHeight,
@@ -404,7 +398,7 @@ async function runToastAction() {
     >
     <AppSheet :open="sheet" :title="label + ' actions'" @close="sheet = false">
       <a v-if="settingsLink" :href="settingsLink" class="app-menu-link"
-        >{{ label }} settings</a
+        >{{ section === 'weight' ? 'Weight goals' : label + ' settings' }}</a
       >
       <JsonExportButton
         v-if="exportAvailable && exportScope"
