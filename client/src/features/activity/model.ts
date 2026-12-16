@@ -173,7 +173,23 @@ export function stepPeriods(history: ActivityHistory, period: "weekly" | "monthl
   for (const day of history.days) if (day.day < history.to && completeDay(day)) groups.get(key(day.day))?.push(day);
   return [...groups].sort(([a],[b]) => a.localeCompare(b)).map(([start, days]) => ({ start, average: average(days), count: days.length }));
 }
+/** Seven calendar days strictly before the anchor; missing or partial days stay null. */
+export function previousStepWindow(days: ActivityDay[], anchor: string) {
+  const dates = Array.from({ length: 7 }, (_, index) =>
+    new Date(dayStamp(anchor) - (7 - index) * DAY).toISOString().slice(0, 10),
+  );
+  const byDay = new Map(days.filter(completeDay).map(day => [day.day, day]));
+  const completed = dates.flatMap(date => {
+    const day = byDay.get(date);
+    return day ? [day] : [];
+  });
+  return {
+    dates,
+    values: dates.map(date => byDay.get(date)?.steps ?? null),
+    count: completed.length,
+    average: average(completed),
+  };
+}
 export function recentStepAverage(history: ActivityHistory) {
-  const from = dayStamp(history.to) - 7 * DAY;
-  return average(history.days.filter(day => day.day < history.to && dayStamp(day.day) >= from && completeDay(day)));
+  return previousStepWindow(history.days, history.to).average;
 }

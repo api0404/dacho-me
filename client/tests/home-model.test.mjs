@@ -255,7 +255,7 @@ test("Next Workout resolves raw Boostcamp position instead of indexing sorted na
 });
 
 const stepsCompiled = await build({ entryPoints: [new URL("../src/features/activity/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { stepPeriods, recentStepAverage } = await import("data:text/javascript;base64," + Buffer.from(stepsCompiled.outputFiles[0].text).toString("base64"));
+const { stepPeriods, recentStepAverage, previousStepWindow } = await import("data:text/javascript;base64," + Buffer.from(stepsCompiled.outputFiles[0].text).toString("base64"));
 test("step averages exclude incomplete and missing days, and group calendar weeks and months", () => {
   const day = (date, steps, complete = true) => ({ day: date, steps, buckets: [{ steps, complete }] });
   const history = { from: "2026-11-24", to: "2026-12-03", days: [day("2026-11-26", 6000), day("2026-11-29", 10000), day("2026-11-30", 8000), day("2026-12-01", 12000), day("2026-12-02", 1000, false), day("2026-12-03", 2000, false)] };
@@ -328,4 +328,24 @@ test("settings registry groups integrations and respects module grants", async (
   assert.deepEqual(settingsGroups.flatMap(group=>group.rows.map(row=>row.key)), ["account","appearance","workspace","preferences","places","activity-rules","journal","integrations","data"]);
   assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=body")).pathname, "/goals");
   assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=nutrition")).search, "?settings=preferences");
+});
+
+test("Movement uses seven previous calendar days, including the oldest day but never the anchor", () => {
+  const day = (date, steps, complete = true) => ({ day: date, steps, buckets: [{ steps, complete }] });
+  const anchor = "2026-12-03";
+  const dates = ["2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"];
+  const days = [
+    day("2026-11-25", 99000),
+    ...dates.map((date, index) => day(date, index * 1000)),
+    day(anchor, 99000),
+    day("2026-12-04", 99000),
+  ];
+  const complete = previousStepWindow(days, anchor);
+  assert.deepEqual(complete, { dates, values: [0, 1000, 2000, 3000, 4000, 5000, 6000], count: 7, average: 3000 });
+  assert.equal(recentStepAverage({ to: anchor, days }), complete.average);
+  const partial = previousStepWindow(days.filter(d => d.day !== dates[1]).map(d => d.day === dates[6] ? day(d.day, 6000, false) : d), anchor);
+  assert.deepEqual(partial.values, [0, null, 2000, 3000, 4000, 5000, null]);
+  assert.equal(partial.count, 5);
+  assert.equal(partial.average, 2800);
+  assert.deepEqual(previousStepWindow([], anchor), { dates, values: Array(7).fill(null), count: 0, average: null });
 });

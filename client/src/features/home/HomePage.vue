@@ -66,7 +66,7 @@ import {
   type Measurement,
   type WeightSettings,
 } from "../weight/model";
-import { average, completeDay, type ActivityHistory } from "../activity/model";
+import { previousStepWindow, type ActivityHistory } from "../activity/model";
 import { durationLabel, sessionLabel, type Analytics } from "../training/model";
 import {
   dateAt,
@@ -451,18 +451,9 @@ const weightGap = computed(() =>
       )
     : null,
 );
-const completeActivity = computed(
-  () =>
-    activity.value?.days.filter(
-      (item) =>
-        item.day >= dateAt(day.value, -6) &&
-        item.day <= day.value &&
-        completeDay(item),
-    ) ?? [],
+const movementWindow = computed(() =>
+  previousStepWindow(activity.value?.days ?? [], day.value),
 );
-const activityAverage = computed(() => average(completeActivity.value));
-const movementTrendDates = computed(()=>Array.from({length:7},(_,i)=>dateAt(day.value,i-6)));
-const movementTrend = computed(()=>movementTrendDates.value.map(date=>completeActivity.value.find(item=>item.day===date)?.steps??null));
 const workout = computed(() =>
   training.value ? trainingOverview(training.value, day.value) : null,
 );
@@ -707,7 +698,7 @@ async function loadSources(only?: readonly string[]) {
               98,
               Math.ceil(
                 (Date.parse(today()) - Date.parse(selectedDay)) / 86400000,
-              ) + 7,
+              ) + 8,
             ),
           );
           const data = await apiJson<ActivityHistory>(
@@ -906,11 +897,11 @@ onUnmounted(() => {
               <template v-else-if="activity">
                 <WidgetMetricPair>
                   <WidgetMetric :value="count(activityDay?.steps)" label="Steps" :context="movement.historical?'Latest · '+formatDay(activityDay!.day):undefined"/>
-                  <template #secondary><WidgetMetric :value="count(activityAverage)" label="7-day avg." secondary/></template>
+                  <template #secondary><WidgetMetric :value="count(movementWindow.average)" label="7-day avg." secondary/></template>
                 </WidgetMetricPair>
-                <div v-if="completeActivity.length" class="home-movement-trend">
-                  <p class="widget-metric-label">{{completeActivity.length}}/7 complete days</p>
-                  <WidgetSparkline :values="movementTrend" :labels="movementTrendDates" label="Completed daily steps" unit="steps"/>
+                <div class="home-movement-trend">
+                  <p v-if="movementWindow.count < 7" class="widget-metric-label">{{movementWindow.count}}/7 complete days</p>
+                  <WidgetSparkline v-if="movementWindow.count" :values="movementWindow.values" :labels="movementWindow.dates" label="Completed daily steps" unit="steps"/>
                 </div>
               </template>
               <WidgetState v-else-if="errors.activity" title="Unable to refresh movement" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
