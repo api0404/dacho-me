@@ -18,6 +18,7 @@ const mode=computed(()=>locationUrl.value.searchParams.get("mode")==="week"?"wee
 const from=computed(()=>mode.value==="week"?weekStart(day.value):day.value);
 const to=computed(()=>mode.value==="week"?shift(from.value,6):from.value);
 const report=ref<Report>(),loading=ref(false),error=ref(""),selected=ref<TimelineEvent>(),hidden=ref<Source[]>([]);
+const timedLimit=ref(80),untimedLimit=ref(80);
 let generation=0;
 function go(date:string,view=mode.value){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date)))return;navigate(root+"&day="+date+(view==="week"?"&mode=week":""));}
 async function load(){
@@ -26,24 +27,25 @@ async function load(){
   loading.value=true;error.value="";
   const revision=refresh.freshness.capture();
   try{
-    const result=await apiJson<Report>("/timeline?from="+from.value+"&to="+to.value,{cache:"no-store"});
+    const result=await apiJson<Report>("/timeline?from="+from.value+"&to="+to.value+(mode.value==="week"?"&mode=summary":""),{cache:"no-store"});
     if(token===generation&&owner===appUser.value?.id){report.value=result;refresh.freshness.markFresh(revision);}
   }catch(e){if(token===generation){report.value=undefined;error.value=e instanceof Error?e.message:"Could not load timeline.";}}
   finally{if(token===generation)loading.value=false;}
 }
 const refresh=useRecordRefresh({domains:["nutrition","training","activity","journal","places","digital-activity"],isActive:()=>locationUrl.value.searchParams.get("view")==="timeline",load,maxAge:30_000});
-watch([from,to,accountTimezone,()=>appUser.value?.id],()=>{selected.value=undefined;report.value=undefined;void load();},{immediate:true});
+watch([from,to,accountTimezone,()=>appUser.value?.id],()=>{selected.value=undefined;report.value=undefined;timedLimit.value=80;untimedLimit.value=80;void load();},{immediate:true});
 const current=computed(()=>report.value?.days[0]);
 const sources=computed(()=>report.value?.availableSources.filter(s=>!hidden.value.includes(s))??[]);
 const events=computed(()=>current.value?.events.filter(e=>sources.value.includes(e.source))??[]);
 const timed=computed(()=>events.value.filter(e=>e.time.kind!=="date"));
 const untimed=computed(()=>events.value.filter(e=>e.time.kind==="date"));
-function toggle(s:Source){hidden.value=hidden.value.includes(s)?hidden.value.filter(v=>v!==s):[...hidden.value,s];}
+function toggle(s:Source){selected.value=undefined;timedLimit.value=80;untimedLimit.value=80;hidden.value=hidden.value.includes(s)?hidden.value.filter(v=>v!==s):[...hidden.value,s];}
 const time=(at:string|number)=>new Intl.DateTimeFormat(undefined,{timeZone:report.value?.timezone??accountTimezone.value,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(at));
 function eventLabel(e:TimelineEvent){const t=e.time;return t.kind==="date"?"Time unknown":t.kind==="instant"?time(t.at)+(t.boundary?" · "+t.boundary:""):time(t.start)+"–"+time(t.end);}
 function dateLabel(d:string){return new Intl.DateTimeFormat(undefined,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(d+"T12:00:00Z"));}
 function value(d:Day,s:Source,key:string){return d.summaries[s]?.[key]??null;}
 function number(v:number|null,suffix=""){return v==null?"—":Math.round(v).toLocaleString()+suffix;}
+function metricLabel(key:string){return ({durationSeconds:"Recorded duration (s)",reconstructedSeconds:"Reconstructed time (s)",kcal:"Energy (kcal)",protein:"Protein (g)",carbs:"Carbohydrates (g)",fat:"Fat (g)"} as Record<string,string>)[key]??key;}
 const summaryFields=[{source:"digital" as const,label:"Estimated computer activity",key:"estimatedSeconds",format:duration},{source:"nutrition" as const,label:"Energy intake",key:"kcal",format:(n:number|null)=>number(n," kcal")},{source:"activity" as const,label:"Timed activity",key:"elapsedSeconds",format:duration},{source:"places" as const,label:"Time at places",key:"trackedSeconds",format:duration}];
 </script>
 <template>
@@ -79,28 +81,30 @@ const summaryFields=[{source:"digital" as const,label:"Estimated computer activi
                 <button v-for="item in row" :key="item.event.id" type="button" :class="['timeline-segment','evidence-'+item.event.evidence,{'timeline-point':item.event.time.kind==='instant'}]" :style="{left:item.left+'%',width:item.width+'%'}" :title="item.event.title+' · '+eventLabel(item.event)" :aria-label="item.event.title+' · '+eventLabel(item.event)+' · '+item.event.evidence" @click="selected=item.event"><span v-if="item.width>9">{{item.event.title}}</span></button>
               </div>
             </div>
-            <small class="muted">Striped segments indicate estimated or reconstructed time; blank areas do not imply inactivity.</small>
+            <small class="muted">Striped segments indicate estimated or reconstructed time. Overlapping categories are not additive; blank areas do not imply inactivity.</small>
           </section>
           <div class="timeline-detail-grid">
             <section class="dashboard-panel dashboard-inset">
               <h2>Recorded events</h2>
               <p v-if="!timed.length" class="muted">No timed events recorded.</p>
               <div class="timeline-list">
-                <button v-for="e in timed" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">{{eventLabel(e)}}</small><span><strong>{{e.title}}</strong><small class="muted">{{labels[e.source]}} · {{e.evidence}}</small></span><span aria-hidden="true">›</span></button>
+                <button v-for="e in timed.slice(0,timedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">{{eventLabel(e)}}</small><span><strong>{{e.title}}</strong><small class="muted">{{labels[e.source]}} · {{e.evidence}}</small></span><span aria-hidden="true">›</span></button>
               </div>
+              <button v-if="timed.length>timedLimit" type="button" @click="timedLimit+=80">Show more ({{timed.length-timedLimit}} remaining)</button>
               <h2 v-if="untimed.length">Without recorded time</h2>
               <div class="timeline-list">
-                <button v-for="e in untimed" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">—</small><span><strong>{{e.title}}</strong><small class="muted">{{labels[e.source]}}</small></span><span aria-hidden="true">›</span></button>
+                <button v-for="e in untimed.slice(0,untimedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">—</small><span><strong>{{e.title}}</strong><small class="muted">{{labels[e.source]}}</small></span><span aria-hidden="true">›</span></button>
               </div>
+              <button v-if="untimed.length>untimedLimit" type="button" @click="untimedLimit+=80">Show more ({{untimed.length-untimedLimit}} remaining)</button>
             </section>
             <aside class="dashboard-panel dashboard-inset timeline-desktop-detail" v-if="selected">
               <h2>{{selected.title}}</h2><p>{{eventLabel(selected)}}</p><p class="muted">{{selected.evidence}} · {{labels[selected.source]}}</p><p v-if="selected.detail">{{selected.detail}}</p>
-              <dl><template v-for="(v,k) in selected.metrics" :key="k"><dt>{{k}}</dt><dd>{{v??'—'}}</dd></template></dl>
+              <dl><template v-for="(v,k) in selected.metrics" :key="k"><dt>{{metricLabel(k)}}</dt><dd>{{v??'—'}}</dd></template></dl>
               <a :href="selected.href">Open source →</a><button type="button" @click="selected=undefined">Close</button>
             </aside>
           </div>
           <AppSheet :open="!!selected&&!desktop" :title="selected?.title??'Event details'" class="timeline-mobile-detail" @close="selected=undefined">
-            <template v-if="selected"><p>{{eventLabel(selected)}}</p><p class="muted">{{labels[selected.source]}} · {{selected.evidence}}</p><p v-if="selected.detail">{{selected.detail}}</p><dl><template v-for="(v,k) in selected.metrics" :key="k"><dt>{{k}}</dt><dd>{{v??'—'}}</dd></template></dl><a :href="selected.href">Open source →</a></template>
+            <template v-if="selected"><p>{{eventLabel(selected)}}</p><p class="muted">{{labels[selected.source]}} · {{selected.evidence}}</p><p v-if="selected.detail">{{selected.detail}}</p><dl><template v-for="(v,k) in selected.metrics" :key="k"><dt>{{metricLabel(k)}}</dt><dd>{{v??'—'}}</dd></template></dl><a :href="selected.href">Open source →</a></template>
           </AppSheet>
         </template>
         <section v-else class="dashboard-panel dashboard-inset timeline-week">

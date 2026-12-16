@@ -16,7 +16,8 @@ export type Evidence = "observed" | "reported" | "estimated" | "reconstructed" |
 export type TimelineEvent = {
   id: string; source: Source; kind: string; title: string; time: EventTime;
   evidence: Evidence; status: "recorded" | "planned"; href: string;
-  references: { domain: string; id: string }[];
+  references: { domain: string; id: string; derived?: boolean }[];
+  evidenceSegments?: {start:string;end:string;evidence:Evidence}[];
   metrics: Record<string, number | null>;
   detail?: string;
 };
@@ -47,7 +48,12 @@ export function eventOnDay(event: TimelineEvent, day: {day: string; start: numbe
   }
   const start = Math.max(day.start, Date.parse(time.start)), end = Math.min(day.end, Date.parse(time.end));
   if (end <= start) return null;
-  return { ...event, time: { kind: "interval" as const, start: iso(start), end: iso(end) } };
+  const evidenceSegments=event.evidenceSegments?.flatMap(segment=>{
+    const a=Math.max(start,Date.parse(segment.start)),b=Math.min(end,Date.parse(segment.end));
+    return b>a?[{...segment,start:iso(a),end:iso(b)}]:[];
+  });
+  const metrics=evidenceSegments?{...event.metrics,reconstructedSeconds:evidenceSegments.filter(segment=>segment.evidence==="reconstructed").reduce((n,segment)=>n+(Date.parse(segment.end)-Date.parse(segment.start))/1000,0)}:event.metrics;
+  return { ...event, time: { kind: "interval" as const, start: iso(start), end: iso(end) },metrics,...(evidenceSegments?{evidenceSegments}:{}) };
 }
 export function unionIntervals(items: {start:number;end:number}[]) {
   const result: {start:number;end:number}[] = [];

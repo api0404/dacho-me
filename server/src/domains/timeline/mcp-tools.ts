@@ -15,7 +15,7 @@ export function registerTimelineTools(server:McpServer,user:string,run:RunTool,h
     return {...rest,days:days.map(({events,...day})=>day),...pageOf(events,input)};
   }));
   server.registerTool("get_daily_context",{...metadata,inputSchema:{day:z.iso.date()},description:"Summarize one local calendar day across granted timeline sources, without raw GPS, device IDs or private journal bodies."},input=>run(scopes,async()=>{
-    const data=await readTimeline(user,{from:input.day,to:input.day},scope=>scopes.includes(scope));
-    return {...data,days:data.days.map(({events,...day})=>({...day,eventCount:events.length}))};
+    const data=await readTimeline(user,{from:input.day,to:input.day},scope=>scopes.includes(scope),true);
+    return {...data,days:data.days.map(({events,...day})=>day)};
   }));
 }

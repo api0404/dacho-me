@@ -169,6 +169,27 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
     (a, b) => a.start - b.start || a.device.localeCompare(b.device),
   );
 }
+export function spanCategory(s: Span, categoryRules: Rule[] = []) {
+    const exact = categoryRules.find((rule) =>
+      rule.kind === "app"
+        ? s.app === normalized(rule.pattern)
+        : rule.kind === "domain" && s.domain === rule.pattern,
+    );
+    const match =
+      exact ??
+      categoryRules.find(
+        (rule) =>
+          rule.kind === "domain_suffix" &&
+          !!s.domain &&
+          (s.domain === rule.pattern || s.domain.endsWith("." + rule.pattern)),
+      );
+    return match?.category ??
+        (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app ?? "")
+          ? "Development"
+          : /^(chrome|msedge|firefox|brave|opera)$/.test(s.app ?? "")
+            ? "Browser"
+            : "Uncategorized");
+}
 export function summarize(
   spans: Span[],
   first: number,
@@ -199,27 +220,7 @@ export function summarize(
   const lastActive = new Map<string, Span>();
   const add = (m: Map<string, number>, key: string, n: number) =>
     m.set(key, (m.get(key) ?? 0) + n);
-  const category = (s: Span) => {
-    const exact = categoryRules.find((rule) =>
-      rule.kind === "app"
-        ? s.app === normalized(rule.pattern)
-        : rule.kind === "domain" && s.domain === rule.pattern,
-    );
-    const match =
-      exact ??
-      categoryRules.find(
-        (rule) =>
-          rule.kind === "domain_suffix" &&
-          !!s.domain &&
-          (s.domain === rule.pattern || s.domain.endsWith("." + rule.pattern)),
-      );
-    return match?.category ??
-        (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app ?? "")
-          ? "Development"
-          : /^(chrome|msedge|firefox|brave|opera)$/.test(s.app ?? "")
-            ? "Browser"
-            : "Uncategorized");
-  };
+
   for (const s of spans) {
     const start = Math.max(first, s.start),
       end = Math.min(last, s.end);
@@ -241,7 +242,7 @@ export function summarize(
         record(estimatedPoints, start, end);
         add(inferredApps, s.app, n);
         if (s.domain) add(inferredDomains, s.domain, n);
-        add(inferredCategories, category(s), n);
+        add(inferredCategories, spanCategory(s, categoryRules), n);
       }
       continue;
     }
@@ -250,7 +251,7 @@ export function summarize(
     record(estimatedPoints, start, end);
     add(apps, s.app ?? "Unknown", n);
     if (s.domain) add(domains, s.domain, n);
-    add(categories, category(s), n);
+    add(categories, spanCategory(s, categoryRules), n);
     const previous = lastActive.get(s.device);
     if (!previous || previous.end !== start) sessions++;
     else if (previous.app !== s.app || previous.domain !== s.domain) switches++;
