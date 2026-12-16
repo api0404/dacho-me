@@ -9,23 +9,55 @@
   font-size: max(16px, 1em);
 }
 .nutrition-history-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(6px, 1.5vw, 10px);
   margin-block: 12px 0;
 }
-.nutrition-history-summary > div {
+.nutrition-history-primary {
   display: grid;
-  gap: 2px;
-  align-content: start;
-  padding: clamp(8px, 1.65vw, 13px);
+  gap: 8px;
+  min-width: 0;
+  padding: clamp(10px, 2vw, 16px);
 }
-.nutrition-history-summary span {
+.nutrition-history-primary > span,
+.nutrition-history-meta,
+.nutrition-history-logged span,
+.nutrition-history-logged small {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: .8rem;
 }
-.nutrition-history-summary strong {
-  font-size: clamp(0.9rem, 3vw, 1.12rem);
+.nutrition-history-primary > strong {
+  font-size: clamp(1.75rem, 5vw, 2rem);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.nutrition-history-meta,
+.nutrition-history-logged > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.nutrition-history-meta small,
+.nutrition-history-logged small {
+  font-size: inherit;
+}
+.nutrition-history-coverage {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.nutrition-history-coverage b,
+.nutrition-history-logged b {
+  color: var(--text);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.nutrition-history-logged {
+  display: grid;
+  gap: 4px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+  font-size: .8rem;
 }
 
 .nutrition-columns {
