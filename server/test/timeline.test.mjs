@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {bounds,eventTime,eventOnDay,unionIntervals} from "../dist/src/domains/timeline/model.js";
+import {bounds,eventTime,eventOnDay,unionIntervals,activityWindows,consolidatePlaces} from "../dist/src/domains/timeline/model.js";
 test("local day bounds follow daylight saving",()=>{
   assert.equal((bounds("2026-03-29","2026-03-29","Europe/Vienna")[0].end-bounds("2026-03-29","2026-03-29","Europe/Vienna")[0].start)/3600000,23);
   const [day]=bounds("2026-10-25","2026-10-25","Europe/Vienna");assert.equal((day.end-day.start)/3600000,25);
@@ -17,4 +17,19 @@ test("clip across midnight without changing source identity",()=>{
 });
 test("overlapping devices do not inflate time or bridge gaps",()=>{
   assert.deepEqual(unionIntervals([{start:0,end:10},{start:5,end:15},{start:16,end:20}]),[{start:0,end:15},{start:16,end:20}]);
+});
+
+test("dense foreground switches become a few windows with actual gaps preserved",()=>{
+ const items=Array.from({length:2000},(_,i)=>({start:i*1000,end:i*1000+700}));
+ const groups=activityWindows([...items,{start:3_000_000,end:3_001_000}]);
+ assert.equal(groups.length,2);
+ assert.equal(groups[0].length,2000);
+ assert.equal(unionIntervals(groups[0]).reduce((n,s)=>n+s.end-s.start,0),1_400_000);
+ assert.equal(activityWindows([{start:0,end:100},{start:300_101,end:301_000}]).length,2);
+});
+test("contiguous visits consolidate without losing reconstructed evidence",()=>{
+ const event=(start,end,evidence)=>({id:"places:"+start,source:"places",kind:"known",title:"Home",time:{kind:"interval",start:new Date(start).toISOString(),end:new Date(end).toISOString()},evidence,references:[{domain:"places-zone",id:"home"}],evidenceSegments:[{start:new Date(start).toISOString(),end:new Date(end).toISOString(),evidence}],metrics:{}});
+ const groups=consolidatePlaces([event(0,1000,"observed"),event(1000,2000,"reconstructed"),event(3000,4000,"observed")]);
+ assert.equal(groups.length,2);assert.equal(groups[0].evidenceSegments.length,2);
+ assert.equal(groups[0].evidence,"reconstructed");
 });

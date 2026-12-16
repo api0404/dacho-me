@@ -9,7 +9,7 @@ import { rules } from "../digital-activity/store.js";
 import { range as nutritionRange, dayStates, summarize as summarizeNutrition } from "../nutrition/data.js";
 import { timelineSessions } from "../physical-activity/store.js";
 import { activeMcpUser, scopeEnabled, type Scope } from "../integrations/oauth.js";
-import { bounds, eventTime, eventOnDay, eventOrder, sourceNames, unionIntervals, type TimelineEvent, type Source, type TimelineInput, type Evidence } from "./model.js";
+import { bounds, eventTime, eventOnDay, eventOrder, sourceNames, unionIntervals, activityWindows, consolidatePlaces, type TimelineEvent, type Source, type TimelineInput, type Evidence } from "./model.js";
 export const timelineScopes: Scope[] = ["places:detail", "digital:detail", "training:read", "physical-activity:read", "nutrition:read", "journal:read"];
 type Access = (scope: Scope) => boolean;
 type Day = ReturnType<typeof bounds>[number];
@@ -31,20 +31,24 @@ async function places(user:string, days:Day[]):Promise<SourceRead> {
   const from=sourceCalendar.dayAt(first.start),to=sourceCalendar.dayAt(last.end-1);
   const [data,zones]=await Promise.all([readPlaces(user,{from,to}),zonesFor(user)]);
   const names=new Map(zones.map(z=>[z.id,z.name]));
-  const events=data.spans.filter(s=>s.end>s.start).map(s=>{
+  const colors=new Map(zones.map(z=>[z.id,z.color]));
+  const events=consolidatePlaces(data.spans.filter(s=>s.end>s.start).map(s=>{
     const reconstructed=s.reconstructed || (s.reconstructedMilliseconds??0)>0;
     const evidence:Evidence=s.type==="unknown"||s.type==="uncertain"?"unknown":reconstructed?"reconstructed":s.type==="movement"||s.type==="unclassified"||s.method==="inferred"?"estimated":"observed";
-    const title=(s.zoneId?names.get(s.zoneId):undefined)??(s.type==="movement"?"Travel":s.type==="unknown"?"No location data":s.type==="uncertain"?"Insufficient location evidence":s.area?.name??"Unclassified location");
+    const trip=s.type==="movement"?data.trips.find(t=>t.start<=s.start&&t.end>=s.end):undefined;
+    const route=trip?[names.get(trip.from),names.get(trip.to)].filter(Boolean).join(" → "):s.area&&s.destination?s.area.name+" → "+s.destination.name:s.area?"Moving within "+s.area.name:"Travel";
+    const title=(s.zoneId?names.get(s.zoneId):undefined)??(s.type==="movement"?route:s.type==="unknown"?"No location data":s.type==="uncertain"?"Insufficient location evidence":s.area?.name??"Unclassified location");
     const item=make("places",[s.zoneId??s.type,s.start,s.end].join(":"),s.type,title,interval(s.start,s.end),evidence,dayHref("places",first.day),{},s.method);
-    if(s.zoneId)item.references.push({domain:"places-zone",id:s.zoneId});
+    if(s.zoneId){item.references.push({domain:"places-zone",id:s.zoneId});const color=colors.get(s.zoneId);if(color&&/^#[0-9a-f]{6}$/i.test(color))item.color=color;}
     item.evidenceSegments=(s.parts??[s]).map(part=>({start:iso(part.start),end:iso(part.end),evidence:part.type==="uncertain"||part.type==="unknown"?"unknown":part.reconstructed?"reconstructed":evidence==="reconstructed"?"estimated":evidence}));
     return item;
-  });
+  }));
   const summaries=Object.fromEntries(days.map(day=>{
     const items=events.flatMap(e=>{const x=eventOnDay(e,day);return x?[x]:[];});
-    const known=items.filter(e=>e.kind==="known"), observed=known.filter(e=>e.evidence==="observed");
+    const known=items.filter(e=>e.kind==="known");
+    const observed=known.flatMap(e=>(e.evidenceSegments??[]).filter(s=>s.evidence==="observed").map(s=>({start:Date.parse(s.start),end:Date.parse(s.end)})));
     const hasEvidence=items.some(e=>e.evidence!=="unknown");
-    return [day.day,{trackedSeconds:hasEvidence?sumDuration(known):null,observedSeconds:hasEvidence?sumDuration(observed):null,unknownSeconds:items.length?sumDuration(items.filter(e=>e.evidence==="unknown")):null,reconstructedSeconds:hasEvidence?items.reduce((n,e)=>n+(e.metrics.reconstructedSeconds??0),0):null}];
+    return [day.day,{trackedSeconds:hasEvidence?sumDuration(known):null,observedSeconds:hasEvidence?unionIntervals(observed).reduce((n,s)=>n+s.end-s.start,0)/1000:null,unknownSeconds:items.length?sumDuration(items.filter(e=>e.evidence==="unknown")):null,reconstructedSeconds:hasEvidence?items.reduce((n,e)=>n+(e.metrics.reconstructedSeconds??0),0):null}];
   }));
   return {events,summaries};
 }
@@ -54,26 +58,20 @@ async function digital(user:string,days:Day[],zone:string):Promise<SourceRead>{
   const data=await overview(user,{from:first.day,to:last.day},zone,value=>{spans=value;});
   const categories=await rules(user);
   const events:TimelineEvent[]=[];
-  // Union by evidence rather than summing overlapping device intervals; do not bridge gaps.
-  for(const [kind,selected] of [["active",spans.filter(s=>s.state==="active")],["inferred",spans.filter(s=>s.state==="unknown"&&s.inferred&&s.app)]] as const){
-    const byCategory=new Map<string,Span[]>();
-    for(const span of selected){
-      const label=spanCategory(span,categories);
-      const group=byCategory.get(label)??[];group.push(span);byCategory.set(label,group);
-    }
-    for(const [title,categorySpans] of byCategory){
-      const groups=unionIntervals(categorySpans);
-      let cursor=0;
-      const sorted=[...categorySpans].sort((a,b)=>a.start-b.start);
-      for(const group of groups){
-        const matching:Span[]=[];
-        while(cursor<sorted.length&&sorted[cursor].start<group.end){matching.push(sorted[cursor]);cursor++;}
-        const stat=summarize(matching,group.start,group.end,categories);
-        const apps=kind==="active"?stat.apps:stat.inferredApps;
-        const domains=kind==="active"?stat.domains:stat.inferredDomains;
-        const detail=[...apps.slice(0,3).map(a=>a.name),...domains.slice(0,3).map(a=>a.name)].join(" · ");
-        events.push(make("digital",kind+":"+encodeURIComponent(title)+":"+group.start+":"+group.end,kind,title,interval(group.start,group.end),kind==="active"?"observed":"estimated",dayHref("digital",first.day),{},detail));
-      }
+  // A life timeline needs sessions rather than foreground switches. Group per local
+  // day; the window includes short gaps, but unique active time never does.
+  for(const day of days){
+    const selected=spans.filter(s=>s.start<day.end&&s.end>day.start&&(s.state==="active"||(s.state==="unknown"&&s.inferred&&s.app))).map(s=>({...s,start:Math.max(day.start,s.start),end:Math.min(day.end,s.end)}));
+    for(const group of activityWindows(selected)){
+      const start=group[0].start,end=group.reduce((n,s)=>Math.max(n,s.end),start);
+      const stat=summarize(group,start,end,categories);
+      const categorySpans=new Map<string,Span[]>();
+      for(const span of group){const label=spanCategory(span,categories);const items=categorySpans.get(label)??[];items.push(span);categorySpans.set(label,items);}
+      const ranking=[...categorySpans].map(([name,items])=>({name,seconds:unionIntervals(items).reduce((n,s)=>n+s.end-s.start,0)/1000})).sort((a,b)=>b.seconds-a.seconds||a.name.localeCompare(b.name));
+      const title=ranking.slice(0,2).map(c=>c.name).join(" · ")||"Computer activity";
+      const detail=ranking.slice(0,5).map(c=>c.name+" "+Math.max(1,Math.round(c.seconds/60))+" min").join(" · ");
+      const item=make("digital","window:"+start+":"+end,"activity-window",title,interval(start,end),stat.unique===stat.estimatedUnique?"observed":"estimated",dayHref("digital",day.day),{activeSeconds:stat.unique/1000,estimatedSeconds:stat.estimatedUnique/1000,windowSeconds:(end-start)/1000,gapSeconds:(end-start-stat.estimatedUnique)/1000},detail);
+      events.push(item);
     }
   }
   const summaries=Object.fromEntries(data.daily.map(d=>[d.day,{activeSeconds:spans.some(s=>s.start<d.end&&s.end>d.start)?d.unique/1000:null,estimatedSeconds:spans.some(s=>s.start<d.end&&s.end>d.start)?d.estimatedUnique/1000:null}]));

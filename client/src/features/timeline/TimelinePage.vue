@@ -3,6 +3,7 @@ import {computed,ref,watch,onMounted,onUnmounted} from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import DatePicker from "../../shared/DatePicker.vue";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import {apiJson} from "../../shared/api";
 import {calendarDay,accountTimezone} from "../../shared/calendar";
@@ -38,21 +39,26 @@ const current=computed(()=>report.value?.days[0]);
 const sources=computed(()=>report.value?.availableSources.filter(s=>!hidden.value.includes(s))??[]);
 const events=computed(()=>current.value?.events.filter(e=>sources.value.includes(e.source))??[]);
 const timed=computed(()=>events.value.filter(e=>e.time.kind!=="date"));
+const significant=computed(()=>timed.value.filter(e=>e.source!=="places"||e.evidence!=="unknown"));
+const placeStops=computed(()=>timed.value.filter(e=>e.source==="places"&&e.evidence!=="unknown"));
+const icons:Record<Source,string>={places:"places",digital:"digitalActivity",activity:"activity",nutrition:"nutrition",journal:"journal"};
 const untimed=computed(()=>events.value.filter(e=>e.time.kind==="date"));
 function toggle(s:Source){selected.value=undefined;timedLimit.value=80;untimedLimit.value=80;hidden.value=hidden.value.includes(s)?hidden.value.filter(v=>v!==s):[...hidden.value,s];}
 const time=(at:string|number)=>new Intl.DateTimeFormat(undefined,{timeZone:report.value?.timezone??accountTimezone.value,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(at));
 function eventLabel(e:TimelineEvent){const t=e.time;return t.kind==="date"?"Time unknown":t.kind==="instant"?time(t.at)+(t.boundary?" · "+t.boundary:""):time(t.start)+"–"+time(t.end);}
+function elapsed(e:TimelineEvent){return e.time.kind==='interval'?duration((Date.parse(e.time.end)-Date.parse(e.time.start))/1000):'';}
+function description(e:TimelineEvent){if(e.source==='digital')return duration(e.metrics.estimatedSeconds)+' active · '+(e.detail??'Computer activity window');return [elapsed(e),e.evidence==='reported'||e.evidence==='observed'?'':e.evidence,e.detail].filter(Boolean).join(' · ');}
 function dateLabel(d:string){return new Intl.DateTimeFormat(undefined,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(d+"T12:00:00Z"));}
 function value(d:Day,s:Source,key:string){return d.summaries[s]?.[key]??null;}
 function number(v:number|null,suffix=""){return v==null?"—":Math.round(v).toLocaleString()+suffix;}
-function metricLabel(key:string){return ({durationSeconds:"Recorded duration (s)",reconstructedSeconds:"Reconstructed time (s)",kcal:"Energy (kcal)",protein:"Protein (g)",carbs:"Carbohydrates (g)",fat:"Fat (g)"} as Record<string,string>)[key]??key;}
-const summaryFields=[{source:"digital" as const,label:"Estimated computer activity",key:"estimatedSeconds",format:duration},{source:"nutrition" as const,label:"Energy intake",key:"kcal",format:(n:number|null)=>number(n," kcal")},{source:"activity" as const,label:"Timed activity",key:"elapsedSeconds",format:duration},{source:"places" as const,label:"Time at places",key:"trackedSeconds",format:duration}];
+function metricLabel(key:string){return ({durationSeconds:"Recorded duration (s)",activeSeconds:"Observed activity (s)",estimatedSeconds:"Estimated activity (s)",windowSeconds:"Window duration (s)",gapSeconds:"Uncounted gaps (s)",reconstructedSeconds:"Reconstructed time (s)",kcal:"Energy (kcal)",protein:"Protein (g)",carbs:"Carbohydrates (g)",fat:"Fat (g)"} as Record<string,string>)[key]??key;}
+const summaryFields=[{source:"digital" as const,label:"Estimated computer activity",key:"estimatedSeconds",format:duration},{source:"nutrition" as const,label:"Energy intake",key:"kcal",format:(n:number|null)=>number(n," kcal")},{source:"activity" as const,label:"Timed activity",key:"elapsedSeconds",format:duration},{source:"places" as const,label:"Time in known zones",key:"trackedSeconds",format:duration}];
 </script>
 <template>
   <main class="account-page dashboard-page page-grid site-frame timeline-page">
     <PageHeader title="Timeline" />
     <div class="page-body dashboard-stack">
-      <PageToolbar title="Recorded history">
+      <PageToolbar title="History">
         <button type="button" aria-label="Previous period" @click="go(shift(day,mode==='week'?-7:-1))">‹</button>
         <DatePicker :model-value="day" label="Timeline date" toolbar @update:model-value="go" />
         <button type="button" aria-label="Next period" @click="go(shift(day,mode==='week'?7:1))">›</button>
@@ -64,7 +70,7 @@ const summaryFields=[{source:"digital" as const,label:"Estimated computer activi
       <p v-else-if="loading&&!report" class="muted" role="status">Loading timeline…</p>
       <template v-if="report">
         <div class="timeline-filters" aria-label="Timeline sources">
-          <button v-for="s in report.availableSources" :key="s" type="button" :aria-pressed="sources.includes(s)" @click="toggle(s)">{{labels[s]}}</button>
+          <button v-for="s in report.availableSources" :key="s" type="button" :aria-pressed="sources.includes(s)" @click="toggle(s)" :data-source="s"><AppIcon :name="icons[s]" :size="16"/>{{labels[s]}}</button>
         </div>
         <p v-for="s in report.sources.filter(s=>s.status==='error')" :key="s.source" role="status" class="muted">{{labels[s.source]}} unavailable for this range. <button type="button" @click="load">Retry</button></p>
         <template v-if="mode==='day'&&current">
@@ -72,36 +78,39 @@ const summaryFields=[{source:"digital" as const,label:"Estimated computer activi
             <div v-for="f in summaryFields.filter(f=>sources.includes(f.source))" :key="f.source"><small class="muted">{{f.label}}</small><strong>{{f.format(value(current,f.source,f.key))}}</strong></div>
           </section>
           <section class="dashboard-panel dashboard-inset timeline-axis" aria-label="Daily timeline">
-            <div class="timeline-axis-heading"><h2>{{dateLabel(current.day)}}</h2><small class="muted">{{report.timezone}}</small></div>
+            <div class="timeline-axis-heading"><div><small class="muted">Day overview</small><h2>{{dateLabel(current.day)}}</h2></div><small class="muted">{{report.timezone}}</small></div>
             <div class="timeline-ticks" aria-hidden="true"><span v-for="fraction in [0,.25,.5,.75,1]" :key="fraction">{{fraction===1?'24:00':time(current.start+(current.end-current.start)*fraction)}}</span></div>
             <div v-for="source in sources" :key="source" class="timeline-lane" :data-source="source">
-              <strong>{{labels[source]}} <small v-if="current.coverage?.[source]==='partial'" class="muted">· Partial data</small></strong>
+              <div class="timeline-lane-header"><strong><AppIcon :name="icons[source]" :size="16"/>{{labels[source]}}</strong><small class="muted" v-if="current.coverage?.[source]==='partial'">Partial data</small><small class="muted" v-else-if="source==='digital'">Activity windows</small></div>
               <div v-if="!timed.some(e=>e.source===source)" class="timeline-track timeline-empty muted">{{current.future?"Future":current.coverage?.[source]==="unavailable"?"Source unavailable":"No timed records"}}</div>
               <div v-for="(row,i) in tracks(timed.filter(e=>e.source===source),current)" :key="i" class="timeline-track">
-                <button v-for="item in row" :key="item.event.id" type="button" :class="['timeline-segment','evidence-'+item.event.evidence,{'timeline-point':item.event.time.kind==='instant'}]" :style="{left:item.left+'%',width:item.width+'%'}" :title="item.event.title+' · '+eventLabel(item.event)" :aria-label="item.event.title+' · '+eventLabel(item.event)+' · '+item.event.evidence" @click="selected=item.event"><span v-if="item.width>9">{{item.event.title}}</span></button>
+                <span v-if="current.observedUntil!=null&&current.observedUntil<current.end" class="timeline-future" :style="{left:100*(current.observedUntil-current.start)/(current.end-current.start)+'%'}" title="Future time"></span>
+                <button v-for="item in row" :key="item.event.id" type="button" :class="['timeline-segment','evidence-'+item.event.evidence,{'timeline-point':item.event.time.kind==='instant'}]" :style="{left:item.left+'%',width:item.width+'%','--lane-color':item.event.color}" :title="item.event.title+' · '+eventLabel(item.event)" :aria-label="item.event.title+' · '+eventLabel(item.event)+' · '+item.event.evidence" @click="selected=item.event"><span v-if="item.width>4">{{item.event.title}}</span></button>
               </div>
+              <div v-if="source==='places'&&placeStops.length" class="timeline-stops" aria-label="Places and journeys"><button v-for="e in placeStops" :key="e.id" type="button" @click="selected=e" :style="{'--stop-color':e.color}"><strong>{{e.title}}</strong><small class="muted">{{eventLabel(e)}} · {{elapsed(e)}}</small></button></div>
             </div>
-            <small class="muted">Striped segments indicate estimated or reconstructed time. Overlapping categories are not additive; blank areas do not imply inactivity.</small>
+            <small class="muted timeline-note">Hatched areas are estimated or reconstructed; empty areas do not imply inactivity. Computer activity windows group short interruptions (up to 5 min); gaps are not counted as active time.</small>
           </section>
-          <div class="timeline-detail-grid">
-            <section class="dashboard-panel dashboard-inset">
-              <h2>Recorded events</h2>
-              <p v-if="!timed.length" class="muted">No timed events recorded.</p>
-              <div class="timeline-list">
-                <button v-for="e in timed.slice(0,timedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">{{eventLabel(e)}}</small><span><strong>{{e.title}}</strong><small class="muted">{{labels[e.source]}} · {{e.evidence}}</small></span><span aria-hidden="true">›</span></button>
-              </div>
-              <button v-if="timed.length>timedLimit" type="button" @click="timedLimit+=80">Show more ({{timed.length-timedLimit}} remaining)</button>
-              <h2 v-if="untimed.length">Without recorded time</h2>
-              <div class="timeline-list">
-                <button v-for="e in untimed.slice(0,untimedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">—</small><span><strong>{{e.title}}</strong><small class="muted">{{labels[e.source]}}</small></span><span aria-hidden="true">›</span></button>
-              </div>
-              <button v-if="untimed.length>untimedLimit" type="button" @click="untimedLimit+=80">Show more ({{untimed.length-untimedLimit}} remaining)</button>
-            </section>
             <aside class="dashboard-panel dashboard-inset timeline-desktop-detail" v-if="selected">
               <h2>{{selected.title}}</h2><p>{{eventLabel(selected)}}</p><p class="muted">{{selected.evidence}} · {{labels[selected.source]}}</p><p v-if="selected.detail">{{selected.detail}}</p>
               <dl><template v-for="(v,k) in selected.metrics" :key="k"><dt>{{metricLabel(k)}}</dt><dd>{{v??'—'}}</dd></template></dl>
               <a :href="selected.href">Open source →</a><button type="button" @click="selected=undefined">Close</button>
             </aside>
+          <div class="timeline-detail-grid">
+            <section class="dashboard-panel dashboard-inset">
+              <div class="timeline-section-heading"><h2>Day history</h2><small class="muted">{{significant.length}} timed events</small></div>
+              <p v-if="!significant.length" class="muted">No timed events recorded.</p>
+              <div class="timeline-list">
+                <button v-for="e in significant.slice(0,timedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">{{eventLabel(e)}}</small><span><strong><AppIcon :name="icons[e.source]" :size="16"/>{{e.title}}</strong><small class="muted">{{description(e)||labels[e.source]}}</small></span><span aria-hidden="true">›</span></button>
+              </div>
+              <button v-if="significant.length>timedLimit" type="button" @click="timedLimit+=80">Show more ({{significant.length-timedLimit}} remaining)</button>
+              <div v-if="untimed.length" class="timeline-section-heading timeline-untimed-heading"><h2>Without recorded time</h2><small class="muted">{{untimed.length}} records</small></div>
+              <div class="timeline-list">
+                <button v-for="e in untimed.slice(0,untimedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">—</small><span><strong><AppIcon :name="icons[e.source]" :size="16"/>{{e.title}}</strong><small class="muted">{{labels[e.source]}}{{e.source==='nutrition'&&e.metrics.kcal!=null?' · '+number(e.metrics.kcal,' kcal'):''}}</small></span><span aria-hidden="true">›</span></button>
+              </div>
+              <button v-if="untimed.length>untimedLimit" type="button" @click="untimedLimit+=80">Show more ({{untimed.length-untimedLimit}} remaining)</button>
+            </section>
+
           </div>
           <AppSheet :open="!!selected&&!desktop" :title="selected?.title??'Event details'" class="timeline-mobile-detail" @close="selected=undefined">
             <template v-if="selected"><p>{{eventLabel(selected)}}</p><p class="muted">{{labels[selected.source]}} · {{selected.evidence}}</p><p v-if="selected.detail">{{selected.detail}}</p><dl><template v-for="(v,k) in selected.metrics" :key="k"><dt>{{metricLabel(k)}}</dt><dd>{{v??'—'}}</dd></template></dl><a :href="selected.href">Open source →</a></template>

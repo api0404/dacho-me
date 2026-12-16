@@ -9,3 +9,9 @@ test("date-only items have no position, overlapping intervals use different trac
  assert.equal(position({time:{kind:"date",day:"2026-12-16"}},day),null);
  assert.equal(tracks([a,a],day).length,2);
 });
+
+test("two thousand sequential short events do not produce artificial overlap rows",()=>{
+ const day={start:Date.parse("2026-12-16T00:00:00Z"),end:Date.parse("2026-12-17T00:00:00Z")};
+ const items=Array.from({length:2000},(_,i)=>({time:{kind:"interval",start:new Date(day.start+i*1000).toISOString(),end:new Date(day.start+i*1000+500).toISOString()}}));
+ assert.equal(tracks(items,day).length,1);
+});

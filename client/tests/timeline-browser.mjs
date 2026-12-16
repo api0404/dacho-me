@@ -4,6 +4,9 @@ const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
 const browser=await chromium.launch();
 const day="2026-12-16",start=Date.parse(day+"T00:00:00Z");
 const items=[
+ {id:"places:1",source:"places",kind:"known",title:"Home",time:{kind:"interval",start:day+"T00:00:00Z",end:day+"T08:00:00Z"},evidence:"observed",href:"/places",metrics:{},color:"#77998a"},
+ {id:"places:2",source:"places",kind:"movement",title:"Home → School",time:{kind:"interval",start:day+"T08:00:00Z",end:day+"T08:30:00Z"},evidence:"estimated",href:"/places",metrics:{}},
+ ...Array.from({length:96},(_,i)=>({id:"digital:"+i,source:"digital",kind:"activity-window",title:"Development",time:{kind:"interval",start:new Date(start+9*3600000+i*60000).toISOString(),end:new Date(start+9*3600000+i*60000+30000).toISOString()},evidence:"observed",href:"/more?view=digital-activity",metrics:{estimatedSeconds:30}})),
  {id:"activity:1",source:"activity",kind:"workout",title:"Test workout",time:{kind:"interval",start:day+"T10:00:00Z",end:day+"T11:00:00Z"},evidence:"reported",href:"/training?session=1#sessions",metrics:{durationSeconds:3600}},
  {id:"nutrition:1",source:"nutrition",kind:"food",title:"Untimed food",time:{kind:"date",day},evidence:"reported",href:"/nutrition?date="+day,metrics:{kcal:500}}
 ];
@@ -18,7 +21,7 @@ try {
       case "/api/timeline":{
         const from=url.searchParams.get("from"),to=url.searchParams.get("to"),days=[];
         for(let at=Date.parse(from);at<=Date.parse(to);at+=86400000){const d=new Date(at).toISOString().slice(0,10);days.push({day:d,start:at,end:at+86400000,future:false,events:d===day?items:[],summaries:{activity:{elapsedSeconds:d===day?3600:null},nutrition:{kcal:d===day?500:null}}});}
-        return route.fulfill({json:{timezone:"UTC",availableSources:["activity","nutrition"],sources:[{source:"activity",status:"ok"},{source:"nutrition",status:"ok"}],days}});
+        return route.fulfill({json:{timezone:"UTC",availableSources:["places","digital","activity","nutrition"],sources:[{source:"places",status:"ok"},{source:"digital",status:"ok"},{source:"activity",status:"ok"},{source:"nutrition",status:"ok"}],days}});
       }
       default:return route.continue();
     }
@@ -26,10 +29,13 @@ try {
   await page.goto(base+"/more?view=timeline&day="+day);
   await page.getByRole("heading",{name:"Without recorded time"}).waitFor();
   assert.equal(await page.title(),"Timeline · dacho.me");
-  assert.equal(await page.locator(".timeline-segment").count(),1);
+  assert.equal(await page.locator(".timeline-lane[data-source=digital] .timeline-track").count(),1);
+  assert.equal(await page.locator(".timeline-lane[data-source=places] .timeline-track").count(),1);
+  assert.equal(await page.getByRole("button",{name:/Home → School/}).count()>=1,true);
+  assert.ok(await page.locator(".timeline-axis").evaluate(el=>el.getBoundingClientRect().height<1000));
   assert.equal(await page.getByText("Untimed food",{exact:true}).count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await page.locator(".timeline-segment").click();
+  await page.locator(".timeline-lane[data-source=activity] .timeline-segment").click();
   const detail=width>=1000?page.locator(".timeline-desktop-detail"):page.getByRole("dialog",{name:"Test workout"});
   await detail.getByRole("link",{name:"Open source"}).waitFor();
   assert.equal(await detail.getByRole("link",{name:"Open source"}).getAttribute("href"),"/training?session=1#sessions");

@@ -20,6 +20,8 @@ export type TimelineEvent = {
   evidenceSegments?: {start:string;end:string;evidence:Evidence}[];
   metrics: Record<string, number | null>;
   detail?: string;
+  color?: string;
+
 };
 export function bounds(from: string, to: string, timezone: string) {
   if (from > to || to > shiftDay(from, 6)) throw new HttpError(400, "Choose up to seven inclusive calendar days.");
@@ -68,4 +70,28 @@ export function unionIntervals(items: {start:number;end:number}[]) {
 export function eventOrder(a: TimelineEvent, b: TimelineEvent) {
   const stamp = (e: TimelineEvent) => e.time.kind === "interval" ? e.time.start : e.time.kind === "instant" ? e.time.at : "\uffff"+e.time.day;
   return stamp(a).localeCompare(stamp(b)) || a.id.localeCompare(b.id);
+}
+
+/** Group observations into readable windows without counting their intervening gaps. */
+export function activityWindows<T extends {start:number;end:number}>(items:T[],gap=5*60_000):T[][] {
+  const groups:T[][]=[];
+  let end=-Infinity;
+  for(const item of [...items].sort((a,b)=>a.start-b.start||a.end-b.end)){
+    if(item.end<=item.start)continue;
+    if(!groups.length||item.start-end>gap){groups.push([]);end=item.end;}
+    groups.at(-1)!.push(item);
+    end=Math.max(end,item.end);
+  }
+  return groups;
+}
+export function consolidatePlaces(events:TimelineEvent[]):TimelineEvent[]{
+  const result:TimelineEvent[]=[];
+  for(const item of [...events].sort(eventOrder)){
+    const last=result.at(-1);
+    if(last?.time.kind==="interval"&&item.time.kind==="interval"&&last.time.end===item.time.start&&last.kind===item.kind&&last.title===item.title&&last.references.find(r=>r.domain==="places-zone")?.id===item.references.find(r=>r.domain==="places-zone")?.id){
+      const evidence=last.evidence===item.evidence?last.evidence:last.evidence==="unknown"||item.evidence==="unknown"?"unknown":"reconstructed";
+      result[result.length-1]={...last,id:last.id+"+"+item.id,time:{kind:"interval",start:last.time.start,end:item.time.end},evidence,evidenceSegments:[...(last.evidenceSegments??[]),...(item.evidenceSegments??[])],references:[...last.references,...item.references.filter(r=>!last.references.some(x=>x.domain===r.domain&&x.id===r.id))]};
+    }else result.push(item);
+  }
+  return result;
 }
