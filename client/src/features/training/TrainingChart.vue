@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { lightMode } from "../../shared/theme";
+import { appearanceRevision } from "../../shared/theme";
 import { dateLabel, number, type Point } from "./model";
 
 const props = defineProps<{
@@ -163,7 +163,7 @@ watch(
   { flush: "post" },
 );
 watch(selected, draw);
-watch(lightMode, draw, { flush: "post" });
+watch(appearanceRevision, draw, { flush: "post" });
 onMounted(() => {
   observer = new ResizeObserver(draw);
   if (canvas.value) observer.observe(canvas.value);

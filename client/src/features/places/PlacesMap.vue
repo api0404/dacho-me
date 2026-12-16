@@ -9,7 +9,7 @@ import {
   watch,
 } from "vue";
 import * as L from "leaflet";
-import { lightMode } from "../../shared/theme";
+import { lightMode, appearanceRevision } from "../../shared/theme";
 import { iconMarkup, icons, type IconName } from "../../shared/icons";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PlacesMapFrame from "./PlacesMapFrame.vue";
@@ -270,7 +270,7 @@ watch(
   },
 );
 watch(() => props.activePoint, draw);
-watch(lightMode, draw, { flush: "post" });
+watch(appearanceRevision, draw, { flush: "post" });
 watch(() => props.streetMap, drawStreets);
 onMounted(mount);
 onActivated(mount);

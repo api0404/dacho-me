@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import * as L from "leaflet";
 import PlacesMapFrame from "./PlacesMapFrame.vue";
-import { lightMode } from "../../shared/theme";
+import { lightMode, appearanceRevision } from "../../shared/theme";
 import {
   austria,
   latLng,
@@ -130,7 +130,7 @@ watch(
   },
 );
 watch(() => [props.nearby, props.zones], drawContext);
-watch(lightMode, drawContext, { flush: "post" });
+watch(appearanceRevision, drawContext, { flush: "post" });
 watch(() => props.streetMap, drawStreets);
 onUnmounted(() => {
   resize?.disconnect();

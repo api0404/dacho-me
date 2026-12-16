@@ -5,7 +5,8 @@ import AppIcon from "../../shared/mobile/AppIcon.vue";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import { appUser, appGrants, loadAccess } from "../../shared/mobile/access";
 import { locationUrl } from "../../shared/navigation";
-import { appearance, setAppearance } from "../../shared/theme";
+import { appearance } from "../../shared/theme";
+import AppearanceSettings from "./AppearanceSettings.vue";
 import { apiJson } from "../../shared/api";
 import { accountTimezone, setCalendarTimezone } from "../../shared/calendar";
 import type { BoostcampStatus } from "../boostcamp/status";
@@ -202,23 +203,7 @@ watch(area, () => {
           v-else-if="area === 'api-access'"
           :can-upload="allowed('files')"
         />
-        <section
-          v-else-if="area === 'appearance'"
-          class="dashboard-panel dashboard-inset"
-        >
-          <h2>Appearance</h2>
-          <div class="app-segmented">
-            <button
-              v-for="option in ['system', 'light', 'dark'] as const"
-              :key="option"
-              type="button"
-              :aria-pressed="appearance === option"
-              @click="setAppearance(option)"
-            >
-              {{ option[0].toUpperCase() + option.slice(1) }}
-            </button>
-          </div>
-        </section>
+        <AppearanceSettings v-else-if="area === 'appearance'" />
         <section
           v-if="access && area === 'data'"
           class="dashboard-panel dashboard-inset settings-data-exports"

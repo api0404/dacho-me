@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { lightMode } from "../../shared/theme";
+import { appearanceRevision } from "../../shared/theme";
 import {
   DAY_MS,
   measurementX,
@@ -298,7 +298,7 @@ onMounted(() => {
   draw();
 });
 onUnmounted(() => observer?.disconnect());
-watch(lightMode, draw, { flush: "post" });
+watch(appearanceRevision, draw, { flush: "post" });
 watch(
   () => [
     props.measurements,

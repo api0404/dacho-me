@@ -2,24 +2,24 @@
    All card types inherit these tokens, including the original widgets.
    Card widths depend on container space; no widget-specific viewport overrides. */
 .home-page {
-  --dashboard-gap: 12px;
-  --home-card-padding: 16px;
-  --home-space-xs: 4px;
-  --home-space-sm: 8px;
-  --home-space-md: 12px;
-  --home-space-lg: 16px;
+  --dashboard-gap: var(--space-md);
+  --home-card-padding: var(--workspace-panel-padding);
+  --home-space-xs: var(--space-xs);
+  --home-space-sm: var(--space-sm);
+  --home-space-md: var(--space-md);
+  --home-space-lg: var(--space-lg);
   --home-title-size: 1rem;
   --home-label-size: .82rem;
   --home-secondary-size: .76rem;
   --home-value-size: 1.08rem;
   --home-compact-metric-size: 1.2rem;
   --home-secondary-metric-size: clamp(1.25rem, 3.8vw, 1.65rem);
-  --home-body-gap: 12px;
+  --home-body-gap: var(--space-md);
   --home-hero-size: clamp(1.45rem, 5vw, 2rem);
   --home-text-hero-size: 1.3rem;
   --home-track-size: 6px;
-  --home-card-min-height: 13.25rem;
-  --home-control-min-height: 40px;
+  --home-card-min-height: calc(13.25rem + var(--density-delta) * 4);
+  --home-control-min-height: var(--control-height);
   --home-icon-ink: var(--muted);
   --home-trend-ink: var(--accent);
   --home-data-ink: var(--accent-quiet);
@@ -169,11 +169,11 @@
 .widget-stat-grid dt { color:var(--muted); font-size:var(--widget-label); line-height:1.35; }
 .widget-stat-grid dd { font-weight:550; font-size:var(--widget-value); margin:0; font-variant-numeric:tabular-nums; }
 @media (max-width:739px),(max-width:1100px) and (hover:none) and (pointer:coarse) {
-  .home-page { --home-card-padding:14px; --home-title-size:.95rem; --home-label-size:.8rem; }
+  .home-page { --home-card-padding:calc(14px + var(--density-delta)); --home-title-size:.95rem; --home-label-size:.8rem; }
   .has-mobile-shell .home-page { padding-top:16px; }
   .has-mobile-shell .home-page .page-body { border-top:0; padding-top:0; }
 }
-@media (max-width:350px) { .home-page { --home-card-padding:12px; } }
+@media (max-width:350px) { .home-page { --home-card-padding:calc(12px + var(--density-delta)); } }
 @container (max-width:240px) {
   .home-card-heading { gap:5px; }
   .home-card-heading h3 { gap:5px; }

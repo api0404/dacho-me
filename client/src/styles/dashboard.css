@@ -1,9 +1,9 @@
 .dashboard-page {
   --dashboard-panel-radius: var(--panel-radius);
   --dashboard-control-radius: var(--control-radius);
-  --dashboard-panel-padding: clamp(11px, 2vw, 16px);
-  --dashboard-gap: clamp(12px, 2vw, 18px);
-  --dashboard-section-space: clamp(16px, 3vw, 24px);
+  --dashboard-panel-padding: var(--workspace-panel-padding);
+  --dashboard-gap: var(--workspace-gap);
+  --dashboard-section-space: var(--workspace-section-space);
 }
 
 .dashboard-heading {
@@ -63,7 +63,7 @@
 }
 
 .dashboard-panel-header {
-  padding: 11px var(--dashboard-panel-padding) 9px;
+  padding: calc(11px + var(--density-delta) / 2) var(--dashboard-panel-padding) calc(9px + var(--density-delta) / 2);
   border-bottom: 0;
 }
 .dashboard-panel-header .dashboard-heading:last-child {
@@ -104,7 +104,7 @@ body.app-surface {
 }
 :is(.dashboard-page, .account-page) :where(input, select, textarea) {
   background: var(--bg);
-  padding: 8px 10px;
+  padding: var(--space-sm) 10px;
 }
 :is(.dashboard-page, .account-page) :where(button, input, select) {
   min-height: var(--control-height);
@@ -115,7 +115,7 @@ body.app-surface {
 :is(.dashboard-page, .account-page) button {
   background: transparent;
   cursor: pointer;
-  padding: 8px 10px;
+  padding: var(--space-sm) 10px;
 }
 :is(.dashboard-page, .account-page)
   :where(button, .module-link, .file-button):hover {
@@ -278,11 +278,8 @@ body.app-surface {
 
 /* Home's quiet hierarchy, applied to the existing workspace components. */
 .dashboard-page:not(.home-page) {
-  --dashboard-panel-padding: 16px;
-  --dashboard-gap: 12px;
-  --dashboard-section-space: 16px;
-  --page-section-gap: 20px;
-  --page-section-inset: 16px;
+  --page-section-gap: calc(20px + var(--density-delta));
+  --page-section-inset: var(--workspace-panel-padding);
 }
 .dashboard-page:not(.home-page) h2 {
   font-size: 1rem;
@@ -318,8 +315,6 @@ body.app-surface {
 @media (max-width: 739px),
   (max-width: 1100px) and (hover: none) and (pointer: coarse) {
   .dashboard-page:not(.home-page) {
-    --dashboard-panel-padding: 14px;
-    --dashboard-gap: 10px;
   }
 }
 
