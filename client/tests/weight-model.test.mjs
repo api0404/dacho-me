@@ -78,3 +78,19 @@ test("pressure readings retain paired sessions and timestamps", () => {
   assert.equal(paired.length, 2);
   assert.deepEqual(pressureAverage(paired, "2026-12-09"), { systolic: 137, diastolic: 68.5, count: 2 });
 });
+
+import { canonicalField, defaultMetric, latestMeasurements, ratioReading, ratios } from "../src/features/weight/bodyModel.ts";
+test("legacy anatomy fields retain guidance and same-session ratios", () => {
+  const fields = ["Height (cm)", "Shoulder circumference (cm)", "Waist (cm)", "Chest (cm)", "Hips (cm)"];
+  const body = measurementProfiles(fields)[0];
+  assert.equal(canonicalField("Waist (cm)"), "Waist circumference (cm)");
+  assert.equal(body.steps.find(step => step.id === "Waist (cm)").illustration, "Waist circumference");
+  assert.ok(body.groups.find(group => group.label === "Torso").fields.includes("Hips (cm)"));
+  const rows = [{ day:"2026-12-13", values:[{field:fields[0],value:187},{field:fields[1],value:120},{field:fields[2],value:80}] },
+    { day:"2026-11-13", values:[{field:fields[1],value:118}] }];
+  assert.equal(ratioReading(rows[0], ratios[0]).value, 1.5);
+  assert.equal(ratioReading(rows[1], ratios[0]), undefined);
+  assert.equal(defaultMetric(fields, rows), fields[1]);
+  assert.equal(latestMeasurements(fields, rows)[1].delta, 2);
+  assert.equal(latestMeasurements(fields, rows)[2].delta, null);
+});

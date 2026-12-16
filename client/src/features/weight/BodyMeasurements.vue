@@ -3,7 +3,10 @@ import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
 import MeasurementSeries from "./MeasurementSeries.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
-import { usePageRefresh } from "../../shared/pageRefresh";
+import { useRecordRefresh } from "../../shared/useRecordRefresh";
+import { useAccountPreference } from "../../shared/mobile/preferences";
+import MeasurementOverview from "./MeasurementOverview.vue";
+import MeasurementHistory from "./MeasurementHistory.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -16,6 +19,8 @@ import MeasurementIllustration from "./MeasurementIllustration.vue";
 import { periodStart } from "../training/model";
 import {
   measurementProfiles,
+  defaultMetric,
+  latestMeasurements,
   profileSteps,
   validMeasurement,
   fieldUnit,
@@ -34,10 +39,14 @@ import {
 const fields = ref<string[]>([]);
 const hasNotes = ref(false);
 const rows = ref<BodyRow[]>([]);
-const metric = ref("");
+const selections = useAccountPreference<Record<string, string>>("body-measurements:metrics", {}, value =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, item]) => typeof item === "string")) : {});
+const sessionOpen = ref(false);
+const openGroups = ref<string[]>([]);
+const optionalOpen = ref(false);
 const ranges = [30, 90, 180, 365, 0];
 const range = useViewPreference("body-measurements:history-range", 90, ranges);
-const selectedRatio = ref(0);
 const day = ref(today());
 const time = ref("");
 const fieldUnits = ref<Record<string, string>>({});
@@ -50,13 +59,43 @@ const busy = ref(true);
 const readingsLoaded = ref(false);
 const error = ref("");
 const message = ref("");
-const showReferences = ref(false);
+const showReferences = useViewPreference("body-measurements:references", false, [true, false]);
 let pending: { fingerprint: string; booking: string } | undefined;
 
 const profiles = computed(() => measurementProfiles(fields.value));
 const profile = computed(() => profiles.value.find(item => item.id === profileId.value) ?? profiles.value[0]);
 const groups = computed(() => editing.value ? profiles.value.flatMap(item => item.groups) : profile.value.groups);
 const labels = computed(() => groups.value.flatMap(group => group.fields));
+const viewFields = computed(() => profile.value.groups.flatMap(group => group.fields));
+const metricOptions = computed(() => [
+  ...viewFields.value,
+  ...(profileId.value === "body" ? ratios.map(ratio => "ratio:" + ratio.label) : []),
+]);
+const metric = computed({
+  get: () => metricOptions.value.includes(selections.value[profileId.value])
+    ? selections.value[profileId.value] : defaultMetric(viewFields.value, rows.value),
+  set: (value: string) => { selections.value = { ...selections.value, [profileId.value]: value }; },
+});
+const activeRatio = computed(() => ratios.find(ratio => "ratio:" + ratio.label === metric.value));
+const latestValues = computed(() => latestMeasurements(viewFields.value, chronological.value));
+const hasDraft = computed(() => !!editing.value || !!notes.value || !!time.value || Object.values(draft.value).some(value => value !== "" && value !== undefined));
+function closeSession() {
+  if (busy.value || (hasDraft.value && !confirm("Discard the current measurement draft?"))) return;
+  resetForm();
+}
+function beginSession(entryMode: "guided" | "quick") {
+  resetForm();
+  sessionOpen.value = true;
+  if (entryMode === "guided") startGuided();
+  if (profileId.value === "vitals") openGroups.value = profile.value.groups.map(group => group.label);
+  void nextTick(() => formHeading.value?.focus());
+}
+function toggleGroup(label: string, event: Event) {
+  const open = (event.target as HTMLDetailsElement).open;
+  if (open !== openGroups.value.includes(label)) {
+    openGroups.value = open ? [...openGroups.value, label] : openGroups.value.filter(value => value !== label);
+  }
+}
 const mode = ref<"quick" | "guided">("quick");
 const wizardStep = ref(-1);
 const selectedFields = ref<string[]>([]);
@@ -81,11 +120,10 @@ const reviewFields = computed(() => labels.value.filter(name =>
 ));
 function changeProfile(id: string) {
   if (id === profileId.value) return;
-  if (Object.values(draft.value).some(value => value !== "" && value !== undefined) &&
+  if (hasDraft.value &&
       !confirm("Discard the current measurement draft?")) return;
   resetForm();
   profileId.value = id;
-  metric.value = labels.value[0] ?? "";
 }
 function selectField(name: string, checked: boolean) {
   const pair = vitalFields.slice(0, 2) as readonly string[];
@@ -129,18 +167,18 @@ function submitForm() {
   if (stepValid.value)
     return goToStep(wizardStep.value + 1);
 }
-const unit = computed(() => fieldUnits.value[metric.value] ?? fieldUnit(metric.value));
+const unit = computed(() => activeRatio.value ? "" : fieldUnits.value[metric.value] ?? fieldUnit(metric.value));
 const chronological = computed(() =>
   [...rows.value].sort((a, b) => b.day.localeCompare(a.day) || (b.measuredAt ?? b.day).localeCompare(a.measuredAt ?? a.day) || (b.recordedAt ?? "").localeCompare(a.recordedAt ?? "")),
 );
 const filtered = computed(() => chronological.value.filter(row =>
-  (!range.value || row.day >= periodStart(range.value)) && row.values.some(({ field }) => labels.value.includes(field)),
+  (!range.value || row.day >= periodStart(range.value)) && row.values.some(({ field }) => viewFields.value.includes(field)),
 ));
 const pressures = computed(() => pressureReadings(filtered.value));
 const allPressures = computed(() => pressureReadings(rows.value));
 const lastPressure = computed(() => allPressures.value.at(-1));
 const averages = computed(() => [7, 30].map(days => ({ days, value: pressureAverage(allPressures.value, periodStart(days)) })));
-const readingTime = (row: BodyRow) => row.measuredAt && row.measuredAt.includes("T") ? new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna", hourCycle: "h23" }).format(new Date(row.measuredAt)) : "";
+const readingTime = (row: BodyRow) => row.time ?? "";
 const reference = computed(() => {
   const latest = new Map<string, number>();
   for (const row of chronological.value)
@@ -150,7 +188,7 @@ const reference = computed(() => {
 });
 function pointsFor(list: BodyRow[]) {
   return [...list].reverse().flatMap((row) => {
-    const value = reading(row, metric.value);
+    const value = activeRatio.value ? ratioReading(row, activeRatio.value)?.value : reading(row, metric.value);
     return value !== undefined ? [{ date: row.measuredAt ?? row.day, value, detail: "" }] : [];
   });
 }
@@ -166,16 +204,12 @@ const percent = computed(() =>
     ? (100 * delta.value) / points.value[0].value
     : null,
 );
-const ratio = computed(() => ratios[selectedRatio.value]);
 function ratioPointsFor(index: number, list: BodyRow[]) {
   return [...list].reverse().flatMap((row) => {
     const value = ratioReading(row, ratios[index]);
     return value ? [{ date: row.day, ...value }] : [];
   });
 }
-const ratioPoints = computed(() =>
-  ratioPointsFor(selectedRatio.value, filtered.value),
-);
 const ratioLatest = computed(() =>
   ratios.map((_, i) => ratioPointsFor(i, chronological.value).at(-1)),
 );
@@ -196,6 +230,7 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function load() {
+  const version = refresh.freshness.capture();
   const result = await apiJson<{
     fields: string[];
     fieldDefinitions?: { name: string; unit: string }[];
@@ -208,11 +243,13 @@ async function load() {
   rows.value = result.rows;
   readingsLoaded.value = true;
   if (!profiles.value.some(item => item.id === profileId.value)) profileId.value = "body";
-  if (!labels.value.includes(metric.value))
-    metric.value = labels.value[0] ?? "";
+  refresh.freshness.markFresh(version);
 }
 function resetForm() {
   editing.value = undefined;
+  sessionOpen.value = false;
+  openGroups.value = [];
+  optionalOpen.value = false;
   mode.value = "quick";
   wizardStep.value = -1;
   selectedFields.value = [];
@@ -223,6 +260,8 @@ function resetForm() {
   pending = undefined;
 }
 async function startEdit(row: BodyRow) {
+  resetForm();
+  sessionOpen.value = true;
   mode.value = "quick";
   wizardStep.value = -1;
   selectedFields.value = [];
@@ -233,13 +272,15 @@ async function startEdit(row: BodyRow) {
     row.values.map(({ field, value }) => [field, value]),
   );
   notes.value = row.notes ?? "";
+  openGroups.value = groups.value.filter(group => group.fields.some(field => draft.value[field] !== undefined)).map(group => group.label);
+  optionalOpen.value = !!notes.value || !!time.value;
   await nextTick();
   formHeading.value?.focus();
 }
 async function save() {
   if (busy.value) return;
   const previous = editing.value;
-  if (pairError.value || invalidFields.value.length || (!previous && !recorded.value.length)) {
+  if (pairError.value || invalidFields.value.length || !recorded.value.length) {
     error.value = pairError.value || "Supply at least one valid measurement.";
     return;
   }
@@ -255,7 +296,7 @@ async function save() {
   );
   const input = {
     day: day.value,
-    time: time.value,
+    ...(previous && previous.day === day.value && readingTime(previous) === time.value ? {} : { time: time.value }),
     values,
     ...(hasNotes.value && { notes: notes.value }),
   };
@@ -303,9 +344,8 @@ async function remove(row: BodyRow) {
   });
 }
 const signed = (value: number) => (value > 0 ? "+" : "") + formatValue(value);
-usePageRefresh(() => {
-  if (!busy.value) return run(load);
-});
+const refresh = useRecordRefresh({ domains: ["weight"], isActive: () => true,
+  canRefresh: () => !busy.value && !sessionOpen.value, load: () => run(load) });
 onMounted(() => {
   void run(load);
 });
@@ -341,15 +381,15 @@ onMounted(() => {
       label="Loading body measurements…"
     />
     <template v-if="fields.length">
-      <div v-if="profiles.length > 1" class="measurement-mode" aria-label="Measurement profiles">
+      <div v-if="profiles.length > 1 && !sessionOpen" class="measurement-mode" aria-label="Measurement profiles">
         <button v-for="item in profiles" :key="item.id" type="button" :disabled="busy || !!editing" :aria-pressed="profileId === item.id" @click="changeProfile(item.id)">{{ item.label }}</button>
       </div>
-      <section class="dashboard-panel dashboard-inset">
-        <h2 ref="formHeading" tabindex="-1">
+      <section v-if="sessionOpen" class="dashboard-panel dashboard-inset">
+        <div class="measurement-session-heading"><h2 ref="formHeading" tabindex="-1">
           {{
             editing ? "Edit measurement session" : "Log a measurement session"
           }}
-        </h2>
+        </h2><button type="button" :disabled="busy" @click="closeSession">Cancel</button></div>
         <div v-if="!editing" class="measurement-mode" aria-label="Measurement entry mode">
           <button type="button" :aria-pressed="mode === 'guided'" :disabled="busy" @click="startGuided">
             Guided session
@@ -449,18 +489,15 @@ onMounted(() => {
           >
             {{ showReferences ? "Hide last readings" : "Show last readings" }}
           </button>
+          <label>Date<DatePicker v-model="day" :max="today()" required /></label>
           <details
             v-for="group in groups"
             :key="group.label"
-            :open="
-              !!editing || group.label === 'General' || group.label === 'Torso' || profileId === 'vitals'
-            "
+            :open="openGroups.includes(group.label)"
+            @toggle="toggleGroup(group.label, $event)"
           >
             <summary>{{ group.label }}</summary>
             <div class="body-fields">
-              <label v-if="group.label === 'General'"
-                >Date<DatePicker v-model="day" :max="today()" required
-              /></label>
               <label v-for="name in group.fields" :key="name">
                 <span>{{ name }}</span>
                 <input
@@ -479,27 +516,21 @@ onMounted(() => {
               </label>
             </div>
           </details>
-          <label v-if="!groups.some((group) => group.label === 'General')"
-            >Date<DatePicker v-model="day" :max="today()" required
-          /></label>
-          <label>Time (optional)<TimePicker v-model="time" /></label>
+          <details :open="optionalOpen" @toggle="optionalOpen = ($event.target as HTMLDetailsElement).open">
+            <summary>Optional details</summary>
+            <label>Time<TimePicker v-model="time" /></label>
+            <label v-if="hasNotes">Notes<textarea v-model="notes" maxlength="1800" rows="2" /></label>
+          </details>
           <p v-if="pairError" class="muted">{{ pairError }}</p>
-          <label v-if="hasNotes"
-            >Notes<textarea
-              v-model="notes"
-              maxlength="1800"
-              rows="2"
-            ></textarea>
-          </label>
           <div class="actions">
-            <button class="weight-primary" :disabled="busy || !!pairError || !!invalidFields.length">
+            <button class="weight-primary" :disabled="busy || !recorded.length || !!pairError || !!invalidFields.length">
               {{ editing ? "Save changes" : "Save session" }}
             </button>
             <button
               v-if="editing"
               type="button"
               :disabled="busy"
-              @click="resetForm"
+              @click="closeSession"
             >
               Cancel
             </button>
@@ -517,7 +548,16 @@ onMounted(() => {
         </details>
       </section>
 
+      <template v-else>
+      <MeasurementOverview v-if="profileId === 'body'"
+        :values="latestValues" :ratios="ratios.map((ratio, index) => ({ label: ratio.label, reading: ratioLatest[index] }))"
+        :last-session="chronological.find(row => row.values.some(value => viewFields.includes(value.field)))?.day"
+        :metric="metric" @select="metric = $event" @start="beginSession" />
       <section v-if="profileId === 'vitals'" class="dashboard-panel dashboard-inset">
+        <div class="measurement-session-heading"><h2>Vitals overview</h2><div class="actions">
+          <button class="weight-primary" type="button" @click="beginSession('quick')">Log reading</button>
+          <button type="button" @click="beginSession('guided')">Guided session</button>
+        </div></div>
         <h2>Blood pressure</h2>
         <template v-if="lastPressure">
           <dl class="body-fields vital-summary">
@@ -544,12 +584,12 @@ onMounted(() => {
           <label
             ><span id="body-metric">Measurement</span>
             <select v-model="metric" aria-labelledby="body-metric">
-              <option v-for="name in labels" :key="name">{{ name }}</option>
+              <option v-for="name in metricOptions" :key="name" :value="name">{{ name.replace(/^ratio:/, "") }}</option>
             </select>
           </label>
         </div>
         <p v-if="latest">
-          Latest <strong>{{ formatValue(latest.value) }} {{ unit }}</strong> ·
+          Latest <strong>{{ formatValue(latest.value, activeRatio ? 3 : 2) }} {{ unit }}</strong> ·
           {{ formatDay(latest.date.slice(0,10)) }}
           <span v-if="delta !== null">
             · Change in range {{ signed(delta) }} {{ unit
@@ -562,7 +602,9 @@ onMounted(() => {
           v-if="points.length > 1"
           :points="points"
           :unit="unit"
-          :label="metric"
+          :label="activeRatio?.label ?? metric"
+          :min-span="activeRatio ? 0.02 : undefined"
+          :digits="activeRatio ? 3 : undefined"
         />
         <p v-else>
           {{
@@ -573,107 +615,16 @@ onMounted(() => {
         </p>
       </section>
 
-      <section v-if="profileId === 'body'" class="dashboard-panel dashboard-inset">
-        <h2>Calculated ratios</h2>
-        <div class="body-ratio-list">
-          <button
-            v-for="(item, index) in ratios"
-            :key="item.label"
-            type="button"
-            :aria-pressed="selectedRatio === index"
-            @click="selectedRatio = index"
-          >
-            {{ item.label }} ·
-            {{
-              ratioLatest[index]
-                ? formatValue(ratioLatest[index]!.value, 3)
-                : "—"
-            }}
-          </button>
-        </div>
-        <p>
-          {{ fieldLabel(ratio.a) }} ÷ {{ fieldLabel(ratio.b) }} from the same
-          session<span v-if="ratioLatest[selectedRatio]">
-            · {{ ratioLatest[selectedRatio]?.detail }} ·
-            {{ formatDay(ratioLatest[selectedRatio]!.date) }}</span
-          >.
-        </p>
-        <TrainingChart
-          v-if="ratioPoints.length > 1"
-          :points="ratioPoints"
-          unit=""
-          :label="ratio.label"
-          :min-span="0.02"
-          :digits="3"
-        />
-        <p v-else>
-          {{
-            ratioPoints.length
-              ? "Record both measurements together again to see a trend."
-              : "No paired readings in this range."
-          }}
-        </p>
-      </section>
-
-      <section class="dashboard-panel weight-history">
-        <header class="dashboard-panel-header">
-          <div class="dashboard-heading">
-            <h2>Measurement history</h2>
-            <span>{{ filtered.length }} sessions</span>
-          </div>
-        </header>
-        <p v-if="!filtered.length" class="weight-empty-info">
-          No sessions in this range.
-        </p>
-        <div
-          v-else
-          class="weight-list-scroll body-history"
-          role="region"
-          aria-label="Body measurement history"
-          tabindex="0"
-        >
-          <ul>
-            <li v-for="row in filtered" :key="row.id">
-              <div class="weight-entry">
-                <strong
-                  ><time :datetime="row.day">{{
-                    formatDay(row.day)
-                  }}</time><small v-if="readingTime(row)" class="muted"> · {{ readingTime(row) }}</small></strong>
-                <div class="actions">
-                  <button
-                    class="weight-link"
-                    type="button"
-                    :disabled="busy"
-                    @click="startEdit(row)"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    class="weight-link danger"
-                    type="button"
-                    :disabled="busy"
-                    @click="remove(row)"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-              <dl v-if="row.values.length" class="body-session-values">
-                <div v-for="item in row.values.filter(({ field }) => labels.includes(field))" :key="item.field">
-                  <dt>{{ item.field }}</dt>
-                  <dd>{{ formatValue(item.value, 6) }}</dd>
-                </div>
-              </dl>
-              <p v-if="row.notes" class="body-session-notes">{{ row.notes }}</p>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <MeasurementHistory :rows="filtered" :fields="viewFields" :busy="busy" @edit="startEdit" @remove="remove" />
+      </template>
     </template>
   </div>
 </template>
 
 <style scoped>
+.measurement-session-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; }
+.measurement-session-heading h2 { margin:0; }
+
 .measurement-mode {
   display: flex;
   flex-wrap: wrap;

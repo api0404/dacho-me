@@ -2,6 +2,7 @@ export interface BodyRow {
   id: string;
   day: string;
   measuredAt?: string;
+  time?: string;
   recordedAt?: string;
   values: { field: string; value: number }[];
   notes: string;
@@ -25,6 +26,28 @@ export const bodyGroups = [
   { label: "Lower body", names: ["Thigh circumference", "Calf circumference"] },
 ];
 export const cm = (name: string) => name + " (cm)";
+const aliases: Record<string, string> = {
+  "Waist (cm)": cm("Waist circumference"),
+  "Hips (cm)": cm("Hip circumference"),
+  "Chest (cm)": cm("Chest circumference"),
+};
+export const canonicalField = (field: string) => aliases[field] ?? field;
+export function defaultMetric(fields: string[], rows: BodyRow[]) {
+  const withData = fields.filter(field => rows.some(row => reading(row, field) !== undefined));
+  const preferred = withData.filter(field => canonicalField(field) !== cm("Height"));
+  return preferred.find(field => rows.filter(row => reading(row, field) !== undefined).length > 1)
+    ?? preferred[0] ?? withData[0] ?? fields[0] ?? "";
+}
+export function latestMeasurements(fields: string[], rows: BodyRow[]) {
+  return fields.map(field => {
+    const readings = rows.flatMap(row => {
+      const value = reading(row, field);
+      return value === undefined ? [] : [{ value, day: row.day }];
+    });
+    return { field, latest: readings[0], previous: readings[1],
+      delta: readings.length > 1 ? readings[0].value - readings[1].value : null };
+  });
+}
 export const guidance: Record<string, string> = {
   Height: "Measure barefoot, standing upright against a wall with your head level.",
   "Bideltoid width":
@@ -56,7 +79,8 @@ export const ratios = [
   { label: "Bideltoid-to-height", a: cm("Bideltoid width"), b: cm("Height") },
 ];
 export const reading = (row: BodyRow, field: string) =>
-  row.values.find((value) => value.field === field)?.value;
+  (row.values.find(value => value.field === field)
+    ?? row.values.find(value => canonicalField(value.field) === canonicalField(field)))?.value;
 export const formatValue = (value: number, digits = 2) =>
   value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
@@ -89,13 +113,13 @@ export const fieldUnit = (name: string) => name.match(/\(([^)]+)\)$/)?.[1] ?? ""
 export function measurementProfiles(fields: string[]): MeasurementProfile[] {
   const known = bodyGroups.flatMap(group => group.names.map(cm));
   const groups = [
-    ...bodyGroups.map(group => ({ label: group.label, fields: group.names.map(cm).filter(name => fields.includes(name)) })),
-    { label: "Other", fields: fields.filter(name => !known.includes(name) && !(vitalFields as readonly string[]).includes(name)) },
+    ...bodyGroups.map(group => ({ label: group.label, fields: group.names.flatMap(name => fields.filter(field => canonicalField(field) === cm(name))) })),
+    { label: "Other", fields: fields.filter(name => !known.includes(canonicalField(name)) && !(vitalFields as readonly string[]).includes(name)) },
   ].filter(group => group.fields.length);
   const scalar = (field: string): MeasurementStep => ({
     id: field, title: field, fields: [field], required: [field],
-    instruction: guidance[fieldLabel(field)],
-    illustration: guidance[fieldLabel(field)] ? fieldLabel(field) : undefined,
+    instruction: guidance[fieldLabel(canonicalField(field))],
+    illustration: guidance[fieldLabel(canonicalField(field))] ? fieldLabel(canonicalField(field)) : undefined,
   });
   const result: MeasurementProfile[] = [{
     id: "body", label: "Body measurements", groups,

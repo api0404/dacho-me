@@ -28,6 +28,7 @@ type BodyRow = {
   revision: string;
   day: string;
   measuredAt: string;
+  time: string;
   recordedAt: string;
   values: BodyValue[];
   notes: string;
@@ -49,11 +50,15 @@ type SessionRow = {
   measured_at: Date | null;
   recorded_at: Date;
   notes: string;
+  timezone: string;
   values: BodyValue[];
 };
 type Field = { id: string; original_field_name: string; unit: string | null };
 
-const defaultFields = ["Waist (cm)", "Hips (cm)", "Chest (cm)"];
+// Preserve the original public field names while supplying the complete guided profile.
+const defaultFields = ["Height (cm)", "Bideltoid width (cm)", "Shoulder circumference (cm)",
+  "Chest (cm)", "Upper arm circumference (cm)", "Forearm circumference (cm)", "Neck circumference (cm)",
+  "Waist (cm)", "Hips (cm)", "Thigh circumference (cm)", "Calf circumference (cm)"];
 
 function fieldDefinitions(fields: Field[]) {
   const base = fields.length ? fields.map(field => ({
@@ -145,7 +150,7 @@ async function bodyRows(
 ): Promise<BodyRow[]> {
   const { rows } = await client.query<SessionRow>(
     `
-    SELECT s.id,s.revision,s.day::text,s.measured_at,s.recorded_at,s.notes,
+    SELECT s.id,s.revision,s.day::text,s.measured_at,s.recorded_at,s.notes,s.timezone,
       coalesce(jsonb_agg(jsonb_build_object('field',f.original_field_name,'value',v.value)
         ORDER BY f.position,f.id) FILTER (WHERE f.id IS NOT NULL),'[]'::jsonb) AS values
     FROM body.measurement_sessions s
@@ -163,6 +168,7 @@ async function bodyRows(
     revision: row.revision,
     day: row.day,
     measuredAt: row.measured_at?.toISOString() ?? row.day,
+    time: row.measured_at ? localTime(row.measured_at, row.timezone) : "",
     recordedAt: row.recorded_at.toISOString(),
     notes: row.notes,
     values: row.values,
@@ -419,7 +425,7 @@ export function bodyRepository(pool: Pool) {
             "This measurement changed. Refresh before editing.",
           );
         const instant =
-          input.time === undefined && input.day === previous.day
+          input.day === previous.day && (input.time === undefined || input.time === (previous.measured_at ? localTime(previous.measured_at, previous.timezone) : ""))
             ? previous.measured_at
             : inputStamp(input, previous.timezone).instant;
         await client.query(
