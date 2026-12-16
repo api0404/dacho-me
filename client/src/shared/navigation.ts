@@ -39,6 +39,7 @@ function storedRoute(url: URL) {
     if (
       ![
         "view",
+        "mode",
         "session",
         "exercise",
         "day",

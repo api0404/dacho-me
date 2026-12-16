@@ -6,11 +6,13 @@ export const recordDomains = [
   "goals",
   "fitness-media",
   "journal",
+  "places",
+  "digital-activity",
 ] as const;
 export type RecordDomain = (typeof recordDomains)[number];
 export function recordDomain(path: string): RecordDomain | undefined {
   const name =
-    /^\/api\/(nutrition|weight|training|activity|goals|fitness-media|journal)(?:\/|\?|$)/.exec(
+    /^\/api\/(nutrition|weight|training|activity|goals|fitness-media|journal|places|digital-activity)(?:\/|\?|$)/.exec(
       path,
     )?.[1];
   return name as RecordDomain | undefined;
