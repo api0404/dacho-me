@@ -6,7 +6,7 @@ export const changelog: readonly Period[] = [
   {
     from: "2026-12-16", to: "2026-12-16",
     changes: [
-      ["Workspace", "Unified timeline", "Review recorded places, computer activity, workouts, sport sessions, food and reflections on a common daily axis, with a compact weekly overview and explicit unknown timestamps. Group computer activity into usage windows, label visits and journeys, and retain actual active time separately from short gaps. Use same-day creation timestamps as explicitly labeled fallbacks for food and journal entries."],
+      ["Workspace", "Unified timeline", "Review recorded places, computer activity, workouts, sport sessions, food and reflections on a common daily axis, with a compact weekly overview and explicit unknown timestamps. Group computer activity into usage windows, label visits and journeys, and retain actual active time separately from short gaps. Use same-day creation timestamps as explicitly labeled fallbacks for food and journal entries. Hide empty timeline lanes and unavailable summary metrics by default, with an explicit reveal option."],
       ["Workspace", "Appearance and shared theme controls", "Customize theme, accent colors, density, and surfaces. Shared design tokens keep navigation, inputs, charts, and selected states consistent."],
       ["Workspace", "Device-specific dashboards", "Keep separate Home layouts for different devices on the same account. Configuration tools expose workspace layouts and preserve device-specific drafts."],
       ["Workspace", "Task-oriented settings", "Group personal settings, tracking preferences, activity rules, data controls, and integrations by purpose. Reuse scoped editors and keep existing settings links working."],

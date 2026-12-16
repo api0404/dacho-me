@@ -22,7 +22,7 @@ try {
       case "/api/timeline":{
         const from=url.searchParams.get("from"),to=url.searchParams.get("to"),days=[];
         for(let at=Date.parse(from);at<=Date.parse(to);at+=86400000){const d=new Date(at).toISOString().slice(0,10);days.push({day:d,start:at,end:at+86400000,future:false,events:d===day?items:[],summaries:{activity:{elapsedSeconds:d===day?3600:null},nutrition:{kcal:d===day?500:null}}});}
-        return route.fulfill({json:{timezone:"UTC",availableSources:["places","digital","activity","nutrition"],sources:[{source:"places",status:"ok"},{source:"digital",status:"ok"},{source:"activity",status:"ok"},{source:"nutrition",status:"ok"}],days}});
+        return route.fulfill({json:{timezone:"UTC",availableSources:["places","digital","activity","nutrition","journal"],sources:[{source:"places",status:"ok"},{source:"digital",status:"ok"},{source:"activity",status:"ok"},{source:"nutrition",status:"ok"},{source:"journal",status:"ok"}],days}});
       }
       default:return route.continue();
     }
@@ -30,6 +30,11 @@ try {
   await page.goto(base+"/more?view=timeline&day="+day);
   await page.getByRole("heading",{name:"Without recorded time"}).waitFor();
   assert.equal(await page.title(),"Timeline · dacho.me");
+  assert.equal(await page.locator(".timeline-lane[data-source=journal]").count(),0);
+  await page.getByRole("button",{name:"Show empty rows",exact:true}).click();
+  assert.equal(await page.locator(".timeline-lane[data-source=journal]").count(),1);
+  await page.getByRole("button",{name:"Hide empty rows",exact:true}).click();
+  assert.equal(await page.locator(".timeline-lane[data-source=journal]").count(),0);
   assert.equal(await page.locator(".timeline-lane[data-source=digital] .timeline-track").count(),1);
   assert.equal(await page.locator(".timeline-lane[data-source=places] .timeline-track").count(),1);
   assert.equal(await page.getByRole("button",{name:/Home → School/}).count()>=1,true);
@@ -46,6 +51,7 @@ try {
   await page.getByRole("button",{name:"Week",exact:true}).click();
   await page.getByRole("heading",{name:"Week overview"}).waitFor();
   assert.equal(await page.locator(".timeline-week-row").count(),7);
+  assert.equal(await page.locator(".timeline-week").getByText("Time in known zones",{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.close();
  }

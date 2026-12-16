@@ -51,3 +51,5 @@ Follow the repository test and release guide. Record exact test commands, paths 
 - Production feedback: dense foreground switches made the initial chart unbounded. Follow-up groups digital observations into daily activity windows (up to five-minute gaps, excluded from active duration), consolidates adjacent visits with evidence retained, exposes named trips and zone colors, and removes artificial interval collision width. Dense regression cases added; production visual acceptance remains pending.
 
 - Food and journal entries use same-account-calendar-day creation timestamps when no explicit occurrence time exists; label them as logged time. Backdated entries retain their original date and unknown time. No source writes or summary date changes.
+
+- Presentation: Hide lanes without meaningful timed records and empty summary metrics by default; keep date-only records in the history and retain the seven-day calendar grid. The show-empty-rows toggle reveals all selected sources. Source errors remain visible independently.
