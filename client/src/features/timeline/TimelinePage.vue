@@ -19,7 +19,8 @@ const mode=computed(()=>locationUrl.value.searchParams.get("mode")==="week"?"wee
 const from=computed(()=>mode.value==="week"?weekStart(day.value):day.value);
 const to=computed(()=>mode.value==="week"?shift(from.value,6):from.value);
 const report=ref<Report>(),loading=ref(false),error=ref(""),selected=ref<TimelineEvent>(),hidden=ref<Source[]>([]);
-const timedLimit=ref(80),untimedLimit=ref(80),showEmpty=ref(false);
+const timedLimit=ref(80),untimedLimit=ref(80),showEmpty=ref(false),overviewOpen=ref(false);
+function toggleEmpty(){showEmpty.value=!showEmpty.value;if(showEmpty.value)overviewOpen.value=true;}
 let generation=0;
 function go(date:string,view=mode.value){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date)))return;navigate(root+"&day="+date+(view==="week"?"&mode=week":""));}
 async function load(){
@@ -62,7 +63,7 @@ const weeklySummaryFields=computed(()=>summaryFields.filter(f=>sources.value.inc
   <main class="account-page dashboard-page page-grid site-frame timeline-page">
     <PageHeader title="Timeline" />
     <div class="page-body dashboard-stack">
-      <PageToolbar title="History">
+      <PageToolbar title="History" class="timeline-toolbar">
         <button type="button" aria-label="Previous period" @click="go(shift(day,mode==='week'?-7:-1))">‹</button>
         <DatePicker :model-value="day" label="Timeline date" toolbar @update:model-value="go" />
         <button type="button" aria-label="Next period" @click="go(shift(day,mode==='week'?7:1))">›</button>
@@ -75,7 +76,7 @@ const weeklySummaryFields=computed(()=>summaryFields.filter(f=>sources.value.inc
       <template v-if="report">
         <div class="timeline-filters" aria-label="Timeline sources">
           <button v-for="s in report.availableSources" :key="s" type="button" :aria-pressed="sources.includes(s)" @click="toggle(s)" :data-source="s"><AppIcon :name="icons[s]" :size="16"/>{{labels[s]}}</button>
-          <button type="button" class="timeline-empty-toggle" :aria-pressed="showEmpty" @click="showEmpty=!showEmpty">{{showEmpty?"Hide empty rows":"Show empty rows"}}</button>
+          <button type="button" class="timeline-empty-toggle" :aria-pressed="showEmpty" @click="toggleEmpty">{{showEmpty?"Hide empty rows":"Show empty rows"}}</button>
         </div>
         <p v-for="s in report.sources.filter(s=>s.status==='error')" :key="s.source" role="status" class="muted">{{labels[s.source]}} unavailable for this range. <button type="button" @click="load">Retry</button></p>
         <template v-if="mode==='day'&&current">
@@ -83,7 +84,8 @@ const weeklySummaryFields=computed(()=>summaryFields.filter(f=>sources.value.inc
             <div v-for="f in dailySummaryFields" :key="f.source"><small class="muted">{{f.label}}</small><strong>{{f.format(value(current,f.source,f.key))}}</strong></div>
           </section>
           <section class="dashboard-panel dashboard-inset timeline-axis" aria-label="Daily timeline">
-            <div class="timeline-axis-heading"><div><small class="muted">Day overview</small><h2>{{dateLabel(current.day)}}</h2></div><small class="muted">{{report.timezone}}</small></div>
+            <div class="timeline-axis-heading"><div><small class="muted">Day overview</small><h2>{{dateLabel(current.day)}}</h2></div><small class="muted timeline-axis-zone">{{report.timezone}}</small><button type="button" class="timeline-overview-toggle" :aria-expanded="overviewOpen" aria-controls="timeline-overview-body" @click="overviewOpen=!overviewOpen">{{overviewOpen?"Hide overview":"Show overview"}}</button></div>
+            <div id="timeline-overview-body" class="timeline-axis-body" :class="{ 'is-expanded': overviewOpen }">
             <p v-if="!laneSources.length" class="muted" role="status">No timed records for the selected sources.</p>
             <div v-if="laneSources.length" class="timeline-ticks" aria-hidden="true"><span v-for="fraction in [0,.25,.5,.75,1]" :key="fraction">{{fraction===1?'24:00':time(current.start+(current.end-current.start)*fraction)}}</span></div>
             <div v-for="source in laneSources" :key="source" class="timeline-lane" :data-source="source">
@@ -97,6 +99,7 @@ const weeklySummaryFields=computed(()=>summaryFields.filter(f=>sources.value.inc
             </div>
             <small v-if="!showEmpty&&emptyLaneCount" class="muted">{{emptyLaneCount}} empty {{emptyLaneCount===1?"row":"rows"}} hidden</small>
             <small v-if="laneSources.length" class="muted timeline-note">Hatched areas are estimated or reconstructed; empty areas do not imply inactivity. Computer activity windows group short interruptions (up to 5 min); gaps are not counted as active time.</small>
+            </div>
           </section>
             <aside class="dashboard-panel dashboard-inset timeline-desktop-detail" v-if="selected">
               <h2>{{selected.title}}</h2><p>{{eventLabel(selected)}}</p><p class="muted">{{selected.evidence}} · {{labels[selected.source]}}</p><p v-if="selected.detail">{{selected.detail}}</p>
@@ -108,12 +111,12 @@ const weeklySummaryFields=computed(()=>summaryFields.filter(f=>sources.value.inc
               <div class="timeline-section-heading"><h2>Day history</h2><small class="muted">{{significant.length}} timed events</small></div>
               <p v-if="!significant.length" class="muted">No timed events recorded.</p>
               <div class="timeline-list">
-                <button v-for="e in significant.slice(0,timedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">{{eventLabel(e)}}</small><span><strong><AppIcon :name="icons[e.source]" :size="16"/>{{e.title}}</strong><small class="muted">{{description(e)||labels[e.source]}}</small></span><span aria-hidden="true">›</span></button>
+                <button v-for="e in significant.slice(0,timedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted timeline-event-time">{{eventLabel(e)}}</small><span class="timeline-event-content"><strong><AppIcon :name="icons[e.source]" :size="16"/>{{e.title}}</strong><small class="muted">{{description(e)||labels[e.source]}}</small></span><span aria-hidden="true">›</span></button>
               </div>
               <button v-if="significant.length>timedLimit" type="button" @click="timedLimit+=80">Show more ({{significant.length-timedLimit}} remaining)</button>
               <div v-if="untimed.length" class="timeline-section-heading timeline-untimed-heading"><h2>Without recorded time</h2><small class="muted">{{untimed.length}} records</small></div>
               <div class="timeline-list">
-                <button v-for="e in untimed.slice(0,untimedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted">—</small><span><strong><AppIcon :name="icons[e.source]" :size="16"/>{{e.title}}</strong><small class="muted">{{labels[e.source]}}{{e.source==='nutrition'&&e.metrics.kcal!=null?' · '+number(e.metrics.kcal,' kcal'):''}}</small></span><span aria-hidden="true">›</span></button>
+                <button v-for="e in untimed.slice(0,untimedLimit)" :key="e.id" type="button" :data-source="e.source" @click="selected=e"><small class="muted timeline-event-time">—</small><span class="timeline-event-content"><strong><AppIcon :name="icons[e.source]" :size="16"/>{{e.title}}</strong><small class="muted">{{labels[e.source]}}{{e.source==='nutrition'&&e.metrics.kcal!=null?' · '+number(e.metrics.kcal,' kcal'):''}}</small></span><span aria-hidden="true">›</span></button>
               </div>
               <button v-if="untimed.length>untimedLimit" type="button" @click="untimedLimit+=80">Show more ({{untimed.length-untimedLimit}} remaining)</button>
             </section>
