@@ -22,6 +22,10 @@ const server = createServer(async (req, res) => {
     "/api/bundles": { bundles: [] },
     "/api/links": { links: [] },
     "/api/api-keys": { apiKeys: [] },
+    "/api/notion-adapter": { enabled: true, connected: true, commands: { error: null } },
+    "/api/training/sports/providers": { skiline: { state: "connected" } },
+    "/api/boostcamp/status": { boostcampConnected: true },
+    "/api/activity/settings": { keys: [{ revokedAt: null }], diagnostics: { successfulAt: "2026-12-15T12:00:00Z", result: {} } },
   };
   if (url.pathname === "/auth/sign-out" && req.method === "POST") {
     logoutCalls++;
@@ -65,6 +69,18 @@ try {
   assert.equal(await moreMenu.getByRole("group").count(),4);
   assert.equal(await moreMenu.getByRole("button",{name:"Sign out",exact:true}).isVisible(),true);
   await moreMenu.getByRole("link",{name:"Settings",exact:true}).click();
+  const settingsNav = page.getByRole("navigation", {name: "Settings", exact: true});
+  await settingsNav.getByRole("link", {name: /^Integrations/}).waitFor();
+  assert.equal(await settingsNav.getByRole("link", {name: /^Notion/}).count(), 0);
+  assert.equal(await settingsNav.getByRole("link", {name: /^Skiline/}).count(), 0);
+  assert.equal(await settingsNav.getByRole("link", {name: /^Places/}).getAttribute("href"), "/places#settings");
+  await settingsNav.getByRole("link", {name: /^Integrations/}).click();
+  const integrationDetail = page.locator(".settings-detail");
+  await integrationDetail.getByRole("link", {name: /^Notion.*Connected/}).waitFor();
+  assert.equal(await integrationDetail.getByRole("link", {name: /^Skiline/}).getAttribute("href"), "/more?settings=skiline");
+  assert.equal(await integrationDetail.getByRole("link", {name: /^AI assistants/}).getAttribute("href"), "/oauth/connections");
+  assert.equal(await integrationDetail.getByRole("link", {name: /^ShareX/}).getAttribute("href"), "/more?settings=api-access");
+  assert.equal(await integrationDetail.getByRole("link", {name: /^ActivityWatch/}).getAttribute("href"), "/more?view=digital-activity#settings");
   await page.getByRole("navigation",{name:"Settings",exact:true}).getByRole("link",{name:/^Appearance/}).click();
   await page.getByRole("button",{name:"Light",exact:true}).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"),"light");
