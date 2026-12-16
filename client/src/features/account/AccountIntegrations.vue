@@ -170,7 +170,7 @@ watch(
 
 <template>
   <div id="integrations" class="integration-stack">
-    <section class="dashboard-panel dashboard-inset integration-panel">
+    <section v-if="!canUpload" class="dashboard-panel dashboard-inset integration-panel">
       <div class="integration-heading">
         <AppIcon name="integrations" :size="23" />
         <div>

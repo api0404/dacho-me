@@ -11,16 +11,17 @@ import WorkspaceDevices from "./WorkspaceDevices.vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "../boostcamp/status";
 import type { ModuleGrants } from "../../shared/types";
-import { settingsGroups, integrationGroups, settingsEntry, settingsHref, settingsParent, visibleSettingsGroups } from "../../shared/settings";
+import { settingsGroups, integrationGroups, settingsEntry, settingsHref, settingsParent, settingsAllowed, visibleSettingsGroups } from "../../shared/settings";
 import type { SettingsEntry } from "../../shared/settings";
 import SettingsRow from "./SettingsRow.vue";
 import "./settings.css";
 const Account = defineAsyncComponent(
   () => import("../account/AccountPage.vue"),
 );
-const Nutrition = defineAsyncComponent(
-  () => import("../nutrition/NutritionTracker.vue"),
-);
+const PlacesConfiguration = defineAsyncComponent(() => import("./PlacesConfiguration.vue"));
+const DigitalConfiguration = defineAsyncComponent(() => import("../digital-activity/DigitalActivityPage.vue"));
+const JournalConfiguration = defineAsyncComponent(() => import("./JournalConfiguration.vue"));
+const PlaceActivityRules = defineAsyncComponent(() => import("../physical-activity/PlaceActivityRules.vue"));
 const Boostcamp = defineAsyncComponent(
   () => import("../boostcamp/BoostcampSettings.vue"),
 );
@@ -44,7 +45,7 @@ const boostcampStatus = ref("Checking…"),
 const groups = computed(() => visibleSettingsGroups(settingsGroups, allowed));
 const providers = computed(() => visibleSettingsGroups(integrationGroups, allowed));
 const selection = computed(() => settingsEntry(area.value));
-const access = computed(() => area.value === "all" || (!!selection.value && (!selection.value.grant || allowed(selection.value.grant))));
+const access = computed(() => area.value === "all" || (!!selection.value && settingsAllowed(selection.value, allowed)));
 function description(entry: SettingsEntry) {
   if (entry.key === "appearance") return appearance.value[0].toUpperCase() + appearance.value.slice(1) + " · Colors, density and surfaces";
   const statuses: Partial<Record<SettingsEntry["key"], string>> = { boostcamp: boostcampStatus.value, "apple-health": healthStatus.value, skiline: skilineStatus.value, notion: notionStatus.value };
@@ -167,11 +168,15 @@ watch(area, () => {
           "
           :settings-panel="area"
         />
-        <Nutrition v-else-if="area === 'nutrition'" settings-only />
-        <Tracking
-          v-else-if="area === 'body' || area === 'activity'"
-          :area="area"
-        />
+        <Tracking v-else-if="area === 'preferences'" />
+        <PlacesConfiguration v-else-if="area === 'places'" section="preferences" />
+        <template v-else-if="area === 'activity-rules'">
+          <PlaceActivityRules v-if="allowed('places') && allowed('boostcamp')" :open="true" inline />
+          <DigitalConfiguration v-if="allowed('digital_activity')" settings-section="rules" />
+        </template>
+        <JournalConfiguration v-else-if="area === 'journal'" />
+        <PlacesConfiguration v-else-if="area === 'owntracks'" section="devices" />
+        <DigitalConfiguration v-else-if="area === 'activitywatch'" settings-section="devices" />
         <Boostcamp v-else-if="area === 'boostcamp'" />
         <Health v-else-if="area === 'apple-health'" />
         <Skiline v-else-if="area === 'skiline'" />
@@ -182,8 +187,10 @@ watch(area, () => {
         />
         <AppearanceSettings v-else-if="area === 'appearance'" />
         <WorkspaceDevices v-else-if="area === 'workspace'" />
+        <PlacesConfiguration v-if="access && area === 'data' && allowed('places')" section="privacy" />
+        <DigitalConfiguration v-if="access && area === 'data' && allowed('digital_activity')" settings-section="privacy" />
         <section
-          v-if="access && area === 'data'"
+          v-if="access && area === 'data'
           class="dashboard-panel dashboard-inset settings-data-exports"
         >
           <h2>Tracking exports</h2>

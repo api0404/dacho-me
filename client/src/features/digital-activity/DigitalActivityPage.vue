@@ -20,6 +20,8 @@ import { apiJson } from "../../shared/api";
 import { appUser, appGrants, loadAccess } from "../../shared/mobile/access";
 import { signInUrl } from "../../shared/session";
 import { locationUrl, navigate } from "../../shared/navigation";
+const props = defineProps<{ settingsSection?: "devices" | "rules" | "privacy" }>();
+const showSettingsSection = (section: "devices" | "rules" | "privacy") => !props.settingsSection || props.settingsSection === section;
 type Device = {
   id: string;
   label: string;
@@ -100,7 +102,7 @@ const access = ref(false),
 const root = "/more?view=digital-activity";
 const tabs = ["Overview", "History", "Settings"] as const;
 const tab = computed(() =>
-  locationUrl.value.hash.startsWith("#pair:")
+  props.settingsSection || locationUrl.value.hash.startsWith("#pair:")
     ? "Settings"
     : (tabs.find(
         (item) => "#" + item.toLowerCase() === locationUrl.value.hash,
@@ -711,7 +713,7 @@ async function initialize() {
     if (!access.value) return;
     await loadConfig();
     selectedDay.value = nowDay();
-    await loadPairing();
+    if (!props.settingsSection) await loadPairing();
     await loadReport();
   } catch (e) {
     error.value =
@@ -930,6 +932,7 @@ watch(tab, (next, previous) => {
   }
 });
 watch(locationUrl, () => {
+  if (props.settingsSection) return;
   if (locationUrl.value.searchParams.get("view") !== "digital-activity") {
     issued.value = undefined;
     clearPairing();
@@ -949,9 +952,9 @@ onDeactivated(stop);
 onUnmounted(stop);
 </script>
 <template>
-  <main class="digital-page dashboard-page page-grid site-frame">
-    <PageHeader title="Digital Activity" />
-    <PageTabs label="Digital Activity">
+  <component :is="settingsSection ? 'div' : 'main'" class="digital-page dashboard-page page-grid site-frame" :class="{ 'settings-embedded': settingsSection }">
+    <PageHeader v-if="!settingsSection" title="Digital Activity" />
+    <PageTabs v-if="!settingsSection" label="Digital Activity">
       <a
         v-for="item in tabs"
         :key="item"
@@ -2015,8 +2018,8 @@ onUnmounted(stop);
           </template>
         </template>
         <template v-else-if="!pairCode">
-          <div class="dashboard-panels tracker-columns digital-settings-layout">
-            <div class="dashboard-stack tracker-column">
+          <div :class="settingsSection ? 'dashboard-stack' : 'dashboard-panels tracker-columns digital-settings-layout'">
+            <div v-if="showSettingsSection('devices')" class="dashboard-stack tracker-column">
               <section
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
@@ -2124,8 +2127,9 @@ onUnmounted(stop);
                 </button>
               </section>
             </div>
-            <div class="dashboard-stack tracker-column">
+            <div v-if="showSettingsSection('rules') || showSettingsSection('privacy')" class="dashboard-stack tracker-column">
               <section
+                v-if="showSettingsSection('rules')"
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
                 <h2>Category rules</h2>
@@ -2201,6 +2205,7 @@ onUnmounted(stop);
                 </form>
               </section>
               <section
+                v-if="showSettingsSection('privacy')"
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
                 <h2>Data &amp; privacy</h2>
@@ -2227,7 +2232,7 @@ onUnmounted(stop);
         </template>
       </template>
     </div>
-  </main>
+  </component>
 </template>
 <style scoped>
 .digital-page {

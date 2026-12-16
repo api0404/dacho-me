@@ -67,7 +67,7 @@ test("workout markers use recorded timestamps and preserve point events", async 
 test("legacy settings destinations resolve before mounting workspace modules", async () => {
   const built = await build({ entryPoints: [new URL("../src/shared/settings.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
   const { canonicalSettings } = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
-  for (const [legacy, target] of [["/files#api-keys", "/more?settings=api-access"], ["/account#integrations", "/more?settings=integrations"], ["/training#activity-settings", "/more?settings=apple-health"], ["/training#training-notion", "/more?settings=activity"]]) {
+  for (const [legacy, target] of [["/files#api-keys", "/more?settings=api-access"], ["/account#integrations", "/more?settings=integrations"], ["/training#activity-settings", "/more?settings=apple-health"], ["/training#training-notion", "/more?settings=preferences"]]) {
     const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
     assert.equal(result.pathname + result.search + result.hash, target);
   }
@@ -317,12 +317,15 @@ test("settings registry groups integrations and respects module grants", async (
   assert.ok(keys(integrationGroups).includes("notion"));
   assert.equal(settingsParent("skiline"), "integrations");
   assert.equal(settingsParent("account"), "all");
-  assert.deepEqual(settingsGroups.find(group => group.label === "Account").rows.map(row => row.key), ["account", "appearance", "workspace"]);
+  assert.deepEqual(settingsGroups.find(group => group.label === "Personal").rows.map(row => row.key), ["account", "appearance", "workspace"]);
   for (const legacy of ["/account", "/account#security", "/account#account-security", "/more?settings=profile", "/more?settings=general", "/more?settings=security"]) {
     const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
     assert.equal(result.pathname + result.search, "/more?settings=account");
   }
   assert.deepEqual(keys(visibleSettingsGroups(integrationGroups, () => false)), ["notion", "mcp"]);
-  assert.equal(settingsHref(settingsEntry("owntracks")), "/places#settings");
-  assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=journal")).hash, "#settings");
+  assert.equal(settingsHref(settingsEntry("owntracks")), "/more?settings=owntracks");
+  assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=journal")).search, "?settings=journal");
+  assert.deepEqual(settingsGroups.flatMap(group=>group.rows.map(row=>row.key)), ["account","appearance","workspace","preferences","places","activity-rules","journal","integrations","data"]);
+  assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=body")).pathname, "/goals");
+  assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=nutrition")).search, "?settings=preferences");
 });

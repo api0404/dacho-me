@@ -364,7 +364,7 @@ try {
     ["/tester", "**/api/profile?slug=tester", "Loading profile…", "profile"],
     ["/nutrition#history", "**/api/nutrition/history?*", "Loading history…", "list"],
     ["/weight#body", "**/api/weight/body/readings", "Loading body measurements…", "form"],
-    ["/more?settings=body", "**/api/weight/settings", "Loading preferences…", "list"],
+    ["/more?settings=preferences", "**/api/nutrition/goals", "Loading daily targets…", "form"],
     ["/pages", "**/api/account/public-pages", "Loading your pages…", "list"],
     ["/files#collections", "**/api/bundles", "Loading collections…", "list"],
     ["/files#links", "**/api/links", "Loading short links…", "list"],

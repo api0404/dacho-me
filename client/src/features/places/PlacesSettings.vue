@@ -16,7 +16,8 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import type { Config, Device, Settings } from "./model";
 import { coordinate, stampLabel, defaultReconstruction } from "./model";
 
-const props = defineProps<{ config: Config }>();
+const props = defineProps<{ config: Config; section?: "devices" | "preferences" | "privacy" }>();
+const show = (section: "devices" | "preferences" | "privacy") => !props.section || props.section === section;
 const emit = defineEmits<{ refresh: [] }>();
 type Credentials = {
   device: Device;
@@ -419,8 +420,8 @@ async function erase() {
 </script>
 
 <template>
-  <div class="dashboard-panels places-columns places-settings-layout">
-    <div class="dashboard-stack places-column">
+  <div :class="section ? 'dashboard-stack places-settings-scoped' : 'dashboard-panels places-columns places-settings-layout'">
+    <div v-if="show('devices')" class="dashboard-stack places-column">
       <section
         class="places-section places-panel dashboard-panel dashboard-inset"
       >
@@ -842,11 +843,13 @@ async function erase() {
     </div>
     <div class="dashboard-stack places-column">
       <section
+        v-if="show('preferences') || section === 'devices'"
         class="places-section places-panel dashboard-panel dashboard-inset"
       >
-        <h2>Preferences</h2>
+        <h2>{{ section === 'devices' ? 'Monitoring' : 'Preferences' }}</h2>
         <div class="places-disclosures">
           <PlacesDisclosure
+            v-if="show('devices')"
             label="Monitoring"
             icon="activity"
             :value="detailed ? 'Move' : 'Significant'"
@@ -861,6 +864,7 @@ async function erase() {
             </p>
           </PlacesDisclosure>
           <PlacesDisclosure
+            v-if="show('preferences')"
             label="Visit reconstruction"
             icon="history"
             :value="
@@ -925,6 +929,7 @@ async function erase() {
             </form>
           </PlacesDisclosure>
           <PlacesDisclosure
+            v-if="show('preferences')"
             label="Street map"
             icon="pin"
             :value="persisted.streetMap ? 'Enabled' : 'Disabled'"
@@ -947,6 +952,7 @@ async function erase() {
         </div>
       </section>
       <section
+        v-if="show('privacy')"
         class="places-section places-panel dashboard-panel dashboard-inset"
       >
         <h2>Data &amp; privacy</h2>

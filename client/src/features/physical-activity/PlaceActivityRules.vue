@@ -5,19 +5,20 @@ import AppSheet from "../../shared/mobile/AppSheet.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 type Rule={zoneId:string;sport:string;minimumMinutes:number;maximumMinutes:number;enabled:boolean};
 type Config={rules:Rule[];zones:{id:string;name:string;enabled:boolean}[]};
-const props=defineProps<{open:boolean}>();
+const props=defineProps<{open:boolean; inline?:boolean}>();
 const emit=defineEmits<{close:[]}>();
 const config=ref<Config>(),error=ref(""),busy=ref(false);
 const draft=ref<Rule>({zoneId:"",sport:"",minimumMinutes:30,maximumMinutes:480,enabled:true});
 const base="/training/sports/place-rules";
 async function load(){error.value="";try{config.value=await apiJson<Config>(base);}catch(e){error.value=e instanceof Error?e.message:"Could not load rules.";}}
-watch(()=>props.open,open=>{if(open)void load();});
+watch(()=>props.open,open=>{if(open)void load();},{immediate:true});
 function select(zoneId:string){const rule=config.value?.rules.find(r=>r.zoneId===zoneId);draft.value=rule?{...rule}:{zoneId,sport:"",minimumMinutes:30,maximumMinutes:480,enabled:true};}
 async function save(){busy.value=true;error.value="";try{const {zoneId,sport,minimumMinutes,maximumMinutes,enabled}=draft.value;await apiJson(base,{method:"PUT",body:JSON.stringify({zoneId,sport,minimumMinutes,maximumMinutes,enabled})});await load();select("");}catch(e){error.value=e instanceof Error?e.message:"Could not save rule.";}finally{busy.value=false;}}
 async function remove(){if(!draft.value.zoneId||!confirm("Remove this activity rule? Recorded activities are kept."))return;busy.value=true;try{await apiJson(base+"/"+draft.value.zoneId,{method:"DELETE"});await load();select("");}catch(e){error.value=e instanceof Error?e.message:"Could not remove rule.";}finally{busy.value=false;}}
 </script>
 <template>
-  <AppSheet :open="open" title="Places activity rules" close-text="Done" @close="emit('close')">
+  <component :is="inline ? 'section' : AppSheet" v-bind="inline ? {class:'dashboard-panel dashboard-inset'} : {open,title:'Places activity rules',closeText:'Done'}" @close="emit('close')">
+    <h2 v-if="inline">Places activity rules</h2>
     <InlineNotice v-if="error" tone="error">{{error}}</InlineNotice>
     <div v-if="config" class="activity-editor">
       <p class="muted">Map any saved Places zone to a sport. Completed visits matching the duration limits will appear for confirmation. New rules apply to future visits only.</p>
@@ -32,5 +33,5 @@ async function remove(){if(!draft.value.zoneId||!confirm("Remove this activity r
         <button v-if="config.rules.some(rule=>rule.zoneId===draft.zoneId)" type="button" :disabled="busy" @click="remove">Remove rule</button>
       </form>
     </div>
-  </AppSheet>
+  </component>
 </template>
