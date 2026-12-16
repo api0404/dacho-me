@@ -226,7 +226,7 @@ try {
     ["/nutrition", "Nutrition", ".page-body section", "Today"],
     ["/nutrition#history", "Nutrition", ".page-body section", "History"],
     ["/nutrition#foods", "Nutrition", ".page-body section", "Foods"],
-    ["/nutrition#settings", "Nutrition", ".settings-detail form"],
+    ["/nutrition#settings", "Tracking preferences", ".settings-detail form"],
     ["/weight", "Body", ".page-body section", "Weight"],
     ["/weight#body", "Body", ".page-body section", "Measurements"],
     ["/weight?view=body", "Body", ".page-body section", "Measurements"],

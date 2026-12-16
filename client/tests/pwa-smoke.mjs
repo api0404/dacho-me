@@ -495,8 +495,11 @@ try {
 
   await page.getByRole("button", { name: "Activity actions", exact: true }).click();
   await page.getByRole("link", { name: "Activity settings", exact: true }).click();
-  await page.getByRole("link", { name: "Boostcamp synchronization", exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("settings"), "activity");
+  await page.getByRole("heading", { name: "Tracking preferences", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Preferred sleep time", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Gym occupancy display", exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Boostcamp synchronization", exact: true }).count(), 0);
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "preferences");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("heading", { name: "Steps", exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, "#movement");

@@ -190,8 +190,9 @@ try {
   await page.goto(base + "/files#api-keys");
   await page.waitForURL("**/more?settings=api-access");
   const integrations = page.locator("#integrations");
-  await integrations.getByRole("heading", { name: "AI assistants", exact: true }).waitFor();
-  assert.equal(await integrations.getByRole("link", { name: /Manage access/ }).getAttribute("href"), "/oauth/connections");
+  await integrations.getByRole("heading", { name: "File upload integrations", exact: true }).waitFor();
+  assert.equal(await integrations.getByRole("heading", { name: "AI assistants", exact: true }).count(), 0);
+  assert.equal(await integrations.getByRole("link", { name: /Manage access/ }).count(), 0);
   const setup = integrations.getByRole("button", { name: "Set up", exact: true });
   const modal = integrations.getByRole("dialog");
   assert.equal(await integrations.getByLabel("Key name").isVisible(), false);
