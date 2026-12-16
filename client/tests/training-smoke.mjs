@@ -325,13 +325,13 @@ try {
   });
   assert.ok(neighbor,"half-width Current place has a grid neighbor");
   await page.waitForFunction(()=>document.querySelector("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)"));
-  const before=await recentVisits.count();
+  const visitsBeforeResize=await recentVisits.count();
   const neighborCard=page.locator("[data-timeline-test-neighbor]");
   await neighborCard.evaluate(el=>el.style.minHeight="850px");
-  await page.waitForFunction(count=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length>count,before);
-  assert.ok(await recentVisits.count()>before);
+  await page.waitForFunction(count=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length>count,visitsBeforeResize);
+  assert.ok(await recentVisits.count()>visitsBeforeResize);
   await neighborCard.evaluate(el=>{el.style.minHeight="";delete el.dataset.timelineTestNeighbor;});
-  await page.waitForFunction(count=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length===count,before);
+  await page.waitForFunction(count=>document.querySelectorAll("[data-home-card=current-place] .widget-timeline li:not(.widget-timeline-hidden)").length===count,visitsBeforeResize);
 
   await customize.click();
   await setWidths("full");
