@@ -18,6 +18,7 @@ For post-cutover feature work, start with the [implementation roadmap](docs/road
 
 - Keep current domain behavior, roadmap proposals, research and historical checkpoints distinct; follow [documentation rules](docs/README.md#documentation-rules).
 - Update affected reference docs and the roadmap checkpoint alongside material changes. Record source, CI, deployment and real-device acceptance separately. Do not use a historical checkpoint as current release status.
+- Keep the in-app [Changelog](client/src/features/changelog/entries.ts) current at `client/src/features/changelog/entries.ts`. For every material user-visible feature, behavior change, integration change or bug fix, add or revise a concise English entry in the appropriate date and feature group as part of the same change. Consolidate related work instead of listing individual commits, and avoid entries for purely internal refactors or test-only changes unless they materially affect users. Periodically review recent `main` history for omissions. Describe implemented behavior accurately; do not imply successful CI, production deployment or live provider verification without evidence.
 - Preserve established documentation links unless performing a repository-wide link migration. Do not put personal exports or secrets into Git.
 
 ## Work in this codebase
