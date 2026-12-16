@@ -56,7 +56,7 @@ type SessionRow = {
 type Field = { id: string; original_field_name: string; unit: string | null };
 
 // Preserve the original public field names while supplying the complete guided profile.
-const defaultFields = ["Height (cm)", "Bideltoid width (cm)", "Shoulder circumference (cm)",
+export const defaultFields = ["Height (cm)", "Bideltoid width (cm)", "Shoulder circumference (cm)",
   "Chest (cm)", "Upper arm circumference (cm)", "Forearm circumference (cm)", "Neck circumference (cm)",
   "Waist (cm)", "Hips (cm)", "Thigh circumference (cm)", "Calf circumference (cm)"];
 

@@ -13,6 +13,7 @@ import { zonesFor, categoriesFor, addCategory, saveZone, deleteZone, settingsFor
 import { categoryInput, zoneInput, reconstructionInput, parse } from "../places/model.js";
 import { occupancyDisplay, saveOccupancyDisplay, saveBedtime } from "../occupancy/storage.js";
 import { status, minimumIntervalMinutes, configureBoostcampSchedule } from "../../integrations/jobs/boostcamp.js";
+import { renphoStatus } from "../../integrations/jobs/renpho.js";
 import { skilineStatus, refreshSkilineHistory } from "../../integrations/jobs/skiline.js";
 
 const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -37,6 +38,7 @@ async function integrationStatus(user: string) {
     const ski = await skilineStatus(user);
     items.push({ provider: "skiline", state: ski.state, nextRun: ski.nextRun, discovery: ski.discovery, hasError: !!ski.lastError });
   }
+  if (grants.weight) { items.push(await renphoStatus(user)); }
   const db = postgresConnection();
   if (grants.boostcamp) {
     const { rows } = await db.query<{ active: number; lastUsedAt: Date | null }>('SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS active,max(last_used_at) FILTER (WHERE revoked_at IS NULL) AS "lastUsedAt" FROM activity.keys WHERE user_id=$1', [user]);
@@ -111,7 +113,7 @@ export function registerConfigurationTools(server: McpServer, user: string, run:
   }
   if (has("integrations:read")) {
     const scope = "integrations:read";
-    server.registerTool("list_integrations", { description: "Read non-secret status of Boostcamp, Skiline, Apple Health, Places devices, ActivityWatch and Notion, subject to module access.", inputSchema: {}, annotations: readHints, _meta: security(scope) }, () => run(scope, () => integrationStatus(user)));
+    server.registerTool("list_integrations", { description: "Read non-secret status of Boostcamp, Skiline, RENPHO, Apple Health, Places devices, ActivityWatch and Notion, subject to module access.", inputSchema: {}, annotations: readHints, _meta: security(scope) }, () => run(scope, () => integrationStatus(user)));
   }
   if (has("integrations:sync")) {
     const scope = "integrations:sync";

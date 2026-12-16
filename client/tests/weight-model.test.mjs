@@ -105,3 +105,12 @@ test("Goal gaps respect a stable direction, ranges and missing goals", () => {
   assert.equal(weightTargetGap(90,83,87,"maintain"),-3);
   assert.equal(weightGoalBoundary(90,83,87),87);
 });
+
+test("RENPHO fields have a separate composition profile and never enter guided tape measurements",()=>{
+ const fields=["Height (cm)","Waist (cm)","RENPHO Body fat (%)","RENPHO BMI",...vitalFields];
+ const profiles=measurementProfiles(fields);
+ assert.deepEqual(profiles.map(p=>p.id),["body","vitals","renpho"]);
+ assert.ok(!profiles[0].groups.flatMap(g=>g.fields).some(name=>name.startsWith("RENPHO ")));
+ assert.deepEqual(profiles[2].groups[0].fields,["RENPHO Body fat (%)","RENPHO BMI"]);
+ assert.equal(profileSteps(profiles[2],fields).length,0);
+});

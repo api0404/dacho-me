@@ -115,7 +115,7 @@ export function measurementProfiles(fields: string[]): MeasurementProfile[] {
   const known = bodyGroups.flatMap(group => group.names.map(cm));
   const groups = [
     ...bodyGroups.map(group => ({ label: group.label, fields: group.names.flatMap(name => fields.filter(field => canonicalField(field) === cm(name))) })),
-    { label: "Other", fields: fields.filter(name => !known.includes(canonicalField(name)) && !(vitalFields as readonly string[]).includes(name)) },
+    { label: "Other", fields: fields.filter(name => !known.includes(canonicalField(name)) && !(vitalFields as readonly string[]).includes(name) && !name.startsWith("RENPHO ")) },
   ].filter(group => group.fields.length);
   const scalar = (field: string): MeasurementStep => ({
     id: field, title: field, fields: [field], required: [field],
@@ -145,6 +145,8 @@ export function measurementProfiles(fields: string[]): MeasurementProfile[] {
       preparation: "Prepare your measurement device and rest quietly before recording a reading.", steps,
     });
   }
+  const scaleFields=fields.filter(name=>name.startsWith("RENPHO "));
+  if(scaleFields.length)result.push({id:"renpho",label:"Body composition",groups:[{label:"RENPHO estimates",fields:scaleFields}],preparation:"Automatically imported scale estimates.",steps:[]});
   return result;
 }
 
