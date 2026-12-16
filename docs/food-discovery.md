@@ -6,7 +6,7 @@ The personal food catalog remains the source of loggable food IDs. The shared BL
 
 - Today → Quick add: search personal foods first (existing recency and usage ranking), then generic BLS foods. Search supports German and English names and selected Austrian aliases.
 - Foods: search the personal catalog, or expand a reference result and add it.
-- Select Search branded products or enter an EAN/UPC and choose Look up barcode for OFF. There is no remote search-as-you-type. Check the package and explicitly choose the 100 g/100 ml basis; missing macros cannot be logged.
+- Select Search branded products or enter an EAN/UPC and choose Look up barcode for OFF. There is no remote search-as-you-type. Branded name searches use the Search-a-licious endpoint with German and English search languages; barcode lookups continue to use Product Opener v2. A single legacy search can recover an unavailable or empty search index, within the same request budget. Neither a provider rate limit nor a failed primary and secondary search is cached as an empty result. The public search index can lag the product database; barcode lookup is preferable when the exact code is known. Check the package and explicitly choose the 100 g/100 ml basis; missing macros cannot be logged.
 - A reference is imported once per account/provider/code. Later imports return the existing personal profile, never overwrite a correction. If the confirmed profile changes during the import, automatic logging is skipped.
 - Quick add uses the existing booking IDs and historical macro snapshots. An imported food remains available if logging fails or the user navigates away.
 
@@ -49,4 +49,4 @@ Expected for the documented BLS 4.0 package: 7,140 food records. The actual down
 
 This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration, full entry-level micronutrient snapshots and analytics, recipes and reusable meals are follow-up work. The original source micronutrients are retained with each imported reference but are not yet treated as measured intake.
 
-Regression fixtures cover missing versus zero nutrients, independent account imports, concurrent retry, reference changes versus historical entries, and mocked OFF calls. Run the repository's full validation and test the actual BLS download and iPhone flow before deployment.
+Regression fixtures cover missing versus zero nutrients, independent account imports, concurrent retry, reference changes versus historical entries, and mocked OFF barcode, text-search, fallback and rate-limit calls. Live provider availability is not established by these fixtures. Run the repository's full validation and test the actual BLS download and iPhone flow before deployment.

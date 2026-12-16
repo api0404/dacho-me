@@ -67,14 +67,23 @@ function text(value: unknown, length: number) {
   return typeof value === "string" ? value.trim().slice(0,length) : "";
 }
 
+function localizedName(value: unknown): string {
+  if (typeof value === "string") return text(value,150);
+  const object = asObject(value);
+  return text(object.de,150) || text(object.en,150) || text(object.main,150) ||
+    Object.values(object).map(item => text(item,150)).find(Boolean) || "";
+}
+function brandName(value: unknown): string {
+  return Array.isArray(value) ? text(value.filter(item => typeof item === "string").join(", "),100) : text(value,100);
+}
 export function normalizeOffProduct(raw: unknown): Snapshot | null {
   const product = asObject(raw), nutrients = asObject(product.nutriments);
   const id = text(product.code, 14);
-  const name = text(product.product_name_de,150) || text(product.product_name,150) ||
+  const name = text(product.product_name_de,150) || localizedName(product.product_name) ||
     text(product.product_name_en,150);
-  if (!/^\d{8,14}$/.test(id) || !name || product.no_nutrition_data === "on") return null;
+  if (!/^\d{8,14}$/.test(id) || !name || product.no_nutrition_data === "on" || product.no_nutrition_data === true) return null;
   return {
-    provider: "off", id, name, brand: text(product.brands,100),
+    provider: "off", id, name, brand: brandName(product.brands),
     // OFF's _100g fields can mean 100 ml for liquids. Never infer the basis.
     unit: null,
     macros: {
@@ -102,39 +111,103 @@ function put<K,V>(cache: Map<K,V>, key: K, value: V, maximum: number) {
   if (cache.size > maximum) cache.delete(cache.keys().next().value!);
 }
 const fields = "code,product_name,product_name_de,product_name_en,brands,nutriments,last_modified_t,no_nutrition_data";
+const searchFields = "code,product_name,brands,nutriments,last_modified_t,no_nutrition_data";
+const headers = { "User-Agent": "dacho.me/1.0 (https://dacho.me)", Accept: "application/json" };
+class OffFailure extends Error {
+  constructor(readonly service: string, readonly reason: string, readonly status?: number) {
+    super(service + ": " + reason);
+  }
+}
+function reserveRequest() {
+  const now = Date.now();
+  while (requests.length && requests[0] <= now - 60_000) requests.shift();
+  if (requests.length >= 8) throw new HttpError(429,"Brand search is temporarily limited. Try again in a minute.");
+  requests.push(now);
+}
+async function offRequest(url: URL, service: string, barcode = false) {
+  reserveRequest();
+  let response: Response;
+  try {
+    response = await fetch(url,{headers,signal:AbortSignal.timeout(8000)});
+  } catch (error) {
+    throw new OffFailure(service, error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "network");
+  }
+  if (barcode && response.status === 404) return null;
+  if (!response.ok) throw new OffFailure(service,"http",response.status);
+  try {
+    const payload = await response.json();
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid response");
+    return asObject(payload);
+  } catch {
+    throw new OffFailure(service,"invalid JSON");
+  }
+}
+function searchUrl(query: string) {
+  const url = new URL("https://search.openfoodfacts.org/search");
+  // Treat user input as a plain search, not arbitrary Lucene syntax.
+  const escaped = query.replace(/[+\-!(){}\[\]^"~*?:\\/|&]/g, character => "\\" + character);
+  url.searchParams.set("q",escaped);
+  url.searchParams.set("langs","de,en");
+  url.searchParams.set("fields",searchFields);
+  url.searchParams.set("page_size","24");
+  return url;
+}
+function legacyUrl(query: string) {
+  const url = new URL("https://world.openfoodfacts.org/cgi/search.pl");
+  for (const [name,value] of Object.entries({fields,search_terms:query,search_simple:"1",action:"process",json:"1",page_size:"24"}))
+    url.searchParams.set(name,value);
+  return url;
+}
+async function lookupOff(query: string): Promise<unknown[]> {
+  if (/^\d{8,14}$/.test(query)) {
+    const url = new URL("https://world.openfoodfacts.org/api/v2/product/" + query + ".json");
+    url.searchParams.set("fields",fields);
+    const payload = await offRequest(url,"barcode",true);
+    if (!payload || payload.status === 0) return [];
+    if (!payload.product || typeof payload.product !== "object") throw new OffFailure("barcode","unexpected response");
+    return [payload.product];
+  }
+  let originalFailure: OffFailure | undefined;
+  try {
+    const payload = await offRequest(searchUrl(query),"search-a-licious");
+    if (!Array.isArray(payload?.hits)) throw new OffFailure("search-a-licious","unexpected response");
+    if (payload.hits.length) return payload.hits;
+    // The search index may lag the product database. Try the legacy search once.
+  } catch (error) {
+    if (!(error instanceof OffFailure) || error.status === 429) throw error;
+    originalFailure = error;
+  }
+  try {
+    const payload = await offRequest(legacyUrl(query),"legacy search");
+    if (!Array.isArray(payload?.products)) throw new OffFailure("legacy search","unexpected response");
+    return payload.products;
+  } catch (error) {
+    if (!(error instanceof OffFailure) || error.status === 429) throw error;
+    if (originalFailure) {
+      // Preserve both upstream diagnostics without logging food queries or response bodies.
+      console.warn("Open Food Facts lookup failed:",originalFailure.message,originalFailure.status ?? "",error.message,error.status ?? "");
+      throw error;
+    }
+    // A successful, empty search is valid even if the secondary index is unavailable.
+    return [];
+  }
+}
 export async function searchOff(user: string, query: string) {
   const key = query.trim().toLowerCase();
   if (key.length < 2 || key.length > 120) throw new HttpError(400,"Enter a food name or barcode.");
   let cached = searches.get(key);
   const now = Date.now();
   if (!cached || now - cached.at >= ttl) {
-    while (requests.length && requests[0] <= now - 60_000) requests.shift();
-    if (requests.length >= 8) throw new HttpError(429,"Brand search is temporarily limited. Try again in a minute.");
-    requests.push(now);
-    const barcode = /^\d{8,14}$/.test(key);
-    const url = barcode
-      ? new URL("https://world.openfoodfacts.org/api/v2/product/" + key + ".json")
-      : new URL("https://world.openfoodfacts.org/cgi/search.pl");
-    url.searchParams.set("fields",fields);
-    if (!barcode) {
-      url.searchParams.set("search_terms",key);
-      url.searchParams.set("search_simple","1");
-      url.searchParams.set("action","process");
-      url.searchParams.set("json","1");
-      url.searchParams.set("page_size","24");
-    }
-    let payload: Record<string,unknown>;
+    let items: unknown[];
     try {
-      const response = await fetch(url,{
-        headers: { "User-Agent": "dacho.me/1.0 (https://dacho.me)", Accept: "application/json" },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok && !(barcode && response.status === 404)) throw new Error("Provider unavailable");
-      payload = asObject(await response.json());
-    } catch {
+      items = await lookupOff(key);
+    } catch (error) {
+      if (!(error instanceof OffFailure)) throw error;
+      console.warn("Open Food Facts lookup failed:",error.message,error.status ?? "");
+      if (error.status === 429) throw new HttpError(429,"Open Food Facts is rate limiting requests. Try again in a minute.");
+      if (error.reason === "timeout") throw new HttpError(504,"Open Food Facts did not respond in time. Personal foods and BLS are unaffected.");
       throw new HttpError(503,"Open Food Facts is unavailable. Personal foods and BLS are unaffected.");
     }
-    const items = barcode ? [payload.product] : Array.isArray(payload.products) ? payload.products : [];
     const foods = [...new Map(items.slice(0,24).flatMap(item => {
       const food = normalizeOffProduct(item);
       return food ? [[food.id,food] as const] : [];

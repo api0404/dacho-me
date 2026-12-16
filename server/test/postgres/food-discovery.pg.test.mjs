@@ -83,3 +83,50 @@ test("OFF is opt-in, caches public barcode results and requires confirmed mass o
   assert.match(imported.json().notes,/Open Food Facts/);
   assert.equal(calls,1);
 });
+
+test("OFF text search uses the dedicated search index and keeps valid nutrient values",async t=>{
+  const fetch=globalThis.fetch;
+  let calls=0;
+  t.after(()=>{globalThis.fetch=fetch;});
+  globalThis.fetch=async (url,options)=>{
+    const target=new URL(url);
+    if(target.hostname!=="search.openfoodfacts.org") return fetch(url,options);
+    calls++;
+    assert.equal(target.pathname,"/search");
+    assert.equal(target.searchParams.get("q"),"fixture yogurt");
+    assert.equal(target.searchParams.get("langs"),"de,en");
+    assert.match(options.headers["User-Agent"],/dacho.me/);
+    return Response.json({hits:[
+      {code:"5200000000001",product_name:"Fixture yogurt",brands:["Fixture"],nutriments:{"energy-kcal_100g":80,proteins_100g:10,carbohydrates_100g:5,fat_100g:2}},
+      {code:"5200000000002",product_name:"No nutrition",no_nutrition_data:true,nutriments:{}}
+    ]});
+  };
+  const lookup=await get(owner,"fixture yogurt","off");
+  assert.equal(lookup.statusCode,200,lookup.body);
+  assert.equal(lookup.json().foods.length,1);
+  assert.deepEqual(lookup.json().foods[0].macros,{kcal:80,protein:10,carbs:5,fat:2});
+  assert.equal(lookup.json().foods[0].brand,"Fixture");
+  assert.equal(lookup.json().foods[0].unit,null);
+  assert.equal((await get(other,"fixture yogurt","off")).statusCode,200);
+  assert.equal(calls,1);
+});
+test("OFF uses bounded fallback on an unavailable search and distinguishes upstream rate limits",async t=>{
+  const fetch=globalThis.fetch;
+  const calls=[];
+  t.after(()=>{globalThis.fetch=fetch;});
+  globalThis.fetch=async (url,options)=>{
+    const target=new URL(url);
+    if(!["search.openfoodfacts.org","world.openfoodfacts.org"].includes(target.hostname)) return fetch(url,options);
+    calls.push(target.hostname);
+    if(target.searchParams.get("q")==="rate limited fixture") return new Response("",{status:429});
+    if(target.hostname==="search.openfoodfacts.org") return new Response("",{status:503});
+    return Response.json({products:[{code:"5200000000003",product_name:"Fallback food",nutriments:{"energy-kcal_100g":50,proteins_100g:0,carbohydrates_100g:12,fat_100g:0}}]});
+  };
+  const result=await get(owner,"fallback fixture","off");
+  assert.equal(result.statusCode,200,result.body);
+  assert.equal(result.json().foods[0].macros.protein,0);
+  assert.deepEqual(calls,["search.openfoodfacts.org","world.openfoodfacts.org"]);
+  const limited=await get(owner,"rate limited fixture","off");
+  assert.equal(limited.statusCode,429,limited.body);
+  assert.equal(calls.length,3,"No fallback after upstream rate limit");
+});

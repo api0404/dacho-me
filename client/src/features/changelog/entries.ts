@@ -36,7 +36,7 @@ export const changelog: readonly Period[] = [
       ["Activity", "Places-based activity suggestions", "Configure zones and visit duration rules to suggest physical activities such as table tennis or volleyball. Review suggestions before recording sessions."],
       ["Activity", "Gym attendance observations", "Record manual headcounts and compare reported occupancy with estimated attendance. Add experimental self-calibration and context-aware Home access."],
       ["Activity", "Training plan and next-workout accuracy", "Show the complete active plan, normalize provider rep targets and effort, and resolve the next workout from its actual position in the imported plan."],
-      ["Nutrition & Body", "Standalone food discovery", "Search the BLS reference catalog and explicitly look up Open Food Facts without depending on Notion for food discovery."],
+      ["Nutrition & Body", "Standalone food discovery", "Search the BLS reference catalog and explicitly look up Open Food Facts without depending on Notion for food discovery. External search availability depends on the provider."],
       ["Nutrition & Body", "Refined measurement illustrations", "Improve the anatomical diagrams used during guided body measurement sessions."],
       ["Journal", "Writing-first contextual timeline", "Use responsive writing and timeline columns, preserve contextual references, and improve editor spacing."],
       ["Digital Activity", "Estimated activity and category rules", "Handle conflicting AFK evidence, label desktop activity as estimated, and manage categorization rules through shared MCP tools."],
