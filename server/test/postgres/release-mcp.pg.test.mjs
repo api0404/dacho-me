@@ -59,7 +59,7 @@ test("Production release tools require explicit owner consent, verify exact main
     if (url.pathname.endsWith("/release.yml/runs")) {
       assert.equal(url.searchParams.get("branch"), "main");
       const event = url.searchParams.get("event");
-      return json({ workflow_runs: event === "push" ? [run("push", "completed", ci, 1, "Checks")] : dispatched ? [dispatched] : [] });
+      return json({ workflow_runs: event === "push" ? ci === "missing" ? [] : [run("push", ci === "pending" ? "in_progress" : "completed", ci === "pending" ? null : ci, 1, "Checks")] : dispatched ? [dispatched] : [] });
     }
     if (url.pathname.endsWith("/release.yml/dispatches")) {
       assert.equal(init.method, "POST");
@@ -80,7 +80,7 @@ test("Production release tools require explicit owner consent, verify exact main
   await assert.rejects(deployRelease(owner, "b".repeat(40)), /Main changed/);
   await assert.rejects(deployRelease(owner, sha), /push workflow/);
   assert.equal(sent, 0);
-  ci = "success";
+  ci = "pending";
   const request = command("deploy_release", { expectedSha: sha, confirm: true });
   const results = await Promise.all([execute(owner, request), deployRelease(owner, sha), deployRelease(owner, sha)]);
   assert.equal(sent, 1);
@@ -89,11 +89,11 @@ test("Production release tools require explicit owner consent, verify exact main
   assert.equal((await execute(owner, command("get_deployment_status", { sha }))).data.promotionSucceeded, true);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM core.write_receipts WHERE operation='release-deployment'")).rows[0].n, 1);
 
-  sha = "b".repeat(40); dispatched = null; mode = "unknown";
+  sha = "b".repeat(40); dispatched = null; mode = "unknown"; ci = "missing";
   const lost = await deployRelease(owner, sha);
   assert.equal(lost.request.state, "unknown");
   assert.equal((await deployRelease(owner, sha)).duplicate, true);
-  assert.equal(sent, 2, "lost dispatch response must never trigger a second request");
+  assert.equal(sent, 2, "a missing push run may queue validation, but a lost dispatch response must never trigger a second request");
 
   await t.test("release API 502 stays local, retries back off and terminal acknowledgement does not execute again", async t => {
     process.env.DACHO_NOTION_ADAPTER_ENABLED = "true";

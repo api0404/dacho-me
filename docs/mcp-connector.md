@@ -146,11 +146,7 @@ command from the assistant. By default these tools are disabled.
 | `deploy_release` | `{"expectedSha":"<40-character main SHA>","confirm":true}` | Durable request reservation and GitHub dispatch outcome |
 | `get_deployment_status` | `{"sha":"<approved SHA>"}` | Matching run, job and step states, promotion outcome and running server revision |
 
-Approve the exact SHA before invoking the write tool. The current main push must
-have completed successfully. The workflow rechecks the approved SHA at dispatch
-and before promotion. It retains existing artifact, migration and health gates.
-A commit without a successful main push (including docs-only changes) must be
-handled through the existing manual release procedure.
+Approve the exact SHA before invoking the write tool. Dispatch can be queued immediately after pushing to main, even before GitHub registers the push run or while its checks are running. A completed unsuccessful push run is rejected. The workflow waits for the exact commit’s checked package; if no reusable package exists (including docs-only changes), it builds and fully validates that exact commit. The workflow rechecks the approved SHA at dispatch and before promotion. Existing artifact, migration and health gates remain unchanged.
 
 Each SHA has at most one adapter dispatch reservation per configured owner. The
 reservation and outcome are stored in the existing write receipt table before and

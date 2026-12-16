@@ -130,8 +130,10 @@ export async function deployRelease(user: string, sha: string) {
   if (prior) return { sha, request: prior, duplicate: true, note: "Request already reserved; use get_deployment_status. A failed or uncertain dispatch requires manual review." };
   if (await mainSha() !== sha) throw new HttpError(409, "Main changed; get release status and approve the new commit.");
   const check = (await workflowRuns(sha, "push"))[0];
-  if (!check || check.status !== "completed" || check.conclusion !== "success")
-    throw new HttpError(409, "The exact main commit must pass its push workflow before deployment.");
+  // The release workflow waits for the exact push package or performs its own
+  // full validation when no reusable package exists. Only reject a known failure.
+  if (check?.status === "completed" && check.conclusion !== "success")
+    throw new HttpError(409, "The exact main commit has an unsuccessful push workflow. Resolve it before deployment.");
   if (runningServerSha === sha)
     return { sha, alreadyRunning: true, duplicate: false };
   const existing = (await workflowRuns(sha, "workflow_dispatch")).find(run => run.display_title === title(sha));
@@ -169,7 +171,7 @@ export async function deployRelease(user: string, sha: string) {
   );
   console.info(JSON.stringify({ component: "release-mcp", event: "dispatch", user, sha, state }));
   return { sha, request, duplicate: false, note: state === "accepted"
-    ? "GitHub accepted the dispatch, not necessarily the deployment. Check get_deployment_status."
+    ? "GitHub accepted the dispatch. The workflow waits for the exact checked package or validates it before promotion. Check get_deployment_status."
     : "Dispatch not confirmed. Inspect GitHub Actions before any manual retry." };
 }
 
@@ -178,7 +180,7 @@ export function registerReleaseTools(server: McpServer, user: string, run: RunTo
     const scope = "deployment:read";
     const meta = { annotations: { ...readHints, openWorldHint: true }, _meta: security(scope) };
     server.registerTool("get_release_status", {
-      ...meta, description: "Read exact main commit, successful main checks, current running server SHA and MCP deployment request. Admin only.",
+      ...meta, description: "Read exact main commit, latest main checks, current running server SHA and MCP deployment request. Admin only.",
       inputSchema: {},
     }, () => run(scope, () => releaseStatus(user)));
     server.registerTool("get_deployment_status", {
@@ -191,7 +193,7 @@ export function registerReleaseTools(server: McpServer, user: string, run: RunTo
     server.registerTool("deploy_release", {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: security(scope),
-      description: "Deploy the exact checked main commit to production via release.yml. Obtain explicit user approval for expectedSha before invoking. One durable dispatch reservation per commit. Never retries an uncertain dispatch.",
+      description: "Queue deployment of the exact main commit via release.yml, including while its push checks are pending. The workflow enforces package validation before promotion. Obtain explicit user approval for expectedSha before invoking. One durable dispatch reservation per commit. Never retries an uncertain dispatch.",
       inputSchema: { expectedSha: shaSchema, confirm: z.literal(true) },
     }, ({ expectedSha }) => run(scope, () => deployRelease(user, expectedSha)));
   }

@@ -10,7 +10,7 @@ package from the push run for that exact commit and waits if its checks are
 still in progress. If a successful push package has expired, the manual run
 rebuilds and runs full validation. A docs-only main commit has no automatic
 package; an explicit manual workflow can build and fully validate that exact
-commit if requested. A failed push run must be resolved first. If branch rules
+commit if requested. A failed push run must be resolved first. The owner-authorized MCP adapter can dispatch while the push run is pending (or not yet registered); this workflow owns package selection and validation, exactly as with a manual dispatch. If branch rules
 later require this workflow as a status check, review the path filters because
 skipped workflows may leave required checks pending.
 
