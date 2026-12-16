@@ -820,7 +820,7 @@ export async function registerOAuth(app: FastifyInstance) {
       .join("");
     return html(
       reply,
-      "Connected apps · dacho.me",
+      "Connected apps",
       `<a class="back" href="/more?settings=integrations"><span aria-hidden="true">← </span>Back to integrations</a><h1>Connected apps</h1><p class="intro">Manage AI assistant access to your dacho.me account. Review each authorization and revoke it when no longer needed.</p><p><strong>${connections.length}</strong> active ${connections.length === 1 ? "connection" : "connections"}</p>${cards || '<article class="app-card"><h2>No active connections</h2><p class="intro">Connect dacho.me from a supported AI assistant to grant access.</p></article>'}`,
       "",
       true,
