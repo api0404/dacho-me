@@ -60,7 +60,7 @@ try {
   await page.getByRole("button", { name: "Show active sessions" }).click();
   await heading("Sign in").waitFor();
   assert.equal(signOutRequests, 1);
-  assert.equal(new URL(page.url()).searchParams.get("next"), "/more?settings=security");
+  assert.equal(new URL(page.url()).searchParams.get("next"), "/more?settings=account");
   await page.getByText("Sign in again to continue.").waitFor();
   await page.getByLabel("Email", { exact: true }).fill("test@example.test");
   await page.getByLabel("Password", { exact: true }).fill("wrong-password");

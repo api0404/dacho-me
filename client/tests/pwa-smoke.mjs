@@ -223,19 +223,19 @@ try {
       assert.ok(await page.locator("body").evaluate(node => parseFloat(getComputedStyle(node).paddingBottom)) >= 90);
     } else assert.equal(await page.locator(".mobile-app-header").isVisible(), false);
   }
-  // Wide screens open Profile directly; the overview remains a mobile route.
-  // Wait for the async account form before leaving Profile: WebKit can report
+  // Wide screens open Account directly; the overview remains a mobile route.
+  // Wait for the async account form before leaving Account: WebKit can report
   // an aborted intercepted fetch as an access-control error on document navigation.
   const accountName = page.getByRole("textbox", { name: "Account name", exact: true });
   await page.goto(base + "/more?settings=all");
-  await page.waitForURL("**/more?settings=profile");
-  await page.locator('.settings-navigation a[aria-current="page"][href="/more?settings=profile"]').waitFor();
+  await page.waitForURL("**/more?settings=account");
+  await page.locator('.settings-navigation a[aria-current="page"][href="/more?settings=account"]').waitFor();
   await accountName.waitFor();
   await page.locator('.settings-navigation a[href="/more?settings=appearance"]').click();
   await page.waitForURL("**/more?settings=appearance");
   await page.getByRole("button", { name: "Light", exact: true }).waitFor();
   await page.goBack();
-  await page.waitForURL("**/more?settings=profile");
+  await page.waitForURL("**/more?settings=account");
   await accountName.waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "/more?settings=all");
@@ -243,7 +243,7 @@ try {
   assert.equal(new URL(page.url()).searchParams.get("settings"), "all");
   assert.equal(await page.locator(".settings-detail").count(), 0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.waitForURL("**/more?settings=profile");
+  await page.waitForURL("**/more?settings=account");
   await accountName.waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => { if (location.search.includes("launch=app")) localStorage.setItem("dacho-last-route:mobile-user", "/training?session=workout%3A0#sessions"); });

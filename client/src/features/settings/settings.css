@@ -78,7 +78,9 @@
     position: sticky;
     top: 16px;
     max-height: calc(100dvh - 32px);
-    overflow: auto;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
   }
   /* Align the first detail panel with the first sidebar card, not its label. */
   .settings-has-detail .settings-detail {
@@ -92,3 +94,5 @@
     display: none;
   }
 }
+
+.settings-detail .account-preferences .account-sessions { margin-block-start: 0; }

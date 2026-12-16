@@ -8,7 +8,6 @@ import { locationUrl } from "../../shared/navigation";
 import { appearance } from "../../shared/theme";
 import AppearanceSettings from "./AppearanceSettings.vue";
 import { apiJson } from "../../shared/api";
-import { accountTimezone, setCalendarTimezone } from "../../shared/calendar";
 import type { BoostcampStatus } from "../boostcamp/status";
 import type { ModuleGrants } from "../../shared/types";
 import { settingsGroups, integrationGroups, settingsEntry, settingsHref, settingsParent, visibleSettingsGroups } from "../../shared/settings";
@@ -41,26 +40,12 @@ const allowed = (key: keyof ModuleGrants) =>
   appGrants.value?.[key] === true;
 const boostcampStatus = ref("Checking…"),
   healthStatus = ref("Checking…"), skilineStatus = ref("Checking…"), notionStatus = ref("Checking…");
-const timezoneDraft = ref(accountTimezone.value), timezoneBusy = ref(false), timezoneNotice = ref("");
-watch(accountTimezone, value => { timezoneDraft.value = value; });
-async function saveTimezone() {
-  timezoneBusy.value = true;
-  timezoneNotice.value = "";
-  try {
-    const saved = await apiJson<{timezone: string}>("/account/calendar", { method:"PUT", body:JSON.stringify({timezone:timezoneDraft.value.trim()}) });
-    setCalendarTimezone(saved.timezone);
-    timezoneNotice.value = "Time zone saved.";
-  } catch (error) {
-    timezoneNotice.value = error instanceof Error ? error.message : "Could not save time zone.";
-  } finally { timezoneBusy.value = false; }
-}
 const groups = computed(() => visibleSettingsGroups(settingsGroups, allowed));
 const providers = computed(() => visibleSettingsGroups(integrationGroups, allowed));
 const selection = computed(() => settingsEntry(area.value));
 const access = computed(() => area.value === "all" || (!!selection.value && (!selection.value.grant || allowed(selection.value.grant))));
 function description(entry: SettingsEntry) {
-  if (entry.key === "general") return accountTimezone.value;
-  if (entry.key === "appearance") return appearance.value[0].toUpperCase() + appearance.value.slice(1);
+  if (entry.key === "appearance") return appearance.value[0].toUpperCase() + appearance.value.slice(1) + " · Colors, density and surfaces";
   const statuses: Partial<Record<SettingsEntry["key"], string>> = { boostcamp: boostcampStatus.value, "apple-health": healthStatus.value, skiline: skilineStatus.value, notion: notionStatus.value };
   return statuses[entry.key] ? entry.description + " · " + statuses[entry.key] : entry.description;
 }
@@ -177,19 +162,10 @@ watch(area, () => {
         </template>
         <Account
           v-else-if="
-            area === 'profile' || area === 'security' || area === 'data'
+            area === 'account' || area === 'data'
           "
           :settings-panel="area"
         />
-        <section v-else-if="area === 'general'" class="dashboard-panel dashboard-inset">
-          <h2>Time zone</h2>
-          <p class="muted">Account calendar for tracking and reports. Stored source dates and past reminders are preserved.</p>
-          <form class="tracker-form" @submit.prevent="saveTimezone">
-            <label>IANA time zone<input v-model.trim="timezoneDraft" required maxlength="80" placeholder="Europe/Vienna" /></label>
-            <button type="submit" :disabled="timezoneBusy || timezoneDraft === accountTimezone">Save time zone</button>
-          </form>
-          <p v-if="timezoneNotice" role="status">{{ timezoneNotice }}</p>
-        </section>
         <Nutrition v-else-if="area === 'nutrition'" settings-only />
         <Tracking
           v-else-if="area === 'body' || area === 'activity'"

@@ -26,7 +26,7 @@ function canonicalNavigation(url: URL) {
     target.pathname.replace(/\/$/, "") === "/more" &&
     target.searchParams.get("settings") === "all"
   ) {
-    target.searchParams.set("settings", "profile");
+    target.searchParams.set("settings", "account");
   }
   return target;
 }

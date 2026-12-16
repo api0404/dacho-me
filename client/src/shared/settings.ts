@@ -1,16 +1,14 @@
 import type { IconName } from "./icons";
 import type { ModuleGrants } from "./types";
 
-export type SettingsId = "all" | "profile" | "general" | "appearance" | "security" | "nutrition" | "body" | "activity" | "integrations" | "boostcamp" | "apple-health" | "skiline" | "notion" | "api-access" | "data" | "places" | "digital-activity" | "journal" | "owntracks" | "activitywatch" | "mcp";
+export type SettingsId = "all" | "account" | "appearance" | "nutrition" | "body" | "activity" | "integrations" | "boostcamp" | "apple-health" | "skiline" | "notion" | "api-access" | "data" | "places" | "digital-activity" | "journal" | "owntracks" | "activitywatch" | "mcp";
 export const settingsUrl = (area: SettingsId) => "/more?settings=" + area;
 export type SettingsEntry = { key: SettingsId; title: string; description: string; icon: IconName; grant?: keyof ModuleGrants; href?: string };
 type SettingsGroup = { label: string; rows: SettingsEntry[] };
 export const settingsGroups: SettingsGroup[] = [
   { label: "Account", rows: [
-    { key: "profile", title: "Profile", description: "Name, photo, email", icon: "account" },
-    { key: "general", title: "General", description: "Account time zone", icon: "settings" },
-    { key: "appearance", title: "Appearance", description: "Theme", icon: "appearance" },
-    { key: "security", title: "Security", description: "Password and sessions", icon: "security" },
+    { key: "account", title: "Account", description: "Profile, time zone and security", icon: "account" },
+    { key: "appearance", title: "Appearance", description: "Theme, colors, density and surfaces", icon: "appearance" },
   ] },
   { label: "Tracking", rows: [
     { key: "nutrition", title: "Nutrition", description: "Daily calorie and macro targets", icon: "nutrition", grant: "nutrition" },
@@ -65,9 +63,10 @@ export function canonicalSettings(url: URL) {
     const panel =
       (
         {
-          "#profile": "profile",
-          "#security": "security",
-          "#account-security": "security",
+          "#profile": "account",
+          "#general": "account",
+          "#security": "account",
+          "#account-security": "account",
           "#data": "data",
           "#delete-account": "data",
           "#boostcamp": "boostcamp",
@@ -75,11 +74,17 @@ export function canonicalSettings(url: URL) {
           "#integrations": "integrations",
           "#connections": "integrations",
         } as Record<string, string>
-      )[url.hash] || "profile";
+      )[url.hash] || "account";
     return new URL("/more?settings=" + panel, url.origin);
   }
-  if (url.pathname === "/more") {
-    const entry = settingsEntry(url.searchParams.get("settings") || "");
+  if (url.pathname.replace(/\/$/, "") === "/more") {
+    const area = url.searchParams.get("settings") || "";
+    if (["profile", "general", "security"].includes(area)) {
+      const next = new URL(url.href);
+      next.searchParams.set("settings", "account");
+      return next;
+    }
+    const entry = settingsEntry(area);
     if (entry?.href) return new URL(entry.href, url.origin);
   }
   const area =

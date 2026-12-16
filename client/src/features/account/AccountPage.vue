@@ -2,7 +2,8 @@
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { accountTimezone, setCalendarTimezone } from "../../shared/calendar";
 import { apiJson, requestJson } from "../../shared/api";
 import type {
   AccountProfile,
@@ -24,7 +25,7 @@ const pathMode: Record<string, PublicMode> = {
   "/verify-email": "verify",
 };
 const props = defineProps<{
-  settingsPanel?: "profile" | "security" | "data";
+  settingsPanel?: "account" | "data";
 }>();
 const pathname = props.settingsPanel ? "/account" : window.location.pathname;
 const mode = computed(() => pathMode[pathname] || "signin");
@@ -35,7 +36,21 @@ const sessionsLoaded = ref(false);
 const sessionsLoading = ref(false);
 const profile = ref<AccountProfile | null>(null);
 const profileForm = ref({ name: "" });
-const accountPanel = computed(() => props.settingsPanel || "profile");
+const accountPanel = computed(() => props.settingsPanel || "account");
+const timezoneDraft = ref(accountTimezone.value), timezoneBusy = ref(false), timezoneNotice = ref("");
+watch(accountTimezone, value => { timezoneDraft.value = value; });
+async function saveTimezone() {
+  timezoneBusy.value = true;
+  timezoneNotice.value = "";
+  try {
+    const saved = await apiJson<{timezone: string}>("/account/calendar", { method:"PUT", body:JSON.stringify({timezone:timezoneDraft.value.trim()}) });
+    setCalendarTimezone(saved.timezone);
+    timezoneNotice.value = "Time zone saved.";
+  } catch (error) {
+    timezoneNotice.value = error instanceof Error ? error.message : "Could not save time zone.";
+  } finally { timezoneBusy.value = false; }
+}
+
 const avatarVersion = ref(0);
 const deleting = ref(false);
 const deleted = () => location.replace("/sign-in?deleted=1");
@@ -241,7 +256,7 @@ const authTitles = {
 };
 onMounted(async () => {
   document.title = props.settingsPanel
-    ? { profile: "Profile", security: "Security", data: "Data & privacy" }[
+    ? { account: "Account", data: "Data & privacy" }[
         props.settingsPanel
       ]
     : pathname === "/account"
@@ -290,7 +305,7 @@ onMounted(async () => {
         label="Loading account…"
       />
       <template v-else-if="pathname === '/account' && session?.user && profile">
-        <div v-if="accountPanel === 'profile'" class="dashboard-stack">
+        <div v-if="accountPanel === 'account'" class="dashboard-stack account-preferences">
           <section class="account-profile dashboard-panel dashboard-inset">
             <div class="profile-heading">
               <img
@@ -339,14 +354,20 @@ onMounted(async () => {
                   autocomplete="name"
                   required
               /></label>
-              <button class="dashboard-primary" :disabled="busy">
+              <button class="dashboard-primary" :disabled="busy || profileForm.name === profile.name">
                 Save account name
               </button>
             </form>
           </section>
-        </div>
-
-        <div v-if="accountPanel === 'security'" class="dashboard-stack">
+          <section id="account-calendar" class="dashboard-panel dashboard-inset">
+            <h2>Time zone</h2>
+            <p class="muted">Account calendar for tracking and reports. Stored source dates and past reminders are preserved.</p>
+            <form class="tracker-form" @submit.prevent="saveTimezone">
+              <label>IANA time zone<input v-model.trim="timezoneDraft" required maxlength="80" placeholder="Europe/Vienna" /></label>
+              <button type="submit" :disabled="timezoneBusy || timezoneDraft === accountTimezone">Save time zone</button>
+            </form>
+            <p v-if="timezoneNotice" role="status">{{ timezoneNotice }}</p>
+          </section>
           <AccountSecurity
             :can-change-email="profile.canChangeEmail === true"
             :email="profile.email"

@@ -68,10 +68,14 @@ try {
     "/api/account/profile": { name: "Admin", email: "admin@example.test", image: null, modules: { files: true, atlas: true } },
   });
   await page.getByRole("heading", { name: "Admin", exact: true }).waitFor({ timeout: 5000 });
-  assert.equal(new URL(page.url()).searchParams.get("settings"), "profile");
+  assert.equal(new URL(page.url()).searchParams.get("settings"), "account");
   assert.equal(await page.getByRole("textbox", { name: "Account name", exact: true }).inputValue(), "Admin");
-  await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Security/ }).click();
   await page.getByRole("heading", { name: "Active sessions" }).waitFor();
+  await page.getByRole("heading", { name: "Time zone", exact: true }).waitFor();
+  const accountNav = page.getByRole("navigation", { name: "Settings", exact: true });
+  assert.equal(await accountNav.getByRole("link", { name: /^Security/ }).count(), 0);
+  assert.equal(await accountNav.getByRole("link", { name: /^General/ }).count(), 0);
+  assert.equal(await accountNav.getByRole("link", { name: /^Appearance/ }).count(), 1);
   await page.close();
 
   page = await open("/files", {

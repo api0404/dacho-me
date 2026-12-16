@@ -84,7 +84,8 @@ try{
  await page.locator('.mobile-app-header').waitFor({state:'visible'});
  await page.locator('.mobile-app-header').getByRole('button',{name:'Account menu',exact:true}).click();
  const account=page.getByRole('dialog',{name:'More',exact:true});
- for(const label of ['Account','Settings','Integrations','Files','Pages','Admin'])assert.equal(await account.getByRole('link',{name:label,exact:true}).isVisible(),true);
+ for(const label of ['Settings','Files','Pages','Admin'])assert.equal(await account.getByRole('link',{name:label,exact:true}).isVisible(),true);
+ for(const label of ['Account','Integrations'])assert.equal(await account.getByRole('link',{name:label,exact:true}).count(),0);
  assert.equal(await account.getByRole('button',{name:'Sign out',exact:true}).isVisible(),true);
  await account.getByRole('button',{name:'Close',exact:true}).click();
  await page.locator('.goal-row').filter({has:page.getByRole('heading',{name:'Bench press',exact:true})}).click();
