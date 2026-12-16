@@ -532,9 +532,9 @@
 .workout-history-list a:hover strong { text-decoration: underline; }
 
 .workout-detail-page {
-  width: min(100%, 48rem);
+  width: 100%;
   min-width: 0;
-  justify-self: center;
+  justify-self: stretch;
 }
 .workout-detail {
   padding-block: .4rem 1rem;

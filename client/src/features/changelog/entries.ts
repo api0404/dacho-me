@@ -13,6 +13,8 @@ export const changelog: readonly Period[] = [
       ["Nutrition & Body", "Overview-first body measurements", "Review latest measurements, changes, and configurable overview values before opening a guided or quick session. Select measurements and same-session ratios in a shared progression chart; browse compact session history."],
       ["Nutrition & Body", "Compact nutrition history coverage", "Integrate recorded-day coverage with daily averages and distinguish excluded days without a redundant coverage panel."],
       ["Goals", "Goals own weight targets", "Derive weight targets and intent from active goals instead of maintaining separate weight-target settings."],
+      ["Activity", "Full-width workout details", "Use the available Activity workspace width for workout details, exercise navigation, and set comparisons while retaining the mobile layout."],
+      ["Nutrition & Body", "Improved branded food search", "Use the dedicated Open Food Facts search index for product names, retain direct barcode lookup, and handle provider failures and rate limits separately."],
       ["Workspace", "Consistent browser tab titles", "Use centrally resolved, branded titles across workspace pages, settings, detail views, and authentication routes; preserve custom public-page SEO titles."],
     ],
   },

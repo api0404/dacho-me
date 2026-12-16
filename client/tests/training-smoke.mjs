@@ -629,6 +629,19 @@ try {
     const pager = document.querySelector(".workout-pager");
     return pager && pager.scrollLeft < 1 && pager.clientHeight >= pager.firstElementChild.offsetHeight;
   });
+  // Workout details fill the same content track as the rest of Activity.
+  for (const width of [320, 390, 768, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.locator(".workout-detail-page").evaluate(node => {
+      const parent = node.parentElement;
+      const style = getComputedStyle(parent);
+      const contentWidth = parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return { width: node.getBoundingClientRect().width, contentWidth, overflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    assert.ok(Math.abs(dimensions.width - dimensions.contentWidth) <= 2, "Workout fills Activity content width at " + width + "px: " + JSON.stringify(dimensions));
+    assert.equal(dimensions.overflow, false, "No document overflow at " + width + "px");
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({path: "/tmp/dacho-workout-detail-desktop-light.png", fullPage: true});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
