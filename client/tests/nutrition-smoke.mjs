@@ -237,6 +237,12 @@ try {
   const dailyAverage = page.locator(".nutrition-history-primary");
   await dailyAverage.getByText("2,300 kcal", { exact: true }).waitFor();
   await dailyAverage.getByText("3 days included", { exact: true }).waitFor();
+  const coverage = dailyAverage.locator(".nutrition-history-coverage");
+  const historyRange = await page.getByRole("combobox", {name:"Date range",exact:true}).inputValue();
+  await coverage.getByText("3 / "+historyRange,{exact:true}).waitFor();
+  assert.equal(await page.locator(".nutrition-history-summary > .dashboard-stat").count(),1);
+  assert.equal(await dailyAverage.locator(".nutrition-history-logged").count(),0);
+
   const historyDay = page.locator(".nutrition-history-item").first();
   const dayOptions = historyDay.getByRole("button", { name: /^Day options for / });
   await dayOptions.click();
@@ -245,6 +251,11 @@ try {
   await sheet.getByRole("button", { name: "Include in averages", exact: true }).waitFor();
   await sheet.getByRole("button", { name: "Close", exact: true }).click();
   await dailyAverage.getByText("3,375 kcal", { exact: true }).waitFor();
+  await dailyAverage.getByText("2 days included",{exact:true}).waitFor();
+  await coverage.getByText("3 / "+historyRange,{exact:true}).waitFor();
+  await dailyAverage.getByText("All logged days",{exact:true}).waitFor();
+  await dailyAverage.getByText("1 excluded from average",{exact:true}).waitFor();
+
   await historyDay.getByText("Incomplete", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, "#history");
   const untracked = page.locator(".nutrition-history-item").filter({ hasText: "Untracked" });
@@ -252,6 +263,12 @@ try {
   await page.getByText("+250 kcal over", { exact: true }).waitFor();
   for (const width of [320, 375, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 900 });
+    const summaryLayout=await dailyAverage.evaluate(panel=>{
+      const coverage=panel.querySelector(".nutrition-history-coverage").getBoundingClientRect();
+      const bounds=panel.getBoundingClientRect();
+      return {fullWidth:Math.abs(bounds.width-panel.parentElement.getBoundingClientRect().width)<1,coverageFits:coverage.left>=bounds.left&&coverage.right<=bounds.right&&coverage.bottom<=bounds.bottom,overflow:panel.scrollWidth>panel.clientWidth+1};
+    });
+    assert.ok(summaryLayout.fullWidth&&summaryLayout.coverageFits&&!summaryLayout.overflow,"Compact history summary fits at "+width);
     const bars = await page.locator(".nutrition-history-bar").evaluateAll(elements => elements.map(bar => {
       const fill = bar.querySelector(".nutrition-history-fill").getBoundingClientRect();
       const marker = bar.querySelector(".nutrition-history-goal").getBoundingClientRect();
@@ -276,6 +293,7 @@ try {
   await page.getByRole("combobox", { name: "Date range", exact: true }).selectOption("30");
   assert.equal(await page.getByRole("combobox", { name: "Date range", exact: true }).inputValue(), "30");
   await page.locator(".nutrition-history-primary").getByText("2,800 kcal", { exact: true }).waitFor();
+  await coverage.getByText("2 / 30",{exact:true}).waitFor();
   assert.equal(await page.locator(".nutrition-history-over").count(), 0);
   const goalInReach = await page.locator(".nutrition-history-bar").first().evaluate(track => {
     const marker = track.querySelector(".nutrition-history-goal").getBoundingClientRect();
