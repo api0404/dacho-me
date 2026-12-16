@@ -1013,34 +1013,25 @@ onActivated(() => {
       >
         <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
         <template v-if="history">
-          <div class="nutrition-history-summary dashboard-stat-grid">
-            <div
-              class="dashboard-stat dashboard-stat-primary nutrition-history-primary"
-            >
-              <span>Daily average</span
-              ><strong>{{ kcal(averages.completed) }} kcal</strong
-              ><small
-                >{{ averages.completedCount }}
-                {{
-                  averages.completedCount === 1 ? "day" : "days"
-                }}
-                included</small
-              >
-            </div>
-            <div v-if="averages.partialCount" class="dashboard-stat">
-              <span>All logged days</span
-              ><strong>{{ kcal(averages.logged) }} kcal</strong
-              ><small
-                >{{ averages.loggedCount }} logged
-                {{ averages.loggedCount === 1 ? "day" : "days" }}</small
-              >
-            </div>
-            <div class="dashboard-stat">
-              <span>Data coverage</span
-              ><strong>{{ tracked.length }} / {{ historyDays }}</strong
-              ><small v-if="averages.partialCount"
-                >{{ averages.partialCount }} excluded</small
-              >
+          <div class="nutrition-history-summary">
+            <div class="dashboard-stat nutrition-history-primary">
+              <span>Daily average</span>
+              <strong>{{ kcal(averages.completed) }} kcal</strong>
+              <div class="nutrition-history-meta">
+                <small>{{ averages.completedCount }}
+                  {{ averages.completedCount === 1 ? "day" : "days" }} included</small>
+                <small class="nutrition-history-coverage">
+                  <span>Data coverage</span>
+                  <b>{{ tracked.length }} / {{ historyDays }}</b>
+                </small>
+              </div>
+              <div v-if="averages.partialCount" class="nutrition-history-logged">
+                <div>
+                  <span>All logged days</span>
+                  <b>{{ kcal(averages.logged) }} kcal</b>
+                </div>
+                <small>{{ averages.partialCount }} excluded from average</small>
+              </div>
             </div>
           </div>
           <p class="nutrition-history-key">
