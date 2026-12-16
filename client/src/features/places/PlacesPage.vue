@@ -90,7 +90,8 @@ const pendingFilters = ref({
   category: "",
 });
 const rangeModes = ["Day", "Week", "Month"] as const;
-const anchor = ref("");
+const linkedDay = () => { const day=locationUrl.value.searchParams.get("day"); return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) ? day : ""; };
+const anchor = ref(linkedDay());
 const loading = ref(true),
   error = ref(""),
   historyError = ref(""),
@@ -331,7 +332,7 @@ async function configure(signal?: AbortSignal) {
     signal,
     cache: "no-store",
   });
-  if (!anchor.value) anchor.value = config.value.today;
+  if (!anchor.value || anchor.value > config.value.today) anchor.value = config.value.today;
   if (!from.value) range();
 }
 async function refresh() {
@@ -495,6 +496,7 @@ onMounted(start);
 onActivated(start);
 onDeactivated(stop);
 onUnmounted(stop);
+watch(() => locationUrl.value.searchParams.get("day"), () => { if(tab.value==="History"&&linkedDay()&&config.value){anchor.value=linkedDay()>config.value.today?config.value.today:linkedDay();preset.value="day";range();void history();} });
 watch(tab, () => {
   mapRequest?.abort();
   mapBusy.value = false;

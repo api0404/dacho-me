@@ -36,6 +36,7 @@ import JournalPrompts from "../journal/JournalPrompts.vue";
 import CompactHomeWidget from "./CompactHomeWidget.vue";
 import WidgetState from "./WidgetState.vue";
 import QuickFoodWidget from "./QuickFoodWidget.vue";
+import TimelineHomeWidget from "../timeline/TimelineHomeWidget.vue";
 import QuickJournalWidget from "./QuickJournalWidget.vue";
 import { widgetDefinition, standardWidgets } from "./widgetRegistry";
 import { widgetView, widgetOptions, type HomeExtraData, type WidgetSources, type DigitalReport } from "./widgetModels";
@@ -990,6 +991,7 @@ onUnmounted(() => {
             />
             <JournalPrompts v-else-if="card.type === 'journal-prompts'" :data-width="card.width" home />
             <QuickFoodWidget v-else-if="card.type === 'quick-food'" :data-width="card.width" :day="day" :foods="extras.foods" :loading="loading.foods" :error="widgetError(card)" @saved="load" @retry="retryWidget(card)" />
+            <TimelineHomeWidget v-else-if="card.type === 'timeline'" :data-width="card.width" :day="day" />
             <QuickJournalWidget v-else-if="card.type === 'journal-quick'" :data-width="card.width" :day="day" @saved="load" />
             <CompactHomeWidget
               v-else-if="!standardWidgets.has(card.type)"

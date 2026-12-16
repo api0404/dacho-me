@@ -46,4 +46,4 @@ Follow the repository test and release guide. Record exact test commands, paths 
 - Status: Implementation candidate; verification pending
 - Implementation commit: —
 - Verification evidence: —
-- Decisions / remaining work: Read-only source projections, account-local day bounds, per-source scopes, no database migration. Calendar and Home widget deferred pending separate acceptance; verify source deep links, performance, browser and PostgreSQL isolation.
+- Decisions / remaining work: Read-only source projections, account-local day bounds, per-source scopes, no database migration. Calendar deferred pending separate consent and synchronization design; optional device-specific Home widget added. Verify performance, browser and PostgreSQL isolation.

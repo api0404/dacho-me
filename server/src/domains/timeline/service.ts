@@ -15,7 +15,7 @@ type Access = (scope: Scope) => boolean;
 type Day = ReturnType<typeof bounds>[number];
 type SourceRead = { events: TimelineEvent[]; summaries: Record<string, Record<string, number|null>> };
 const iso = (n: number) => new Date(n).toISOString();
-const dayHref = (source: Source, day: string) => source === "nutrition" ? "/nutrition?date="+day : source === "places" ? "/places#history" : source === "digital" ? "/more?view=digital-activity#history" : source === "journal" ? "/more?view=journal#entries" : "/training#all-sessions";
+const dayHref = (source: Source, day: string) => source === "nutrition" ? "/nutrition?date="+day : source === "places" ? "/places?day="+day+"#history" : source === "digital" ? "/more?view=digital-activity&day="+day+"#history" : source === "journal" ? "/more?view=journal#entries" : "/training#all-sessions";
 function make(source:Source,id:string,kind:string,title:string,time:TimelineEvent["time"],evidence:Evidence,href:string,metrics:TimelineEvent["metrics"]={},detail?:string,domain:string=source):TimelineEvent {
   return {id:source+":"+id,source,kind,title,time,evidence,status:"recorded",href,metrics,references:[{domain,id}],...(detail?{detail}:{})};
 }
@@ -23,7 +23,7 @@ function interval(start:number,end:number):TimelineEvent["time"] {return {kind:"
 function sumDuration(events: TimelineEvent[]) {
   return unionIntervals(events.flatMap(e=>e.time.kind==="interval"?[{start:Date.parse(e.time.start),end:Date.parse(e.time.end)}]:[])).reduce((n,e)=>n+e.end-e.start,0)/1000;
 }
-async function places(user:string, days:Day[], zone:string):Promise<SourceRead> {
+async function places(user:string, days:Day[]):Promise<SourceRead> {
   const settings = await settingsFor(user);
   const first=days[0],last=days.at(-1)!;
   // Places may retain a different source timezone; translate the actual requested instant range.
@@ -33,14 +33,15 @@ async function places(user:string, days:Day[], zone:string):Promise<SourceRead> 
   const names=new Map(zones.map(z=>[z.id,z.name]));
   const events=data.spans.filter(s=>s.end>s.start).map(s=>{
     const reconstructed=s.reconstructed || (s.reconstructedMilliseconds??0)>0;
-    const evidence:Evidence=s.type==="unknown"||s.type==="uncertain"?"unknown":reconstructed?"reconstructed":s.type==="movement"||s.type==="unclassified"?"estimated":"observed";
+    const evidence:Evidence=s.type==="unknown"||s.type==="uncertain"?"unknown":reconstructed?"reconstructed":s.type==="movement"||s.type==="unclassified"||s.method==="inferred"?"estimated":"observed";
     const title=(s.zoneId?names.get(s.zoneId):undefined)??(s.type==="movement"?"Travel":s.type==="unknown"?"No location data":s.type==="uncertain"?"Insufficient location evidence":s.area?.name??"Unclassified location");
     return make("places",[s.zoneId??s.type,s.start,s.end].join(":"),s.type,title,interval(s.start,s.end),evidence,dayHref("places",first.day),{},s.method);
   });
   const summaries=Object.fromEntries(days.map(day=>{
     const items=events.flatMap(e=>{const x=eventOnDay(e,day);return x?[x]:[];});
     const known=items.filter(e=>e.kind==="known"), observed=known.filter(e=>e.evidence==="observed");
-    return [day.day,{trackedSeconds:items.length?sumDuration(known):null,observedSeconds:items.length?sumDuration(observed):null,unknownSeconds:items.length?sumDuration(items.filter(e=>e.evidence==="unknown")):null}];
+    const hasEvidence=items.some(e=>e.evidence!=="unknown");
+    return [day.day,{trackedSeconds:hasEvidence?sumDuration(known):null,observedSeconds:hasEvidence?sumDuration(observed):null,unknownSeconds:items.length?sumDuration(items.filter(e=>e.evidence==="unknown")):null}];
   }));
   return {events,summaries};
 }
@@ -86,7 +87,7 @@ async function nutrition(user:string,days:Day[],zone:string):Promise<SourceRead>
   const summaries=Object.fromEntries(days.map(day=>{
     const entries=rows.filter(e=>e.consumedAt?calendar.dayAt(Date.parse(e.consumedAt))===day.day:e.day===day.day);
     const s=summarizeNutrition(day.day,entries,states.find(x=>x.day===day.day));
-    return [day.day,{kcal:entries.length?s.totals.kcal:null,protein:entries.length?s.totals.protein:null,entries:entries.length||null}];
+    return [day.day,{kcal:entries.length?s.totals.kcal:null,protein:entries.length?s.totals.protein:null,entries:entries.length||null,partial:entries.length?Number(s.partial):null}];
   }));
   return {events,summaries};
 }
@@ -97,7 +98,7 @@ async function journal(user:string,days:Day[]):Promise<SourceRead>{
     'SELECT id,title,effective_day::text AS day,effective_at AS at FROM journal.entries WHERE user_id=$1 AND ((effective_at IS NULL AND effective_day BETWEEN $2 AND $3) OR (effective_at >= $4 AND effective_at < $5)) ORDER BY effective_day,id LIMIT 2001',
     [user,first.day,last.day,new Date(first.start),new Date(last.end)]);
   if(rows.length>2000)throw new HttpError(422,"Choose fewer days.");
-  const events=rows.map(e=>make("journal",e.id,"reflection",e.title||"Journal entry",e.at?{kind:"instant",at:e.at.toISOString()}:{kind:"date",day:e.day},"reported",dayHref("journal",e.day)));
+  const events=rows.map(e=>make("journal",e.id,"reflection",e.title||"Journal entry",e.at?{kind:"instant",at:e.at.toISOString()}:{kind:"date",day:e.day},"reported","/more?view=journal&entry="+encodeURIComponent(e.id)+"#entries"));
   return {events,summaries:Object.fromEntries(days.map(day=>[day.day,{entries:events.filter(e=>eventOnDay(e,day)).length||null}]))};
 }
 export function sourceAllowed(source:Source,has:Access) {
@@ -118,7 +119,7 @@ export async function readTimeline(user:string,input:TimelineInput,has:Access){
   const today=calendarFor(timezone).dayAt(Date.now());
   const observedDays=days.filter(d=>d.day<=today);
   const readers:Record<Source,()=>Promise<SourceRead>>={
-    places:()=>places(user,observedDays,timezone),
+    places:()=>places(user,observedDays),
     digital:()=>digital(user,observedDays,timezone),
     activity:()=>activity(user,observedDays,has),
     nutrition:()=>nutrition(user,observedDays,timezone),
@@ -135,9 +136,14 @@ export async function readTimeline(user:string,input:TimelineInput,has:Access){
   }));
   const events=results.flatMap(r=>r.events);
   const output=days.map(day=>{
-    const items=events.flatMap(e=>{const item=eventOnDay(e,day);return item?[item]:[];}).sort(eventOrder);
+    const items=events.flatMap(e=>{const item=eventOnDay(e,day);return item?[{...item,...(["places","digital"].includes(item.source)?{href:dayHref(item.source,day.day)}:{})}]:[];}).sort(eventOrder);
     const summaries=Object.fromEntries(results.map(r=>[r.source,r.summaries[day.day]??null]));
-    return {...day,future:day.day>today,events:items,summaries};
+    const coverage=Object.fromEntries(results.map(r=>{
+      const summary=r.summaries[day.day];
+      const hasData=summary&&Object.entries(summary).some(([key,value])=>key!=="unknownSeconds"&&key!=="partial"&&value!==null);
+      return [r.source,r.status==="error"?"unavailable":day.day>today?"future":!hasData?"missing":summary?.partial===1?"partial":"recorded"];
+    }));
+    return {...day,future:day.day>today,events:items,summaries,coverage};
   });
   return {timezone,from:input.from,to:input.to,generatedAt:new Date().toISOString(),availableSources:authorized,sources:results.map(({source,status})=>({source,status})),days:output};
 }

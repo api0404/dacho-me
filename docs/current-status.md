@@ -48,7 +48,7 @@ These are code/release-baseline descriptions, not claims that optional setup is 
 | Journal | Live native/Notion acceptance, recurrence/DST/restart coverage and physical device checks remain separate |
 | Semantic Analytics | Additional dimensions/metrics, representative workload benchmarks and live source parity |
 | iOS widgets (10) | Planned; revisit legacy storage assumptions |
-| Unified Timeline (11) | Planned; distinct from existing domain timelines |
+| Unified Timeline (11) | Implementation candidate; read model and workspace verification pending |
 | Provider adapters / physical activity (13) | Shared lifecycle, Activity workspace and migration 0035 deployed in release `909deb8`. API-only Skiline history discovery is the next source candidate; live authenticated synchronization and renewal remain unverified. |
 
 ## Maintaining this checkpoint

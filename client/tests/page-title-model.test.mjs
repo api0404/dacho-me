@@ -15,7 +15,7 @@ test("all workspace routes use consistent branded browser titles", () => {
     ["/home", "Home"], ["/weight", "Body"], ["/weight#body", "Measurements"],
     ["/weight#photos", "Photos"], ["/training", "Activity"], ["/training#occupancy", "Gym occupancy"],
     ["/training?session=123#sessions", "Workout details"], ["/training?exercise=123", "Exercise"],
-    ["/more?view=analytics", "Analytics"], ["/more?view=journal", "Journal"],
+    ["/more?view=timeline", "Timeline"], ["/more?view=analytics", "Analytics"], ["/more?view=journal", "Journal"],
     ["/more?view=digital-activity", "Digital Activity"], ["/more?settings=all", "Settings"],
     ["/changelog", "Changelog"], ["/files", "Files"], ["/pages", "Pages"],
     ["/sign-in", "Sign in"], ["/privacy", "Privacy"], ["/support", "Support"],

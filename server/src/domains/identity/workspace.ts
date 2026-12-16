@@ -7,7 +7,7 @@ export const deviceId = z.uuid();
 export const deviceKind = z.enum(["desktop", "mobile"]);
 export const deviceLabel = z.string().trim().min(1).max(80);
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
-const widgetType = z.enum(["nutrition","remaining","meals","consistency","quick-food","weight","weight-velocity","measurements","activity","training","gym","headcount","next-workout","strength","adherence","current-place","mobility","place-time","screen-time","activity-breakdown","current-session","top-apps","journal-quick","journal-prompts","journal-history","insight","saved-metric","coverage","goals","milestones","weeks"]);
+const widgetType = z.enum(["nutrition","remaining","meals","consistency","quick-food","weight","weight-velocity","measurements","activity","training","gym","headcount","next-workout","strength","adherence","current-place","mobility","place-time","screen-time","activity-breakdown","current-session","top-apps","journal-quick","journal-prompts","journal-history","insight","saved-metric","coverage","goals","milestones","weeks","timeline"]);
 const repeatable = new Set<string>(["measurements", "strength", "saved-metric"]);
 const context = z.strictObject({
   zoneId: z.string().min(1).max(100).optional(),
