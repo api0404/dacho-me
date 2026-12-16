@@ -53,3 +53,5 @@ Follow the repository test and release guide. Record exact test commands, paths 
 - Food and journal entries use same-account-calendar-day creation timestamps when no explicit occurrence time exists; label them as logged time. Backdated entries retain their original date and unknown time. No source writes or summary date changes.
 
 - Presentation: Hide lanes without meaningful timed records and empty summary metrics by default; keep date-only records in the history and retain the seven-day calendar grid. The show-empty-rows toggle reveals all selected sources. Source errors remain visible independently.
+
+- Mobile follow-up: compact date and mode controls, two-column summary, a chronological source-marked history, and a collapsible daily axis below the summary. Desktop retains its expanded overview. Browser coverage exercises the collapse, history detail sheet, weekly navigation and viewport overflow at 320, 390, 800 and 1280 px. Prior main CI run [630](https://github.com/api0404/dacho-me/actions/runs/49921401075) passed after the unrelated PWA movement smoke-test correction. This mobile change still requires its own CI result and physical-device acceptance.

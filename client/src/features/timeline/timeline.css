@@ -55,3 +55,41 @@
 .timeline-page [data-source="journal"] { --lane-color:#a58abf; }
 
 .timeline-page .timeline-point.timeline-logged { background:transparent; border:1px dashed var(--lane-color,currentColor); box-shadow:none; }
+
+/* Keep the dense time-axis available, but make the chronological feed the primary mobile view. */
+.timeline-axis-body { display:grid; gap:1rem; min-width:0; }
+.timeline-overview-toggle { display:none; }
+.timeline-event-time { overflow-wrap:normal; }
+@media (max-width:999px) {
+  .timeline-page .timeline-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  .timeline-page .timeline-toolbar .page-toolbar-title { display:none; }
+  .timeline-page .timeline-toolbar .page-toolbar-controls { display:grid; grid-template-columns:minmax(2.75rem,1fr) minmax(0,2fr) minmax(2.75rem,1fr); width:100%; min-width:0; gap:.35rem; }
+  .timeline-page .timeline-toolbar .page-toolbar-controls > * { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+  .timeline-page .timeline-toolbar .page-toolbar-controls > button { min-height:2.75rem; padding:.35rem; }
+  .timeline-page .timeline-toolbar .date-filter { justify-content:center; min-width:0; }
+  .timeline-page .timeline-toolbar .date-control-input { min-width:0; max-width:100%; }
+  .timeline-page .timeline-filters { gap:.35rem; align-items:center; }
+  .timeline-page .timeline-filters button { min-height:2.75rem; padding:.4rem .55rem; white-space:nowrap; }
+  .timeline-page .timeline-empty-toggle { margin-inline-start:auto; }
+  .timeline-page .timeline-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem 1rem; }
+  .timeline-page .timeline-summary strong { font-size:1.15rem; line-height:1.25; }
+  .timeline-page .timeline-summary small { font-size:.72rem; line-height:1.3; }
+  .timeline-page .timeline-axis { gap:.65rem; }
+  .timeline-axis-body:not(.is-expanded) { display:none; }
+  .timeline-page .timeline-overview-toggle { display:inline-flex; min-height:2.75rem; padding:.4rem .6rem; font-size:.75rem; white-space:nowrap; align-items:center; }
+  .timeline-axis-zone { display:none; }
+  .timeline-axis-heading h2,.timeline-section-heading h2 { font-size:1rem; line-height:1.3; }
+  .timeline-section-heading > small { text-align:right; flex-shrink:0; font-size:.7rem; }
+  .timeline-page .timeline-list > button { grid-template-columns:minmax(0,4.35rem) minmax(0,1fr) auto; align-items:start; gap:.55rem; padding:.8rem 0; min-height:3.25rem; }
+  .timeline-page .timeline-list > button > .timeline-event-time { font-size:.69rem; line-height:1.45; padding-top:.13rem; }
+  .timeline-page .timeline-event-content { border-inline-start:2px solid color-mix(in srgb,var(--lane-color,currentColor) 55%,transparent); padding-inline-start:.55rem; }
+  .timeline-page .timeline-event-content strong { align-items:flex-start; font-size:.87rem; line-height:1.35; }
+  .timeline-page .timeline-event-content strong .app-icon { margin-top:.08rem; }
+  .timeline-page .timeline-event-content small { font-size:.73rem; line-height:1.4; }
+  .timeline-page .timeline-list > button > span:last-child { align-self:center; opacity:.5; }
+  .timeline-page .timeline-week-row { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem .85rem; padding:.8rem 1.15rem .8rem 0; }
+  .timeline-page .timeline-week-row > strong { grid-column:1/-1; min-width:0; }
+  .timeline-page .timeline-week-row > span { min-width:0; gap:.1rem; }
+  .timeline-page .timeline-week-row > span small { font-size:.7rem; line-height:1.3; }
+  .timeline-page .timeline-week-row > span:last-child { position:absolute; inset-inline-end:0; top:.9rem; opacity:.55; }
+}
