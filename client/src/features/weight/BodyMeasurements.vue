@@ -554,6 +554,11 @@ onMounted(() => {
         :values="latestValues" :ratios="ratios.map((ratio, index) => ({ label: ratio.label, reading: ratioLatest[index] }))"
         :last-session="chronological.find(row => row.values.some(value => viewFields.includes(value.field)))?.day"
         :metric="metric" @select="metric = $event" @start="beginSession" />
+      <section v-if="profileId === 'renpho'" class="dashboard-panel dashboard-inset">
+        <div class="measurement-session-heading"><h2>Body composition</h2><a href="/more?settings=renpho">RENPHO settings</a></div>
+        <p class="muted">Scale-derived estimates. Compare readings taken under similar conditions; these are not direct measurements of fat or muscle mass.</p>
+        <dl class="body-fields vital-summary"><div v-for="item in latestValues" :key="item.field"><dt>{{fieldLabel(item.field).replace(/^RENPHO /,"")}}</dt><dd v-if="item.latest">{{formatValue(item.latest.value,2)}} {{fieldUnits[item.field] ?? fieldUnit(item.field)}}</dd><dd v-else>—</dd></div></dl>
+      </section>
       <section v-if="profileId === 'vitals'" class="dashboard-panel dashboard-inset">
         <div class="measurement-session-heading"><h2>Vitals overview</h2><div class="actions">
           <button class="weight-primary" type="button" @click="beginSession('quick')">Log reading</button>

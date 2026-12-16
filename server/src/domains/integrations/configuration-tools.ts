@@ -38,7 +38,7 @@ async function integrationStatus(user: string) {
     const ski = await skilineStatus(user);
     items.push({ provider: "skiline", state: ski.state, nextRun: ski.nextRun, discovery: ski.discovery, hasError: !!ski.lastError });
   }
-  if (grants.weight) { const scale = await renphoStatus(user); items.push({ provider: "renpho", ...scale }); }
+  if (grants.weight) { items.push(await renphoStatus(user)); }
   const db = postgresConnection();
   if (grants.boostcamp) {
     const { rows } = await db.query<{ active: number; lastUsedAt: Date | null }>('SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS active,max(last_used_at) FILTER (WHERE revoked_at IS NULL) AS "lastUsedAt" FROM activity.keys WHERE user_id=$1', [user]);

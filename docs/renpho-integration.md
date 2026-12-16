@@ -28,7 +28,7 @@ BMI, body fat, water, skeletal muscle percentage, BMR, visceral fat level,
 subcutaneous fat, protein, body age and fat-free mass are mapped. Bone and
 sinew/muscle mass are deferred because upstream display metadata disagrees on
 units/meaning. Missing and zero optional values are not manufactured.
-Body composition is an estimate and separate from circumference readings.
+Body composition is an estimate and has a dedicated Body composition profile; imported scale metrics never become guided tape-measurement steps.
 Stable owner/account/record/time receipts prevent repeated imports and
 resurrection after deletion. An exact matching weight/time already recorded
 locally is not duplicated. Source updates do not overwrite user edits.
