@@ -1,5 +1,6 @@
 export const providers = {
   boostcamp: { scope: "personal", capabilities: ["training.sessions", "training.programs"], transport: "rotating-session" },
+  renpho: { scope: "personal", capabilities: ["body.weight_entries", "body.measurement_sessions"], transport: "pull" },
   skiline: { scope: "personal", capabilities: ["physical_activity.sessions", "skiing.profiles"], transport: "pull" },
   mysports: { scope: "system", capabilities: ["occupancy.observations", "occupancy.forecasts"], transport: "studio-poll" },
 } as const;
