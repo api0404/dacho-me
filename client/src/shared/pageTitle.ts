@@ -12,7 +12,7 @@ const authLabels: Record<string, string> = {
   "/verify-email": "Verify email",
 };
 const moreLabels: Record<string, string> = {
-  analytics: "Analytics", journal: "Journal", "digital-activity": "Digital Activity",
+  timeline: "Timeline", analytics: "Analytics", journal: "Journal", "digital-activity": "Digital Activity",
 };
 export const brandedTitle = (label: string) => label + " · dacho.me";
 

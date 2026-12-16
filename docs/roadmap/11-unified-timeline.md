@@ -1,7 +1,7 @@
 # 11 — Unified Timeline: cross-domain read model
 
-**Status:** Planned  
-**Priority:** P2  
+**Status:** Implementation candidate; CI and live acceptance pending  
+**Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 06–09 for full Digital/Journal coverage; an existing-domain prototype may start earlier. Widgets and Notion not prerequisites.
 
@@ -43,7 +43,7 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Planned
+- Status: Implementation candidate; verification pending
 - Implementation commit: —
 - Verification evidence: —
-- Decisions / remaining work: —
+- Decisions / remaining work: Read-only source projections, account-local day bounds, per-source scopes, no database migration. Calendar deferred pending separate consent and synchronization design; optional device-specific Home widget added. Verify performance, browser and PostgreSQL isolation.

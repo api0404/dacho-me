@@ -52,7 +52,7 @@ const goals = [
   contribution("goals", "Goals", "goals", "full", "goals", "/goals", { enabled: true }),
   contribution("milestones", "Upcoming milestones", "goals", "half", "calendar", "/goals"),
 ] as const;
-const workspace = [contribution("weeks", "Weekly history", "workspace", "full", "calendar", "/home", { enabled: true })] as const;
+const workspace = [contribution("timeline", "Timeline", "workspace", "half", "timeline", "/more?view=timeline"), contribution("weeks", "Weekly history", "workspace", "full", "calendar", "/home", { enabled: true })] as const;
 export const widgetRegistry = [...nutrition, ...body, ...training, ...places, ...digital, ...journal, ...analytics, ...goals, ...workspace] as const;
 export type WidgetType = (typeof widgetRegistry)[number]["type"];
 export type WidgetDefinition = (typeof widgetRegistry)[number];

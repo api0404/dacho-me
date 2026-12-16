@@ -76,3 +76,10 @@ export async function updateActivityAnnotations(user:string,id:string,input:Anno
   });
   recordsChanged(user);return result;
 }
+
+// Timeline uses both canonical activity sources, but independently enforces their scopes.
+export async function timelineSessions(user:string,from:string,to:string,start:Date,end:Date,training:boolean,sports:boolean){
+  const {rows}=await postgresConnection().query<{id:string;sport:string;day:string;startedAt:Date|null;completedAt:Date|null;durationSeconds:number|null;title:string;origin:string;source:string}>(sessionQuery+` WHERE ((origin='training' AND $6::boolean) OR (origin<>'training' AND $7::boolean)) AND ((day >= $2 AND day <= $3) OR ("startedAt"<$5 AND "completedAt">$4) OR ("startedAt">=$4 AND "startedAt"<$5) OR ("completedAt">=$4 AND "completedAt"<$5)) ORDER BY day,id LIMIT 2001`,[user,from,to,start,end,training,sports]);
+  if(rows.length>2000)throw new HttpError(422,"Choose fewer days.");
+  return rows;
+}

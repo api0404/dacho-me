@@ -110,6 +110,7 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
 export type HomeAvailability = { nutrition: boolean; weight: boolean; training: boolean; places?: boolean; digital?: boolean; journal?: boolean; analytics?: boolean };
 export function widgetAllowed(type: WidgetType, available: HomeAvailability): boolean {
   const module = widgetDefinition(type)?.module;
+  if (type === "timeline") return !!(available.nutrition || available.training || available.places || available.digital || available.journal);
   if (type === "headcount") return !!(available.training && available.places);
   if (module === "goals") return available.weight || available.training;
   if (module === "workspace") return available.nutrition || available.weight || available.training;

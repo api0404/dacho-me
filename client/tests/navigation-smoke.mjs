@@ -61,7 +61,8 @@ try {
   await page.getByRole("button",{name:"Account menu",exact:true}).click();
   const moreMenu = page.getByRole("dialog",{name:"More",exact:true});
   await moreMenu.getByRole("link",{name:"Admin",exact:true}).waitFor();
-  assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Analytics","Places","Digital Activity","Journal","Files","Pages","Settings","Changelog","Admin"]);
+  assert.deepEqual(await moreMenu.getByRole("link").allTextContents(), ["Timeline","Analytics","Places","Digital Activity","Journal","Files","Pages","Settings","Changelog","Admin"]);
+  assert.equal(await moreMenu.getByRole("link",{name:"Timeline",exact:true}).getAttribute("href"),"/more?view=timeline");
   const moduleIcons = await moreMenu.getByRole("link").evaluateAll(links =>
     links.map(link => link.querySelector("svg")?.innerHTML));
   assert.ok(moduleIcons.every(Boolean), "Each menu item has an icon");
@@ -109,6 +110,7 @@ try {
   await page.getByRole("button",{name:"Sign out",exact:true}).waitFor();
   assert.equal(await page.getByRole("link",{name:"Admin",exact:true}).count(),0);
   assert.equal(await page.getByRole("link",{name:"Journal",exact:true}).count(),0);
+  assert.equal(await page.getByRole("link",{name:"Timeline",exact:true}).count(),1);
   denyLogout=true;
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
   await page.getByRole("alert").getByText("Could not sign out. Please try again.").waitFor();

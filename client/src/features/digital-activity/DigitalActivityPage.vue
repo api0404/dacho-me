@@ -121,7 +121,7 @@ const nowDay = () =>
     day: "2-digit",
   }).format(new Date());
 const today = ref(nowDay()),
-  selectedDay = ref(today.value),
+  selectedDay = ref((() => {const day=locationUrl.value.searchParams.get("day");return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&day<=today.value?day:today.value;})()),
   customFrom = ref(today.value),
   customTo = ref(today.value);
 const shift = (day: string, n: number) =>
@@ -931,6 +931,7 @@ watch(tab, (next, previous) => {
     issued.value = undefined;
   }
 });
+watch(() => locationUrl.value.searchParams.get("day"), day => {if(tab.value==="History"&&day&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&day<=today.value){selectedDay.value=day;period.value="day";}});
 watch(locationUrl, () => {
   if (props.settingsSection) return;
   if (locationUrl.value.searchParams.get("view") !== "digital-activity") {

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const base=process.env.FRONTEND_TEST_URL||"http://127.0.0.1:8097";
+const browser=await chromium.launch();
+const day="2026-12-16",start=Date.parse(day+"T00:00:00Z");
+const items=[
+ {id:"activity:1",source:"activity",kind:"workout",title:"Test workout",time:{kind:"interval",start:day+"T10:00:00Z",end:day+"T11:00:00Z"},evidence:"reported",href:"/training?session=1#sessions",metrics:{durationSeconds:3600}},
+ {id:"nutrition:1",source:"nutrition",kind:"food",title:"Untimed food",time:{kind:"date",day},evidence:"reported",href:"/nutrition?date="+day,metrics:{kcal:500}}
+];
+try {
+ for(const width of [320,390,800,1280]){
+  const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:"block"});
+  await page.route("**/*",route=>{
+    const url=new URL(route.request().url());
+    switch(url.pathname){
+      case "/auth/get-session":return route.fulfill({json:{user:{id:"owner",role:"user",name:"Owner"}}});
+      case "/api/account/access":return route.fulfill({json:{modules:{boostcamp:true,nutrition:true},timezone:"UTC"}});
+      case "/api/timeline":{
+        const from=url.searchParams.get("from"),to=url.searchParams.get("to"),days=[];
+        for(let at=Date.parse(from);at<=Date.parse(to);at+=86400000){const d=new Date(at).toISOString().slice(0,10);days.push({day:d,start:at,end:at+86400000,future:false,events:d===day?items:[],summaries:{activity:{elapsedSeconds:d===day?3600:null},nutrition:{kcal:d===day?500:null}}});}
+        return route.fulfill({json:{timezone:"UTC",availableSources:["activity","nutrition"],sources:[{source:"activity",status:"ok"},{source:"nutrition",status:"ok"}],days}});
+      }
+      default:return route.continue();
+    }
+  });
+  await page.goto(base+"/more?view=timeline&day="+day);
+  await page.getByRole("heading",{name:"Without recorded time"}).waitFor();
+  assert.equal(await page.title(),"Timeline · dacho.me");
+  assert.equal(await page.locator(".timeline-segment").count(),1);
+  assert.equal(await page.getByText("Untimed food",{exact:true}).count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.locator(".timeline-segment").click();
+  const detail=width>=1000?page.locator(".timeline-desktop-detail"):page.getByRole("dialog",{name:"Test workout"});
+  await detail.getByRole("link",{name:"Open source"}).waitFor();
+  assert.equal(await detail.getByRole("link",{name:"Open source"}).getAttribute("href"),"/training?session=1#sessions");
+  await detail.getByRole("button",{name:"Close"}).click();
+  await page.getByRole("button",{name:"Week",exact:true}).click();
+  await page.getByRole("heading",{name:"Week overview"}).waitFor();
+  assert.equal(await page.locator(".timeline-week-row").count(),7);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.close();
+ }
+} finally { await browser.close(); }

@@ -1,3 +1,4 @@
+import { registerTimelineRoutes } from "../domains/timeline/routes.js";
 import { registerAnalyticsRoutes } from "../domains/analytics/routes.js";
 import { registerJournalRoutes } from "../domains/journal/routes.js";
 import {
@@ -159,6 +160,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerDigitalActivity);
   await app.register(registerJournalRoutes);
   await app.register(registerAnalyticsRoutes);
+  await app.register(registerTimelineRoutes);
   await app.register(registerShortcutDownload);
   await app.register(registerMediaRoutes);
 }

@@ -1,3 +1,4 @@
+import { registerTimelineTools } from "../timeline/mcp-tools.js";
 import { registerConfigurationTools } from "./configuration-tools.js";
 import { registerWorkspaceTools } from "../identity/workspace-tools.js";
 import { registerPhysicalActivityTools } from "../physical-activity/mcp-tools.js";
@@ -50,6 +51,7 @@ export function registerTrackerToolset(
     registerTrackerTools(server, user, run, has, has);
   registerSupplementalTrackerTools(server, user, run, has);
   registerContextDetailTools(server, user, run, has);
+  registerTimelineTools(server, user, run, has);
   registerDigitalActivityRuleTools(server, user, run, has);
   registerAnalyticsTools(server, user, run, has);
   registerJournalTools(server, user, run, has);
