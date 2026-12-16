@@ -1,3 +1,5 @@
+import { registerConfigurationTools } from "./configuration-tools.js";
+import { registerWorkspaceTools } from "../identity/workspace-tools.js";
 import { registerPhysicalActivityTools } from "../physical-activity/mcp-tools.js";
 import { registerReleaseTools } from "./release-tools.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -54,4 +56,6 @@ export function registerTrackerToolset(
   registerPublicPageTools(server, user, run, has);
   registerPhysicalActivityTools(server, user, run, has);
   registerReleaseTools(server, user, run, has);
+  registerConfigurationTools(server, user, run, has);
+  registerWorkspaceTools(server, user, run, has);
 }

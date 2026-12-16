@@ -7,6 +7,7 @@ import { appUser, appGrants, loadAccess } from "../../shared/mobile/access";
 import { locationUrl } from "../../shared/navigation";
 import { appearance } from "../../shared/theme";
 import AppearanceSettings from "./AppearanceSettings.vue";
+import WorkspaceDevices from "./WorkspaceDevices.vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "../boostcamp/status";
 import type { ModuleGrants } from "../../shared/types";
@@ -180,6 +181,7 @@ watch(area, () => {
           :can-upload="allowed('files')"
         />
         <AppearanceSettings v-else-if="area === 'appearance'" />
+        <WorkspaceDevices v-else-if="area === 'workspace'" />
         <section
           v-if="access && area === 'data'"
           class="dashboard-panel dashboard-inset settings-data-exports"

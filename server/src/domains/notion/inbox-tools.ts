@@ -232,7 +232,7 @@ export async function executeInboxTool(
   const result = await inTransaction(postgresPool(), async () => {
     // Check under the account and module locks before both execution and replay.
     // Page and digital rule mutations need an exclusive account lock before the shared grant lock.
-    if (pageWrite || item.action === "upsert_digital_activity_rules") await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    if (pageWrite || ["upsert_digital_activity_rules", "delete_digital_activity_rules", "rename_digital_activity_category", "update_account_preferences"].includes(item.action)) await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");

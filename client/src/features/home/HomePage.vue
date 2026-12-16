@@ -49,7 +49,7 @@ import PageHeader from "../../shared/PageHeader.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
-import { useAccountPreference } from "../../shared/mobile/preferences";
+import { useDeviceHomeLayout } from "./deviceLayout";
 import { signInUrl } from "../../shared/session";
 import {
   today,
@@ -76,7 +76,6 @@ import {
 } from "./model";
 import {
   defaultHomeLayout,
-  restoreHomeLayout,
   homeReadNeeds,
   homeReadSourceKeys,
   homeCardMatches,
@@ -136,11 +135,7 @@ const available = computed(() => ({
   journal: permitted("journal"),
   analytics: !!appUser.value,
 }));
-const layout = useAccountPreference(
-  "home-layout",
-  defaultHomeLayout,
-  restoreHomeLayout,
-);
+const { layout, device: workspaceDevice, message: workspaceSyncMessage, reload: reloadWorkspace } = useDeviceHomeLayout();
 const editingLayout = ref(false);
 const galleryOpen = ref(false);
 const cardGrid = ref<HTMLElement>();
@@ -829,6 +824,11 @@ onUnmounted(() => {
           />
         </template>
       </PageToolbar>
+      <div v-if="editingLayout && (workspaceDevice || workspaceSyncMessage)" class="dashboard-panel dashboard-inset">
+        <p v-if="workspaceDevice" class="muted">Editing {{ workspaceDevice.label }} · {{ workspaceDevice.kind }} dashboard</p>
+        <p v-if="workspaceSyncMessage" role="status">{{ workspaceSyncMessage }}</p>
+        <button v-if="workspaceSyncMessage" type="button" @click="reloadWorkspace">Reload server layout</button>
+      </div>
       <PlaceActivitySuggestions v-if="appUser && permitted('places') && permitted('boostcamp') && !editingLayout && day === today()" />
       <div
         ref="cardGrid"

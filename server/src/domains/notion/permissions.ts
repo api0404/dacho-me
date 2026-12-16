@@ -4,13 +4,15 @@ import { postgresConnection } from "../../shared/postgres.js";
 
 // The Notion transport deliberately excludes Library, sharing and media tools.
 export const permissionGroups = [
+  { name: "Account & workspace", permissions: [{ scope: "account:settings", label: "Manage account calendar" }, { scope: "workspace:settings", label: "Manage device dashboards" }] },
+  { name: "Integrations", permissions: [{ scope: "integrations:read", label: "Read connection status" }, { scope: "integrations:sync", label: "Start provider synchronization" }] },
   { name: "Nutrition", permissions: [{ scope: "nutrition:read", label: "Read" }, { scope: "nutrition:write", label: "Write" }] },
   { name: "Body", permissions: [{ scope: "body:read", label: "Read" }, { scope: "body:write", label: "Write" }] },
-  { name: "Training & movement", permissions: [{ scope: "training:read", label: "Read workouts" }, { scope: "training:sync", label: "Start imports" }, { scope: "activity:read", label: "Read movement" }] },
-  { name: "Physical activity", permissions: [{ scope: "physical-activity:read", label: "Read sport sessions and ski profiles" }, { scope: "physical-activity:write", label: "Record manual sport sessions" }] },
+  { name: "Training & movement", permissions: [{ scope: "training:read", label: "Read workouts" }, { scope: "training:sync", label: "Start imports" }, { scope: "training:settings", label: "Manage synchronization schedule" }, { scope: "activity:read", label: "Read movement" }] },
+  { name: "Physical activity", permissions: [{ scope: "physical-activity:read", label: "Read sport sessions and ski profiles" }, { scope: "physical-activity:write", label: "Record manual sport sessions" }, { scope: "physical-activity:settings", label: "Manage Places activity rules and suggestions" }] },
   { name: "Goals", permissions: [{ scope: "goals:read", label: "Read" }, { scope: "goals:write", label: "Write" }] },
-  { name: "Gym occupancy", permissions: [{ scope: "occupancy:read", label: "Read forecasts" }] },
-  { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }, { scope: "places:detail", label: "Read named visits, journeys and timestamps" }] },
+  { name: "Gym occupancy", permissions: [{ scope: "occupancy:read", label: "Read forecasts" }, { scope: "occupancy:settings", label: "Manage personal display and bedtime" }] },
+  { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }, { scope: "places:detail", label: "Read named visits, journeys and timestamps" }, { scope: "places:settings", label: "Manage zones (including coordinates), categories and preferences" }] },
   { name: "Digital activity", permissions: [{ scope: "digital:summary", label: "Read app and domain summaries" }, { scope: "digital:detail", label: "Read chronological app and hostname activity" }, { scope: "digital:settings", label: "Manage category rules" }] },
   { name: "Journal", permissions: [{ scope: "journal:read", label: "Read private entries" }, { scope: "journal:write", label: "Write entries" }, { scope: "journal:settings", label: "Manage settings" }] },
   { name: "Production deployment", permissions: [{ scope: "deployment:read", label: "Read release status" }, { scope: "deployment:write", label: "Deploy checked main to production" }] },
@@ -19,7 +21,8 @@ export const permissionGroups = [
 
 export const notionScopes: Scope[] = permissionGroups.flatMap<Scope>(group => group.permissions.map(permission => permission.scope));
 const detail = (scope: Scope) => scope === "places:detail" || scope === "digital:detail";
-const restricted = (scope: Scope) => scope.startsWith("physical-activity:") || scope.startsWith("deployment:") || detail(scope) || scope === "digital:settings" || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
+const newConfigurationScope = (scope: Scope) => scope.endsWith(":settings") && scope !== "journal:settings" && scope !== "digital:settings" || scope.startsWith("integrations:");
+const restricted = (scope: Scope) => newConfigurationScope(scope) || scope.startsWith("physical-activity:") || scope.startsWith("deployment:") || detail(scope) || scope === "digital:settings" || scope === "places:summary" || scope === "digital:summary" || scope.startsWith("journal:") || scope.startsWith("pages:");
 export const defaultNotionScopes = notionScopes.filter(scope => !restricted(scope));
 
 export type PermissionConnection = {
@@ -47,7 +50,7 @@ export function connectionPermissions(connection: PermissionConnection | undefin
   const pagePublish = pages && matches(process.env.DACHO_NOTION_PUBLIC_PAGES_PUBLISH_SOURCE_ID);
   const selected: Scope[] = !source ? [] : legacy
     ? notionScopes.filter(scope => !restricted(scope) ||
-      (detail(scope) || scope === "digital:settings" || scope.startsWith("deployment:") || scope.startsWith("physical-activity:") ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
+      (newConfigurationScope(scope) || detail(scope) || scope === "digital:settings" || scope.startsWith("deployment:") || scope.startsWith("physical-activity:") ? false : scope === "places:summary" || scope === "digital:summary" ? sensitive :
         scope.startsWith("journal:") ? journal : scope === "pages:publish" ? pagePublish : pages))
     : connection?.command_permission_source_id === source
       ? notionScopes.filter(scope => connection?.command_scopes?.includes(scope))

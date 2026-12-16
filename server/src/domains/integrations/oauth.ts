@@ -40,6 +40,14 @@ const additionalScopes = [
   "activity:read",
   "physical-activity:read",
   "physical-activity:write",
+  "physical-activity:settings",
+  "places:settings",
+  "occupancy:settings",
+  "training:settings",
+  "account:settings",
+  "workspace:settings",
+  "integrations:read",
+  "integrations:sync",
   "goals:read",
   "goals:write",
   "files:content",
@@ -65,6 +73,14 @@ const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = (typeof scopes)[number];
 const scopeLabels: Record<Scope, string> = {
+  "physical-activity:settings": "Manage Places-based activity suggestions and rules",
+  "places:settings": "Manage Places zones, categories and reconstruction preferences (includes zone coordinates)",
+  "occupancy:settings": "Manage personal gym display and preferred bedtime",
+  "training:settings": "Manage training synchronization schedule",
+  "account:settings": "Manage account calendar time zone",
+  "workspace:settings": "Manage account-specific workspace device profiles and dashboards",
+  "integrations:read": "Read non-secret integration status",
+  "integrations:sync": "Trigger supported integration synchronizations",
   "deployment:read": "Read production release and deployment status",
   "deployment:write": "Deploy verified main commits to production (administrator only)",
   "pages:read": "Read your public pages and private page drafts",
@@ -125,11 +141,17 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
       "training:sync",
       "training:media-write",
       "activity:read",
+      "training:settings",
+      "physical-activity:read",
+      "physical-activity:write",
+      "physical-activity:settings",
     ],
   },
+  { name: "Account & workspace", scopes: ["account:settings", "workspace:settings"] },
+  { name: "Integrations", scopes: ["integrations:read", "integrations:sync"] },
   { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
-  { name: "Places & mobility", scopes: ["places:summary", "places:detail"] },
-  { name: "Gym occupancy", scopes: ["occupancy:read"] },
+  { name: "Places & mobility", scopes: ["places:summary", "places:detail", "places:settings"] },
+  { name: "Gym occupancy", scopes: ["occupancy:read", "occupancy:settings"] },
   {
     name: "Journal",
     scopes: ["journal:read", "journal:write", "journal:settings"],
@@ -309,6 +331,11 @@ async function browserSession(
 }
 export function scopeEnabled(grants: ModuleGrants, scope: Scope, releaseAllowed = false) {
   if (scope.startsWith("deployment:")) return releaseAllowed;
+  if (scope === "account:settings" || scope === "workspace:settings" || scope === "integrations:read") return true;
+  if (scope === "integrations:sync") return grants.boostcamp;
+  if (scope === "physical-activity:settings") return grants.places && grants.boostcamp;
+  if (scope === "places:settings") return grants.places;
+  if (scope === "occupancy:settings") return grants.boostcamp;
   if (scope.startsWith("pages:")) return scopes.includes(scope);
   if (scope === "places:summary" || scope === "places:detail") return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;

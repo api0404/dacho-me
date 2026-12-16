@@ -1,7 +1,7 @@
 import type { IconName } from "./icons";
 import type { ModuleGrants } from "./types";
 
-export type SettingsId = "all" | "account" | "appearance" | "nutrition" | "body" | "activity" | "integrations" | "boostcamp" | "apple-health" | "skiline" | "notion" | "api-access" | "data" | "places" | "digital-activity" | "journal" | "owntracks" | "activitywatch" | "mcp";
+export type SettingsId = "all" | "account" | "appearance" | "workspace" | "nutrition" | "body" | "activity" | "integrations" | "boostcamp" | "apple-health" | "skiline" | "notion" | "api-access" | "data" | "places" | "digital-activity" | "journal" | "owntracks" | "activitywatch" | "mcp";
 export const settingsUrl = (area: SettingsId) => "/more?settings=" + area;
 export type SettingsEntry = { key: SettingsId; title: string; description: string; icon: IconName; grant?: keyof ModuleGrants; href?: string };
 type SettingsGroup = { label: string; rows: SettingsEntry[] };
@@ -9,6 +9,7 @@ export const settingsGroups: SettingsGroup[] = [
   { label: "Account", rows: [
     { key: "account", title: "Account", description: "Profile, time zone and security", icon: "account" },
     { key: "appearance", title: "Appearance", description: "Theme, colors, density and surfaces", icon: "appearance" },
+    { key: "workspace", title: "Workspace devices", description: "Separate dashboards by device", icon: "digitalActivity" },
   ] },
   { label: "Tracking", rows: [
     { key: "nutrition", title: "Nutrition", description: "Daily calorie and macro targets", icon: "nutrition", grant: "nutrition" },

@@ -288,6 +288,20 @@ export async function upsertRules(user: string, input: Rule[]) {
     return saveRules(user, merged);
   });
 }
+export async function deleteRules(user: string, input: Pick<Rule, "kind" | "pattern">[]) {
+  const validated = parse(rulesSchema.min(1), input.map(rule => ({ ...rule, category: "Validation" })));
+  const keys = new Set(validated.map(ruleKey));
+  return inTransaction(postgresPool(), async db => {
+    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    return saveRules(user, (await rules(user)).filter(rule => !keys.has(ruleKey(rule))));
+  });
+}
+export async function renameCategory(user: string, from: string, to: string) {
+  return inTransaction(postgresPool(), async db => {
+    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    return saveRules(user, parse(rulesSchema, (await rules(user)).map(rule => rule.category === from ? { ...rule, category: to } : rule)));
+  });
+}
 export async function saveRules(user: string, items: Rule[]) {
   return inTransaction(postgresPool(), async (db) => {
     await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [

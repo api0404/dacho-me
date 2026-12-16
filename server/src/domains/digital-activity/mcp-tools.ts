@@ -1,8 +1,9 @@
+import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Scope } from "../integrations/oauth.js";
 import { readHints, security, type RunTool } from "../integrations/tool-contract.js";
 import { rulesSchema } from "./model.js";
-import { rules, upsertRules } from "./store.js";
+import { rules, upsertRules, deleteRules, renameCategory } from "./store.js";
 
 export function registerDigitalActivityRuleTools(
   server: McpServer,
@@ -29,6 +30,18 @@ export function registerDigitalActivityRuleTools(
     );
   }
   if (has(write)) {
+    server.registerTool("delete_digital_activity_rules", {
+      description: "Remove only the specified rule keys. Raw observations are preserved; other rule order is unchanged.",
+      inputSchema: { rules: z.array(z.strictObject({ kind: z.enum(["app", "domain", "domain_suffix"]), pattern: z.string().trim().min(1).max(253) })).min(1).max(100) },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: security(write),
+    }, p => run(write, async () => result(await deleteRules(user, p.rules))));
+    server.registerTool("rename_digital_activity_category", {
+      description: "Rename an exact user-defined category label in all matching rules; built-in fallback categories are unchanged.",
+      inputSchema: { from: z.string().trim().min(1).max(50), to: z.string().trim().min(1).max(50) },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: security(write),
+    }, p => run(write, async () => result(await renameCategory(user, p.from, p.to))));
     server.registerTool(
       "upsert_digital_activity_rules",
       {
