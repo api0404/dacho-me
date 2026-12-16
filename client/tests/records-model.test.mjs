@@ -26,7 +26,9 @@ test("one dependency map covers mutation invalidation for cache and retained vie
  assert.deepEqual(affectedDomains('/api/files/id'),['fitness-media']);
  assert.deepEqual(affectedDomains('/api/fitness-media/body'),['fitness-media']);
  assert.deepEqual(affectedDomains('/api/journal/entries'),['journal']);
- assert.equal(affectedDomains().length,7);
+ assert.deepEqual(affectedDomains('/api/places/zones'),['places']);
+ assert.deepEqual(affectedDomains('/api/digital-activity/rules'),['digital-activity']);
+ assert.deepEqual(affectedDomains(),['nutrition','weight','training','activity','goals','fitness-media','journal','places','digital-activity']);
 });
 test("refreshes cannot swallow invalidations that arrive while a request is in flight", () => {
  const freshness=new RecordFreshness();
