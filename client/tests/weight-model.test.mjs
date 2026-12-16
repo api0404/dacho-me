@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dailyValues, dayNumber, rollingTrend, fitWeightTrend, projectTarget, projectWeight, startOfRange, summary } from "../src/features/weight/model.ts";
+import { dailyValues, dayNumber, rollingTrend, fitWeightTrend, projectTarget, projectWeight, startOfRange, summary, weightTargetGap, weightGoalBoundary } from "../src/features/weight/model.ts";
 
 test("multiple measurements on a day have one median contribution to rolling averages", () => {
   const data = [
@@ -93,4 +93,15 @@ test("legacy anatomy fields retain guidance and same-session ratios", () => {
   assert.equal(defaultMetric(fields, rows), fields[1]);
   assert.equal(latestMeasurements(fields, rows)[1].delta, 2);
   assert.equal(latestMeasurements(fields, rows)[2].delta, null);
+});
+
+test("Goal gaps respect a stable direction, ranges and missing goals", () => {
+  assert.equal(weightTargetGap(78, null), null);
+  assert.equal(weightTargetGap(78,85,null,"gain"),7);
+  assert.equal(weightTargetGap(86,85,null,"gain"),0);
+  assert.equal(weightTargetGap(90,85,null,"loss"),-5);
+  assert.equal(weightTargetGap(84,85,null,"loss"),0);
+  assert.equal(weightTargetGap(85,83,87,"maintain"),0);
+  assert.equal(weightTargetGap(90,83,87,"maintain"),-3);
+  assert.equal(weightGoalBoundary(90,83,87),87);
 });

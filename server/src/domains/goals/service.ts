@@ -5,7 +5,7 @@ import { inTransaction, postgresPool } from "../../shared/postgres.js";
 import { onRecordsChanged } from "../../shared/record-events.js";
 import { modulesFor, type ModuleGrants } from "../identity/modules.js";
 import { trainingAnalytics } from "../training/service.js";
-import { readWeights, readWeightTarget } from "../weight/body.js";
+import { readWeights } from "../weight/body.js";
 import {
   createdDay,
   evaluateGoal,
@@ -208,10 +208,7 @@ export async function goalOverview(user: string) {
   return entry.result;
 }
 export async function effectiveWeightSettings(user: string) {
-  const [target, overview] = await Promise.all([
-    readWeightTarget(user),
-    goalOverview(user),
-  ]);
+  const overview = await goalOverview(user);
   const goal = relevantWeightGoal(overview.goals, await accountToday(user));
   const milestone =
     goal && overview.milestones.find((m) => m.id === goal.milestone);
@@ -226,8 +223,10 @@ export async function effectiveWeightSettings(user: string) {
           deadline: goal.deadline,
           milestone: milestone?.name ?? null,
           achievedAt: goal.achievedAt,
+          direction: goal.weightDirection ?? "unknown",
         }
       : null,
-    target: goal?.target ?? target,
+    target: goal?.target ?? null,
+    direction: goal?.weightDirection ?? "unknown",
   };
 }

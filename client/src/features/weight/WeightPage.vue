@@ -24,7 +24,6 @@ import { formatDay, today } from "../nutrition/types";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
 import BodyMeasurements from "./BodyMeasurements.vue";
 import WeightChart from "./WeightChart.vue";
-import TrackingSettings from "../settings/TrackingSettings.vue";
 import {
   byDate,
   dailyValues,
@@ -40,6 +39,8 @@ import {
   summary,
   DAY_MS,
   weightTargetGap,
+  weightGoalLabel,
+  weightGoalBoundary,
   type Measurement,
   type ProjectionHorizon,
   type Range,
@@ -82,9 +83,6 @@ const day = ref(currentDay.value);
 const time = ref("");
 const includeTime = ref(false);
 const editing = ref<Measurement>();
-const editingTarget = ref(false);
-const target = ref(85);
-const targetInput = ref<HTMLInputElement>();
 const busy = ref(false);
 const loading = ref(true);
 const measurementsLoaded = ref(false);
@@ -117,8 +115,8 @@ const projection = computed(() =>
     : null,
 );
 const goalDate = computed(() =>
-  fittedTrend.value && settings.value
-    ? projectTarget(fittedTrend.value, now.value, settings.value.target)
+  fittedTrend.value && settings.value?.target != null
+    ? projectTarget(fittedTrend.value, now.value, weightGoalBoundary(fittedTrend.value.weightAt(now.value), settings.value.target, settings.value.activeGoal?.targetMax))
     : null,
 );
 const goalRate = computed(
@@ -137,6 +135,7 @@ const goalGap = computed(() =>
         stats.value.average,
         settings.value.target,
         settings.value.activeGoal?.targetMax,
+        settings.value.direction ?? settings.value.activeGoal?.direction,
       )
     : null,
 );
@@ -170,7 +169,6 @@ async function load(quiet = false, refreshSettings = false) {
       const config = await apiJson<WeightSettings>("/weight/settings");
       if (request !== requestId) return;
       settings.value = config;
-      target.value = config.target;
     }
     if (!configured.value) return;
     const result = await apiJson<{ measurements: Measurement[] }>(
@@ -295,37 +293,6 @@ async function remove(entry: Measurement) {
   }
 }
 
-async function openTarget() {
-  if (settings.value?.goalsManaged) {
-    navigate("/goals");
-    return;
-  }
-  target.value = settings.value?.target ?? 85;
-  editingTarget.value = true;
-  await nextTick();
-  targetInput.value?.focus();
-}
-
-async function saveTarget() {
-  if (!settings.value || busy.value) return;
-  busy.value = true;
-  error.value = "";
-  feedback.value = "";
-  try {
-    const value = await apiJson<{ target: number }>("/weight/target", {
-      method: "PUT",
-      body: JSON.stringify({ target: target.value }),
-    });
-    settings.value.target = value.target;
-    editingTarget.value = false;
-    feedback.value = "Target updated.";
-  } catch (cause) {
-    error.value = failure(cause);
-  } finally {
-    busy.value = false;
-  }
-}
-
 const refresh = useRecordRefresh({
   domains: ["weight"],
   isActive: () =>
@@ -400,9 +367,7 @@ onActivated(() => {
           key="weight"
           scope="weight"
         />
-        <a v-if="!settingsOnly" class="module-link" href="/more?settings=body"
-          >Settings</a
-        ></template
+        <a v-if="!settingsOnly" class="module-link" href="/goals">Goals</a></template
       >
     </PageHeader>
     <PageTabs v-if="!settingsOnly" class="weight-nav" label="Body">
@@ -426,7 +391,7 @@ onActivated(() => {
       >
     </PageTabs>
     <div v-if="showSettings" class="page-body dashboard-stack">
-      <TrackingSettings area="body" />
+      <a href="/goals">Manage weight goals</a>
     </div>
     <BodyMeasurements v-else-if="showBody" />
     <FitnessMedia v-else-if="view === 'photos'" area="body" class="page-body" />
@@ -510,28 +475,19 @@ onActivated(() => {
               <div>
                 <dt>Target</dt>
                 <dd>
-                  {{ kgText(settings.target)
+                  <template v-if="settings.target != null">{{ kgText(settings.target)
                   }}<template v-if="settings.activeGoal?.targetMax"
                     >–{{ kgText(settings.activeGoal.targetMax) }}</template
-                  >
-                  kg
+                  > kg</template><template v-else>Not set</template>
                   <a
                     v-if="settings.activeGoal"
                     class="weight-link"
                     :href="'/goals?goal=' + settings.activeGoal.id"
                     >View goal</a
-                  ><button
-                    v-else
-                    type="button"
-                    class="weight-link"
-                    aria-label="Edit target weight"
-                    @click="openTarget"
-                  >
-                    Edit
-                  </button>
+                  ><a v-else class="weight-link" href="/goals">Manage goals</a>
                 </dd>
               </div>
-              <div>
+              <div v-if="settings.target != null">
                 <dt>
                   {{
                     goalGap === null || goalGap === 0
@@ -553,31 +509,9 @@ onActivated(() => {
                 settings.activeGoal.milestone || settings.activeGoal.name
               }}</a>
               · {{ formatDay(settings.activeGoal.deadline)
-              }}<span v-if="settings.activeGoal.achievedAt"> · Achieved</span>
+              }}<span v-if="weightGoalLabel(settings.direction ?? settings.activeGoal.direction)"> · {{weightGoalLabel(settings.direction ?? settings.activeGoal.direction)}}</span><span v-if="settings.activeGoal.achievedAt"> · Achieved</span>
             </p>
-            <form
-              v-if="editingTarget"
-              class="weight-target-form"
-              @submit.prevent="saveTarget"
-            >
-              <label
-                >Target weight (kg)<input
-                  ref="targetInput"
-                  v-model.number="target"
-                  type="number"
-                  inputmode="decimal"
-                  min="1"
-                  max="1000"
-                  step="any"
-                  required
-              /></label>
-              <button class="weight-primary" :disabled="busy">
-                Save target
-              </button>
-              <button type="button" @click="editingTarget = false">
-                Cancel
-              </button>
-            </form>
+
           </div>
           <div class="weight-log">
             <div class="dashboard-heading">
@@ -623,7 +557,7 @@ onActivated(() => {
               </button>
             </form>
           </div>
-          <div class="weight-target-projection" role="status">
+          <div v-if="settings.target != null" class="weight-target-projection" role="status">
             <div class="weight-target-projection-heading">
               <h3 v-if="goalGap === 0 || typeof goalDate === 'number'">
                 Projected target date
@@ -635,7 +569,7 @@ onActivated(() => {
             }}</strong>
 
             <p v-if="typeof goalDate === 'number'">
-              Goal: {{ kgText(settings.target) }} kg<span
+              Goal: {{ kgText(settings.target) }}<template v-if="settings.activeGoal?.targetMax">–{{ kgText(settings.activeGoal.targetMax) }}</template> kg<span
                 v-if="goalRate !== null"
               >
                 · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span

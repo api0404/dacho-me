@@ -61,6 +61,7 @@ import {
 import {
   kgText,
   weightTargetGap,
+  weightGoalLabel,
   type Measurement,
   type WeightSettings,
 } from "../weight/model";
@@ -445,6 +446,7 @@ const weightGap = computed(() =>
         weight.value?.average,
         weightSettings.value.target,
         weightSettings.value.activeGoal?.targetMax,
+        weightSettings.value.direction ?? weightSettings.value.activeGoal?.direction,
       )
     : null,
 );
@@ -880,7 +882,7 @@ onUnmounted(() => {
                       weightGap === 0
                         ? "At target"
                         : kgText(Math.abs(weightGap)) + " kg to target"
-                    }}
+                    }}<template v-if="weightGoalLabel(weightSettings?.direction ?? weightSettings?.activeGoal?.direction)"> · {{ weightGoalLabel(weightSettings?.direction ?? weightSettings?.activeGoal?.direction) }}</template>
                   </p>
                 </div>
                 <WidgetPlot v-if="weightChartPoints.length>=2" :points="weightChartPoints" label="Daily median weight"/>

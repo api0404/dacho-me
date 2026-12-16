@@ -22,6 +22,7 @@ export interface Measurement {
   revision: string;
   recordedAt: string;
 }
+export type WeightGoalDirection = "gain" | "loss" | "maintain" | "unknown";
 export interface WeightGoal {
   id: string;
   name: string;
@@ -30,11 +31,13 @@ export interface WeightGoal {
   deadline: string;
   milestone: string | null;
   achievedAt: string | null;
+  direction?: WeightGoalDirection;
 }
 export interface WeightSettings {
   activeGoal?: WeightGoal | null;
   goalsManaged?: boolean;
-  target: number;
+  direction?: WeightGoalDirection;
+  target: number | null;
 }
 
 const order = (a: Measurement, b: Measurement) =>
@@ -162,10 +165,18 @@ export function startOfRange(
 
 export function weightTargetGap(
   value: number | null | undefined,
-  target: number,
+  target: number | null | undefined,
   maximum?: number | null,
+  direction?: WeightGoalDirection,
 ) {
-  if (value == null) return null;
+  if (value == null || target == null) return null;
   if (maximum != null && value >= target && value <= maximum) return 0;
+  if (maximum == null && (direction === "gain" && value >= target || direction === "loss" && value <= target)) return 0;
   return (maximum != null && value > maximum ? maximum : target) - value;
+}
+export function weightGoalLabel(direction?: WeightGoalDirection) {
+  return direction === "gain" ? "Weight gain" : direction === "loss" ? "Weight loss" : direction === "maintain" ? "Maintenance" : null;
+}
+export function weightGoalBoundary(value: number, target: number, maximum?: number | null) {
+  return maximum != null && value > maximum ? maximum : target;
 }

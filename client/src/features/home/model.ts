@@ -22,7 +22,7 @@ export function homeDiscoveryRange(day: string, currentDay: string): {lastDays:n
 export function weightOverview(
   measurements: Measurement[],
   day: string,
-  target?: number,
+  target?: number | null,
 ) {
   const recorded = measurements.filter((item) => item.day <= day);
   const points = dailyValues(recorded);

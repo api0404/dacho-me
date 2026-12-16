@@ -7,7 +7,6 @@ import {
   deleteWeight,
   readWeights,
   registerBodyRoutes,
-  saveWeightTarget,
   updateWeight,
 } from "./body.js";
 
@@ -24,12 +23,9 @@ export async function registerWeightRoutes(app: FastifyInstance) {
   app.get("/weight/settings", (request) =>
     effectiveWeightSettings(request.principal!.id),
   );
-  app.put<{ Body: { target?: unknown } }>("/weight/target", async (request) => {
-    const user = request.principal!.id;
-    if ((await effectiveWeightSettings(user)).goalsManaged)
-      throw new HttpError(409, "Edit your body weight target in Goals.");
-    await saveWeightTarget(user, request.body?.target);
-    return { target: request.body.target };
+  // Preserve a useful error for older clients without allowing a second target source.
+  app.put("/weight/target", async () => {
+    throw new HttpError(409, "Create or edit your body weight target in Goals.");
   });
   app.get("/weight/measurements", (request) =>
     readWeights(request.principal!.id),

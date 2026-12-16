@@ -14,7 +14,7 @@ const props = defineProps<{
   trend: Point[];
   start: number;
   end: number;
-  target: number;
+  target: number | null;
   projection?: [Point, Point];
 }>();
 const canvas = ref<HTMLCanvasElement>();
@@ -81,11 +81,11 @@ function draw() {
   const min = Math.min(...measurements);
   const max = Math.max(...measurements);
   const neighbors = Math.max(1.2, (max - min) * 1.2);
-  const showTarget =
-    props.target >= min - neighbors && props.target <= max + neighbors;
-  targetOutside.value = !showTarget;
-  const lower = showTarget ? Math.min(min, props.target) : min;
-  const upper = showTarget ? Math.max(max, props.target) : max;
+  const target = props.target;
+  const showTarget = target != null && target >= min - neighbors && target <= max + neighbors;
+  targetOutside.value = target != null && !showTarget;
+  const lower = showTarget ? Math.min(min, target) : min;
+  const upper = showTarget ? Math.max(max, target) : max;
   const center = (lower + upper) / 2;
   const spread = Math.max(1.6, (upper - lower) * 1.22);
   const intervals = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
@@ -152,7 +152,7 @@ function draw() {
   if (showTarget) {
     ctx.strokeStyle = muted;
     ctx.setLineDash([2, 5]);
-    rule(left, y(props.target), right, y(props.target));
+    rule(left, y(target!), right, y(target!));
     ctx.setLineDash([]);
   }
 
@@ -347,7 +347,7 @@ watch(
         ><i class="key-trend"></i>7-day trend</span
       >
       <span v-if="projection"><i class="key-projection"></i>Projection</span>
-      <span
+      <span v-if="target != null"
         ><i class="key-target"></i
         >{{ targetOutside ? "Target outside chart" : "Target" }} ·
         {{ kgText(target) }} kg</span

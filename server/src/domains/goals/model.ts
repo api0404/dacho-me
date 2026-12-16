@@ -265,6 +265,13 @@ export function relevantWeightGoal<
   );
 }
 
+export type WeightGoalDirection = "gain" | "loss" | "maintain" | "unknown";
+export function weightGoalDirection(baseline: number | null | undefined, target: number, targetMax?: number | null): WeightGoalDirection {
+  if (baseline == null || !Number.isFinite(baseline)) return "unknown";
+  if (baseline < target) return "gain";
+  if (baseline > (targetMax ?? target)) return "loss";
+  return "maintain";
+}
 export function evaluateGoal(
   goal: Goal,
   milestone: Milestone | undefined,
@@ -288,16 +295,15 @@ export function evaluateGoal(
   const history = valid ? historyFor(goal, weights, sessions, today) : [];
   const latest = history.at(-1) ?? null;
   const baseline = goal.baseline;
+  const weightDirection = goal.type === "body_weight" ? weightGoalDirection(baseline?.value, goal.target, goal.targetMax) : null;
   const targetValue =
     goal.type === "body_weight"
-      ? goal.target
+      ? weightDirection === "loss" ? (goal.targetMax ?? goal.target)
+        : weightDirection === "maintain" ? baseline!.value : goal.target
       : goal.type === "weight_reps"
         ? epley(goal.target, goal.reps)
         : goal.sets * goal.reps;
-  const direction =
-    goal.type === "body_weight" && baseline && baseline.value > goal.target
-      ? -1
-      : 1;
+  const direction = weightDirection === "loss" ? -1 : 1;
   const deadline = milestone?.deadline || goal.deadline;
   const remainingDays = Number.isFinite(dayNumber(deadline))
     ? Math.ceil(dayNumber(deadline) - dayNumber(today))
@@ -330,7 +336,9 @@ export function evaluateGoal(
     goal.type === "body_weight"
       ? goal.targetMax != null
         ? point.value >= goal.target && point.value <= goal.targetMax
-        : direction * (point.value - goal.target) >= 0
+        : weightDirection === "maintain" || weightDirection === "unknown"
+          ? point.value === goal.target
+          : direction * (point.value - goal.target) >= 0
       : point.achieved,
   );
   const proximity =
@@ -346,9 +354,9 @@ export function evaluateGoal(
     current && baseline && required != null
       ? required > 0
         ? ((direction * (current.value - baseline.value)) / required) * 100
-        : direction * (current.value - targetValue) >= 0
-          ? 100
-          : 0
+        : weightDirection === "maintain"
+          ? (current.value >= goal.target && current.value <= (goal.targetMax ?? goal.target) ? 100 : 0)
+          : direction * (current.value - targetValue) >= 0 ? 100 : 0
       : null;
   const stale = latest
     ? dayNumber(today) - dayNumber(latest.day) >
@@ -387,6 +395,7 @@ export function evaluateGoal(
     bestSinceStart,
     recentBest,
     targetValue,
+    weightDirection,
     proximity,
     progress,
     stale,
@@ -397,7 +406,10 @@ export function evaluateGoal(
       ? 0
       : scheduleCurrent && !stale && remainingDays > 0
         ? ((goal.type === "body_weight"
-            ? targetValue - scheduleCurrent.value
+            ? goal.targetMax != null
+              ? scheduleCurrent.value < goal.target ? goal.target - scheduleCurrent.value
+                : scheduleCurrent.value > goal.targetMax ? goal.targetMax - scheduleCurrent.value : 0
+              : targetValue - scheduleCurrent.value
             : Math.max(0, targetValue - scheduleCurrent.value)) *
             7) /
           remainingDays

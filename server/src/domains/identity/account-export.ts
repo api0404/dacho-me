@@ -13,7 +13,8 @@ import { readActivityDays } from "../activity/store.js";
 import { HttpError } from "../../shared/errors.js";
 import { type FileRecord, type LinkRecord } from "../../shared/types.js";
 import { trainingAnalytics } from "../training/service.js";
-import { readBodyRows, readWeights, readWeightTarget } from "../weight/body.js";
+import { readBodyRows, readWeights } from "../weight/body.js";
+import { effectiveWeightSettings } from "../goals/service.js";
 import { epochMillis, fileColumns, publicRecord } from "../library/records.js";
 import { publicLink } from "../library/links.js";
 import { catalog, range, readGoals, targetHistory } from "../nutrition/data.js";
@@ -124,11 +125,11 @@ async function trackerData(user: string, tracker: Tracker) {
     return { days: await readActivityDays(user, "1900-01-01", "9999-12-31") };
   if (tracker === "body") return readBodyRows(user);
   if (tracker === "weight") {
-    const [targetKg, weights] = await Promise.all([
-      readWeightTarget(user),
+    const [target, weights] = await Promise.all([
+      effectiveWeightSettings(user),
       readWeights(user),
     ]);
-    return { targetKg, ...weights };
+    return { targetKg: target.target, direction: target.direction, activeGoal: target.activeGoal, ...weights };
   }
   const [foods, entries, targets, history, reports] = await Promise.all([
     catalog(user),
