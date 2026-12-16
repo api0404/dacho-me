@@ -317,7 +317,7 @@ test("settings registry groups integrations and respects module grants", async (
   assert.ok(keys(integrationGroups).includes("notion"));
   assert.equal(settingsParent("skiline"), "integrations");
   assert.equal(settingsParent("account"), "all");
-  assert.deepEqual(settingsGroups.find(group => group.label === "Account").rows.map(row => row.key), ["account", "appearance"]);
+  assert.deepEqual(settingsGroups.find(group => group.label === "Account").rows.map(row => row.key), ["account", "appearance", "workspace"]);
   for (const legacy of ["/account", "/account#security", "/account#account-security", "/more?settings=profile", "/more?settings=general", "/more?settings=security"]) {
     const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
     assert.equal(result.pathname + result.search, "/more?settings=account");

@@ -20,9 +20,20 @@ try{
  page.on('pageerror',error=>errors.push(error.message));
  page.on('dialog',dialog=>dialog.accept());
  let requests=[],imports=0,weightFailure=false;
+ const workspaceDevices = new Map();
+ let deviceWrites = 0;
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url()),path=url.pathname;
   if(path==='/auth/get-session')return route.fulfill({json:{user:{id:'owner',name:'Nikolas Dacho',role:'admin',image:'/broken-avatar.png'}}});
+  if(path.startsWith('/api/account/workspace-devices/')){
+    const id=path.split('/').at(-1), prior=workspaceDevices.get(id);
+    if(request.method()==='GET')return route.fulfill({json:{device:prior??null}});
+    const input=request.postDataJSON();
+    if((prior?.revision??null)!==input.expectedRevision)return route.fulfill({status:409,json:{error:'Device profile changed'}});
+    const device={...prior,...input,id,revision:crypto.randomUUID()};
+    delete device.expectedRevision;workspaceDevices.set(id,device);deviceWrites++;
+    return route.fulfill({json:{device}});
+  }
   if(path==='/api/account/access')return route.fulfill({json:{modules:{files:true,nutrition:true,weight:true,boostcamp:true}}});
   if(path==='/api/account/notion')return route.fulfill({json:{connected:true}});
   if(path==='/api/account/notion/setup')return route.fulfill({json:{areas:[]}});
@@ -231,6 +242,15 @@ try{
  await page.getByRole('button',{name:'Nutrition · Make half width',exact:true}).press('Space');
  await page.getByRole('button',{name:'Weekly history · Make half width',exact:true}).click();
  await done.click();
+ await page.waitForFunction(()=>!document.querySelector('.home-is-editing'));
+ // Wait for the serialized server write, not just the synchronous local cache.
+ for(let retry=0;retry<100;retry++){
+   const current=[...workspaceDevices.values()][0];
+   if(current?.layout.find(card=>card.id==='weeks')?.width==='half' && current?.layout.find(card=>card.id==='nutrition')?.width==='half')break;
+   await new Promise(resolve=>setTimeout(resolve,25));
+ }
+ assert.ok(deviceWrites>=2);
+ assert.equal([...workspaceDevices.values()][0].layout.find(card=>card.id==='weeks').width,'half');
  await page.reload();
  await cards.first().waitFor();
  const layout=await cards.evaluateAll(items=>items.map(card=>[card.closest('[data-home-card]').dataset.homeCard,card.dataset.width]));
@@ -287,6 +307,9 @@ try{
  });
  assert.equal(wideMacros,true,'full-width Home macros use three aligned, equal-width columns below the calorie summary');
  await page.screenshot({path:screenshots+'/home-desktop-aligned.png',fullPage:true});
+ assert.equal(workspaceDevices.size,1,'viewport changes do not create new device profiles');
+ const [mobile]=workspaceDevices.values();
+ assert.equal(mobile.kind,'mobile');
  assert.deepEqual(errors,[]);
  assert.deepEqual(unexpected,[],'all Goals API requests have an explicit contract fixture');
  console.log('Goals overview/details, five tabs, separate global/page menus, forms, localized decimals, milestone edits, deletion, Home summary and responsive themes passed. Screenshots: '+screenshots);

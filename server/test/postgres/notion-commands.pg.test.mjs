@@ -224,3 +224,62 @@ test("Digital category rule management shares canonical state and requires expli
   await pool.query("UPDATE core.notion_connections SET command_scopes=ARRAY['digital:summary'] WHERE user_id=$1",[user]);
   await assert.rejects(execute(user,request),/consent/);
 });
+
+
+test("Configuration tools require explicit consent, share device revisions and preserve other account/device state", async t => {
+  const fixture = await disposablePostgres(); t.after(()=>fixture.close());
+  const app = await fixture.startApp(), {pool} = fixture;
+  const user="configuration-owner", other="configuration-other";
+  const owner=(await signIn(app,await seedAccount(pool,user,{boostcamp:true,places:true}))).headers;
+  await seedAccount(pool,other,{boostcamp:true,places:true});
+  const scopes=["physical-activity:settings","places:settings","workspace:settings","occupancy:settings","account:settings","training:settings","integrations:read"];
+  const { defaultNotionScopes, connectionPermissions }=await import("../../dist/src/domains/notion/permissions.js");
+  for(const scope of scopes)assert.ok(!defaultNotionScopes.includes(scope));
+  for (const id of [user,other]) {
+    const source=randomUUID();
+    await pool.query("INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_source_id,command_database_id,command_enabled,command_scopes,command_permission_source_id,command_permission_revision) VALUES($1,$2,$3,$4,$5,true,$6,$4,$7)",[id,"fixture-token",randomUUID(),source,randomUUID(),id===user?scopes:[],randomUUID()]);
+  }
+  const { executeNotionCommand:execute }=await import("../../dist/src/domains/notion/commands.js");
+  const { saveWorkspaceDevice, workspaceDevice, homeLayout }=await import("../../dist/src/domains/identity/workspace.js");
+  const cmd=(action,input={})=>({action,requestId:randomUUID(),input});
+  const { access_token:token }=await oauth(app).connect(owner,scopes.join(" "));
+  const native=async(name,args={})=>{
+    const response=await rpc(app,token,"tools/call",{name,arguments:args});
+    assert.equal(response.statusCode,200,response.body);
+    const value=response.json().result;
+    assert.ok(!value.isError&&value.structuredContent,JSON.stringify(value));
+    return value.structuredContent;
+  };
+  const ids=[randomUUID(),randomUUID()], card={id:"nutrition",type:"nutrition",label:"Nutrition",width:"full",visible:true};
+  const phone=await saveWorkspaceDevice(user,ids[0],{expectedRevision:null,label:"Phone",kind:"mobile",layout:[card]});
+  const desktop=await saveWorkspaceDevice(user,ids[1],{expectedRevision:null,label:"Desktop",kind:"desktop",layout:[{...card,width:"half"}]});
+  await saveWorkspaceDevice(other,ids[0],{expectedRevision:null,label:"Other account",kind:"mobile",layout:[card]});
+  assert.equal((await native("list_workspace_devices")).devices.length,2);
+  assert.equal((await execute(user,cmd("get_home_layout",{deviceId:ids[0]}))).data.device.label,"Phone");
+  await assert.rejects(execute(other,cmd("get_home_layout",{deviceId:ids[0]})),/consent/);
+  const changed=await native("update_home_layout",{deviceId:ids[0],expectedRevision:phone.device.revision,layout:[{...card,visible:false}]});
+  assert.equal(changed.device.layout[0].visible,false);
+  assert.equal((await workspaceDevice(user,ids[1])).device.revision,desktop.device.revision);
+  assert.equal((await workspaceDevice(other,ids[0])).device.layout[0].visible,true);
+  await assert.rejects(saveWorkspaceDevice(user,ids[0],{expectedRevision:phone.device.revision,layout:[card]}),/changed/);
+  assert.equal(homeLayout.safeParse([card,card]).success,false);
+  const create=cmd("create_place_zone",{zone:{name:"Sports hall",category:"Sport fixture",lat:48.2,lon:14.5,radius:100,color:"#336699",icon:"training",notes:"",enabled:true,sync:false,commute:false}});
+  await native("save_place_category",{name:"Sport fixture"});
+  const zone=(await execute(user,create)).data.zone;
+  assert.equal((await execute(user,create)).data.zone.id,zone.id);
+  const rule={zoneId:zone.id,sport:"Volleyball",minimumMinutes:30,maximumMinutes:180,enabled:true};
+  await native("upsert_place_activity_rule",{rule});
+  assert.equal((await execute(user,cmd("list_place_activity_rules"))).data.rules[0].sport,"Volleyball");
+  await native("delete_place_activity_rule",{zoneId:zone.id});
+  assert.equal((await native("list_place_activity_rules")).rules.length,0);
+  assert.equal((await native("set_occupancy_preferences",{unit:"percent"})).display.capacity,25);
+  assert.equal((await execute(user,cmd("set_preferred_bedtime",{bedtime:"22:30"}))).data.bedtime,"22:30");
+  assert.equal((await native("get_occupancy_preferences")).bedtime,"22:30");
+  assert.ok((await native("list_integrations")).items.some(item=>item.provider==="skiline"));
+  // Both feature grants are required in addition to the explicit tool scope.
+  await pool.query("UPDATE identity.user_modules SET places=false WHERE user_id=$1",[user]);
+  const denied=await rpc(app,token,"tools/call",{name:"list_place_activity_rules",arguments:{}});
+  assert.equal(denied.json().result.isError,true);
+  const legacy={command_source_id:"x",command_scopes:null,command_permission_source_id:null,command_permission_revision:null};
+  assert.ok(!connectionPermissions(legacy,{places:true,boostcamp:true}).selected.includes("workspace:settings"));
+});

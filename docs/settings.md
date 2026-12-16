@@ -8,3 +8,7 @@ Settings is the account-level entry point. The typed client registry in `client/
 - Data & privacy: account export and deletion, tracker exports. Source-specific retention and deletion remain in their authoritative modules.
 
 The GYMPOD/MySports provider is administrator-managed. Personal gym display preferences stay in Activity. Module grants filter navigation; server authorization remains authoritative.
+
+## Workspace devices
+
+Home dashboards are stored by account and browser installation. Settings → Workspace devices lists and renames registered profiles. The first Home visit imports that installation's previous local layout. Mobile and desktop profiles are independent; resizing a window does not create another device. Layout writes require the exact revision and preserve other installations. Offline drafts remain local; conflicting server revisions require an explicit reload. Account data, calendar and tracker preferences remain shared. Appearance remains device-local. See [MCP configuration tools](mcp-connector.md#account-device-workspace-and-configuration-tools).

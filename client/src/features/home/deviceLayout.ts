@@ -20,7 +20,16 @@ export function useDeviceHomeLayout() {
   const device = ref<WorkspaceDevice | null>(null);
   const message = ref("");
   let owner: string | undefined, id: string | null = null, generation = 0, dirty = false, applying = false, writing = false, loading = false, stopped = false, conflict = false;
+  let pendingRevision: string | null = null;
   const path = () => "/account/workspace-devices/" + id;
+  const pendingKey = () => "dacho-workspace-pending:" + id;
+  function persistPending() {
+    if (!id) return;
+    try {
+      if (dirty || writing) localStorage.setItem(pendingKey(), JSON.stringify({ revision: pendingRevision }));
+      else localStorage.removeItem(pendingKey());
+    } catch {}
+  }
   const same = (token: number) => !stopped && token === generation;
   const apply = (value: WorkspaceDevice) => {
     device.value = value;
@@ -28,15 +37,18 @@ export function useDeviceHomeLayout() {
     try { layout.value = restoreHomeLayout(value.layout); } finally { applying = false; }
   };
   async function save() {
-    if (!id || !device.value || writing || conflict || !dirty || stopped) return;
+    if (!id || !device.value || writing || loading || conflict || !dirty || stopped) return;
     const token = generation, revision = device.value.revision;
     writing = true;
+    pendingRevision = revision;
     dirty = false;
+    persistPending();
     try {
       const result = await apiJson<{device: WorkspaceDevice}>(path(), {method:"PUT", body:JSON.stringify({expectedRevision:revision,layout:layout.value})});
       if (!same(token)) return;
       if (!result.device?.revision) throw new Error("Missing device profile");
       device.value = result.device;
+      pendingRevision = result.device.revision;
       message.value = "";
     } catch (error) {
       if (!same(token)) return;
@@ -46,6 +58,7 @@ export function useDeviceHomeLayout() {
     } finally {
       if (same(token)) {
         writing = false;
+        persistPending();
         if (dirty && !message.value) void save();
       }
     }
@@ -56,23 +69,32 @@ export function useDeviceHomeLayout() {
     loading = true;
     try {
       const result = await apiJson<{device: WorkspaceDevice | null}>(path(), {cache:"no-store"});
-      if (!same(token) || !("device" in result)) return;
+      if (!same(token) || !result || !("device" in result)) return;
       if (result.device) {
         if (dirty && !force) {
+          // A local draft survives a reload. Only resume a write against the same
+          // revision; a newer server revision must never be overwritten.
           device.value = result.device;
-          conflict = true;
-          message.value = "Dashboard changed elsewhere. Reload the server layout before editing further.";
-          return;
+          if (pendingRevision !== result.device.revision) {
+            conflict = true;
+            message.value = "Dashboard changed elsewhere. Reload the server layout before editing further.";
+            return;
+          }
+        } else {
+          if (device.value?.revision !== result.device.revision || force) apply(result.device);
+          dirty = false;
+          pendingRevision = result.device.revision;
+          persistPending();
         }
-        apply(result.device);
-        dirty = false;
       } else {
         const kind = initialKind();
         const snapshot = JSON.stringify(layout.value);
         const created = await apiJson<{device: WorkspaceDevice}>(path(), {method:"PUT",body:JSON.stringify({expectedRevision:null,label:kind === "mobile" ? "Mobile" : "Desktop",kind,layout:layout.value})});
         if (!same(token) || !created.device?.revision) return;
         device.value = created.device;
+        pendingRevision = created.device.revision;
         dirty = snapshot !== JSON.stringify(layout.value);
+        persistPending();
       }
       conflict = false;
       message.value = "";
@@ -87,18 +109,27 @@ export function useDeviceHomeLayout() {
   }
   watch(() => appUser.value?.id, user => {
     owner = user; generation++; id = user ? currentWorkspaceDeviceId(user) : null;
-    device.value = null; dirty = false; writing = false; loading = false; conflict = false; message.value = "";
-    if (id) void refresh();
+    device.value = null; dirty = false; writing = false; loading = false; conflict = false; message.value = ""; pendingRevision = null;
+    if (id) {
+      try {
+        const pending = localStorage.getItem(pendingKey());
+        if (pending) { dirty = true; pendingRevision = JSON.parse(pending).revision ?? null; }
+      } catch {}
+      void refresh();
+    }
   }, {immediate:true,flush:"sync"});
   watch(layout, () => {
     if (applying || !owner || owner !== appUser.value?.id || !id) return;
+    if (!dirty && !writing) pendingRevision = device.value?.revision ?? null;
     dirty = true;
+    persistPending();
     void save();
   }, {flush:"sync"});
   const resume = () => { if (dirty && device.value && !conflict) void save(); else void refresh(); };
   window.addEventListener("focus",resume);
   window.addEventListener("dacho:resume",resume);
   onActivated(resume);
-  onScopeDispose(() => { stopped = true; window.removeEventListener("focus",resume); window.removeEventListener("dacho:resume",resume); });
+  const poll = window.setInterval(() => { if (!document.hidden) resume(); }, 30000);
+  onScopeDispose(() => { stopped = true; window.clearInterval(poll); window.removeEventListener("focus",resume); window.removeEventListener("dacho:resume",resume); });
   return { layout, device, message, reload: () => refresh(true) };
 }

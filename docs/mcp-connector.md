@@ -183,3 +183,23 @@ Existing Activity access is still the compatibility grant named boostcamp; an ac
 | `physical-activity:write` | `create_activity_session` |
 
 A manual activity requires sport, local day and a UUID requestId. Optional durationSeconds, start/end with IANA timezone, location, notes and RPE (0–10). Unknown durations remain null. Ski records contain provider estimates and graph evidence; multiple records can describe one canonical session. Do not treat them as GPS or sum overlapping records. Skiline connection and file import are browser-only. See [roadmap 13](roadmap/13-provider-adapters-and-physical-activity.md) for pending verification.
+
+## Account, device workspace and configuration tools
+
+New settings permissions are explicitly opt-in for both native MCP and Notion. Existing grants are not widened. Reconnect or select the new permission in the private Command Inbox settings.
+
+| Scope | Tools |
+| --- | --- |
+| `physical-activity:settings` (Places and Activity modules required) | `list_place_activity_rules`, `upsert_place_activity_rule`, `delete_place_activity_rule`, `list_activity_suggestions`, `decide_activity_suggestion` |
+| `places:settings` | `list_place_zones`, `list_place_categories`, `save_place_category`, `create_place_zone`, `update_place_zone`, `delete_place_zone`, `get_places_settings`, `update_places_settings` |
+| `digital:settings` | Existing list/upsert tools plus `delete_digital_activity_rules`, `rename_digital_activity_category` |
+| `occupancy:settings` | `get_occupancy_preferences`, `set_occupancy_preferences`, `set_preferred_bedtime` |
+| `training:settings` | `get_boostcamp_schedule`, `set_boostcamp_schedule` |
+| `account:settings` | `get_account_preferences`, `update_account_preferences` |
+| `integrations:read` | `list_integrations` (non-secret, module-filtered statuses) |
+| `integrations:sync` | `start_skiline_sync` |
+| `workspace:settings` | `list_workspace_devices`, `get_home_layout`, `update_home_layout`, `rename_workspace_device` |
+
+Read the current device ID and revision before modifying a layout. Every browser installation registers a random account-scoped ID when Home is opened; a desktop and a phone have independent dashboards even on the same account. Resizing does not switch profiles. Initial local layout is imported once, later changes synchronize to PostgreSQL. The browser retains local cache/drafts and checks server revisions before writes. Conflicting edits require an explicit reload. The account calendar and tracker data are shared, appearance remains local to the device. Never treat a device ID as an authentication credential.
+
+Places rules generate suggestions after a closed visit, not an automatic activity. Confirm only an explicit suggestion key, with the user's approval. Zone deletion requires confirmation, and retention/deletion, credential management, pairing and permission changes remain browser workflows. Read-only Places summaries continue to omit coordinates; `places:settings` explicitly allows configured zone coordinates, not raw GPS history.

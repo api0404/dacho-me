@@ -37,6 +37,21 @@ async function integrationStatus(user: string) {
     const ski = await skilineStatus(user);
     items.push({ provider: "skiline", state: ski.state, nextRun: ski.nextRun, discovery: ski.discovery, hasError: !!ski.lastError });
   }
+  const db = postgresConnection();
+  if (grants.boostcamp) {
+    const { rows } = await db.query<{ active: number; lastUsedAt: Date | null }>('SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS active,max(last_used_at) FILTER (WHERE revoked_at IS NULL) AS "lastUsedAt" FROM activity.keys WHERE user_id=$1', [user]);
+    items.push({ provider: "apple-health", ...rows[0] });
+  }
+  if (grants.places) {
+    const { rows } = await db.query<{ active: number; lastReceivedAt: Date | null }>('SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS active,max(last_received) FILTER (WHERE revoked_at IS NULL) AS "lastReceivedAt" FROM places.devices WHERE user_id=$1', [user]);
+    items.push({ provider: "places-devices", ...rows[0] });
+  }
+  if (grants.digital_activity) {
+    const { rows } = await db.query<{ active: number; lastSuccessAt: Date | null }>('SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS active,max(last_success_at) FILTER (WHERE revoked_at IS NULL) AS "lastSuccessAt" FROM digital_activity.devices WHERE user_id=$1', [user]);
+    items.push({ provider: "activitywatch", ...rows[0] });
+  }
+  const { rows: notion } = await db.query<{ commandEnabled: boolean; lastPollAt: Date | null; hasError: boolean }>('SELECT command_enabled AS "commandEnabled",command_last_poll_at AS "lastPollAt",command_error IS NOT NULL AS "hasError" FROM core.notion_connections WHERE user_id=$1', [user]);
+  items.push({ provider: "notion", connected: notion.length > 0, ...notion[0] });
   return { items };
 }
 export function registerConfigurationTools(server: McpServer, user: string, run: RunTool, has: (scope: Scope) => boolean) {
@@ -79,7 +94,8 @@ export function registerConfigurationTools(server: McpServer, user: string, run:
     server.registerTool("get_occupancy_preferences", { description: "Read personal display unit, assumed capacity and preferred bedtime.", inputSchema: {}, annotations: readHints, _meta: security(scope) }, () => run(scope, () => occupancyPreferences(user)));
     server.registerTool("set_occupancy_preferences", { description: "Set personal display unit or capacity without changing the studio or its model.", inputSchema: display.partial().shape, annotations: writeHints, _meta: security(scope) }, p => run(scope, () => write(() => inTransaction(postgresPool(), async db => {
       await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["occupancy-display:" + user]);
-      return { display: await saveOccupancyDisplay(user, { ...await occupancyDisplay(user), ...p }) };
+      const prior = await occupancyDisplay(user);
+      return { display: await saveOccupancyDisplay(user, { unit: p.unit ?? prior.unit, capacity: p.capacity ?? prior.capacity }) };
     }))));
     server.registerTool("set_preferred_bedtime", { description: "Set preferred local bedtime (HH:mm), or null to clear it.", inputSchema: { bedtime }, annotations: writeHints, _meta: security(scope) }, p => run(scope, () => write(async () => { await saveBedtime(user, p.bedtime); return { bedtime: p.bedtime }; })));
   }
@@ -95,7 +111,7 @@ export function registerConfigurationTools(server: McpServer, user: string, run:
   }
   if (has("integrations:read")) {
     const scope = "integrations:read";
-    server.registerTool("list_integrations", { description: "Read non-secret status of supported Boostcamp and Skiline providers, subject to module access.", inputSchema: {}, annotations: readHints, _meta: security(scope) }, () => run(scope, () => integrationStatus(user)));
+    server.registerTool("list_integrations", { description: "Read non-secret status of Boostcamp, Skiline, Apple Health, Places devices, ActivityWatch and Notion, subject to module access.", inputSchema: {}, annotations: readHints, _meta: security(scope) }, () => run(scope, () => integrationStatus(user)));
   }
   if (has("integrations:sync")) {
     const scope = "integrations:sync";
