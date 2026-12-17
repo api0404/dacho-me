@@ -1,9 +1,10 @@
-// dacho.me Nutrition Development loader v1
+// dacho.me Widget Development loader v2
 // Explicit opt-in only. Published JavaScript executes with Scriptable's local privileges.
 // Stable widgets do not use this loader. Never enable it for an untrusted account.
 const DEV_BASE = "https://app.dacho.me";
 const DEV_KEY = "dacho.widgets.nutrition.v1";
-const DEV_CONSENT = "dacho.widgets.development.nutrition.v1";
+const DEV_WIDGET = "nutrition";
+const DEV_CONSENT = "dacho.widgets.development."+DEV_WIDGET+".v1";
 const DEV_TOKEN = /^dw1_[a-f0-9]{64}$/;
 
 // SHA-256 over UTF-8 bytes. The digest checks transport/storage integrity, not authorship.
@@ -41,7 +42,7 @@ function sha256(source) {
   return h.map(v=>(v>>>0).toString(16).padStart(8,"0")).join("");
 }
 async function fetchDevelopment(token) {
-  const req = new Request(DEV_BASE+"/api/widgets/v1/development/nutrition");
+  const req = new Request(DEV_BASE+"/api/widgets/v1/development/"+DEV_WIDGET);
   req.headers={Authorization:"Bearer "+token,Accept:"application/json","Cache-Control":"no-cache"};
   req.timeoutInterval=10;
   const body=await req.loadString();
@@ -53,7 +54,7 @@ async function fetchDevelopment(token) {
 }
 async function configureDevelopment(){
   const alert=new Alert();
-  alert.title="Nutrition Development";
+  alert.title=DEV_WIDGET+" · Development";
   alert.message="This loader runs JavaScript published by your dacho.me administrator on this device. Enable only for your own trusted development code. Revoke the device's development access to stop updates.";
   alert.addAction("Enable and run");
   if(Keychain.contains(DEV_CONSENT))alert.addDestructiveAction("Disable on this device");
@@ -76,7 +77,7 @@ async function configureDevelopment(){
   return true;
 }
 async function failDevelopment(message){
-  const widget=new ListWidget();widget.addText("Nutrition · Development");
+  const widget=new ListWidget();widget.addText(DEV_WIDGET+" · Development");
   widget.addSpacer(8);const label=widget.addText(message);label.font=Font.systemFont(12);
   widget.refreshAfterDate=new Date(Date.now()+15*60*1000);
   if(config.runsInWidget)Script.setWidget(widget);else await widget.presentMedium();

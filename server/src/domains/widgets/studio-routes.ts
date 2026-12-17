@@ -5,7 +5,7 @@ import { HttpError } from "../../shared/errors.js";
 import { requireAdmin } from "../identity/authorization.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { authorizeWidgetDevelopment } from "./tokens.js";
-import { assertWidgetAdmin, developmentScript, draftInput, publishInput, saveWidgetDraft, publishWidgetDevelopment, studioState, studioVersion, validateWidgetSource, sourceInput } from "./studio.js";
+import { assertWidgetAdmin, developmentScript, draftInput, publishInput, saveWidgetDraft, publishWidgetDevelopment, studioState, studioVersion, validateWidgetSource, sourceInput, widgetName, createWidgetInput, createWidget, listWidgetLibrary } from "./studio.js";
 
 const input = <T>(schema: z.ZodType<T>, value: unknown): T => {
   const parsed = schema.safeParse(value);
@@ -18,9 +18,12 @@ const admin = async (request: FastifyRequest) => {
 };
 export async function registerWidgetStudioRoutes(app: FastifyInstance) {
   const guard = { onRequest: admin, bodyLimit: 160_000 };
-  app.get("/widgets/studio", guard, request => studioState(request.principal!.id,"nutrition"));
+  const query = z.object({widget:widgetName.default("nutrition")});
+  app.get("/widgets/studio/library", guard, request => listWidgetLibrary(request.principal!.id));
+  app.post("/widgets/studio/library", guard, request => createWidget(request.principal!.id,input(createWidgetInput,request.body)));
+  app.get("/widgets/studio", guard, request => studioState(request.principal!.id,input(query,request.query).widget));
   app.get<{ Params: { id: string } }>("/widgets/studio/versions/:id", guard, request =>
-    studioVersion(request.principal!.id,"nutrition",input(z.uuid(),request.params.id)));
+    studioVersion(request.principal!.id,input(query,request.query).widget,input(z.uuid(),request.params.id)));
   app.post("/widgets/studio/validate", guard, request =>
     validateWidgetSource(input(z.strictObject({source:sourceInput}),request.body).source));
   app.post("/widgets/studio/draft", guard, request => saveWidgetDraft(request.principal!.id,input(draftInput,request.body)));
@@ -40,6 +43,13 @@ export async function registerWidgetStudioRoutes(app: FastifyInstance) {
     const source = await readFile(new URL("../../../templates/widgets/Development.js",import.meta.url),"utf8");
     return reply.type("text/javascript; charset=utf-8").header("Content-Disposition",'attachment; filename="dacho Nutrition Development.js"').send(source);
   });
-  app.get("/widgets/v1/development/nutrition", { config:{rateLimit:{max:30,timeWindow:"1 minute"}} }, async request =>
-    developmentScript(await authorizeWidgetDevelopment(request.headers.authorization),"nutrition"));
+  app.get<{ Params: { widget: string } }>("/widgets/download/development/:widget", guard, async (request,reply) => {
+    const widget = input(widgetName,request.params.widget);
+    await studioState(request.principal!.id,widget);
+    const template = await readFile(new URL("../../../templates/widgets/Development.js",import.meta.url),"utf8");
+    const source = template.replace('const DEV_WIDGET = "nutrition";', "const DEV_WIDGET = "+JSON.stringify(widget)+";");
+    return reply.type("text/javascript; charset=utf-8").header("Content-Disposition",'attachment; filename="dacho '+widget+' Development.js"').send(source);
+  });
+  app.get<{ Params: { widget: string } }>("/widgets/v1/development/:widget", { config:{rateLimit:{max:30,timeWindow:"1 minute"}} }, async request =>
+    developmentScript(await authorizeWidgetDevelopment(request.headers.authorization),input(widgetName,request.params.widget)));
 }

@@ -35,3 +35,11 @@ test("studio permissions are separate, explicit and administrator-only",async()=
   assert.deepEqual(connectionPermissions(connection,grants,false,true).effective,["widgets:studio"]);
   assert.deepEqual(connectionPermissions(connection,grants,false,false).effective,[]);
 });
+
+test("widget identifiers cannot address arbitrary paths or shadow bundled entries",async()=>{
+  const {widgetName,createWidgetInput}=await import(build+"/src/domains/widgets/studio.js");
+  assert.ok(widgetName.safeParse("nutrition").success);
+  assert.ok(widgetName.safeParse("custom-next-workout").success);
+  for(const widget of ["../nutrition","custom-/file","custom-","custom-a--b","custom-A","nutrition.js"]) assert.equal(widgetName.safeParse(widget).success,false);
+  assert.equal(createWidgetInput.safeParse({widget:"nutrition",name:"Duplicate"}).success,false);
+});
