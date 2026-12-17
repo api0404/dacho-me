@@ -9,7 +9,6 @@ import { inTransaction, postgresConnection, postgresPool } from "../../shared/po
 
 export const widgetName = z.string().max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const createWidgetInput = z.strictObject({ widget: widgetName.refine(id=>!defaultWidget(id),"Choose a non-reserved widget ID."), name: z.string().trim().min(1).max(80) });
-const starterSource = `// @dacho-widget-ui\nconst widget = WidgetUI.state("New widget", "Hello from dacho.me");\nif (config.runsInWidget) Script.setWidget(widget);\nelse await widget.presentSmall();\nScript.complete();\n`;
 export type WidgetName = z.infer<typeof widgetName>;
 export const sourceInput = z.string().min(1).max(32000);
 export const revisionInput = z.uuid().nullable();
@@ -53,7 +52,8 @@ export async function composeWidgetSource(source:string,user?:string) {
 }
 async function starter(widget:string) {
   const def=defaultWidget(widget);
-  return def?readFile(new URL("../../../templates/widgets/"+def.file,import.meta.url),"utf8"):starterSource;
+  return def?readFile(new URL("../../../templates/widgets/"+def.file,import.meta.url),"utf8"):
+    `// @dacho-widget-ui\nawait WidgetUI.run({id:${JSON.stringify(widget)},title:"New widget",route:"/",render(data,family,url){return WidgetUI.state("New widget","Configure your data and layout",url);}});\n`;
 }
 export async function bundledWidget(widget:WidgetName,user?:string){return composeWidgetSource(await starter(widget),user);}
 type Channel={revision:string;draftId:string|null;developmentId:string|null;name:string;configuration:WidgetConfiguration|null;deleted:boolean};

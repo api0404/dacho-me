@@ -2,8 +2,8 @@
 // Explicit opt-in only. Published JavaScript executes with Scriptable's local privileges.
 // Stable widgets do not use this loader. Never enable it for an untrusted account.
 const DEV_BASE = "https://app.dacho.me";
-const DEV_KEY = "dacho.widgets.nutrition.v1";
 const DEV_WIDGET = "nutrition";
+const DEV_KEY = "dacho.widgets."+DEV_WIDGET+".v1";
 const DEV_CONSENT = "dacho.widgets.development."+DEV_WIDGET+".v1";
 const DEV_TOKEN = /^dw1_[a-f0-9]{64}$/;
 
