@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import { appUser } from "../../shared/mobile/access";
+import WidgetStudio from "./WidgetStudio.vue";
 import { apiJson } from "../../shared/api";
-type Credential = { id: string; label: string; scope: string; createdAt: string; expiresAt: string; revokedAt: string | null };
+type Credential = { id: string; label: string; scope: string; createdAt: string; expiresAt: string; revokedAt: string | null; developmentEnabled?: boolean };
 const credentials = ref<Credential[]>([]);
 const label = ref("iPhone");
 const token = ref("");
@@ -26,6 +28,13 @@ async function revoke(credential: Credential) {
   if (busy.value || !confirm("Revoke this widget token?")) return;
   busy.value = true; error.value = ""; notice.value = ""; token.value = "";
   try { await apiJson("/widgets/tokens/"+credential.id,{method:"DELETE"}); await refresh(); }
+  catch(e) { failure(e); } finally { busy.value=false; }
+}
+async function toggleDevelopment(credential: Credential) {
+  const enabled = !credential.developmentEnabled;
+  if (busy.value || !confirm(enabled ? "Allow published JavaScript to run on this device using the Development loader? Enable only for your own trusted device." : "Disable development code on this device?")) return;
+  busy.value = true; error.value = "";
+  try { await apiJson("/widgets/studio/devices/"+credential.id,{method:"PUT",body:JSON.stringify({enabled,confirm:true})}); await refresh(); }
   catch(e) { failure(e); } finally { busy.value=false; }
 }
 async function copyToken() {
@@ -65,8 +74,10 @@ onMounted(load);
       <p v-if="!credentials.length" class="muted">No widget credentials.</p>
       <div v-for="credential in credentials" :key="credential.id" class="dashboard-stack">
         <div><strong>{{ credential.label }}</strong> · <small class="muted">{{ credential.revokedAt ? 'Revoked' : Date.parse(credential.expiresAt)<=Date.now() ? 'Expired' : 'Expires '+date(credential.expiresAt) }}</small></div>
+        <button v-if="appUser?.role === 'admin' && !credential.revokedAt && Date.parse(credential.expiresAt)>Date.now()" type="button" :disabled="busy" @click="toggleDevelopment(credential)">{{ credential.developmentEnabled ? "Disable development" : "Enable development" }}</button>
         <button v-if="!credential.revokedAt && Date.parse(credential.expiresAt)>Date.now()" type="button" :disabled="busy" @click="revoke(credential)">Revoke token</button>
       </div>
     </section>
+    <WidgetStudio v-if="appUser?.role === 'admin'" />
   </div>
 </template>
