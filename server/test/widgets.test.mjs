@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nutritionWidgetDto } from "../dist/src/domains/widgets/nutrition.js";
-import { parseWidgetBearer } from "../dist/src/domains/widgets/tokens.js";
+const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
+const { nutritionWidgetDto } = await import(build + "/src/domains/widgets/nutrition.js");
+const { parseWidgetBearer } = await import(build + "/src/domains/widgets/tokens.js");
 
 const goals = {kcal:4250,protein:180,carbs:579,fat:135};
 const day = {day:"2026-12-17",count:1,totals:{kcal:3240,protein:154,carbs:390,fat:118},targets:goals,remaining:{kcal:1010,protein:26,carbs:189,fat:17},partial:false};
