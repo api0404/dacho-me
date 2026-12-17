@@ -58,6 +58,7 @@ New research belongs under `docs/research/<topic>/`; keep credentials, raw perso
 
 ## Historical and maintenance records
 
+- [Technical debt audit, 2026-12-17](audits/technical-debt-2026-12-17/README.md) — findings on verified GitHub main, acceptance criteria, release evidence and reconciliation of the historical backlog.
 - [PostgreSQL migration archive](migration/README.md) — cutover inventory, decisions, mappings and verification.
 - [PostgreSQL migration design](postgresql-migration.md) and [migration roadmap](postgresql-migration-roadmap.md) — historical planning; runtime is PostgreSQL now.
 - [Application refinement](application-refinement.md) — historical UI/data interpretation notes; Notion-era statements are superseded by the current domain services.
