@@ -1,8 +1,8 @@
 # 13 — Provider adapters and physical activity
 
-**Status:** Initial implementation candidate in PR #27; further migration and production acceptance pending  
-**Decision / review date:** 2026-12-14  
-**Reviewed source:** [185ab98](https://github.com/api0404/dacho-me/commit/185ab988224e4b0ce3b278ab85674ceff488bb22); relevant files also read from `main`.  
+**Status:** Shared runtime, physical activity, Skiline and experimental RENPHO implemented at audited source 822120d; live provider and device acceptance remains open  
+**Decision date:** 2026-12-14; checkpoint reviewed 2026-12-17  
+**Reviewed source:** [822120d](https://github.com/api0404/dacho-me/commit/822120ddc169e0b625471576fad02d54af2ca1f7); [audit evidence](../audits/technical-debt-2026-12-17/verification.md). The initial design and source audit below remain historical context.  
 **Priority:** P1 — acquisition and provider boundaries; preserve existing release gates.  
 **Related:** [Architecture](../architecture-and-integrations.md), [Timeline](11-unified-timeline.md), [Semantic analytics](12-semantic-analytics.md), [Boostcamp runbook](../../infra/boostcamp-runbook.md), [Places](../places.md), [repository guide](../../AGENTS.md).
 
@@ -225,3 +225,8 @@ Synthetic PostgreSQL coverage exercises claim exclusion, stale writes and finali
 ## API-only Skiline history
 
 The JSON preview/upload routes and file-import UI are retired. After connecting or reconnecting, the account-scoped scheduler discovers and imports the verified widget season range (2009 through the current October-based season), including empty seasons. The research did not establish a separate upstream season-list API, so this is a bounded discovery sweep, not an inferred provider list. Each unit claims the shared provider lease and stores summaries, profiles and durable season progress together. Missing profiles resume in subsequent batches, and failed seasons are deferred rather than blocking undiscovered seasons. Existing connected accounts also enter discovery. Once initial coverage is complete, the current season is revisited every six hours, including rollover to a new season. A manual history refresh queues a new full sweep; auth failures stop until reconnect. No automatic token renewal is assumed. The API-only flow uses existing tables and provider_state, with no new migration. The old JSON upload is not a fallback. CI and real authenticated provider acceptance are separate release checks.
+
+
+### 2026-12-17 hardening follow-up
+
+A11: separate worker launch, timeout, output-limit, nonzero-exit, JSON and schema failure classes in operator diagnostics. Do not log worker payloads, stderr, credentials or account identifiers. RENPHO maps malformed/invalid worker responses to its existing invalid-response state; Boostcamp retains its existing public failure contract. Last successful sync already has a connection-status field. Incremental RENPHO reconciliation, representative run budgets and live provider acceptance remain open. The follow-up adds synthetic worker fixtures; CI is separate.
