@@ -25,6 +25,7 @@ const PlaceActivityRules = defineAsyncComponent(() => import("../physical-activi
 const Boostcamp = defineAsyncComponent(
   () => import("../boostcamp/BoostcampSettings.vue"),
 );
+const Widgets = defineAsyncComponent(() => import("./WidgetSettings.vue"));
 const Renpho = defineAsyncComponent(() => import("./RenphoSettings.vue"));
 const Skiline = defineAsyncComponent(() => import("./SkilineSettings.vue"));
 const Health = defineAsyncComponent(
@@ -183,6 +184,7 @@ watch(area, () => {
         <Health v-else-if="area === 'apple-health'" />
         <Skiline v-else-if="area === 'skiline'" />
         <Renpho v-else-if="area === 'renpho'" />
+        <Widgets v-else-if="area === 'widgets'" />
         <Notion v-else-if="area === 'notion'" />
         <Integrations
           v-else-if="area === 'api-access'"
