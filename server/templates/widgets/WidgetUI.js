@@ -87,5 +87,81 @@ const WidgetUI = (() => {
     w.addSpacer();
     return w;
   }
-  return { theme, space, text, base, progress, refresh, header, hero, metric, state };
+  function width(family) {
+    const screenWidth = Math.min(Device.screenSize().width, Device.screenSize().height);
+    return family === "medium" ? Math.min(324, Math.max(220, screenWidth - 86)) : Math.min(120, Math.max(76, (screenWidth - 68) / 2 - 36));
+  }
+  function time(value) {
+    return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  function sparkline(stack, points, chartWidth, height = 28) {
+    const valid = points.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (valid.length < 2) return;
+    const minX = Math.min(...valid.map(p => p.x)), maxX = Math.max(...valid.map(p => p.x));
+    const minY = Math.min(...valid.map(p => p.y)), maxY = Math.max(...valid.map(p => p.y));
+    const range = Math.max(maxY - minY, 0.1);
+    const ctx = new DrawContext();
+    ctx.size = new Size(chartWidth, height);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+    const path = new Path();
+    valid.forEach((p,i) => {
+      const point = new Point(2 + (p.x-minX)/Math.max(maxX-minX,1)*(chartWidth-4), height-3-(p.y-minY)/range*(height-6));
+      if (i===0) path.move(point); else path.addLine(point);
+    });
+    ctx.setStrokeColor(theme.accent);
+    ctx.setLineWidth(2);
+    ctx.addPath(path);
+    ctx.strokePath();
+    const image = stack.addImage(ctx.getImage());
+    image.imageSize = new Size(chartWidth,height);
+  }
+  async function run({id,title,route,render}) {
+    const origin = "https://app.dacho.me";
+    const key = "dacho.widgets."+id+".v1";
+    const url = origin+route;
+    async function load(token) {
+      const request = new Request(origin+"/api/widgets/v1/data/"+encodeURIComponent(id));
+      request.headers = { Authorization: "Bearer "+token, Accept: "application/json", "Cache-Control":"no-cache" };
+      request.timeoutInterval = 10;
+      const result = await request.loadString();
+      if ([401,403].includes(request.response?.statusCode)) throw Error("Access denied");
+      if (request.response?.statusCode !== 200) throw Error("Data unavailable");
+      const data = JSON.parse(result);
+      if (data.schemaVersion!==1 || data.widget!==id || !Number.isFinite(Date.parse(data.generatedAt)) ||
+          !Number.isInteger(data.refreshMinutes) || data.refreshMinutes<15 || data.refreshMinutes>1440) throw Error("Unsupported response");
+      return data;
+    }
+    let widget, interval=30;
+    try {
+      if (!config.runsInWidget && !Keychain.contains(key)) {
+        const alert=new Alert();
+        alert.title=title;
+        alert.message="Paste this widget's device token from dacho.me Settings.";
+        alert.addSecureTextField("Widget token");
+        alert.addAction("Save token");
+        alert.addCancelAction("Cancel");
+        if (await alert.presentAlert()!==0) { Script.complete(); return; }
+        const token=alert.textFieldValue(0).trim();
+        if (!/^dw1_[a-f0-9]{64}$/.test(token)) throw Error("Invalid token");
+        await load(token);
+        Keychain.set(key,token);
+      }
+      const family=config.runsInWidget?config.widgetFamily:"medium";
+      if (!Keychain.contains(key)) widget=state(title,"Run setup in Scriptable",url);
+      else if (!["small","medium"].includes(family)) widget=state(title,"Use small or medium",url);
+      else {
+        const payload=await load(Keychain.get(key));
+        interval=payload.refreshMinutes;
+        widget=render(payload.data,family,url,payload.generatedAt);
+      }
+    } catch (error) {
+      widget=state(title,error.message==="Access denied"?"Check device data access":"Data unavailable",url);
+    }
+    widget.refreshAfterDate=new Date(Date.now()+interval*60000);
+    if (config.runsInWidget) Script.setWidget(widget);
+    else await widget.presentMedium();
+    Script.complete();
+  }
+  return { theme, space, text, base, progress, refresh, header, hero, metric, state, width, time, sparkline, run };
 })();

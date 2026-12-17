@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-process.env.BETTER_AUTH_SECRET="synthetic-notion-retirement-test-key";
 const {inspectRetired}=await import("../scripts/cleanup-notion-projections.mjs");
 function fixture(){
   const row={kind:"weight",namespace:randomUUID(),database_id:randomUUID(),source_id:randomUUID(),parent_id:randomUUID(),command_database_id:randomUUID(),command_source_id:randomUUID(),command_namespace:randomUUID()};

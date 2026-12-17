@@ -65,3 +65,6 @@ Commands below run from the repository root. Browser tests use the production cl
 Rebuild the client before browser tests after a frontend change. If a browser test fails before it reaches the page, check the installed Playwright browser and its native libraries, the host header for direct API calls, and whether the preview is serving the expected build.
 
 For layout changes, use representative screenshots with fixture data, including small widths and the themes affected. Browser emulation covers layout and interactions. Verify Safari system behavior such as keyboard, safe-area, and background/resume changes separately on an iPhone when applicable.
+
+### Backend test environment
+Run unit tests through `npm --prefix server run test:built` (or `npm --prefix server test` to build first). The Node test runner preloads `server/test/bootstrap.mjs`, which generates a synthetic signing secret before any application imports. For a single test, run `cd server && node --import ./test/bootstrap.mjs --test test/widgets.test.mjs`. Do not add signing-secret setup to individual unit tests or change production config validation. PostgreSQL integration tests continue to use their isolated disposable fixtures.

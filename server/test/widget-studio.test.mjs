@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-process.env.BETTER_AUTH_SECRET ??= randomBytes(32).toString("hex");
 const build=process.env.DACHO_TEST_BUILD_DIR||"../dist";
 const {validateWidgetSource}=await import(build+"/src/domains/widgets/studio.js");
 test("syntax checks never execute device code",()=>{
@@ -73,4 +72,14 @@ test("shared progress prefers native Scriptable API and clamps percentages",asyn
   assert.equal(indicator.size.width,200);
   ui.progress(stack,null,100,200);
   assert.equal(seen[1].value,0);
+});
+
+test("all four starter scripts use the same gateway and stylesheet",async()=>{
+  const {bundledWidget}=await import(build+"/src/domains/widgets/studio.js");
+  for(const id of ["nutrition","gym-occupancy","next-workout","body-weight"]){
+    const source=await bundledWidget(id);
+    assert.ok(source.includes("/api/widgets/v1/data/"));
+    assert.ok(source.includes("const WidgetUI ="));
+    assert.equal(validateWidgetSource(source).valid,true);
+  }
 });

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
-process.env.BETTER_AUTH_SECRET = "notion-remote-test-secret-synthetic";
 const { notionId, NotionClient } = await import("../dist/src/domains/notion/remote.js");
 
 test("Notion IDs reject URLs and normalize UUIDs",()=>{
