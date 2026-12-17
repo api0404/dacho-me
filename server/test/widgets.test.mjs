@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+process.env.BETTER_AUTH_SECRET ??= randomBytes(32).toString("hex");
 const build=process.env.DACHO_TEST_BUILD_DIR||"../dist";
 const {parseWidgetBearer}=await import(build+"/src/domains/widgets/tokens.js");
 const {bindingsSchema,bindingsCovered,project}=await import(build+"/src/domains/widgets/bindings.js");
