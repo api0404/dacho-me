@@ -16,3 +16,5 @@ Use list_widget_sources, test_widget_bindings, create_widget, configure_widget, 
 
 ## Cutover
 Migration 0042 converts Nutrition credentials into exact Nutrition binding grants, preserves historical scripts as archived source, resets old publication pointers and disables their execution. The already installed Nutrition Development loader retains its URL and Keychain key and loads the new shared gateway implementation; older static Nutrition scripts and shared-token custom loaders need reimport. The former Nutrition data endpoint is removed, with no legacy data adapter. Archived code can be inspected and ported into a new draft but cannot be republished unchanged. Device rendering still needs physical verification.
+
+Loader v1.1 distinguishes pairing, device access, download, integrity and execution failures. HTTP 401 on a device request offers re-pairing, while a widget grant denial preserves the paired credential. Diagnostic text redacts credential patterns and is shown on the device; it is not sent to a diagnostics service. Reimport the loader to receive the updated local error handling.

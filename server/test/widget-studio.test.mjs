@@ -109,3 +109,24 @@ test("universal loader selects the parameter and uses one in-memory device crede
   assert.deepEqual(seen,[token]);
   assert.deepEqual([...store.keys()],[key,"dacho.widgets.device.consent.v2"]);
 });
+
+test("universal loader reports a denied script grant without asking to pair again",async()=>{
+  const source=await readFile(new URL("../templates/widgets/Loader.js",import.meta.url),"utf8");
+  const token="dw2_"+"a".repeat(64),messages=[],actions=[],logs=[];
+  class Request {
+    async loadString(){this.response={statusCode:403};return '{"error":"denied"}';}
+  }
+  class Alert {
+    addAction(value){actions.push(value);}
+    addCancelAction(value){actions.push(value);}
+    async presentAlert(){messages.push(this.message);return -1;}
+  }
+  await vm.runInNewContext("(async()=>{"+source+"})()",{
+    Request,Alert,config:{runsInWidget:false},args:{widgetParameter:"nutrition"},
+    Keychain:{contains:()=>true,get:()=>token},
+    Script:{complete(){}},console:{log:value=>logs.push(value)}
+  });
+  assert.deepEqual(actions,["Close"]);
+  assert.deepEqual(messages,["Download widget: Account or widget grant denied (HTTP 403)"]);
+  assert.deepEqual(logs,messages);
+});
