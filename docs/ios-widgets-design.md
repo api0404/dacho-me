@@ -1,6 +1,8 @@
 # iOS Widgets — Scriptable integration
 
-Status: proposed implementation, not yet shipped. Independent of the PostgreSQL migration.
+Status: Nutrition MVP implementation candidate; device acceptance pending. PostgreSQL is authoritative. Historical proposed SQLite/Notion details below are superseded by the implementation checkpoint in roadmap/10-ios-widgets-mvp.md.
+
+Nutrition setup: Settings → Integrations → iOS Widgets. Create a 90-day Nutrition-only token, import the downloadable script, configure it in Scriptable, then select it in a small or medium Home Screen widget. No local nutrition cache is used in this initial pilot.
 
 ## Goal
 
