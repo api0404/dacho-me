@@ -49,6 +49,7 @@ try{
     await page.getByText("12345 67890 abcde f1234",{exact:true}).waitFor();
     assert.equal(input.grants.length,4);assert.ok(input.grants.every(g=>g.development));
     assert.equal(await page.getByRole("link",{name:"Download loader"}).getAttribute("href"),"/api/widgets/download/loader.js");
+    await page.getByRole("button",{name:"Copy ID",exact:true}).first().waitFor();
     assert.equal(await page.getByRole("button",{name:"Copy ID",exact:true}).count(),4);
     assert.ok(await page.locator(".device-panel").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.screenshot({path:screenshots+"/devices-"+width+".png",fullPage:true});

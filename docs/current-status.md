@@ -1,21 +1,21 @@
 # Current implementation and release status
 
 **Reviewed:** 2026-12-17  
-**Source baseline:** [f5f37ef](https://github.com/api0404/dacho-me/commit/f5f37eff3a33cfe0b9dad7b98868dc580958d9e7), with the Widget Gateway, protocol-4 promotion and native provider adapters. See the [refreshed technical debt audit](audits/technical-debt-2026-12-17/README.md).
-
+**Source baseline:** [731ee72](https://github.com/api0404/dacho-me/commit/731ee72b254a969193ec6e8f6ed3c1b672c73deb) (generic Widget Gateway merge); the [technical debt audit](audits/technical-debt-2026-12-17/README.md) reviewed the earlier [822120d](https://github.com/api0404/dacho-me/commit/822120ddc169e0b625471576fad02d54af2ca1f7).  
 **Evidence:** repository source, migration inventory and GitHub Actions job results. This is a dated checkpoint, not a live health endpoint.
 
 ## Release evidence
 
 | Check | Evidence | Result |
 | --- | --- | --- |
-| Full validation and packaging | [50080417141](https://github.com/api0404/dacho-me/actions/runs/50080417141), f5f37ef | Full validation passed and the package was published |
-| Production promotion | [50080454536](https://github.com/api0404/dacho-me/actions/runs/50080454536), f5f37ef | Protocol 4 applied migration 0042 during maintenance and verified the expected release after reopening |
-| Dependency review | [50080417265](https://github.com/api0404/dacho-me/actions/runs/50080417265), f5f37ef | Both npm checks and the Windows PyPI check passed |
-| Windows package and publication | [50079432504](https://github.com/api0404/dacho-me/actions/runs/50079432504), e5dd4d6 | Packaged, smoke-tested and published |
-| Source migration inventory | [server/migrations](../server/migrations) | 0001–0042 in reviewed release; candidate migration 0043 adds paired-device grants |
+| Full validation and packaging | [50065606859](https://github.com/api0404/dacho-me/actions/runs/50065606859), 822120d | Full validation before packaging passed; package published |
+| Production promotion | [50065635125](https://github.com/api0404/dacho-me/actions/runs/50065635125), 822120d | Package verification and PostgreSQL migration/deploy step passed |
+| Widget Gateway PR validation | [50073388987](https://github.com/api0404/dacho-me/actions/runs/50073388987), PR #40 head | Full validation passed; merged as 731ee72; main packaging and promotion not established here |
+| Source migration inventory | [server/migrations](../server/migrations) | 0001–0042 present; 0042 introduces the generic Widget Gateway |
 
-The latest promotion job reviewed on December 17 confirmed the running release through its HTTPS readiness probes. Production accounts, live provider synchronization, checkpoint alerts and physical devices were outside the audited job evidence. Keep the prior [822120d validation](https://github.com/api0404/dacho-me/actions/runs/50065606859) and [promotion](https://github.com/api0404/dacho-me/actions/runs/50065635125) as historical evidence.
+The last deployment job established by the audit is 822120d (2026-12-17). The deployed job succeeded; the actual current server revision, production database ledger, account-specific setup and live tool calls were not independently queried in this review. A successful deployment is not proof of every device, provider or feature acceptance case.
+
+The failed 2026-12-10 checks and earlier release candidates are historical evidence, superseded for the overall release by the successful full validation above. Retain the [previous checkpoint](https://github.com/api0404/dacho-me/blob/1b49e9397b4aa3994651fde5f6331aeb3911473f/docs/current-status.md) and individual package test records.
 
 ## Implemented source and released baseline
 
@@ -24,8 +24,8 @@ The latest promotion job reviewed on December 17 confirmed the running release t
 | PostgreSQL | Authoritative tracker/account storage; versioned migrations and release-time migration checks | [Migration record](migration/progress.md) |
 | Home | Configurable device-specific widget layouts, visibility conditions, shared rendering and isolated data refresh | [Home widgets](home-widgets.md) |
 | Timeline | Cross-domain read-only daily and weekly views, source coverage, logged-time fallback and responsive navigation | [Timeline](roadmap/11-unified-timeline.md) |
-| iOS widgets | Four starter widgets, account-owned Studio, shared style and generic data gateway with device-specific binding consent in the reviewed release; paired-device loader and Studio candidate pending CI and device acceptance | [Widget design](ios-widgets-design.md) |
-| Physical Activity and providers | Shared provider runtime, generic sport sessions, Skiline and native Boostcamp and experimental RENPHO adapters | [Provider roadmap](roadmap/13-provider-adapters-and-physical-activity.md) |
+| iOS widgets | Four starter widgets, account-owned Studio, shared style and generic data gateway with device-specific binding consent on main; gateway deployment not independently verified | [Widget design](ios-widgets-design.md) |
+| Physical Activity and providers | Shared provider runtime, generic sport sessions, Skiline and experimental RENPHO acquisition | [Provider roadmap](roadmap/13-provider-adapters-and-physical-activity.md) |
 | Training | Boostcamp history and active program import, major/minor versions and session associations; next-workout position fixes | [Boostcamp runbook](../infra/boostcamp-runbook.md) |
 | Gym occupancy | Provider samples, own/provider forecast evaluation, configurable display capacity and manual headcount records | [Architecture](architecture-and-integrations.md) |
 | Nutrition | Canonical personal foods and historical macro snapshots; BLS discovery and explicit OFF lookups; BLS reference import requires operator action | [Food discovery](food-discovery.md) |
@@ -50,7 +50,7 @@ These are code/release-baseline descriptions, not claims that optional setup is 
 | Digital Activity | Physical multi-device acceptance, continuity and recovery not independently reverified |
 | Journal | Live native/Notion acceptance, recurrence/DST/restart coverage and physical device checks remain separate |
 | Semantic Analytics | Additional dimensions/metrics, representative workload benchmarks and live source parity |
-| iOS widgets (10) | Studio and generic gateway implemented on main; physical iPhone acceptance, credential lifecycle, storage policy and upgrade/rollback tracked in audit A05–A06 and A18 |
+| iOS widgets (10) | Studio and generic gateway implemented on main; physical iPhone acceptance, credential lifecycle and storage policy tracked in audit A05–A06 |
 | Unified Timeline (11) | Implemented and covered by the audited hosted release; cross-domain calendar consistency and bounded summary cost remain open (A07–A08) |
 | Provider adapters / physical activity (13) | Shared runtime, API-only Skiline history and experimental RENPHO are implemented in source; live authenticated synchronization, renewal and physical scale acceptance remain separate (A11/A15). |
 

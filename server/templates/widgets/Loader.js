@@ -88,7 +88,8 @@ try{
     if(config.runsInWidget){await failure("Pair once in Scriptable");return;}
     if(!await pair()){Script.complete();return;}
   }
-  let id=config.runsInWidget?String(args.widgetParameter??"").trim():await choose(Keychain.get(DEVICE_KEY));
+  const parameter=String(args.widgetParameter??"").trim();
+  const id=config.runsInWidget||parameter?parameter:await choose(Keychain.get(DEVICE_KEY));
   if(!id&&!config.runsInWidget){Script.complete();return;}
   if(!id||id.length>64||!validId.test(id)){await failure("Set the widget parameter");return;}
   const token=Keychain.get(DEVICE_KEY);
