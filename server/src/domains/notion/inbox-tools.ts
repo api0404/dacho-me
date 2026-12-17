@@ -66,7 +66,6 @@ async function access(user: string, lock = false) {
   const policy = connectionPermissions(await permissionConnection(user, lock), grants, releaseAccess(user, account.role), account.role === "admin");
   return { grants, admin: account.role === "admin", ...policy };
 }
-type Access = Awaited<ReturnType<typeof access>>;
 
 const discovery = z.strictObject({
   names: z.array(toolName).max(50).optional(),
