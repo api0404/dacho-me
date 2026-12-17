@@ -3,6 +3,9 @@ type Change = readonly [area: string, title: string, description: string];
 type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
+  { from: "2026-12-17", to: "2026-12-17", changes: [
+    ["Integrations", "iOS Nutrition widget", "Download a Scriptable widget for daily calories and macros, with revocable read-only device tokens. Small and medium layouts are available for device testing."],
+  ] },
   {
     from: "2026-12-16", to: "2026-12-16",
     changes: [

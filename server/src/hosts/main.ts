@@ -1,3 +1,4 @@
+import { registerWidgetRoutes } from "../domains/widgets/routes.js";
 import { registerTimelineRoutes } from "../domains/timeline/routes.js";
 import { registerAnalyticsRoutes } from "../domains/analytics/routes.js";
 import { registerJournalRoutes } from "../domains/journal/routes.js";
@@ -149,6 +150,7 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerOwnTracks);
   await app.register(registerPlacesRoutes);
   await app.register(registerNutritionRoutes);
+  await app.register(registerWidgetRoutes);
   await app.register(registerNotionRoutes);
   await app.register(registerWeightRoutes);
   await app.register(registerTrainingRoutes);

@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { apiJson } from "../../shared/api";
+type Credential = { id: string; label: string; scope: string; createdAt: string; expiresAt: string; revokedAt: string | null };
+const credentials = ref<Credential[]>([]);
+const label = ref("iPhone");
+const token = ref("");
+const busy = ref(false);
+const error = ref("");
+const notice = ref("");
+function failure(value: unknown) { error.value = value instanceof Error ? value.message : "Request failed."; }
+async function refresh() {
+  credentials.value = (await apiJson<{ credentials: Credential[] }>("/widgets/tokens", { cache: "no-store" })).credentials;
+}
+async function load() { try { await refresh(); } catch (e) { failure(e); } }
+async function create() {
+  if (busy.value || !label.value.trim()) return;
+  busy.value = true; error.value = ""; notice.value = ""; token.value = "";
+  try {
+    const result = await apiJson<{ credential: Credential; token: string }>("/widgets/tokens", { method:"POST", body:JSON.stringify({ label:label.value.trim() }) });
+    token.value = result.token;
+    await refresh();
+  } catch (e) { failure(e); } finally { busy.value = false; }
+}
+async function revoke(credential: Credential) {
+  if (busy.value || !confirm("Revoke this widget token?")) return;
+  busy.value = true; error.value = ""; notice.value = ""; token.value = "";
+  try { await apiJson("/widgets/tokens/"+credential.id,{method:"DELETE"}); await refresh(); }
+  catch(e) { failure(e); } finally { busy.value=false; }
+}
+async function copyToken() {
+  try { await navigator.clipboard.writeText(token.value); notice.value = "Token copied. Paste it into Scriptable."; }
+  catch { notice.value = "Select and copy the token manually."; }
+}
+const date = (value: string) => new Date(value).toLocaleDateString();
+onMounted(load);
+</script>
+<template>
+  <div class="dashboard-stack">
+    <section class="dashboard-panel dashboard-inset">
+      <h2>Nutrition widget</h2>
+      <p class="muted">Show remaining calories and daily macros on your iPhone. Supports small and medium Scriptable widgets. iOS controls refresh timing; data may be visible to others.</p>
+      <ol>
+        <li>Install Scriptable from the App Store.</li>
+        <li><a href="/api/widgets/download/nutrition.js" download>Download the Nutrition script</a>, open it with Scriptable or import the JavaScript source.</li>
+        <li>Create a device token below, run the script inside Scriptable and paste the token.</li>
+        <li>Add a Scriptable widget to your Home Screen, choose Small or Medium and select the Nutrition script.</li>
+      </ol>
+      <p class="muted">The token grants read-only access to today's nutrition summary for 90 days. Keep it private; revoke it if the device is lost.</p>
+    </section>
+    <section class="dashboard-panel dashboard-inset">
+      <h2>Device tokens</h2>
+      <form class="dashboard-stack" @submit.prevent="create">
+        <label>Device label <input v-model="label" maxlength="80" required autocomplete="off" /></label>
+        <button type="submit" :disabled="busy || !label.trim()">Create token</button>
+      </form>
+      <div v-if="token" class="dashboard-stack">
+        <p>Copy this token now. It cannot be retrieved again.</p>
+        <input :value="token" readonly aria-label="New widget token" autocomplete="off" />
+        <button type="button" @click="copyToken">Copy token</button>
+        <button type="button" @click="token=''; notice=''">Hide token</button>
+      </div>
+      <p v-if="notice" role="status">{{ notice }}</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="!credentials.length" class="muted">No widget credentials.</p>
+      <div v-for="credential in credentials" :key="credential.id" class="dashboard-stack">
+        <div><strong>{{ credential.label }}</strong> · <small class="muted">{{ credential.revokedAt ? 'Revoked' : Date.parse(credential.expiresAt)<=Date.now() ? 'Expired' : 'Expires '+date(credential.expiresAt) }}</small></div>
+        <button v-if="!credential.revokedAt && Date.parse(credential.expiresAt)>Date.now()" type="button" :disabled="busy" @click="revoke(credential)">Revoke token</button>
+      </div>
+    </section>
+  </div>
+</template>

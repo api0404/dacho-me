@@ -1,6 +1,6 @@
 # 10 — iOS widgets: Scriptable MVP
 
-**Status:** Planned  
+**Status:** Nutrition implementation candidate; device acceptance pending  
 **Priority:** P2  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 02; can move earlier than Journal because it depends only on existing domains.
@@ -42,7 +42,7 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Planned
+- Status: Nutrition implementation candidate; Body and Occupancy remain planned
 - Implementation commit: —
 - Verification evidence: —
-- Decisions / remaining work: —
+- Decisions / remaining work: Nutrition uses PostgreSQL token hashes, a dedicated read-only endpoint, canonical daily balance, an authenticated script download, and small/medium Scriptable layouts. The first release intentionally shows an unavailable state on network failure instead of persisting sensitive nutrition data outside Keychain. Physical import, refresh, theme and deep link behavior remain unverified. Automated test execution must be recorded before release.
