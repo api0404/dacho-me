@@ -1,4 +1,4 @@
-import { runJsonWorker } from "../runtime/subprocess.js";
+import { runJsonWorkerDetailed } from "../runtime/subprocess.js";
 import { workoutSchema } from "../../domains/training/import-contract.js";
 export type { Workout } from "../../domains/training/import-contract.js";
 import path from "node:path";
@@ -45,9 +45,12 @@ const outcomeSchema = z.object({
 type Outcome = z.infer<typeof outcomeSchema>;
 
 export async function worker(input: Record<string, unknown>, timeout: number): Promise<Outcome> {
-  return (await runJsonWorker(
+  const result = await runJsonWorkerDetailed(
     path.join(workerRoot, ".boostcamp-venv/bin/python"),
     ["-B", path.join(workerRoot, "boostcamp_site.py")],
     workerRoot, input, timeout, outcomeSchema,
-  )) ?? { ok: false, code: "worker" };
+  );
+  if (result.ok) return result.value;
+  console.warn("Provider worker failed", { provider: "boostcamp", reason: result.reason });
+  return { ok: false, code: "worker" };
 }

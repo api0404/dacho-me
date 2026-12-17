@@ -34,7 +34,7 @@ Start here rather than treating every Markdown file as a current specification.
 | [Notion OAuth](notion-oauth.md) | Optional account onboarding and configuration |
 | [Notion webhooks](notion-webhooks.md) | Signed wakeups and polling fallback |
 | [Notion projection retirement](notion-projection-retirement.md) | One-time legacy cleanup and verification; not normal runtime behavior |
-| [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) | Shared runtime and Activity implemented; API-only Skiline history discovery candidate |
+| [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) | Shared runtime, Activity, API-only Skiline discovery and experimental RENPHO implemented in source; live acceptance separate |
 
 ## Operations and verification
 
@@ -48,8 +48,8 @@ Start here rather than treating every Markdown file as a current specification.
 
 The [numbered roadmap](roadmap/README.md) owns sequencing, dependencies and acceptance gates. Use individual package checkpoints for implementation evidence.
 
-- [iOS widgets design](ios-widgets-design.md) — proposal with legacy storage assumptions; revalidate before implementation.
-- [Unified Timeline](roadmap/11-unified-timeline.md) — planned cross-domain read model.
+- [iOS widgets design](ios-widgets-design.md) — implemented generic gateway and Studio contract; see release and physical acceptance checkpoints.
+- [Unified Timeline](roadmap/11-unified-timeline.md) — implemented cross-domain read model; calendar and performance follow-up in the audit.
 - [Semantic Analytics](roadmap/12-semantic-analytics.md) — implemented initial scope and remaining extensions.
 - [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) — shared provider runtime, generic sport sessions and API-only Skiline history discovery.
 - [Boostcamp program sync audit](boostcamp-program-sync-audit.md) — research and implementation evidence, not the general training contract.

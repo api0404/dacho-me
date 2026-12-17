@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ProviderFailure, type PullAdapter } from "../runtime/registry.js";
-import { runJsonWorker } from "../runtime/subprocess.js";
+import { runJsonWorkerDetailed } from "../runtime/subprocess.js";
 
 const workerRoot=fileURLToPath(new URL("../../../worker/",import.meta.url));
 const accountId=z.string().regex(/^\d{1,40}$/);
@@ -28,9 +28,13 @@ const parseSecret=(secret:string)=>{
   try{return credential.parse(JSON.parse(secret));}catch{throw new ProviderFailure("auth_required");}
 };
 async function call(input:Record<string,unknown>,timeout=90000){
-  const result=await runJsonWorker(path.join(workerRoot,".boostcamp-venv/bin/python"),
+  const worker=await runJsonWorkerDetailed(path.join(workerRoot,".boostcamp-venv/bin/python"),
     ["-B",path.join(workerRoot,"renpho_site.py")],workerRoot,input,timeout,outcome);
-  if(!result)throw new ProviderFailure("unavailable");
+  if(!worker.ok){
+    console.warn("Provider worker failed",{provider:"renpho",reason:worker.reason});
+    throw new ProviderFailure(worker.reason==="invalid_json"||worker.reason==="invalid_schema"?"invalid_response":"unavailable");
+  }
+  const result=worker.value;
   if(!result.ok)throw new ProviderFailure(result.code??"unavailable");
   return result;
 }
