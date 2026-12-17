@@ -59,6 +59,9 @@ jobs:
         run: python3 infra/release/candidate.py find
 
   check:
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('dacho-pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'dacho-main-check' || format('dacho-check-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
     needs: find-package
     if: |
       ${{ !cancelled() && (needs.find-package.result == 'skipped' ||
@@ -70,12 +73,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Classify changes since the last fully checked main commit
-        if: github.event_name == 'push'
+      - name: Classify validation scope
         id: scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 infra/release/candidate.py scope
+        run: python3 infra/release/impact.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.14.0'
@@ -84,6 +84,7 @@ jobs:
             server/package-lock.json
             client/package-lock.json
       - name: Restore Ubuntu package downloads
+        if: steps.scope.outputs.mode != 'frontend'
         id: apt-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -91,10 +92,12 @@ jobs:
           key: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('infra/release/install-system.sh', 'infra/release/prepare-apt.sh', 'client/package-lock.json') }}
           restore-keys: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-
       - name: Configure CI package downloads
+        if: steps.scope.outputs.mode != 'frontend'
         env:
           DACHO_APT_MIRROR: ${{ vars.DACHO_APT_MIRROR }}
         run: bash infra/release/prepare-apt.sh
       - name: Restore Playwright browser binaries
+        if: steps.scope.outputs.mode != 'provider'
         id: playwright-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -102,45 +105,56 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
       - name: Build applications and prepare system packages
         env:
-          FAST_TRAINING: ${{ steps.scope.outputs.fast }}
+          VALIDATION_MODE: ${{ steps.scope.outputs.mode }}
         run: |
-          system=""
-          if [[ "$FAST_TRAINING" != true ]]; then
+          system="" server="" client=""
+          if [[ "$VALIDATION_MODE" != frontend ]]; then
             bash infra/release/install-system.sh &
             system=$!
-            # Poppler is bundled once, after native packages are ready.
             export DACHO_SKIP_BUILD_POPPLER=true
+            (npm --prefix server ci --prefer-offline --no-fund --no-audit && npm --prefix server run build) &
+            server=$!
           fi
-          (npm --prefix server ci --prefer-offline --no-fund && npm --prefix server run build) &
-          server=$!
-          (npm --prefix client ci --prefer-offline --no-fund && npm --prefix client run build) &
-          client=$!
-
+          if [[ "$VALIDATION_MODE" != provider ]]; then
+            (npm --prefix client ci --prefer-offline --no-fund --no-audit && npm --prefix client run build) &
+            client=$!
+          fi
           failed=0
-          wait "$server" || failed=1
-          wait "$client" || failed=1
-          if [[ -n "$system" ]]; then wait "$system" || failed=1; fi
+          for pid in "$server" "$client" "$system"; do
+            if [[ -n "$pid" ]]; then wait "$pid" || failed=1; fi
+          done
           exit "$failed"
       - name: Check npm dependency advisories
+        if: steps.scope.outputs.audit == 'true'
         run: |
           npm --prefix server audit --audit-level=high
           npm --prefix client audit --audit-level=high
-      - name: Install headless Chromium for the Training check
-        if: steps.scope.outputs.fast == 'true'
+      - name: Validate scoped frontend changes
+        if: steps.scope.outputs.mode == 'frontend'
         working-directory: client
-        run: npx playwright install --with-deps --only-shell chromium
-      - name: Verify the Training UI
-        if: steps.scope.outputs.fast == 'true'
-        working-directory: client
-        run: npm run test:browser -- training-smoke.mjs
+        env:
+          SELECTED_BROWSER: ${{ steps.scope.outputs.browser }}
+          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
+        run: |
+          npm test
+          npx playwright install --with-deps --only-shell chromium
+          read -r -a scripts <<< "$SELECTED_BROWSER"
+          test "${#scripts[@]}" -gt 0
+          npm run test:browser -- "${scripts[@]}"
+      - name: Validate backend provider changes
+        if: steps.scope.outputs.mode == 'provider'
+        env:
+          DACHO_SYSTEM_READY: 'true'
+          DACHO_CHECK_MODE: provider
+        run: bash infra/release/check.sh
       - name: Run full validation before packaging
-        if: steps.scope.outputs.fast != 'true'
+        if: steps.scope.outputs.mode == 'full'
         env:
           DACHO_SYSTEM_READY: 'true'
           BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
         run: bash infra/release/check.sh
       - name: Package the tested release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: steps.scope.outputs.mode == 'full' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           bundle="$RUNNER_TEMP/dacho-release"
           mkdir -p "$bundle/server" "$bundle/web"
@@ -150,19 +164,13 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > "$bundle/web/assets/release-$GITHUB_SHA.txt"
           tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: steps.scope.outputs.mode == 'full' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: dacho-release-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dacho-release.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-      - name: Run full validation after the Training package is available
-        if: steps.scope.outputs.fast == 'true'
-        env:
-          PLAYWRIGHT_READY: 'true'
-          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
-        run: bash infra/release/check.sh
       # Dependency downloads are independent of test outcomes. Keep useful
       # downloads even when a test fails; subsequent installs still verify them.
       - name: Save Ubuntu package downloads

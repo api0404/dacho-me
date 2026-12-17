@@ -7,12 +7,10 @@ on:
   push:
     branches: [main]
     paths:
-      - '**/package-lock.json'
       - 'agents/digital-activity/requirements-build.txt'
       - '.github/workflows/dependency-review.yml'
   pull_request:
     paths:
-      - '**/package-lock.json'
       - 'agents/digital-activity/requirements-build.txt'
       - '.github/workflows/dependency-review.yml'
 
@@ -21,6 +19,7 @@ permissions:
 
 jobs:
   npm:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
