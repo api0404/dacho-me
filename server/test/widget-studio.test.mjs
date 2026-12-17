@@ -19,3 +19,18 @@ test("development loader SHA-256 matches UTF-8 server digest",async()=>{
   const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
   assert.doesNotThrow(()=>new AsyncFunction(source));
 });
+
+test("studio permissions are separate, explicit and administrator-only",async()=>{
+  const {scopeEnabled}=await import(build+"/src/domains/integrations/oauth.js");
+  const {connectionPermissions,defaultNotionScopes}=await import(build+"/src/domains/notion/permissions.js");
+  const {noModules}=await import(build+"/src/domains/identity/modules.js");
+  const grants={...noModules,nutrition:true};
+  assert.equal(scopeEnabled(grants,"widgets:studio",false,false),false);
+  assert.equal(scopeEnabled(grants,"widgets:publish",true,false),false);
+  assert.equal(scopeEnabled(grants,"widgets:studio",false,true),true);
+  assert.ok(!defaultNotionScopes.includes("widgets:studio"));
+  assert.ok(!defaultNotionScopes.includes("widgets:publish"));
+  const connection={command_source_id:"source",command_permission_source_id:"source",command_scopes:["widgets:studio"],command_permission_revision:"revision"};
+  assert.deepEqual(connectionPermissions(connection,grants,false,true).effective,["widgets:studio"]);
+  assert.deepEqual(connectionPermissions(connection,grants,false,false).effective,[]);
+});
