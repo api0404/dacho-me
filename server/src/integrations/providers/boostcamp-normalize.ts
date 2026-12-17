@@ -71,7 +71,8 @@ const coord=(v:unknown)=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=500?
 export function prepareWorkouts(history:JsonObject,cutoff:string,learnedRows:{providerId:string;name:string}[],report:Report=()=>{},now=Date.now()):Workout[]{
   const options=new Map<string,Set<string>>(),learned=new Map<string,Set<string>>();
   for(const item of learnedRows){add(options,normalized(item.name),item.name);if(item.providerId)add(learned,item.providerId,item.name);}
-  const result:Workout[]=[];
+  // The slot is only used to detect ambiguous provider identities before import.
+  const result:(Workout & {slot:string})[]=[];
   for(const [bucket,rawRows] of Object.entries(history)){
     if(Date.parse(cutoff)-Date.parse(bucket)>86400000)continue;
     for(const raw of rows(rawRows)){
@@ -112,5 +113,5 @@ export function prepareWorkouts(history:JsonObject,cutoff:string,learnedRows:{pr
   }
   const keys=new Map<string,number>(),slots=new Map<string,number>();
   for(const w of result){keys.set(w.key,(keys.get(w.key)??0)+1);if(w.slot)slots.set(w.slot,(slots.get(w.slot)??0)+1);}
-  return result.filter(w=>{const safe=keys.get(w.key)===1&&(!w.slot||slots.get(w.slot)===1);if(!safe)report("workout_identity_collision",{workout:w.title});return safe;});
+  return result.filter(w=>{const safe=keys.get(w.key)===1&&(!w.slot||slots.get(w.slot)===1);if(!safe)report("workout_identity_collision",{workout:w.title});return safe;}).map(({slot: _slot,...workout})=>workout);
 }

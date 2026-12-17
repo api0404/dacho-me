@@ -152,3 +152,14 @@ test("Provider HTTP uses POST, disallows redirects and rejects unauthorized resp
   const denied=transport(new AbortController().signal,async()=>{deniedCalls++;return new Response("",{status:401});});
   await assert.rejects(denied("https://example.invalid",{}),{status:401});assert.equal(deniedCalls,1);
 });
+
+test("Boostcamp rejects distinct log IDs for the same provider slot before returning the import contract",()=>{
+  const first={...workout("first"),program_id:"p",week:0,day:1};
+  const second={...first,id:"second"};
+  const result=prepareWorkouts({[day]:[first]},day,[],()=>{},now);
+  assert.equal(result.length,1);
+  assert.equal(Object.hasOwn(result[0],"slot"),false);
+  assert.deepEqual(prepareWorkouts({[day]:[first,second]},day,[],()=>{},now),[]);
+  const withoutId={...first,id:undefined};
+  assert.equal(prepareWorkouts({[day]:[withoutId]},day,[],()=>{},now)[0].key,"slot-"+boostcampDigest("p","0","1"));
+});
