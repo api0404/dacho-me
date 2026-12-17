@@ -1,4 +1,3 @@
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -9,39 +8,6 @@ HEAD = "a" * 40
 
 
 class ReleaseCandidateTests(unittest.TestCase):
-    def test_scope_requires_a_nonempty_training_only_diff(self):
-        for paths, expected in [
-            ([], False),
-            ([candidate.TRAINING_CSS], True),
-            ([candidate.TRAINING_CSS, "client/src/styles/base.css"], False),
-            (["server/package.json"], False),
-            (["client/tests/training-smoke.mjs"], False),
-        ]:
-            with self.subTest(paths=paths), patch("candidate.git", return_value="\0".join(paths).encode()):
-                self.assertEqual(candidate.training_only("base", HEAD), expected)
-
-    def test_only_template_changes_to_training_page_qualify(self):
-        paths = candidate.TRAINING_PAGE.encode()
-        before = b"<script setup>const metric = 1;</script>\n<template><p>A</p></template>"
-        for after, expected in [
-            (before.replace(b"<p>A", b"<p>B"), True),
-            (before.replace(b"metric = 1", b"metric = 2"), False),
-        ]:
-            with self.subTest(after=after), patch("candidate.git", side_effect=[paths, before, after]):
-                self.assertEqual(candidate.training_only("base", HEAD), expected)
-
-    def test_scope_uses_a_fully_checked_ancestor(self):
-        runs = [
-            {"head_sha": HEAD, "conclusion": "success"},
-            {"head_sha": "unrelated", "conclusion": "success"},
-            {"head_sha": "ancestor", "conclusion": "success"},
-        ]
-        results = [subprocess.CompletedProcess([], 1), subprocess.CompletedProcess([], 0)]
-        with patch("candidate.trusted_pushes", return_value=runs), patch("candidate.subprocess.run", side_effect=results):
-            with patch("candidate.training_only", return_value=True) as classify:
-                self.assertTrue(candidate.fast_scope(REPO, HEAD))
-                classify.assert_called_once_with("ancestor", HEAD)
-
     def test_push_lookup_rejects_forks_and_other_branches_or_events(self):
         main = {"event": "push", "head_branch": "main", "head_repository": {"full_name": REPO}}
         runs = [
@@ -53,8 +19,8 @@ class ReleaseCandidateTests(unittest.TestCase):
         with patch("candidate.gh_api", return_value={"workflow_runs": runs}):
             self.assertEqual(candidate.trusted_pushes(REPO, head_sha=HEAD), [main])
 
-    def test_reuses_exact_commit_and_current_attempt_while_full_checks_run(self):
-        run = {"id": 42, "head_sha": HEAD, "run_attempt": 2, "status": "in_progress", "conclusion": None}
+    def test_reuses_exact_commit_and_current_successful_attempt(self):
+        run = {"id": 42, "head_sha": HEAD, "run_attempt": 2, "status": "completed", "conclusion": "success"}
         runs = [run, {**run, "id": 43, "head_sha": "b" * 40}]
         assets = [
             {"name": "dacho-release-1", "expired": False},
@@ -99,3 +65,15 @@ class ReleaseCandidateTests(unittest.TestCase):
         ]
         with patch("candidate.trusted_pushes", return_value=[run]), patch("candidate.gh_api", side_effect=responses):
             self.assertEqual(candidate.choose_package(REPO, HEAD), (None, False))
+
+    def test_in_progress_artifact_is_not_promotable(self):
+        run = {"id": 42, "head_sha": HEAD, "run_attempt": 1, "status": "in_progress", "conclusion": None}
+        with patch("candidate.trusted_pushes", return_value=[run]), patch("candidate.gh_api") as api:
+            self.assertEqual(candidate.choose_package(REPO, HEAD), (None, True))
+            api.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "still running"):
+                candidate.find_package(REPO, HEAD)
+
+    def test_no_push_allows_full_validation_without_polling(self):
+        with patch("candidate.trusted_pushes", return_value=[]):
+            self.assertIsNone(candidate.find_package(REPO, HEAD))

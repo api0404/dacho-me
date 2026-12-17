@@ -4,6 +4,7 @@ import { pruneDigitalActivity } from "./src/domains/digital-activity/store.js";
 import { pruneHistory } from "./src/domains/places/store.js";
 import { startNotionScheduler } from "./src/domains/notion/routes.js";
 import { startGoalScheduler } from "./src/domains/goals/scheduler.js";
+import { startReleaseScheduler } from "./src/domains/integrations/release-tools.js";
 import { startProviderSchedulers } from "./src/integrations/jobs/index.js";
 import { buildApp } from "./src/app.js";
 import { cleanup } from "./src/domains/library/storage.js";
@@ -24,6 +25,7 @@ async function startBackground(){
   await pruneHistory();
   await pruneDigitalActivity();
   const stopProviders = startProviderSchedulers();
+  const stopReleases = startReleaseScheduler();
   const stopGoals = startGoalScheduler();
   const stopNotion = startNotionScheduler();
   const stopJournal = startJournalScheduler();
@@ -36,6 +38,7 @@ async function startBackground(){
 
   return async()=>{
     clearInterval(timer);
+    await stopReleases();
     await stopProviders();
     await stopGoals();
     await stopNotion();

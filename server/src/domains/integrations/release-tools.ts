@@ -30,7 +30,7 @@ const jobSchema = z.object({
   steps: z.array(z.object({ name: z.string(), status: z.string(), conclusion: z.string().nullable() })).optional(),
 });
 type Run = z.infer<typeof runSchema>;
-type Receipt = { state: "reserved" | "accepted" | "unknown" | "rejected"; requestedAt: string; updatedAt?: string };
+type Receipt = { state: "queued" | "reserved" | "accepted" | "unknown" | "rejected" | "blocked" | "superseded"; requestedAt: string; updatedAt?: string; reason?: string };
 const title = (sha: string) => "MCP deploy " + sha;
 const link = (id: number) => "https://github.com/" + repository + "/actions/runs/" + id;
 
@@ -120,40 +120,44 @@ export async function deploymentStatus(user: string, sha: string) {
   const promotion = jobs.find(job => job.name === "deploy")?.steps?.find(step => step.name === "Migrate PostgreSQL and deploy to dacho.me");
   return { sha, request, run: formatRun(run), jobs, promotionSucceeded: promotion?.conclusion === "success",
     runningServerSha: runningServerSha, runningRequestedCommit: runningServerSha === sha,
-    note: !run && request ? "Run not visible yet; never dispatch blindly again. Check Actions if the request remains unresolved." : null };
+    note: request?.state === "queued" ? "Waiting for exact main checks outside GitHub Actions." : !run && request ? "Run not visible; do not dispatch blindly again." : null };
 }
 
-export async function deployRelease(user: string, sha: string) {
-  await assertAccess(user);
-  shaSchema.parse(sha);
-  const prior = await receipt(user, sha);
-  if (prior) return { sha, request: prior, duplicate: true, note: "Request already reserved; use get_deployment_status. A failed or uncertain dispatch requires manual review." };
-  if (await mainSha() !== sha) throw new HttpError(409, "Main changed; get release status and approve the new commit.");
-  const check = (await workflowRuns(sha, "push"))[0];
-  // The release workflow waits for the exact push package or performs its own
-  // full validation when no reusable package exists. Only reject a known failure.
-  if (check?.status === "completed" && check.conclusion !== "success")
-    throw new HttpError(409, "The exact main commit has an unsuccessful push workflow. Resolve it before deployment.");
-  if (runningServerSha === sha)
-    return { sha, alreadyRunning: true, duplicate: false };
-  const existing = (await workflowRuns(sha, "workflow_dispatch")).find(run => run.display_title === title(sha));
-  if (existing) return { sha, duplicate: true, run: formatRun(existing) };
-  // External side effects cannot be rolled back with a database transaction.
-  // Reserve durably BEFORE calling GitHub, even after a crash or lost response.
-  // A single owner and one reservation per commit prevent concurrent duplicates.
-  const reserved: Receipt = { state: "reserved", requestedAt: new Date().toISOString() };
-  const inserted = await postgresPool().query(
-    `INSERT INTO core.write_receipts(user_id,operation,request_id,fingerprint,result)
-      SELECT id,$2,$3,$3,$4::jsonb FROM identity."user" WHERE id=$1 AND role='admin'
-        AND "emailVerified" AND (NOT coalesce(banned,false) OR "banExpires" <= CURRENT_TIMESTAMP)
-      ON CONFLICT (user_id,operation,request_id) DO NOTHING`,
-    [user, operation, sha, JSON.stringify(reserved)],
-  );
-  if (!inserted.rowCount) {
-    const current = await receipt(user, sha);
-    if (!current) throw new HttpError(403, "Release authorization changed.");
-    return { sha, request: current, duplicate: true };
+async function transition(user: string, sha: string, from: Receipt["state"], to: Receipt, requireAccess = false) {
+  const { rowCount } = await postgresPool().query(
+    `UPDATE core.write_receipts SET result=$4::jsonb
+      WHERE user_id=$1 AND operation=$2 AND request_id=$3 AND result->>'state'=$5
+        AND (NOT $6::boolean OR EXISTS (SELECT 1 FROM identity."user" WHERE id=$1 AND role='admin'
+          AND "emailVerified" AND (NOT coalesce(banned,false) OR "banExpires" <= CURRENT_TIMESTAMP)))`,
+    [user, operation, sha, JSON.stringify(to), from, requireAccess]);
+  return rowCount === 1;
+}
+
+// Only the queued -> reserved compare-and-set may initiate an external write.
+// A crashed/ambiguous reservation is never automatically retried.
+export async function advanceQueuedRelease(user: string, sha: string, now = Date.now()): Promise<Receipt | null> {
+  const current = await receipt(user, sha);
+  if (!current || current.state !== "queued") return current;
+  async function finish(state: Receipt["state"], reason: string) {
+    const next = { ...current!, state, reason, updatedAt: new Date().toISOString() };
+    await transition(user, sha, "queued", next);
+    return receipt(user, sha);
   }
+  if (!await activeReleaseAccess(user)) return finish("blocked", "Release authorization revoked");
+  if (now - Date.parse(current.requestedAt) > 2 * 3600000) return finish("blocked", "Queued approval expired");
+  if (await mainSha() !== sha) return finish("superseded", "Main changed after approval");
+  if (runningServerSha === sha) return finish("superseded", "Commit already running");
+  const check = (await workflowRuns(sha, "push"))[0];
+  if (check?.status === "completed" && check.conclusion !== "success")
+    return finish("blocked", "Exact main checks did not succeed");
+  // Allow GitHub to register the push. A docs-only commit may have no push run.
+  if (check ? check.status !== "completed" : now - Date.parse(current.requestedAt) < 60_000) return current;
+  const existing = (await workflowRuns(sha, "workflow_dispatch")).find(run => run.display_title === title(sha));
+  if (existing) return finish("accepted", "Matching dispatch already exists");
+  if (await mainSha() !== sha) return finish("superseded", "Main changed after approval");
+  await assertAccess(user);
+  const reserved: Receipt = { ...current, state: "reserved", updatedAt: new Date().toISOString() };
+  if (!await transition(user, sha, "queued", reserved, true)) return receipt(user, sha);
   let state: Receipt["state"] = "unknown";
   try {
     await assertAccess(user);
@@ -161,18 +165,67 @@ export async function deployRelease(user: string, sha: string) {
       { ref: "main", inputs: { deploy: "true", expected_sha: sha } });
     state = response.ok ? "accepted" : response.status >= 400 && response.status < 500 && response.status !== 408 ? "rejected" : "unknown";
   } catch {
-    // Network failure is ambiguous: GitHub might have accepted the dispatch.
-    // The durable reservation intentionally prevents automatic retries.
+    // Network failure is ambiguous. The durable reservation prevents retries.
   }
   const request: Receipt = { ...reserved, state, updatedAt: new Date().toISOString() };
-  await postgresPool().query(
-    "UPDATE core.write_receipts SET result=$4 WHERE user_id=$1 AND operation=$2 AND request_id=$3",
-    [user, operation, sha, JSON.stringify(request)],
-  );
+  await transition(user, sha, "reserved", request);
   console.info(JSON.stringify({ component: "release-mcp", event: "dispatch", user, sha, state }));
-  return { sha, request, duplicate: false, note: state === "accepted"
-    ? "GitHub accepted the dispatch. The workflow waits for the exact checked package or validates it before promotion. Check get_deployment_status."
-    : "Dispatch not confirmed. Inspect GitHub Actions before any manual retry." };
+  return request;
+}
+
+export function startReleaseScheduler() {
+  let stopped = false, running: Promise<void> | undefined;
+  function tick() {
+    if (stopped || running || process.env.DACHO_RELEASE_MCP_ENABLED !== "true") return;
+    running = (async () => {
+      const owner = process.env.DACHO_RELEASE_OWNER_ID;
+      if (!owner) return;
+      const { rows } = await postgresPool().query<{ request_id: string }>(
+        "SELECT request_id FROM core.write_receipts WHERE user_id=$1 AND operation=$2 AND result->>'state'='queued' ORDER BY request_id LIMIT 20",
+        [owner, operation]);
+      for (const row of rows) {
+        try { await advanceQueuedRelease(owner, row.request_id); }
+        catch { console.warn("Queued release check failed; no unreserved dispatch attempted."); }
+      }
+    })().catch(() => console.warn("Release queue unavailable")).finally(() => { running = undefined; });
+  }
+  const timer = setInterval(tick, 15_000);
+  timer.unref();
+  tick();
+  return async () => { stopped = true; clearInterval(timer); await running; };
+}
+
+export async function deployRelease(user: string, sha: string) {
+  await assertAccess(user);
+  shaSchema.parse(sha);
+  const prior = await receipt(user, sha);
+  if (prior) return { sha, request: prior, duplicate: true, note: "Request already exists; use get_deployment_status. A failed or uncertain dispatch requires manual review." };
+  if (await mainSha() !== sha) throw new HttpError(409, "Main changed; get release status and approve the new commit.");
+  const check = (await workflowRuns(sha, "push"))[0];
+  if (check?.status === "completed" && check.conclusion !== "success")
+    throw new HttpError(409, "The exact main commit has an unsuccessful push workflow. Resolve it before deployment.");
+  if (runningServerSha === sha) return { sha, alreadyRunning: true, duplicate: false };
+  const existing = (await workflowRuns(sha, "workflow_dispatch")).find(run => run.display_title === title(sha));
+  if (existing) return { sha, duplicate: true, run: formatRun(existing) };
+  const queued: Receipt = { state: "queued", requestedAt: new Date().toISOString() };
+  const inserted = await postgresPool().query(
+    `INSERT INTO core.write_receipts(user_id,operation,request_id,fingerprint,result)
+      SELECT id,$2,$3,$3,$4::jsonb FROM identity."user" WHERE id=$1 AND role='admin'
+        AND "emailVerified" AND (NOT coalesce(banned,false) OR "banExpires" <= CURRENT_TIMESTAMP)
+      ON CONFLICT (user_id,operation,request_id) DO NOTHING`,
+    [user, operation, sha, JSON.stringify(queued)]);
+  if (!inserted.rowCount) {
+    const current = await receipt(user, sha);
+    if (!current) throw new HttpError(403, "Release authorization changed.");
+    return { sha, request: current, duplicate: true };
+  }
+  // Dispatch immediately only when checks are already successful; otherwise the
+  // durable queue survives restarts and waits without occupying an Actions runner.
+  const request = check?.conclusion === "success" ? await advanceQueuedRelease(user, sha) : queued;
+  return { sha, request, duplicate: false, note: request?.state === "queued"
+    ? "Approval queued on the server. No Actions runner waits for the build."
+    : request?.state === "accepted" ? "GitHub accepted the dispatch. Check get_deployment_status."
+    : "Check deployment status before any manual retry." };
 }
 
 export function registerReleaseTools(server: McpServer, user: string, run: RunTool, has: (scope: Scope) => boolean) {
@@ -193,7 +246,7 @@ export function registerReleaseTools(server: McpServer, user: string, run: RunTo
     server.registerTool("deploy_release", {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: security(scope),
-      description: "Queue deployment of the exact main commit via release.yml, including while its push checks are pending. The workflow enforces package validation before promotion. Obtain explicit user approval for expectedSha before invoking. One durable dispatch reservation per commit. Never retries an uncertain dispatch.",
+      description: "Queue deployment of the exact approved main commit on the server, dispatching only when checks finish successfully (or a docs-only commit has no push check). The workflow validates the package. Explicit approval for expectedSha required. Never retries an uncertain dispatch.",
       inputSchema: { expectedSha: shaSchema, confirm: z.literal(true) },
     }, ({ expectedSha }) => run(scope, () => deployRelease(user, expectedSha)));
   }

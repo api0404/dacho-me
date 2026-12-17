@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The release workflow has built both applications. Full CI runs install
+mode="${DACHO_CHECK_MODE:-full}"
+[[ "$mode" == full || "$mode" == provider ]] || { echo "Invalid check mode" >&2; exit 1; }
+
+# The release workflow has built the required applications. Full CI runs install
 # system packages concurrently with the builds; other callers still prepare them.
 if [[ "${DACHO_SYSTEM_READY:-false}" != true ]]; then
   bash infra/release/install-system.sh
 fi
 
-# Install browser system dependencies before starting PostgreSQL tests.
+# Install browser system dependencies only when browser tests run.
+if [[ "$mode" == full ]]; then
 (
   cd client
   if [[ "${PLAYWRIGHT_READY:-false}" != true ]]; then
@@ -16,6 +20,7 @@ fi
     npx playwright install-deps webkit
   fi
 )
+fi
 
 if [[ -z "${DACHO_TEST_POSTGRES_URL:-}" && "${GITHUB_ACTIONS:-}" == true ]]; then
   read -r pg_version pg_cluster pg_port < <(pg_lsclusters --no-header | awk 'NR==1 {print $1, $2, $3}')
@@ -38,6 +43,7 @@ bash infra/release/package-poppler.sh server/dist/poppler
   npm --prefix server run test:postgres
 ) > >(tee "$RUNNER_TEMP/backend.log" | sed -u 's/^/[backend] /') 2>&1 &
 backend=$!
+if [[ "$mode" == full ]]; then
 (
   started=$SECONDS
   trap 'result=$?; echo "Browser finished in $((SECONDS-started))s (exit $result)"' EXIT
@@ -51,6 +57,7 @@ backend=$!
   BROWSER_WORKERS="${BROWSER_WORKERS:-auto}" npm run test:browser -- --all-engines
 ) > >(tee "$RUNNER_TEMP/browser.log" | sed -u 's/^/[browser] /') 2>&1 &
 browser=$!
+fi
 (
   started=$SECONDS
   trap 'result=$?; echo "Python finished in $((SECONDS-started))s (exit $result)"' EXIT
@@ -60,7 +67,9 @@ browser=$!
 python=$!
 
 failed=0
-for check in "backend:$backend" "browser:$browser" "python:$python"; do
+checks=("backend:$backend" "python:$python")
+if [[ "$mode" == full ]]; then checks+=("browser:$browser"); fi
+for check in "${checks[@]}"; do
   if ! wait "${check#*:}"; then
     echo "${check%%:*} validation failed."
     failed=1
