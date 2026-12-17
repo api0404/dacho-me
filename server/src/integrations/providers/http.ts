@@ -20,6 +20,13 @@ export function identity(...values:unknown[]):string {
   for(const v of values){if(typeof v==="number"&&Number.isSafeInteger(v))return String(v);if(text(v))return text(v);}
   return "";
 }
+// Preserve numeric upstream identifiers outside JavaScript's safe integer range.
+export function parseProviderJson(raw:string):unknown{
+  return JSON.parse(raw,(_key:string,value:unknown,context?:{source?:string})=>{
+    if(typeof value==="number"&&Number.isInteger(value)&&!Number.isSafeInteger(value)&&context?.source&&/^-?\d+$/.test(context.source))return context.source;
+    return value;
+  });
+}
 const transient=new Set([408,429,500,502,503,504]);
 export function transport(signal:AbortSignal,request:typeof fetch=fetch){
   return async (url:string,body:unknown,headers:Record<string,string>={},options:{attempts?:number;timeout?:number;retry?:boolean}={})=>{
@@ -36,7 +43,7 @@ export function transport(signal:AbortSignal,request:typeof fetch=fetch){
           const reader=response.body.getReader(), chunks:Uint8Array[]=[];let size=0;
           try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32*1024*1024)throw new Error("Provider response too large");chunks.push(value);}}
           finally{await reader.cancel().catch(()=>{});}
-          return object(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+          return object(parseProviderJson(Buffer.concat(chunks).toString("utf8")));
         }
         status=response.status;
         const retryAfter=response.headers.get("Retry-After");
