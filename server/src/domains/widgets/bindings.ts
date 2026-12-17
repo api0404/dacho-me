@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { activeMcpUser, scopeEnabled, type Scope } from "../integrations/oauth.js";
-import { captureTrackerTools } from "../integrations/tool-registry.js";
 
 // The reviewed tracker read scopes define the boundary. Eligible tools are
 // discovered from the existing registry, not from a per-widget tool list.
@@ -47,6 +46,9 @@ async function catalog(user:string, permission?:Permit, required?:Scope[]){
   const account=await activeMcpUser(user);
   if(!account)throw new HttpError(403,"Active verified account required.");
   const has=(scope:Scope)=>widgetReadScopes.includes(scope)&&(!required||required.includes(scope))&&scopeEnabled(account.grants,scope)&&(!permission||permission(scope));
+  // The full registry includes Widget Studio itself. Resolve this dependency only
+  // when a gateway read is requested, after all registration schemas are initialized.
+  const {captureTrackerTools}=await import("../integrations/tool-registry.js");
   const tools=captureTrackerTools(user,has,(_name,readOnly,scopes,localOnly)=>readOnly&&localOnly&&scopes.length>0&&scopes.every(has));
   return {tools,has};
 }

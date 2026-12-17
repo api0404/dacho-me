@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-process.env.BETTER_AUTH_SECRET="synthetic-digital-activity-tests";
 const {sweep,summarize}=await import("../dist/src/domains/digital-activity/analytics.js");
 const {activityCalendar}=await import("../dist/src/domains/activity/model.js");
 const row=(device,stream,start,end,fields)=>({device,stream,start,end,app:null,domain:null,afk:null,...fields});
