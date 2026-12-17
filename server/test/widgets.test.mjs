@@ -31,3 +31,21 @@ test("only dedicated bearer tokens are parsed", () => {
   assert.equal(parseWidgetBearer("Bearer "+token),token);
   for(const value of [undefined,token,"Bearer other","Bearer "+token+" extra"]) assert.throws(()=>parseWidgetBearer(value));
 });
+
+test("body widget preserves absent trend and uses canonical weekly averages",async()=>{
+  const {weightWidgetDto}=await import(build+"/src/domains/widgets/overview.js");
+  const empty=weightWidgetDto([],"2026-12-17",85,now);
+  assert.equal(empty.latest,null);
+  assert.equal(empty.average,null);
+  const measured=weightWidgetDto([{day:"2026-12-15",kg:78},{day:"2026-12-16",kg:79},{day:"2026-12-17",kg:80}],"2026-12-17",85,now);
+  assert.equal(measured.latest.kg,80);
+  assert.equal(measured.average,79);
+  assert.equal(measured.weeklyRate,null);
+  assert.equal(measured.trend.at(-1).kg,79);
+});
+test("next workout is only confirmed by an exact provider day match",async()=>{
+  const {nextWorkoutDto}=await import(build+"/src/domains/widgets/overview.js");
+  assert.equal(nextWorkoutDto(undefined,now).status,"empty");
+  const plan={snapshot:{title:"Test",workouts:[]},current_week:1,next_day:2,checked_at:now};
+  assert.equal(nextWorkoutDto(plan,now).status,"unconfirmed");
+});

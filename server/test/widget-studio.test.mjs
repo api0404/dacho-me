@@ -74,3 +74,15 @@ test("shared progress prefers native Scriptable API and clamps percentages",asyn
   ui.progress(stack,null,100,200);
   assert.equal(seen[1].value,0);
 });
+
+test("all built-in widget downloads compose shared styles and valid scripts",async()=>{
+  const {bundledWidget,validateWidgetSource}=await import(build+"/src/domains/widgets/studio.js");
+  const {builtInWidgets}=await import(build+"/src/domains/widgets/catalog.js");
+  assert.deepEqual(builtInWidgets,["nutrition","gym-occupancy","next-workout","body-weight"]);
+  for(const id of builtInWidgets) {
+    const source=await bundledWidget(id);
+    assert.ok(source.includes("const WidgetUI ="));
+    assert.ok(source.includes("Script.complete()"));
+    assert.equal(validateWidgetSource(source).valid,true);
+  }
+});

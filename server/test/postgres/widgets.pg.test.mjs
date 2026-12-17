@@ -48,3 +48,21 @@ test("widget credentials are scoped, private, expiring, and revocable",async()=>
   assert.match(download.headers["content-disposition"],/attachment/);
   assert.ok(!download.body.includes(token));
 });
+
+test("new widget scopes remain separate and enforce account module grants",async()=>{
+  await fixture.pool.query("UPDATE identity.user_modules SET nutrition=true,boostcamp=true,weight=true WHERE user_id='widget-owner'");
+  for(const id of ["gym-occupancy","next-workout","body-weight"]) {
+    const path="/widgets/v1/"+id;
+    const created=await send("POST","/widgets/tokens",owner,{label:"Test",scope:"widgets:"+id});
+    assert.equal(created.statusCode,200,created.body);
+    const auth={host,authorization:"Bearer "+created.json().token};
+    assert.equal((await send("GET",path,auth)).statusCode,200);
+    assert.equal((await send("GET","/widgets/v1/nutrition",auth)).statusCode,403);
+    assert.equal((await send("GET","/widgets/download/"+id+".js",owner)).statusCode,200);
+    assert.equal((await send("POST","/widgets/tokens",other,{label:"Denied",scope:"widgets:"+id})).statusCode,403);
+    const module=id==="body-weight"?"weight":"boostcamp";
+    await fixture.pool.query("UPDATE identity.user_modules SET "+module+"=false WHERE user_id='widget-owner'");
+    assert.equal((await send("GET",path,auth)).statusCode,403);
+    await fixture.pool.query("UPDATE identity.user_modules SET "+module+"=true WHERE user_id='widget-owner'");
+  }
+});
