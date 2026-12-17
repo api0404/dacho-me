@@ -42,3 +42,35 @@ test("drafts are immutable, isolated, revision-checked and explicitly published"
   assert.equal((await send("PUT",path+"/devices/"+credential.id,owner,{enabled:false,confirm:true})).statusCode,200);
   assert.equal((await send("GET",scriptPath,auth)).statusCode,403);
 });
+
+test("custom library entries are account isolated and publication is explicit",async()=>{
+  const widget="custom-steps", name="Steps";
+  const library=path+"/library";
+  assert.equal((await send("GET",library,normal)).statusCode,403);
+  const created=await send("POST",library,owner,{widget,name});
+  assert.equal(created.statusCode,200,created.body);
+  const state=created.json();
+  assert.equal(state.builtIn,false);
+  assert.equal(state.name,name);
+  assert.equal((await send("POST",library,owner,{widget,name})).statusCode,409);
+  assert.equal((await send("GET",path+"?widget="+widget,other)).statusCode,404);
+  assert.equal((await send("GET",library,other)).json().widgets.some(w=>w.widget===widget),false);
+  assert.equal((await send("GET",library,owner)).json().widgets.some(w=>w.widget===widget),true);
+  const saved=await send("POST",path+"/draft",owner,{widget,label:"First",source:"Script.complete();",expectedRevision:state.revision});
+  assert.equal(saved.statusCode,200,saved.body);
+  const tokenResult=await send("POST","/widgets/tokens",owner,{label:"Custom device"});
+  assert.equal(tokenResult.statusCode,200,tokenResult.body);
+  const {credential,token}=tokenResult.json(),auth={host,authorization:"Bearer "+token};
+  await send("PUT",path+"/devices/"+credential.id,owner,{enabled:true,confirm:true});
+  const script="/widgets/v1/development/"+widget;
+  assert.equal((await send("GET",script,auth)).statusCode,404);
+  const published=await send("POST",path+"/publish",owner,{widget,versionId:saved.json().draft.id,expectedRevision:saved.json().revision,confirm:true});
+  assert.equal(published.statusCode,200,published.body);
+  assert.equal((await send("GET",script,auth)).json().source,"Script.complete();");
+  const loader=await send("GET","/widgets/download/development/"+widget,owner);
+  assert.equal(loader.statusCode,200,loader.body);
+  assert.ok(loader.body.includes('const DEV_WIDGET = "custom-steps";'));
+  const disabled=await send("POST",path+"/publish",owner,{widget,versionId:null,expectedRevision:published.json().revision,confirm:true});
+  assert.equal(disabled.statusCode,200,disabled.body);
+  assert.equal((await send("GET",script,auth)).statusCode,404);
+});

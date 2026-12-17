@@ -4,7 +4,9 @@ import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { inTransaction, postgresConnection, postgresPool } from "../../shared/postgres.js";
 
-export const widgetName = z.literal("nutrition");
+export const widgetName = z.string().max(64).regex(/^(nutrition|custom-[a-z0-9]+(?:-[a-z0-9]+)*)$/);
+export const createWidgetInput = z.strictObject({ widget: z.string().max(64).regex(/^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/), name: z.string().trim().min(1).max(80) });
+const starterSource = `const widget = new ListWidget();\nwidget.addText("Hello from dacho.me");\nif (config.runsInWidget) Script.setWidget(widget);\nelse await widget.presentSmall();\nScript.complete();\n`;
 export type WidgetName = z.infer<typeof widgetName>;
 export const sourceInput = z.string().min(1).max(32000);
 export const revisionInput = z.uuid().nullable();
@@ -32,12 +34,12 @@ export async function assertWidgetAdmin(user: string) {
   if (!await activeWidgetAdmin(user)) throw new HttpError(403, "Widget Studio requires an active verified administrator.");
 }
 export function bundledWidget(widget: WidgetName) {
-  return readFile(new URL("../../../templates/widgets/" + (widget === "nutrition" ? "Nutrition.js" : "") , import.meta.url), "utf8");
+  return widget === "nutrition" ? readFile(new URL("../../../templates/widgets/Nutrition.js", import.meta.url), "utf8") : Promise.resolve(starterSource);
 }
-type Channel = { revision: string; draftId: string | null; developmentId: string | null };
+type Channel = { revision: string; draftId: string | null; developmentId: string | null; name: string };
 type Version = { id: string; label: string; digest: string; createdAt: Date };
 const fields = 'id,label,digest,created_at AS "createdAt"';
-const channelFields = 'revision,draft_id AS "draftId",development_id AS "developmentId"';
+const channelFields = 'revision,draft_id AS "draftId",development_id AS "developmentId",display_name AS name';
 async function channel(user: string, widget: WidgetName) {
   return (await postgresConnection().query<Channel>(
     "SELECT "+channelFields+" FROM identity.widget_script_channels WHERE user_id=$1 AND widget=$2",[user,widget],
@@ -50,15 +52,36 @@ async function version(user: string, widget: WidgetName, id: string) {
   if (!result) throw new HttpError(404, "Widget version not found.");
   return result;
 }
+export async function listWidgetLibrary(user: string) {
+  await assertWidgetAdmin(user);
+  const { rows } = await postgresConnection().query<Channel & { widget: string }>(
+    "SELECT widget,"+channelFields+" FROM identity.widget_script_channels WHERE user_id=$1 ORDER BY display_name,widget", [user],
+  );
+  const builtIn = rows.find(row => row.widget === "nutrition");
+  return { widgets: [
+    { widget: "nutrition", name: "Nutrition", revision: builtIn?.revision ?? null, draftId: builtIn?.draftId ?? null, developmentId: builtIn?.developmentId ?? null, builtIn: true },
+    ...rows.filter(row => row.widget !== "nutrition").map(row => ({ ...row, builtIn: false })),
+  ] };
+}
+export async function createWidget(user: string, input: z.infer<typeof createWidgetInput>) {
+  await assertWidgetAdmin(user);
+  const result = await postgresConnection().query(
+    "INSERT INTO identity.widget_script_channels(user_id,widget,display_name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+    [user,input.widget,input.name],
+  );
+  if (!result.rowCount) throw new HttpError(409,"Widget ID already exists.");
+  return studioState(user,input.widget);
+}
 export async function studioState(user: string, widget: WidgetName) {
   await assertWidgetAdmin(user);
   const state = await channel(user,widget);
+  if (!state && widget !== "nutrition") throw new HttpError(404,"Widget not found.");
   const { rows: history } = await postgresConnection().query<Version>(
     "SELECT "+fields+" FROM identity.widget_script_versions WHERE user_id=$1 AND widget=$2 ORDER BY created_at DESC,id DESC LIMIT 50",[user,widget],
   );
   const bundled = await bundledWidget(widget);
   const draft = state?.draftId ? await version(user,widget,state.draftId) : null;
-  return { widget, revision: state?.revision ?? null, draft, developmentId: state?.developmentId ?? null, history, bundled, stableDigest: sha256(bundled) };
+  return { widget, name: state?.name ?? "Nutrition", builtIn: widget === "nutrition", revision: state?.revision ?? null, draft, developmentId: state?.developmentId ?? null, history, bundled, stableDigest: widget === "nutrition" ? sha256(bundled) : null };
 }
 export async function studioVersion(user: string, widget: WidgetName, id: string) {
   await assertWidgetAdmin(user);
@@ -70,6 +93,7 @@ async function lockChannel(user: string, widget: WidgetName, expected: string | 
   await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", ["widget-studio:"+user,widget]);
   await assertWidgetAdmin(user);
   const prior = await channel(user,widget);
+  if (!prior && widget !== "nutrition") throw new HttpError(404,"Widget not found.");
   if ((prior?.revision ?? null) !== expected) throw new HttpError(409, "Widget changed. Reload the current revision.");
   if (!prior) await db.query("INSERT INTO identity.widget_script_channels(user_id,widget) VALUES ($1,$2)",[user,widget]);
 }
@@ -104,6 +128,7 @@ export async function developmentScript(user: string, widget: WidgetName) {
   await assertWidgetAdmin(user);
   const state = await channel(user,widget);
   if (!state?.developmentId) {
+    if (widget !== "nutrition") throw new HttpError(404,"No published development version.");
     const source = await bundledWidget(widget);
     return { channel: "development", versionId: null, source, digest: sha256(source) };
   }

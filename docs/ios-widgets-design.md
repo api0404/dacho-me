@@ -121,3 +121,6 @@ Provide manual refresh/preview when the script is opened interactively. Support 
 
 - Scriptable API: https://docs.scriptable.app/listwidget/ , https://docs.scriptable.app/request/ , https://docs.scriptable.app/keychain/ , https://docs.scriptable.app/config/
 - Existing implementation: `client/src/features/settings/SettingsPage.vue`, `client/src/styles/base.css`, `server/src/hosts/main.ts`, `server/src/domains/identity/authorization.ts`, `docs/mcp-connector.md`, `docs/migration/`.
+
+## Current library and development workflow
+The admin-only Widget Studio library supports bundled Nutrition and custom scripts with named, stable `custom-…` IDs. Each widget has isolated immutable drafts and an explicit development publication. The per-widget Development loader is downloaded from Settings; local consent and server-side device opt-in are required, and no cached executable source is used after a fetch failure. Custom entries have no stable data adapter or additional token scope by default. See the [MVP checkpoint](roadmap/10-ios-widgets-mvp.md#widget-library-extension) for the current candidate contracts and verification boundaries.

@@ -15,7 +15,7 @@ export const permissionGroups = [
   { name: "Places", permissions: [{ scope: "places:summary", label: "Read location summaries" }, { scope: "places:detail", label: "Read named visits, journeys and timestamps" }, { scope: "places:settings", label: "Manage zones (including coordinates), categories and preferences" }] },
   { name: "Digital activity", permissions: [{ scope: "digital:summary", label: "Read app and domain summaries" }, { scope: "digital:detail", label: "Read chronological app and hostname activity" }, { scope: "digital:settings", label: "Manage category rules" }] },
   { name: "Journal", permissions: [{ scope: "journal:read", label: "Read private entries" }, { scope: "journal:write", label: "Write entries" }, { scope: "journal:settings", label: "Manage settings" }] },
-  { name: "Widget Studio", permissions: [{ scope: "widgets:studio", label: "Read, validate and save widget drafts" }, { scope: "widgets:publish", label: "Publish executable code to opted-in development devices" }] },
+  { name: "Widget Studio", permissions: [{ scope: "widgets:studio", label: "List and create widgets, read, validate and save drafts" }, { scope: "widgets:publish", label: "Publish executable code to opted-in development devices" }] },
   { name: "Production deployment", permissions: [{ scope: "deployment:read", label: "Read release status" }, { scope: "deployment:write", label: "Deploy checked main to production" }] },
   { name: "Public Pages", permissions: [{ scope: "pages:read", label: "Read pages and drafts" }, { scope: "pages:write", label: "Create and edit drafts" }, { scope: "pages:publish", label: "Publish, unpublish and edit live pages" }] },
 ] as const satisfies readonly { name: string; permissions: readonly { scope: Scope; label: string }[] }[];
