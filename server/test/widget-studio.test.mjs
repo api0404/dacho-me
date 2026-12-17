@@ -43,3 +43,34 @@ test("widget identifiers cannot address arbitrary paths or shadow bundled entrie
   for(const widget of ["../nutrition","custom-/file","custom-","custom-a--b","custom-A","nutrition.js"]) assert.equal(widgetName.safeParse(widget).success,false);
   assert.equal(createWidgetInput.safeParse({widget:"nutrition",name:"Duplicate"}).success,false);
 });
+
+test("shared stylesheet composes self-contained stable and starter scripts",async()=>{
+  const {widgetStylesheet,composeWidgetSource,bundledWidget}=await import(build+"/src/domains/widgets/studio.js");
+  const ui=await widgetStylesheet();
+  assert.equal(ui.digest,createHash("sha256").update(ui.source).digest("hex"));
+  const body=ui.marker+"\nWidgetUI.state('Test','Example');";
+  const composed=await composeWidgetSource(body);
+  assert.ok(composed.startsWith(ui.source));
+  assert.equal(await composeWidgetSource(composed),composed);
+  assert.equal(await composeWidgetSource("Script.complete();"),"Script.complete();");
+  for(const name of ["nutrition","custom-example"]) {
+    const script=await bundledWidget(name);
+    assert.ok(script.startsWith(ui.source));
+    assert.equal(validateWidgetSource(script).valid,true);
+  }
+});
+test("shared progress prefers native Scriptable API and clamps percentages",async()=>{
+  const {widgetStylesheet}=await import(build+"/src/domains/widgets/studio.js");
+  const {source}=await widgetStylesheet();
+  class Color {static dynamic(a,b){return [a,b];}}
+  class Size {constructor(width,height){Object.assign(this,{width,height});}}
+  const ui=vm.runInNewContext(source+"\nWidgetUI",{Color,Size});
+  const seen=[];
+  const stack={addProgress:(value,options)=>{seen.push({value,options});return {};}};
+  const indicator=ui.progress(stack,120,100,200,5);
+  assert.equal(seen[0].value,100);
+  assert.equal(seen[0].options.style,"linear");
+  assert.equal(indicator.size.width,200);
+  ui.progress(stack,null,100,200);
+  assert.equal(seen[1].value,0);
+});

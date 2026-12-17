@@ -1,55 +1,12 @@
-// dacho.me Nutrition widget | API v1 | script v1
+// @dacho-widget-ui
+// Nutrition widget | API v1 | script v4
 // Import into Scriptable. Run in the app to configure or preview.
 const BASE = "https://app.dacho.me";
 const KEY = "dacho.widgets.nutrition.v1";
 const TOKEN = /^dw1_[a-f0-9]{64}$/;
-const theme = {
-  bg: Color.dynamic(new Color("#ffffff"), new Color("#151617")),
-  fg: Color.dynamic(new Color("#191b20"), new Color("#ececed")),
-  muted: Color.dynamic(new Color("#4f5662"), new Color("#9b9b9f")),
-  track: Color.dynamic(new Color("#e0e2e5"), new Color("#36373a")),
-  accent: Color.dynamic(new Color("#b23b35"), new Color("#6d9ce0"))
-};
-function label(stack, text, size, color = theme.fg, bold = false) {
-  const t = stack.addText(String(text));
-  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
-  t.textColor = color;
-  t.lineLimit = 1;
-  t.minimumScaleFactor = 0.65;
-  return t;
-}
+const { theme, space, text, base, progress, refresh, header, hero, metric, state } = WidgetUI;
 const fmt = value => value == null ? "—" : Math.round(value).toLocaleString("en-US");
-function bar(stack, metric, width) {
-  const ctx = new DrawContext();
-  ctx.size = new Size(width, 5);
-  ctx.opaque = false;
-  ctx.respectScreenScale = true;
-  const fraction = metric.consumed == null || !metric.target ? 0 : Math.max(0, Math.min(1, metric.consumed / metric.target));
-  ctx.setFillColor(theme.track);
-  ctx.fillRect(new Rect(0,0,width,5));
-  if (fraction > 0) {
-    ctx.setFillColor(theme.accent);
-    ctx.fillRect(new Rect(0,0,width*fraction,5));
-  }
-  const image = stack.addImage(ctx.getImage());
-  image.imageSize = new Size(width, 5);
-}
-function baseWidget() {
-  const w = new ListWidget();
-  w.backgroundColor = theme.bg;
-  w.setPadding(12,12,12,12);
-  w.url = BASE + "/nutrition";
-  w.refreshAfterDate = new Date(Date.now() + 30*60*1000);
-  return w;
-}
-function message(text) {
-  const w = baseWidget();
-  label(w,"Nutrition",12,theme.muted,true);
-  w.addSpacer();
-  label(w,text,14,theme.fg,true);
-  w.addSpacer();
-  return w;
-}
+const message = value => state("Nutrition", value, BASE + "/nutrition");
 function validate(payload) {
   if (payload?.schemaVersion !== 1 || !["ok","empty","partial"].includes(payload.status) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(payload.date) || !Number.isFinite(Date.parse(payload.generatedAt))) throw Error("Unsupported response");
@@ -63,7 +20,7 @@ function validate(payload) {
 }
 async function load(token) {
   const req = new Request(BASE + "/api/widgets/v1/nutrition");
-  req.headers = { Authorization: "Bearer " + token, Accept: "application/json" };
+  req.headers = { Authorization: "Bearer " + token, Accept: "application/json", "Cache-Control": "no-cache" };
   req.timeoutInterval = 10;
   let body;
   try { body = await req.loadString(); } catch (_) { throw Error("Unavailable"); }
@@ -74,34 +31,37 @@ async function load(token) {
 }
 function render(data, family) {
   if (family !== "small" && family !== "medium") return message("Use small or medium");
-  const w = baseWidget(), m = data.data, medium = family === "medium";
-  const header = w.addStack();
-  label(header,"Nutrition",12,theme.muted,true);
-  header.addSpacer();
-  if (medium) label(header,data.date.slice(5),11,theme.muted);
-  w.addSpacer(5);
-  label(w,fmt(m.energy.remaining == null ? null : Math.abs(m.energy.remaining)),medium?30:28,theme.fg,true);
-  label(w,m.energy.remaining != null && m.energy.remaining < 0 ? "kcal over target" : "kcal remaining",10,theme.muted);
-  w.addSpacer(5);
-  label(w,fmt(m.energy.consumed)+" / "+fmt(m.energy.target)+" kcal",11);
-  bar(w,m.energy,medium?230:105);
+  const w = base(BASE + "/nutrition"), m = data.data, medium = family === "medium";
+  const screenWidth = Math.min(Device.screenSize().width, Device.screenSize().height);
+  const width = medium ? Math.min(324, Math.max(220, screenWidth - 86)) : Math.min(105, Math.max(76, (screenWidth - 68) / 2 - 36));
+  const macroWidth = Math.floor((width - space.md * 2) / 3);
+  const updated = new Date(data.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // An in-progress day is normal; missing nutrition remains visible through null values.
+  const stamp = data.status === "empty" ? "No entries · " + updated : updated;
+  header(w, "Nutrition", medium ? stamp : undefined);
+  w.addSpacer(space.xs);
+  hero(w, fmt(m.energy.remaining == null ? null : Math.abs(m.energy.remaining)), m.energy.remaining != null && m.energy.remaining < 0 ? "kcal over target" : "kcal remaining", medium);
+  w.addSpacer(space.xs);
+  const summary = w.addStack();
+  text(summary, fmt(m.energy.consumed) + " / " + fmt(m.energy.target) + " kcal", 10, theme.muted);
+  if (medium && m.energy.consumed != null && m.energy.target > 0) {
+    summary.addSpacer();
+    text(summary, Math.round(m.energy.consumed / m.energy.target * 100) + "%", 10, theme.muted);
+  }
+  w.addSpacer(space.xs);
+  progress(w, m.energy.consumed, m.energy.target, width, 5);
   w.addSpacer();
   if (medium) {
     const row = w.addStack();
-    for (const [i,key] of ["protein","carbs","fat"].entries()) {
+    for (const [i, key] of ["protein", "carbs", "fat"].entries()) {
       if (i) row.addSpacer();
-      const col = row.addStack();
-      col.layoutVertically();
-      label(col,key[0].toUpperCase()+key.slice(1),10,theme.muted);
-      label(col,fmt(m[key].consumed)+" / "+fmt(m[key].target)+" g",11,theme.fg,true);
-      bar(col,m[key],68);
+      metric(row, key[0].toUpperCase() + key.slice(1), m[key].consumed, m[key].target, "g", macroWidth, fmt);
     }
   } else {
-    label(w,"P "+fmt(m.protein.consumed)+" / "+fmt(m.protein.target)+" g",10,theme.muted);
+    text(w, "P " + fmt(m.protein.consumed) + " / " + fmt(m.protein.target) + " g", 10, theme.muted);
+    w.addSpacer(space.xs);
+    refresh(w, stamp);
   }
-  w.addSpacer(4);
-  const status = data.status === "empty" ? "No entries" : data.status === "partial" ? "Partial · " : "";
-  label(w,(status === "No entries" ? status + " · " : status) + "Updated " + new Date(data.generatedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),9,theme.muted);
   return w;
 }
 async function configure() {

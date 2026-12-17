@@ -5,7 +5,7 @@ import { HttpError } from "../../shared/errors.js";
 import { requireAdmin } from "../identity/authorization.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { authorizeWidgetDevelopment } from "./tokens.js";
-import { assertWidgetAdmin, developmentScript, draftInput, publishInput, saveWidgetDraft, publishWidgetDevelopment, studioState, studioVersion, validateWidgetSource, sourceInput, widgetName, createWidgetInput, createWidget, listWidgetLibrary } from "./studio.js";
+import { assertWidgetAdmin, developmentScript, draftInput, publishInput, saveWidgetDraft, publishWidgetDevelopment, studioState, studioVersion, validateWidgetSource, sourceInput, widgetName, createWidgetInput, createWidget, listWidgetLibrary, widgetStylesheet, composeWidgetSource } from "./studio.js";
 
 const input = <T>(schema: z.ZodType<T>, value: unknown): T => {
   const parsed = schema.safeParse(value);
@@ -19,13 +19,14 @@ const admin = async (request: FastifyRequest) => {
 export async function registerWidgetStudioRoutes(app: FastifyInstance) {
   const guard = { onRequest: admin, bodyLimit: 160_000 };
   const query = z.object({widget:widgetName.default("nutrition")});
+  app.get("/widgets/studio/stylesheet", guard, () => widgetStylesheet());
   app.get("/widgets/studio/library", guard, request => listWidgetLibrary(request.principal!.id));
   app.post("/widgets/studio/library", guard, request => createWidget(request.principal!.id,input(createWidgetInput,request.body)));
   app.get("/widgets/studio", guard, request => studioState(request.principal!.id,input(query,request.query).widget));
   app.get<{ Params: { id: string } }>("/widgets/studio/versions/:id", guard, request =>
     studioVersion(request.principal!.id,input(query,request.query).widget,input(z.uuid(),request.params.id)));
-  app.post("/widgets/studio/validate", guard, request =>
-    validateWidgetSource(input(z.strictObject({source:sourceInput}),request.body).source));
+  app.post("/widgets/studio/validate", guard, async request =>
+    validateWidgetSource(await composeWidgetSource(input(z.strictObject({source:sourceInput}),request.body).source)));
   app.post("/widgets/studio/draft", guard, request => saveWidgetDraft(request.principal!.id,input(draftInput,request.body)));
   app.post("/widgets/studio/publish", guard, request => publishWidgetDevelopment(request.principal!.id,input(publishInput,request.body)));
   app.put<{ Params: { id: string } }>("/widgets/studio/devices/:id", guard, async request => {

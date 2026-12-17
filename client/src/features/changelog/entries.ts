@@ -4,6 +4,7 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   { from: "2026-12-17", to: "2026-12-17", changes: [
+    ["Integrations", "Shared iOS widget styles", "Use a common Scriptable stylesheet for widget typography, spacing, progress bars, refresh actions and empty states. Nutrition uses native progress indicators and a cleaner value hierarchy."],
     ["Integrations", "Widget Studio", "Browse the iOS widget library, create custom widgets, edit JavaScript with line numbers, validate and save immutable drafts, and publish or roll back individual widget versions on opted-in devices. Library creation and version management are also available through scoped MCP tools; stable Nutrition remains bundled."],
     ["Integrations", "iOS Nutrition widget", "Download a Scriptable widget for daily calories and macros, with revocable read-only device tokens. Small and medium layouts are available for device testing."],
   ] },
