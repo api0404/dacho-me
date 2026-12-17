@@ -21,7 +21,7 @@ type Grant = z.infer<typeof grantInput>;
 type DeviceRow = {id:string;user_id:string;paired_at:Date|null;expires_at:Date|null;pair_expires_at:Date;revoked_at:Date|null};
 type StoredGrant = {widget:string;approvedBindings:Binding[];development:boolean};
 const deviceFields = 'id,label,created_at AS "createdAt",paired_at AS "pairedAt",pair_expires_at AS "pairExpiresAt",expires_at AS "expiresAt",revoked_at AS "revokedAt"';
-const active = "(revoked_at IS NULL AND ((paired_at IS NULL AND pair_expires_at>now()) OR expires_at>now()))";
+const active = "(revoked_at IS NULL AND ((paired_at IS NULL AND pair_expires_at>now()) OR coalesce(expires_at>now(),false)))";
 async function requireActive(user:string){
   if(!await activeMcpUser(user))throw new HttpError(403,"Widget account unavailable.");
 }

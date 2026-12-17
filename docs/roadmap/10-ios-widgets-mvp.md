@@ -6,3 +6,5 @@ Starter widgets: Nutrition, Gym Occupancy, Next Workout and Body Weight. Further
 Candidate acceptance: build and regression checks, PostgreSQL migration, device-scope and binding-consent tests, exact projection and source-discovery tests, and physical iPhone Small/Medium rendering.
 
 Hardening follow-up (audit A05/A06): shared active-account checks are part of the gateway; add explicit active credential limits, active-first device management and pinned draft/publication history. Lifecycle fixtures cover bans, verification, expired bans, quota replacement and older referenced versions. CI and physical acceptance remain separate; version storage retention is still open.
+
+Paired-device follow-up (migration 0043): one universal loader, one-time pairing, independently scoped grants, per-widget development opt-in and a tabbed Studio. Existing credentials remain functional during transition. Regression checks cover code redemption, isolation, revocation and stable/development delivery. Hosted CI and real-device pairing/rendering must be verified separately; automatic secret rotation remains open.

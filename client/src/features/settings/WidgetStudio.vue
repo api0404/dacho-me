@@ -12,6 +12,8 @@ type Configuration = { refreshMinutes: number; bindings: unknown[] };
 type DataSource = {name:string;scopes:string[];description:string;inputSchema:unknown};
 type LibraryItem = { widget: string; name: string; builtIn: boolean; revision: string | null; draftId: string | null; developmentId: string | null };
 type State = { configuration:Configuration; widget: string; name: string; builtIn: boolean; revision: string | null; draft: (Version & { source: string }) | null; developmentId: string | null; history: Version[]; bundled: string; stableDigest: string | null };
+const emit = defineEmits<{devices:[]}>();
+const view = ref<"code"|"data"|"history"|"style">("code");
 const library = ref<LibraryItem[]>([]), state = ref<State>();
 const source = ref(""), title = ref(""), loadedSource = ref(""), loadedTitle = ref("");
 const loadedVersion = ref<string | null>(null), busy = ref(false), error = ref(""), notice = ref("");
@@ -82,7 +84,7 @@ function removeWidget(){
   void task(async()=>{await apiJson(endpoint+"/delete",{method:"POST",body:JSON.stringify({widget:state.value!.widget,expectedRevision:state.value!.revision,confirm:true})});await refresh();notice.value="Widget deleted.";});
 }
 function reload(){if(mayDiscard())void task(()=>refresh());}
-function choose(widget:string){if(widget!==state.value?.widget&&mayDiscard())void task(()=>refresh(widget));}
+function choose(widget:string){if(widget!==state.value?.widget&&mayDiscard()){view.value="code";void task(()=>refresh(widget));}}
 function openNew(){
   if(!mayDiscard())return;
   newName.value="";newSlug.value="";creating.value=true;
@@ -95,7 +97,7 @@ function create(){
   if(!canCreate.value)return;
   void task(async()=>{
     const result=await apiJson<State>(endpoint+"/library",{method:"POST",body:JSON.stringify({widget:widgetId.value,name:newName.value.trim()})});
-    creating.value=false;search.value="";apply(result);await refreshLibrary();
+    creating.value=false;search.value="";view.value="code";apply(result);await refreshLibrary();
     notice.value="Widget created. Edit and save its first draft.";
   });
 }
@@ -145,28 +147,20 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
       <button type="button" :disabled="busy" @click="reload"><AppIcon name="sync" :size="16" /> Reload</button>
       <button type="button" :disabled="busy" @click="openNew"><AppIcon name="add" :size="16" /> New</button>
     </PageToolbar>
-    <p class="muted">Manage iOS scripts, drafts and development releases. All installed Development widgets share the account stylesheet and configured data gateway.</p>
-    <details class="studio-details">
-      <summary>Shared widget stylesheet</summary>
-      <p class="muted">Use WidgetUI for consistent typography, spacing, native progress bars, refresh controls and states. Start a script with the marker to compose the stylesheet when loading it. Script bodies stay immutable; Development loaders use the current account stylesheet.</p>
-      <div class="studio-actions"><button type="button" :disabled="busy" @click="loadStylesheet">Load stylesheet</button><button type="button" @click="copyStylesheetMarker">Copy marker</button></div>
-      <div v-if="stylesheet" class="dashboard-stack">
-        <textarea v-model="styleEdit" class="stylesheet-source" rows="12" aria-label="Shared JavaScript stylesheet" spellcheck="false"/>
-        <div class="studio-actions"><button :disabled="busy" @click="saveStyle()">Publish stylesheet</button><button :disabled="busy" @click="saveStyle(true)">Reset to default</button></div>
-      </div>
-    </details>
+    <p class="studio-description muted">Configure data, edit scripts and publish versions to paired devices.</p>
+
     <form v-if="creating" class="new-widget dashboard-stack" @submit.prevent="create">
       <SectionHeading title="New widget" />
       <label>Name <input :value="newName" maxlength="80" required placeholder="Next workout" @input="setNewName" /></label>
       <label>Widget ID <span class="widget-id"><input v-model="newSlug" required maxlength="64" aria-label="Widget ID" pattern="[a-z0-9]+(-[a-z0-9]+)*" /></span></label>
-      <small class="muted">This ID identifies the widget in MCP and its device loader. It cannot be changed here.</small>
+      <small class="muted">Use this ID as the Scriptable widget parameter. It cannot be changed later.</small>
       <div class="studio-actions"><button type="submit" :disabled="busy||!canCreate">Create widget</button><button type="button" :disabled="busy" @click="creating=false">Cancel</button></div>
     </form>
     <div v-if="library.length" class="studio-library">
       <input v-if="library.length>4" v-model="search" placeholder="Search widgets" aria-label="Search widgets" />
       <div class="library-grid">
         <button v-for="item in filtered" :key="item.widget" type="button" class="library-item" :aria-pressed="item.widget===state?.widget" :disabled="busy" @click="choose(item.widget)">
-          <AppIcon :name="item.builtIn?'nutrition':'file'" :size="20" />
+          <AppIcon :name="item.widget==='nutrition'?'nutrition':'file'" :size="20" />
           <span class="library-name"><strong>{{ item.name }}</strong><small>{{ item.builtIn?'Bundled':'Custom' }} · {{ item.widget }}</small></span>
           <small class="library-status">{{ item.developmentId?'Published':item.draftId?'Draft':item.builtIn?'Stable':'New' }}</small>
         </button>
@@ -175,17 +169,21 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
     </div>
     <div v-if="state" class="dashboard-stack studio-workspace">
       <SectionHeading :title="state.name">
-        <span class="muted studio-status">{{ dirty?'Unsaved changes':state.developmentId?'Development published':'Not published' }}</span>
+        <span class="muted studio-status">{{ dirty||configurationDirty?'Unsaved changes':state.developmentId?'Development published':state.builtIn?'Bundled stable':'Not published' }}</span>
       </SectionHeading>
-      <div class="studio-meta"><span><strong>Development</strong><small>{{ state.developmentId ? published?.label || state.developmentId.slice(0,8) : state.builtIn ? "Bundled stable" : "Not published" }}</small></span><span><strong>Source</strong><small>{{ loadedVersion ? loadedVersion.slice(0,8) : state.builtIn ? "Bundled" : "Starter" }}</small></span></div>
-      <details class="studio-details" open>
-        <summary>Configuration &amp; data bindings</summary>
+      <div class="studio-context"><span>{{state.widget}}</span><span>{{state.developmentId ? published?.label || state.developmentId.slice(0,8) : state.builtIn ? "Bundled stable" : "Not published"}}</span><button type="button" @click="emit('devices')">Manage devices</button></div>
+      <nav class="studio-tabs" aria-label="Widget editor">
+        <button type="button" :aria-pressed="view==='code'" @click="view='code'">Code</button>
+        <button type="button" :aria-pressed="view==='data'" @click="view='data'">Data{{configurationDirty?' ·':''}}</button>
+        <button type="button" :aria-pressed="view==='history'" @click="view='history'">Versions</button>
+        <button type="button" :aria-pressed="view==='style'" @click="view='style'">Styles</button>
+      </nav>
+      <div v-show="view==='data'" class="studio-pane">
         <div class="dashboard-stack">
-          <label>Name <input v-model="displayName" maxlength="80"/></label>
-          <label>Refresh interval (minutes) <input v-model.number="refreshMinutes" type="number" min="15" max="1440"/></label>
-          <p class="muted">Bindings use existing read-only MCP tools. Each item defines key, source, args and selected JSON paths. Device credentials must approve changed bindings.</p>
+          <div class="studio-field-grid"><label>Name <input v-model="displayName" maxlength="80"/></label><label>Refresh interval (minutes) <input v-model.number="refreshMinutes" type="number" min="15" max="1440"/></label></div>
+          <p class="muted">Bindings use existing read-only MCP tools. Each item defines key, source, args and selected JSON paths. Paired devices must approve new or changed bindings.</p>
           <textarea v-model="bindingText" class="stylesheet-source" rows="10" aria-label="Data bindings JSON" spellcheck="false"/>
-          <div class="studio-actions"><button :disabled="busy" @click="loadSources">Browse sources</button><button :disabled="busy" @click="testBindings">Test bindings</button><button :disabled="busy" @click="configure">Save configuration</button></div>
+          <div class="studio-actions"><button :disabled="busy" @click="loadSources">Browse sources</button><button :disabled="busy" @click="testBindings">Test bindings</button><button :disabled="busy" class="dashboard-primary" @click="configure">Save configuration</button></div>
           <div v-if="dataSources.length">
             <select v-model="inspectedSource" aria-label="Source schema"><option value="">Choose source</option><option v-for="item in dataSources" :key="item.name" :value="item.name">{{item.name}}</option></select>
             <p v-if="sourceInfo" class="muted">{{sourceInfo.description}}</p>
@@ -193,72 +191,83 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
           </div>
           <pre v-if="dataPreview" class="stylesheet-source">{{dataPreview}}</pre>
         </div>
-      </details>
+      </div>
+      <div v-show="view==='code'" class="studio-pane">
       <label>Version label <input v-model="title" maxlength="120" :disabled="busy" /></label>
       <label class="studio-source-label" for="widget-source"><strong>{{ state.widget }}.js</strong><small>{{ source.length.toLocaleString() }} / 16,000 characters</small></label>
       <WidgetCodeEditor v-model="source" :disabled="busy" @save="save" />
       <div class="studio-actions">
-        <button type="button" :disabled="busy||!validLength||!title.trim()" @click="save">Save draft</button>
+        <button type="button" :disabled="busy||!validLength||!title.trim()" class="dashboard-primary" @click="save">Save draft</button>
         <button type="button" :disabled="busy||!validLength" @click="validate">Validate</button>
         <button type="button" :disabled="busy||!source" @click="copySource"><AppIcon name="copy" :size="16" /> Copy</button>
         <button type="button" :disabled="busy||!source" @click="exportScript"><AppIcon name="data" :size="16" /> Export .js</button>
         <button type="button" :disabled="busy||dirty||!loadedVersion" @click="publish(loadedVersion)">Publish development</button>
       </div>
-      <InlineNotice v-if="notice">{{ notice }}</InlineNotice>
-      <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
-      <details class="studio-details">
-        <summary>Version history · {{ state.history.length }}</summary>
+      </div>
+      <div v-show="view==='history'" class="studio-pane">
+        <h3>Version history · {{ state.history.length }}</h3>
         <div class="dashboard-stack">
           <select v-model="selectVersion" aria-label="Saved version">
             <option value="">Select a saved version</option>
             <option v-for="version in state.history" :key="version.id" :value="version.id">{{ version.label }} · {{ new Date(version.createdAt).toLocaleString() }}{{ !version.gateway ? " · Archived" : version.id===state.developmentId ? " · Published" : "" }}</option>
           </select>
           <div class="studio-actions">
-            <button type="button" :disabled="busy||!selected" @click="loadVersion">Load version</button>
+            <button type="button" :disabled="busy||!selected" @click="loadVersion();view='code'">Load version</button>
             <button type="button" :disabled="busy||dirty||!selected||!selected.gateway||selected.id!==loadedVersion" @click="publish(selected!.id)">Publish selected / rollback</button>
-            <button type="button" :disabled="busy" @click="restoreBundled">{{ state.builtIn?"Load bundled":"Load starter" }}</button>
+            <button type="button" :disabled="busy" @click="restoreBundled();view='code'">{{ state.builtIn?"Load bundled":"Load starter" }}</button>
             <button type="button" :disabled="busy||dirty||!state.developmentId" @click="publish(null)">{{ state.builtIn?"Reset development":"Disable publication" }}</button>
           </div>
         </div>
-      </details>
-      <details class="studio-details">
-        <summary>Install on iPhone</summary>
-        <div class="dashboard-stack">
-          <p class="muted">Create a token for this specific widget and enable development below. Download this widget's loader, import it into Scriptable, run it once and explicitly consent. Select the loader in a Home Screen widget. Custom widgets need a published version first. Only trusted code should be published; it runs with Scriptable privileges, never on the server.</p>
-          <a :href="'/api/widgets/download/development/'+state.widget" download>Download Development loader</a>
-          <a v-if="state.builtIn"  :href="'/api/widgets/download/'+state.widget+'.js'" download>Download bundled stable script</a>
-        </div>
-      </details>
-      <button type="button" :disabled="busy" @click="removeWidget">Delete widget</button>
+      </div>
+    <div v-show="view==='style'" class="studio-pane">
+      <h3>Shared widget stylesheet</h3>
+      <p class="muted">Use WidgetUI for consistent typography, spacing, native progress bars, refresh controls and states. Start a script with the marker to compose the stylesheet when loading it. Script bodies stay immutable; Development loaders use the current account stylesheet.</p>
+      <div class="studio-actions"><button type="button" :disabled="busy" @click="loadStylesheet">Load stylesheet</button><button type="button" @click="copyStylesheetMarker">Copy marker</button></div>
+      <div v-if="stylesheet" class="dashboard-stack">
+        <textarea v-model="styleEdit" class="stylesheet-source" rows="12" aria-label="Shared JavaScript stylesheet" spellcheck="false"/>
+        <div class="studio-actions"><button :disabled="busy" @click="saveStyle()">Publish stylesheet</button><button :disabled="busy" @click="saveStyle(true)">Reset to default</button></div>
+      </div>
+    </div>
+      <InlineNotice v-if="notice">{{ notice }}</InlineNotice>
+      <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
+      <div v-if="!state.builtIn" class="studio-footer"><button type="button" class="danger" :disabled="busy" @click="removeWidget">Delete widget</button></div>
     </div>
     <InlineNotice v-else-if="error" tone="error">{{ error }}</InlineNotice>
     <p v-else-if="busy" class="muted">Loading widgets…</p>
   </section>
 </template>
 <style scoped>
-.widget-studio{min-width:0;gap:1rem}
-.studio-library,.new-widget,.studio-workspace{min-width:0}
-.studio-library{display:grid;gap:.65rem}
-.library-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.6rem}
-.library-item{display:flex;align-items:center;text-align:left;gap:.7rem;padding:.85rem;min-height:4rem;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.75rem}
+.widget-studio{display:grid;min-width:0;gap:12px}
+.studio-description{margin:0;font-size:.86rem;line-height:1.45}
+.studio-library,.new-widget,.studio-workspace,.studio-pane{min-width:0}
+.studio-library{display:grid;gap:8px}
+.library-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:6px}
+.library-item{display:flex;align-items:center;text-align:left;gap:8px;padding:10px;min-height:52px;min-width:0;width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:var(--control-radius)}
 .library-item[aria-pressed="true"]{background:var(--accent-surface);border-color:var(--accent)}
 .library-name{flex:1;min-width:0}
 .library-name strong,.library-name small{display:block;overflow-wrap:anywhere}
-.library-name small,.library-status{color:var(--muted);font-size:.75rem}
+.library-name strong{font-size:.91rem}
+.library-name small,.library-status{color:var(--muted);font-size:.73rem}
 .library-status{flex-shrink:0}
-.new-widget{border:1px solid var(--line);padding:.9rem;border-radius:.75rem}
-.widget-id{display:flex;align-items:center;gap:.25rem}
-.widget-id input{flex:1;min-width:0}
-.studio-workspace{padding-top:1rem;border-top:1px solid var(--line)}
-.studio-meta{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
-.studio-meta>span{border:1px solid var(--line);border-radius:.65rem;padding:.75rem;min-width:0}
-.studio-meta small{display:block;color:var(--muted);overflow-wrap:anywhere;margin-top:.25rem}
-.studio-source-label,.studio-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.widget-studio .new-widget{border:1px solid var(--line);padding:12px;border-radius:var(--panel-radius);max-width:none;gap:10px}
+.widget-id{display:flex;align-items:center;gap:4px}.widget-id input{flex:1;min-width:0}
+.studio-workspace{gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.studio-status{font-size:.78rem}
+.studio-context{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.studio-context button{margin-left:auto;font-size:.8rem}
+.studio-tabs{display:flex;gap:3px;border-bottom:1px solid var(--line);overflow-x:auto}
+.studio-tabs button{flex:1;width:auto;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:7px 8px;white-space:nowrap}
+.studio-tabs button[aria-pressed="true"]{border-bottom-color:var(--accent);color:var(--text);font-weight:600}
+.studio-pane{display:grid;gap:10px}
+.studio-pane h3{margin:0;font-size:.93rem;font-weight:600}
+.studio-field-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.studio-pane p{margin:0;font-size:.84rem}
+.studio-source-label,.studio-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .studio-source-label{justify-content:space-between}
 .studio-source-label small{color:var(--muted)}
-.studio-actions button,.widget-studio :deep(.page-toolbar-controls button){display:inline-flex;align-items:center;gap:.35rem}
-.studio-details{border-top:1px solid var(--line);padding-top:.75rem}
-.stylesheet-source{width:100%;box-sizing:border-box;max-height:20rem;overflow:auto;white-space:pre;font-size:.8rem;padding:.75rem;border:1px solid var(--line);border-radius:.5rem}
-.studio-details summary{cursor:pointer;font-weight:550;margin-bottom:.6rem}
-.widget-studio input,.widget-studio select{max-width:100%}
+.studio-actions button,.widget-studio :deep(.page-toolbar-controls button){display:inline-flex;align-items:center;gap:5px;width:auto}
+.stylesheet-source{width:100%;box-sizing:border-box;max-height:20rem;overflow:auto;white-space:pre;font-size:.8rem;padding:10px;border:1px solid var(--line);border-radius:var(--control-radius)}
+.studio-footer{border-top:1px solid var(--line);padding-top:10px}
+.widget-studio input,.widget-studio select{max-width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:480px){.library-grid{grid-template-columns:1fr}.studio-field-grid{grid-template-columns:1fr}.studio-tabs button,.studio-actions button{font-size:.82rem}.studio-context button{margin-left:0}}
 </style>

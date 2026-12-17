@@ -39,9 +39,9 @@ function escapeEditor(event: KeyboardEvent) {
   <small id="widget-editor-help" class="muted">JavaScript · Tab indents · Shift+Tab or Esc leaves the editor · Ctrl/⌘+S saves a draft</small>
 </template>
 <style scoped>
-.code-editor{display:grid;grid-template-columns:3rem minmax(0,1fr);height:clamp(20rem,55vh,44rem);min-height:16rem;border:1px solid var(--line);border-radius:.7rem;overflow:hidden;background:var(--panel)}
+.code-editor{display:grid;grid-template-columns:2.6rem minmax(0,1fr);height:clamp(18rem,48vh,38rem);min-height:16rem;border:1px solid var(--line);border-radius:var(--control-radius);overflow:hidden;background:var(--panel)}
 .code-editor:focus-within{outline:2px solid var(--accent);outline-offset:1px}
-.code-gutter,.code-editor textarea{box-sizing:border-box;font: .85rem/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;padding:.8rem .65rem;tab-size:2}
+.code-gutter,.code-editor textarea{box-sizing:border-box;font: .85rem/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;padding:.65rem .5rem;tab-size:2}
 .code-gutter{overflow:hidden;text-align:right;color:var(--muted);background:var(--panel-hover);border-right:1px solid var(--line);user-select:none;padding-bottom:2rem}
 .code-editor textarea{height:100%;width:100%;min-width:0;margin:0;border:0;border-radius:0;resize:none;background:transparent;color:var(--text);outline:none;overflow:auto;white-space:pre}
 </style>
