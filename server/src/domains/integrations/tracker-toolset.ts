@@ -1,3 +1,4 @@
+import { registerWidgetStudioTools } from "../widgets/mcp-tools.js";
 import { registerTimelineTools } from "../timeline/mcp-tools.js";
 import { registerConfigurationTools } from "./configuration-tools.js";
 import { registerWorkspaceTools } from "../identity/workspace-tools.js";
@@ -60,4 +61,5 @@ export function registerTrackerToolset(
   registerReleaseTools(server, user, run, has);
   registerConfigurationTools(server, user, run, has);
   registerWorkspaceTools(server, user, run, has);
+  registerWidgetStudioTools(server, user, run, has);
 }
