@@ -1,7 +1,7 @@
 import type { IconName } from "./icons";
 import type { ModuleGrants } from "./types";
 
-export type SettingsId = "all" | "account" | "appearance" | "workspace" | "preferences" | "activity-rules" | "nutrition" | "body" | "activity" | "integrations" | "boostcamp" | "apple-health" | "skiline" | "renpho" | "notion" | "api-access" | "data" | "places" | "digital-activity" | "journal" | "owntracks" | "activitywatch" | "mcp";
+export type SettingsId = "all" | "account" | "appearance" | "workspace" | "preferences" | "activity-rules" | "nutrition" | "body" | "activity" | "integrations" | "boostcamp" | "apple-health" | "skiline" | "renpho" | "notion" | "api-access" | "data" | "places" | "digital-activity" | "journal" | "owntracks" | "activitywatch" | "mcp" | "widgets";
 export const settingsUrl = (area: SettingsId) => "/more?settings=" + area;
 export type SettingsEntry = { key: SettingsId; title: string; description: string; icon: IconName; grant?: keyof ModuleGrants; href?: string };
 type SettingsGroup = { label: string; rows: SettingsEntry[] };
@@ -28,6 +28,9 @@ export const integrationGroups: SettingsGroup[] = [
     { key: "apple-health", title: "Apple Health", description: "Movement data via iPhone Shortcuts", icon: "health", grant: "boostcamp" },
     { key: "renpho", title: "RENPHO", description: "Wi-Fi scale and body composition", icon: "health", grant: "weight" },
     { key: "skiline", title: "Skiline", description: "Ski activity and lift history", icon: "activity", grant: "boostcamp" },
+  ] },
+  { label: "iPhone", rows: [
+    { key: "widgets", title: "iOS Widgets", description: "Nutrition on your Home Screen", icon: "nutrition", grant: "nutrition" },
   ] },
   { label: "Location & Digital Activity", rows: [
     { key: "owntracks", title: "OwnTracks & location devices", description: "Location sources and device credentials", icon: "places", grant: "places" },
