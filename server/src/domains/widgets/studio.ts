@@ -128,6 +128,7 @@ export async function deleteWidget(user:string,input:z.infer<typeof deleteInput>
     await lockChannel(user,input.widget,input.expectedRevision);
     await db.query("UPDATE identity.widget_script_channels SET deleted=true,draft_id=NULL,development_id=NULL,revision=gen_random_uuid() WHERE user_id=$1 AND widget=$2",[user,input.widget]);
     await db.query("UPDATE identity.widget_tokens SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1 AND widget=$2",[user,input.widget]);
+    await db.query("DELETE FROM identity.widget_device_grants WHERE widget=$2 AND device_id IN (SELECT id FROM identity.widget_devices WHERE user_id=$1)",[user,input.widget]);
     return {widget:input.widget,deleted:true};
   });
 }
