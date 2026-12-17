@@ -1,3 +1,4 @@
+import { registerWidgetStudioRoutes } from "./studio-routes.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { readFile } from "node:fs/promises";
@@ -35,4 +36,5 @@ export async function registerWidgetRoutes(app: FastifyInstance) {
     return reply.type("text/javascript; charset=utf-8")
       .header("Content-Disposition", 'attachment; filename="dacho Nutrition.js"').send(script);
   });
+  await registerWidgetStudioRoutes(app);
 }

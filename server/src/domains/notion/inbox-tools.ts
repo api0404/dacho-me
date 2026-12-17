@@ -76,7 +76,7 @@ async function access(user: string, lock = false) {
       403,
       "Sign in with a verified account before using tracker tools.",
     );
-  const policy = connectionPermissions(await permissionConnection(user, lock), grants, releaseAccess(user, account.role));
+  const policy = connectionPermissions(await permissionConnection(user, lock), grants, releaseAccess(user, account.role), account.role === "admin");
   return { grants, admin: account.role === "admin", ...policy };
 }
 type Access = Awaited<ReturnType<typeof access>>;

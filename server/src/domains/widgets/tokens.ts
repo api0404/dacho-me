@@ -12,7 +12,7 @@ export function parseWidgetBearer(header: string | undefined) {
   if (!match) throw new HttpError(401, "Invalid widget credential.");
   return match[1];
 }
-const fields = 'id, label, scope, created_at AS "createdAt", expires_at AS "expiresAt", revoked_at AS "revokedAt"';
+const fields = 'id, label, scope, created_at AS "createdAt", expires_at AS "expiresAt", revoked_at AS "revokedAt", development_enabled AS "developmentEnabled"';
 export async function listWidgetTokens(user: string) {
   const { rows } = await postgresConnection().query(
     "SELECT " + fields + " FROM identity.widget_tokens WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [user],
@@ -42,5 +42,16 @@ export async function authorizeWidget(header: string | undefined, scope: WidgetS
   if (!record) throw new HttpError(401, "Invalid or expired widget credential.");
   if (record.scope !== scope || !(await modulesFor(record.user_id)).nutrition)
     throw new HttpError(403, "Widget access unavailable.");
+  return record.user_id;
+}
+
+export async function authorizeWidgetDevelopment(header: string | undefined) {
+  const token = parseWidgetBearer(header);
+  const { rows: [record] } = await postgresConnection().query<{ user_id: string; development_enabled: boolean }>(
+    "SELECT user_id,development_enabled FROM identity.widget_tokens WHERE digest=$1 AND scope=$2 AND revoked_at IS NULL AND expires_at>now()",
+    [digest(token),nutritionScope],
+  );
+  if (!record) throw new HttpError(401,"Invalid or expired widget credential.");
+  if (!record.development_enabled) throw new HttpError(403,"Development access is not enabled for this device.");
   return record.user_id;
 }

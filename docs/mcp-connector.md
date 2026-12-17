@@ -203,3 +203,9 @@ Places rules generate suggestions after a closed visit, not an automatic activit
 ### Unified Timeline
 
 `get_timeline` returns paginated timed and date-only events for an inclusive range of at most seven days. `get_daily_context` returns a compact one-day summary. Both derive source permissions from existing detail/read scopes; no universal scope bypasses domain access. Training and physical-activity scopes are evaluated separately. Source failures are explicit and unknown timestamps remain unknown. No raw device identifiers or coordinates are returned.
+
+## Widget Studio (development channel)
+
+Administrators can edit Nutrition source in Settings → Integrations → iOS Widgets → Widget Studio. Drafts are immutable snapshots with SHA-256 digests and optimistic channel revisions. Syntax validation compiles an async function body without executing it; never put tokens or secrets in source. Publishing an exact saved version updates only that account's opted-in development devices. Normal stable downloads remain bundled in the release. A separate Development loader requires device-token opt-in and explicit local consent; it fetches and verifies published source on each run, never executes cached remote code after failure or revocation, and shows an explicit failure state. Restore bundled stable by publishing a null versionId, or load and republish a prior immutable version. The hash detects corruption, not untrusted authorship.
+
+Optional explicit admin-only OAuth and Notion permissions: `widgets:studio` (get_widget_studio, get_widget_version, validate_widget_source, save_widget_draft) and `widgets:publish` (publish_widget_development). Discover schemas, use exact expectedRevision and versionId, and obtain explicit approval before publication because code executes with local Scriptable privileges. Server never executes scripts. Legacy grants do not inherit these scopes. Physical Scriptable runtime acceptance remains open until tested.

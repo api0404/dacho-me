@@ -4,6 +4,7 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   { from: "2026-12-17", to: "2026-12-17", changes: [
+    ["Integrations", "Widget Studio", "Administrators can edit, validate and version Nutrition widget scripts, publish to their explicitly opted-in development devices and roll back without an application deployment. Stable downloads remain bundled."],
     ["Integrations", "iOS Nutrition widget", "Download a Scriptable widget for daily calories and macros, with revocable read-only device tokens. Small and medium layouts are available for device testing."],
   ] },
   {
