@@ -37,6 +37,13 @@ test("widget credentials are scoped, private, expiring, and revocable",async()=>
   assert.equal((await send("GET","/nutrition/day",authorization)).statusCode,401);
   assert.equal((await send("GET","/widgets/tokens",authorization)).statusCode,401);
   assert.equal((await send("PUT","/nutrition/goals",{...authorization,origin:browser.origin},{kcal:4200,protein:180,fat:100})).statusCode,401);
+  await fixture.pool.query('UPDATE identity."user" SET banned=true,"banExpires"=NULL WHERE id=$1',["widget-owner"]);
+  assert.equal((await send("GET",path,authorization)).statusCode,403);
+  await fixture.pool.query('UPDATE identity."user" SET banned=false,"emailVerified"=false WHERE id=$1',["widget-owner"]);
+  assert.equal((await send("GET",path,authorization)).statusCode,403);
+  await fixture.pool.query('UPDATE identity."user" SET "emailVerified"=true,banned=true,"banExpires"=now()-interval \'1 minute\' WHERE id=$1',["widget-owner"]);
+  assert.equal((await send("GET",path,authorization)).statusCode,200);
+  await fixture.pool.query('UPDATE identity."user" SET banned=false,"banExpires"=NULL WHERE id=$1',["widget-owner"]);
   await fixture.pool.query("UPDATE identity.user_modules SET nutrition=false WHERE user_id='widget-owner'");
   assert.equal((await send("GET",path,authorization)).statusCode,403);
   await fixture.pool.query("UPDATE identity.user_modules SET nutrition=true WHERE user_id='widget-owner'");
@@ -49,4 +56,19 @@ test("widget credentials are scoped, private, expiring, and revocable",async()=>
   assert.equal(download.statusCode,200,download.body);
   assert.match(download.headers["content-disposition"],/attachment/);
   assert.ok(!download.body.includes(token));
+});
+
+test("active credentials remain visible and the quota allows replacement after revocation",async()=>{
+  const payload={label:"New device",widget:"nutrition",bindings:[{key:"nutrition",source:"get_nutrition",args:{includeEntries:false,includeFrequent:false,includeFoodTotals:false},select:{day:"/days/0"}}],confirm:true};
+  await fixture.pool.query(`INSERT INTO identity.widget_tokens(user_id,label,widget,digest,approved_bindings,created_at,revoked_at)
+    SELECT 'widget-other','Fixture '||i,'nutrition',lpad(i::text,64,'0'),'[]'::jsonb,
+    CASE WHEN i<=100 THEN now()-interval '1 day' ELSE now() END,
+    CASE WHEN i<=100 THEN NULL ELSE now() END FROM generate_series(1,205) i`);
+  const listed=(await send("GET","/widgets/tokens",other)).json().credentials;
+  assert.equal(listed.filter(c=>!c.revokedAt).length,100);
+  assert.equal(listed.length,200);
+  assert.equal((await send("POST","/widgets/tokens",other,payload)).statusCode,409);
+  assert.equal((await send("DELETE","/widgets/tokens/"+listed[0].id,other)).statusCode,204);
+  const replacement=await send("POST","/widgets/tokens",other,payload);
+  assert.equal(replacement.statusCode,200,replacement.body);
 });

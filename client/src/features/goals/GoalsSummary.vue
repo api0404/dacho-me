@@ -98,5 +98,14 @@ onMounted(() => {
 .home-goal-link { display:flex; flex-direction:column; gap:var(--home-space-sm); min-width:0; color:inherit; text-decoration:none; }
 .home-goal-link:is(:hover,:focus-visible) :deep(.widget-metric-label) { text-decoration:underline; text-underline-offset:3px; }
 
-@container (max-width:245px) {.home-goals-list {grid-template-columns:minmax(0,1fr);}}
+@container (max-width:245px) {
+  .home-goals-list {grid-template-columns:minmax(0,1fr);}
+  .widget-progress-label {flex-wrap:wrap; gap:4px;}
+  .widget-progress-label strong {flex:none;white-space:nowrap;margin-inline-start:auto;}
+}
+@container (max-width:155px) {
+  .home-goals :deep(.home-card-heading) {display:block;position:relative;}
+  .home-goals :deep(.home-card-heading h3) {min-height:0;white-space:nowrap;width:100%;}
+  .home-goals :deep(.widget-heading-context) {display:block;margin-block-start:4px;text-align:start;}
+}
 </style>

@@ -37,6 +37,12 @@ test("drafts are immutable, isolated, revision-checked and explicitly published"
   const published=await send("POST",path+"/publish",owner,publication);assert.equal(published.statusCode,200,published.body);
   const result=await send("GET",scriptPath,auth);assert.ok(result.json().source.endsWith("await Promise.resolve();"));assert.notEqual(result.json().digest,version.digest);
   assert.ok((await send("GET","/widgets/download/nutrition.js",owner)).body.endsWith(initial.json().bundled.split("\n").slice(1).join("\n")));
+  await fixture.pool.query(`INSERT INTO identity.widget_script_versions(user_id,widget,source,digest,label,created_at)
+    SELECT 'studio-owner','nutrition','// fixture',repeat('a',64),'History '||i,now()+i*interval '1 second'
+    FROM generate_series(1,51) i`);
+  const retained=(await send("GET",path,owner)).json();
+  assert.ok(retained.history.some(v=>v.id===version.id),"published and draft versions remain selectable outside recent history");
+  assert.equal(retained.history.length,51);
   const rollback=await send("POST",path+"/publish",owner,{...publication,versionId:null,expectedRevision:published.json().revision});
   assert.equal(rollback.statusCode,200,rollback.body);assert.equal((await send("GET",scriptPath,auth)).json().versionId,null);
   assert.equal((await send("PUT",path+"/devices/"+credential.id,owner,{enabled:false,confirm:true})).statusCode,200);

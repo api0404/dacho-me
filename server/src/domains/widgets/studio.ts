@@ -91,7 +91,8 @@ export async function createWidget(user:string,input:z.infer<typeof createWidget
 export async function studioState(user:string,widget:WidgetName){
   await assertWidgetAdmin(user);
   const def=await widgetDefinition(user,widget);
-  const {rows:history}=await postgresConnection().query<Version>("SELECT "+fields+" FROM identity.widget_script_versions WHERE user_id=$1 AND widget=$2 ORDER BY created_at DESC,id DESC LIMIT 50",[user,widget]);
+  // Always include the current draft and published version, even if they predate the recent history window.
+  const {rows:history}=await postgresConnection().query<Version>("SELECT "+fields+" FROM identity.widget_script_versions WHERE user_id=$1 AND widget=$2 AND (id IN ($3::uuid,$4::uuid) OR id IN (SELECT id FROM identity.widget_script_versions WHERE user_id=$1 AND widget=$2 ORDER BY created_at DESC,id DESC LIMIT 50)) ORDER BY created_at DESC,id DESC",[user,widget,def.draftId,def.developmentId]);
   const bundled=await starter(widget);
   const draft=def.draftId?await version(user,widget,def.draftId):null;
   return {...def,draft,history,bundled,stableDigest:def.builtIn?sha256(await composeWidgetSource(bundled,user)):null};
