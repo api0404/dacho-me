@@ -57,7 +57,6 @@ tmp=$(mktemp)
 printf '[Unit]\nConditionPathExists=!%s/blocked\n' "$control" > "$tmp"
 install -o root -g root -m 0644 "$tmp" "$dropin"
 rm -f -- "$tmp"
-systemctl daemon-reload
 install_helper() (
   local source=$1 target=$2 temp
   temp=$(mktemp "${target}.XXXXXX")
@@ -68,5 +67,12 @@ install_helper() (
 install_helper "$here/maintenance.py" /usr/local/libexec/dacho-release/maintenance.py
 install_helper "$here/receive.py" /usr/local/libexec/dacho-receive-release
 install_helper "$here/promote.py" /usr/local/sbin/dacho-promote-release
-printf 'probe-migrations 3\n' | /usr/local/sbin/dacho-promote-release
-echo "Migration deployment helper protocol 3 installed; the live service was not restarted."
+printf 'probe-migrations 4\n' | /usr/local/sbin/dacho-promote-release
+install -o root -g root -m 0644 "$here/../systemd/dacho-release-headroom.service" \
+  "$here/../systemd/dacho-release-headroom.timer" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable dacho-release-headroom.timer
+# The timer may have a missed run. Release the installer lock before starting it.
+flock -u 9
+systemctl start dacho-release-headroom.timer
+echo "Migration deployment helper protocol 4 installed; the live service was not restarted."

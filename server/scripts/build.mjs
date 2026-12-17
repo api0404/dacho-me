@@ -29,7 +29,7 @@ await mkdir(new URL("scripts/", output), { recursive: true });
 for (const script of ["postgres-migrations.mjs", "release-migrations.mjs", "import-bls.mjs", "prepare-bls.py"]) {
   await cp(new URL("scripts/" + script, serverRoot), new URL("scripts/" + script, output));
 }
-await writeFile(new URL("scripts/release-migration-protocol", output), "3\n");
+await writeFile(new URL("scripts/release-migration-protocol", output), "4\n");
 await cp(new URL("src/integrations/providers/RENPHO-LICENSE.txt", serverRoot), new URL("RENPHO-LICENSE.txt", output));
 
 

@@ -1,5 +1,6 @@
 """Maintenance promotion: actual disposable PostgreSQL copy and rollback in CI."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import secrets
@@ -15,20 +16,93 @@ import promote
 
 
 class MaintenanceTests(unittest.TestCase):
-    def test_https_probe_respects_maintenance_gate(self):
-        with patch.object(promote.subprocess, "run") as run:
-            run.return_value = SimpleNamespace(stdout='{"ok":true,"maintenance":true}')
-            promote.verify_web(maintenance=True)
-            self.assertEqual([call.args[0][-1] for call in run.call_args_list],
-                             ["https://dacho.me/api/health", "https://dacho.me/manifest.json"])
-            run.reset_mock()
-            run.return_value = SimpleNamespace(stdout='{"ok":true}')
-            with self.assertRaisesRegex(RuntimeError, "did not confirm maintenance"):
-                promote.verify_web(maintenance=True)
-            self.assertEqual(run.call_count, 1)
-            run.reset_mock()
-            promote.verify_web()
-            self.assertEqual(run.call_args.args[0][-1], "https://dacho.me/")
+    def test_https_probe_checks_identity_and_reopened_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory) / ("a" * 40 + "-sample_a")
+            sha = "a" * 40
+            asset = release / "web/assets" / f"release-{sha}.txt"
+            marker = release / "server/dist/release-id"
+            for file in (asset, marker):
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(sha + "\n")
+            maintenance = ('{"ok":true,"maintenance":true,"release":"' + sha + '"}').encode()
+            opened = ('{"ok":true,"release":"' + sha + '"}').encode()
+            with patch.object(promote, "https_get") as fetch:
+                fetch.side_effect = [maintenance, (sha + "\n").encode(), b"{}"]
+                promote.verify_web(release, maintenance=True)
+                self.assertEqual([call.args[1] for call in fetch.call_args_list],
+                                 ["/api/health", f"/assets/release-{sha}.txt", "/manifest.json"])
+                fetch.reset_mock(side_effect=True)
+                fetch.side_effect = [opened, (sha + "\n").encode(), b"{}", b"<html></html>", b"{}"]
+                promote.verify_web(release)
+                self.assertEqual(fetch.call_args.args, ("app.dacho.me", "/api/account/access"))
+                self.assertEqual(fetch.call_args.kwargs, {"expected_status": 401})
+                fetch.side_effect = [b'{"ok":true,"release":"old"}']
+                with self.assertRaisesRegex(RuntimeError, "unexpected backend or web release identity"):
+                    promote.verify_web(release)
+
+    def test_postcommit_failure_preserves_database_and_archives_journal(self):
+        release = Path("/candidate")
+        cfg = {"database": "dacho_fixture", "port": 55431}
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(maint, "JOURNAL", Path(directory) / "active.json"),
+            patch.object(maint, "db_info", return_value={"allow": True, "template": False, "limit": 1, "size": 1}),
+            patch.object(maint, "require_checkpoint_capacity"), patch.object(promote, "old_link", return_value={"directory": True}),
+            patch.object(maint, "mark"), patch.object(maint, "clear"), patch.object(maint, "stop"),
+            patch.object(maint, "checkpoint"), patch.object(maint, "candidate_database"),
+            patch.object(promote, "migrate"), patch.object(maint, "ledger"), patch.object(maint, "pending", return_value=[]),
+            patch.object(promote, "switch"), patch.object(promote, "restart"),
+            patch.object(promote, "verify_web", side_effect=[None, RuntimeError("Probe failed")]),
+            patch.object(promote, "rollback_maintenance") as rollback,
+            patch.object(maint, "archive_journal") as archive,
+            patch.object(maint, "CONTROL", Path(directory)),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Traffic is open after migration"):
+                promote.maintenance_release(release, None, cfg, [], ["0001-fixture.sql"])
+            rollback.assert_not_called()
+            self.assertEqual(archive.call_args.args[0]["phase"], "committed")
+            self.assertEqual(archive.call_args.args[1], "postcheck")
+
+    def test_checkpoint_retention_protects_recent_sets_and_unverified_databases(self):
+        cfg = {"database": "dacho_fixture", "port": 55431}
+        now = 100 * 86400
+        with tempfile.TemporaryDirectory() as directory:
+            control = Path(directory)
+            databases = {}
+            for number, (age, enabled) in enumerate(((45, False), (50, False), (60, False), (90, True)), 1):
+                run = f"{number:016x}"
+                database = "dacho_checkpoint_" + run
+                dump = control / ("database-" + run + ".dump")
+                dump.write_bytes(b"fixture")
+                journal = control / ("success-" + run + ".json")
+                journal.write_text(json.dumps({
+                    "id": run, "phase": "committed", "config": cfg,
+                    "original": {"oid": str(number)}, "checkpoint": database, "dump": str(dump),
+                }))
+                stamp = now - age * 86400
+                os.utime(journal, (stamp, stamp))
+                databases[database] = {"oid": str(number), "allow": enabled, "template": False, "size": 20}
+            with (
+                patch.object(maint, "CONTROL", control), patch.object(maint.time, "time", return_value=now),
+                patch.object(maint, "MARKER", control / "maintenance"),
+                patch.object(maint, "BLOCKED", control / "blocked"),
+                patch.object(maint, "JOURNAL", control / "active.json"),
+                patch.object(maint, "db_info", side_effect=lambda _, name: databases.get(name)),
+                patch.object(maint, "no_clients"), patch.object(maint, "sql") as sql,
+            ):
+                rows = maint.checkpoint_inventory(cfg)
+                self.assertEqual([row["eligible"] for row in rows], [False, False, True, False])
+                with self.assertRaisesRegex(RuntimeError, "protected"):
+                    maint.prune_checkpoint(cfg, rows[0]["id"])
+                maint.MARKER.touch()
+                with self.assertRaisesRegex(RuntimeError, "interrupted maintenance"):
+                    maint.prune_checkpoint(cfg, rows[2]["id"])
+                sql.assert_not_called()
+                maint.MARKER.unlink()
+                maint.prune_checkpoint(cfg, rows[2]["id"])
+                sql.assert_called_once_with(cfg, 'DROP DATABASE "' + rows[2]["database"] + '"')
+                self.assertFalse((control / ("database-" + rows[2]["id"] + ".dump")).exists())
 
     def test_pending_requires_matching_history(self):
         with tempfile.TemporaryDirectory() as directory:

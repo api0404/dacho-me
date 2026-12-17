@@ -1,8 +1,8 @@
 # 13 — Provider adapters and physical activity
 
-**Status:** Initial implementation candidate in PR #27; further migration and production acceptance pending  
-**Decision / review date:** 2026-12-14  
-**Reviewed source:** [185ab98](https://github.com/api0404/dacho-me/commit/185ab988224e4b0ce3b278ab85674ceff488bb22); relevant files also read from `main`.  
+**Status:** Shared runtime, physical activity, Skiline and experimental RENPHO implemented at audited source 822120d; live provider and device acceptance remains open  
+**Decision date:** 2026-12-14; checkpoint reviewed 2026-12-17  
+**Reviewed source:** [822120d](https://github.com/api0404/dacho-me/commit/822120ddc169e0b625471576fad02d54af2ca1f7); [audit evidence](../audits/technical-debt-2026-12-17/verification.md). The initial design and source audit below remain historical context.  
 **Priority:** P1 — acquisition and provider boundaries; preserve existing release gates.  
 **Related:** [Architecture](../architecture-and-integrations.md), [Timeline](11-unified-timeline.md), [Semantic analytics](12-semantic-analytics.md), [Boostcamp runbook](../../infra/boostcamp-runbook.md), [Places](../places.md), [repository guide](../../AGENTS.md).
 
@@ -20,7 +20,7 @@ Non-goals: microservices, dynamic plugin loading, arbitrary executable adapters,
 | --- | --- | --- |
 | Activity workspace is identified as Boostcamp | [page.ts](../../client/src/shared/page.ts), client/src/features/boostcamp/ | Provider-neutral workspace, preserve /training URLs and navigation state |
 | Module availability equals provider grant | [modules.ts](../../server/src/domains/identity/modules.ts), [training routes](../../server/src/domains/training/routes.ts), [OAuth](../../server/src/domains/integrations/oauth.ts) | Separate domain grants from connection state; migrate existing grants without widening access |
-| Training imports a provider-owned Workout type | [ingest.ts](../../server/src/domains/training/ingest.ts), [worker.ts](../../server/src/domains/boostcamp/worker.ts) | Move normalized workout contract into training; provider maps into it |
+| Training imports a provider-owned Workout type | [ingest.ts](../../server/src/domains/training/ingest.ts), [provider adapter](../../server/src/integrations/providers/boostcamp.ts) | Move normalized workout contract into training; provider maps into it |
 | Sync control lives in provider HTTP routes | [Boostcamp routes](../../server/src/domains/boostcamp/routes.ts), [0012 migration](../../server/migrations/0012-boostcamp.sql), [server bootstrap](../../server/server.ts) | Extract reusable connection/run/lease orchestration; HTTP and MCP call services |
 | Training session identity lacks explicit provider/account namespace | [0011 migration](../../server/migrations/0011-training.sql), [ingest.ts](../../server/src/domains/training/ingest.ts) | External mappings with explicit namespace; preserve canonical historical IDs and existing reconciliation |
 | Workout plan storage is Boostcamp-specific | [program versions](../../server/migrations/0030-boostcamp-program-versions.sql), [program service](../../server/src/domains/training/boostcamp-program.ts) | Keep existing plan/version behavior; provider-neutral import contract only where justified |
@@ -41,7 +41,7 @@ Proposed layout (adjust paths to existing conventions, not a mandate to move eve
 ```text
 server/src/
   integrations/
-    runtime/       registry, connection store, scheduler, claims, runs, worker transport
+    runtime/       registry, connection store, scheduler, claims, runs, provider transport
     providers/
       boostcamp/   authentication, upstream retrieval, normalized training payload
       skiline/     authentication, upstream retrieval, normalized ski payload
@@ -226,5 +226,10 @@ Synthetic PostgreSQL coverage exercises claim exclusion, stale writes and finali
 
 The JSON preview/upload routes and file-import UI are retired. After connecting or reconnecting, the account-scoped scheduler discovers and imports the verified widget season range (2009 through the current October-based season), including empty seasons. The research did not establish a separate upstream season-list API, so this is a bounded discovery sweep, not an inferred provider list. Each unit claims the shared provider lease and stores summaries, profiles and durable season progress together. Missing profiles resume in subsequent batches, and failed seasons are deferred rather than blocking undiscovered seasons. Existing connected accounts also enter discovery. Once initial coverage is complete, the current season is revisited every six hours, including rollover to a new season. A manual history refresh queues a new full sweep; auth failures stop until reconnect. No automatic token renewal is assumed. The API-only flow uses existing tables and provider_state, with no new migration. The old JSON upload is not a fallback. CI and real authenticated provider acceptance are separate release checks.
 
-## Native Boostcamp and RENPHO transport candidate — 2026-12-17
-Both providers now use TypeScript adapters over bounded HTTPS calls, preserving existing stored credentials, stable import identities, domain contracts and the lifecycle. Node crypto implements the RENPHO wire protocol; no Python subprocess is retained in the new application. The earlier subprocess design above is historical. Synthetic tests cover transport, identity, normalization, program matching, profile isolation, and pagination. CI and live provider acceptance are separate gates. The root-owned VPS release receiver must be updated before deployment; see the release runbook.
+
+### 2026-12-17 hardening follow-up
+
+A11: separate worker launch, timeout, output-limit, nonzero-exit, JSON and schema failure classes in operator diagnostics. Do not log worker payloads, stderr, credentials or account identifiers. RENPHO maps malformed/invalid worker responses to its existing invalid-response state; Boostcamp retains its existing public failure contract. Last successful sync already has a connection-status field. Incremental RENPHO reconciliation, representative run budgets and live provider acceptance remain open. The follow-up adds synthetic worker fixtures; CI is separate.
+
+## Native provider cutover
+Boostcamp and RENPHO now use direct TypeScript HTTPS adapters. Provider-specific Python transport and dependencies are retired. Existing credentials and normalized import contracts remain in place. Live provider acceptance is separate from synthetic tests. The release receiver must be upgraded before deploying the worker-free bundle.

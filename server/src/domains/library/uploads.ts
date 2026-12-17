@@ -86,7 +86,7 @@ export const parseMultipart = async (
         if (name === "muteAudio") muteAudio = value === "true";
       });
       parser.on("file", (_name, stream, info) => {
-        originalName = info.filename;
+        originalName = info.filename ?? originalName;
         mime = info.mimeType;
         stream.on("data", (piece) => {
           bytes += piece.length;

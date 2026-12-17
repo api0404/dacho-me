@@ -1,0 +1,7 @@
+[Unit]
+Description=Check dacho.me PostgreSQL release checkpoint headroom
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/dacho-promote-release --check-checkpoint-headroom

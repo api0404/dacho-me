@@ -21,7 +21,7 @@ SERVICE = "dacho-me.service"
 POSTGRES_AUTHORITY = Path("/etc/dacho-me-postgres-authoritative")
 MIGRATION_ENV = Path("/etc/dacho-me-migrate.env")
 MIGRATION_USER = "dacho-migrate"
-PROTOCOL = "3"
+PROTOCOL = "4"
 # Isolated Python deliberately ignores the script directory; only the
 # operator-installed root-owned library is imported by the production helper.
 if __name__ == "__main__":
@@ -168,7 +168,7 @@ def verified_target(release, stopped_runtime=None):
     if not script.is_file():
         raise RuntimeError("Release is missing the production PostgreSQL migration runner.")
     manifest = script.with_name("release-migration-protocol")
-    if not manifest.is_file() or manifest.stat().st_size != len(PROTOCOL) + 1 or manifest.read_text() != PROTOCOL + "\n":
+    if not manifest.is_file() or manifest.stat().st_size != 2 or manifest.read_text() not in {"3\n", PROTOCOL + "\n"}:
         raise RuntimeError(f"Release requires a different migration helper protocol. Expected protocol {PROTOCOL}.")
     service, user, group, env = stopped_runtime or runtime_environment()
     runtime = isolated_unit(user, release) + [
@@ -250,23 +250,59 @@ def restore_saved_link(path, saved, candidate):
     previous.rename(path)
 
 
-def verify_web(maintenance=False):
-    base = ["/usr/bin/curl", "-fsS", "--max-time", "8",
-            "--resolve", "dacho.me:443:127.0.0.1"]
-    if maintenance:
-        # The public profile shell intentionally returns 503 in maintenance.
-        # Check the real HTTPS proxy to the candidate DB health endpoint and
-        # a static resource from the switched web release, without admitting writes.
-        response = subprocess.run(base + ["https://dacho.me/api/health"],
-                                  capture_output=True, text=True, check=True)
-        health = json.loads(response.stdout)
-        if health.get("ok") is not True or health.get("maintenance") is not True:
-            raise RuntimeError("HTTPS candidate health check did not confirm maintenance.")
-        subprocess.run(base + ["https://dacho.me/manifest.json"],
-                       stdout=subprocess.DEVNULL, check=True)
-    else:
-        subprocess.run(base + ["https://dacho.me/"],
-                       stdout=subprocess.DEVNULL, check=True)
+def https_get(host, path, expected_status=200):
+    response = subprocess.run(
+        ["/usr/bin/curl", "--silent", "--show-error", "--max-time", "8",
+         "--max-filesize", str(4 * 1024 * 1024), "--write-out", "\n%{http_code}",
+         "--resolve", f"{host}:443:127.0.0.1", f"https://{host}{path}"],
+        capture_output=True, check=True,
+    )
+    body, _, status = response.stdout.rpartition(b"\n")
+    if status != str(expected_status).encode():
+        raise RuntimeError(f"HTTPS probe for {host}{path} expected {expected_status} and got {status.decode('ascii', 'replace')}.")
+    return body
+
+
+def check_release_id(release):
+    version = release / "server/dist/scripts/release-migration-protocol"
+    marker = release / "server/dist/release-id"
+    if not marker.exists() and (not version.is_file() or version.read_text() == "3\n"):
+        return None  # Retained releases prepared with the previous helper.
+    sha = release.name.split("-")[0]
+    asset = release / "web/assets" / f"release-{sha}.txt"
+    if not re.fullmatch(r"[a-f0-9]{40}", sha) or any(
+        not path.is_file() or path.stat().st_size != 41 or path.read_text() != sha + "\n"
+        for path in (marker, asset)
+    ):
+        raise RuntimeError("Backend and web release identities must match the candidate.")
+    return sha
+
+
+def verify_web(release, maintenance=False):
+    sha = check_release_id(release)
+    health = json.loads(https_get("dacho.me", "/api/health"))
+    if not isinstance(health, dict) or health.get("ok") is not True or (health.get("maintenance") is True) != maintenance:
+        raise RuntimeError("HTTPS health returned unexpected readiness or maintenance status.")
+    if sha and (health.get("release") != sha
+                or https_get("dacho.me", f"/assets/release-{sha}.txt") != (sha + "\n").encode()):
+        raise RuntimeError("HTTPS served an unexpected backend or web release identity.")
+    https_get("dacho.me", "/manifest.json")
+    if not maintenance:
+        shell = https_get("dacho.me", "/")
+        if b"<html" not in shell.lower():
+            raise RuntimeError("Public HTTPS probe did not return an HTML shell.")
+        https_get("app.dacho.me", "/api/account/access", expected_status=401)
+
+
+def finish_maintenance_release(release, state):
+    try:
+        verify_web(release)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        maint.archive_journal(state, "postcheck")
+        raise RuntimeError(
+            f"Traffic is open after migration. Investigate the failed HTTPS probe before any database reversal: {error}"
+        ) from error
+    maint.archive_journal(state, "success")
 
 
 def rollback_maintenance(state):
@@ -298,6 +334,7 @@ def maintenance_release(release, runtime, cfg, rows, pending):
     original = maint.db_info(cfg, cfg["database"])
     if not original or not original["allow"] or original["template"] or original["limit"] == 0:
         raise RuntimeError("Live database is not eligible for maintenance promotion.")
+    maint.require_checkpoint_capacity(cfg, original["size"])
     run = secrets.token_hex(8)
     state = {"id": run, "release": release.name, "config": cfg, "original": original,
              "checkpoint": "dacho_checkpoint_" + run, "failed": "dacho_failed_" + run,
@@ -312,17 +349,19 @@ def maintenance_release(release, runtime, cfg, rows, pending):
         maint.candidate_database(cfg, state)
         maint.phase(state, "migrating")
         migrate(release, stopped_runtime=runtime)
+        if maint.pending(release, maint.ledger(cfg)):
+            raise RuntimeError("Candidate still has pending migrations.")
         maint.phase(state, "switching")
         switch(SERVER, release / "server")
         switch(WEB, release / "web")
         maint.clear(maint.BLOCKED)
         restart(expected_maintenance=True)
-        verify_web(maintenance=True)
+        verify_web(release, maintenance=True)
         # Persist the irreversible rollback boundary before admitting writes.
         maint.phase(state, "committed")
         maint.clear(maint.MARKER)
-        maint.archive_journal(state, "success")
         print("Retained disabled checkpoint database: " + state["checkpoint"], flush=True)
+        finish_maintenance_release(release, state)
     except BaseException:
         # Trust the durable journal, not a phase that may have failed to fsync.
         recorded = json.loads(maint.JOURNAL.read_text()) if maint.JOURNAL.is_file() else None
@@ -339,7 +378,7 @@ def recovery():
         maint.clear(maint.BLOCKED)
         restart(expected_maintenance=maint.MARKER.exists())
         maint.clear(maint.MARKER)
-        maint.archive_journal(state, "success")
+        finish_maintenance_release(RELEASES / state["release"], state)
     else:
         rollback_maintenance(state)
 
@@ -352,6 +391,7 @@ def release_lock():
 
 
 def promote(release):
+    check_release_id(release)
     if POSTGRES_AUTHORITY.is_file() and not (release / "server/dist/migrations").is_dir():
         raise RuntimeError("The live database is PostgreSQL. Choose a PostgreSQL-backed release.")
     if POSTGRES_AUTHORITY.is_file():
@@ -374,7 +414,7 @@ def promote(release):
         changed.append((SERVER, switch(SERVER, release / "server")))
         restart()
         changed.append((WEB, switch(WEB, release / "web")))
-        verify_web()
+        verify_web(release)
     except BaseException:
         for link, backup in reversed(changed):
             try:
@@ -389,6 +429,25 @@ def promote(release):
 
 
 def main():
+    args = sys.argv[1:]
+    if os.geteuid() == 0 and args in (["--checkpoint-report"], ["--check-checkpoint-headroom"]):
+        with release_lock():
+            cfg = maint.config()
+            database = maint.db_info(cfg, cfg["database"])
+            if not database:
+                raise RuntimeError("Live database is missing from the configured cluster.")
+            if args == ["--check-checkpoint-headroom"]:
+                maint.require_checkpoint_capacity(cfg, database["size"])
+                return
+            free, required = maint.checkpoint_capacity(cfg, database["size"])
+            print(json.dumps({"free_bytes": free, "required_bytes": required, "headroom_ok": free >= required,
+                              "recovery_active": any(path.exists() for path in (maint.JOURNAL, maint.MARKER, maint.BLOCKED)),
+                              "checkpoints": maint.checkpoint_inventory(cfg)}, indent=2))
+        return
+    if os.geteuid() == 0 and len(args) == 2 and args[0] == "--prune-checkpoint":
+        with release_lock():
+            maint.prune_checkpoint(maint.config(), args[1])
+        return
     if os.geteuid() == 0 and sys.argv[1:] == ["--recover"]:
         with release_lock():
             recovery()

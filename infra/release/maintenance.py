@@ -8,12 +8,16 @@ import secrets
 import shutil
 import stat
 import subprocess
+import time
 
 CONTROL = Path("/var/lib/dacho-release-control")
 CONFIG = Path("/etc/dacho-me-release-db.json")
 MARKER = CONTROL / "maintenance"
 BLOCKED = CONTROL / "blocked"
 JOURNAL = CONTROL / "active.json"
+CHECKPOINT_MAX_AGE = 30 * 24 * 60 * 60
+CHECKPOINT_MIN_SUCCESS = 2
+DISK_RESERVE = 1024 * 1024 * 1024
 
 
 def config():
@@ -165,18 +169,26 @@ def digest(source):
     return h.hexdigest()
 
 
-def checkpoint(cfg, state):
-    name = cfg["database"]
-    # Existing app connections must already have drained. A zero connection
-    # limit excludes new non-superuser connections during archive creation.
-    sql(cfg, f"ALTER DATABASE {ident(name)} CONNECTION LIMIT 0")
-    no_clients(cfg, name)
+def checkpoint_capacity(cfg, database_size):
     data = Path(sql(cfg, "SHOW data_directory"))
     if sql(cfg, "SELECT count(*) FROM pg_tablespace WHERE spcname NOT IN ('pg_default','pg_global')") != "0":
         raise RuntimeError("Custom PostgreSQL tablespaces require a reviewed maintenance plan.")
-    required = state["original"]["size"] * 2 + 64 * 1024 * 1024
-    if min(shutil.disk_usage(CONTROL).free, shutil.disk_usage(data).free) < required:
-        raise RuntimeError("Insufficient space for retained checkpoint and candidate.")
+    free = min(shutil.disk_usage(CONTROL).free, shutil.disk_usage(data).free)
+    return free, database_size * 2 + DISK_RESERVE
+
+
+def require_checkpoint_capacity(cfg, database_size):
+    free, required = checkpoint_capacity(cfg, database_size)
+    if free < required:
+        raise RuntimeError(f"Checkpoint headroom too low ({free} available, {required} required bytes). Run --checkpoint-report.")
+
+
+def checkpoint(cfg, state):
+    name = cfg["database"]
+    require_checkpoint_capacity(cfg, state["original"]["size"])
+    # The zero limit excludes new non-superuser connections during archive creation.
+    sql(cfg, f"ALTER DATABASE {ident(name)} CONNECTION LIMIT 0")
+    no_clients(cfg, name)
     path = Path(state["dump"])
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as out:
@@ -216,6 +228,7 @@ def candidate_database(cfg, state):
     if not restored or restored["oid"] == state["original"]["oid"] or ledger(cfg) != state["ledger"]:
         raise RuntimeError("Restored candidate database failed identity/history verification.")
     sql(cfg, f"ALTER DATABASE {ident(name)} CONNECTION LIMIT {state['original']['limit']}")
+    state["candidate_oid"] = restored["oid"]
     phase(state, "candidate_ready")
 
 
@@ -249,4 +262,66 @@ def restore_database(cfg, state):
 
 def archive_journal(state, prefix):
     os.replace(JOURNAL, CONTROL / (prefix + "-" + state["id"] + ".json"))
+    sync_dir()
+
+
+def checkpoint_inventory(cfg, now=None):
+    """Report only retained sets identified by completed journals for this cluster."""
+    now = time.time() if now is None else now
+    entries = []
+    for journal in CONTROL.glob("*.json"):
+        match = re.fullmatch(r"(success|rollback|postcheck)-([a-f0-9]{16})\.json", journal.name)
+        if not match:
+            continue
+        outcome, run = match.groups()
+        info = journal.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise RuntimeError("Unexpected checkpoint journal type.")
+        state = json.loads(journal.read_text())
+        phase_name = "rolled_back" if outcome == "rollback" else "committed"
+        if state.get("id") != run or state.get("phase") != phase_name or state.get("config") != cfg:
+            continue
+        database = ("dacho_failed_" if outcome == "rollback" else "dacho_checkpoint_") + run
+        expected_oid = state.get("candidate_oid") if outcome == "rollback" else state["original"]["oid"]
+        recorded_name = state["failed" if outcome == "rollback" else "checkpoint"]
+        dump = CONTROL / ("database-" + run + ".dump")
+        if database != recorded_name or database == cfg["database"] or str(dump) != state.get("dump"):
+            raise RuntimeError("Unexpected checkpoint artifact identity.")
+        try:
+            dump_info = dump.lstat()
+        except FileNotFoundError:
+            dump_info = None
+        current = db_info(cfg, database)
+        verified = not current or bool(expected_oid and current["oid"] == expected_oid
+                                       and not current["allow"] and not current["template"])
+        verified = verified and (not dump_info or stat.S_ISREG(dump_info.st_mode))
+        entries.append({
+            "id": run, "outcome": outcome, "database": database if current else None,
+            "database_bytes": current["size"] if current else 0,
+            "dump_bytes": dump_info.st_size if dump_info else 0,
+            "dump_present": dump_info is not None, "verified": verified,
+            "created": info.st_mtime, "eligible": False,
+        })
+
+    entries.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
+    successes = [row for row in entries if row["outcome"] == "success" and row["verified"]
+                 and row["database"] and row["dump_bytes"]]
+    if len(successes) >= CHECKPOINT_MIN_SUCCESS:
+        protected = {row["id"] for row in successes[:CHECKPOINT_MIN_SUCCESS]}
+        for row in entries:
+            row["eligible"] = bool(row["verified"] and row["id"] not in protected
+                                   and now - row["created"] >= CHECKPOINT_MAX_AGE
+                                   and (row["database"] or row["dump_present"]))
+    return entries
+
+
+def prune_checkpoint(cfg, run):
+    ensure_idle()
+    row = next((row for row in checkpoint_inventory(cfg) if row["id"] == run and row["eligible"]), None)
+    if not row:
+        raise RuntimeError("Checkpoint is protected, unverified, or inside retention.")
+    if row["database"]:
+        no_clients(cfg, row["database"])
+        sql(cfg, f"DROP DATABASE {ident(row['database'])}")
+    (CONTROL / ("database-" + run + ".dump")).unlink(missing_ok=True)
     sync_dir()

@@ -1,6 +1,6 @@
 # 11 — Unified Timeline: cross-domain read model
 
-**Status:** Implementation candidate; CI and live acceptance pending  
+**Status:** Implemented at audited release 822120d; physical acceptance, calendar semantics and read-budget work remain open  
 **Priority:** P1  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** 06–09 for full Digital/Journal coverage; an existing-domain prototype may start earlier. Widgets and Notion not prerequisites.
@@ -43,9 +43,9 @@ Follow the repository test and release guide. Record exact test commands, paths 
 
 ## Checkpoint
 
-- Status: Implementation candidate; verification pending
-- Implementation commit: —
-- Verification evidence: —
+- Status: Implemented in audited release; remaining acceptance tracked in A07–A08.
+- Reviewed implementation baseline: [822120d](https://github.com/api0404/dacho-me/commit/822120ddc169e0b625471576fad02d54af2ca1f7)
+- Verification evidence: [Technical debt audit verification](../audits/technical-debt-2026-12-17/verification.md)
 - Decisions / remaining work: Read-only source projections, account-local day bounds, per-source scopes, no database migration. Calendar deferred pending separate consent and synchronization design; optional device-specific Home widget added. Verify performance, browser and PostgreSQL isolation.
 
 - Production feedback: dense foreground switches made the initial chart unbounded. Follow-up groups digital observations into daily activity windows (up to five-minute gaps, excluded from active duration), consolidates adjacent visits with evidence retained, exposes named trips and zone colors, and removes artificial interval collision width. Dense regression cases added; production visual acceptance remains pending.

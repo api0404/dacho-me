@@ -277,6 +277,18 @@ try{
  await done.click();
  assert.deepEqual(await cards.evaluateAll(items=>items.filter(card=>card.scrollWidth>card.clientWidth+1).map(card=>card.className)),[]);
  assert.equal(await page.locator('.weekly-trend dt').first().isVisible(),true,'weekly metrics keep their labels on narrow cards');
+ for(const theme of ['dark','light']){
+  await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+  const unbroken=await page.locator('.home-goals').evaluate(card=>{
+   const oneLine=element=>{
+    const nodes=[...element.childNodes].filter(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+    return nodes.length>0&&nodes.every(node=>{const range=document.createRange();range.selectNodeContents(node);return range.getClientRects().length===1;});
+   };
+   const percentages=[...card.querySelectorAll('.widget-progress-label strong')];
+   return oneLine(card.querySelector('h3'))&&percentages.length>0&&percentages.every(oneLine);
+  });
+  assert.equal(unbroken,true,'Goals heading and percentages stay on one line in narrow '+theme+' cards');
+ }
  await page.screenshot({path:screenshots+'/home-all-half.png',fullPage:true});
  await customize.click();
  await page.getByRole('button',{name:'Add card',exact:true}).click();

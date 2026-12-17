@@ -30,7 +30,9 @@ The API listens on `127.0.0.1:8787`. Test it from a second terminal with `curl -
 
 Run `npm --prefix client run dev` for Vite. Its proxy forwards API, auth, and integration paths to port 8787. Host-constrained routes, trusted origins, and secure auth cookies still apply. Use the mocked browser tests for workspace UI work without configured HTTPS hostnames.
 
-Boostcamp and RENPHO use native TypeScript provider adapters. No Python environment is required for application runtime or provider tests. See the [Boostcamp runbook](../infra/boostcamp-runbook.md).
+Native provider adapters use Node.js without additional runtime packages. The Windows build has its own pinned Python environment and saves its resolved versions in the CI artifact. The scheduled [dependency review workflow](../.github/workflows/dependency-review.yml) checks the npm lockfiles and Windows build dependencies.
+
+Boostcamp and RENPHO use native TypeScript provider adapters. No Python environment is required for application runtime or provider tests.
 
 ## Routes and data ownership
 

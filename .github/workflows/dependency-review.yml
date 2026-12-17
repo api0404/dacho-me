@@ -1,0 +1,59 @@
+name: Dependency review
+
+on:
+  schedule:
+    - cron: '21 6 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**/package-lock.json'
+      - 'agents/digital-activity/requirements-build.txt'
+      - '.github/workflows/dependency-review.yml'
+  pull_request:
+    paths:
+      - '**/package-lock.json'
+      - 'agents/digital-activity/requirements-build.txt'
+      - '.github/workflows/dependency-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [server, client]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.14.0'
+      - run: npm --prefix "${{ matrix.project }}" audit --audit-level=high
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            requirements: agents/digital-activity/requirements-build.txt
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install audit tool
+        run: python -m pip install pip-audit==2.10.1
+      - name: Review pinned PyPI dependencies
+        shell: bash
+        run: |
+          python -m pip_audit --no-deps --disable-pip --strict -r "${{ matrix.requirements }}"

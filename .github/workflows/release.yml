@@ -121,6 +121,10 @@ jobs:
           wait "$client" || failed=1
           if [[ -n "$system" ]]; then wait "$system" || failed=1; fi
           exit "$failed"
+      - name: Check npm dependency advisories
+        run: |
+          npm --prefix server audit --audit-level=high
+          npm --prefix client audit --audit-level=high
       - name: Install headless Chromium for the Training check
         if: steps.scope.outputs.fast == 'true'
         working-directory: client
@@ -142,6 +146,8 @@ jobs:
           mkdir -p "$bundle/server" "$bundle/web"
           cp -r server/dist server/package.json server/package-lock.json "$bundle/server/"
           cp -r client/dist/. "$bundle/web/"
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/server/dist/release-id"
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/web/assets/release-$GITHUB_SHA.txt"
           tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -196,6 +202,8 @@ jobs:
           tar -tzf dacho-release.tar.gz > /dev/null
           tar -tzf dacho-release.tar.gz server/dist/scripts/release-migrations.mjs >/dev/null
           tar -tzf dacho-release.tar.gz server/dist/scripts/postgres-migrations.mjs >/dev/null
+          test "$(tar -xOzf dacho-release.tar.gz server/dist/release-id)" = "$GITHUB_SHA"
+          test "$(tar -xOzf dacho-release.tar.gz "web/assets/release-$GITHUB_SHA.txt")" = "$GITHUB_SHA"
           printf 'Verified package for `%s` from run %s.\n' "$GITHUB_SHA" "$BUILD_RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Migrate PostgreSQL and deploy to dacho.me
         if: inputs.deploy
@@ -223,7 +231,10 @@ jobs:
           # Require the upgraded, root-owned VPS deployment helper before upload.
           ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
-            dacho-deploy@vps.dacho.me "probe-migrations 3" </dev/null
+            dacho-deploy@vps.dacho.me "probe-migrations 4" </dev/null
+          ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
+            dacho-deploy@vps.dacho.me "probe-native-providers" </dev/null
           ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
             dacho-deploy@vps.dacho.me "deploy $GITHUB_SHA" < dacho-release.tar.gz

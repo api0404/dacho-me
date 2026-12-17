@@ -56,7 +56,10 @@ def main():
     if command == "probe":
         print("dacho-deploy is ready")
         return
-    if command in {"probe-migrations", "probe-migrations 3"}:
+    if command == "probe-native-providers":
+        print("Native provider release receiver ready")
+        return
+    if command in {"probe-migrations", "probe-migrations 4"}:
         subprocess.run(["/usr/bin/sudo", "-n", PROMOTE], input=command + "\n", text=True, check=True)
         return
     match = re.fullmatch(r"deploy ([0-9a-f]{40})", command)
