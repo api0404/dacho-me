@@ -24,7 +24,7 @@ test("Production release tools require explicit owner consent, verify exact main
   const { seal } = await import("../../dist/src/shared/credential-seal.js");
   const { defaultNotionScopes, connectionPermissions } = await import("../../dist/src/domains/notion/permissions.js");
   const { noModules } = await import("../../dist/src/domains/identity/modules.js");
-  const { deployRelease } = await import("../../dist/src/domains/integrations/release-tools.js");
+  const { deployRelease, advanceQueuedRelease } = await import("../../dist/src/domains/integrations/release-tools.js");
   assert.ok(!defaultNotionScopes.some(scope => scope.startsWith("deployment:")));
   assert.ok(!connectionPermissions({ command_source_id: "source", command_scopes: null }, noModules, true).effective.some(scope => scope.startsWith("deployment:")));
   const permissions = ["deployment:read", "deployment:write"];
@@ -83,17 +83,37 @@ test("Production release tools require explicit owner consent, verify exact main
   ci = "pending";
   const request = command("deploy_release", { expectedSha: sha, confirm: true });
   const results = await Promise.all([execute(owner, request), deployRelease(owner, sha), deployRelease(owner, sha)]);
+  assert.equal(sent, 0, "pending CI must not occupy an Actions runner");
+  assert.ok(results.some(result => (result.data ?? result).request?.state === "queued"));
+  assert.equal((await advanceQueuedRelease(owner, sha)).state, "queued");
+  ci = "success";
+  await Promise.all([advanceQueuedRelease(owner, sha), advanceQueuedRelease(owner, sha)]);
   assert.equal(sent, 1);
-  assert.ok(results.some(result => (result.data ?? result).request?.state === "accepted"));
+  assert.equal((await advanceQueuedRelease(owner, sha)).state, "accepted");
   assert.equal((await execute(owner, request)).data.duplicate, true);
   assert.equal((await execute(owner, command("get_deployment_status", { sha }))).data.promotionSucceeded, true);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM core.write_receipts WHERE operation='release-deployment'")).rows[0].n, 1);
 
   sha = "b".repeat(40); dispatched = null; mode = "unknown"; ci = "missing";
-  const lost = await deployRelease(owner, sha);
-  assert.equal(lost.request.state, "unknown");
+  const queued = await deployRelease(owner, sha);
+  assert.equal(queued.request.state, "queued");
+  assert.equal(sent, 1);
+  const lost = await advanceQueuedRelease(owner, sha, Date.now()+61_000);
+  assert.equal(lost.state, "unknown");
   assert.equal((await deployRelease(owner, sha)).duplicate, true);
   assert.equal(sent, 2, "a missing push run may queue validation, but a lost dispatch response must never trigger a second request");
+
+  const lostSha = sha;
+  sha = "c".repeat(40); ci = "pending";
+  assert.equal((await deployRelease(owner, sha)).request.state, "queued");
+  const superseded = sha;
+  sha = "d".repeat(40);
+  assert.equal((await advanceQueuedRelease(owner, superseded)).state, "superseded");
+  assert.equal((await deployRelease(owner, sha)).request.state, "queued");
+  ci = "failure";
+  assert.equal((await advanceQueuedRelease(owner, sha)).state, "blocked");
+  assert.equal(sent, 2);
+  sha = lostSha;
 
   await t.test("release API 502 stays local, retries back off and terminal acknowledgement does not execute again", async t => {
     process.env.DACHO_NOTION_ADAPTER_ENABLED = "true";

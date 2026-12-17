@@ -4,22 +4,28 @@ The GitHub **Checks and release** workflow runs on pull requests and pushes to
 `main` that include non-documentation changes. Documentation-only changes under
 `docs/**`, root README.md / AGENTS.md, or Markdown under `infra/` do not start
 automatic checks or builds. Mixed code and documentation changes still run checks.
-A qualifying push to `main` publishes a release package after its required checks
-pass. Start production promotion manually on `main`. The workflow downloads the
-package from the push run for that exact commit and waits if its checks are
-still in progress. If a successful push package has expired, the manual run
-rebuilds and runs full validation. A docs-only main commit has no automatic
-package; an explicit manual workflow can build and fully validate that exact
-commit if requested. A failed push run must be resolved first. The owner-authorized MCP adapter can dispatch while the push run is pending (or not yet registered); this workflow owns package selection and validation, exactly as with a manual dispatch. If branch rules
-later require this workflow as a status check, review the path filters because
-skipped workflows may leave required checks pending.
+A qualifying push to main runs the complete release gate (both builds, npm audits,
+backend, PostgreSQL, Chromium/WebKit, infrastructure tests) before publishing
+the package. PR checks use the conservative impact classifier: known isolated
+frontend features run the client build, all model tests and relevant Chromium
+smokes; provider-only changes run the backend and PostgreSQL suite without
+browser jobs. Shared, mixed, sensitive, unknown and infrastructure changes use
+the full suite. Superseded PR and main check jobs are cancelled; production
+promotion is never cancelled in progress by CI concurrency.
 
-Training overview template and CSS changes can publish their package after the
-client and server builds and Training browser smoke test pass. The workflow
-compares them with the most recent successful full check of an ancestor on
-`main`. Training logic, shared code, tests, workflow changes, and changes whose
-scope cannot be verified require the full suite before packaging. The full suite
-still runs after packaging a Training UI change.
+The owner-authorized MCP adapter persists an exact-SHA approval on the server.
+The release scheduler checks queued approvals every 15 seconds and dispatches
+only after successful main CI. A changed main SHA, failed check, revoked
+authorization or expired approval blocks dispatch. No GitHub runner polls for
+an artifact. If a docs-only commit has no push check after a 60-second
+registration grace period, or a successful package expires, the dispatched
+workflow runs full validation. Manual dispatch while known checks are pending
+fails fast; use MCP or dispatch after CI succeeds. A dispatch with an ambiguous
+response is never retried automatically.
+
+The first deployment of this queue implementation must be requested after main
+checks finish, because the previously installed server still dispatches immediately.
+The worker-free VPS receiver prerequisite remains unchanged.
 
 ```sh
 gh workflow run release.yml --ref main -f deploy=true

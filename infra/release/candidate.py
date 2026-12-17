@@ -61,6 +61,9 @@ def choose_package(repo, head):
 def find_package(repo, head):
     package, pending = choose_package(repo, head)
     if pending and trusted_pushes(repo, head_sha=head):
+        package, pending = choose_package(repo, head)
+        if not pending:
+            return package
         raise RuntimeError("Main checks are still running. Dispatch after success; MCP queues outside Actions.")
     return package
 

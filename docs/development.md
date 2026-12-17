@@ -70,3 +70,6 @@ For layout changes, use representative screenshots with fixture data, including 
 
 ### Backend test environment
 Run unit tests through `npm --prefix server run test:built` (or `npm --prefix server test` to build first). The Node test runner preloads `server/test/bootstrap.mjs`, which generates a synthetic signing secret before any application imports. For a single test, run `cd server && node --import ./test/bootstrap.mjs --test test/widgets.test.mjs`. Do not add signing-secret setup to individual unit tests or change production config validation. PostgreSQL integration tests continue to use their isolated disposable fixtures.
+
+### CI impact policy
+PR-only validation is classified by `infra/release/impact.py` from the actual checked merge parents. Unknown/mixed/shared/security/schema changes fall back to full validation. Every main candidate runs the entire release suite before packaging. The scheduled dependency review still checks npm advisories; release checks perform their own explicit audit for full validation. Superseded check jobs cancel automatically; deployment jobs retain serial, non-cancelling promotion.
