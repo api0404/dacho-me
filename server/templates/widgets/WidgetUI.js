@@ -29,43 +29,21 @@ const WidgetUI = (() => {
   }
   function progress(stack, value, target, width, height = 4) {
     const fraction = Number.isFinite(value) && Number.isFinite(target) && target > 0 ? Math.max(0, Math.min(1, value / target)) : 0;
-    if (typeof stack.addProgress === "function") {
-      const indicator = stack.addProgress(fraction * 100, { style: "linear", progressColor: theme.accent, trackColor: theme.track, thickness: height });
-      indicator.size = new Size(width, height);
-      return indicator;
-    }
-    const ctx = new DrawContext();
-    ctx.size = new Size(width, height);
-    ctx.opaque = false;
-    ctx.respectScreenScale = true;
-    function capsule(length, color) {
-      if (length <= 0) return;
-      const radius = Math.min(height / 2, length / 2);
-      const path = new Path();
-      path.addRoundedRect(new Rect(0, 0, length, height), radius, radius);
-      ctx.setFillColor(color);
-      ctx.addPath(path);
-      ctx.fillPath();
-    }
-    capsule(width, theme.track);
-    capsule(width * fraction, theme.accent);
-    const image = stack.addImage(ctx.getImage());
-    image.imageSize = new Size(width, height);
-    return image;
+    const indicator = stack.addProgress(fraction * 100, { style: "linear", progressColor: theme.accent, trackColor: theme.track, thickness: height });
+    indicator.size = new Size(width, height);
+    return indicator;
   }
   function refresh(stack, value, id = "refresh") {
     const control = stack.addStack();
     control.centerAlignContent();
-    if (typeof control.setAction === "function") {
-      control.backgroundColor = theme.control;
-      control.cornerRadius = 10;
-      control.setPadding(3, 7, 3, 7);
-      const icon = control.addImage(SFSymbol.named("arrow.clockwise").image);
-      icon.imageSize = new Size(10, 10);
-      icon.tintColor = theme.muted;
-      control.addSpacer(space.xs);
-      control.setAction("Refresh widget data", { id });
-    }
+    control.backgroundColor = theme.control;
+    control.cornerRadius = 10;
+    control.setPadding(3, 7, 3, 7);
+    const icon = control.addImage(SFSymbol.named("arrow.clockwise").image);
+    icon.imageSize = new Size(10, 10);
+    icon.tintColor = theme.muted;
+    control.addSpacer(space.xs);
+    control.setAction("Refresh widget data", { id });
     text(control, value, 10, theme.muted, "medium");
     return control;
   }
