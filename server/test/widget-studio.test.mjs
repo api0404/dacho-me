@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+process.env.BETTER_AUTH_SECRET ??= randomBytes(32).toString("hex");
 const build=process.env.DACHO_TEST_BUILD_DIR||"../dist";
 const {validateWidgetSource}=await import(build+"/src/domains/widgets/studio.js");
 test("syntax checks never execute device code",()=>{
