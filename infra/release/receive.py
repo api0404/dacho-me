@@ -41,19 +41,14 @@ def extract_bundle(stream, release):
 
 def prepare(release):
     server = release / "server"
-    worker = server / "dist/worker"
     for required in (server / "dist/server.js", server / "package-lock.json", release / "web/index.html"):
         if not required.is_file():
             raise ValueError(f"Missing release file: {required.relative_to(release)}")
     env = {**os.environ, "npm_config_cache": str(CACHE / "npm"),
-           "PIP_CACHE_DIR": str(CACHE / "pip"),
            "PATH": "/usr/local/bin:/usr/bin:/bin"}
     subprocess.run(["/usr/local/bin/npm", "ci", "--omit=dev", "--no-audit", "--no-fund"],
                    cwd=server, env=env, check=True)
-    path = worker / ".boostcamp-venv"
-    subprocess.run(["python3", "-m", "venv", str(path)], env=env, check=True)
-    subprocess.run([str(path / "bin/python"), "-m", "pip", "install", "-r",
-                    str(worker / "boostcamp-requirements.txt")], env=env, check=True)
+
 
 
 def main():

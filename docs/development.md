@@ -30,7 +30,7 @@ The API listens on `127.0.0.1:8787`. Test it from a second terminal with `curl -
 
 Run `npm --prefix client run dev` for Vite. Its proxy forwards API, auth, and integration paths to port 8787. Host-constrained routes, trusted origins, and secure auth cookies still apply. Use the mocked browser tests for workspace UI work without configured HTTPS hostnames.
 
-To run the Boostcamp worker separately, create a Python environment with `python3 -m venv local-data/boostcamp-venv` and install `worker/boostcamp-requirements.txt`. A server started from the local build uses the worker environment at `server/dist/worker/.boostcamp-venv`. Create that environment after building because the build replaces `server/dist`. See the [Boostcamp runbook](../infra/boostcamp-runbook.md) for provider configuration and [the CI check script](../infra/release/check.sh) for Linux media and Python dependencies.
+Boostcamp and RENPHO use native TypeScript provider adapters. No Python environment is required for application runtime or provider tests. See the [Boostcamp runbook](../infra/boostcamp-runbook.md).
 
 ## Routes and data ownership
 
@@ -59,7 +59,7 @@ Commands below run from the repository root. Browser tests use the production cl
 | Public profile, routing, or SEO | `npm --prefix client run test:browser -- public-site-browser.mjs hosts-smoke.mjs`. Build both packages for tests that exercise Fastify and the client together. |
 | Auth, MCP, or Boostcamp set identity | Build the server, set `DACHO_TEST_POSTGRES_URL` to a disposable PostgreSQL cluster using a role with `CREATEDB`, then run `npm --prefix server run test:postgres`. Run `npm --prefix server run check:postgres-auth` for the migration smoke test. |
 | Account deletion, Library privacy, Places or recovery | Use the same disposable PostgreSQL setup. Run `npm --prefix server run test:postgres` for the release suite. The media fixture uses FFmpeg and ExifTool, and the recovery fixture uses PostgreSQL client tools, tar and sha256sum. See [the recovery runbook](../infra/release/recovery.md). |
-| Boostcamp worker | With dependencies installed, run `(cd worker && ../local-data/boostcamp-venv/bin/python -B -m unittest discover -s tests -p 'test_*.py')`. |
+| Boostcamp and RENPHO adapters | `cd server && node --import ./test/bootstrap.mjs --test test/provider-adapters.test.mjs` after building. |
 | Release or site configuration | `python3 -B -m unittest discover -s infra/release -p 'test_*.py'` |
 
 Rebuild the client before browser tests after a frontend change. If a browser test fails before it reaches the page, check the installed Playwright browser and its native libraries, the host header for direct API calls, and whether the preview is serving the expected build.

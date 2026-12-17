@@ -67,7 +67,6 @@ install -m 644 "$infra_dir/systemd/dacho-me.service" /etc/systemd/system/dacho-m
 
 media_packages=(); command -v ffmpeg >/dev/null 2>&1 || media_packages+=(ffmpeg); command -v exiftool >/dev/null 2>&1 || media_packages+=(libimage-exiftool-perl)
 command -v pdftotext >/dev/null 2>&1 || media_packages+=(poppler-utils)
-dpkg-query -W -f='${Status}' python3-venv 2>/dev/null | grep -q 'install ok installed' || media_packages+=(python3-venv)
 if [[ ${#media_packages[@]} -gt 0 ]]; then apt-get update; apt-get install -y "${media_packages[@]}"; fi
 
 rm -rf /opt/dacho-me
@@ -78,10 +77,6 @@ while IFS= read -r source; do
   install -D -m 644 "$source" "/opt/dacho-me/$relative"
 done < <(find "$server_dir/dist" -type f -print)
 /usr/local/bin/npm ci --omit=dev --prefix /opt/dacho-me
-if [[ -f /opt/dacho-me/dist/worker/boostcamp-requirements.txt ]]; then
-  python3 -m venv /opt/dacho-me/dist/worker/.boostcamp-venv
-  /opt/dacho-me/dist/worker/.boostcamp-venv/bin/python -m pip install -r /opt/dacho-me/dist/worker/boostcamp-requirements.txt
-fi
 chown -R root:root /opt/dacho-me
 printf 'BETTER_AUTH_SECRET=%s\nADMIN_EMAIL=%s\nMAILGUN_API_KEY=%s\nMAILGUN_DOMAIN=%s\nMAILGUN_FROM=%s\nMAILGUN_REGION=%s\nUPLOAD_DIR=/var/lib/dacho-me/uploads\nPORT=8787\nMAX_UPLOAD_BYTES=2147483648\nSTORAGE_QUOTA_BYTES=53687091200\nMIN_FREE_BYTES=5368709120\n' "$auth_secret" "$admin_email" "$mailgun_api_key" "$mailgun_domain" "$mailgun_from" "$mailgun_region" > "$env_file"
 if [[ -n $mcp_redirect_uris ]]; then printf 'MCP_CHATGPT_REDIRECT_URIS=%s\n' "$mcp_redirect_uris" >> "$env_file"; fi

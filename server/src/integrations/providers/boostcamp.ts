@@ -68,6 +68,7 @@ export function validateDurations(payload:JsonObject){
   }return {durations,logs};
 }
 export async function syncBoostcamp(input:Record<string,unknown>,send:Transport,now=Date.now()):Promise<Outcome>{
+  const started=Date.now();
   const rotation:{refreshToken?:string}={};
   try{
     if(input.operation==="connect"){
@@ -94,7 +95,7 @@ export async function syncBoostcamp(input:Record<string,unknown>,send:Transport,
       }
     }
     let programResult:unknown={state:"unavailable",reason:"probe_not_completed"},programAudit:unknown;
-    if(Date.now()-now<540000){
+    if(Date.now()-started<540000){
       try{pull??=await getPull();const programPull=pull;
         const audit=await inspectProgramApi(send,token,programPull,input.probeProgram===true,home=>{programResult=readProgram(programPull,home);});
         if(input.probeProgram===true)programAudit=audit;
@@ -114,6 +115,6 @@ export async function syncBoostcamp(input:Record<string,unknown>,send:Transport,
     return {ok:false,code:error instanceof ProviderHttpError?"http_"+(error.status??0):error instanceof Error&&error.message==="reauth"?"reauth":"upstream",...rotation};
   }
 }
-export async function worker(input:Record<string,unknown>,timeout:number):Promise<Outcome>{
+export async function runBoostcamp(input:Record<string,unknown>,timeout:number):Promise<Outcome>{
   return syncBoostcamp(input,transport(AbortSignal.timeout(timeout)));
 }

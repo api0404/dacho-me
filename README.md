@@ -53,7 +53,7 @@ flowchart LR
     Client["Vue PWA"] --> API["Fastify API"]
     AI["MCP clients"] --> API
     API --> DB[("PostgreSQL")]
-    API --> Worker["Boostcamp importer"]
+    API --> Providers["Boostcamp / RENPHO / Skiline"]
     API --> Gym["MySports / GYMPOD"]
     API --> Files["File storage"]
 ```
@@ -85,7 +85,6 @@ For local servers, environment configuration and targeted browser tests, see the
 ```text
 client/   Vue application and PWA
 server/   API, feature domains, authentication and integrations
-worker/   Boostcamp importer
 infra/    Hosting, deployment and operational tooling
 docs/     Architecture and development documentation
 ```

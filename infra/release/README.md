@@ -44,7 +44,7 @@ sudo bash bootstrap.sh deploy.pub
 
 Bootstrap installs a forced SSH command for `dacho-deploy` and permits that
 account to invoke only the root-owned release promoter through sudo. The
-receiver installs Node and Python dependencies as `dacho-deploy`. On a server that already uses an SSH allowlist, bootstrap adds
+receiver installs Node dependencies as `dacho-deploy`. On a server that already uses an SSH allowlist, bootstrap adds
 the deploy account, keeps all existing entries, validates the config, and
 reloads SSH. Bootstrap leaves the live application running.
 
@@ -105,3 +105,12 @@ sudo /usr/local/sbin/dacho-promote-release --recover
 Recovery resumes the committed candidate or restores the pre-cutover original, according to the durable journal. Do not remove markers or rename databases manually without examining the journal. If recovery fails, preserve both databases and investigate. The maintenance path assumes the app service is the only regular writer; independent services, manual SQL and external writers must be paused. No file migration or destructive filesystem cleanup belongs in this release path. The local checkpoint is not an off-host backup.
 
 Normal deployment remains `gh workflow run release.yml --ref main -f deploy=true -f expected_sha="$(git rev-parse HEAD)"` or the existing owner-authorized deployment MCP command. The first protocol-3 deployment requires the installer and successful full CI. Production recovery remains unverified until rehearsed on the actual VPS.
+
+### Native provider cutover (required before first worker-free bundle)
+The receiver is installed outside the application release and is root-owned. The previous installed receiver unconditionally creates a Python virtual environment and reads a requirements file that is no longer packaged. Before deploying the first native-provider candidate, an operator must install the reviewed new receiver from this repository:
+
+```sh
+sudo install -o root -g root -m 0755 infra/release/receive.py /usr/local/libexec/dacho-receive-release
+```
+
+This changes only release preparation, not the live application. Rollback to an already prepared release retains its installed dependencies; preparing an older worker-based bundle with the new receiver is not supported. Do not copy a dummy requirements file into the new bundle or weaken the forced SSH command. Confirm the installed receiver revision separately from application CI.

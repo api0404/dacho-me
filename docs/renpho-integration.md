@@ -1,14 +1,12 @@
 # RENPHO Cloud scale adapter (experimental)
 
 Target: RENPHO Elis Aspire ES-WBE28, Wi-Fi mode after initial RENPHO Health pairing.
-The integration uses the unofficial renpho-py 1.3.4 client, with no BLE gateway
-or Apple Health forwarding. The existing worker environment contains the pinned
-client and runs a separate JSON worker over stdin/stdout.
+The native TypeScript adapter implements the read-only RENPHO cloud protocol previously supplied by renpho-py 1.3.4, with no BLE gateway or Apple Health forwarding. The original MIT notice is retained beside the adapter.
 
 ## Connection and data
 
 Settings → Integrations → RENPHO. Sign in with email/password and explicitly
-confirm that the account-owner profile is the desired subject. The worker stores
+confirm that the account-owner profile is the desired subject. The adapter stores
 no password; it returns an encrypted session token to the shared provider
 connection store. The upstream authentication protocol is unofficial and may
 invalidate the phone session. The first release intentionally does not rotate
@@ -39,7 +37,7 @@ RENPHO status when Weight is granted.
 
 ## Verification
 
-Synthetic Python transport and PostgreSQL import tests cover strict profile
+Synthetic TypeScript transport and PostgreSQL import tests cover strict profile
 selection, UTC measurement time, local midnight, estimates, and replay/deletion.
 The Settings route and scheduled job are implementation candidates until full CI.
 Do not declare ES-WBE28 production compatibility before completing the first

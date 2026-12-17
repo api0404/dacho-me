@@ -30,16 +30,7 @@ for (const script of ["postgres-migrations.mjs", "release-migrations.mjs", "impo
   await cp(new URL("scripts/" + script, serverRoot), new URL("scripts/" + script, output));
 }
 await writeFile(new URL("scripts/release-migration-protocol", output), "3\n");
-const workerFiles = [
-  "boostcamp_site.py", "renpho_site.py", "boostcamp-requirements.txt", "syncworkouts/__init__.py", "syncworkouts/boostcamp.py",
-  "syncworkouts/models.py", "syncworkouts/normalize.py", "syncworkouts/plan.py",
-  "syncworkouts/transport.py", "syncworkouts/program_audit.py", "syncworkouts/program_sync.py",
-];
-for (const file of workerFiles) {
-  const target = new URL("worker/" + file, output);
-  await mkdir(new URL("./", target), { recursive: true });
-  await cp(new URL("../worker/" + file, serverRoot), target);
-}
+await cp(new URL("src/integrations/providers/RENPHO-LICENSE.txt", serverRoot), new URL("RENPHO-LICENSE.txt", output));
 
 
 // Fast release checks package the build before the full suite installs packages.
