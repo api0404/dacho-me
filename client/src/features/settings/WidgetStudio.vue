@@ -133,7 +133,7 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
       <input v-if="library.length>4" v-model="search" placeholder="Search widgets" aria-label="Search widgets" />
       <div class="library-grid">
         <button v-for="item in filtered" :key="item.widget" type="button" class="library-item" :aria-pressed="item.widget===state?.widget" :disabled="busy" @click="choose(item.widget)">
-          <AppIcon :name="item.builtIn?'nutrition':'file'" :size="20" />
+          <AppIcon :name="item.widget==='nutrition'?'nutrition':item.widget==='gym-occupancy'||item.widget==='next-workout'?'training':item.widget==='body-weight'?'weight':'file'" :size="20" />
           <span class="library-name"><strong>{{ item.name }}</strong><small>{{ item.builtIn?'Bundled':'Custom' }} · {{ item.widget }}</small></span>
           <small class="library-status">{{ item.developmentId?'Published':item.draftId?'Draft':item.builtIn?'Stable':'New' }}</small>
         </button>
@@ -175,9 +175,9 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
       <details class="studio-details">
         <summary>Install on iPhone</summary>
         <div class="dashboard-stack">
-          <p class="muted">Enable development on a trusted device token below. Download this widget's loader, import it into Scriptable, run it once and explicitly consent. Select the loader in a Home Screen widget. Custom widgets need a published version first. Only trusted code should be published; it runs with Scriptable privileges, never on the server.</p>
+          <p class="muted">Create a token for this widget and enable development on it below. Download this widget's loader, import it into Scriptable, run it once and explicitly consent. Select the loader in a Home Screen widget. Custom widgets need a published version first. Only trusted code should be published; it runs with Scriptable privileges, never on the server.</p>
           <a :href="'/api/widgets/download/development/'+state.widget" download>Download Development loader</a>
-          <a v-if="state.builtIn" href="/api/widgets/download/nutrition.js" download>Download bundled stable script</a>
+          <a v-if="state.builtIn"  :href="'/api/widgets/download/'+state.widget+'.js'" download>Download bundled stable script</a>
         </div>
       </details>
     </div>

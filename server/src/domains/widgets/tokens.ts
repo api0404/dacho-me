@@ -4,7 +4,8 @@ import { HttpError } from "../../shared/errors.js";
 import { modulesFor } from "../identity/modules.js";
 
 export const nutritionScope = "widgets:nutrition" as const;
-export type WidgetScope = typeof nutritionScope;
+import { moduleForScope, type WidgetScope } from "./catalog.js";
+export type { WidgetScope } from "./catalog.js";
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 export const widgetTokenPattern = /^dw1_[a-f0-9]{64}$/;
 export function parseWidgetBearer(header: string | undefined) {
@@ -40,16 +41,16 @@ export async function authorizeWidget(header: string | undefined, scope: WidgetS
     [digest(token)],
   );
   if (!record) throw new HttpError(401, "Invalid or expired widget credential.");
-  if (record.scope !== scope || !(await modulesFor(record.user_id)).nutrition)
+  if (record.scope !== scope || !(await modulesFor(record.user_id))[moduleForScope(scope)])
     throw new HttpError(403, "Widget access unavailable.");
   return record.user_id;
 }
 
-export async function authorizeWidgetDevelopment(header: string | undefined) {
+export async function authorizeWidgetDevelopment(header: string | undefined, scope: WidgetScope = nutritionScope) {
   const token = parseWidgetBearer(header);
   const { rows: [record] } = await postgresConnection().query<{ user_id: string; development_enabled: boolean }>(
     "SELECT user_id,development_enabled FROM identity.widget_tokens WHERE digest=$1 AND scope=$2 AND revoked_at IS NULL AND expires_at>now()",
-    [digest(token),nutritionScope],
+    [digest(token),scope],
   );
   if (!record) throw new HttpError(401,"Invalid or expired widget credential.");
   if (!record.development_enabled) throw new HttpError(403,"Development access is not enabled for this device.");

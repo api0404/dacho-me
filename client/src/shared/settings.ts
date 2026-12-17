@@ -30,7 +30,7 @@ export const integrationGroups: SettingsGroup[] = [
     { key: "skiline", title: "Skiline", description: "Ski activity and lift history", icon: "activity", grant: "boostcamp" },
   ] },
   { label: "iPhone", rows: [
-    { key: "widgets", title: "iOS Widgets", description: "Nutrition on your Home Screen", icon: "nutrition", grant: "nutrition" },
+    { key: "widgets", title: "iOS Widgets", description: "Nutrition, training and weight on your Home Screen", icon: "nutrition" },
   ] },
   { label: "Location & Digital Activity", rows: [
     { key: "owntracks", title: "OwnTracks & location devices", description: "Location sources and device credentials", icon: "places", grant: "places" },
@@ -49,6 +49,7 @@ export const settingsEntry = (key: string) => settingsEntries.find(entry => entr
 export const settingsParent = (key: string) => integrationGroups.some(group => group.rows.some(entry => entry.key === key)) ? "integrations" : "all";
 export const settingsHref = (entry: SettingsEntry) => entry.href || settingsUrl(entry.key);
 export function settingsAllowed(entry: SettingsEntry, allowed: (grant: keyof ModuleGrants) => boolean) {
+  if (entry.key === "widgets") return allowed("nutrition") || allowed("boostcamp") || allowed("weight");
   if (entry.key === "preferences") return allowed("nutrition") || allowed("boostcamp");
   if (entry.key === "activity-rules") return allowed("digital_activity") || (allowed("places") && allowed("boostcamp"));
   return !entry.grant || allowed(entry.grant);

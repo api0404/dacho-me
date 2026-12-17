@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { appUser } from "../../shared/mobile/access";
+import { computed, onMounted, ref } from "vue";
+import { appUser, appGrants } from "../../shared/mobile/access";
 import WidgetStudio from "./WidgetStudio.vue";
 import { apiJson } from "../../shared/api";
 type Credential = { id: string; label: string; scope: string; createdAt: string; expiresAt: string; revokedAt: string | null; developmentEnabled?: boolean };
 const credentials = ref<Credential[]>([]);
 const label = ref("iPhone");
+const scope = ref("");
+const available = computed(()=>[
+  {id:"nutrition",name:"Nutrition",module:"nutrition"},
+  {id:"gym-occupancy",name:"Gym Occupancy",module:"boostcamp"},
+  {id:"next-workout",name:"Next Workout",module:"boostcamp"},
+  {id:"body-weight",name:"Body Weight",module:"weight"},
+].filter(item=>appUser.value?.role==="admin"||appGrants.value?.[item.module as "nutrition"|"boostcamp"|"weight"]));
+const selectedScope = computed(()=>scope.value||available.value[0]?.id||"");
 const token = ref("");
 const busy = ref(false);
 const error = ref("");
@@ -16,10 +24,10 @@ async function refresh() {
 }
 async function load() { try { await refresh(); } catch (e) { failure(e); } }
 async function create() {
-  if (busy.value || !label.value.trim()) return;
+  if (busy.value || !label.value.trim() || !selectedScope.value) return;
   busy.value = true; error.value = ""; notice.value = ""; token.value = "";
   try {
-    const result = await apiJson<{ credential: Credential; token: string }>("/widgets/tokens", { method:"POST", body:JSON.stringify({ label:label.value.trim() }) });
+    const result = await apiJson<{ credential: Credential; token: string }>("/widgets/tokens", { method:"POST", body:JSON.stringify({ label:label.value.trim(),scope:"widgets:"+selectedScope.value }) });
     token.value = result.token;
     await refresh();
   } catch (e) { failure(e); } finally { busy.value = false; }
@@ -48,22 +56,17 @@ onMounted(load);
   <div class="dashboard-stack">
     <WidgetStudio v-if="appUser?.role === 'admin'" />
     <section v-if="appUser?.role !== 'admin'" class="dashboard-panel dashboard-inset">
-      <h2>Nutrition widget</h2>
-      <p class="muted">Show remaining calories and daily macros on your iPhone. Supports small and medium Scriptable widgets. iOS controls refresh timing; data may be visible to others.</p>
-      <ol>
-        <li>Install Scriptable from the App Store.</li>
-        <li><a href="/api/widgets/download/nutrition.js" download>Download the Nutrition script</a>, open it with Scriptable or import the JavaScript source.</li>
-        <li>Create a device token below, run the script inside Scriptable and paste the token.</li>
-        <li>Add a Scriptable widget to your Home Screen, choose Small or Medium and select the Nutrition script.</li>
-      </ol>
-      <p class="muted">The token grants read-only access to today's nutrition summary for 90 days. Keep it private; revoke it if the device is lost.</p>
+      <h2>Widget library</h2>
+      <p class="muted">Import a script into Scriptable, create its scoped token, run the script to set up, and add it to your Home Screen.</p>
+      <a v-for="item in available" :key="item.id" :href="'/api/widgets/download/'+item.id+'.js'" download>{{ item.name }}</a>
     </section>
     <section class="dashboard-panel dashboard-inset">
       <h2>Devices &amp; credentials</h2>
       <p class="muted">Install Scriptable, create a token for the device and keep it private. Tokens expire after 90 days. Development access is separate from stable widget access.</p>
       <form class="dashboard-stack" @submit.prevent="create">
         <label>Device label <input v-model="label" maxlength="80" required autocomplete="off" /></label>
-        <button type="submit" :disabled="busy || !label.trim()">Create token</button>
+        <label>Widget <select v-model="scope"><option value="">Select widget ({{ available[0]?.name }})</option><option v-for="item in available" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <button type="submit" :disabled="busy || !label.trim() || !selectedScope">Create token</button>
       </form>
       <div v-if="token" class="dashboard-stack">
         <p>Copy this token now. It cannot be retrieved again.</p>
@@ -75,7 +78,7 @@ onMounted(load);
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="!credentials.length" class="muted">No widget credentials.</p>
       <div v-for="credential in credentials" :key="credential.id" class="dashboard-stack">
-        <div><strong>{{ credential.label }}</strong> · <small class="muted">{{ credential.revokedAt ? 'Revoked' : Date.parse(credential.expiresAt)<=Date.now() ? 'Expired' : 'Expires '+date(credential.expiresAt) }}</small></div>
+        <div><strong>{{ credential.label }}</strong> · {{ credential.scope.replace("widgets:","") }} · <small class="muted">{{ credential.revokedAt ? 'Revoked' : Date.parse(credential.expiresAt)<=Date.now() ? 'Expired' : 'Expires '+date(credential.expiresAt) }}</small></div>
         <button v-if="appUser?.role === 'admin' && !credential.revokedAt && Date.parse(credential.expiresAt)>Date.now()" type="button" :disabled="busy" @click="toggleDevelopment(credential)">{{ credential.developmentEnabled ? "Disable development" : "Enable development" }}</button>
         <button v-if="!credential.revokedAt && Date.parse(credential.expiresAt)>Date.now()" type="button" :disabled="busy" @click="revoke(credential)">Revoke token</button>
       </div>

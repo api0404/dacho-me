@@ -4,6 +4,7 @@ import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { requireAdmin } from "../identity/authorization.js";
 import { postgresConnection } from "../../shared/postgres.js";
+import { isBuiltIn, scopeForWidget } from "./catalog.js";
 import { authorizeWidgetDevelopment } from "./tokens.js";
 import { assertWidgetAdmin, developmentScript, draftInput, publishInput, saveWidgetDraft, publishWidgetDevelopment, studioState, studioVersion, validateWidgetSource, sourceInput, widgetName, createWidgetInput, createWidget, listWidgetLibrary, widgetStylesheet, composeWidgetSource } from "./studio.js";
 
@@ -52,5 +53,8 @@ export async function registerWidgetStudioRoutes(app: FastifyInstance) {
     return reply.type("text/javascript; charset=utf-8").header("Content-Disposition",'attachment; filename="dacho '+widget+' Development.js"').send(source);
   });
   app.get<{ Params: { widget: string } }>("/widgets/v1/development/:widget", { config:{rateLimit:{max:30,timeWindow:"1 minute"}} }, async request =>
-    developmentScript(await authorizeWidgetDevelopment(request.headers.authorization),input(widgetName,request.params.widget)));
+    {
+      const widget = input(widgetName,request.params.widget);
+      return developmentScript(await authorizeWidgetDevelopment(request.headers.authorization,isBuiltIn(widget) ? scopeForWidget(widget) : "widgets:nutrition"),widget);
+    });
 }
