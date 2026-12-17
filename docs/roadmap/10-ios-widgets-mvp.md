@@ -9,4 +9,4 @@ Hardening follow-up (audit A05/A06): shared active-account checks are part of th
 
 Paired-device follow-up (migration 0043): one universal loader, one-time pairing, independently scoped grants, per-widget development opt-in and a tabbed Studio. Existing credentials remain functional during transition. Regression checks cover code redemption, isolation, revocation and stable/development delivery. Hosted CI and real-device pairing/rendering must be verified separately; automatic secret rotation remains open.
 
-Physical device troubleshooting: loader v1.1 adds stage-specific errors and recovery actions; device-side acceptance remains open.
+Physical device troubleshooting: loader v1.1 adds stage-specific errors and recovery actions; loader v1.2 fixes HTTP 415 during pairing by assigning all headers at once. Physical iPhone pairing and all four starter widgets were confirmed on 2026-12-17 after the equivalent manual header fix (Small Training and Weight, Medium Gym and Nutrition). Repository CI and hosted delivery of v1.2 remain separate gates.

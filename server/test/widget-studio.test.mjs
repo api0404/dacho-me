@@ -130,3 +130,28 @@ test("universal loader reports a denied script grant without asking to pair agai
   assert.deepEqual(messages,["Download widget: Account or widget grant denied (HTTP 403)"]);
   assert.deepEqual(logs,messages);
 });
+
+test("universal loader sends JSON pairing headers through the native property setter",async()=>{
+  const source=await readFile(new URL("../templates/widgets/Loader.js",import.meta.url),"utf8");
+  const calls=[];
+  class Request {
+    constructor(url){this.url=url;this.method="GET";this.nativeHeaders={};}
+    // Reading the bridged property returns a copy, not a mutable native object.
+    get headers(){return {...this.nativeHeaders};}
+    set headers(value){this.nativeHeaders={...value};}
+    async loadString(){
+      calls.push({url:this.url,method:this.method,headers:this.nativeHeaders,body:this.body});
+      this.response={statusCode:this.method==="POST"&&this.nativeHeaders["Content-Type"]!=="application/json"?415:200};
+      return "{}";
+    }
+  }
+  const block=source.slice(source.indexOf("class LoaderError"),source.indexOf("async function pair()"));
+  const request=vm.runInNewContext('const ORIGIN="https://app.dacho.me";'+block+"; request",{Request});
+  const code="a".repeat(20),token="dw2_"+"b".repeat(64);
+  await request("v2/pair",null,{code});
+  await request("v2/device",token);
+  assert.deepEqual(calls,[
+    {url:"https://app.dacho.me/api/widgets/v2/pair",method:"POST",headers:{Accept:"application/json","Cache-Control":"no-cache","Content-Type":"application/json"},body:JSON.stringify({code})},
+    {url:"https://app.dacho.me/api/widgets/v2/device",method:"GET",headers:{Accept:"application/json","Cache-Control":"no-cache",Authorization:"Bearer "+token},body:undefined}
+  ]);
+});

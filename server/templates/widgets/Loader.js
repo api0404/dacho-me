@@ -1,4 +1,4 @@
-// dacho.me universal Widget loader v1.1
+// dacho.me universal Widget loader v1.2
 // Pair once, then use the widget ID as the Scriptable widget parameter.
 const ORIGIN = "https://app.dacho.me";
 const DEVICE_KEY = "dacho.widgets.device.v2";
@@ -49,8 +49,14 @@ const safeDetail=error=>String(error?.message??"Unknown error")
 async function request(path,token,body){
   const stage=path==="v2/pair"?"Pairing":path==="v2/device"?"Device access":"Download widget";
   const req=new Request(ORIGIN+"/api/widgets/"+path);
-  req.headers={Accept:"application/json","Cache-Control":"no-cache",...(token?{Authorization:"Bearer "+token}:{})};
-  if(body){req.method="POST";req.headers["Content-Type"]="application/json";req.body=JSON.stringify(body);}
+  // Scriptable's native headers property must be assigned as a whole.
+  req.headers={
+    Accept:"application/json",
+    "Cache-Control":"no-cache",
+    ...(token?{Authorization:"Bearer "+token}:{}),
+    ...(body?{"Content-Type":"application/json"}:{})
+  };
+  if(body){req.method="POST";req.body=JSON.stringify(body);}
   req.timeoutInterval=15;
   let raw;
   try{raw=await req.loadString();}
