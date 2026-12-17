@@ -10,10 +10,18 @@ export function runJsonWorkerDetailed<T>(
   input: Record<string, unknown>, timeout: number, schema: z.ZodType<T>,
 ): Promise<WorkerResult<T>> {
   return new Promise(resolve => {
-    const child = spawn(executable, args, {
+    const launch = () => spawn(executable, args, {
       stdio: ["pipe", "pipe", "ignore"], cwd,
       env: { PATH: process.env.PATH, LANG: "C.UTF-8" },
     });
+    let child: ReturnType<typeof launch>;
+    try {
+      child = launch();
+    } catch {
+      // Some OS spawn failures (for example ENOTDIR) throw before events exist.
+      resolve({ ok: false, reason: "spawn_error" });
+      return;
+    }
     let result = "";
     let bytes = 0;
     let stopped: WorkerFailureReason | undefined;

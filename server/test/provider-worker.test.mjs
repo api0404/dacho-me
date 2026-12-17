@@ -14,4 +14,5 @@ test("worker diagnostics distinguish safe failure classes without returning raw 
   assert.deepEqual(await run('process.stdout.write(JSON.stringify({private:"secret"}))'),{ok:false,reason:"invalid_schema"});
   assert.deepEqual(await run('setTimeout(()=>{},10000)',100),{ok:false,reason:"timeout"});
   assert.deepEqual(await runJsonWorkerDetailed(process.execPath+"/missing",[],process.cwd(),{},5000,schema),{ok:false,reason:"spawn_error"});
+  assert.deepEqual(await runJsonWorkerDetailed(process.execPath+"-missing",[],process.cwd(),{},5000,schema),{ok:false,reason:"spawn_error"});
 });
