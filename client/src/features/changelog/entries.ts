@@ -4,6 +4,8 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   { from: "2026-12-17", to: "2026-12-17", changes: [
+    ["Integrations", "Widget credential management", "Keep all active device credentials visible, limit new credentials to 100 active devices per account, and preserve access to older draft and published versions in Studio."],
+    ["Goals", "Legible narrow Home cards", "Keep the Goals heading and target percentages intact on narrow layouts."],
     ["Integrations", "Data-bound iOS widgets", "Create widgets without backend deployments by selecting existing permitted tracker read tools, arguments and result fields. Manage shared styles, refresh intervals and device-specific data consent in Widget Studio or MCP. Nutrition, Gym, Training and Weight share the same gateway."],
     ["Integrations", "Shared iOS widget styles", "Use a common Scriptable stylesheet for widget typography, spacing, progress bars, refresh actions and empty states. Nutrition uses native progress indicators and a cleaner value hierarchy."],
     ["Integrations", "Widget Studio", "Browse the iOS widget library, create custom widgets, edit JavaScript with line numbers, validate and save immutable drafts, and publish or roll back individual widget versions on opted-in devices. Library creation and version management are also available through scoped MCP tools; stable Nutrition remains bundled."],

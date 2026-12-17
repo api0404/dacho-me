@@ -4,3 +4,5 @@ Current architecture: a shared Scriptable WidgetUI stylesheet and runtime, a gen
 Starter widgets: Nutrition, Gym Occupancy, Next Workout and Body Weight. Further widgets are configured and published through Studio/MCP without repository changes when their data is already available through permitted local read tools. See [design and migration](../ios-widgets-design.md) for the contract and cutover.
 
 Candidate acceptance: build and regression checks, PostgreSQL migration, device-scope and binding-consent tests, exact projection and source-discovery tests, and physical iPhone Small/Medium rendering.
+
+Hardening follow-up (audit A05/A06): shared active-account checks are part of the gateway; add explicit active credential limits, active-first device management and pinned draft/publication history. Lifecycle fixtures cover bans, verification, expired bans, quota replacement and older referenced versions. CI and physical acceptance remain separate; version storage retention is still open.
