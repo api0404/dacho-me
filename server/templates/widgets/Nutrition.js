@@ -80,7 +80,7 @@ function render(data, family) {
   header.addSpacer();
   if (medium) label(header,data.date.slice(5),11,theme.muted);
   w.addSpacer(5);
-  label(w,fmt(m.energy.remaining),medium?30:28,theme.fg,true);
+  label(w,fmt(m.energy.remaining == null ? null : Math.abs(m.energy.remaining)),medium?30:28,theme.fg,true);
   label(w,m.energy.remaining != null && m.energy.remaining < 0 ? "kcal over target" : "kcal remaining",10,theme.muted);
   w.addSpacer(5);
   label(w,fmt(m.energy.consumed)+" / "+fmt(m.energy.target)+" kcal",11);
@@ -101,7 +101,7 @@ function render(data, family) {
   }
   w.addSpacer(4);
   const status = data.status === "empty" ? "No entries" : data.status === "partial" ? "Partial · " : "";
-  label(w,status === "No entries" ? status : status + "Updated " + new Date(data.generatedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),9,theme.muted);
+  label(w,(status === "No entries" ? status + " · " : status) + "Updated " + new Date(data.generatedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),9,theme.muted);
   return w;
 }
 async function configure() {
