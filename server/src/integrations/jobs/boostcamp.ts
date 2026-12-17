@@ -15,7 +15,7 @@ import { modulesFor } from "../../domains/identity/modules.js";
 import { McpToolError } from "../../domains/integrations/tool-contract.js";
 import { saveWorkouts } from "../../domains/training/ingest.js";
 import { saveProgram } from "../../domains/training/boostcamp-program.js";
-import { programAuditSchema, worker } from "../providers/boostcamp.js";
+import { programAuditSchema, runBoostcamp } from "../providers/boostcamp.js";
 
 export const minimumIntervalMinutes = 20;
 const jobs = new Set<Promise<void>>();
@@ -136,7 +136,7 @@ export async function boostcampRun(user: string, runId?: string) {
     error:
       row.error ??
       (!row.running && !row.finished_at
-        ? "The import worker stopped before confirming the result."
+        ? "The provider sync stopped before confirming the result."
         : null),
     result: row.result,
   };
@@ -156,7 +156,7 @@ export const boostcampLifecycle:LifecycleAdapter<Connection,Record<string,unknow
       'SELECT DISTINCT provider_id AS "providerId",name FROM training.exercise_variants WHERE user_id=$1',[user]);
     const priorAudit=programAuditSchema.safeParse((config.summary as {programAudit?:unknown}|null)?.programAudit);
     const probeProgram=context.trigger==="manual"||!priorAudit.success||Date.now()-Date.parse(priorAudit.data.checkedAt)>=86_400_000;
-    const response=await worker({operation:"sync",cutoff:config.cutoff,
+    const response=await runBoostcamp({operation:"sync",cutoff:config.cutoff,
       refreshToken:unseal(user,"boostcamp",config.refresh_secret!),exercises,probeProgram},12*60_000);
     // Refresh tokens may rotate even on a failed workout response.
     if(response.refreshToken){
@@ -260,7 +260,7 @@ export async function configureBoostcampSchedule(user:string,minutes:number){
 export async function connectBoostcamp(user:string,credentials:{email:string;password:string}){
   return withAccountWrite(user,async()=>{
     await inTransaction(postgresPool(),client=>assertConnectionIdle(client,"boostcamp:"+user));
-    const outcome=await worker({operation:"connect",...credentials},35_000);
+    const outcome=await runBoostcamp({operation:"connect",...credentials},35_000);
     if(!outcome.ok||!outcome.refreshToken)throw new HttpError(422,"Boostcamp sign-in failed. Check your email and password.");
     const secret=seal(user,"boostcamp",outcome.refreshToken);
     await inTransaction(postgresPool(),async client=>{

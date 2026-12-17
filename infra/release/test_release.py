@@ -55,7 +55,7 @@ class ReleaseTests(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     extract_bundle(bundle(name, kind), root)
 
-    def test_prepare_passes_environment_to_boostcamp_install(self):
+    def test_prepare_installs_only_node_runtime_dependencies(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for path in ("server/dist/server.js", "server/package-lock.json", "web/index.html"):
@@ -64,11 +64,10 @@ class ReleaseTests(unittest.TestCase):
                 file.touch()
             with patch("receive.subprocess.run") as run:
                 prepare(root)
-            installs = [(args[0], kwargs["env"]) for args, kwargs in run.call_args_list if "pip" in args[0]]
-            self.assertEqual(len(installs), 1)
-            command, env = installs[0]
-            self.assertEqual(Path(command[-1]).name, "boostcamp-requirements.txt")
-            self.assertIsInstance(env["PATH"], str)
+            run.assert_called_once()
+            command, = run.call_args.args
+            self.assertEqual(command[:3], ["/usr/local/bin/npm", "ci", "--omit=dev"])
+            self.assertIsInstance(run.call_args.kwargs["env"]["PATH"], str)
 
     def test_migration_uses_separate_service_accounts_and_verified_target(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -94,7 +94,7 @@ The December 10 host inspection verified the root-only cutover archive and found
 
 **Finding:** Full validation still installs OS/media packages, Chromium and WebKit dependencies repeatedly and installs Python requirements. A previously observed run spent roughly 4:30 in preparation/install steps. npm caching already exists.
 
-**References:** [check.sh](../infra/release/check.sh), [release.yml](../.github/workflows/release.yml), [worker requirements](../worker/boostcamp-requirements.txt).
+**References:** [check.sh](../infra/release/check.sh), [release.yml](../.github/workflows/release.yml), [native provider adapter candidate](roadmap/13-provider-adapters-and-physical-activity.md).
 
 - [ ] Record cold/warm timing breakdowns for build, installation, backend, browser and Python checks.
 - [ ] Consolidate native package installation. Cache browser downloads with pinned Playwright/OS/architecture keys and Python dependencies with requirements-based keys, or benchmark a compatible pinned CI image.

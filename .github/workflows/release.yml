@@ -100,12 +100,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
-      - name: Restore Python downloads
-        id: pip-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('worker/boostcamp-requirements.txt') }}
       - name: Build applications and prepare system packages
         env:
           FAST_TRAINING: ${{ steps.scope.outputs.fast }}
@@ -154,8 +148,6 @@ jobs:
           cp -r client/dist/. "$bundle/web/"
           printf '%s\n' "$GITHUB_SHA" > "$bundle/server/dist/release-id"
           printf '%s\n' "$GITHUB_SHA" > "$bundle/web/assets/release-$GITHUB_SHA.txt"
-          # Original receivers require this path even after retiring Atlas.
-          touch "$bundle/server/dist/worker/requirements.txt"
           tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -185,12 +177,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
-      - name: Save Python downloads
-        if: ${{ !cancelled() && steps.pip-cache.outcome == 'success' && steps.pip-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ steps.pip-cache.outputs.cache-primary-key }}
 
   deploy:
     needs: [find-package, check]
@@ -246,6 +232,9 @@ jobs:
           ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
             dacho-deploy@vps.dacho.me "probe-migrations 4" </dev/null
+          ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
+            dacho-deploy@vps.dacho.me "probe-native-providers" </dev/null
           ssh -i "$key_file" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
             dacho-deploy@vps.dacho.me "deploy $GITHUB_SHA" < dacho-release.tar.gz

@@ -54,10 +54,6 @@ browser=$!
 (
   started=$SECONDS
   trap 'result=$?; echo "Python finished in $((SECONDS-started))s (exit $result)"' EXIT
-  python3 -m venv "$RUNNER_TEMP/boostcamp"
-  "$RUNNER_TEMP/boostcamp/bin/python" -m pip install --disable-pip-version-check -r worker/boostcamp-requirements.txt
-  "$RUNNER_TEMP/boostcamp/bin/python" -m pip check
-  (cd worker && "$RUNNER_TEMP/boostcamp/bin/python" -B -m unittest discover -s tests -p 'test_*.py')
   python3 -B -m unittest discover -s infra/release -p 'test_*.py'
   python3 -B -m unittest discover -s infra/shortcuts -p 'test_*.py'
 ) > >(tee "$RUNNER_TEMP/python.log" | sed -u 's/^/[python] /') 2>&1 &

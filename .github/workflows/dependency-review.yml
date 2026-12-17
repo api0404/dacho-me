@@ -8,13 +8,11 @@ on:
     branches: [main]
     paths:
       - '**/package-lock.json'
-      - 'worker/boostcamp-requirements.txt'
       - 'agents/digital-activity/requirements-build.txt'
       - '.github/workflows/dependency-review.yml'
   pull_request:
     paths:
       - '**/package-lock.json'
-      - 'worker/boostcamp-requirements.txt'
       - 'agents/digital-activity/requirements-build.txt'
       - '.github/workflows/dependency-review.yml'
 
@@ -42,8 +40,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
-            requirements: worker/boostcamp-requirements.txt
           - runner: windows-latest
             requirements: agents/digital-activity/requirements-build.txt
     runs-on: ${{ matrix.runner }}
@@ -60,6 +56,4 @@ jobs:
       - name: Review pinned PyPI dependencies
         shell: bash
         run: |
-          # The worker's separate Git dependency is pinned by commit.
-          sed '/^boostcampapi @ git+/d' "${{ matrix.requirements }}" > "$RUNNER_TEMP/requirements-audit.txt"
-          python -m pip_audit --no-deps --disable-pip --strict -r "$RUNNER_TEMP/requirements-audit.txt"
+          python -m pip_audit --no-deps --disable-pip --strict -r "${{ matrix.requirements }}"

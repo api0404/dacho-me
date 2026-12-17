@@ -20,7 +20,7 @@ Non-goals: microservices, dynamic plugin loading, arbitrary executable adapters,
 | --- | --- | --- |
 | Activity workspace is identified as Boostcamp | [page.ts](../../client/src/shared/page.ts), client/src/features/boostcamp/ | Provider-neutral workspace, preserve /training URLs and navigation state |
 | Module availability equals provider grant | [modules.ts](../../server/src/domains/identity/modules.ts), [training routes](../../server/src/domains/training/routes.ts), [OAuth](../../server/src/domains/integrations/oauth.ts) | Separate domain grants from connection state; migrate existing grants without widening access |
-| Training imports a provider-owned Workout type | [ingest.ts](../../server/src/domains/training/ingest.ts), [worker.ts](../../server/src/domains/boostcamp/worker.ts) | Move normalized workout contract into training; provider maps into it |
+| Training imports a provider-owned Workout type | [ingest.ts](../../server/src/domains/training/ingest.ts), [provider adapter](../../server/src/integrations/providers/boostcamp.ts) | Move normalized workout contract into training; provider maps into it |
 | Sync control lives in provider HTTP routes | [Boostcamp routes](../../server/src/domains/boostcamp/routes.ts), [0012 migration](../../server/migrations/0012-boostcamp.sql), [server bootstrap](../../server/server.ts) | Extract reusable connection/run/lease orchestration; HTTP and MCP call services |
 | Training session identity lacks explicit provider/account namespace | [0011 migration](../../server/migrations/0011-training.sql), [ingest.ts](../../server/src/domains/training/ingest.ts) | External mappings with explicit namespace; preserve canonical historical IDs and existing reconciliation |
 | Workout plan storage is Boostcamp-specific | [program versions](../../server/migrations/0030-boostcamp-program-versions.sql), [program service](../../server/src/domains/training/boostcamp-program.ts) | Keep existing plan/version behavior; provider-neutral import contract only where justified |
@@ -41,7 +41,7 @@ Proposed layout (adjust paths to existing conventions, not a mandate to move eve
 ```text
 server/src/
   integrations/
-    runtime/       registry, connection store, scheduler, claims, runs, worker transport
+    runtime/       registry, connection store, scheduler, claims, runs, provider transport
     providers/
       boostcamp/   authentication, upstream retrieval, normalized training payload
       skiline/     authentication, upstream retrieval, normalized ski payload
@@ -230,3 +230,6 @@ The JSON preview/upload routes and file-import UI are retired. After connecting 
 ### 2026-12-17 hardening follow-up
 
 A11: separate worker launch, timeout, output-limit, nonzero-exit, JSON and schema failure classes in operator diagnostics. Do not log worker payloads, stderr, credentials or account identifiers. RENPHO maps malformed/invalid worker responses to its existing invalid-response state; Boostcamp retains its existing public failure contract. Last successful sync already has a connection-status field. Incremental RENPHO reconciliation, representative run budgets and live provider acceptance remain open. The follow-up adds synthetic worker fixtures; CI is separate.
+
+## Native provider cutover
+Boostcamp and RENPHO now use direct TypeScript HTTPS adapters. Provider-specific Python transport and dependencies are retired. Existing credentials and normalized import contracts remain in place. Live provider acceptance is separate from synthetic tests. The release receiver must be upgraded before deploying the worker-free bundle.

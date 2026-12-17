@@ -44,7 +44,7 @@ sudo bash bootstrap.sh deploy.pub
 
 Bootstrap installs a forced SSH command for `dacho-deploy` and permits that
 account to invoke only the root-owned release promoter through sudo. The
-receiver installs Node and Python dependencies as `dacho-deploy`. On a server that already uses an SSH allowlist, bootstrap adds
+receiver installs Node dependencies as `dacho-deploy`. On a server that already uses an SSH allowlist, bootstrap adds
 the deploy account, keeps all existing entries, validates the config, and
 reloads SSH. Bootstrap leaves the live application running.
 
@@ -123,3 +123,6 @@ Inspect the separate migration-runner dump directory `/var/lib/dacho-release-bac
 
 
 Normal deployment remains `gh workflow run release.yml --ref main -f deploy=true -f expected_sha="$(git rev-parse HEAD)"` or the existing owner-authorized deployment MCP command. The first protocol-4 deployment requires the installer and successful full CI. Production recovery remains unverified until rehearsed on the actual VPS.
+
+### Native provider receiver cutover
+The worker-free release requires the updated root-owned receiver. From the trusted current main checkout, run `sudo bash infra/release/install-migrations.sh` (protocol 4) before deployment. The workflow also probes `probe-native-providers` to distinguish an upgraded receiver from an older protocol-4 receiver still expecting Python dependencies. No application deployment key can install these root-owned helpers. Existing prepared releases retain their dependencies for rollback.
