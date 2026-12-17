@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { activeMcpUser } from "../integrations/oauth.js";
-import { bindingsSchema, bindingsCovered, validateBindings, type Binding } from "./bindings.js";
+import { bindingsSchema, bindingsCovered, stableJson, validateBindings, type Binding } from "./bindings.js";
 import { widgetDefinition } from "./studio.js";
 const digest=(token:string)=>createHash("sha256").update(token).digest("hex");
 export const widgetTokenPattern=/^dw1_[a-f0-9]{64}$/;
@@ -15,8 +15,12 @@ const fields='id,label,widget,approved_bindings AS "approvedBindings",created_at
 export async function listWidgetTokens(user:string){
   return (await postgresConnection().query("SELECT "+fields+" FROM identity.widget_tokens WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[user])).rows;
 }
-export async function createWidgetToken(user:string,label:string,widget:string){
+function confirmBindings(current:Binding[],expected:Binding[]){
+  if(stableJson(current)!==stableJson(expected))throw new HttpError(409,"Widget bindings changed. Reload and review them before approving.");
+}
+export async function createWidgetToken(user:string,label:string,widget:string,expected:Binding[]){
   const def=await widgetDefinition(user,widget);
+  confirmBindings(def.configuration.bindings,expected);
   await validateBindings(user,def.configuration.bindings);
   const token="dw1_"+randomBytes(32).toString("hex");
   const {rows:[credential]}=await postgresConnection().query("INSERT INTO identity.widget_tokens(user_id,label,widget,digest,approved_bindings) VALUES($1,$2,$3,$4,$5) RETURNING "+fields,[user,label,widget,digest(token),JSON.stringify(def.configuration.bindings)]);
@@ -26,10 +30,11 @@ export async function revokeWidgetToken(user:string,id:string){
   const result=await postgresConnection().query("UPDATE identity.widget_tokens SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1 AND id=$2",[user,id]);
   if(!result.rowCount)throw new HttpError(404,"Widget credential not found.");
 }
-export async function approveWidgetTokenBindings(user:string,id:string){
+export async function approveWidgetTokenBindings(user:string,id:string,expected:Binding[]){
   const {rows:[record]}=await postgresConnection().query<{widget:string}>("SELECT widget FROM identity.widget_tokens WHERE user_id=$1 AND id=$2 AND revoked_at IS NULL AND expires_at>now()",[user,id]);
   if(!record)throw new HttpError(404,"Active widget credential not found.");
   const def=await widgetDefinition(user,record.widget);
+  confirmBindings(def.configuration.bindings,expected);
   await validateBindings(user,def.configuration.bindings);
   const {rows:[credential]}=await postgresConnection().query("UPDATE identity.widget_tokens SET approved_bindings=$3 WHERE user_id=$1 AND id=$2 AND revoked_at IS NULL AND expires_at>now() RETURNING "+fields,[user,id,JSON.stringify(def.configuration.bindings)]);
   if(!credential)throw new HttpError(404,"Active widget credential not found.");

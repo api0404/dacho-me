@@ -57,12 +57,13 @@ async function configureDevelopment(){
   alert.title=DEV_WIDGET+" · Development";
   alert.message="This loader runs JavaScript published by your dacho.me administrator on this device. Enable only for your own trusted development code. Revoke the device's development access to stop updates.";
   alert.addAction("Enable and run");
+  alert.addAction("Replace widget token");
   if(Keychain.contains(DEV_CONSENT))alert.addDestructiveAction("Disable on this device");
   alert.addCancelAction("Cancel");
   const choice=await alert.presentAlert();
-  if(choice===1 && Keychain.contains(DEV_CONSENT)){Keychain.remove(DEV_CONSENT);return false;}
-  if(choice!==0)return false;
-  if(!Keychain.contains(DEV_KEY)){
+  if(choice===2 && Keychain.contains(DEV_CONSENT)){Keychain.remove(DEV_CONSENT);return false;}
+  if(choice!==0&&choice!==1)return false;
+  if(choice===1||!Keychain.contains(DEV_KEY)){
     const prompt=new Alert();prompt.title="Widget token";prompt.addSecureTextField("Token");
     prompt.addAction("Continue");prompt.addCancelAction("Cancel");
     if(await prompt.presentAlert()!==0)return false;

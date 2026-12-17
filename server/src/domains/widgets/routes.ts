@@ -6,7 +6,7 @@ import { HttpError } from "../../shared/errors.js";
 import { requireBrowser } from "../identity/authorization.js";
 import { bundledWidget,widgetDefinition,widgetLibrary,widgetName } from "./studio.js";
 import { authorizeWidget,createWidgetToken,listWidgetTokens,revokeWidgetToken,approveWidgetTokenBindings } from "./tokens.js";
-import { executeBindings,validateBindings } from "./bindings.js";
+import { executeBindings,validateBindings,bindingsSchema } from "./bindings.js";
 
 export async function registerWidgetRoutes(app:FastifyInstance){
   await app.register(rateLimit,{global:false});
@@ -32,12 +32,12 @@ export async function registerWidgetRoutes(app:FastifyInstance){
   });
   app.get("/widgets/tokens",browser,async request=>({credentials:await listWidgetTokens(request.principal!.id)}));
   app.post("/widgets/tokens",{...browser,config:rate},async request=>{
-    const {label,widget}=input(z.strictObject({label:z.string().trim().min(1).max(80),widget:widgetName,confirm:z.literal(true)}),request.body);
-    return createWidgetToken(request.principal!.id,label,widget);
+    const {label,widget,bindings}=input(z.strictObject({label:z.string().trim().min(1).max(80),widget:widgetName,bindings:bindingsSchema,confirm:z.literal(true)}),request.body);
+    return createWidgetToken(request.principal!.id,label,widget,bindings);
   });
   app.put<{Params:{id:string}}>("/widgets/tokens/:id/bindings",browser,async request=>{
-    input(z.strictObject({confirm:z.literal(true)}),request.body);
-    return approveWidgetTokenBindings(request.principal!.id,input(z.uuid(),request.params.id));
+    const {bindings}=input(z.strictObject({bindings:bindingsSchema,confirm:z.literal(true)}),request.body);
+    return approveWidgetTokenBindings(request.principal!.id,input(z.uuid(),request.params.id),bindings);
   });
   app.delete<{Params:{id:string}}>("/widgets/tokens/:id",browser,async(request,reply)=>{
     await revokeWidgetToken(request.principal!.id,input(z.uuid(),request.params.id));return reply.code(204).send();

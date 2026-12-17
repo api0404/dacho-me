@@ -25,7 +25,7 @@ test("drafts are immutable, isolated, revision-checked and explicitly published"
   assert.equal((await send("POST",path+"/draft",owner,draft)).statusCode,409);
   assert.equal((await send("GET",path+"/versions/"+version.id,other)).statusCode,404);
   assert.equal((await send("GET",path,other)).json().draft,null);
-  const created=await send("POST","/widgets/tokens",owner,{label:"iPhone",widget:"nutrition",confirm:true});
+  const created=await send("POST","/widgets/tokens",owner,{label:"iPhone",widget:"nutrition",bindings:[{key:"nutrition",source:"get_nutrition",args:{includeEntries:false,includeFrequent:false,includeFoodTotals:false},select:{day:"/days/0"}}],confirm:true});
   assert.equal(created.statusCode,200,created.body);
   const {credential,token}=created.json(),auth={host,authorization:"Bearer "+token};
   assert.equal((await send("GET",scriptPath,auth)).statusCode,403);
@@ -58,7 +58,7 @@ test("custom library entries are account isolated and publication is explicit",a
   assert.equal((await send("GET",library,owner)).json().widgets.some(w=>w.widget===widget),true);
   const saved=await send("POST",path+"/draft",owner,{widget,label:"First",source:"// @dacho-widget-ui\nScript.complete();",expectedRevision:state.revision});
   assert.equal(saved.statusCode,200,saved.body);
-  const tokenResult=await send("POST","/widgets/tokens",owner,{label:"Custom device",widget,confirm:true});
+  const tokenResult=await send("POST","/widgets/tokens",owner,{label:"Custom device",widget,bindings:[],confirm:true});
   assert.equal(tokenResult.statusCode,200,tokenResult.body);
   const {credential,token}=tokenResult.json(),auth={host,authorization:"Bearer "+token};
   await send("PUT",path+"/devices/"+credential.id,owner,{enabled:true,confirm:true});
@@ -90,15 +90,16 @@ test("gateway discovers real read tools, blocks writes and requires exact device
   const good={bindings:[{key:"nutrition",source:"get_nutrition",args:{includeEntries:false,includeFrequent:false,includeFoodTotals:false},select:{day:"/days/0"}}],refreshMinutes:30};
   const bad={...good,bindings:[{...good.bindings[0],source:"log_nutrition"}]};
   assert.equal((await send("POST",path+"/bindings/test",owner,bad)).statusCode,403);
-  const token=await send("POST","/widgets/tokens",owner,{label:"Dynamic",widget,confirm:true});
+  const token=await send("POST","/widgets/tokens",owner,{label:"Dynamic",widget,bindings:[],confirm:true});
   assert.equal(token.statusCode,200,token.body);
   const auth={host,authorization:"Bearer "+token.json().token},dataPath="/widgets/v1/data/"+widget;
   assert.equal((await send("GET",dataPath,auth)).statusCode,200);
   const configured=await send("PUT",path+"/configuration",owner,{widget,name:"Dynamic renamed",configuration:good,expectedRevision:revision,confirm:true});
   assert.equal(configured.statusCode,200,configured.body);
   assert.equal((await send("GET",dataPath,auth)).statusCode,403);
-  assert.equal((await send("PUT","/widgets/tokens/"+token.json().credential.id+"/bindings",other,{confirm:true})).statusCode,404);
-  assert.equal((await send("PUT","/widgets/tokens/"+token.json().credential.id+"/bindings",owner,{confirm:true})).statusCode,200);
+  assert.equal((await send("PUT","/widgets/tokens/"+token.json().credential.id+"/bindings",other,{bindings:good.bindings,confirm:true})).statusCode,404);
+  assert.equal((await send("PUT","/widgets/tokens/"+token.json().credential.id+"/bindings",owner,{bindings:[],confirm:true})).statusCode,409);
+  assert.equal((await send("PUT","/widgets/tokens/"+token.json().credential.id+"/bindings",owner,{bindings:good.bindings,confirm:true})).statusCode,200);
   const result=await send("GET",dataPath,auth);
   assert.equal(result.statusCode,200,result.body);
   assert.deepEqual(Object.keys(result.json().data),["nutrition"]);

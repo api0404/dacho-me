@@ -15,9 +15,9 @@ const send=(method,url,headers,payload)=>app.inject({method,url,headers,payload}
 const path="/widgets/v1/data/nutrition";
 test("widget credentials are scoped, private, expiring, and revocable",async()=>{
   assert.equal((await send("GET",path,browser)).statusCode,401);
-  assert.equal((await send("POST","/widgets/tokens",denied,{label:"iPhone",widget:"nutrition",confirm:true})).statusCode,403);
-  assert.equal((await send("POST","/widgets/tokens",{...owner,origin:"https://other.test"},{label:"iPhone",widget:"nutrition",confirm:true})).statusCode,403);
-  const created=await send("POST","/widgets/tokens",owner,{label:"iPhone",widget:"nutrition",confirm:true});
+  assert.equal((await send("POST","/widgets/tokens",denied,{label:"iPhone",widget:"nutrition",bindings:[{key:"nutrition",source:"get_nutrition",args:{includeEntries:false,includeFrequent:false,includeFoodTotals:false},select:{day:"/days/0"}}],confirm:true})).statusCode,403);
+  assert.equal((await send("POST","/widgets/tokens",{...owner,origin:"https://other.test"},{label:"iPhone",widget:"nutrition",bindings:[{key:"nutrition",source:"get_nutrition",args:{includeEntries:false,includeFrequent:false,includeFoodTotals:false},select:{day:"/days/0"}}],confirm:true})).statusCode,403);
+  const created=await send("POST","/widgets/tokens",owner,{label:"iPhone",widget:"nutrition",bindings:[{key:"nutrition",source:"get_nutrition",args:{includeEntries:false,includeFrequent:false,includeFoodTotals:false},select:{day:"/days/0"}}],confirm:true});
   assert.equal(created.statusCode,200,created.body);
   const {credential,token}=created.json();
   const authorization={host,authorization:"Bearer "+token};

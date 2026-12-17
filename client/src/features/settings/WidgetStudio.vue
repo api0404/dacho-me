@@ -25,6 +25,7 @@ const widgetId = computed(() => newSlug.value);
 const canCreate = computed(() => !!newName.value.trim() && widgetId.value.length<=64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(widgetId.value));
 const filtered = computed(() => library.value.filter(w => (w.name+" "+w.widget).toLowerCase().includes(search.value.trim().toLowerCase())));
 const dirty = computed(() => source.value!==loadedSource.value || title.value!==loadedTitle.value);
+const configurationDirty = computed(()=>!!state.value&&(displayName.value!==state.value.name||refreshMinutes.value!==state.value.configuration.refreshMinutes||bindingText.value!==JSON.stringify(state.value.configuration.bindings,null,2)));
 const validLength = computed(() => source.value.length>0 && source.value.length<=16000 && source.value.startsWith("// @dacho-widget-ui\n"));
 const published = computed(() => state.value?.history.find(v=>v.id===state.value?.developmentId));
 const selectVersion = ref("");
@@ -53,7 +54,7 @@ async function refresh(widget=state.value?.widget){
   if(!id){state.value=undefined;source.value=loadedSource.value="";title.value=loadedTitle.value="";return;}
   apply(await apiJson<State>(endpoint+"?widget="+encodeURIComponent(id),{cache:"no-store"}));
 }
-function mayDiscard(){return !dirty.value||confirm("Discard unsaved editor changes?");}
+function mayDiscard(){return (!dirty.value&&!configurationDirty.value)||confirm("Discard unsaved widget changes?");}
 function loadStylesheet(){void task(async()=>{
   stylesheet.value=await apiJson<{source:string;digest:string;marker:string;revision:string|null}>(endpoint+"/stylesheet",{cache:"no-store"});styleEdit.value=stylesheet.value.source;
 });}
@@ -70,7 +71,7 @@ function saveStyle(reset=false){
 function loadSources(){void task(async()=>{dataSources.value=(await apiJson<{sources:DataSource[]}>(endpoint+"/sources")).sources;});}
 function testBindings(){void task(async()=>{const result=await apiJson(endpoint+"/bindings/test",{method:"POST",body:JSON.stringify(configuration())});dataPreview.value=JSON.stringify(result,null,2);});}
 function configure(){
-  if(!state.value||!mayDiscard()||!confirm("Apply widget configuration? Changed data bindings need device approval."))return;
+  if(!state.value||(dirty.value&&!confirm("Discard unsaved script changes?"))||!confirm("Apply widget configuration? Changed data bindings need device approval."))return;
   void task(async()=>{
     await apiJson(endpoint+"/configuration",{method:"PUT",body:JSON.stringify({widget:state.value!.widget,name:displayName.value,configuration:configuration(),expectedRevision:state.value!.revision,confirm:true})});
     await refresh();notice.value="Widget configuration saved.";
@@ -134,7 +135,7 @@ function exportScript(){void task(async()=>{
 async function copySource(){
   try{await navigator.clipboard.writeText(source.value);notice.value="Script copied.";}catch{notice.value="Clipboard unavailable. Select the source manually.";}
 }
-function beforeUnload(event:BeforeUnloadEvent){if(dirty.value){event.preventDefault();event.returnValue="";}}
+function beforeUnload(event:BeforeUnloadEvent){if(dirty.value||configurationDirty.value){event.preventDefault();event.returnValue="";}}
 onMounted(()=>{window.addEventListener("beforeunload",beforeUnload);void task(()=>refresh());});
 onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
 </script>

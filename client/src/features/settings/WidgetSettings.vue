@@ -20,10 +20,11 @@ async function refresh() {
 }
 async function load() { try { await refresh(); } catch (e) { failure(e); } }
 async function create() {
-  if (busy.value || !label.value.trim() || !selectedWidget.value || !confirm("Allow this device to read these exact widget bindings?\n"+JSON.stringify(widgets.value.find(w=>w.widget===selectedWidget.value)?.configuration.bindings??[],null,2))) return;
+  const widget=widgets.value.find(w=>w.widget===selectedWidget.value);
+  if (busy.value || !label.value.trim() || !widget || !confirm("Allow this device to read these exact widget bindings?\n"+JSON.stringify(widget.configuration.bindings,null,2))) return;
   busy.value = true; error.value = ""; notice.value = ""; token.value = "";
   try {
-    const result = await apiJson<{ credential: Credential; token: string }>("/widgets/tokens", { method:"POST", body:JSON.stringify({ label:label.value.trim(),widget:selectedWidget.value,confirm:true }) });
+    const result = await apiJson<{ credential: Credential; token: string }>("/widgets/tokens", { method:"POST", body:JSON.stringify({ label:label.value.trim(),widget:widget.widget,bindings:widget.configuration.bindings,confirm:true }) });
     token.value = result.token;
     await refresh();
   } catch (e) { failure(e); } finally { busy.value = false; }
@@ -42,9 +43,10 @@ async function toggleDevelopment(credential: Credential) {
   catch(e) { failure(e); } finally { busy.value=false; }
 }
 async function approveBindings(credential:Credential){
-  if(busy.value||!confirm("Approve these exact data bindings for this device?\n"+JSON.stringify(widgets.value.find(w=>w.widget===credential.widget)?.configuration.bindings??[],null,2)))return;
+  const widget=widgets.value.find(w=>w.widget===credential.widget);
+  if(busy.value||!widget||!confirm("Approve these exact data bindings for this device?\n"+JSON.stringify(widget.configuration.bindings,null,2)))return;
   busy.value=true;error.value="";
-  try{await apiJson("/widgets/tokens/"+credential.id+"/bindings",{method:"PUT",body:JSON.stringify({confirm:true})});await refresh();notice.value="Device data access updated.";}
+  try{await apiJson("/widgets/tokens/"+credential.id+"/bindings",{method:"PUT",body:JSON.stringify({bindings:widget.configuration.bindings,confirm:true})});await refresh();notice.value="Device data access updated.";}
   catch(e){failure(e);}finally{busy.value=false;}
 }
 async function copyToken() {
