@@ -1,6 +1,7 @@
 import { releaseMaintenance } from "./shared/release-maintenance.js";
 import Fastify from "fastify";
-import { postgresConnection } from "./shared/postgres.js";
+import { readFile } from "node:fs/promises";
+import { checkDatabaseReadiness } from "./shared/database-readiness.js";
 import { registerFileDeliveryHost } from "./hosts/file-delivery.js";
 import { registerIntegrationHost } from "./hosts/integrations.js";
 import { registerMainHost } from "./hosts/main.js";
@@ -9,6 +10,14 @@ import { fitnessSharingConflict, HttpError } from "./shared/errors.js";
 import { registerNotionWebhooks } from "./domains/notion/webhooks.js";
 import { wakeNotionScheduler } from "./domains/notion/routes.js";
 export async function buildApp() {
+  const release = await readFile(new URL("../release-id", import.meta.url), "utf8")
+    .then(value => {
+      if (!/^[a-f0-9]{40}\n$/.test(value)) throw new Error("Invalid packaged release ID.");
+      return value.trim();
+    }, (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
   const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 0 });
   app.decorateRequest("current", null);
   app.decorateRequest("principal", null);
@@ -62,16 +71,9 @@ export async function buildApp() {
   app.get("/health", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     try {
-      await postgresConnection().query(
-        "SELECT 1 FROM identity.schema_migrations LIMIT 1",
-      );
-      if (releaseMaintenance()) {
-        await postgresConnection().query("SELECT provider FROM integrations.connections LIMIT 0");
-        await postgresConnection().query("SELECT sport FROM physical_activity.sessions LIMIT 0");
-        await postgresConnection().query("SELECT id FROM training.sessions LIMIT 0");
-        await postgresConnection().query("SELECT id FROM occupancy.studios LIMIT 0");
-      }
-      return { ok: true, ...(releaseMaintenance() ? {maintenance:true} : {}) };
+      const maintenance = releaseMaintenance();
+      await checkDatabaseReadiness(maintenance);
+      return { ok: true, ...(maintenance ? { maintenance } : {}), ...(release ? { release } : {}) };
     } catch {
       return reply.code(503).send({ ok: false });
     }

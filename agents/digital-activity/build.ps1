@@ -9,6 +9,8 @@ foreach ($file in 'install.ps1', 'uninstall.ps1', 'register-client.ps1') {
 py -3.12 -m venv .build-venv
 & .\.build-venv\Scripts\python.exe -m pip install -r requirements-build.txt
 if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+& .\.build-venv\Scripts\python.exe -m pip check
+if ($LASTEXITCODE -ne 0) { throw 'Dependency check failed.' }
 & .\.build-venv\Scripts\python.exe -m unittest -v
 if ($LASTEXITCODE -ne 0) { throw 'Bridge tests failed.' }
 & .\.build-venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --name bridge --add-data 'register-client.ps1:.' setup_client.py
@@ -27,3 +29,7 @@ if ($smoke.ExitCode -ne 0) {
 $hash = (Get-FileHash -LiteralPath .\dist\bridge.exe -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath .\dist\SHA256SUMS.txt -Encoding ascii -Value "$hash  bridge.exe"
 Write-Output "Installer SHA256: $hash"
+
+$versions = & .\.build-venv\Scripts\python.exe -m pip freeze
+if ($LASTEXITCODE -ne 0) { throw 'Dependency inventory failed.' }
+Set-Content -LiteralPath .\dist\build-dependencies.txt -Encoding utf8 -Value $versions

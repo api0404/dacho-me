@@ -35,4 +35,6 @@ P0 calls for immediate triage or an operational decision. P1 covers material cor
 3. Establish A08 calendar fixtures before changing A07, A09 or A10, so optimized queries preserve date, precision and missingness contracts. Give provider work in A11 an explicit run budget.
 4. Schedule A12 against the documented account-export contract. Apply A13–A15 and A17 in bounded slices where features already change. Keep A16 alongside these checkpoints.
 
+[Implementation checkpoint](implementation.md) records work on A01, A03, A04 and A15.
+
 [Historical backlog reconciliation](historical-backlog.md) maps all prior TD items to present evidence and follow-up. The [existing PostgreSQL regression audit](../../postgresql-regression-audit.md) retains the older regression contracts.

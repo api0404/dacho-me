@@ -141,7 +141,7 @@ class ReleaseTests(unittest.TestCase):
                   patch.object(promote.maint, "ledger"),
                   patch.object(promote.maint, "pending", return_value=[]),
                   patch.object(promote, "restart", side_effect=lambda: events.append("restart")),
-                  patch.object(promote.subprocess, "run")):
+                  patch.object(promote, "verify_web")):
                 witness.return_value.__enter__.return_value = ({}, None)
                 with patch.object(promote, "migrate", side_effect=RuntimeError("migration failed")):
                     with self.assertRaisesRegex(RuntimeError, "migration failed"):
@@ -176,15 +176,15 @@ class ReleaseTests(unittest.TestCase):
                 patch.object(promote, "WEB", web),
                 patch.object(promote, "POSTGRES_AUTHORITY", root / "postgres-authoritative"),
             ):
-                with patch.object(promote, "restart"), patch.object(promote.subprocess, "run", side_effect=OSError):
+                with patch.object(promote, "restart"), patch.object(promote, "verify_web", side_effect=OSError):
                     with self.assertRaises(OSError):
                         promote.promote(release)
                 self.assertTrue((runtime / "old").is_file() and (web / "old").is_file())
-                with patch.object(promote, "restart"), patch.object(promote.subprocess, "run"):
+                with patch.object(promote, "restart"), patch.object(promote, "verify_web"):
                     promote.promote(release)
                 self.assertEqual(runtime.resolve(), release / "server")
                 self.assertEqual(web.resolve(), release / "web")
-                with patch.object(promote, "restart"), patch.object(promote.subprocess, "run", side_effect=OSError):
+                with patch.object(promote, "restart"), patch.object(promote, "verify_web", side_effect=OSError):
                     with self.assertRaises(OSError):
                         promote.promote(second)
                 self.assertEqual(runtime.resolve(), release / "server")

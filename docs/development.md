@@ -30,6 +30,8 @@ The API listens on `127.0.0.1:8787`. Test it from a second terminal with `curl -
 
 Run `npm --prefix client run dev` for Vite. Its proxy forwards API, auth, and integration paths to port 8787. Host-constrained routes, trusted origins, and secure auth cookies still apply. Use the mocked browser tests for workspace UI work without configured HTTPS hostnames.
 
+The worker requirements pin runtime packages for Python 3.12 and pin the Boostcamp Git dependency to a commit. Run `python -m pip check` in the worker venv after installation. The Windows build has its own pinned Python environment and saves its resolved versions in the CI artifact. The scheduled [dependency review workflow](../.github/workflows/dependency-review.yml) checks the npm lockfiles and pinned PyPI dependencies.
+
 To run the Boostcamp worker separately, create a Python environment with `python3 -m venv local-data/boostcamp-venv` and install `worker/boostcamp-requirements.txt`. A server started from the local build uses the worker environment at `server/dist/worker/.boostcamp-venv`. Create that environment after building because the build replaces `server/dist`. See the [Boostcamp runbook](../infra/boostcamp-runbook.md) for provider configuration and [the CI check script](../infra/release/check.sh) for Linux media and Python dependencies.
 
 ## Routes and data ownership

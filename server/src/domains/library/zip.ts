@@ -1,4 +1,4 @@
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import path from "node:path";
 import { uploadDir } from "../../shared/config.js";
@@ -48,7 +48,7 @@ export const serveBundleZip = (
     "X-Content-Type-Options": "nosniff",
   });
   if (request.method === "HEAD") return response.send();
-  const archive = archiver("zip", { forceZip64: true, zlib: { level: 1 } });
+  const archive = new ZipArchive({ forceZip64: true, zlib: { level: 1 } });
   response.raw.once("close", () => archive.abort());
   const names = uniqueNames(files);
   files.forEach((file, index) =>
