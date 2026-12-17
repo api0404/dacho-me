@@ -1,6 +1,6 @@
 // @dacho-widget-ui
-const {theme,space,text,base,progress,refresh,header,hero,metric,state,width,time,run} = WidgetUI;
-const fmt = value => value == null ? "—" : Math.round(value).toLocaleString("en-US");
+const {theme,space,text,base,progress,refresh,header,hero,metric,state,width,time,number,run} = WidgetUI;
+const fmt = number;
 function render(data,family,url,generatedAt) {
   const d=data.nutrition?.day;
   if(!d||!d.totals||!d.targetValues||!d.remaining)return state("Nutrition","Data unavailable",url);
@@ -16,7 +16,7 @@ function render(data,family,url,generatedAt) {
   const summary=w.addStack();
   text(summary,fmt(energy.consumed)+" / "+fmt(energy.target)+" kcal",10,theme.muted);
   if(medium&&energy.consumed!=null&&energy.target>0){
-    summary.addSpacer();text(summary,Math.round(energy.consumed/energy.target*100)+"%",10,theme.muted);
+    summary.addSpacer();text(summary,fmt(energy.consumed/energy.target*100)+"%",10,theme.muted);
   }
   w.addSpacer(space.xs);
   progress(w,energy.consumed,energy.target,contentWidth,5);

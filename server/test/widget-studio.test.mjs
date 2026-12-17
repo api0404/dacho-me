@@ -155,3 +155,18 @@ test("universal loader sends JSON pairing headers through the native property se
     {url:"https://app.dacho.me/api/widgets/v2/device",method:"GET",headers:{Accept:"application/json","Cache-Control":"no-cache",Authorization:"Bearer "+token},body:undefined}
   ]);
 });
+
+test("shared widget typography formats dates, numbers and PWA navigation consistently",async()=>{
+  const {widgetStylesheet}=await import(build+"/src/domains/widgets/studio.js");
+  const {source}=await widgetStylesheet();
+  class Color {static dynamic(a,b){return [a,b];}}
+  const ui=vm.runInNewContext(source+"\nWidgetUI",{Color});
+  assert.equal(ui.number(2507),"2,507");
+  assert.equal(ui.number(78.2,1),"78.2");
+  assert.equal(ui.number(null),"—");
+  assert.equal(ui.day("2026-12-16"),"16 Dec");
+  assert.equal(ui.day("2026-02-30"),"—");
+  assert.equal(ui.navigationURL("https://app.dacho.me/training#occupancy"),"webapp://app.dacho.me/training#occupancy");
+  assert.equal(ui.navigationURL("https://app.dacho.me/weight",false),"https://app.dacho.me/weight");
+  assert.equal(ui.navigationURL("https://app.dacho.me.example.invalid/"),"https://app.dacho.me.example.invalid/");
+});

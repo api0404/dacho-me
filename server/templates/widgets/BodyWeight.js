@@ -1,13 +1,13 @@
 // @dacho-widget-ui
-const {theme,space,text,base,header,hero,state,width,time,sparkline,run} = WidgetUI;
-const kg = v=>v==null?"—":v.toFixed(1);
+const {theme,space,text,base,header,hero,state,width,time,day,number,sparkline,run} = WidgetUI;
+const kg = v=>number(v,1);
 function render(data,family,url,generatedAt) {
   const d=data.weight, latest=d?.daily?.at(-1);
   if(!latest)return state("Weight","No recent weight readings",url);
   const medium=family==="medium",w=base(url),stats=d.summary||{};
   header(w,"Weight",time(generatedAt));w.addSpacer(space.xs);
   hero(w,kg(latest.kg),"kg",true);
-  text(w,latest.day.slice(5)+(stats.average==null?"":" · 7d avg "+kg(stats.average)+" kg"),10,theme.muted);
+  text(w,day(latest.day)+(stats.average==null?"":" · 7d avg "+kg(stats.average)+" kg"),10,theme.muted);
   w.addSpacer(space.sm);
   sparkline(w,(d.trend||[]).slice(-14).map(p=>({x:Date.parse(p.day),y:p.kg})),width(family),medium?30:24);
   w.addSpacer();

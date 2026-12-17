@@ -1,4 +1,4 @@
-// dacho.me shared Scriptable stylesheet v1
+// dacho.me shared Scriptable stylesheet v2
 const WidgetUI = (() => {
   const dynamic = (light, dark, alpha = 1) => Color.dynamic(new Color(light, alpha), new Color(dark, alpha));
   const theme = {
@@ -7,7 +7,9 @@ const WidgetUI = (() => {
     muted: dynamic("#4f5662", "#b8b8bd"),
     track: dynamic("#191b20", "#ececed", 0.30),
     accent: dynamic("#b23b35", "#6d9ce0"),
-    control: dynamic("#191b20", "#ececed", 0.08)
+    control: dynamic("#191b20", "#ececed", 0.05),
+    quiet: dynamic("#191b20", "#ececed", 0.62),
+    chart: dynamic("#191b20", "#ececed", 0.96)
   };
   const space = Object.freeze({ xs: 4, sm: 8, md: 12, margin: 16, horizontal: 18 });
   function text(stack, value, size = 11, color = theme.fg, weight = "regular") {
@@ -18,12 +20,34 @@ const WidgetUI = (() => {
     t.minimumScaleFactor = 0.7;
     return t;
   }
+  const type = Object.freeze({ hero: 32, compactHero: 28, metric: 14, unit: 10 });
+  function number(value, decimals = 0) {
+    return Number.isFinite(value) ? value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : "—";
+  }
+  function numeric(stack, value, size = type.metric) {
+    return text(stack, value, size, theme.fg, "semibold");
+  }
+  function day(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "—";
+    const date = new Date(value + "T12:00:00Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return "—";
+    return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  }
+  // iOS webapp:// is an experimental, undocumented launch mechanism.
+  // Change to false to restore standard HTTPS navigation on devices where it fails.
+  const preferPwa = true;
+  function navigationURL(url, usePwa = preferPwa) {
+    if (usePwa && typeof url === "string" && /^https:\/\/app\.dacho\.me(?:\/|$)/.test(url)) {
+      return url.replace(/^https:/, "webapp:");
+    }
+    return url;
+  }
   function base(url, refreshMinutes = 30) {
     const w = new ListWidget();
     w.backgroundColor = theme.bg;
     w.setPadding(space.margin, space.horizontal, space.margin, space.horizontal);
     w.spacing = 0;
-    if (url) w.url = url;
+    if (url) w.url = navigationURL(url);
     w.refreshAfterDate = new Date(Date.now() + refreshMinutes * 60000);
     return w;
   }
@@ -41,10 +65,11 @@ const WidgetUI = (() => {
     control.setPadding(3, 7, 3, 7);
     const icon = control.addImage(SFSymbol.named("arrow.clockwise").image);
     icon.imageSize = new Size(10, 10);
-    icon.tintColor = theme.muted;
+    icon.tintColor = theme.quiet;
     control.addSpacer(space.xs);
     control.setAction("Refresh widget data", { id });
-    text(control, value, 10, theme.muted, "medium");
+    const stamp = text(control, value, 10, theme.fg, "medium");
+    stamp.textOpacity = 0.65;
     return control;
   }
   function header(widget, title, timestamp) {
@@ -55,27 +80,32 @@ const WidgetUI = (() => {
     if (timestamp) refresh(row, timestamp);
     return row;
   }
-  function hero(widget, value, context, inline = true) {
-    const row = widget.addStack();
+  // Scriptable exposes bottom alignment, not a typographic baseline.
+  // Raise the smaller unit's line box to approximate SF Pro's shared baseline.
+  function valueRow(row, value, context, size, gap = 4) {
     row.bottomAlignContent();
-    text(row, value, inline ? 32 : 28, theme.fg, "semibold");
-    if (inline) {
-      row.addSpacer(space.sm);
-      text(row, context, 10, theme.muted);
-      row.addSpacer();
-    } else text(widget, context, 10, theme.muted);
+    numeric(row, value, size);
+    if (context) {
+      row.addSpacer(gap);
+      const suffix = row.addStack();
+      suffix.setPadding(0, 0, Math.round((size - type.unit) * 0.22), 0);
+      text(suffix, context, type.unit, theme.muted);
+    }
     return row;
   }
-  function metric(stack, name, value, target, unit, width, fmt) {
+  function hero(widget, value, context, inline = true) {
+    const row = widget.addStack();
+    valueRow(row, value, inline ? context : "", inline ? type.hero : type.compactHero);
+    if (inline) row.addSpacer();
+    else text(widget, context, type.unit, theme.muted);
+    return row;
+  }
+  function metric(stack, name, value, target, unit, width, fmt = number) {
     const col = stack.addStack();
     col.layoutVertically();
     col.spacing = space.xs;
-    text(col, name, 10, theme.muted);
-    const row = col.addStack();
-    row.bottomAlignContent();
-    row.spacing = 2;
-    text(row, fmt(value), 14, theme.fg, "semibold");
-    text(row, "/ " + fmt(target) + " " + unit, 10, theme.muted);
+    text(col, name, type.unit, theme.muted);
+    valueRow(col.addStack(), fmt(value), "/ " + fmt(target) + " " + unit, type.metric, 2);
     progress(col, value, target, width);
     return col;
   }
@@ -109,8 +139,8 @@ const WidgetUI = (() => {
       const point = new Point(2 + (p.x-minX)/Math.max(maxX-minX,1)*(chartWidth-4), height-3-(p.y-minY)/range*(height-6));
       if (i===0) path.move(point); else path.addLine(point);
     });
-    ctx.setStrokeColor(theme.accent);
-    ctx.setLineWidth(2);
+    ctx.setStrokeColor(theme.chart);
+    ctx.setLineWidth(2.5);
     ctx.addPath(path);
     ctx.strokePath();
     const image = stack.addImage(ctx.getImage());
@@ -163,5 +193,5 @@ const WidgetUI = (() => {
     else await widget.presentMedium();
     Script.complete();
   }
-  return { theme, space, text, base, progress, refresh, header, hero, metric, state, width, time, sparkline, run };
+  return { theme, space, type, text, numeric, number, day, navigationURL, base, progress, refresh, header, hero, metric, state, width, time, sparkline, run };
 })();
