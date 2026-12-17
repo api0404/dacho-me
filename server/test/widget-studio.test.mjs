@@ -83,3 +83,29 @@ test("all four starter scripts use the same gateway and stylesheet",async()=>{
     assert.equal(validateWidgetSource(source).valid,true);
   }
 });
+
+test("universal loader selects the parameter and uses one in-memory device credential",async()=>{
+  const source=await readFile(new URL("../templates/widgets/Loader.js",import.meta.url),"utf8");
+  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+  assert.doesNotThrow(()=>new AsyncFunction(source));
+  const key="dacho.widgets.device.v2",token="dw2_"+"a".repeat(64);
+  const store=new Map([[key,token],["dacho.widgets.device.consent.v2","enabled"]]);
+  const calls=[],seen=[];
+  const script='seen.push(Keychain.get("dacho.widgets.body-weight.v1")); Script.complete();';
+  class Request {
+    constructor(url){this.url=url;}
+    async loadString(){
+      calls.push({url:this.url,authorization:this.headers.Authorization});
+      this.response={statusCode:200};
+      return JSON.stringify({channel:"stable",source:script,digest:createHash("sha256").update(script).digest("hex")});
+    }
+  }
+  const context={Request,seen,config:{runsInWidget:true},args:{widgetParameter:"body-weight"},
+    Keychain:{contains:name=>store.has(name),get:name=>store.get(name),set:(name,value)=>store.set(name,value),remove:name=>store.delete(name)},
+    Script:{complete(){}}
+  };
+  await vm.runInNewContext("(async()=>{"+source+"})()",context);
+  assert.deepEqual(calls,[{url:"https://app.dacho.me/api/widgets/v2/script/body-weight",authorization:"Bearer "+token}]);
+  assert.deepEqual(seen,[token]);
+  assert.deepEqual([...store.keys()],[key,"dacho.widgets.device.consent.v2"]);
+});

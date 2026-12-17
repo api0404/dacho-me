@@ -4,6 +4,7 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   { from: "2026-12-17", to: "2026-12-17", changes: [
+    ["Integrations", "Pair iOS widgets once", "Use one universal Scriptable loader and a short-lived pairing code for each device. Select widgets by parameter, manage data and development grants separately, and switch between code, data, versions and shared styles in a compact Studio."],
     ["Integrations", "Widget credential management", "Keep all active device credentials visible, limit new credentials to 100 active devices per account, and preserve access to older draft and published versions in Studio."],
     ["Goals", "Legible narrow Home cards", "Keep the Goals heading and target percentages intact on narrow layouts."],
     ["Integrations", "Data-bound iOS widgets", "Create widgets without backend deployments by selecting existing permitted tracker read tools, arguments and result fields. Manage shared styles, refresh intervals and device-specific data consent in Widget Studio or MCP. Nutrition, Gym, Training and Weight share the same gateway."],

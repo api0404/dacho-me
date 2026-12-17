@@ -1,3 +1,4 @@
+import { pairingPath as widgetPairingPath } from "../domains/widgets/devices.js";
 import { registerWidgetRoutes } from "../domains/widgets/routes.js";
 import { registerTimelineRoutes } from "../domains/timeline/routes.js";
 import { registerAnalyticsRoutes } from "../domains/analytics/routes.js";
@@ -80,6 +81,7 @@ export async function registerMainHost(app: FastifyInstance) {
         digitalIntakePath,
         digitalStatusPath,
         digitalPairingStartPath,
+        widgetPairingPath,
       ].includes(request.routeOptions.url ?? "")
     )
       return;

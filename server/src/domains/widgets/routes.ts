@@ -1,3 +1,4 @@
+import { registerWidgetDeviceRoutes } from "./device-routes.js";
 import { registerWidgetStudioRoutes } from "./studio-routes.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -50,5 +51,6 @@ export async function registerWidgetRoutes(app:FastifyInstance){
     const source=await bundledWidget(widget,user);
     return reply.type("text/javascript; charset=utf-8").header("Content-Disposition",'attachment; filename="dacho '+widget+'.js"').send(source);
   });
+  await registerWidgetDeviceRoutes(app);
   await registerWidgetStudioRoutes(app);
 }

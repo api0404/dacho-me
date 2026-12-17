@@ -4,6 +4,7 @@ import { HttpError } from "../../shared/errors.js";
 import { activeMcpUser } from "../integrations/oauth.js";
 import { bindingsSchema, bindingsCovered, stableJson, validateBindings, type Binding } from "./bindings.js";
 import { widgetDefinition } from "./studio.js";
+import { authorizePairedWidget } from "./devices.js";
 const digest=(token:string)=>createHash("sha256").update(token).digest("hex");
 export const widgetTokenPattern=/^dw1_[a-f0-9]{64}$/;
 export function parseWidgetBearer(header:string|undefined){
@@ -50,6 +51,7 @@ export async function approveWidgetTokenBindings(user:string,id:string,expected:
   return {credential};
 }
 export async function authorizeWidget(header:string|undefined,widget:string,development=false){
+  if(header?.startsWith("Bearer dw2_"))return authorizePairedWidget(header,widget,development);
   const token=parseWidgetBearer(header);
   const {rows:[record]}=await postgresConnection().query<{user_id:string;widget:string;approved_bindings:Binding[];development_enabled:boolean}>("SELECT user_id,widget,approved_bindings,development_enabled FROM identity.widget_tokens WHERE digest=$1 AND revoked_at IS NULL AND expires_at>now()",[digest(token)]);
   if(!record)throw new HttpError(401,"Invalid or expired widget credential.");
