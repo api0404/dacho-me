@@ -46,7 +46,8 @@ onMounted(load);
 </script>
 <template>
   <div class="dashboard-stack">
-    <section class="dashboard-panel dashboard-inset">
+    <WidgetStudio v-if="appUser?.role === 'admin'" />
+    <section v-if="appUser?.role !== 'admin'" class="dashboard-panel dashboard-inset">
       <h2>Nutrition widget</h2>
       <p class="muted">Show remaining calories and daily macros on your iPhone. Supports small and medium Scriptable widgets. iOS controls refresh timing; data may be visible to others.</p>
       <ol>
@@ -58,7 +59,8 @@ onMounted(load);
       <p class="muted">The token grants read-only access to today's nutrition summary for 90 days. Keep it private; revoke it if the device is lost.</p>
     </section>
     <section class="dashboard-panel dashboard-inset">
-      <h2>Device tokens</h2>
+      <h2>Devices &amp; credentials</h2>
+      <p class="muted">Install Scriptable, create a token for the device and keep it private. Tokens expire after 90 days. Development access is separate from stable widget access.</p>
       <form class="dashboard-stack" @submit.prevent="create">
         <label>Device label <input v-model="label" maxlength="80" required autocomplete="off" /></label>
         <button type="submit" :disabled="busy || !label.trim()">Create token</button>
@@ -78,6 +80,5 @@ onMounted(load);
         <button v-if="!credential.revokedAt && Date.parse(credential.expiresAt)>Date.now()" type="button" :disabled="busy" @click="revoke(credential)">Revoke token</button>
       </div>
     </section>
-    <WidgetStudio v-if="appUser?.role === 'admin'" />
   </div>
 </template>
