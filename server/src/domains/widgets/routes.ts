@@ -1,7 +1,7 @@
 import { registerWidgetStudioRoutes } from "./studio-routes.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
-import { readFile } from "node:fs/promises";
+import { bundledWidget } from "./studio.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
@@ -32,7 +32,7 @@ export async function registerWidgetRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
   app.get("/widgets/download/nutrition.js", { onRequest: browser }, async (_request, reply) => {
-    const script = await readFile(new URL("../../../templates/widgets/Nutrition.js", import.meta.url), "utf8");
+    const script = await bundledWidget("nutrition");
     return reply.type("text/javascript; charset=utf-8")
       .header("Content-Disposition", 'attachment; filename="dacho Nutrition.js"').send(script);
   });

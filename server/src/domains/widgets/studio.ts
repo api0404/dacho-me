@@ -6,7 +6,7 @@ import { inTransaction, postgresConnection, postgresPool } from "../../shared/po
 
 export const widgetName = z.string().max(64).regex(/^(nutrition|custom-[a-z0-9]+(?:-[a-z0-9]+)*)$/);
 export const createWidgetInput = z.strictObject({ widget: z.string().max(64).regex(/^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/), name: z.string().trim().min(1).max(80) });
-const starterSource = `const widget = new ListWidget();\nwidget.addText("Hello from dacho.me");\nif (config.runsInWidget) Script.setWidget(widget);\nelse await widget.presentSmall();\nScript.complete();\n`;
+const starterSource = `// @dacho-widget-ui\nconst widget = WidgetUI.state("New widget", "Hello from dacho.me");\nif (config.runsInWidget) Script.setWidget(widget);\nelse await widget.presentSmall();\nScript.complete();\n`;
 export type WidgetName = z.infer<typeof widgetName>;
 export const sourceInput = z.string().min(1).max(32000);
 export const revisionInput = z.uuid().nullable();
@@ -33,8 +33,19 @@ export async function activeWidgetAdmin(user: string) {
 export async function assertWidgetAdmin(user: string) {
   if (!await activeWidgetAdmin(user)) throw new HttpError(403, "Widget Studio requires an active verified administrator.");
 }
-export function bundledWidget(widget: WidgetName) {
-  return widget === "nutrition" ? readFile(new URL("../../../templates/widgets/Nutrition.js", import.meta.url), "utf8") : Promise.resolve(starterSource);
+const stylesheetMarker = "// @dacho-widget-ui";
+export async function widgetStylesheet() {
+  const source = await readFile(new URL("../../../templates/widgets/WidgetUI.js", import.meta.url), "utf8");
+  return { source, digest: sha256(source), marker: stylesheetMarker };
+}
+export async function composeWidgetSource(source: string) {
+  if (!source.startsWith(stylesheetMarker + "\n") && !source.startsWith(stylesheetMarker + "\r\n")) return source;
+  const stylesheet = await widgetStylesheet();
+  return stylesheet.source + "\n" + source.slice(source.indexOf("\n") + 1);
+}
+export async function bundledWidget(widget: WidgetName) {
+  const body = widget === "nutrition" ? await readFile(new URL("../../../templates/widgets/Nutrition.js", import.meta.url), "utf8") : starterSource;
+  return composeWidgetSource(body);
 }
 type Channel = { revision: string; draftId: string | null; developmentId: string | null; name: string };
 type Version = { id: string; label: string; digest: string; createdAt: Date };
@@ -98,12 +109,13 @@ async function lockChannel(user: string, widget: WidgetName, expected: string | 
   if (!prior) await db.query("INSERT INTO identity.widget_script_channels(user_id,widget) VALUES ($1,$2)",[user,widget]);
 }
 export async function saveWidgetDraft(user: string, input: z.infer<typeof draftInput>) {
-  const validation = validateWidgetSource(input.source);
+  const source = await composeWidgetSource(input.source);
+  const validation = validateWidgetSource(source);
   return inTransaction(postgresPool(), async db => {
     await lockChannel(user,input.widget,input.expectedRevision);
     const { rows: [draft] } = await db.query<Version>(
       "INSERT INTO identity.widget_script_versions(user_id,widget,source,digest,label) VALUES($1,$2,$3,$4,$5) RETURNING "+fields,
-      [user,input.widget,input.source,validation.digest,input.label],
+      [user,input.widget,source,validation.digest,input.label],
     );
     const { rows: [state] } = await db.query<Channel>(
       "UPDATE identity.widget_script_channels SET draft_id=$3,revision=gen_random_uuid() WHERE user_id=$1 AND widget=$2 RETURNING "+channelFields,[user,input.widget,draft.id],

@@ -13,6 +13,7 @@ type State = { widget: string; name: string; builtIn: boolean; revision: string 
 const library = ref<LibraryItem[]>([]), state = ref<State>();
 const source = ref(""), title = ref(""), loadedSource = ref(""), loadedTitle = ref("");
 const loadedVersion = ref<string | null>(null), busy = ref(false), error = ref(""), notice = ref("");
+const stylesheet = ref<{source:string;digest:string;marker:string}>();
 const creating = ref(false), newName = ref(""), newSlug = ref(""), search = ref("");
 const widgetId = computed(() => "custom-"+newSlug.value);
 const canCreate = computed(() => !!newName.value.trim() && widgetId.value.length<=64 && /^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(widgetId.value));
@@ -45,6 +46,12 @@ async function refresh(widget=state.value?.widget??"nutrition"){
   await refreshLibrary();
 }
 function mayDiscard(){return !dirty.value||confirm("Discard unsaved editor changes?");}
+function loadStylesheet(){void task(async()=>{
+  stylesheet.value=await apiJson<{source:string;digest:string;marker:string}>(endpoint+"/stylesheet",{cache:"no-store"});
+});}
+async function copyStylesheetMarker(){
+  try{await navigator.clipboard.writeText(stylesheet.value?.marker??"// @dacho-widget-ui");notice.value="Stylesheet marker copied.";}catch{notice.value="Copy the marker manually.";}
+}
 function reload(){if(mayDiscard())void task(()=>refresh());}
 function choose(widget:string){if(widget!==state.value?.widget&&mayDiscard())void task(()=>refresh(widget));}
 function openNew(){
@@ -109,6 +116,12 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
       <button type="button" :disabled="busy" @click="openNew"><AppIcon name="add" :size="16" /> New</button>
     </PageToolbar>
     <p class="muted">Manage iOS scripts, drafts and development releases. Stable bundled widgets remain independent.</p>
+    <details class="studio-details">
+      <summary>Shared widget stylesheet</summary>
+      <p class="muted">Use WidgetUI for consistent typography, spacing, native progress bars, refresh controls and states. Start a script with the marker to embed the shared stylesheet when saving a draft. Existing versions remain unchanged.</p>
+      <div class="studio-actions"><button type="button" :disabled="busy" @click="loadStylesheet">Load stylesheet</button><button type="button" @click="copyStylesheetMarker">Copy marker</button></div>
+      <pre v-if="stylesheet" class="stylesheet-source">{{ stylesheet.source }}</pre>
+    </details>
     <form v-if="creating" class="new-widget dashboard-stack" @submit.prevent="create">
       <SectionHeading title="New widget" />
       <label>Name <input :value="newName" maxlength="80" required placeholder="Next workout" @input="setNewName" /></label>
@@ -195,6 +208,7 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
 .studio-source-label small{color:var(--muted)}
 .studio-actions button,.widget-studio :deep(.page-toolbar-controls button){display:inline-flex;align-items:center;gap:.35rem}
 .studio-details{border-top:1px solid var(--line);padding-top:.75rem}
+.stylesheet-source{max-height:16rem;overflow:auto;white-space:pre;font-size:.8rem;padding:.75rem;border:1px solid var(--line);border-radius:.5rem}
 .studio-details summary{cursor:pointer;font-weight:550;margin-bottom:.6rem}
 .widget-studio input,.widget-studio select{max-width:100%}
 </style>
