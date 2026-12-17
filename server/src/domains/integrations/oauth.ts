@@ -75,8 +75,8 @@ const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = (typeof scopes)[number];
 const scopeLabels: Record<Scope, string> = {
-  "widgets:studio": "Read, validate and save your own widget drafts (administrator only)",
-  "widgets:publish": "Publish executable widget code to your opted-in development devices (administrator only)",
+  "widgets:studio": "Read, validate and save widget drafts and test permitted data bindings (administrator only)",
+  "widgets:publish": "Publish widget code and shared styles, configure data bindings or delete widgets (administrator only)",
   "physical-activity:settings": "Manage Places-based activity suggestions and rules",
   "places:settings": "Manage Places zones, categories and reconstruction preferences (includes zone coordinates)",
   "occupancy:settings": "Manage personal gym display and preferred bedtime",

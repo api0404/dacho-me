@@ -12,12 +12,12 @@ before(async()=>{
 });
 after(()=>fixture?.close());
 const send=(method,url,headers,payload)=>app.inject({method,url,headers,payload});
-const path="/widgets/v1/nutrition";
+const path="/widgets/v1/data/nutrition";
 test("widget credentials are scoped, private, expiring, and revocable",async()=>{
   assert.equal((await send("GET",path,browser)).statusCode,401);
-  assert.equal((await send("POST","/widgets/tokens",denied,{label:"iPhone"})).statusCode,403);
-  assert.equal((await send("POST","/widgets/tokens",{...owner,origin:"https://other.test"},{label:"iPhone"})).statusCode,403);
-  const created=await send("POST","/widgets/tokens",owner,{label:"iPhone"});
+  assert.equal((await send("POST","/widgets/tokens",denied,{label:"iPhone",widget:"nutrition",confirm:true})).statusCode,403);
+  assert.equal((await send("POST","/widgets/tokens",{...owner,origin:"https://other.test"},{label:"iPhone",widget:"nutrition",confirm:true})).statusCode,403);
+  const created=await send("POST","/widgets/tokens",owner,{label:"iPhone",widget:"nutrition",confirm:true});
   assert.equal(created.statusCode,200,created.body);
   const {credential,token}=created.json();
   const authorization={host,authorization:"Bearer "+token};
@@ -30,8 +30,10 @@ test("widget credentials are scoped, private, expiring, and revocable",async()=>
   const result=await send("GET",path,authorization);
   assert.equal(result.statusCode,200,result.body);
   assert.equal(result.headers["cache-control"],"private, no-store");
-  assert.equal(result.json().status,"empty");
-  assert.equal(result.json().data.energy.consumed,0);
+  assert.equal(result.json().data.nutrition.day.status,"untracked");
+  assert.ok(result.json().data.nutrition.day.targetValues);
+  assert.equal((await send("GET","/widgets/v1/data/body-weight",authorization)).statusCode,403);
+  assert.equal((await send("GET","/widgets/v1/nutrition",authorization)).statusCode,404);
   assert.equal((await send("GET","/nutrition/day",authorization)).statusCode,401);
   assert.equal((await send("GET","/widgets/tokens",authorization)).statusCode,401);
   assert.equal((await send("PUT","/nutrition/goals",{...authorization,origin:browser.origin},{kcal:4200,protein:180,fat:100})).statusCode,401);

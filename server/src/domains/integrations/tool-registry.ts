@@ -12,10 +12,11 @@ export type RegisteredTrackerTool = {
   description: string;
   schema: z.ZodType;
   readOnly: boolean;
+  scopes: Scope[];
   invoke: (input: unknown) => Promise<unknown>;
 };
 
-export function captureTrackerTools(user: string, permitted: (scope: Scope) => boolean, accept: (name: string, readOnly: boolean) => boolean = () => true) {
+export function captureTrackerTools(user: string, permitted: (scope: Scope) => boolean, accept: (name: string, readOnly: boolean, scopes: Scope[], localOnly: boolean) => boolean = () => true) {
   const tools = new Map<string, RegisteredTrackerTool>();
   const run: RunTool = async (required, operation) => {
     const scopes = Array.isArray(required) ? required : [required];
@@ -38,13 +39,15 @@ export function captureTrackerTools(user: string, permitted: (scope: Scope) => b
         description?: string;
         inputSchema?: RegisteredSchema;
         outputSchema?: RegisteredSchema;
-        annotations?: { readOnlyHint?: boolean };
+        annotations?: { readOnlyHint?: boolean; openWorldHint?: boolean; destructiveHint?: boolean };
+        _meta?: { securitySchemes?: {type:string;scopes?:Scope[]}[] };
       },
       callback: (
         input: unknown,
       ) => Promise<{ structuredContent?: unknown; isError?: boolean }>,
     ) {
-      if (!accept(name,config.annotations?.readOnlyHint === true)) return;
+      const scopes = [...new Set((config._meta?.securitySchemes??[]).flatMap(s=>s.type==="oauth2"?s.scopes??[]:[]))];
+      if (!accept(name,config.annotations?.readOnlyHint === true,scopes,config.annotations?.openWorldHint===false&&config.annotations?.destructiveHint===false)) return;
       if (tools.has(name)) throw new Error("Duplicate tracker tool: " + name);
       // The SDK wraps raw registration shapes in a Zod object.
       const schema = objectSchema(config.inputSchema);
@@ -53,6 +56,7 @@ export function captureTrackerTools(user: string, permitted: (scope: Scope) => b
         description: config.description ?? name,
         schema,
         readOnly: config.annotations?.readOnlyHint === true,
+        scopes,
         invoke: async (input) => {
           const response = await callback(input);
           if (response.isError || response.structuredContent === undefined)

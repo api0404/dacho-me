@@ -9,7 +9,7 @@ import WidgetCodeEditor from "./WidgetCodeEditor.vue";
 
 type Version = { id: string; label: string; digest: string; createdAt: string; gateway: boolean };
 type Configuration = { refreshMinutes: number; bindings: unknown[] };
-type DataSource = {name:string;scope:string;description:string;inputSchema:unknown};
+type DataSource = {name:string;scopes:string[];description:string;inputSchema:unknown};
 type LibraryItem = { widget: string; name: string; builtIn: boolean; revision: string | null; draftId: string | null; developmentId: string | null };
 type State = { configuration:Configuration; widget: string; name: string; builtIn: boolean; revision: string | null; draft: (Version & { source: string }) | null; developmentId: string | null; history: Version[]; bundled: string; stableDigest: string | null };
 const library = ref<LibraryItem[]>([]), state = ref<State>();
@@ -63,7 +63,7 @@ async function copyStylesheetMarker(){
 function saveStyle(reset=false){
   if(!stylesheet.value||!confirm("Publish the shared stylesheet to all opted-in widgets? This is executable device code."))return;
   void task(async()=>{
-    stylesheet.value=await apiJson(endpoint+"/stylesheet",{method:"PUT",body:JSON.stringify({source:reset?null:styleEdit.value,expectedRevision:stylesheet.value!.revision,confirm:true})});
+    stylesheet.value=await apiJson<{source:string;digest:string;marker:string;revision:string|null}>(endpoint+"/stylesheet",{method:"PUT",body:JSON.stringify({source:reset?null:styleEdit.value,expectedRevision:stylesheet.value!.revision,confirm:true})});
     styleEdit.value=stylesheet.value!.source;notice.value="Shared stylesheet published.";
   });
 }
@@ -144,7 +144,7 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
       <button type="button" :disabled="busy" @click="reload"><AppIcon name="sync" :size="16" /> Reload</button>
       <button type="button" :disabled="busy" @click="openNew"><AppIcon name="add" :size="16" /> New</button>
     </PageToolbar>
-    <p class="muted">Manage iOS scripts, drafts and development releases. Stable bundled widgets remain independent.</p>
+    <p class="muted">Manage iOS scripts, drafts and development releases. All installed Development widgets share the account stylesheet and configured data gateway.</p>
     <details class="studio-details">
       <summary>Shared widget stylesheet</summary>
       <p class="muted">Use WidgetUI for consistent typography, spacing, native progress bars, refresh controls and states. Start a script with the marker to compose the stylesheet when loading it. Script bodies stay immutable; Development loaders use the current account stylesheet.</p>

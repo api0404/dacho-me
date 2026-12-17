@@ -20,7 +20,7 @@ async function refresh() {
 }
 async function load() { try { await refresh(); } catch (e) { failure(e); } }
 async function create() {
-  if (busy.value || !label.value.trim() || !selectedWidget.value || !confirm("Allow this device to read the selected widget bindings?")) return;
+  if (busy.value || !label.value.trim() || !selectedWidget.value || !confirm("Allow this device to read these exact widget bindings?\n"+JSON.stringify(widgets.value.find(w=>w.widget===selectedWidget.value)?.configuration.bindings??[],null,2))) return;
   busy.value = true; error.value = ""; notice.value = ""; token.value = "";
   try {
     const result = await apiJson<{ credential: Credential; token: string }>("/widgets/tokens", { method:"POST", body:JSON.stringify({ label:label.value.trim(),widget:selectedWidget.value,confirm:true }) });
@@ -42,7 +42,7 @@ async function toggleDevelopment(credential: Credential) {
   catch(e) { failure(e); } finally { busy.value=false; }
 }
 async function approveBindings(credential:Credential){
-  if(busy.value||!confirm("Approve the current data bindings for this device?"))return;
+  if(busy.value||!confirm("Approve these exact data bindings for this device?\n"+JSON.stringify(widgets.value.find(w=>w.widget===credential.widget)?.configuration.bindings??[],null,2)))return;
   busy.value=true;error.value="";
   try{await apiJson("/widgets/tokens/"+credential.id+"/bindings",{method:"PUT",body:JSON.stringify({confirm:true})});await refresh();notice.value="Device data access updated.";}
   catch(e){failure(e);}finally{busy.value=false;}
@@ -63,6 +63,7 @@ onMounted(load);
     </section>
     <section class="dashboard-panel dashboard-inset">
       <h2>Devices &amp; credentials</h2>
+      <button type="button" :disabled="busy" @click="load">Reload devices and widgets</button>
       <p class="muted">Install Scriptable, create a token for the device and keep it private. Tokens expire after 90 days. Development access is separate from stable widget access.</p>
       <form class="dashboard-stack" @submit.prevent="create">
         <label>Device label <input v-model="label" maxlength="80" required autocomplete="off" /></label>

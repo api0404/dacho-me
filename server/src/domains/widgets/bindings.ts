@@ -3,23 +3,13 @@ import { HttpError } from "../../shared/errors.js";
 import { activeMcpUser, scopeEnabled, type Scope } from "../integrations/oauth.js";
 import { captureTrackerTools } from "../integrations/tool-registry.js";
 
-// Explicitly reviewed aggregate/read-only tools. Never expose a generic device MCP dispatcher.
-export const sources = {
-  get_nutrition:"nutrition:read",
-  get_body:"body:read",
-  get_training_program:"training:read",
-  get_training_overview:"training:read",
-  get_gym_forecast:"occupancy:read",
-  get_goals:"goals:read",
-  get_movement:"activity:read",
-  get_digital_activity:"digital:summary",
-  get_digital_activity_breakdown:"digital:summary",
-  get_places_overview:"places:summary",
-  get_time_distribution:"places:summary",
-  get_mobility_summary:"places:summary",
-} as const satisfies Record<string,Scope>;
-export type Source = keyof typeof sources;
-const sourceName = z.enum(Object.keys(sources) as [Source,...Source[]]);
+// The reviewed tracker read scopes define the boundary. Eligible tools are
+// discovered from the existing registry, not from a per-widget tool list.
+export const widgetReadScopes:readonly Scope[]=[
+  "nutrition:read","body:read","training:read","occupancy:read","goals:read",
+  "activity:read","physical-activity:read","digital:summary","places:summary",
+];
+const sourceName=z.string().regex(/^[a-z][a-z0-9_]{0,80}$/);
 const safeKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/).refine(k=>!["constructor","prototype","__proto__"].includes(k));
 const pointer = z.string().min(1).max(240).regex(/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/).refine(p=>!p.split("/").some(k=>["__proto__","constructor","prototype"].includes(k)));
 export const bindingSchema = z.strictObject({
@@ -56,19 +46,21 @@ type Permit=(scope:Scope)=>boolean;
 async function catalog(user:string, permission?:Permit, required?:Scope[]){
   const account=await activeMcpUser(user);
   if(!account)throw new HttpError(403,"Active verified account required.");
-  const scopes=new Set<Scope>(Object.values(sources));
-  const has=(scope:Scope)=>scopes.has(scope)&&(!required||required.includes(scope))&&scopeEnabled(account.grants,scope)&&(!permission||permission(scope));
-  const tools=captureTrackerTools(user,has,(name,readOnly)=>readOnly&&Object.hasOwn(sources,name)&&has(sources[name as Source]));
+  const has=(scope:Scope)=>widgetReadScopes.includes(scope)&&(!required||required.includes(scope))&&scopeEnabled(account.grants,scope)&&(!permission||permission(scope));
+  const tools=captureTrackerTools(user,has,(_name,readOnly,scopes,localOnly)=>readOnly&&localOnly&&scopes.length>0&&scopes.every(has));
   return {tools,has};
 }
 export async function listWidgetSources(user:string,permission?:Permit){
   const {tools}=await catalog(user,permission);
-  return {sources:[...tools].map(([name,tool])=>({name,scope:sources[name as Source],description:tool.description,inputSchema:z.toJSONSchema(tool.schema,{io:"input",unrepresentable:"any"})}))};
+  return {sources:[...tools].map(([name,tool])=>({name,scopes:tool.scopes,description:tool.description,inputSchema:z.toJSONSchema(tool.schema,{io:"input",unrepresentable:"any"})}))};
 }
 async function resolve(user:string,bindings:Binding[],permission?:Permit){
-  const {tools}=await catalog(user,permission,[...new Set(bindings.map(b=>sources[b.source]))]);
+  const {tools}=await catalog(user,permission);
   return Promise.all(bindings.map(async b=>{
-    const tool=tools.get(b.source);
+    const discovered=tools.get(b.source);
+    if(!discovered)throw new HttpError(403,"Source unavailable: "+b.source);
+    // Re-register with only this tool’s declared scopes, not all the user’s other grants.
+    const tool=(await catalog(user,permission,discovered.scopes)).tools.get(b.source);
     if(!tool)throw new HttpError(403,"Source unavailable: "+b.source);
     // Strict top-level keys, including when a registration normally strips unknown keys.
     const input=await tool.schema.safeParseAsync(b.args);

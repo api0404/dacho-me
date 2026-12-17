@@ -74,3 +74,13 @@ test("shared progress prefers native Scriptable API and clamps percentages",asyn
   ui.progress(stack,null,100,200);
   assert.equal(seen[1].value,0);
 });
+
+test("all four starter scripts use the same gateway and stylesheet",async()=>{
+  const {bundledWidget}=await import(build+"/src/domains/widgets/studio.js");
+  for(const id of ["nutrition","gym-occupancy","next-workout","body-weight"]){
+    const source=await bundledWidget(id);
+    assert.ok(source.includes("/api/widgets/v1/data/"));
+    assert.ok(source.includes("const WidgetUI ="));
+    assert.equal(validateWidgetSource(source).valid,true);
+  }
+});
