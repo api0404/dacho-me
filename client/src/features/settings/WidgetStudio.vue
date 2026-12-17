@@ -106,7 +106,7 @@ function validate(){if(!validLength.value)return;void task(async()=>{
   notice.value="Valid JavaScript syntax · "+result.bytes.toLocaleString()+" bytes. Device behavior is not verified.";
 });}
 function save(){void task(async()=>{
-  if(!state.value||!validLength.value||!title.value.trim())return;
+  if(!state.value||!validLength.value||!title.value.trim()||configurationDirty.value)return;
   await apiJson(endpoint+"/draft",{method:"POST",body:JSON.stringify({widget:state.value.widget,source:source.value,label:title.value.trim(),expectedRevision:state.value.revision})});
   await refresh();notice.value="Draft saved. No devices changed.";
 });}
@@ -121,7 +121,7 @@ function restoreBundled(){
   source.value=loadedSource.value=state.value.bundled;loadedVersion.value=null;selectVersion.value="";title.value=loadedTitle.value=state.value.builtIn?"Bundled stable":"Initial draft";
 }
 function publish(versionId:string|null){
-  if(!state.value||dirty.value||busy.value)return;
+  if(!state.value||dirty.value||configurationDirty.value||busy.value)return;
   const message=versionId?"Publish this exact saved version? It will execute as JavaScript on your opted-in development devices.":state.value.builtIn?"Restore bundled stable for opted-in development devices?":"Disable the published custom widget on opted-in devices?";
   if(!confirm(message))return;
   void task(async()=>{
@@ -193,15 +193,16 @@ onBeforeUnmount(()=>window.removeEventListener("beforeunload",beforeUnload));
         </div>
       </div>
       <div v-show="view==='code'" class="studio-pane">
+      <p v-if="configurationDirty" class="muted">Save pending data configuration before saving or publishing code.</p>
       <label>Version label <input v-model="title" maxlength="120" :disabled="busy" /></label>
       <label class="studio-source-label" for="widget-source"><strong>{{ state.widget }}.js</strong><small>{{ source.length.toLocaleString() }} / 16,000 characters</small></label>
       <WidgetCodeEditor v-model="source" :disabled="busy" @save="save" />
       <div class="studio-actions">
-        <button type="button" :disabled="busy||!validLength||!title.trim()" class="dashboard-primary" @click="save">Save draft</button>
+        <button type="button" :disabled="busy||configurationDirty||!validLength||!title.trim()" class="dashboard-primary" @click="save">Save draft</button>
         <button type="button" :disabled="busy||!validLength" @click="validate">Validate</button>
         <button type="button" :disabled="busy||!source" @click="copySource"><AppIcon name="copy" :size="16" /> Copy</button>
         <button type="button" :disabled="busy||!source" @click="exportScript"><AppIcon name="data" :size="16" /> Export .js</button>
-        <button type="button" :disabled="busy||dirty||!loadedVersion" @click="publish(loadedVersion)">Publish development</button>
+        <button type="button" :disabled="busy||dirty||configurationDirty||!loadedVersion" @click="publish(loadedVersion)">Publish development</button>
       </div>
       </div>
       <div v-show="view==='history'" class="studio-pane">

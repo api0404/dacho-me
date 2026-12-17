@@ -27,7 +27,7 @@ test("projection returns only configured paths, preserves zero and does not trav
 
 test("gateway, token and studio modules initialize independently of import order",()=>{
   const bootstrap=fileURLToPath(new URL("./bootstrap.mjs",import.meta.url));
-  for(const entry of ["bindings","tokens","studio","mcp-tools"]){
+  for(const entry of ["bindings","tokens","studio","mcp-tools","devices","device-routes"]){
     const url=new URL(build+"/src/domains/widgets/"+entry+".js",import.meta.url).href;
     const script="await import("+JSON.stringify(url)+");";
     const result=spawnSync(process.execPath,["--import",bootstrap,"--input-type=module","--eval",script],{

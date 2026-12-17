@@ -11,7 +11,7 @@
 | Full validation and packaging | [50065606859](https://github.com/api0404/dacho-me/actions/runs/50065606859), 822120d | Full validation before packaging passed; package published |
 | Production promotion | [50065635125](https://github.com/api0404/dacho-me/actions/runs/50065635125), 822120d | Package verification and PostgreSQL migration/deploy step passed |
 | Widget Gateway PR validation | [50073388987](https://github.com/api0404/dacho-me/actions/runs/50073388987), PR #40 head | Full validation passed; merged as 731ee72; main packaging and promotion not established here |
-| Source migration inventory | [server/migrations](../server/migrations) | 0001–0042 present; 0042 introduces the generic Widget Gateway |
+| Source migration inventory | [server/migrations](../server/migrations) | 0001–0043 present; 0042 introduces the generic Widget Gateway and 0043 adds paired-device grants |
 
 The last deployment job established by the audit is 822120d (2026-12-17). The deployed job succeeded; the actual current server revision, production database ledger, account-specific setup and live tool calls were not independently queried in this review. A successful deployment is not proof of every device, provider or feature acceptance case.
 
@@ -24,7 +24,7 @@ The failed 2026-12-10 checks and earlier release candidates are historical evide
 | PostgreSQL | Authoritative tracker/account storage; versioned migrations and release-time migration checks | [Migration record](migration/progress.md) |
 | Home | Configurable device-specific widget layouts, visibility conditions, shared rendering and isolated data refresh | [Home widgets](home-widgets.md) |
 | Timeline | Cross-domain read-only daily and weekly views, source coverage, logged-time fallback and responsive navigation | [Timeline](roadmap/11-unified-timeline.md) |
-| iOS widgets | Four starter widgets, account-owned Studio, shared style and generic data gateway with device-specific binding consent on main; gateway deployment not independently verified | [Widget design](ios-widgets-design.md) |
+| iOS widgets | Four starter widgets, account-owned Studio, shared style and generic data gateway with device-specific binding consent; paired-device loader and Studio changes pending separate CI and device acceptance | [Widget design](ios-widgets-design.md) |
 | Physical Activity and providers | Shared provider runtime, generic sport sessions, Skiline and experimental RENPHO acquisition | [Provider roadmap](roadmap/13-provider-adapters-and-physical-activity.md) |
 | Training | Boostcamp history and active program import, major/minor versions and session associations; next-workout position fixes | [Boostcamp runbook](../infra/boostcamp-runbook.md) |
 | Gym occupancy | Provider samples, own/provider forecast evaluation, configurable display capacity and manual headcount records | [Architecture](architecture-and-integrations.md) |

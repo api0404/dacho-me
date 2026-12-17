@@ -96,6 +96,10 @@ async function accountData(user: string) {
       rules: await digitalRules(user),
       exportPath: "/api/digital-activity/export",
     },
+    widgetDevices: {
+      devices: (await db.query('SELECT id,label,created_at,paired_at,expires_at,revoked_at FROM identity.widget_devices WHERE user_id=$1 ORDER BY created_at,id',[user])).rows,
+      grants: (await db.query('SELECT g.device_id,g.widget,g.approved_bindings,g.development_enabled FROM identity.widget_device_grants g JOIN identity.widget_devices d ON d.id=g.device_id WHERE d.user_id=$1 ORDER BY g.device_id,g.widget',[user])).rows,
+    },
     fitnessMedia,
     fitnessLiftShares,
     publicPages,
