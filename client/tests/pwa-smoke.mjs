@@ -11,6 +11,7 @@ let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
 let historyRefreshGate;
 let syncRequests = 0;
 let renphoSyncRequests = 0;
+let renphoStatusGate;
 const renpho = { connected: false, running: false, state: "disconnected" };
 const sportRecords=[];
 let activityReads = 0;
@@ -51,7 +52,10 @@ async function mockWorkspace(route) {
   if (path === "/api/training/sports" && req.method()==="POST"){const body=req.postDataJSON();const record={...body,id:"22d7628c-82ed-4e51-95aa-167ee504810d",origin:"manual",durationKind:"manual",sourceCount:0,reviewRequired:false,rpe:body.rpe??null,durationSeconds:body.durationSeconds??null};sportRecords.unshift(record);return json({id:record.id});}
   if (path === "/api/training/sports") return json({items:[...sportRecords,...sessions.map(s=>({id:s.id,day:s.day,title:s.split||s.title,sport:"Strength training",origin:"training",durationSeconds:s.durationSeconds,location:"",reviewRequired:false}))],nextOffset:null});
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
-  if (path === "/api/weight/renpho") return json(renpho);
+  if (path === "/api/weight/renpho") {
+    await renphoStatusGate;
+    return json(renpho);
+  }
   if (path === "/api/weight/renpho/sync") {
     assert.equal(req.method(), "POST");
     renphoSyncRequests++;
@@ -555,14 +559,15 @@ try {
     await historyRead;
     await fresh.getByText("Data coverage", { exact: true }).waitFor();
     if (emulateStandalone) {
-      const gesture = (dx, dy) => fresh.evaluate(({ dx, dy }) => {
+      const gesture = (dx, dy) => fresh.evaluate(async ({ dx, dy }) => {
         const target = document.querySelector("main");
         const dispatch = (type, x, y, ended = false) => {
           const event = new Event(type, { cancelable: true, bubbles: true });
           Object.defineProperty(event, "touches", { value: ended ? [] : [{ identifier: 1, clientX: x, clientY: y }] });
           target.dispatchEvent(event);
         };
-        window.scrollTo(0, 0);
+        window.scrollTo({ top: 0, behavior: "instant" });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         dispatch("touchstart", 120, 180);
         dispatch("touchmove", 120 + dx, 180 + dy);
         dispatch("touchend", 120 + dx, 180 + dy, true);
@@ -588,23 +593,38 @@ try {
       await fresh.goto(base + "/weight");
       await fresh.getByLabel("Chart range", { exact: true }).waitFor();
       const originalDocument = await fresh.evaluate(() => performance.timeOrigin);
-      const disconnected = fresh.waitForResponse("**/api/weight/renpho");
-      await gesture(0, 130);
-      await disconnected;
+      const pullWeight = async (resultPath) => {
+        let finishStatus;
+        renphoStatusGate = new Promise(resolve => { finishStatus = resolve; });
+        try {
+          const statusRead = fresh.waitForRequest("**/api/weight/renpho", { timeout: 12_000 });
+          await gesture(0, 130);
+          await Promise.all([statusRead, indicator.waitFor()]);
+          const response = fresh.waitForResponse("**/api/weight/" + resultPath, { timeout: 12_000 });
+          finishStatus();
+          return await response;
+        } finally {
+          finishStatus();
+          renphoStatusGate = undefined;
+        }
+      };
+      await pullWeight("renpho");
       await indicator.waitFor({ state: "hidden" });
       assert.equal(renphoSyncRequests, 0, "Weight refresh skips an unconnected RENPHO account");
 
       Object.assign(renpho, { connected: true, state: "connected" });
-      const weightRead = fresh.waitForResponse("**/api/weight/measurements");
-      await gesture(0, 130);
-      await weightRead;
+      const readsBeforePull = weightReads;
+      const queued = await pullWeight("renpho/sync");
+      assert.equal(queued.status(), 200);
       await fresh.getByText("RENPHO sync queued.", { exact: true }).waitFor();
       await indicator.waitFor({ state: "hidden" });
       assert.equal(renphoSyncRequests, 1, "Weight pull-to-refresh queues exactly one RENPHO sync");
+      assert.ok(weightReads > readsBeforePull, "Weight records reload during the pull");
       assert.equal(await fresh.evaluate(() => performance.timeOrigin), originalDocument);
       assert.equal(await fresh.getByLabel("Chart range", { exact: true }).inputValue(), "90D");
 
-      await gesture(0, 130);
+      const cooldown = await pullWeight("renpho/sync");
+      assert.equal(cooldown.status(), 429);
       await fresh.getByText("Wait for the provider cooldown.", { exact: true }).waitFor();
       await indicator.waitFor({ state: "hidden" });
       assert.equal(renphoSyncRequests, 2, "server cooldown is surfaced without retrying");
