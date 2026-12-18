@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { PNG } from "pngjs";
 const engine = process.env.PWA_ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch();
 const mobileOptions = { serviceWorkers: process.env.PWA_ENGINE === "webkit" ? "block" : "allow",
@@ -272,6 +273,17 @@ try {
   const manifest = await page.request.get(base + "/manifest.json").then(response => response.json());
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.start_url, "/home?launch=app");
+  assert.deepEqual(manifest.icons.map(({ sizes }) => sizes), ["192x192", "512x512"]);
+  const touchIcon = await page.locator('link[rel="apple-touch-icon"][sizes="180x180"]').getAttribute("href");
+  assert.equal(touchIcon, "/assets/app-icon-radiant-v2-180.png");
+  for (const { src, sizes } of [...manifest.icons, { src: touchIcon, sizes: "180x180" }]) {
+    assert.match(src, /^\/assets\/app-icon-radiant-v2-\d+\.png$/);
+    const response = await page.request.get(base + src);
+    assert.ok(response.ok());
+    assert.match(response.headers()["content-type"], /^image\/png/);
+    const { width, height } = PNG.sync.read(await response.body());
+    assert.equal(`${width}x${height}`, sizes);
+  }
   assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"), /viewport-fit=cover/);
   if (process.env.PWA_ENGINE !== "webkit") {
     const workerUrl = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);

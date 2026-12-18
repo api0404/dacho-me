@@ -57,9 +57,11 @@ receive the same mobile Back and scroll-lock behavior. Destructive actions keep
 their existing confirmation and server checks. JSON exports reuse the existing
 page-owned export component through a small availability registry.
 
-The manifest launches `/home?launch=app`, uses standalone display and reuses the
-existing 1024px sun icon for both the application and Apple touch icon. The
-service worker is versioned from the build. Its registration URL includes the
+The manifest launches `/home?launch=app` in standalone mode. New installations
+use the Radiant sun artwork in 192px and 512px PNG sizes. iOS uses the 180px
+Apple touch icon. The SVG source lives in `client/app-icon-radiant-v2.svg`.
+An existing iOS Homescreen installation may retain the prior artwork until
+it is re-added. The service worker is versioned from the build. Its registration URL includes the
 application chunk and worker-source version to bypass stale CDN script caches. It caches static assets and a clear
 offline fallback only, never private HTML, APIs, credentials or uploads. Updates
 are offered explicitly and cannot reload the page during a pending tracked save
