@@ -29,7 +29,7 @@ export interface RunContext extends RunIdentity {
 export interface LifecycleAdapter<Selection, Result> {
   readonly id: ProviderId;
   execute(context: RunContext, selection: Selection): Promise<RunCompletion<Result>>;
-  failure?(error: unknown): RunStatus;
+  failure?(error: unknown): RunStatus & { result?: unknown };
 }
 export async function executeClaimed<S,R>(
   adapter: LifecycleAdapter<S,R>, identity: RunIdentity, selection: S,

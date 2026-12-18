@@ -10,6 +10,10 @@ let user = { id: "tester", name: "Tester", role: "admin" };
 let sessionReads = 0;
 let denyLogout = false;
 let logoutCalls = 0;
+const emptyRenpho = {
+  state: "connected", connected: true, running: false, lastSuccess: "2026-12-18T16:16:16Z",
+  summary: { weights: 0, composition: 0, duplicates: 0, received: 0 },
+};
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   const data = {
@@ -25,6 +29,11 @@ const server = createServer(async (req, res) => {
     "/api/notion-adapter": { enabled: true, connected: true, commands: { error: null } },
     "/api/training/sports/providers": { skiline: { state: "connected" } },
     "/api/boostcamp/status": { boostcampConnected: true },
+    "/api/weight/renpho": emptyRenpho,
+    "/api/weight/renpho/sync": {
+      ...emptyRenpho, state: "invalid_response", lastError: "invalid_response",
+      lastErrorMessage: "RENPHO returned an unreadable measurement history. Try syncing again.",
+    },
     "/api/activity/settings": { keys: [{ revokedAt: null }], diagnostics: { successfulAt: "2026-12-15T12:00:00Z", result: {} } },
   };
   if (url.pathname === "/auth/sign-out" && req.method === "POST") {
@@ -88,6 +97,11 @@ try {
   assert.equal(await integrationDetail.getByRole("link", {name: /^ShareX/}).getAttribute("href"), "/more?settings=api-access");
   assert.equal(await integrationDetail.getByRole("link", {name: /^ActivityWatch/}).getAttribute("href"), "/more?settings=activitywatch");
   assert.equal(await integrationDetail.getByRole("link", {name: /^OwnTracks/}).getAttribute("href"), "/more?settings=owntracks");
+  await integrationDetail.getByRole("link", {name: /^RENPHO/}).click();
+  await page.getByText("No measurements found in RENPHO Health.", {exact:true}).waitFor();
+  await page.getByRole("button", {name:"Sync now",exact:true}).click();
+  await page.getByText("RENPHO returned an unreadable measurement history. Try syncing again.", {exact:true}).waitFor();
+  await page.getByText("Last successful sync: No measurements found.", {exact:true}).waitFor();
   await page.getByRole("navigation",{name:"Settings",exact:true}).getByRole("link",{name:/^Appearance/}).click();
   await page.getByRole("button",{name:"Light",exact:true}).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"),"light");

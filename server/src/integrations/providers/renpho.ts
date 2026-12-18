@@ -43,26 +43,40 @@ function ensureSession(session:Session){
     if(expiry!==null&&expiry>0&&expiry*1000<=Date.now())throw new ProviderFailure("auth_required");
   }catch(error){if(error instanceof ProviderFailure)throw error;}
 }
-function failure(error:unknown):ProviderFailure{
+function failure(error:unknown, diagnostic?: Diagnostic):ProviderFailure{
   if(error instanceof ProviderFailure)return error;
   if(error instanceof ProviderHttpError){
     if(error.status===401||error.status===403)return new ProviderFailure("auth_required");
     if(error.status===429)return new ProviderFailure("rate_limited");
     return new ProviderFailure("unavailable");
-  }return new ProviderFailure("invalid_response");
+  }return new ProviderFailure("invalid_response", null, diagnostic);
 }
+type Diagnostic = "login_response" | "device_list" | "measurement_history" | "measurement_record" | "pagination" | "owner";
+const invalidResponse = (diagnostic: Diagnostic) => new ProviderFailure("invalid_response", null, diagnostic);
+
 function client(send:Transport,session?:Session){
   return async (path:keyof typeof paths,payload:unknown,emptyBytes=false)=>{
     if(session)ensureSession(session);
     const headers:Record<string,string>={appVersion:"6.6.0",platform:"android"};
     if(session){headers.token=session.token;headers.userId=session.accountId;}
-    const result=await send(root+paths[path],{encryptData:encryptRenpho(payload,emptyBytes)},headers,{attempts:1,timeout:35000});
-    const code=String(result.code);
-    if(["401","403"].includes(code))throw new ProviderFailure("auth_required");
-    if(!["0","101","200","20000"].includes(code))throw new ProviderFailure(path==="login"?"auth_required":"invalid_response");
-    if(!result.data)return null;
-    if(typeof result.data!=="string")throw new ProviderFailure("invalid_response");
-    return decryptRenpho(result.data);
+    const diagnostic = path === "login" ? "login_response" : path === "device" ? "device_list" : "measurement_history";
+    try {
+      const result=await send(root+paths[path],{encryptData:encryptRenpho(payload,emptyBytes)},headers,{attempts:1,timeout:35000});
+      const code=String(result.code);
+      if(["401","403"].includes(code))throw new ProviderFailure("auth_required");
+      if(code==="429")throw new ProviderFailure("rate_limited");
+      const message = result.msg ?? result.message;
+      if(!["0","101","200","20000"].includes(code) && !(typeof message==="string" && message.trim().toLowerCase()==="success")){
+        if(path==="login")throw new ProviderFailure("auth_required");
+        throw invalidResponse(diagnostic);
+      }
+      if(result.data == null || result.data === "")return null;
+      if(typeof result.data!=="string")throw invalidResponse(diagnostic);
+      return decryptRenpho(result.data);
+    } catch (error) {
+      if(error instanceof ProviderFailure || error instanceof ProviderHttpError)throw error;
+      throw invalidResponse(diagnostic);
+    }
   };
 }
 type Call=ReturnType<typeof client>;
@@ -72,13 +86,14 @@ export async function connectRenpho(email:string,password:string,send:Transport)
       bindingList:{deviceTypes:Array.from({length:20},(_,i)=>(i+1).toString(16).toUpperCase().padStart(2,"0"))}});
     const login=object(object(data).login);
     return credential.parse({accountId:identity(login.id),token:login.token});
-  }catch(error){throw failure(error);}
+  }catch(error){throw failure(error, "login_response");}
 }
 async function deviceInfo(call:Call){
   for(let i=0;i<2;i++){
     let data:unknown;
     try{data=await call("device",{},i===0);}
-    catch(error){if(i===0&&error instanceof ProviderHttpError&&![401,403,429].includes(error.status??0))continue;throw error;}
+    catch(error){if(i===0&&((error instanceof ProviderHttpError&&![401,403,429].includes(error.status??0))
+      ||(error instanceof ProviderFailure&&error.diagnostic==="device_list")))continue;throw error;}
     try{
       const scales=rows(object(data).scale??[]);
       return scales.map(scale=>{
@@ -87,8 +102,8 @@ async function deviceInfo(call:Call){
         if(!Array.isArray(list)||list.some(id=>!identity(id)))throw new Error("Malformed scale");
         return {table:typeof scale.tableName==="string"?scale.tableName:"",ids:list.map(id=>identity(id))};
       });
-    }catch(error){if(i===1)throw error;}
-  }throw new ProviderFailure("invalid_response");
+    }catch{if(i===1)throw invalidResponse("device_list");}
+  }throw invalidResponse("device_list");
 }
 function extract(value:unknown):JsonObject[]{
   if(value===null)return [];
@@ -97,7 +112,7 @@ function extract(value:unknown):JsonObject[]{
   for(const key of ["list","data","records","measurements"])if(Array.isArray(r[key]))return rows(r[key]);
   if(Object.hasOwn(r,"weight"))return [r];
   if(!Object.keys(r).length)return [];
-  throw new ProviderFailure("invalid_response");
+  throw invalidResponse("measurement_history");
 }
 const maxRows=10000;
 function fingerprint(value:unknown):string{
@@ -106,18 +121,20 @@ function fingerprint(value:unknown):string{
   return JSON.stringify(value)??"null";
 }
 async function page(call:Call,kind:"composition"|"weight",owner:string,table:string,pageNum:number,pageSize:number){
-  return extract(await call(kind,{pageNum,pageSize,userIds:[owner],tableName:table}));
+  const data = await call(kind,{pageNum,pageSize,userIds:[owner],tableName:table});
+  try { return extract(data); }
+  catch { throw invalidResponse("measurement_history"); }
 }
 async function readTable(call:Call,kind:"composition"|"weight",owner:string,table:string){
   const result:JsonObject[]=[],seen=new Set<string>();
   for(let n=1;n<=201;n++){
     const items=await page(call,kind,owner,table,n,50);if(!items.length)return result;
     const keys=items.map(fingerprint);
-    if(keys.every(k=>seen.has(k)))throw new ProviderFailure("invalid_response");
+    if(keys.every(k=>seen.has(k)))throw invalidResponse("pagination");
     for(const key of keys)seen.add(key);
-    result.push(...items);if(result.length>maxRows)throw new ProviderFailure("invalid_response");
+    result.push(...items);if(result.length>maxRows)throw invalidResponse("pagination");
     if(items.length<50)return result;
-  }throw new ProviderFailure("invalid_response");
+  }throw invalidResponse("pagination");
 }
 async function discover(call:Call,owner:string){
   const preferred=Number(BigInt(owner)%24n);
@@ -137,15 +154,17 @@ async function discover(call:Call,owner:string){
 export function normalizeRenpho(row:JsonObject,owner:string,now=Date.now()):RenphoReading{
   if(identity(row.bUserId||row.userId)!==owner)throw new ProviderFailure("account_mismatch");
   let ts=number(row.timeStamp||row.time_stamp);const kg=number(row.weight);
-  if(ts===null||kg===null||kg<1||kg>1000)throw new ProviderFailure("invalid_response");
+  if(ts===null||kg===null||kg<1||kg>1000)throw invalidResponse("measurement_record");
   if(ts>1e12)ts/=1000;
-  if(ts<946684800||ts>now/1000+300)throw new ProviderFailure("invalid_response");
+  if(ts<946684800||ts>now/1000+300)throw invalidResponse("measurement_record");
   const at=new Date(ts*1000).toISOString(),data:Record<string,number>={};
   for(const key of Object.keys(metrics.shape)){
     const value=number(row[key]);if(value!==null&&value>0)data[key]=value;
   }
   const id=row.id!=null?String(row.id).slice(0,200):at;
-  return renphoReading.parse({id,at,kg,metrics:data});
+  const parsed = renphoReading.safeParse({id,at,kg,metrics:data});
+  if(!parsed.success)throw invalidResponse("measurement_record");
+  return parsed.data;
 }
 export async function fetchRenpho(session:Session,send:Transport){
   try{
@@ -153,17 +172,19 @@ export async function fetchRenpho(session:Session,send:Transport){
     let tables=[...new Set(scales.filter(s=>s.table&&s.ids.includes(session.accountId)).map(s=>s.table))];
     if(!tables.length)tables=await discover(call,session.accountId);
     const measurements=new Map<string,JsonObject>();
+    let receivedRecords = false;
     for(const table of tables.sort()){
       let data=await readTable(call,"composition",session.accountId,table);
       if(!data.length)data=await readTable(call,"weight",session.accountId,table);
+      receivedRecords ||= data.length > 0;
       for(const row of data){
         if(identity(row.bUserId||row.userId)!==session.accountId)continue;
         const key=table+":"+fingerprint(row.id??[row.timeStamp,row.weight]);
         measurements.set(key,row);
-        if(measurements.size>maxRows)throw new ProviderFailure("invalid_response");
+        if(measurements.size>maxRows)throw invalidResponse("pagination");
       }
     }
-    if(!measurements.size)throw new ProviderFailure("invalid_response");
+    if(receivedRecords && !measurements.size)throw invalidResponse("owner");
     return [...measurements.values()].map(row=>normalizeRenpho(row,session.accountId)).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   }catch(error){throw failure(error);}
 }

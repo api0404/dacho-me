@@ -24,4 +24,33 @@ test("RENPHO imports owned historical measurements once and keeps deletion recei
     assert.equal((await client.query("SELECT count(*)::int AS n FROM body.weight_entries")).rows[0].n,0);
     await client.query("ROLLBACK");
   }finally{client.release();}
+
+  await t.test("empty sync succeeds and a later malformed response keeps its summary", async t => {
+    const { connectRenpho, renphoStatus, startRenphoScheduler } = await import("../../dist/src/integrations/jobs/renpho.js");
+    const { encryptRenpho } = await import("../../dist/src/integrations/providers/renpho.js");
+    let history = [];
+    t.mock.method(globalThis, "fetch", async url => {
+      const endpoint = new URL(url).pathname;
+      const body = endpoint.endsWith("/login") ? { login: { id: "123", token: "synthetic" } }
+        : endpoint.endsWith("/device/count") ? { scale: [{ tableName: "measurements_info_3", userIds: ["123"] }] }
+        : history;
+      return Response.json({ code: 200, data: encryptRenpho(body) });
+    });
+    await connectRenpho("renpho-owner", { email: "owner@example.invalid", password: "synthetic", confirmOwner: true });
+    await startRenphoScheduler()();
+    const empty = await renphoStatus("renpho-owner");
+    assert.equal(empty.state, "connected");
+    assert.ok(empty.lastSuccess);
+    assert.equal(empty.lastErrorMessage, null);
+    assert.deepEqual(empty.summary, { weights: 0, composition: 0, duplicates: 0, received: 0 });
+
+    history = { unexpected: [] };
+    await pool.query("UPDATE integrations.connections SET next_run=now(),last_attempt=now()-interval '2 minutes' WHERE provider='renpho'");
+    await startRenphoScheduler()();
+    const failed = await renphoStatus("renpho-owner");
+    assert.equal(failed.lastError, "invalid_response");
+    assert.match(failed.lastErrorMessage, /unreadable measurement history/);
+    assert.deepEqual(failed.lastSuccess, empty.lastSuccess);
+    assert.deepEqual(failed.summary, empty.summary);
+  });
 });

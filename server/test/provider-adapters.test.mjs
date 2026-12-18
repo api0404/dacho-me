@@ -132,13 +132,25 @@ test("RENPHO reads only owner records, with authenticated pagination",async()=>{
   });
   assert.equal(requests,2);assert.equal(result.length,1);assert.equal(result[0].id,"123");
 });
-test("RENPHO falls back to weight history, rejects repeated pages and missing owner data",async()=>{
+test("RENPHO falls back to weight history and accepts valid empty history",async()=>{
   const session={accountId:"1234",token:"session"};
   const device=()=>envelope({scale:[{tableName:"measurements_info_10",userIds:["1234"]}]});
   const result=await fetchRenpho(session,async url=>url.endsWith("device/count")?device():url.endsWith("queryBodyCompositionMeasureData")?envelope([]):envelope([renphoRow()]));
   assert.equal(result.length,1);
-  await assert.rejects(fetchRenpho(session,async url=>url.endsWith("device/count")?device():envelope(Array.from({length:50},(_,i)=>renphoRow(String(i))))),{code:"invalid_response"});
-  await assert.rejects(fetchRenpho(session,async url=>url.endsWith("device/count")?device():envelope([renphoRow("foreign","5678")])),{code:"invalid_response"});
+  assert.deepEqual(await fetchRenpho(session,async url=>url.endsWith("device/count")?device():{msg:"success",data:encryptRenpho([])}),[]);
+  assert.deepEqual(await fetchRenpho(session,async url=>url.endsWith("device/count")?envelope({scale:[]}):envelope([])),[]);
+});
+test("RENPHO distinguishes malformed history, repeated pages, invalid readings and unmatched owners",async()=>{
+  const session={accountId:"1234",token:"session"};
+  const device=envelope({scale:[{tableName:"measurements_info_10",userIds:["1234"]}]});
+  for (const [value, diagnostic] of [
+    [{items:[renphoRow()]},"measurement_history"],
+    [Array.from({length:50},(_,i)=>renphoRow(String(i))),"pagination"],
+    [[{...renphoRow(),timeStamp:null}],"measurement_record"],
+    [[renphoRow("foreign","5678")],"owner"],
+  ]) {
+    await assert.rejects(fetchRenpho(session,async url=>url.endsWith("device/count")?device:envelope(value)),{code:"invalid_response",diagnostic});
+  }
 });
 test("Provider HTTP uses POST, disallows redirects and rejects unauthorized responses without retry",async()=>{
   let calls=0;

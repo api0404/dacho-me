@@ -5,7 +5,7 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import ConnectionStatus from "./ConnectionStatus.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
-type Status={state:string;connected:boolean;running:boolean;lastSuccess?:string;lastError?:string;nextRun?:string;summary?:{weights:number;composition:number;duplicates:number}};
+type Status={state:string;connected:boolean;running:boolean;lastSuccess?:string;lastError?:string;lastErrorMessage?:string;nextRun?:string;summary?:{weights:number;composition:number;duplicates:number;received?:number}};
 const status=ref<Status>(),error=ref(""),busy=ref(false),notice=ref(""),managing=ref(false);
 const email=ref(""),password=ref(""),confirmOwner=ref(false);
 let timer:ReturnType<typeof setInterval>|undefined,active=true;
@@ -38,7 +38,7 @@ async function disconnect(){if(!confirm("Disconnect RENPHO? Imported measurement
     <p v-if="notice" role="status">{{notice}}</p>
     <section class="dashboard-panel dashboard-inset">
       <SectionHeading title="RENPHO Health"/>
-      <ConnectionStatus :label="status?.running?'Synchronizing':status?.state.replaceAll('_',' ')??'Checking…'" :failed="!!status?.lastError"/>
+      <ConnectionStatus :label="status?.running?'Synchronizing':(status?.lastError?'Sync failed':status?.state.replaceAll('_',' ')??'Checking…')" :failed="!!status?.lastError"/>
       <p class="muted">Experimental, read-only cloud integration. Set up Wi-Fi and perform the first measurement in RENPHO Health. Only the authenticated account owner's measurements are imported.</p>
       <p class="muted">The unofficial API may stop working or invalidate the app session. Passwords are not retained; the encrypted provider session may require reconnection when it expires.</p>
       <div class="page-toolbar-controls">
@@ -50,8 +50,9 @@ async function disconnect(){if(!confirm("Disconnect RENPHO? Imported measurement
       <SectionHeading title="Measurement synchronization"><button type="button" :disabled="busy||status.running" @click="sync">Sync now</button></SectionHeading>
       <p class="muted">Automatic checks every hour. Scale-derived body composition is an estimate, not manual anthropometry.</p>
       <p v-if="status.lastSuccess">Last successful sync · {{new Date(status.lastSuccess).toLocaleString()}}</p>
-      <p v-if="status.lastError" role="status">Last sync: {{status.lastError.replaceAll('_',' ')}}</p>
-      <p v-if="status.summary">Last import: {{status.summary.weights}} weight · {{status.summary.composition}} body sessions · {{status.summary.duplicates}} already imported</p>
+      <p v-if="status.lastError" role="status">{{status.lastErrorMessage ?? "RENPHO could not complete the last sync. Try syncing again."}}</p>
+      <p v-if="status.summary?.received===0">{{status.lastError ? "Last successful sync: No measurements found." : "No measurements found in RENPHO Health."}}</p>
+      <p v-else-if="status.summary">Last import: {{status.summary.weights}} weight · {{status.summary.composition}} body sessions · {{status.summary.duplicates}} already imported</p>
       <a href="/weight">View weight history</a>
     </section>
     <AppSheet :open="managing" title="Connect RENPHO" @close="managing=false;password='';confirmOwner=false">

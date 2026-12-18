@@ -16,8 +16,11 @@ SSO-only accounts and linked family profiles are not supported in this candidate
 The server checks the owner ID and uses strict selected-profile collection;
 foreign/unidentified records are rejected. The scheduler checks once an hour;
 manual Sync now queues the existing provider connection, subject to cooldown.
-A failed or empty strict pull is not interpreted as successful deletion or zero
-weight. The prior successful imported data remains untouched.
+A valid empty history completes successfully with zero measurements and leaves
+existing observations intact. A failed pull keeps the last successful import
+summary. Settings shows a specific message for unreadable responses, invalid
+measurements, incomplete history and records without a matching owner. Only
+fixed diagnostic codes are recorded for failed runs.
 
 Weight is written to body.weight_entries with the actual epoch measurement
 time, account-local date and RENPHO source. Positive known body composition

@@ -91,7 +91,10 @@ export async function runPull<T, Selection, R>(
     },
     failure(error){
       const code=error instanceof ProviderFailure?error.code:"unavailable";
-      return {state:code,connectionState:code,retryAt:error instanceof ProviderFailure?error.retryAt:null,error:code};
+      return {
+        state:code,connectionState:code,retryAt:error instanceof ProviderFailure?error.retryAt:null,error:code,
+        ...(error instanceof ProviderFailure && error.diagnostic ? {result:{diagnostic:error.diagnostic}} : {}),
+      };
     },
   };
   return executeClaimed(lifecycle,{user,runId:run,trigger:options.trigger},claim.selection);

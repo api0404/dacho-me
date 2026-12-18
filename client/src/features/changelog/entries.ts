@@ -3,6 +3,9 @@ type Change = readonly [area: string, title: string, description: string];
 type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
+  { from: "2026-12-18", to: "2026-12-18", changes: [
+    ["Integrations", "Clearer RENPHO sync status", "Treat an empty measurement history as a successful sync and show specific guidance when RENPHO data cannot be imported."],
+  ] },
   { from: "2026-12-17", to: "2026-12-17", changes: [
     ["Integrations", "Widget loader diagnostics", "Distinguish pairing, network, authorization, integrity and script execution failures; keep device credentials when re-pairing is not needed. Fix Scriptable pairing requests rejected with HTTP 415 by assigning JSON headers in one operation."],
     ["Integrations", "Pair iOS widgets once", "Use one universal Scriptable loader and a short-lived pairing code for each device. Select widgets by parameter, manage data and development grants separately, and switch between code, data, versions and shared styles in a compact Studio."],

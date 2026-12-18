@@ -233,3 +233,7 @@ A11: separate worker launch, timeout, output-limit, nonzero-exit, JSON and schem
 
 ## Native provider cutover
 Boostcamp and RENPHO now use direct TypeScript HTTPS adapters. Provider-specific Python transport and dependencies are retired. Existing credentials and normalized import contracts remain in place. Live provider acceptance is separate from synthetic tests. The release receiver must be upgraded before deploying the worker-free bundle.
+
+### RENPHO empty-history and diagnostics follow-up
+
+A complete, empty RENPHO response advances the last successful sync with zero received measurements. Invalid responses keep the earlier summary and carry fixed diagnostic codes for the failing stage. Synthetic adapter, PostgreSQL and browser fixtures cover the new contract. Live provider and device acceptance remain separate.

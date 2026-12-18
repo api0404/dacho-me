@@ -8,7 +8,7 @@ export type ProviderId = keyof typeof providers;
 export type PullProvider = { [K in ProviderId]: typeof providers[K]["transport"] extends "pull" ? K : never }[ProviderId];
 export type PullFailure = "auth_required" | "rate_limited" | "invalid_response" | "account_mismatch" | "unavailable";
 export class ProviderFailure extends Error {
-  constructor(readonly code: PullFailure, readonly retryAt: Date | null = null) {
+  constructor(readonly code: PullFailure, readonly retryAt: Date | null = null, readonly diagnostic?: string) {
     super(code);
   }
 }

@@ -15,11 +15,42 @@ async function requireWeight(user:string){
   if(!(await modulesFor(user)).weight)throw new HttpError(403,"Weight access is unavailable.");
 }
 const input=z.strictObject({email:z.email().max(254),password:z.string().min(1).max(256),confirmOwner:z.literal(true)});
+const responseMessages: Record<string, string> = {
+  login_response: "RENPHO returned an unreadable sign-in response. Try connecting again.",
+  device_list: "RENPHO returned an unreadable scale list. Try syncing again.",
+  measurement_history: "RENPHO returned an unreadable measurement history. Try syncing again.",
+  measurement_record: "RENPHO returned a measurement with invalid data. Check your recent readings in RENPHO Health.",
+  pagination: "RENPHO did not return a complete measurement history. Try syncing again.",
+  owner: "RENPHO returned measurements that could not be matched to the account owner. Check the owner profile in RENPHO Health.",
+};
+function errorMessage(code: string, diagnostic?: string | null) {
+  switch (code) {
+    case "auth_required": return "RENPHO sign-in is required. Reconnect to continue syncing.";
+    case "account_mismatch": return "This connection is linked to a different RENPHO account. Reconnect with the original account.";
+    case "rate_limited": return "RENPHO is limiting requests. Try again later.";
+    case "invalid_response": return (diagnostic && Object.hasOwn(responseMessages, diagnostic) ? responseMessages[diagnostic] : undefined)
+      ?? "RENPHO returned data that could not be imported. Try syncing again.";
+    default: return "Could not reach RENPHO. Try syncing again later.";
+  }
+}
 export async function renphoStatus(user:string){
   await requireWeight(user);
   const status=await connectionStatus(user,"renpho");
-  const {rows:[row]}=await postgresConnection().query<{next_run:Date|null;last_error:string|null;summary:unknown}>("SELECT next_run,last_error,summary FROM integrations.connections WHERE user_id=$1 AND provider='renpho'",[user]);
-  return {...status,nextRun:row?.next_run??null,lastError:row?.last_error??null,summary:row?.summary??null};
+  const {rows:[row]}=await postgresConnection().query<{next_run:Date|null;last_error:string|null;summary:unknown;diagnostic:string|null}>(`
+    SELECT c.next_run,c.last_error,c.summary,(
+      SELECT r.result->>'diagnostic' FROM integrations.sync_runs r
+      WHERE r.user_id=c.user_id AND r.provider=c.provider
+        AND r.started_at=c.last_attempt AND r.error=c.last_error
+      ORDER BY r.id LIMIT 1
+    ) AS diagnostic
+    FROM integrations.connections c
+    WHERE c.user_id=$1 AND c.provider='renpho'
+  `,[user]);
+  const lastError = status.connected ? row?.last_error ?? null : null;
+  return {
+    ...status,nextRun:row?.next_run??null,lastError,summary:row?.summary??null,
+    lastErrorMessage:lastError ? errorMessage(lastError,row?.diagnostic) : null,
+  };
 }
 export async function connectRenpho(user:string,body:unknown){
   const parsed=input.safeParse(body);
@@ -33,7 +64,7 @@ export async function connectRenpho(user:string,body:unknown){
       });
       return renphoStatus(user);
     }catch(error){
-      if(error instanceof ProviderFailure)throw new HttpError(error.code==="auth_required"?400:502,"RENPHO: "+error.code);
+      if(error instanceof ProviderFailure)throw new HttpError(error.code==="auth_required"?400:502,errorMessage(error.code,error.diagnostic));
       throw error;
     }
   });
@@ -67,7 +98,7 @@ async function syncNext(user:string){
       const {rows:[connection]}=await client.query<{external_account_id:string}>("SELECT external_account_id FROM integrations.connections WHERE user_id=$1 AND provider='renpho'",[user]);
       if(!connection?.external_account_id)throw new ProviderFailure("account_mismatch");
       const stats=await saveRenphoReadings(client,user,connection.external_account_id,readings);
-      await client.query("UPDATE integrations.connections SET summary=$2 WHERE user_id=$1 AND provider='renpho'",[user,JSON.stringify(stats)]);
+      await client.query("UPDATE integrations.connections SET summary=$2 WHERE user_id=$1 AND provider='renpho'",[user,JSON.stringify({...stats,received:readings.length})]);
       return stats;
     },{trigger:"scheduled",cooldownMs:60000});
     if(result)recordsChanged(user);

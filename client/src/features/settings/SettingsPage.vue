@@ -60,7 +60,7 @@ async function load() {
   tasks.push(apiJson<{ enabled: boolean; connected: boolean; commands?: { error: string | null } }>("/notion-adapter", { cache: "no-store" }).then(status => {
     notionStatus.value = !status.enabled ? "Unavailable" : !status.connected ? "Disconnected" : status.commands?.error ? "Command error" : "Connected";
   }).catch(() => { notionStatus.value = "Status unavailable"; }));
-  if (allowed("weight")) tasks.push(apiJson<{state:string;connected:boolean}>("/weight/renpho").then(v=>{renphoStatus.value=v.state.replaceAll("_"," ");}).catch(()=>{renphoStatus.value="Status unavailable";}));
+  if (allowed("weight")) tasks.push(apiJson<{state:string;lastError?:string|null}>("/weight/renpho").then(v=>{renphoStatus.value=v.lastError?"Sync failed":v.state.replaceAll("_"," ");}).catch(()=>{renphoStatus.value="Status unavailable";}));
   if (allowed("boostcamp")) {
     tasks.push(apiJson<{skiline:{state:string}}>("/training/sports/providers").then(v=>{skilineStatus.value=v.skiline.state.replaceAll("_"," ");}).catch(()=>{skilineStatus.value="Status unavailable";}));
     tasks.push(
