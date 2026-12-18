@@ -15,6 +15,7 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
+import { usePageRefresh } from "../../shared/pageRefresh";
 import { computed, nextTick, onMounted, onActivated, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { navigate } from "../../shared/navigation";
@@ -293,11 +294,41 @@ async function remove(entry: Measurement) {
   }
 }
 
+const isWeightView = () =>
+  location.pathname.replace(/\/$/, "") === "/weight" && view.value === "weight";
+
+async function syncRenphoOnPull() {
+  const account = appUser.value?.id;
+  const href = location.href;
+  const stillOnWeight = () => isWeightView() && location.href === href && appUser.value?.id === account;
+  if (!account || !stillOnWeight()) return;
+  try {
+    const status = await apiJson<{ connected: boolean; running: boolean; state: string }>(
+      "/weight/renpho",
+      { cache: "no-store" },
+    );
+    if (!stillOnWeight() || !status.connected) return;
+    if (status.running) {
+      toast("RENPHO is already syncing.");
+      return;
+    }
+    if (status.state === "auth_required" || status.state === "account_mismatch") {
+      toast("Reconnect RENPHO in Settings to sync.", "error");
+      return;
+    }
+    await apiJson("/weight/renpho/sync", { method: "POST", body: "{}" });
+    if (stillOnWeight()) toast("RENPHO sync queued.");
+  } catch (cause) {
+    if (stillOnWeight())
+      toast(cause instanceof Error ? cause.message : "Could not queue RENPHO sync.", "error");
+  }
+}
+
+usePageRefresh(syncRenphoOnPull, isWeightView);
+
 const refresh = useRecordRefresh({
   domains: ["weight"],
-  isActive: () =>
-    location.pathname.replace(/\/$/, "") === "/weight" &&
-    view.value === "weight",
+  isActive: isWeightView,
   canRefresh: () =>
     !busy.value && !loading.value && !editing.value && configured.value,
   load: () => load(true, true),

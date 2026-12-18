@@ -15,7 +15,9 @@ SSO-only accounts and linked family profiles are not supported in this candidate
 
 The server checks the owner ID and uses strict selected-profile collection;
 foreign/unidentified records are rejected. The scheduler checks once an hour;
-manual Sync now queues the existing provider connection, subject to cooldown.
+Sync now in Settings and pull-to-refresh on Weight in the installed mobile app
+queue the existing provider connection, subject to cooldown. Weight also
+reloads its saved measurements. The sync finishes in the background.
 A valid empty history completes successfully with zero measurements and leaves
 existing observations intact. A failed pull keeps the last successful import
 summary. Settings shows a specific message for unreadable responses, invalid

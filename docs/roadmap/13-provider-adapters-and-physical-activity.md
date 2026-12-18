@@ -236,4 +236,4 @@ Boostcamp and RENPHO now use direct TypeScript HTTPS adapters. Provider-specific
 
 ### RENPHO empty-history and diagnostics follow-up
 
-A complete, empty RENPHO response advances the last successful sync with zero received measurements. Invalid responses keep the earlier summary and carry fixed diagnostic codes for the failing stage. Synthetic adapter, PostgreSQL and browser fixtures cover the new contract. Live provider and device acceptance remain separate.
+A complete, empty RENPHO response advances the last successful sync with zero received measurements. Invalid responses keep the earlier summary and carry fixed diagnostic codes for the failing stage. Synthetic adapter, PostgreSQL and browser fixtures cover the new contract. Pull-to-refresh on Weight in the installed mobile app queues the same RENPHO sync as Settings. Live provider and device acceptance remain separate.

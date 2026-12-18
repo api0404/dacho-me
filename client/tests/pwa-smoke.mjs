@@ -10,6 +10,8 @@ const user = { id: "mobile-user", name: "Mobile tester", role: "admin", email: "
 let grants = { files: true, nutrition: true, weight: true, boostcamp: true };
 let historyRefreshGate;
 let syncRequests = 0;
+let renphoSyncRequests = 0;
+const renpho = { connected: false, running: false, state: "disconnected" };
 const sportRecords=[];
 let activityReads = 0;
 let trainingReads = 0, weightReads = 0, authenticated = true;
@@ -49,6 +51,14 @@ async function mockWorkspace(route) {
   if (path === "/api/training/sports" && req.method()==="POST"){const body=req.postDataJSON();const record={...body,id:"22d7628c-82ed-4e51-95aa-167ee504810d",origin:"manual",durationKind:"manual",sourceCount:0,reviewRequired:false,rpe:body.rpe??null,durationSeconds:body.durationSeconds??null};sportRecords.unshift(record);return json({id:record.id});}
   if (path === "/api/training/sports") return json({items:[...sportRecords,...sessions.map(s=>({id:s.id,day:s.day,title:s.split||s.title,sport:"Strength training",origin:"training",durationSeconds:s.durationSeconds,location:"",reviewRequired:false}))],nextOffset:null});
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
+  if (path === "/api/weight/renpho") return json(renpho);
+  if (path === "/api/weight/renpho/sync") {
+    assert.equal(req.method(), "POST");
+    renphoSyncRequests++;
+    if (renphoSyncRequests === 2)
+      return route.fulfill({ status: 429, json: { error: "Wait for the provider cooldown." } });
+    return json(renpho);
+  }
   if (path === "/api/weight/settings") return json({ connected: true, source, target: 80 });
   if (path === "/api/weight/measurements") { weightReads++; return json({ measurements: Array.from({ length: 14 }, (_, i) => { const day = new Date(Date.UTC(2026, 10, 29 - i * 2)).toISOString().slice(0, 10); return { id: "w" + i, day, time: "", stamp: day + "T12:00:00Z", kg: 76.8 - i * .08, source: "Manual", revision: "1", recordedAt: day + "T12:00:00Z" }; }), omitted: 0 }); }
   if (path === "/api/activity/history") { activityReads++; return json({ connected: true, source, timezone: "Europe/Vienna", from: "2026-11-23", to: "2026-11-30", days: Array.from({ length: 8 }, (_, index) => { const date = 23 + index, day = "2026-11-" + date, steps = index === 7 ? 8420 : 6000 + index * 1000; return { day, steps, capturedAt: day + "T23:00:00Z", buckets: Array.from({ length: 24 }, (_, hour) => ({ start: new Date(Date.UTC(2026, 10, date, hour)).toISOString(), end: new Date(Date.UTC(2026, 10, date, hour + 1)).toISOString(), steps: hour === 1 ? steps : 0, complete: true })) }; }) }); }
@@ -573,6 +583,31 @@ try {
         assert.equal(await fresh.evaluate(() => performance.timeOrigin), originalDocument);
       } finally { release(); historyRefreshGate = undefined; }
       await indicator.waitFor({ state: "hidden" });
+      assert.equal(renphoSyncRequests, 0, "Nutrition refresh does not queue a RENPHO sync");
+
+      await fresh.goto(base + "/weight");
+      await fresh.getByLabel("Chart range", { exact: true }).waitFor();
+      const originalDocument = await fresh.evaluate(() => performance.timeOrigin);
+      const disconnected = fresh.waitForResponse("**/api/weight/renpho");
+      await gesture(0, 130);
+      await disconnected;
+      await indicator.waitFor({ state: "hidden" });
+      assert.equal(renphoSyncRequests, 0, "Weight refresh skips an unconnected RENPHO account");
+
+      Object.assign(renpho, { connected: true, state: "connected" });
+      const weightRead = fresh.waitForResponse("**/api/weight/measurements");
+      await gesture(0, 130);
+      await weightRead;
+      await fresh.getByText("RENPHO sync queued.", { exact: true }).waitFor();
+      await indicator.waitFor({ state: "hidden" });
+      assert.equal(renphoSyncRequests, 1, "Weight pull-to-refresh queues exactly one RENPHO sync");
+      assert.equal(await fresh.evaluate(() => performance.timeOrigin), originalDocument);
+      assert.equal(await fresh.getByLabel("Chart range", { exact: true }).inputValue(), "90D");
+
+      await gesture(0, 130);
+      await fresh.getByText("Wait for the provider cooldown.", { exact: true }).waitFor();
+      await indicator.waitFor({ state: "hidden" });
+      assert.equal(renphoSyncRequests, 2, "server cooldown is surfaced without retrying");
     }
     await fresh.goto(base + "/training#movement");
     assert.equal(await fresh.getByLabel("Average period", { exact: true }).inputValue(), "monthly");
