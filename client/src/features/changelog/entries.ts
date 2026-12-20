@@ -3,6 +3,9 @@ type Change = readonly [area: string, title: string, description: string];
 type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
+  { from: "2026-12-20", to: "2026-12-20", changes: [
+    ["Workspace", "Monochrome iOS Home Screen icon", "Use a white Radiant sun on black for the Apple touch icon while retaining the existing brand artwork elsewhere."],
+  ] },
   { from: "2026-12-18", to: "2026-12-18", changes: [
     ["Workspace", "Radiant Homescreen icon", "New installations use the cream sun on a charcoal background."],
     ["Integrations", "Clearer RENPHO sync status", "Pull down on Weight in the installed app to queue a RENPHO sync. An empty history completes successfully, and failed imports show a more specific message."],

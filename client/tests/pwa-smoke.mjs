@@ -275,14 +275,27 @@ try {
   assert.equal(manifest.start_url, "/home?launch=app");
   assert.deepEqual(manifest.icons.map(({ sizes }) => sizes), ["192x192", "512x512"]);
   const touchIcon = await page.locator('link[rel="apple-touch-icon"][sizes="180x180"]').getAttribute("href");
-  assert.equal(touchIcon, "/assets/app-icon-radiant-v2-180.png");
+  assert.equal(touchIcon, "/assets/app-icon-radiant-v2-ios-180.png");
+  assert.deepEqual(manifest.icons.map(({ src }) => src), [
+    "/assets/app-icon-radiant-v2-192.png",
+    "/assets/app-icon-radiant-v2-512.png",
+  ]);
   for (const { src, sizes } of [...manifest.icons, { src: touchIcon, sizes: "180x180" }]) {
-    assert.match(src, /^\/assets\/app-icon-radiant-v2-\d+\.png$/);
     const response = await page.request.get(base + src);
     assert.ok(response.ok());
     assert.match(response.headers()["content-type"], /^image\/png/);
-    const { width, height } = PNG.sync.read(await response.body());
+    const { width, height, data } = PNG.sync.read(await response.body());
     assert.equal(`${width}x${height}`, sizes);
+    if (src === touchIcon) {
+      const pixel = (x, y) => Array.from(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4));
+      assert.deepEqual(pixel(0, 0), [0, 0, 0, 255], "black iOS icon background");
+      assert.deepEqual(pixel(90, 90), [255, 255, 255, 255], "white iOS icon sun");
+      for (let i = 0; i < data.length; i += 4) {
+        assert.equal(data[i], data[i + 1], "grayscale icon");
+        assert.equal(data[i], data[i + 2], "grayscale icon");
+        assert.equal(data[i + 3], 255, "opaque icon");
+      }
+    }
   }
   assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"), /viewport-fit=cover/);
   if (process.env.PWA_ENGINE !== "webkit") {
