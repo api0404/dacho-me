@@ -58,10 +58,15 @@ their existing confirmation and server checks. JSON exports reuse the existing
 page-owned export component through a small availability registry.
 
 The manifest launches `/home?launch=app` in standalone mode. New installations
-use the Radiant sun artwork in 192px and 512px PNG sizes. iOS uses the 180px
-Apple touch icon. The SVG source lives in `client/app-icon-radiant-v2.svg`.
-An existing iOS Homescreen installation may retain the prior artwork until
-it is re-added. The service worker is versioned from the build. Its registration URL includes the
+use the cream-on-charcoal Radiant sun artwork in 192px and 512px PNG sizes.
+The separate 180px Apple touch icon (`app-icon-radiant-v2-ios-180.png`) uses pure
+white on black to improve compatibility with iOS Home Screen tinting. All sizes
+derive from `client/app-icon-radiant-v2.svg`; the iOS variant changes only its
+fill and stroke colors and is rasterized to an opaque PNG. The manifest artwork
+and brand SVG remain unchanged. The PWA smoke test checks the icon URLs, PNG
+sizes and Apple touch icon pixel colors. Physical iPhone tinting remains a
+device acceptance check. An existing iOS Home Screen installation may retain
+the prior artwork until it is re-added. The service worker is versioned from the build. Its registration URL includes the
 application chunk and worker-source version to bypass stale CDN script caches. It caches static assets and a clear
 offline fallback only, never private HTML, APIs, credentials or uploads. Updates
 are offered explicitly and cannot reload the page during a pending tracked save
