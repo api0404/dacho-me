@@ -11,6 +11,7 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
 | Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
 | Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |
+| Unified Timeline | `/more?view=timeline` organizes source entries into a chronological day feed. Records with times entirely inside one known visit appear under that visit. The detail row preserves time evidence and links back to the source. |
 | Digital Activity | More → Digital Activity: opt-in desktop interval collection, categories, history and device controls. See [implementation](digital-activity-implementation.md). |
 | Journal | More → Journal: private entries, references, reusable metrics and prompts. See [Journal](journal-design.md). |
 | Analytics | More → Analytics: metric catalog, queries, correlations and discovery. See [semantic analytics](semantic-analytics.md). |

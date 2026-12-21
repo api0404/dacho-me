@@ -1,17 +1,46 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {position,tracks,weekStart} from "../src/features/timeline/model.ts";
-test("week starts Monday",()=>assert.equal(weekStart("2026-12-16"),"2026-12-14"));
-test("date-only items have no position, overlapping intervals use different tracks",()=>{
- const day={start:Date.parse("2026-12-16T00:00:00Z"),end:Date.parse("2026-12-17T00:00:00Z")};
- const a={time:{kind:"interval",start:"2026-12-16T06:00:00Z",end:"2026-12-16T12:00:00Z"}};
- assert.deepEqual(position(a,day),{left:25,width:25});
- assert.equal(position({time:{kind:"date",day:"2026-12-16"}},day),null);
- assert.equal(tracks([a,a],day).length,2);
+import { organizeDay, weekStart } from "../src/features/timeline/model.ts";
+
+const day = "2026-12-16";
+const at = (hours) => day + "T" + hours + ":00Z";
+const interval = (id, source, kind, start, end, evidence = "observed") => ({
+  id, source, kind, evidence, time: { kind: "interval", start: at(start), end: at(end) },
+});
+const instant = (id, time, basis) => ({
+  id, source: "nutrition", evidence: "reported", time: { kind: "instant", at: at(time), basis },
 });
 
-test("two thousand sequential short events do not produce artificial overlap rows",()=>{
- const day={start:Date.parse("2026-12-16T00:00:00Z"),end:Date.parse("2026-12-17T00:00:00Z")};
- const items=Array.from({length:2000},(_,i)=>({time:{kind:"interval",start:new Date(day.start+i*1000).toISOString(),end:new Date(day.start+i*1000+500).toISOString()}}));
- assert.equal(tracks(items,day).length,1);
+test("week starts Monday", () => assert.equal(weekStart(day), "2026-12-14"));
+
+test("visits group only contained records and preserve logged and date-only times", () => {
+  const logged = instant("logged", "07:15", "created");
+  const untimed = { id: "untimed", source: "journal", time: { kind: "date", day } };
+  const result = organizeDay([
+    logged,
+    interval("home", "places", "known", "00:00", "08:00"),
+    interval("work", "places", "known", "08:15", "12:00", "reconstructed"),
+    interval("travel", "places", "movement", "08:00", "08:15", "estimated"),
+    interval("workout", "activity", "workout", "07:45", "08:30"),
+    interval("gap", "places", "unknown", "12:00", "13:00", "unknown"),
+    instant("boundary", "08:00"),
+    instant("at-arrival", "08:15"),
+    untimed,
+  ]);
+  assert.deepEqual(result.sections.map(({ event, related }) => [event.id, related.map((item) => item.id)]), [
+    ["home", ["logged"]], ["workout", []], ["travel", []], ["boundary", []], ["work", ["at-arrival"]],
+  ]);
+  assert.equal(result.sections[0].related[0].time.basis, "created");
+  assert.deepEqual(result.untimed, [untimed]);
+});
+
+test("records with more than one possible visit remain in the main sequence", () => {
+  const result = organizeDay([
+    interval("a", "places", "known", "07:00", "09:00"),
+    interval("b", "places", "known", "08:00", "09:30"),
+    instant("logged", "08:10", "created"),
+  ]);
+  assert.deepEqual(result.sections.map(({ event, related }) => [event.id, related.length]), [
+    ["a", 0], ["b", 0], ["logged", 0],
+  ]);
 });

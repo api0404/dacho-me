@@ -4,6 +4,7 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   { from: "2026-12-21", to: "2026-12-21", changes: [
+    ["Workspace", "Review the day in Timeline", "Read the day in order, see timed entries within visits, jump by time of day, and open details before following a source link. Returning from a source restores your place in the day."],
     ["Workspace", "Consistent mobile spacing and clearer secondary text", "Apply compact workspace spacing across the mobile shell and improve dark-mode contrast for supporting text."],
     ["Pages & Files", "Keep draft previews in the editor", "Links inside a draft preview stay in the preview when clicked."],
   ] },
