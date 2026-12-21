@@ -3,7 +3,10 @@ import { duration, percent } from "./report-format";
 import type { Device, Report, Span } from "./types";
 
 const props = defineProps<{
-  report: Pick<Report, "timezone" | "start" | "end" | "calendarEnd" | "lanesTruncated">;
+  report: Pick<
+    Report,
+    "timezone" | "start" | "end" | "calendarEnd" | "lanesTruncated"
+  >;
   lanes: { device: Device; spans: Span[] }[];
   clock: (value: number) => string;
   spanLabel: (value: Span) => string;
@@ -28,20 +31,12 @@ function position(span: Span) {
       <small>{{ report.timezone }}</small>
     </div>
     <div class="digital-axis">
-      <span>{{ clock(report.start) }}</span
-      ><span>{{
-        clock(
-          report.start +
-            (report.calendarEnd - report.start) / 2,
-        )
+      <span>{{ clock(report.start) }}</span><span>{{
+        clock(report.start + (report.calendarEnd - report.start) / 2)
       }}</span
       ><span>{{ clock(report.calendarEnd) }}</span>
     </div>
-    <div
-      v-for="lane in lanes"
-      :key="lane.device.id"
-      class="digital-lane"
-    >
+    <div v-for="lane in lanes" :key="lane.device.id" class="digital-lane">
       <small>{{ lane.device.label }}</small>
       <div class="digital-track">
         <div
@@ -77,12 +72,10 @@ function position(span: Span) {
       ><small><i class="unknown-dot" />Unobserved</small>
     </div>
     <small v-if="report.lanesTruncated"
-      >Timeline display is capped; totals use the full bounded
-      result.</small
+      >Timeline display is capped; totals use the full bounded result.</small
     >
     <p v-if="selectedSpan" class="digital-detail">
-      {{ selectedDeviceName }} ·
-      {{ spanLabel(selectedSpan) }} ·
+      {{ selectedDeviceName }} · {{ spanLabel(selectedSpan) }} ·
       {{ duration(selectedSpan.end - selectedSpan.start) }}
     </p>
   </div>
@@ -125,7 +118,8 @@ function position(span: Span) {
 .digital-segment[data-state="afk"] {
   background: #88919f;
 }
-.digital-segment[data-state="inferred"], .inferred-dot {
+.digital-segment[data-state="inferred"],
+.inferred-dot {
   background: #9ab7ad;
 }
 .digital-segment[data-state="unknown"] {
@@ -177,8 +171,20 @@ function position(span: Span) {
   border-radius: 9px;
   overflow-wrap: anywhere;
 }
-h2, p { margin: 0; }
-h2 { font-size: 1rem; font-weight: 550; letter-spacing: -0.015em; }
-small { color: var(--muted); font-size: 0.79rem; }
-:is(small, p) { overflow-wrap: anywhere; }
+h2,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: 1rem;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+small {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+:is(small, p) {
+  overflow-wrap: anywhere;
+}
 </style>

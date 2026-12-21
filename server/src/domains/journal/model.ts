@@ -139,7 +139,10 @@ export function validWeek(value: string) {
     Number(m[2]) <= Number(isoWeek(m[1] + "-12-28").slice(-2))
   );
 }
-export function normalizeReference(ref: Reference, fallback = defaultTimezone): Reference {
+export function normalizeReference(
+  ref: Reference,
+  fallback = defaultTimezone,
+): Reference {
   const timezone = normalizeZone(ref.timezone || fallback);
   if (ref.kind === "calendar_week") {
     if (!validWeek(ref.target))
@@ -151,7 +154,10 @@ export function normalizeReference(ref: Reference, fallback = defaultTimezone): 
     throw new HttpError(400, "Choose a valid reference date.");
   return { ...ref, timezone };
 }
-export function validateEffective(input: EntryInput, fallback = defaultTimezone) {
+export function validateEffective(
+  input: EntryInput,
+  fallback = defaultTimezone,
+) {
   const timezone = normalizeZone(input.timezone || fallback);
   if (
     input.effectiveAt &&

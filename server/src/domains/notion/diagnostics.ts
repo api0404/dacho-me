@@ -124,7 +124,13 @@ export function outcome(message: string) {
   if (v.status !== "success") return "Error";
   return partial(v.data) ? "Partial" : "Success";
 }
-export async function recentCommandAttempts(user: string, sourceId: string, pageId: string, args: string, limit: number) {
+export async function recentCommandAttempts(
+  user: string,
+  sourceId: string,
+  pageId: string,
+  args: string,
+  limit: number,
+) {
   const { rows } = await postgresConnection().query<{
     status: string;
     error_code: number | null;

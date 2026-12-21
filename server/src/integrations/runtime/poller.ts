@@ -11,9 +11,14 @@ export function startPoller(options: {
   let closed = false;
   const wake = () => {
     if (closed || active) return;
-    active = Promise.resolve().then(options.poll).catch(() => {
-      console.error(options.errorMessage);
-    }).finally(() => { active = undefined; });
+    active = Promise.resolve()
+      .then(options.poll)
+      .catch(() => {
+        console.error(options.errorMessage);
+      })
+      .finally(() => {
+        active = undefined;
+      });
   };
   const timer = setInterval(wake, options.intervalMs);
   timer.unref();

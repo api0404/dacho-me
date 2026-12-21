@@ -36,8 +36,12 @@ const rows = computed(() =>
   })),
 );
 const showRir = computed(() => rows.value.some((set) => set.rir !== null));
-const showEstimate = computed(() => props.compare && rows.value.some(set => set.estimate != null));
-const showPrevious = computed(() => props.compare && rows.value.some(set => set.previous));
+const showEstimate = computed(
+  () => props.compare && rows.value.some((set) => set.estimate != null),
+);
+const showPrevious = computed(
+  () => props.compare && rows.value.some((set) => set.previous),
+);
 </script>
 <template>
   <table class="training-sets">
@@ -60,7 +64,22 @@ const showPrevious = computed(() => props.compare && rows.value.some(set => set.
           <td>{{ number(set.reps) }}</td>
           <td v-if="showRir">{{ number(set.rir) }}</td>
           <td v-if="showEstimate">{{ number(set.estimate ?? null) }}</td>
-          <td v-if="showPrevious">{{ set.previous ? [set.previous.load === null ? null : number(set.previous.load), set.previous.reps === null ? null : number(set.previous.reps)].filter(Boolean).join(" × ") || "—" : "—" }}</td>
+          <td v-if="showPrevious">
+            {{
+              set.previous
+                ? [
+                    set.previous.load === null
+                      ? null
+                      : number(set.previous.load),
+                    set.previous.reps === null
+                      ? null
+                      : number(set.previous.reps),
+                  ]
+                    .filter(Boolean)
+                    .join(" × ") || "—"
+                : "—"
+            }}
+          </td>
           <td v-if="showMedia" class="set-media-cell">
             <a
               v-if="set.pageId && mediaHref"
@@ -81,7 +100,13 @@ const showPrevious = computed(() => props.compare && rows.value.some(set => set.
         </tr>
         <tr v-if="set.note">
           <td
-            :colspan="3 + Number(showRir) + Number(showMedia) + Number(showEstimate) + Number(showPrevious)"
+            :colspan="
+              3 +
+              Number(showRir) +
+              Number(showMedia) +
+              Number(showEstimate) +
+              Number(showPrevious)
+            "
             class="training-set-note"
           >
             {{ set.note }}

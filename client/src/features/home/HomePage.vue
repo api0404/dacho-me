@@ -44,15 +44,8 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appGrants, appUser } from "../../shared/mobile/access";
 import { useDeviceHomeLayout } from "./deviceLayout";
-import {
-  today,
-  formatDay,
-} from "../nutrition/types";
-import {
-  kgText,
-  weightTargetGap,
-  weightGoalLabel,
-} from "../weight/model";
+import { today, formatDay } from "../nutrition/types";
+import { kgText, weightTargetGap, weightGoalLabel } from "../weight/model";
 import { previousStepWindow } from "../activity/model";
 import { durationLabel, sessionLabel } from "../training/model";
 import {
@@ -89,11 +82,25 @@ function chooseDay(value: string) {
     day.value = value;
 }
 const {
-  nutrition, nutritionHistory, goals, measurements, weightSettings, activity, training,
-  extras, savedQueries, loading, sourceReady, errors, load, readPlanChanged, retrySources,
+  nutrition,
+  nutritionHistory,
+  goals,
+  measurements,
+  weightSettings,
+  activity,
+  training,
+  extras,
+  savedQueries,
+  loading,
+  sourceReady,
+  errors,
+  load,
+  readPlanChanged,
+  retrySources,
 } = useHomeWidgetData(day, {
   readNeeds: () => readNeeds.value,
-  showScreenTime: () => shownCards.value.some(card => card.type === "screen-time"),
+  showScreenTime: () =>
+    shownCards.value.some((card) => card.type === "screen-time"),
   isActive: () => onHome(),
   beforeRefresh: rollover,
 });
@@ -108,7 +115,12 @@ const available = computed(() => ({
   journal: permitted("journal"),
   analytics: !!appUser.value,
 }));
-const { layout, device: workspaceDevice, message: workspaceSyncMessage, reload: reloadWorkspace } = useDeviceHomeLayout();
+const {
+  layout,
+  device: workspaceDevice,
+  message: workspaceSyncMessage,
+  reload: reloadWorkspace,
+} = useDeviceHomeLayout();
 const editingLayout = ref(false);
 const galleryOpen = ref(false);
 const cardGrid = ref<HTMLElement>();
@@ -118,18 +130,33 @@ const editStatus = ref("");
 const hasTrackers = computed(() =>
   Object.values(available.value).some(Boolean),
 );
-const eligibleCards = computed(() => layout.value.filter(card => widgetAllowed(card.type, available.value)));
+const eligibleCards = computed(() =>
+  layout.value.filter((card) => widgetAllowed(card.type, available.value)),
+);
 const galleryCards = computed(() => {
-  const hidden = eligibleCards.value.filter(card => !card.visible);
-  const repeatable = defaultHomeLayout.filter(card => widgetDefinition(card.type)?.repeatable &&
-    widgetAllowed(card.type, available.value) && !hidden.some(item => item.type === card.type) &&
-    layout.value.length < MAX_HOME_CARDS);
-  return [...hidden, ...repeatable.map(card => createHomeCard(card.type, "new:"+card.type))];
+  const hidden = eligibleCards.value.filter((card) => !card.visible);
+  const repeatable = defaultHomeLayout.filter(
+    (card) =>
+      widgetDefinition(card.type)?.repeatable &&
+      widgetAllowed(card.type, available.value) &&
+      !hidden.some((item) => item.type === card.type) &&
+      layout.value.length < MAX_HOME_CARDS,
+  );
+  return [
+    ...hidden,
+    ...repeatable.map((card) => createHomeCard(card.type, "new:" + card.type)),
+  ];
 });
 function addCard(card: HomeCard) {
   if (card.id.startsWith("new:")) {
     if (layout.value.length >= MAX_HOME_CARDS) return;
-    layout.value = [...layout.value, { ...createHomeCard(card.type, card.type+":"+crypto.randomUUID()), visible: true }];
+    layout.value = [
+      ...layout.value,
+      {
+        ...createHomeCard(card.type, card.type + ":" + crypto.randomUUID()),
+        visible: true,
+      },
+    ];
   } else changeCard({ ...card, visible: true });
   editStatus.value = card.label + " added.";
 }
@@ -146,50 +173,116 @@ const contextStudio = ref("");
 const contextSelection = ref("");
 const contextWeekdays = ref<number[]>([]);
 const contextCondition = ref<DataCondition | "">("");
-const contextThreshold = ref<number|string>(2);
-const weekdays = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-const supportedConditions = computed(() => (Object.keys(conditionLabels) as DataCondition[]).filter(condition => condition === "weight-missing" ? available.value.weight : condition === "intake-gap" ? available.value.nutrition : condition === "workout-recent" ? available.value.training : condition === "desktop-sync-overdue" ? available.value.digital : available.value.analytics));
+const contextThreshold = ref<number | string>(2);
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const supportedConditions = computed(() =>
+  (Object.keys(conditionLabels) as DataCondition[]).filter((condition) =>
+    condition === "weight-missing"
+      ? available.value.weight
+      : condition === "intake-gap"
+        ? available.value.nutrition
+        : condition === "workout-recent"
+          ? available.value.training
+          : condition === "desktop-sync-overdue"
+            ? available.value.digital
+            : available.value.analytics,
+  ),
+);
 const contextError = ref("");
-const contextNeeded = computed(() =>
-  !!appUser.value && permitted("places") &&
-  (!!contextCard.value || eligibleCards.value.some(card => card.visible && card.context?.zoneId)),
+const contextNeeded = computed(
+  () =>
+    !!appUser.value &&
+    permitted("places") &&
+    (!!contextCard.value ||
+      eligibleCards.value.some((card) => card.visible && card.context?.zoneId)),
 );
 const contextLocalTime = computed(() => {
   const d = new Date(contextClock.value);
-  return [d.getHours(), d.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
+  return [d.getHours(), d.getMinutes()]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
 });
 const matchesContext = (card: HomeCard) =>
-  homeCardMatches(card, context.value?.currentZoneId ?? null, contextLocalTime.value, new Date(contextClock.value).getDay());
-const headcountNeedsSetup = (card:HomeCard) => card.type==="headcount" && (!card.studioId || !card.context?.zoneId);
-const candidateCards = computed(() => eligibleCards.value.filter(card => card.visible && (editingLayout.value || headcountNeedsSetup(card) || matchesContext(card))));
+  homeCardMatches(
+    card,
+    context.value?.currentZoneId ?? null,
+    contextLocalTime.value,
+    new Date(contextClock.value).getDay(),
+  );
+const headcountNeedsSetup = (card: HomeCard) =>
+  card.type === "headcount" && (!card.studioId || !card.context?.zoneId);
+const candidateCards = computed(() =>
+  eligibleCards.value.filter(
+    (card) =>
+      card.visible &&
+      (editingLayout.value ||
+        headcountNeedsSetup(card) ||
+        matchesContext(card)),
+  ),
+);
 function matchesData(card: HomeCard) {
   if (!card.context?.condition) return true;
   // These conditions are live; historical dates must not pretend to be current context.
-  if(day.value !== today()) return false;
+  if (day.value !== today()) return false;
   const stamp = contextClock.value;
-  const lastWorkout = training.value?.sessions.filter(s=>s.completedAt && Date.parse(s.completedAt)<=stamp)
-    .map(s=>Date.parse(s.completedAt!)).sort((a,b)=>b-a)[0];
-  const syncAges = extras.value.sync?.devices.filter(device=>!device.revokedAt && device.lastSuccessAt)
-    .map(device=>(stamp-Date.parse(device.lastSuccessAt!))/3600000).filter(age=>Number.isFinite(age)&&age>=0)??[];
+  const lastWorkout = training.value?.sessions
+    .filter((s) => s.completedAt && Date.parse(s.completedAt) <= stamp)
+    .map((s) => Date.parse(s.completedAt!))
+    .sort((a, b) => b - a)[0];
+  const syncAges =
+    extras.value.sync?.devices
+      .filter((device) => !device.revokedAt && device.lastSuccessAt)
+      .map((device) => (stamp - Date.parse(device.lastSuccessAt!)) / 3600000)
+      .filter((age) => Number.isFinite(age) && age >= 0) ?? [];
   const calories = nutrition.value?.totals.kcal;
-  return dataConditionMatches(card.context,{
-    weightMissing: available.value.weight && measurements.value && sourceReady.weight ? !measurements.value.some(m=>m.day===today()) : undefined,
-    remainingKcal: available.value.nutrition && calories!=null && goals.value && sourceReady.nutrition ? goals.value.kcal-calories : undefined,
-    workoutAgeHours: available.value.training && lastWorkout!=null && sourceReady.training ? (stamp-lastWorkout)/3600000 : undefined,
-    insightAvailable: extras.value.insight && sourceReady.insight ? extras.value.insight.insights.length>0 : undefined,
-    desktopSyncAgeHours: available.value.digital && syncAges.length && sourceReady.sync ? Math.max(...syncAges) : undefined,
+  return dataConditionMatches(card.context, {
+    weightMissing:
+      available.value.weight && measurements.value && sourceReady.weight
+        ? !measurements.value.some((m) => m.day === today())
+        : undefined,
+    remainingKcal:
+      available.value.nutrition &&
+      calories != null &&
+      goals.value &&
+      sourceReady.nutrition
+        ? goals.value.kcal - calories
+        : undefined,
+    workoutAgeHours:
+      available.value.training && lastWorkout != null && sourceReady.training
+        ? (stamp - lastWorkout) / 3600000
+        : undefined,
+    insightAvailable:
+      extras.value.insight && sourceReady.insight
+        ? extras.value.insight.insights.length > 0
+        : undefined,
+    desktopSyncAgeHours:
+      available.value.digital && syncAges.length && sourceReady.sync
+        ? Math.max(...syncAges)
+        : undefined,
   });
 }
 const shownCards = computed(() => {
-  const cards = candidateCards.value.filter(card=>editingLayout.value||headcountNeedsSetup(card)||matchesData(card));
-  return editingLayout.value ? cards : [...cards].sort((a,b)=>Number(!!b.pinWhenActive&&!headcountNeedsSetup(b))-Number(!!a.pinWhenActive&&!headcountNeedsSetup(a)));
+  const cards = candidateCards.value.filter(
+    (card) =>
+      editingLayout.value || headcountNeedsSetup(card) || matchesData(card),
+  );
+  return editingLayout.value
+    ? cards
+    : [...cards].sort(
+        (a, b) =>
+          Number(!!b.pinWhenActive && !headcountNeedsSetup(b)) -
+          Number(!!a.pinWhenActive && !headcountNeedsSetup(a)),
+      );
 });
 // First resolve context/condition prerequisites, then load the content of cards that actually render.
 // The editor intentionally previews selected cards without applying their rules.
-const readNeeds = computed(() => homeReadNeeds(
-  shownCards.value, available.value,
-  day.value===today() && !editingLayout.value ? candidateCards.value : [],
-));
+const readNeeds = computed(() =>
+  homeReadNeeds(
+    shownCards.value,
+    available.value,
+    day.value === today() && !editingLayout.value ? candidateCards.value : [],
+  ),
+);
 
 let contextGeneration = 0;
 let contextTimer: ReturnType<typeof setInterval> | undefined;
@@ -206,7 +299,9 @@ async function refreshContext() {
   const generation = ++contextGeneration;
   const owner = appUser.value?.id;
   try {
-    const current = await apiJson<HomeContext>("/places/home-context", { cache: "no-store" });
+    const current = await apiJson<HomeContext>("/places/home-context", {
+      cache: "no-store",
+    });
     if (generation === contextGeneration && owner === appUser.value?.id) {
       context.value = current;
       contextError.value = "";
@@ -219,8 +314,12 @@ async function refreshContext() {
   }
   if (contextCard.value?.type === "headcount" && permitted("boostcamp")) {
     try {
-      const result = await apiJson<{ studios: { id: number; name: string }[] }>("/training/occupancy/headcount-studios", { cache: "no-store" });
-      if (generation === contextGeneration && owner === appUser.value?.id) contextStudios.value = result.studios;
+      const result = await apiJson<{ studios: { id: number; name: string }[] }>(
+        "/training/occupancy/headcount-studios",
+        { cache: "no-store" },
+      );
+      if (generation === contextGeneration && owner === appUser.value?.id)
+        contextStudios.value = result.studios;
     } catch {
       if (generation === contextGeneration) contextStudios.value = [];
     }
@@ -240,15 +339,21 @@ function startContext() {
 function resumeContext() {
   if (!document.hidden && onHome()) void refreshContext();
 }
-watch([contextNeeded, () => contextCard.value?.id], () => void refreshContext());
-watch(() => appUser.value?.id, () => {
-  ++contextGeneration;
-  context.value = null;
-  contextStudios.value = [];
-  contextCard.value = null;
-  contextError.value = "";
-  void refreshContext();
-});
+watch(
+  [contextNeeded, () => contextCard.value?.id],
+  () => void refreshContext(),
+);
+watch(
+  () => appUser.value?.id,
+  () => {
+    ++contextGeneration;
+    context.value = null;
+    contextStudios.value = [];
+    contextCard.value = null;
+    contextError.value = "";
+    void refreshContext();
+  },
+);
 onMounted(() => {
   startContext();
   window.addEventListener("focus", resumeContext);
@@ -280,19 +385,43 @@ function saveContext() {
   if (!card || !appUser.value) return;
   const rule = {
     ...(contextZone.value ? { zoneId: contextZone.value } : {}),
-    ...(contextTimeEnabled.value ? { start: contextStart.value || "08:00", end: contextEnd.value || "22:00" } : {}),
-    ...(contextWeekdays.value.length ? { weekdays: [...contextWeekdays.value] } : {}),
-    ...(contextCondition.value ? { condition: contextCondition.value, ...(typeof contextThreshold.value==="number" && Number.isFinite(contextThreshold.value) && contextThreshold.value>0 && contextThreshold.value<=(contextCondition.value==="intake-gap"?20000:168)? {threshold:contextThreshold.value}: {}) } : {}),
+    ...(contextTimeEnabled.value
+      ? {
+          start: contextStart.value || "08:00",
+          end: contextEnd.value || "22:00",
+        }
+      : {}),
+    ...(contextWeekdays.value.length
+      ? { weekdays: [...contextWeekdays.value] }
+      : {}),
+    ...(contextCondition.value
+      ? {
+          condition: contextCondition.value,
+          ...(typeof contextThreshold.value === "number" &&
+          Number.isFinite(contextThreshold.value) &&
+          contextThreshold.value > 0 &&
+          contextThreshold.value <=
+            (contextCondition.value === "intake-gap" ? 20000 : 168)
+            ? { threshold: contextThreshold.value }
+            : {}),
+        }
+      : {}),
   };
   changeCard({
     ...card,
     context: Object.keys(rule).length ? rule : undefined,
     pinWhenActive: contextPin.value,
-    ...(card.type === "headcount" ? { studioId: Number(contextStudio.value) || undefined } : {}),
-    ...(widgetDefinition(card.type)?.selection ? { selection: contextSelection.value || undefined } : {}),
+    ...(card.type === "headcount"
+      ? { studioId: Number(contextStudio.value) || undefined }
+      : {}),
+    ...(widgetDefinition(card.type)?.selection
+      ? { selection: contextSelection.value || undefined }
+      : {}),
   });
 }
-watch(() => JSON.stringify(readNeeds.value), readPlanChanged, { flush: "post" });
+watch(() => JSON.stringify(readNeeds.value), readPlanChanged, {
+  flush: "post",
+});
 function changeCard(card: HomeCard) {
   layout.value = layout.value.map((item) =>
     item.id === card.id ? card : item,
@@ -405,7 +534,8 @@ const weightGap = computed(() =>
         weight.value?.average,
         weightSettings.value.target,
         weightSettings.value.activeGoal?.targetMax,
-        weightSettings.value.direction ?? weightSettings.value.activeGoal?.direction,
+        weightSettings.value.direction ??
+          weightSettings.value.activeGoal?.direction,
       )
     : null,
 );
@@ -429,38 +559,78 @@ const trainingTitle = computed(() =>
 );
 
 const widgetSources = computed<WidgetSources>(() => ({
-  ...extras.value, day: day.value, today: today(), saved: savedQueries.value,
-  placesCoverage: readNeeds.value.placesCoverage && sourceReady.placesCoverage ? extras.value.placesCoverage : undefined,
-  digitalCoverage: readNeeds.value.digitalCoverage && sourceReady.digitalCoverage ? extras.value.digitalCoverage : undefined,
-  journalCoverage: readNeeds.value.journalCoverage && sourceReady.journalCoverage ? extras.value.journalCoverage : undefined,
-  nutrition: nutrition.value, targets: goals.value,
-  nutritionHistory: readNeeds.value.nutritionHistory && sourceReady.weeks ? nutritionHistory.value : undefined,
+  ...extras.value,
+  day: day.value,
+  today: today(),
+  saved: savedQueries.value,
+  placesCoverage:
+    readNeeds.value.placesCoverage && sourceReady.placesCoverage
+      ? extras.value.placesCoverage
+      : undefined,
+  digitalCoverage:
+    readNeeds.value.digitalCoverage && sourceReady.digitalCoverage
+      ? extras.value.digitalCoverage
+      : undefined,
+  journalCoverage:
+    readNeeds.value.journalCoverage && sourceReady.journalCoverage
+      ? extras.value.journalCoverage
+      : undefined,
+  nutrition: nutrition.value,
+  targets: goals.value,
+  nutritionHistory:
+    readNeeds.value.nutritionHistory && sourceReady.weeks
+      ? nutritionHistory.value
+      : undefined,
   measurements: readNeeds.value.weightHistory ? measurements.value : undefined,
   activity: readNeeds.value.activityHistory ? activity.value?.days : undefined,
   training: readNeeds.value.training ? training.value : undefined,
 }));
-const selectionOptions = computed(() => contextCard.value ? widgetOptions(contextCard.value, widgetSources.value) : []);
-const sourceLabels: Record<string,string> = {
-  nutrition:"intake", nutritionSettings:"calorie target", weeks:"nutrition history", weight:"weight",
-  activity:"movement", training:"training", body:"measurements", foods:"favorites", places:"Places",
-  digital:"digital activity", journal:"journal", milestones:"milestones", insight:"insights",
-  savedMetrics:"saved metrics", placesCoverage:"Places coverage", digitalCoverage:"digital coverage",
-  journalCoverage:"journal coverage",
+const selectionOptions = computed(() =>
+  contextCard.value
+    ? widgetOptions(contextCard.value, widgetSources.value)
+    : [],
+);
+const sourceLabels: Record<string, string> = {
+  nutrition: "intake",
+  nutritionSettings: "calorie target",
+  weeks: "nutrition history",
+  weight: "weight",
+  activity: "movement",
+  training: "training",
+  body: "measurements",
+  foods: "favorites",
+  places: "Places",
+  digital: "digital activity",
+  journal: "journal",
+  milestones: "milestones",
+  insight: "insights",
+  savedMetrics: "saved metrics",
+  placesCoverage: "Places coverage",
+  digitalCoverage: "digital coverage",
+  journalCoverage: "journal coverage",
 };
 function widgetSourceKeys(card: HomeCard) {
-  return homeReadSourceKeys(homeReadNeeds([card],available.value,[]))
-    .map(key=>key==="nutritionSettings"&&readNeeds.value.nutritionDay?"nutrition":key);
+  return homeReadSourceKeys(homeReadNeeds([card], available.value, [])).map(
+    (key) =>
+      key === "nutritionSettings" && readNeeds.value.nutritionDay
+        ? "nutrition"
+        : key,
+  );
 }
 function widgetLoading(card: HomeCard) {
-  return widgetSourceKeys(card).some(key=>loading[key]);
+  return widgetSourceKeys(card).some((key) => loading[key]);
 }
 function widgetError(card: HomeCard) {
-  const failed=widgetSourceKeys(card).filter(key=>errors[key]);
-  return failed.length?"Could not refresh "+failed.map(key=>sourceLabels[key]??key).join(", ")+".":"";
+  const failed = widgetSourceKeys(card).filter((key) => errors[key]);
+  return failed.length
+    ? "Could not refresh " +
+        failed.map((key) => sourceLabels[key] ?? key).join(", ") +
+        "."
+    : "";
 }
 function retryWidget(card: HomeCard) {
-  const keys=widgetSourceKeys(card);
-  const failed=keys.filter(key=>errors[key]);
+  const keys = widgetSourceKeys(card);
+  const failed = keys.filter((key) => errors[key]);
   return retrySources(failed.length ? failed : keys);
 }
 const awaitingActivityShortcut = ref(false);
@@ -554,12 +724,34 @@ onUnmounted(() => {
           />
         </template>
       </PageToolbar>
-      <div v-if="editingLayout && (workspaceDevice || workspaceSyncMessage)" class="dashboard-panel dashboard-inset">
-        <p v-if="workspaceDevice" class="muted">Editing {{ workspaceDevice.label }} · {{ workspaceDevice.kind }} dashboard</p>
-        <p v-if="workspaceSyncMessage" role="status">{{ workspaceSyncMessage }}</p>
-        <button v-if="workspaceSyncMessage" type="button" @click="reloadWorkspace">Reload server layout</button>
+      <div
+        v-if="editingLayout && (workspaceDevice || workspaceSyncMessage)"
+        class="dashboard-panel dashboard-inset"
+      >
+        <p v-if="workspaceDevice" class="muted">
+          Editing {{ workspaceDevice.label }} ·
+          {{ workspaceDevice.kind }} dashboard
+        </p>
+        <p v-if="workspaceSyncMessage" role="status">
+          {{ workspaceSyncMessage }}
+        </p>
+        <button
+          v-if="workspaceSyncMessage"
+          type="button"
+          @click="reloadWorkspace"
+        >
+          Reload server layout
+        </button>
       </div>
-      <PlaceActivitySuggestions v-if="appUser && permitted('places') && permitted('boostcamp') && !editingLayout && day === today()" />
+      <PlaceActivitySuggestions
+        v-if="
+          appUser &&
+          permitted('places') &&
+          permitted('boostcamp') &&
+          !editingLayout &&
+          day === today()
+        "
+      />
       <div
         ref="cardGrid"
         class="home-cards"
@@ -588,14 +780,35 @@ onUnmounted(() => {
           }"
         >
           <div class="home-card-content" :inert="editingLayout">
-            <NutritionHomeWidget v-if="(card.type==='nutrition'||card.type==='remaining') && card.visible"
-              :card="card" :day="day" :summary="nutrition" :targets="goals"
-              :data-width="card.width" :loading="loading.nutrition" :error="widgetError(card)" @retry="retryWidget(card)"/>
+            <NutritionHomeWidget
+              v-if="
+                (card.type === 'nutrition' || card.type === 'remaining') &&
+                card.visible
+              "
+              :card="card"
+              :day="day"
+              :summary="nutrition"
+              :targets="goals"
+              :data-width="card.width"
+              :loading="loading.nutrition"
+              :error="widgetError(card)"
+              @retry="retryWidget(card)"
+            />
             <WidgetCard
               v-else-if="card.type === 'weight' && card.visible"
-              title="Weight" icon="weight" href="/weight" class="home-weight"
+              title="Weight"
+              icon="weight"
+              href="/weight"
+              class="home-weight"
               :data-width="card.width"
-              :aria-busy="loading.weight" :refresh-error="weight?.latest&&errors.weight?'Could not refresh weight. Showing saved data.':undefined" :refresh-busy="loading.weight" @retry="retryWidget(card)"
+              :aria-busy="loading.weight"
+              :refresh-error="
+                weight?.latest && errors.weight
+                  ? 'Could not refresh weight. Showing saved data.'
+                  : undefined
+              "
+              :refresh-busy="loading.weight"
+              @retry="retryWidget(card)"
             >
               <LoadingSkeleton
                 v-if="loading.weight && !weight"
@@ -604,26 +817,72 @@ onUnmounted(() => {
               />
               <div v-else-if="weight?.latest" class="home-weight-details">
                 <div class="home-card-summary">
-                  <WidgetMetric :value="weight.average==null?'—':kgText(weight.average)" unit="kg" label="7-day avg."/>
+                  <WidgetMetric
+                    :value="
+                      weight.average == null ? '—' : kgText(weight.average)
+                    "
+                    unit="kg"
+                    label="7-day avg."
+                  />
                   <p v-if="weightGap != null" class="home-note home-goal">
                     {{
                       weightGap === 0
                         ? "At target"
                         : kgText(Math.abs(weightGap)) + " kg to target"
-                    }}<template v-if="weightGoalLabel(weightSettings?.direction ?? weightSettings?.activeGoal?.direction)"> · {{ weightGoalLabel(weightSettings?.direction ?? weightSettings?.activeGoal?.direction) }}</template>
+                    }}<template
+                      v-if="
+                        weightGoalLabel(
+                          weightSettings?.direction ??
+                            weightSettings?.activeGoal?.direction,
+                        )
+                      "
+                    >
+                      ·
+                      {{
+                        weightGoalLabel(
+                          weightSettings?.direction ??
+                            weightSettings?.activeGoal?.direction,
+                        )
+                      }}</template
+                    >
                   </p>
                 </div>
-                <WidgetPlot v-if="weightChartPoints.length>=2" :points="weightChartPoints" label="Daily median weight"/>
+                <WidgetPlot
+                  v-if="weightChartPoints.length >= 2"
+                  :points="weightChartPoints"
+                  label="Daily median weight"
+                />
               </div>
-              <WidgetState v-else-if="errors.weight" title="Unable to refresh weight" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
+              <WidgetState
+                v-else-if="errors.weight"
+                title="Unable to refresh weight"
+                :description="widgetError(card)"
+                icon="warning"
+                action="Retry"
+                @action="retryWidget(card)"
+              />
               <p v-else class="home-note">No weight recorded yet.</p>
-              <template #footer><WidgetAction href="/weight?action=log#weight" icon="add">Log weight</WidgetAction></template>
+              <template #footer
+                ><WidgetAction href="/weight?action=log#weight" icon="add"
+                  >Log weight</WidgetAction
+                ></template
+              >
             </WidgetCard>
             <WidgetCard
               v-else-if="card.type === 'activity' && card.visible"
-              title="Movement" icon="activity" href="/training#movement" class="home-activity"
+              title="Movement"
+              icon="activity"
+              href="/training#movement"
+              class="home-activity"
               :data-width="card.width"
-              :aria-busy="loading.activity" :refresh-error="activity&&errors.activity?widgetError(card)+' Showing loaded data.':undefined" :refresh-busy="loading.activity" @retry="retryWidget(card)"
+              :aria-busy="loading.activity"
+              :refresh-error="
+                activity && errors.activity
+                  ? widgetError(card) + ' Showing loaded data.'
+                  : undefined
+              "
+              :refresh-busy="loading.activity"
+              @retry="retryWidget(card)"
             >
               <LoadingSkeleton
                 v-if="loading.activity && !activity"
@@ -632,26 +891,82 @@ onUnmounted(() => {
               />
               <template v-else-if="activity">
                 <WidgetMetricPair>
-                  <WidgetMetric :value="count(activityDay?.steps)" label="Steps" :context="movement.historical?'Latest · '+formatDay(activityDay!.day):undefined"/>
-                  <template #secondary><WidgetMetric :value="count(movementWindow.average)" label="7-day avg." secondary/></template>
+                  <WidgetMetric
+                    :value="count(activityDay?.steps)"
+                    label="Steps"
+                    :context="
+                      movement.historical
+                        ? 'Latest · ' + formatDay(activityDay!.day)
+                        : undefined
+                    "
+                  />
+                  <template #secondary
+                    ><WidgetMetric
+                      :value="count(movementWindow.average)"
+                      label="7-day avg."
+                      secondary
+                  /></template>
                 </WidgetMetricPair>
                 <div class="home-movement-trend">
-                  <p v-if="movementWindow.count < 7" class="widget-metric-label">{{movementWindow.count}}/7 complete days</p>
-                  <WidgetSparkline v-if="movementWindow.count" :values="movementWindow.values" :labels="movementWindow.dates" label="Completed daily steps" unit="steps"/>
+                  <p
+                    v-if="movementWindow.count < 7"
+                    class="widget-metric-label"
+                  >
+                    {{ movementWindow.count }}/7 complete days
+                  </p>
+                  <WidgetSparkline
+                    v-if="movementWindow.count"
+                    :values="movementWindow.values"
+                    :labels="movementWindow.dates"
+                    label="Completed daily steps"
+                    unit="steps"
+                  />
                 </div>
               </template>
-              <WidgetState v-else-if="errors.activity" title="Unable to refresh movement" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
+              <WidgetState
+                v-else-if="errors.activity"
+                title="Unable to refresh movement"
+                :description="widgetError(card)"
+                icon="warning"
+                action="Retry"
+                @action="retryWidget(card)"
+              />
               <p v-else class="home-note">No activity recorded yet.</p>
               <template #footer>
-                <WidgetAction v-if="activityShortcutUrl" :href="activityShortcutUrl" trailing-icon="external" rel="external" @click="awaitingActivityShortcut=true">Sync activity</WidgetAction>
-                <WidgetAction v-else href="/training#activity-settings">Set up shortcut</WidgetAction>
+                <WidgetAction
+                  v-if="activityShortcutUrl"
+                  :href="activityShortcutUrl"
+                  trailing-icon="external"
+                  rel="external"
+                  @click="awaitingActivityShortcut = true"
+                  >Sync activity</WidgetAction
+                >
+                <WidgetAction v-else href="/training#activity-settings"
+                  >Set up shortcut</WidgetAction
+                >
               </template>
             </WidgetCard>
             <WidgetCard
               v-else-if="card.type === 'training' && card.visible"
-              title="Training" icon="training" :href="workout?.logged.length===1?'/training?session='+encodeURIComponent(workout.logged[0].id)+'#sessions':'/training#sessions'" class="home-training"
+              title="Training"
+              icon="training"
+              :href="
+                workout?.logged.length === 1
+                  ? '/training?session=' +
+                    encodeURIComponent(workout.logged[0].id) +
+                    '#sessions'
+                  : '/training#sessions'
+              "
+              class="home-training"
               :data-width="card.width"
-              :aria-busy="loading.training" :refresh-error="training&&errors.training?widgetError(card)+' Showing loaded data.':undefined" :refresh-busy="loading.training" @retry="retryWidget(card)"
+              :aria-busy="loading.training"
+              :refresh-error="
+                training && errors.training
+                  ? widgetError(card) + ' Showing loaded data.'
+                  : undefined
+              "
+              :refresh-busy="loading.training"
+              @retry="retryWidget(card)"
             >
               <LoadingSkeleton
                 v-if="loading.training && !training"
@@ -663,7 +978,11 @@ onUnmounted(() => {
                 class="home-training-details"
               >
                 <div class="home-card-summary">
-                  <WidgetMetric :value="trainingTitle" text-value label="Workout"/>
+                  <WidgetMetric
+                    :value="trainingTitle"
+                    text-value
+                    label="Workout"
+                  />
                   <p v-if="workoutDuration" class="home-note">
                     {{ durationLabel(workoutDuration) }} recorded
                   </p>
@@ -680,24 +999,65 @@ onUnmounted(() => {
                     No dated schedule available.
                   </p>
                 </div>
-                <WidgetCoverage single :rows="[{label:'Workouts this week',days:workout.week.map(item=>item.logged)}]" :dates="workout.week.map(item=>item.day)" :future="workout.week.map(item=>item.future)" present-label="Workout logged" missing-label="No workout logged"/>
+                <WidgetCoverage
+                  single
+                  :rows="[
+                    {
+                      label: 'Workouts this week',
+                      days: workout.week.map((item) => item.logged),
+                    },
+                  ]"
+                  :dates="workout.week.map((item) => item.day)"
+                  :future="workout.week.map((item) => item.future)"
+                  present-label="Workout logged"
+                  missing-label="No workout logged"
+                />
               </div>
-              <WidgetState v-else-if="errors.training" title="Unable to refresh training" :description="widgetError(card)" icon="warning" action="Retry" @action="retryWidget(card)"/>
+              <WidgetState
+                v-else-if="errors.training"
+                title="Unable to refresh training"
+                :description="widgetError(card)"
+                icon="warning"
+                action="Retry"
+                @action="retryWidget(card)"
+              />
               <p v-else class="home-note">No training history recorded.</p>
-              <template #footer><WidgetAction href="/training?action=log#all-sessions" icon="add">Add activity</WidgetAction></template>
+              <template #footer
+                ><WidgetAction
+                  href="/training?action=log#all-sessions"
+                  icon="add"
+                  >Add activity</WidgetAction
+                ></template
+              >
             </WidgetCard>
             <GymOccupancy
               v-else-if="card.type === 'gym' && card.visible"
               :data-width="card.width"
             />
             <GymHeadcount
-              v-else-if="card.type === 'headcount' && !editingLayout && card.studioId && card.context?.zoneId"
+              v-else-if="
+                card.type === 'headcount' &&
+                !editingLayout &&
+                card.studioId &&
+                card.context?.zoneId
+              "
               :studio-id="card.studioId"
               :zone-id="card.context.zoneId"
               :data-width="card.width"
             />
-            <WidgetCard v-else-if="card.type === 'headcount'" title="Gym Observation" icon="gymObservation" :data-width="card.width">
-              <WidgetState title="Set up gym observation" description="Choose a studio and Places zone." icon="settings" action="Configure widget" @action="editContext(card)"/>
+            <WidgetCard
+              v-else-if="card.type === 'headcount'"
+              title="Gym Observation"
+              icon="gymObservation"
+              :data-width="card.width"
+            >
+              <WidgetState
+                title="Set up gym observation"
+                description="Choose a studio and Places zone."
+                icon="settings"
+                action="Configure widget"
+                @action="editContext(card)"
+              />
             </WidgetCard>
             <GoalsSummary
               v-else-if="card.type === 'goals' && card.visible"
@@ -714,12 +1074,36 @@ onUnmounted(() => {
                 training && !training.omitted ? training.sessions : undefined
               "
               :loading="widgetLoading(card)"
-              :error="!!widgetError(card)" :error-detail="widgetError(card)" @retry="retryWidget(card)"
+              :error="!!widgetError(card)"
+              :error-detail="widgetError(card)"
+              @retry="retryWidget(card)"
             />
-            <JournalPrompts v-else-if="card.type === 'journal-prompts'" :data-width="card.width" home />
-            <QuickFoodWidget v-else-if="card.type === 'quick-food'" :data-width="card.width" :day="day" :foods="extras.foods" :loading="loading.foods" :error="widgetError(card)" @saved="load" @retry="retryWidget(card)" />
-            <TimelineHomeWidget v-else-if="card.type === 'timeline'" :data-width="card.width" :day="day" />
-            <QuickJournalWidget v-else-if="card.type === 'journal-quick'" :data-width="card.width" :day="day" @saved="load" />
+            <JournalPrompts
+              v-else-if="card.type === 'journal-prompts'"
+              :data-width="card.width"
+              home
+            />
+            <QuickFoodWidget
+              v-else-if="card.type === 'quick-food'"
+              :data-width="card.width"
+              :day="day"
+              :foods="extras.foods"
+              :loading="loading.foods"
+              :error="widgetError(card)"
+              @saved="load"
+              @retry="retryWidget(card)"
+            />
+            <TimelineHomeWidget
+              v-else-if="card.type === 'timeline'"
+              :data-width="card.width"
+              :day="day"
+            />
+            <QuickJournalWidget
+              v-else-if="card.type === 'journal-quick'"
+              :data-width="card.width"
+              :day="day"
+              @saved="load"
+            />
             <CompactHomeWidget
               v-else-if="!standardWidgets.has(card.type)"
               :card="card"
@@ -731,7 +1115,13 @@ onUnmounted(() => {
             />
           </div>
           <template v-if="editingLayout && card.visible">
-            <button type="button" class="home-card-edit home-card-context" :aria-label="'Visibility settings for ' + card.label" title="Widget visibility" @click="editContext(card)">
+            <button
+              type="button"
+              class="home-card-edit home-card-context"
+              :aria-label="'Visibility settings for ' + card.label"
+              title="Widget visibility"
+              @click="editContext(card)"
+            >
               <AppIcon name="settings" :size="18" />
             </button>
             <button
@@ -792,64 +1182,185 @@ onUnmounted(() => {
         Open the account menu to access your enabled tools and settings.
       </p>
       <div v-if="errors.connection" class="home-connection-error" role="alert">
-        <p class="home-note">{{errors.connection}}</p>
+        <p class="home-note">{{ errors.connection }}</p>
         <WidgetAction @click="load">Retry connection</WidgetAction>
       </div>
     </div>
-    <AppSheet :open="!!contextCard" :title="contextCard ? contextCard.label + (widgetDefinition(contextCard.type)?.selection ? ' · Settings' : ' · Visibility') : 'Widget visibility'" @close="saveContext">
+    <AppSheet
+      :open="!!contextCard"
+      :title="
+        contextCard
+          ? contextCard.label +
+            (widgetDefinition(contextCard.type)?.selection
+              ? ' · Settings'
+              : ' · Visibility')
+          : 'Widget visibility'
+      "
+      @close="saveContext"
+    >
       <div v-if="contextCard" class="home-context-settings">
         <label v-if="widgetDefinition(contextCard.type)?.selection">
           {{ widgetDefinition(contextCard.type)?.selection }}
-          <select v-model="contextSelection" :aria-label="widgetDefinition(contextCard.type)?.selection">
+          <select
+            v-model="contextSelection"
+            :aria-label="widgetDefinition(contextCard.type)?.selection"
+          >
             <option value="">Choose an item</option>
-            <option v-if="contextSelection && !selectionOptions.some(item => item.value === contextSelection)" :value="contextSelection">Saved selection (unavailable)</option>
-            <option v-for="item in selectionOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+            <option
+              v-if="
+                contextSelection &&
+                !selectionOptions.some(
+                  (item) => item.value === contextSelection,
+                )
+              "
+              :value="contextSelection"
+            >
+              Saved selection (unavailable)
+            </option>
+            <option
+              v-for="item in selectionOptions"
+              :key="item.value"
+              :value="item.value"
+            >
+              {{ item.label }}
+            </option>
           </select>
         </label>
-        <p class="home-note">Choose when this widget is shown. Location and time restrictions must both match.</p>
+        <p class="home-note">
+          Choose when this widget is shown. Location and time restrictions must
+          both match.
+        </p>
         <label v-if="permitted('places')">
           Places zone
           <select v-model="contextZone" aria-label="Places zone">
             <option value="">Any location</option>
-            <option v-if="contextZone && !context?.zones.some(zone => zone.id === contextZone)" :value="contextZone">Saved zone (unavailable)</option>
-            <option v-for="zone in context?.zones ?? []" :key="zone.id" :value="zone.id">{{ zone.name }}</option>
+            <option
+              v-if="
+                contextZone &&
+                !context?.zones.some((zone) => zone.id === contextZone)
+              "
+              :value="contextZone"
+            >
+              Saved zone (unavailable)
+            </option>
+            <option
+              v-for="zone in context?.zones ?? []"
+              :key="zone.id"
+              :value="zone.id"
+            >
+              {{ zone.name }}
+            </option>
           </select>
         </label>
         <p v-if="contextError" class="home-note">{{ contextError }}</p>
-        <label class="home-context-check"><input v-model="contextTimeEnabled" type="checkbox" /> Limit to a time window</label>
+        <label class="home-context-check"
+          ><input v-model="contextTimeEnabled" type="checkbox" /> Limit to a
+          time window</label
+        >
         <div v-if="contextTimeEnabled" class="home-context-times">
-          <label>From <TimePicker v-model="contextStart" label="From" required /></label>
-          <label>Until <TimePicker v-model="contextEnd" label="Until" required /></label>
-          <p class="home-note">Local device time. Overnight windows are supported.</p>
+          <label
+            >From <TimePicker v-model="contextStart" label="From" required
+          /></label>
+          <label
+            >Until <TimePicker v-model="contextEnd" label="Until" required
+          /></label>
+          <p class="home-note">
+            Local device time. Overnight windows are supported.
+          </p>
         </div>
         <label v-if="contextCard.type === 'headcount'">
           Studio
           <select v-model="contextStudio" aria-label="Studio">
             <option value="">Choose a gym</option>
-            <option v-if="contextStudio && !contextStudios.some(studio => String(studio.id) === contextStudio)" :value="contextStudio">Saved studio (unavailable)</option>
-            <option v-for="studio in contextStudios" :key="studio.id" :value="String(studio.id)">{{ studio.name }}</option>
+            <option
+              v-if="
+                contextStudio &&
+                !contextStudios.some(
+                  (studio) => String(studio.id) === contextStudio,
+                )
+              "
+              :value="contextStudio"
+            >
+              Saved studio (unavailable)
+            </option>
+            <option
+              v-for="studio in contextStudios"
+              :key="studio.id"
+              :value="String(studio.id)"
+            >
+              {{ studio.name }}
+            </option>
           </select>
         </label>
-        <p v-if="contextCard.type === 'headcount'" class="home-note">Gym Observation requires both a studio and a Places zone.</p>
+        <p v-if="contextCard.type === 'headcount'" class="home-note">
+          Gym Observation requires both a studio and a Places zone.
+        </p>
         <fieldset class="home-context-weekdays">
           <legend>Days of the week</legend>
           <p class="home-note">Leave all unchecked for every day.</p>
           <div class="home-weekday-options">
-            <label v-for="(label,index) in weekdays" :key="index"><input v-model="contextWeekdays" type="checkbox" :value="index"/>{{label}}</label>
+            <label v-for="(label, index) in weekdays" :key="index"
+              ><input
+                v-model="contextWeekdays"
+                type="checkbox"
+                :value="index"
+              />{{ label }}</label
+            >
           </div>
         </fieldset>
-        <label>Data condition
-          <select v-model="contextCondition" aria-label="Data condition" @change="contextThreshold = contextCondition === 'intake-gap' ? 1000 : 2">
+        <label
+          >Data condition
+          <select
+            v-model="contextCondition"
+            aria-label="Data condition"
+            @change="
+              contextThreshold = contextCondition === 'intake-gap' ? 1000 : 2
+            "
+          >
             <option value="">Always when context matches</option>
-            <option v-if="contextCondition && !supportedConditions.includes(contextCondition)" :value="contextCondition">Saved condition (unavailable)</option>
-            <option v-for="condition in supportedConditions" :key="condition" :value="condition">{{conditionLabels[condition]}}</option>
+            <option
+              v-if="
+                contextCondition &&
+                !supportedConditions.includes(contextCondition)
+              "
+              :value="contextCondition"
+            >
+              Saved condition (unavailable)
+            </option>
+            <option
+              v-for="condition in supportedConditions"
+              :key="condition"
+              :value="condition"
+            >
+              {{ conditionLabels[condition] }}
+            </option>
           </select>
         </label>
-        <label v-if="['intake-gap','workout-recent','desktop-sync-overdue'].includes(contextCondition)">Threshold ({{contextCondition === 'intake-gap' ? 'kcal' : 'hours'}})
-          <input v-model.number="contextThreshold" type="number" min="0.1" :max="contextCondition === 'intake-gap' ? 20000 : 168" step="any"/>
+        <label
+          v-if="
+            ['intake-gap', 'workout-recent', 'desktop-sync-overdue'].includes(
+              contextCondition,
+            )
+          "
+          >Threshold ({{
+            contextCondition === "intake-gap" ? "kcal" : "hours"
+          }})
+          <input
+            v-model.number="contextThreshold"
+            type="number"
+            min="0.1"
+            :max="contextCondition === 'intake-gap' ? 20000 : 168"
+            step="any"
+          />
         </label>
-        <p v-if="contextCondition" class="home-note">Data conditions only apply to Today and require successful source data.</p>
-        <label class="home-context-check"><input v-model="contextPin" type="checkbox" /> Show at top when visible</label>
+        <p v-if="contextCondition" class="home-note">
+          Data conditions only apply to Today and require successful source
+          data.
+        </p>
+        <label class="home-context-check"
+          ><input v-model="contextPin" type="checkbox" /> Show at top when
+          visible</label
+        >
       </div>
     </AppSheet>
     <HomeCardGallery

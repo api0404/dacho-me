@@ -1,4 +1,10 @@
-import { appHostname, appOrigin, localOrigin, publicHostname, publicOrigin } from "../../shared/origins.js";
+import {
+  appHostname,
+  appOrigin,
+  localOrigin,
+  publicHostname,
+  publicOrigin,
+} from "../../shared/origins.js";
 import { blockAssetIds } from "./public-page-blocks.js";
 import { avatarFileName } from "./account-deletion.js";
 import { readFile } from "node:fs/promises";
@@ -70,7 +76,11 @@ async function profileShell(
         profile.path,
         indexable,
         profile.image || "/sun.png",
-        profile.pageType === "profile" ? "profile" : profile.pageType === "article" ? "article" : "website",
+        profile.pageType === "profile"
+          ? "profile"
+          : profile.pageType === "article"
+            ? "article"
+            : "website",
       ) + profileStructuredData(profile),
       profileHtml(profile),
       profile,
@@ -88,9 +98,7 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
           [...(await indexablePublicPaths()), "/privacy", "/support"]
             .map(
               (path) =>
-                "<url><loc>" +
-                escapeHtml(publicOrigin + path) +
-                "</loc></url>",
+                "<url><loc>" + escapeHtml(publicOrigin + path) + "</loc></url>",
             )
             .join("") +
           "</urlset>",
@@ -118,7 +126,8 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
           );
       const indexable =
         ["privacy", "support"].includes(request.params.page) &&
-        !localOrigin && request.hostname === publicHostname;
+        !localOrigin &&
+        request.hostname === publicHostname;
       const title = page.title + " · dacho.me";
       return reply
         .type("text/html; charset=utf-8")
@@ -153,22 +162,35 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
     },
   );
 
-  app.get<{ Querystring: { slug?: string; id?: string } }>("/profile/asset", async (request, reply) => {
-    const slug = request.query.slug || undefined;
-    const page = await getPublicPage(slug);
-    const id = request.query.id;
-    if (typeof id !== "string" || !blockAssetIds(page.blocks, true).includes(id))
-      throw new HttpError(404, "Image not found.");
-    const asset = await readVisiblePageAsset(page.id, page.slug!, id);
-    if (!asset) throw new HttpError(404, "Image not found.");
-    return reply.type(asset.mime).header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff").send(asset.bytes);
-  });
+  app.get<{ Querystring: { slug?: string; id?: string } }>(
+    "/profile/asset",
+    async (request, reply) => {
+      const slug = request.query.slug || undefined;
+      const page = await getPublicPage(slug);
+      const id = request.query.id;
+      if (
+        typeof id !== "string" ||
+        !blockAssetIds(page.blocks, true).includes(id)
+      )
+        throw new HttpError(404, "Image not found.");
+      const asset = await readVisiblePageAsset(page.id, page.slug!, id);
+      if (!asset) throw new HttpError(404, "Image not found.");
+      return reply
+        .type(asset.mime)
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .send(asset.bytes);
+    },
+  );
   app.get<{ Querystring: { slug?: string } }>(
     "/profile/avatar",
     async (request, reply) => {
       const profile = await getPublicPage(request.query.slug);
       if (profile.imageVersion) {
-        const image = await readPublishedPageImage(profile.id, profile.imageVersion);
+        const image = await readPublishedPageImage(
+          profile.id,
+          profile.imageVersion,
+        );
         if (image)
           return reply
             .type(image.mime)
@@ -198,11 +220,19 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
   );
 
   app.get("/public-profile-shell", async (request, reply) =>
-    profileShell(undefined, reply, !localOrigin && request.hostname === publicHostname),
+    profileShell(
+      undefined,
+      reply,
+      !localOrigin && request.hostname === publicHostname,
+    ),
   );
   app.get<{ Params: { slug: string } }>(
     "/public-profile-shell/:slug",
     async (request, reply) =>
-      profileShell(request.params.slug, reply, !localOrigin && request.hostname === publicHostname),
+      profileShell(
+        request.params.slug,
+        reply,
+        !localOrigin && request.hostname === publicHostname,
+      ),
   );
 }

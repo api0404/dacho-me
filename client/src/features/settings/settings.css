@@ -95,4 +95,6 @@
   }
 }
 
-.settings-detail .account-preferences .account-sessions { margin-block-start: 0; }
+.settings-detail .account-preferences .account-sessions {
+  margin-block-start: 0;
+}

@@ -82,7 +82,8 @@ function draw() {
   const max = Math.max(...measurements);
   const neighbors = Math.max(1.2, (max - min) * 1.2);
   const target = props.target;
-  const showTarget = target != null && target >= min - neighbors && target <= max + neighbors;
+  const showTarget =
+    target != null && target >= min - neighbors && target <= max + neighbors;
   targetOutside.value = target != null && !showTarget;
   const lower = showTarget ? Math.min(min, target) : min;
   const upper = showTarget ? Math.max(max, target) : max;

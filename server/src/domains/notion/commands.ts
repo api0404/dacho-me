@@ -3,7 +3,16 @@ import { assertNotionAccount } from "./authorization.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { unseal } from "../../shared/credential-seal.js";
 import { notionClientFor } from "./locks.js";
-import { NotionPageIdentityError, NotionRequestError, NotionThrottle, type NotionClient, notionId, record, textValue, richText } from "./remote.js";
+import {
+  NotionPageIdentityError,
+  NotionRequestError,
+  NotionThrottle,
+  type NotionClient,
+  notionId,
+  record,
+  textValue,
+  richText,
+} from "./remote.js";
 import { notionCommandFailure, notionCommandTiming } from "./timing.js";
 import { executeInboxTool } from "./inbox-tools.js";
 import {
@@ -41,20 +50,32 @@ const batchSize = 10;
 const maxToolAttempts = 3;
 const retryDelay = (failures: number) => 20_000 * 2 ** (failures - 1);
 
-async function* submittedPages(client: NotionClient, sourceId: string, databaseId: string) {
+async function* submittedPages(
+  client: NotionClient,
+  sourceId: string,
+  databaseId: string,
+) {
   await client.assertProperties(sourceId, databaseId, commandSchema);
   let cursor: string | undefined;
   do {
-    const data = await client.request("POST", "/data_sources/" + sourceId + "/query", {
-      page_size: batchSize,
-      filter: { property: "Submitted", checkbox: { equals: true } },
-      ...(cursor && { start_cursor: cursor }),
-    });
+    const data = await client.request(
+      "POST",
+      "/data_sources/" + sourceId + "/query",
+      {
+        page_size: batchSize,
+        filter: { property: "Submitted", checkbox: { equals: true } },
+        ...(cursor && { start_cursor: cursor }),
+      },
+    );
     if (!Array.isArray(data.results) || data.results.length > batchSize)
       throw new HttpError(502, "Invalid command inbox response.");
     if (data.has_more === true) {
-      if (typeof data.next_cursor !== "string" || !data.next_cursor ||
-        data.next_cursor === cursor || !data.results.length)
+      if (
+        typeof data.next_cursor !== "string" ||
+        !data.next_cursor ||
+        data.next_cursor === cursor ||
+        !data.results.length
+      )
         throw new HttpError(502, "Invalid command inbox cursor.");
       cursor = data.next_cursor;
     } else {
@@ -62,7 +83,10 @@ async function* submittedPages(client: NotionClient, sourceId: string, databaseI
     }
     for (const raw of data.results) {
       const page = record(raw);
-      if (page.object !== "page" || notionId(record(page.parent).data_source_id) !== sourceId)
+      if (
+        page.object !== "page" ||
+        notionId(record(page.parent).data_source_id) !== sourceId
+      )
         throw new HttpError(409, "Unexpected command page parent.");
       yield notionId(page.id);
     }
@@ -117,11 +141,15 @@ export async function commandPoll(
     database.data_sources.some(
       (source) => record(source).id === c.command_source_id,
     );
-  let backlog = false, handled = 0, retryAt: Date | null = null;
+  let backlog = false,
+    handled = 0,
+    retryAt: Date | null = null;
   function scheduleRetry(at: number) {
     if (!retryAt || at < retryAt.getTime()) retryAt = new Date(at);
   }
-  const pageIds = direct ? hints.pages : submittedPages(client, c.command_source_id, c.command_database_id);
+  const pageIds = direct
+    ? hints.pages
+    : submittedPages(client, c.command_source_id, c.command_database_id);
   for await (const pageId of pageIds) {
     if (!direct && handled === batchSize) {
       backlog = true;
@@ -138,8 +166,7 @@ export async function commandPoll(
       backlog ||= shouldRetryPageSoon(error) || direct;
       continue;
     }
-    if (latest.in_trash === true || latest.archived === true)
-      continue;
+    if (latest.in_trash === true || latest.archived === true) continue;
     const props = record(latest.properties);
     if (record(props.Submitted).checkbox !== true) continue;
     if (
@@ -163,8 +190,16 @@ export async function commandPoll(
     const args = textValue(record(props.Arguments).rich_text);
     const deployment = commandMetadata(args).action === "deploy_release";
     const limit = deployment ? 1 : maxToolAttempts;
-    const attempts = await recentCommandAttempts(user, c.command_source_id, pageId, args, limit);
-    const firstOutcome = attempts.findIndex(attempt => attempt.status !== "Transport error");
+    const attempts = await recentCommandAttempts(
+      user,
+      c.command_source_id,
+      pageId,
+      args,
+      limit,
+    );
+    const firstOutcome = attempts.findIndex(
+      (attempt) => attempt.status !== "Transport error",
+    );
     const failures = firstOutcome === -1 ? attempts.length : firstOutcome;
     const prior = attempts[0];
     if (failures > 0 && failures < limit) {
@@ -182,7 +217,10 @@ export async function commandPoll(
         ? "Deployment could not be confirmed. Check deployment status before submitting a new approved request."
         : "The tool failed repeatedly. Review the error before resubmitting this command.",
     });
-    if (failures >= limit || (prior?.status === "Error" && (prior.error_code ?? 0) >= 500)) {
+    if (
+      failures >= limit ||
+      (prior?.status === "Error" && (prior.error_code ?? 0) >= 500)
+    ) {
       // Reattempt only the acknowledgement if a terminal result was already recorded.
       errorCode = prior.error_code ?? 500;
       observation.readOnly = prior.read_only ?? undefined;
@@ -199,7 +237,11 @@ export async function commandPoll(
         const result = await executeNotionCommand(user, value, observation);
         message = JSON.stringify({ status: "success", ...result });
       } catch (error) {
-        if (!(error instanceof HttpError) || error instanceof NotionThrottle || error instanceof NotionRequestError) {
+        if (
+          !(error instanceof HttpError) ||
+          error instanceof NotionThrottle ||
+          error instanceof NotionRequestError
+        ) {
           notionCommandFailure("execute-command", error, pageId);
           throw error;
         }
@@ -210,8 +252,15 @@ export async function commandPoll(
           notionCommandFailure("execute-command", error, pageId);
           if (failures + 1 < limit) {
             await recordAttempt({
-              user, pageId, sourceId: c.command_source_id, args, trigger, startedAt,
-              executionMs: Math.round(performance.now() - handle), observation, errorCode,
+              user,
+              pageId,
+              sourceId: c.command_source_id,
+              args,
+              trigger,
+              startedAt,
+              executionMs: Math.round(performance.now() - handle),
+              observation,
+              errorCode,
             });
             scheduleRetry(Date.now() + retryDelay(failures + 1));
             continue;
@@ -236,7 +285,8 @@ export async function commandPoll(
     });
     await assertNotionAccount(user);
     const acknowledge = performance.now();
-    let stage: "verify-before-writeback" | "write-result" = "verify-before-writeback";
+    let stage: "verify-before-writeback" | "write-result" =
+      "verify-before-writeback";
     try {
       const beforeAck = await client.pageInSource(pageId, c.command_source_id);
       if (beforeAck.in_trash === true || beforeAck.archived === true) continue;
@@ -281,13 +331,19 @@ export async function commandPoll(
 }
 
 function isPageFailure(error: unknown) {
-  return error instanceof NotionPageIdentityError ||
-    (error instanceof NotionRequestError ? error.upstreamStatus !== 401 :
-      error instanceof HttpError && error.status === 502);
+  return (
+    error instanceof NotionPageIdentityError ||
+    (error instanceof NotionRequestError
+      ? error.upstreamStatus !== 401
+      : error instanceof HttpError && error.status === 502)
+  );
 }
 
 function shouldRetryPageSoon(error: unknown) {
-  return error instanceof NotionRequestError &&
-    (error.upstreamStatus === undefined || error.upstreamStatus >= 500 ||
-      [408, 409].includes(error.upstreamStatus));
+  return (
+    error instanceof NotionRequestError &&
+    (error.upstreamStatus === undefined ||
+      error.upstreamStatus >= 500 ||
+      [408, 409].includes(error.upstreamStatus))
+  );
 }

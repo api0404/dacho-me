@@ -8,8 +8,12 @@ const props = defineProps<{
   basis: "estimated" | "confirmed";
   total: number;
 }>();
-const group = defineModel<"Category" | "App" | "Domain">("group", { required: true });
-const emit = defineEmits<{ categorize: [kind: "app" | "domain", name: string] }>();
+const group = defineModel<"Category" | "App" | "Domain">("group", {
+  required: true,
+});
+const emit = defineEmits<{
+  categorize: [kind: "app" | "domain", name: string];
+}>();
 const groups = ["Category", "App", "Domain"] as const;
 const ranks = computed(() => {
   const report = props.report;
@@ -27,8 +31,11 @@ const ranks = computed(() => {
   const totals = new Map<string, number>();
   for (const item of [...confirmed, ...(inferred ?? [])])
     totals.set(item.name, (totals.get(item.name) ?? 0) + item.milliseconds);
-  return [...totals].map(([name, milliseconds]) => ({ name, milliseconds }))
-    .sort((a, b) => b.milliseconds - a.milliseconds || a.name.localeCompare(b.name));
+  return [...totals]
+    .map(([name, milliseconds]) => ({ name, milliseconds }))
+    .sort(
+      (a, b) => b.milliseconds - a.milliseconds || a.name.localeCompare(b.name),
+    );
 });
 
 const palette = [
@@ -54,11 +61,7 @@ const rankColor = (name: string) =>
   >
     <div class="tracker-entry">
       <h2>Time distribution</h2>
-      <div
-        class="tracker-segment"
-        role="group"
-        aria-label="Group time by"
-      >
+      <div class="tracker-segment" role="group" aria-label="Group time by">
         <button
           v-for="mode in groups"
           :key="mode"
@@ -71,7 +74,11 @@ const rankColor = (name: string) =>
       </div>
     </div>
     <p v-if="!ranks.length" class="muted">
-      {{ basis === "confirmed" ? "No confirmed active data." : "No estimated active data." }}
+      {{
+        basis === "confirmed"
+          ? "No confirmed active data."
+          : "No estimated active data."
+      }}
     </p>
     <ul v-else class="tracker-distribution-list">
       <li v-for="item in ranks.slice(0, 15)" :key="item.name">
@@ -82,7 +89,9 @@ const rankColor = (name: string) =>
             class="digital-category-trigger tracker-distribution-label"
             :aria-label="'Categorize ' + item.name"
             aria-haspopup="dialog"
-            @click="emit('categorize', group === 'App' ? 'app' : 'domain', item.name)"
+            @click="
+              emit('categorize', group === 'App' ? 'app' : 'domain', item.name)
+            "
           >
             <i
               class="digital-rank-dot"
@@ -95,10 +104,7 @@ const rankColor = (name: string) =>
             />{{ item.name }}</span
           ><strong>{{ duration(item.milliseconds) }}</strong>
         </div>
-        <div
-          class="tracker-distribution-track"
-          aria-hidden="true"
-        >
+        <div class="tracker-distribution-track" aria-hidden="true">
           <span
             :style="{
               width: percent(item.milliseconds, total) + '%',
@@ -109,7 +115,9 @@ const rankColor = (name: string) =>
       </li>
     </ul>
     <small
-      >Share of {{ basis }} active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small
+      >Share of {{ basis }} active device time. Domains enrich application time
+      rather than adding to it. Select App or Domain to assign a
+      category.</small
     >
   </div>
 </template>

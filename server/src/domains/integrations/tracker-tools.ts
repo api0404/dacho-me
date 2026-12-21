@@ -1,4 +1,7 @@
-import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -15,7 +18,12 @@ import { nutritionDays, readNutrition } from "../nutrition/queries.js";
 import { trainingHistory } from "../training/mcp-tools.js";
 import { bodyReport } from "../weight/mcp-tools.js";
 import { readWeights } from "../weight/body.js";
-import { metrics, observations, type Metric, type Observations } from "../analytics/daily.js";
+import {
+  metrics,
+  observations,
+  type Metric,
+  type Observations,
+} from "../analytics/daily.js";
 import type { Scope } from "./oauth.js";
 import {
   dates,
@@ -131,9 +139,13 @@ export function registerTrackerTools(
     return [...new Set(selection)];
   };
   const timezones = async () => ({
-    ...(permitted("nutrition:read") && { nutrition: await accountTimezone(user) }),
+    ...(permitted("nutrition:read") && {
+      nutrition: await accountTimezone(user),
+    }),
     ...(permitted("body:read") && { body: await accountTimezone(user) }),
-    ...(permitted("training:read") && { training: await accountTimezone(user) }),
+    ...(permitted("training:read") && {
+      training: await accountTimezone(user),
+    }),
     ...(permitted("activity:read") && { activity: await activityZone(user) }),
   });
   const errors = async (tasks: Record<string, () => Promise<unknown>>) =>
@@ -415,7 +427,7 @@ export function registerTrackerTools(
     },
     (input) =>
       run([...trackerScopes], async () => {
-        const day = input.day ?? await accountToday(user);
+        const day = input.day ?? (await accountToday(user));
         const tasks: Record<string, () => Promise<unknown>> = {};
         if (permitted("nutrition:read"))
           tasks.nutrition = async () => {

@@ -7,7 +7,8 @@ import { postgresPool } from "../../shared/postgres.js";
 
 const day = z.iso.date();
 async function checkDay(user: string, day: string) {
-  if (day > await accountToday(user)) throw new HttpError(400, "Choose today or a past date.");
+  if (day > (await accountToday(user)))
+    throw new HttpError(400, "Choose today or a past date.");
 }
 const stamp = {
   day,

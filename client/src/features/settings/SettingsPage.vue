@@ -11,17 +11,33 @@ import WorkspaceDevices from "./WorkspaceDevices.vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "../boostcamp/status";
 import type { ModuleGrants } from "../../shared/types";
-import { settingsGroups, integrationGroups, settingsEntry, settingsHref, settingsParent, settingsAllowed, visibleSettingsGroups } from "../../shared/settings";
+import {
+  settingsGroups,
+  integrationGroups,
+  settingsEntry,
+  settingsHref,
+  settingsParent,
+  settingsAllowed,
+  visibleSettingsGroups,
+} from "../../shared/settings";
 import type { SettingsEntry } from "../../shared/settings";
 import SettingsRow from "./SettingsRow.vue";
 import "./settings.css";
 const Account = defineAsyncComponent(
   () => import("../account/AccountPage.vue"),
 );
-const PlacesConfiguration = defineAsyncComponent(() => import("./PlacesConfiguration.vue"));
-const DigitalConfiguration = defineAsyncComponent(() => import("../digital-activity/DigitalActivityPage.vue"));
-const JournalConfiguration = defineAsyncComponent(() => import("./JournalConfiguration.vue"));
-const PlaceActivityRules = defineAsyncComponent(() => import("../physical-activity/PlaceActivityRules.vue"));
+const PlacesConfiguration = defineAsyncComponent(
+  () => import("./PlacesConfiguration.vue"),
+);
+const DigitalConfiguration = defineAsyncComponent(
+  () => import("../digital-activity/DigitalActivityPage.vue"),
+);
+const JournalConfiguration = defineAsyncComponent(
+  () => import("./JournalConfiguration.vue"),
+);
+const PlaceActivityRules = defineAsyncComponent(
+  () => import("../physical-activity/PlaceActivityRules.vue"),
+);
 const Boostcamp = defineAsyncComponent(
   () => import("../boostcamp/BoostcampSettings.vue"),
 );
@@ -40,29 +56,85 @@ const area = computed(
   () => locationUrl.value.searchParams.get("settings") || "all",
 );
 const allowed = (key: keyof ModuleGrants) =>
-  appUser.value?.role === "admin" ||
-  appGrants.value?.[key] === true;
+  appUser.value?.role === "admin" || appGrants.value?.[key] === true;
 const boostcampStatus = ref("Checking…"),
-  healthStatus = ref("Checking…"), skilineStatus = ref("Checking…"), renphoStatus = ref("Checking…"), notionStatus = ref("Checking…");
+  healthStatus = ref("Checking…"),
+  skilineStatus = ref("Checking…"),
+  renphoStatus = ref("Checking…"),
+  notionStatus = ref("Checking…");
 const groups = computed(() => visibleSettingsGroups(settingsGroups, allowed));
-const providers = computed(() => visibleSettingsGroups(integrationGroups, allowed));
+const providers = computed(() =>
+  visibleSettingsGroups(integrationGroups, allowed),
+);
 const selection = computed(() => settingsEntry(area.value));
-const access = computed(() => area.value === "all" || (!!selection.value && settingsAllowed(selection.value, allowed)));
+const access = computed(
+  () =>
+    area.value === "all" ||
+    (!!selection.value && settingsAllowed(selection.value, allowed)),
+);
 function description(entry: SettingsEntry) {
-  if (entry.key === "appearance") return appearance.value[0].toUpperCase() + appearance.value.slice(1) + " · Colors, density and surfaces";
-  const statuses: Partial<Record<SettingsEntry["key"], string>> = { boostcamp: boostcampStatus.value, "apple-health": healthStatus.value, skiline: skilineStatus.value, renpho: renphoStatus.value, notion: notionStatus.value };
-  return statuses[entry.key] ? entry.description + " · " + statuses[entry.key] : entry.description;
+  if (entry.key === "appearance")
+    return (
+      appearance.value[0].toUpperCase() +
+      appearance.value.slice(1) +
+      " · Colors, density and surfaces"
+    );
+  const statuses: Partial<Record<SettingsEntry["key"], string>> = {
+    boostcamp: boostcampStatus.value,
+    "apple-health": healthStatus.value,
+    skiline: skilineStatus.value,
+    renpho: renphoStatus.value,
+    notion: notionStatus.value,
+  };
+  return statuses[entry.key]
+    ? entry.description + " · " + statuses[entry.key]
+    : entry.description;
 }
 async function load() {
   await loadAccess();
   if (area.value !== "integrations") return;
   const tasks: Promise<unknown>[] = [];
-  tasks.push(apiJson<{ enabled: boolean; connected: boolean; commands?: { error: string | null } }>("/notion-adapter", { cache: "no-store" }).then(status => {
-    notionStatus.value = !status.enabled ? "Unavailable" : !status.connected ? "Disconnected" : status.commands?.error ? "Command error" : "Connected";
-  }).catch(() => { notionStatus.value = "Status unavailable"; }));
-  if (allowed("weight")) tasks.push(apiJson<{state:string;lastError?:string|null}>("/weight/renpho").then(v=>{renphoStatus.value=v.lastError?"Sync failed":v.state.replaceAll("_"," ");}).catch(()=>{renphoStatus.value="Status unavailable";}));
+  tasks.push(
+    apiJson<{
+      enabled: boolean;
+      connected: boolean;
+      commands?: { error: string | null };
+    }>("/notion-adapter", { cache: "no-store" })
+      .then((status) => {
+        notionStatus.value = !status.enabled
+          ? "Unavailable"
+          : !status.connected
+            ? "Disconnected"
+            : status.commands?.error
+              ? "Command error"
+              : "Connected";
+      })
+      .catch(() => {
+        notionStatus.value = "Status unavailable";
+      }),
+  );
+  if (allowed("weight"))
+    tasks.push(
+      apiJson<{ state: string; lastError?: string | null }>("/weight/renpho")
+        .then((v) => {
+          renphoStatus.value = v.lastError
+            ? "Sync failed"
+            : v.state.replaceAll("_", " ");
+        })
+        .catch(() => {
+          renphoStatus.value = "Status unavailable";
+        }),
+    );
   if (allowed("boostcamp")) {
-    tasks.push(apiJson<{skiline:{state:string}}>("/training/sports/providers").then(v=>{skilineStatus.value=v.skiline.state.replaceAll("_"," ");}).catch(()=>{skilineStatus.value="Status unavailable";}));
+    tasks.push(
+      apiJson<{ skiline: { state: string } }>("/training/sports/providers")
+        .then((v) => {
+          skilineStatus.value = v.skiline.state.replaceAll("_", " ");
+        })
+        .catch(() => {
+          skilineStatus.value = "Status unavailable";
+        }),
+    );
     tasks.push(
       apiJson<BoostcampStatus>("/boostcamp/status")
         .then((status) => {
@@ -106,7 +178,12 @@ async function refresh() {
   try {
     await load();
   } catch {
-    boostcampStatus.value = healthStatus.value = skilineStatus.value = renphoStatus.value = notionStatus.value = "Status unavailable";
+    boostcampStatus.value =
+      healthStatus.value =
+      skilineStatus.value =
+      renphoStatus.value =
+      notionStatus.value =
+        "Status unavailable";
   }
 }
 onMounted(() => {
@@ -129,8 +206,9 @@ watch(area, () => {
         <div v-if="area === 'all'" class="settings-account">
           <AppIcon name="account" />
           <div>
-            <strong>{{ appUser?.name || "Personal account" }}</strong
-            ><small>{{ appUser?.email }}</small>
+            <strong>{{ appUser?.name || "Personal account" }}</strong><small>{{
+              appUser?.email
+            }}</small>
           </div>
         </div>
         <section
@@ -147,7 +225,11 @@ watch(area, () => {
                 :title="item.title"
                 :description="description(item)"
                 :icon="item.icon"
-                :selected="area === item.key || (item.key === 'integrations' && settingsParent(area) === 'integrations')"
+                :selected="
+                  area === item.key ||
+                  (item.key === 'integrations' &&
+                    settingsParent(area) === 'integrations')
+                "
                 :compact="area !== 'all'"
             /></template>
           </div>
@@ -156,30 +238,56 @@ watch(area, () => {
       <div v-if="area !== 'all'" class="settings-detail" :key="area">
         <p v-if="!access">Access unavailable.</p>
         <template v-else-if="area === 'integrations'">
-          <p class="muted">Manage connected services, device sources and application access.</p>
-          <section v-for="group in providers" :key="group.label" class="settings-section">
+          <p class="muted">
+            Manage connected services, device sources and application access.
+          </p>
+          <section
+            v-for="group in providers"
+            :key="group.label"
+            class="settings-section"
+          >
             <h2>{{ group.label }}</h2>
             <div class="settings-group">
-              <SettingsRow v-for="entry in group.rows" :key="entry.key"
-                :href="settingsHref(entry)" :title="entry.title" :description="description(entry)" :icon="entry.icon" />
+              <SettingsRow
+                v-for="entry in group.rows"
+                :key="entry.key"
+                :href="settingsHref(entry)"
+                :title="entry.title"
+                :description="description(entry)"
+                :icon="entry.icon"
+              />
             </div>
           </section>
         </template>
         <Account
-          v-else-if="
-            area === 'account' || area === 'data'
-          "
+          v-else-if="area === 'account' || area === 'data'"
           :settings-panel="area"
         />
         <Tracking v-else-if="area === 'preferences'" />
-        <PlacesConfiguration v-else-if="area === 'places'" section="preferences" />
+        <PlacesConfiguration
+          v-else-if="area === 'places'"
+          section="preferences"
+        />
         <template v-else-if="area === 'activity-rules'">
-          <PlaceActivityRules v-if="allowed('places') && allowed('boostcamp')" :open="true" inline />
-          <DigitalConfiguration v-if="allowed('digital_activity')" settings-section="rules" />
+          <PlaceActivityRules
+            v-if="allowed('places') && allowed('boostcamp')"
+            :open="true"
+            inline
+          />
+          <DigitalConfiguration
+            v-if="allowed('digital_activity')"
+            settings-section="rules"
+          />
         </template>
         <JournalConfiguration v-else-if="area === 'journal'" />
-        <PlacesConfiguration v-else-if="area === 'owntracks'" section="devices" />
-        <DigitalConfiguration v-else-if="area === 'activitywatch'" settings-section="devices" />
+        <PlacesConfiguration
+          v-else-if="area === 'owntracks'"
+          section="devices"
+        />
+        <DigitalConfiguration
+          v-else-if="area === 'activitywatch'"
+          settings-section="devices"
+        />
         <Boostcamp v-else-if="area === 'boostcamp'" />
         <Health v-else-if="area === 'apple-health'" />
         <Skiline v-else-if="area === 'skiline'" />
@@ -192,8 +300,14 @@ watch(area, () => {
         />
         <AppearanceSettings v-else-if="area === 'appearance'" />
         <WorkspaceDevices v-else-if="area === 'workspace'" />
-        <PlacesConfiguration v-if="access && area === 'data' && allowed('places')" section="privacy" />
-        <DigitalConfiguration v-if="access && area === 'data' && allowed('digital_activity')" settings-section="privacy" />
+        <PlacesConfiguration
+          v-if="access && area === 'data' && allowed('places')"
+          section="privacy"
+        />
+        <DigitalConfiguration
+          v-if="access && area === 'data' && allowed('digital_activity')"
+          settings-section="privacy"
+        />
         <section
           v-if="access && area === 'data'"
           class="dashboard-panel dashboard-inset settings-data-exports"

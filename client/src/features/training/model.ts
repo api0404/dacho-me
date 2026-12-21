@@ -14,8 +14,15 @@ export interface Slot {
   note: string;
   version: string;
   providerExerciseId?: string;
-  prescriptions?: { target: number | null; targetMin: number | null; targetMax: number | null;
-    targetType: string; targetUnit: string; intensity?: (number | null)[]; intensityUnit?: string }[];
+  prescriptions?: {
+    target: number | null;
+    targetMin: number | null;
+    targetMax: number | null;
+    targetType: string;
+    targetUnit: string;
+    intensity?: (number | null)[];
+    intensityUnit?: string;
+  }[];
 }
 type Mode =
   | "barbell"
@@ -128,7 +135,11 @@ export interface Point {
   detail: string;
 }
 
-const date = (stamp: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? "UTC" : accountTimezone.value }).format(new Date(stamp));
+const date = (stamp: string) =>
+  new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? "UTC" : accountTimezone.value,
+  }).format(new Date(stamp));
 export function periodStart(days: number) {
   const today = Date.parse(calendarDay());
   return new Date(today - (days - 1) * 86_400_000).toISOString().slice(0, 10);
@@ -136,7 +147,11 @@ export function periodStart(days: number) {
 export const sessionDay = (session: Session) =>
   session.day ||
   (session.completedAt ? calendarDay(new Date(session.completedAt)) : null);
-const time = (stamp: string) => new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone: accountTimezone.value }).format(new Date(stamp));
+const time = (stamp: string) =>
+  new Intl.DateTimeFormat(undefined, {
+    timeStyle: "short",
+    timeZone: accountTimezone.value,
+  }).format(new Date(stamp));
 export const number = (value: number | null | undefined) =>
   value == null
     ? "—"
@@ -149,8 +164,13 @@ export const sessionLabel = (session: Session) =>
 export function sessionPlanLabel(session: Session) {
   const { week, day, version, provenance } = session.association ?? {};
   const position = week ? `Week ${week}${day ? `, Day ${day}` : ""}` : null;
-  return [session.program, position ?? (session.title !== session.split ? session.title : null),
-    version && (provenance === "baseline" ? `${version} baseline` : version)].filter(Boolean).join(" · ");
+  return [
+    session.program,
+    position ?? (session.title !== session.split ? session.title : null),
+    version && (provenance === "baseline" ? `${version} baseline` : version),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 export const range = ([min, max]: Range) =>
   min === max
@@ -222,7 +242,12 @@ function numberedSets(sets: SetEntry[]) {
   return byNumber;
 }
 
-function compareSets(current: SetEntry, previous: SetEntry, mode: Mode, strategy: "volume" | "strength") {
+function compareSets(
+  current: SetEntry,
+  previous: SetEntry,
+  mode: Mode,
+  strategy: "volume" | "strength",
+) {
   if (
     current.reps === null ||
     previous.reps === null ||
@@ -234,7 +259,8 @@ function compareSets(current: SetEntry, previous: SetEntry, mode: Mode, strategy
     return null;
 
   const knownEffort = current.rir != null && previous.rir != null;
-  if (strategy === "strength" && knownEffort && current.rir !== previous.rir) return null;
+  if (strategy === "strength" && knownEffort && current.rir !== previous.rir)
+    return null;
   const repChange = (current.reps - previous.reps) / previous.reps;
   if (mode === "bodyweight") return { change: repChange, metric: "reps" };
 
@@ -260,13 +286,25 @@ function compareSets(current: SetEntry, previous: SetEntry, mode: Mode, strategy
   }
 
   if (strategy === "strength") {
-    if (mode === "barbell" && knownEffort && current.reps <= 10 && previous.reps <= 10) {
+    if (
+      mode === "barbell" &&
+      knownEffort &&
+      current.reps <= 10 &&
+      previous.reps <= 10
+    ) {
       const before = epley(previous.load, previous.reps);
-      return { change: (epley(current.load, current.reps) - before) / before, metric: "est. 1RM" };
+      return {
+        change: (epley(current.load, current.reps) - before) / before,
+        metric: "est. 1RM",
+      };
     }
     if (current.reps === previous.reps)
-      return { change: (current.load - previous.load) / previous.load, metric: "load at same reps" };
-    if (current.load === previous.load) return { change: repChange, metric: "reps at same load" };
+      return {
+        change: (current.load - previous.load) / previous.load,
+        metric: "load at same reps",
+      };
+    if (current.load === previous.load)
+      return { change: repChange, metric: "reps at same load" };
     return null;
   }
 
@@ -306,7 +344,11 @@ export function latestSetImprovements(
       const previous = previousSets.get(order);
       if (!current || !previous) continue;
 
-      if (strategy === "strength" && (current.setType === "warmup" || previous.setType === "warmup")) continue;
+      if (
+        strategy === "strength" &&
+        (current.setType === "warmup" || previous.setType === "warmup")
+      )
+        continue;
       const result = compareSets(current, previous, exercise.mode, strategy);
       if (!result) continue;
       compared = true;
@@ -439,42 +481,71 @@ export function targetLabel(slot: Slot) {
 
 /** Only navigate when a planned exercise resolves to one recorded series. */
 export function programSlotSeries(slot: Slot, sessions: Session[]) {
-  const recorded = sessions.flatMap(session => session.exercises);
-  const names = new Set([slot.name, slot.alias].filter(Boolean).map(name => name.trim().toLowerCase()));
+  const recorded = sessions.flatMap((session) => session.exercises);
+  const names = new Set(
+    [slot.name, slot.alias]
+      .filter(Boolean)
+      .map((name) => name.trim().toLowerCase()),
+  );
   const providerId = (exercise: Exercise) => {
-    if (exercise.target?.providerExerciseId && !exercise.substitution) return exercise.target.providerExerciseId;
+    if (exercise.target?.providerExerciseId && !exercise.substitution)
+      return exercise.target.providerExerciseId;
     try {
       const parsed = JSON.parse(exercise.mediaExerciseId ?? "null");
-      return Array.isArray(parsed) && typeof parsed[0] === "string" ? parsed[0] : null;
-    } catch { return null; }
+      return Array.isArray(parsed) && typeof parsed[0] === "string"
+        ? parsed[0]
+        : null;
+    } catch {
+      return null;
+    }
   };
-  const exact = new Set(recorded.filter(exercise => slot.providerExerciseId
-    ? providerId(exercise) === slot.providerExerciseId
-    : !exercise.substitution && (exercise.target?.id === slot.id || names.has(exercise.name.trim().toLowerCase()))).map(exercise => exercise.series));
+  const exact = new Set(
+    recorded
+      .filter((exercise) =>
+        slot.providerExerciseId
+          ? providerId(exercise) === slot.providerExerciseId
+          : !exercise.substitution &&
+            (exercise.target?.id === slot.id ||
+              names.has(exercise.name.trim().toLowerCase())),
+      )
+      .map((exercise) => exercise.series),
+  );
   return exact.size === 1 ? [...exact][0] : undefined;
 }
 
 /** Preserve varying prescriptions instead of displaying an unknown aggregate range. */
 export function programTargetLabel(slot: Slot) {
   if (!slot.prescriptions?.length) return targetLabel(slot);
-  const labels = slot.prescriptions.map(set => {
+  const labels = slot.prescriptions.map((set) => {
     const repUnits = ["rep", "reps", "reps_range", "repetition", "repetitions"];
-    const isReps = [set.targetType, set.targetUnit].some(unit => repUnits.includes(unit.toLowerCase()));
-    const target = range([set.targetMin ?? set.target, set.targetMax ?? set.target]);
+    const isReps = [set.targetType, set.targetUnit].some((unit) =>
+      repUnits.includes(unit.toLowerCase()),
+    );
+    const target = range([
+      set.targetMin ?? set.target,
+      set.targetMax ?? set.target,
+    ]);
     const unit = set.targetUnit || set.targetType;
     const effort = set.intensity ?? [];
-    const effortUnit = (set.intensityUnit ?? "").replace(/_range$/i, "").toUpperCase();
+    const effortUnit = (set.intensityUnit ?? "")
+      .replace(/_range$/i, "")
+      .toUpperCase();
     const [min, max = min] = effort;
-    const validEffort = min != null && max != null && min <= max && max <= 10 && min >= 0;
-    const effortLabel = validEffort && effortUnit === "RPE" && min > 0
-      ? range([10 - max, 10 - min]) + " RIR"
-      : validEffort && effortUnit === "RIR"
-        ? range([min, max]) + " RIR"
-        : min != null && effortUnit
-          ? range([min, max ?? min]) + " " + effortUnit : "";
+    const validEffort =
+      min != null && max != null && min <= max && max <= 10 && min >= 0;
+    const effortLabel =
+      validEffort && effortUnit === "RPE" && min > 0
+        ? range([10 - max, 10 - min]) + " RIR"
+        : validEffort && effortUnit === "RIR"
+          ? range([min, max]) + " RIR"
+          : min != null && effortUnit
+            ? range([min, max ?? min]) + " " + effortUnit
+            : "";
     // Boostcamp can supply a time unit on a repetition target. The rep type
     // takes precedence, matching the server's normalized prescription.
-    return [target + (unit && !isReps ? " " + unit : ""), effortLabel].filter(Boolean).join(" · ");
+    return [target + (unit && !isReps ? " " + unit : ""), effortLabel]
+      .filter(Boolean)
+      .join(" · ");
   });
   const groups: { label: string; count: number }[] = [];
   for (const label of labels) {
@@ -482,7 +553,7 @@ export function programTargetLabel(slot: Slot) {
     if (last?.label === label) last.count++;
     else groups.push({ label, count: 1 });
   }
-  return groups.map(group => `${group.count} × ${group.label}`).join("; ");
+  return groups.map((group) => `${group.count} × ${group.label}`).join("; ");
 }
 
 export function programNote(slot: Slot) {

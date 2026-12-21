@@ -18,16 +18,9 @@ const emit = defineEmits<{ apply: [] }>();
     @submit.prevent="emit('apply')"
   >
     <div class="places-grid two">
-      <DateRangePicker
-        v-model:from="from"
-        v-model:to="to"
-        required
-      />
+      <DateRangePicker v-model:from="from" v-model:to="to" required />
       <label
-        >Device<select
-          v-model="device"
-          aria-label="Device"
-        >
+        >Device<select v-model="device" aria-label="Device">
           <option value="">All devices</option>
           <option
             v-for="item in config.devices"
@@ -39,25 +32,15 @@ const emit = defineEmits<{ apply: [] }>();
         </select></label
       >
       <label
-        >Zone<select
-          v-model="zone"
-          aria-label="Zone"
-        >
+        >Zone<select v-model="zone" aria-label="Zone">
           <option value="">All zones</option>
-          <option
-            v-for="item in config.zones"
-            :key="item.id"
-            :value="item.id"
-          >
+          <option v-for="item in config.zones" :key="item.id" :value="item.id">
             {{ item.name }}
           </option>
         </select></label
       >
       <label
-        >Category<select
-          v-model="category"
-          aria-label="Category"
-        >
+        >Category<select v-model="category" aria-label="Category">
           <option value="">All categories</option>
           <option v-for="item in config.categories" :key="item">
             {{ item }}

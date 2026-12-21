@@ -1,4 +1,7 @@
-import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import { defaultTimezone, today } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { inTransaction, postgresPool } from "../../shared/postgres.js";
@@ -16,7 +19,6 @@ import {
   type Weight,
 } from "./model.js";
 import { readGoals, readMilestones } from "./store.js";
-
 
 const syncErrors = new Map<string, string>();
 export const supported = (grants: ModuleGrants, type: unknown) =>
@@ -69,10 +71,18 @@ export function baselineFor(
   createdAt: string,
   timezone = defaultTimezone,
 ) {
-  const history = historyFor(goal, data.weights, data.sessions, today(timezone));
-  const previous = history.filter((p) => p.day <= createdDay(createdAt, timezone)).at(-1);
+  const history = historyFor(
+    goal,
+    data.weights,
+    data.sessions,
+    today(timezone),
+  );
+  const previous = history
+    .filter((p) => p.day <= createdDay(createdAt, timezone))
+    .at(-1);
   const age = previous
-    ? (Date.parse(createdDay(createdAt, timezone)) - Date.parse(previous.day)) / 86400000
+    ? (Date.parse(createdDay(createdAt, timezone)) - Date.parse(previous.day)) /
+      86400000
     : Infinity;
   const point =
     age <= (goal.type === "body_weight" ? 7 : 21)
@@ -94,13 +104,15 @@ async function readGoalOverview(user: string) {
     readMilestones(user),
     performance(user),
   ]);
-  const timezone = await accountTimezone(user), now = today(timezone);
+  const timezone = await accountTimezone(user),
+    now = today(timezone);
   const goals = rows
     .filter((row) => types.includes(row.type))
     .map((row) => {
       const goal = {
         ...row,
-        baseline: row.baseline ?? baselineFor(row, data, row.createdAt, timezone),
+        baseline:
+          row.baseline ?? baselineFor(row, data, row.createdAt, timezone),
       };
       return {
         ...evaluateGoal(
@@ -190,7 +202,11 @@ onRecordsChanged((user) => {
 });
 export async function goalOverview(user: string) {
   const timezone = await accountTimezone(user);
-  const key = JSON.stringify([await modulesFor(user), timezone, today(timezone)]);
+  const key = JSON.stringify([
+    await modulesFor(user),
+    timezone,
+    today(timezone),
+  ]);
   const prior = overviewCache.get(user);
   if (prior?.key === key && prior.expires > Date.now()) return prior.result;
   if (overviewCache.size >= 64)

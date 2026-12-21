@@ -16,8 +16,12 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import type { Config, Device, HistoryDeletion, Settings } from "./model";
 import { coordinate, stampLabel, defaultReconstruction } from "./model";
 
-const props = defineProps<{ config: Config; section?: "devices" | "preferences" | "privacy" }>();
-const show = (section: "devices" | "preferences" | "privacy") => !props.section || props.section === section;
+const props = defineProps<{
+  config: Config;
+  section?: "devices" | "preferences" | "privacy";
+}>();
+const show = (section: "devices" | "preferences" | "privacy") =>
+  !props.section || props.section === section;
 const emit = defineEmits<{ refresh: [] }>();
 type Credentials = {
   device: Device;
@@ -357,9 +361,7 @@ async function copy(value: string) {
     notice.value = "Select the field to copy it manually.";
   }
 }
-async function save(
-  field: "streetMap" | "retentionDays" | "reconstruction",
-) {
+async function save(field: "streetMap" | "retentionDays" | "reconstruction") {
   if (
     field === "retentionDays" &&
     retentionDays.value !== "" &&
@@ -410,7 +412,13 @@ async function erase(range: HistoryDeletion) {
 </script>
 
 <template>
-  <div :class="section ? 'dashboard-stack places-settings-scoped' : 'dashboard-panels places-columns places-settings-layout'">
+  <div
+    :class="
+      section
+        ? 'dashboard-stack places-settings-scoped'
+        : 'dashboard-panels places-columns places-settings-layout'
+    "
+  >
     <div v-if="show('devices')" class="dashboard-stack places-column">
       <section
         class="places-section places-panel dashboard-panel dashboard-inset"
@@ -530,8 +538,7 @@ async function erase(range: HistoryDeletion) {
       <AppSheet :open="!!sheet" :title="sheetTitle" @close="closeSheet">
         <template v-if="sheet === 'source' && selected">
           <div class="places-entry">
-            <strong>{{ selected.name }}</strong
-            ><small>{{
+            <strong>{{ selected.name }}</strong><small>{{
               selected.revokedAt ? "Disconnected" : lastReport(selected)
             }}</small>
           </div>
@@ -836,7 +843,7 @@ async function erase(range: HistoryDeletion) {
         v-if="show('preferences') || section === 'devices'"
         class="places-section places-panel dashboard-panel dashboard-inset"
       >
-        <h2>{{ section === 'devices' ? 'Monitoring' : 'Preferences' }}</h2>
+        <h2>{{ section === "devices" ? "Monitoring" : "Preferences" }}</h2>
         <div class="places-disclosures">
           <PlacesDisclosure
             v-if="show('devices')"

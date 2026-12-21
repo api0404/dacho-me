@@ -11,25 +11,39 @@ import { fitnessSharingConflict, HttpError } from "./shared/errors.js";
 import { registerNotionWebhooks } from "./domains/notion/webhooks.js";
 import { wakeNotionScheduler } from "./domains/notion/routes.js";
 export async function buildApp() {
-  const release = await readFile(new URL("../release-id", import.meta.url), "utf8")
-    .then(value => {
-      if (!/^[a-f0-9]{40}\n$/.test(value)) throw new Error("Invalid packaged release ID.");
+  const release = await readFile(
+    new URL("../release-id", import.meta.url),
+    "utf8",
+  ).then(
+    (value) => {
+      if (!/^[a-f0-9]{40}\n$/.test(value))
+        throw new Error("Invalid packaged release ID.");
       return value.trim();
-    }, (error: NodeJS.ErrnoException) => {
+    },
+    (error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
       return undefined;
-    });
+    },
+  );
   const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 0 });
   app.decorateRequest("current", null);
   app.decorateRequest("principal", null);
   app.addHook("onRequest", async (request, reply) => {
-    if (releaseMaintenance() && !(request.method === "GET" && request.url === "/health"))
-      return reply.code(503).header("Retry-After", "30").header("Cache-Control", "no-store").send({error:"Release maintenance in progress."});
+    if (
+      releaseMaintenance() &&
+      !(request.method === "GET" && request.url === "/health")
+    )
+      return reply
+        .code(503)
+        .header("Retry-After", "30")
+        .header("Cache-Control", "no-store")
+        .send({ error: "Release maintenance in progress." });
   });
   app.addHook("onSend", async (request, reply, payload) => {
     // Only the explicit public HTML routes can opt into indexing.
     const publicHtml =
-      !localOrigin && request.hostname === publicHostname &&
+      !localOrigin &&
+      request.hostname === publicHostname &&
       /^\/public-(?:profile|page)-shell(?:\/|$)/.test(
         request.routeOptions.url ?? "",
       );
@@ -74,7 +88,11 @@ export async function buildApp() {
     try {
       const maintenance = releaseMaintenance();
       await checkDatabaseReadiness(maintenance);
-      return { ok: true, ...(maintenance ? { maintenance } : {}), ...(release ? { release } : {}) };
+      return {
+        ok: true,
+        ...(maintenance ? { maintenance } : {}),
+        ...(release ? { release } : {}),
+      };
     } catch {
       return reply.code(503).send({ ok: false });
     }

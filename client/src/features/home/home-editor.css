@@ -71,7 +71,6 @@
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
 }
 
-
 .home-card-context {
   inset: auto auto 3px 3px;
 }
@@ -98,7 +97,19 @@
   grid-column: 1 / -1;
 }
 
-
-.home-context-weekdays { min-width:0; border:0; padding:0; margin:0; }
-.home-weekday-options { display:flex; flex-wrap:wrap; gap:10px; }
-.home-weekday-options label { min-width:36px; text-align:center; justify-items:center; }
+.home-context-weekdays {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.home-weekday-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.home-weekday-options label {
+  min-width: 36px;
+  text-align: center;
+  justify-items: center;
+}

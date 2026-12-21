@@ -194,12 +194,10 @@ export async function readGoalDefinitions(
     [user, id, limit + 1, offset],
   );
   return {
-    items: rows
-      .slice(0, limit)
-      .map((row) => ({
-        changedAt: row.changed_at.toISOString(),
-        definition: row.definition,
-      })),
+    items: rows.slice(0, limit).map((row) => ({
+      changedAt: row.changed_at.toISOString(),
+      definition: row.definition,
+    })),
     nextOffset: rows.length > limit ? offset + limit : null,
   };
 }

@@ -41,9 +41,15 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     "/nutrition/foods/discovery",
     (request) => {
       const { q, provider } = request.query;
-      if (typeof q !== "string" || q.length > 120 || (provider !== "bls" && provider !== "off"))
+      if (
+        typeof q !== "string" ||
+        q.length > 120 ||
+        (provider !== "bls" && provider !== "off")
+      )
         throw new HttpError(400, "Choose a food name and provider.");
-      return provider === "bls" ? searchBls(user(request), q) : searchOff(user(request), q);
+      return provider === "bls"
+        ? searchBls(user(request), q)
+        : searchOff(user(request), q);
     },
   );
   app.post("/nutrition/foods/discovery/import", (request) =>
@@ -65,7 +71,9 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { date?: string } }>(
     "/nutrition/day",
     async (request) => {
-      const day = request.query.date ? validDay(request.query.date) : await accountToday(user(request));
+      const day = request.query.date
+        ? validDay(request.query.date)
+        : await accountToday(user(request));
       const [result] = await nutritionDays(user(request), day, day);
       return result;
     },

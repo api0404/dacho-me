@@ -16,8 +16,13 @@ export const dateAt = (day: string, offset: number) =>
     .slice(0, 10);
 
 /** Discovery excludes today; use the server's elapsed-day range for today's dashboard. */
-export function homeDiscoveryRange(day: string, currentDay: string): {lastDays:number}|{start:string;end:string} {
-  return day >= currentDay ? {lastDays:60} : {start:dateAt(day,-59),end:day};
+export function homeDiscoveryRange(
+  day: string,
+  currentDay: string,
+): { lastDays: number } | { start: string; end: string } {
+  return day >= currentDay
+    ? { lastDays: 60 }
+    : { start: dateAt(day, -59), end: day };
 }
 export function weightOverview(
   measurements: Measurement[],

@@ -10,7 +10,16 @@ export interface ReviewItem {
 export interface ProgramAudit {
   checkedAt: string;
   state: "discovery_only";
-  sources: { source: string; status: string; fields: { path: string; types: string[]; counts?: number[]; states?: string[] }[] }[];
+  sources: {
+    source: string;
+    status: string;
+    fields: {
+      path: string;
+      types: string[];
+      counts?: number[];
+      states?: string[];
+    }[];
+  }[];
 }
 
 interface ReviewDetails {
@@ -35,7 +44,13 @@ export interface BoostcampStatus {
         unchanged: number;
         attention: boolean;
         programAudit?: ProgramAudit;
-        programSync?: { state: "imported" | "unavailable"; version?: string; title?: string; changed?: boolean; reason?: string };
+        programSync?: {
+          state: "imported" | "unavailable";
+          version?: string;
+          title?: string;
+          changed?: boolean;
+          reason?: string;
+        };
       })
     | null;
   recentWorkouts: {

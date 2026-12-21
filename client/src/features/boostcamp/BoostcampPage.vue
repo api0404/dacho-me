@@ -180,8 +180,19 @@ onUnmounted(() => {
           <span>{{ status.result.unchanged }} unchanged</span>
         </p>
         <p v-if="status.result?.programSync" class="sync-panel-note">
-          <template v-if="status.result.programSync.state === 'imported'">Program: {{ status.result.programSync.title }} · {{ status.result.programSync.version }} · {{ status.result.programSync.changed ? "Updated" : "Unchanged" }}</template>
-          <template v-else>Program not updated · {{ status.result.programSync.reason?.replaceAll("_", " ") }}</template>
+          <template v-if="status.result.programSync.state === 'imported'"
+            >Program: {{ status.result.programSync.title }} ·
+            {{ status.result.programSync.version }} ·
+            {{
+              status.result.programSync.changed ? "Updated" : "Unchanged"
+            }}</template
+          >
+          <template v-else
+            >Program not updated ·
+            {{
+              status.result.programSync.reason?.replaceAll("_", " ")
+            }}</template
+          >
         </p>
         <details v-if="status.result?.programAudit" class="dashboard-panel">
           <summary>Program sync · API discovery</summary>
@@ -189,12 +200,26 @@ onUnmounted(() => {
             Checked {{ timestamp(status.result.programAudit.checkedAt) }}.
             Read-only discovery; the existing plan is unchanged.
           </p>
-          <details v-for="source in status.result.programAudit.sources" :key="source.source" class="history-review">
-            <summary>{{ source.source.replaceAll("_", " ") }} · {{ source.status.replaceAll("_", " ") }}</summary>
+          <details
+            v-for="source in status.result.programAudit.sources"
+            :key="source.source"
+            class="history-review"
+          >
+            <summary>
+              {{ source.source.replaceAll("_", " ") }} ·
+              {{ source.status.replaceAll("_", " ") }}
+            </summary>
             <ul v-if="source.fields.length" class="sync-list">
               <li v-for="field in source.fields" :key="field.path">
                 <strong class="boostcamp-audit-field">{{ field.path }}</strong>
-                <span>{{ field.types.join(" / ") }}<template v-if="field.counts?.length"> · count {{ field.counts.join(", ") }}</template><template v-if="field.states?.length"> · {{ field.states.join(", ") }}</template></span>
+                <span
+                  >{{ field.types.join(" / ")
+                  }}<template v-if="field.counts?.length">
+                    · count {{ field.counts.join(", ") }}</template
+                  ><template v-if="field.states?.length">
+                    · {{ field.states.join(", ") }}</template
+                  ></span
+                >
               </li>
             </ul>
           </details>

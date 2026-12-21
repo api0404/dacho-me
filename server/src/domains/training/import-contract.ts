@@ -23,11 +23,13 @@ export const workoutSchema = z.object({
   sets: z.array(set),
   fully_mapped: z.boolean(),
   duration_seconds: z.number().int().positive().nullable(),
-  program_context: z.object({
-    programId: z.string().min(1).max(240).nullable(),
-    enrollmentId: z.string().min(1).max(240).nullable(),
-    week: z.number().int().min(0).max(500).nullable(),
-    day: z.number().int().min(0).max(500).nullable(),
-  }).nullish(),
+  program_context: z
+    .object({
+      programId: z.string().min(1).max(240).nullable(),
+      enrollmentId: z.string().min(1).max(240).nullable(),
+      week: z.number().int().min(0).max(500).nullable(),
+      day: z.number().int().min(0).max(500).nullable(),
+    })
+    .nullish(),
 });
 export type Workout = z.infer<typeof workoutSchema>;

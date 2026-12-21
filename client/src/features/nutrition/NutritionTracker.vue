@@ -156,11 +156,20 @@ const categories = computed(() =>
   [...new Set(foods.value.map((food) => food.category).filter(Boolean))].sort(),
 );
 const normalizeFoodSearch = (value: string) =>
-  value.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase()
-    .replace(/ß/g, "ss").replace(/[^\p{Letter}\p{Number}]+/gu, " ").trim();
+  value
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
+    .trim();
 const searchMatches = (food: Food, query: string) => {
-  const haystack = normalizeFoodSearch([food.name, food.brand, food.category].join(" "));
-  return normalizeFoodSearch(query).split(" ").every(term => haystack.includes(term));
+  const haystack = normalizeFoodSearch(
+    [food.name, food.brand, food.category].join(" "),
+  );
+  return normalizeFoodSearch(query)
+    .split(" ")
+    .every((term) => haystack.includes(term));
 };
 const loggable = (food: Food) =>
   !!food.unit && Object.values(food.macros).every((value) => value != null);
@@ -430,13 +439,19 @@ async function createCustomFood(query = "") {
     navigate(target.href);
     await nextTick();
   }
-  customFoodName.value = /^\d{8,14}$/.test(query.trim()) ? "" : query.trim().slice(0,150);
+  customFoodName.value = /^\d{8,14}$/.test(query.trim())
+    ? ""
+    : query.trim().slice(0, 150);
   foodDraft.value = "new";
 }
-async function handleDiscovered(food: Food, amount: number | null, date?: string) {
+async function handleDiscovered(
+  food: Food,
+  amount: number | null,
+  date?: string,
+) {
   // Retain the canonical personal ID and existing booking/retry flow.
   ++readVersion;
-  foods.value = [food, ...foods.value.filter(item => item.id !== food.id)];
+  foods.value = [food, ...foods.value.filter((item) => item.id !== food.id)];
   quantities[food.id] = amount ?? food.typical ?? 100;
   if (date && tab.value === "Today" && day.value === date) {
     quickSearch.value = food.name;
@@ -449,7 +464,8 @@ async function handleDiscovered(food: Food, amount: number | null, date?: string
     category.value = "";
     favoritesOnly.value = false;
   }
-  feedback.value = "Food added to your catalog. Review the saved profile before logging.";
+  feedback.value =
+    "Food added to your catalog. Review the saved profile before logging.";
   await load(true, true);
 }
 
@@ -883,8 +899,7 @@ onActivated(() => {
                 >
                   <div class="nutrition-entry">
                     <div class="nutrition-food-label">
-                      <strong>{{ entryName(entry) }}</strong
-                      ><small
+                      <strong>{{ entryName(entry) }}</strong><small
                         v-if="entry.id.startsWith('pending:')"
                         role="status"
                         >Saving…</small

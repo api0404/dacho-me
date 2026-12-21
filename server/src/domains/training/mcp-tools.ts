@@ -1,5 +1,8 @@
 import { appOrigin } from "../../shared/origins.js";
-import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -17,7 +20,9 @@ import { normalize } from "./model.js";
 import { estimateSet, recordedSetVolume } from "./workout-performance.js";
 import { trainingAnalytics } from "./service.js";
 
-export type Session = Awaited<ReturnType<typeof trainingAnalytics>>["sessions"][number];
+export type Session = Awaited<
+  ReturnType<typeof trainingAnalytics>
+>["sessions"][number];
 type Exercise = Session["exercises"][number];
 const exerciseId = z
   .string()
@@ -109,7 +114,10 @@ function sessionView(
   };
 }
 
-export async function trainingHistory(user: string, range?: { start: string; end: string }) {
+export async function trainingHistory(
+  user: string,
+  range?: { start: string; end: string },
+) {
   return trainingAnalytics(user, range);
 }
 
@@ -243,7 +251,8 @@ export function registerTrainingTools(
               .filter((previous) =>
                 session.split
                   ? previous.split === session.split &&
-                      previous.association.programId === session.association.programId
+                    previous.association.programId ===
+                      session.association.programId
                   : !previous.split &&
                     !!session.title &&
                     previous.title === session.title,
@@ -419,7 +428,8 @@ export function registerTrainingTools(
           plannedDays: program.days.length,
           setsByPrimaryMuscle,
           unallocatedSlots,
-          historicalVersionsAvailable: program.source === "boostcamp" && program.versionCount > 1,
+          historicalVersionsAvailable:
+            program.source === "boostcamp" && program.versionCount > 1,
         };
       }),
   );

@@ -6,9 +6,33 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
 <template>
   <div class="app-account-menu">
     <div class="app-account-group" role="group" aria-label="Modules">
-      <a v-if="appUser?.role === 'admin' || appGrants?.nutrition || appGrants?.boostcamp || appGrants?.places || appGrants?.digital_activity || appGrants?.journal" href="/more?view=timeline"><AppIcon name="timeline" :size="20" /><span>Timeline</span><AppIcon name="right" :size="16" class="app-menu-chevron" /></a>
-      <a v-if="appUser?.role === 'admin' || appGrants?.nutrition || appGrants?.weight || appGrants?.boostcamp || appGrants?.places || appGrants?.digital_activity || appGrants?.journal" href="/more?view=analytics">
-        <AppIcon name="analytics" :size="20" /><span>Analytics</span><AppIcon name="right" :size="16" class="app-menu-chevron" />
+      <a
+        v-if="
+          appUser?.role === 'admin' ||
+          appGrants?.nutrition ||
+          appGrants?.boostcamp ||
+          appGrants?.places ||
+          appGrants?.digital_activity ||
+          appGrants?.journal
+        "
+        href="/more?view=timeline"
+        ><AppIcon name="timeline" :size="20" /><span>Timeline</span
+        ><AppIcon name="right" :size="16" class="app-menu-chevron"
+      /></a>
+      <a
+        v-if="
+          appUser?.role === 'admin' ||
+          appGrants?.nutrition ||
+          appGrants?.weight ||
+          appGrants?.boostcamp ||
+          appGrants?.places ||
+          appGrants?.digital_activity ||
+          appGrants?.journal
+        "
+        href="/more?view=analytics"
+      >
+        <AppIcon name="analytics" :size="20" /><span>Analytics</span
+        ><AppIcon name="right" :size="16" class="app-menu-chevron" />
       </a>
       <a
         v-if="appUser?.role === 'admin' || appGrants?.places === true"
@@ -19,7 +43,8 @@ import SignOutButton from "../../features/account/SignOutButton.vue";
       <a
         v-if="appUser?.role === 'admin' || appGrants?.digital_activity === true"
         href="/more?view=digital-activity"
-        ><AppIcon name="digitalActivity" :size="20" /><span>Digital Activity</span
+        ><AppIcon name="digitalActivity" :size="20" /><span
+          >Digital Activity</span
         ><AppIcon name="right" :size="16" class="app-menu-chevron"
       /></a>
       <a

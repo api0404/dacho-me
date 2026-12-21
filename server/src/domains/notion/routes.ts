@@ -5,7 +5,12 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { requireBrowser } from "../identity/authorization.js";
 import { assertNotionAccount, notionGrants } from "./authorization.js";
-import { defaultNotionScopes, notionScopes, permissionConnection, permissionState } from "./permissions.js";
+import {
+  defaultNotionScopes,
+  notionScopes,
+  permissionConnection,
+  permissionState,
+} from "./permissions.js";
 import { scopeEnabled, type Scope } from "../integrations/oauth.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
@@ -24,8 +29,13 @@ import { object } from "../../shared/calendar.js";
 import { NotionClient, NotionThrottle, notionId, textValue } from "./remote.js";
 import { notionCommandFailure } from "./timing.js";
 import {
-  beginNotionOAuth, consumeNotionOAuth, exchangeNotionCode,
-  notionOAuthConfig, oauthConnection, revokeNotionToken, sealedOAuthCredentials,
+  beginNotionOAuth,
+  consumeNotionOAuth,
+  exchangeNotionCode,
+  notionOAuthConfig,
+  oauthConnection,
+  revokeNotionToken,
+  sealedOAuthCredentials,
 } from "./oauth.js";
 
 type Connection = { token_sealed: string; parent_id: string };
@@ -46,20 +56,32 @@ async function connection(user: string) {
 }
 async function state(user: string) {
   const db = postgresConnection();
-  const connection = (await db.query<{ parent_id: string; oauth_bot_id: string | null }>(
-    "SELECT parent_id,oauth_bot_id FROM core.notion_connections WHERE user_id=$1", [user],
-  )).rows[0];
+  const connection = (
+    await db.query<{ parent_id: string; oauth_bot_id: string | null }>(
+      "SELECT parent_id,oauth_bot_id FROM core.notion_connections WHERE user_id=$1",
+      [user],
+    )
+  ).rows[0];
   const connected = !!connection;
   const commands = await commandConnection(user);
   return {
     enabled: enabled(),
     connected,
     oauthAvailable: enabled() && !!notionOAuthConfig(),
-    connectionMode: connection ? (connection.oauth_bot_id ? "oauth" : "manual") : null,
+    connectionMode: connection
+      ? connection.oauth_bot_id
+        ? "oauth"
+        : "manual"
+      : null,
     parentId: connection?.parent_id ?? null,
     commandsAvailable:
       enabled() && process.env.DACHO_NOTION_COMMANDS_ENABLED === "true",
-    permissions: permissionState(await permissionConnection(user), await notionGrants(user), await activeReleaseAccess(user), await activeWidgetAdmin(user)),
+    permissions: permissionState(
+      await permissionConnection(user),
+      await notionGrants(user),
+      await activeReleaseAccess(user),
+      await activeWidgetAdmin(user),
+    ),
     commands: {
       enabled: commands?.command_enabled ?? false,
       ready: !!commands?.command_source_id,
@@ -113,7 +135,6 @@ async function enableCommands(user: string) {
     "UPDATE core.notion_connections SET command_enabled=true,command_next_at=now() WHERE user_id=$1",
     [user],
   );
-
 }
 
 export async function registerNotionRoutes(app: FastifyInstance) {
@@ -129,16 +150,24 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     const user = request.principal!.id;
     const body = object(request.body);
     if (!request.current?.session.id || body.consent !== true)
-      throw new HttpError(400, "Explicit Notion connection consent is required.");
+      throw new HttpError(
+        400,
+        "Explicit Notion connection consent is required.",
+      );
     const session = request.current.session.id;
     return notionLock(user, async () => ({
-      url: await beginNotionOAuth(user, session, body.enableCommands === true &&
-        process.env.DACHO_NOTION_COMMANDS_ENABLED === "true"),
+      url: await beginNotionOAuth(
+        user,
+        session,
+        body.enableCommands === true &&
+          process.env.DACHO_NOTION_COMMANDS_ENABLED === "true",
+      ),
     }));
   });
   app.get("/notion-adapter/oauth/callback", async (request, reply) => {
     reply.header("Referrer-Policy", "no-referrer");
-    const back = (status: string) => reply.redirect("/more?settings=notion&notionOAuth=" + status, 303);
+    const back = (status: string) =>
+      reply.redirect("/more?settings=notion&notionOAuth=" + status, 303);
     if (!enabled() || !notionOAuthConfig() || !request.current?.session.id)
       return back("error");
     const user = request.principal!.id;
@@ -146,25 +175,47 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     const query = object(request.query);
     try {
       const status = await notionLock(user, async () => {
-        const { existing, enableCommands: consent } = await consumeNotionOAuth(user, session, query.state);
+        const { existing, enableCommands: consent } = await consumeNotionOAuth(
+          user,
+          session,
+          query.state,
+        );
         if (query.error) return "denied";
-        if (typeof query.code !== "string" || !query.code || query.code.length > 2048)
+        if (
+          typeof query.code !== "string" ||
+          !query.code ||
+          query.code.length > 2048
+        )
           return "error";
         const credentials = await exchangeNotionCode(query.code);
         // Existing connections are upgraded in place only after the new bot can
         // access the same parent and canonical inbox. Never adopt another inbox.
         const parent = existing?.parent_id ?? credentials.templateId;
         if (!parent) return "template";
-        if (existing?.oauth_workspace_id && existing.oauth_workspace_id !== credentials.workspaceId)
+        if (
+          existing?.oauth_workspace_id &&
+          existing.oauth_workspace_id !== credentials.workspaceId
+        )
           return "workspace";
         const remote = new NotionClient(credentials.accessToken);
         const page = await remote.request("GET", "/pages/" + parent);
-        if (notionId(page.id) !== parent || page.object !== "page" ||
-            page.in_trash === true || page.archived === true)
+        if (
+          notionId(page.id) !== parent ||
+          page.object !== "page" ||
+          page.in_trash === true ||
+          page.archived === true
+        )
           return "parent";
         if (existing?.command_database_id && existing.command_source_id) {
-          await remote.assertDatabaseParent(existing.command_database_id, parent);
-          await remote.assertProperties(existing.command_source_id, existing.command_database_id, commandSchema);
+          await remote.assertDatabaseParent(
+            existing.command_database_id,
+            parent,
+          );
+          await remote.assertProperties(
+            existing.command_source_id,
+            existing.command_database_id,
+            commandSchema,
+          );
         }
         const db = postgresConnection();
         const sealed = sealedOAuthCredentials(user, credentials);
@@ -185,10 +236,19 @@ export async function registerNotionRoutes(app: FastifyInstance) {
         }
         let setupFailed = false;
         try {
-          await ensureNotionGuide(await notionClientFor(user, credentials.accessToken), parent);
-        } catch { setupFailed = true; }
+          await ensureNotionGuide(
+            await notionClientFor(user, credentials.accessToken),
+            parent,
+          );
+        } catch {
+          setupFailed = true;
+        }
         if (consent && process.env.DACHO_NOTION_COMMANDS_ENABLED === "true") {
-          try { await enableCommands(user); } catch { setupFailed = true; }
+          try {
+            await enableCommands(user);
+          } catch {
+            setupFailed = true;
+          }
         }
         return setupFailed ? "setup" : "success";
       });
@@ -203,26 +263,42 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     const user = request.principal!.id;
     const body = object(request.body);
     const requested = body.scopes;
-    if (body.consent !== true || !Array.isArray(requested) ||
-        requested.length > notionScopes.length ||
-        requested.some(scope => typeof scope !== "string" || !notionScopes.includes(scope as Scope)) ||
-        new Set(requested).size !== requested.length)
+    if (
+      body.consent !== true ||
+      !Array.isArray(requested) ||
+      requested.length > notionScopes.length ||
+      requested.some(
+        (scope) =>
+          typeof scope !== "string" || !notionScopes.includes(scope as Scope),
+      ) ||
+      new Set(requested).size !== requested.length
+    )
       throw new HttpError(400, "Confirm a valid set of Notion permissions.");
     return notionLock(user, async () => {
       const current = await permissionConnection(user);
       if (!current?.command_source_id)
         throw new HttpError(409, "Provision the command inbox first.");
-      if (body.sourceId !== current.command_source_id ||
-          body.expectedRevision !== current.command_permission_revision)
+      if (
+        body.sourceId !== current.command_source_id ||
+        body.expectedRevision !== current.command_permission_revision
+      )
         throw new HttpError(409, "Inbox permissions changed. Reload settings.");
       const grants = await notionGrants(user);
-      const selected = notionScopes.filter(scope => requested.includes(scope));
+      const selected = notionScopes.filter((scope) =>
+        requested.includes(scope),
+      );
       const releaseAllowed = await activeReleaseAccess(user);
       const widgetAdmin = await activeWidgetAdmin(user);
-      if (selected.some(scope => !scopeEnabled(grants, scope, releaseAllowed, widgetAdmin)))
+      if (
+        selected.some(
+          (scope) => !scopeEnabled(grants, scope, releaseAllowed, widgetAdmin),
+        )
+      )
         throw new HttpError(403, "A requested module is not enabled.");
-      if (current.command_permission_source_id === current.command_source_id &&
-          JSON.stringify(current.command_scopes) === JSON.stringify(selected))
+      if (
+        current.command_permission_source_id === current.command_source_id &&
+        JSON.stringify(current.command_scopes) === JSON.stringify(selected)
+      )
         return state(user);
       await postgresConnection().query(
         "UPDATE core.notion_connections SET command_scopes=$2,command_permission_source_id=command_source_id,command_permission_revision=$3 WHERE user_id=$1",
@@ -294,7 +370,13 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       await assertNotionAccount(user);
       await postgresConnection().query(
         "INSERT INTO core.notion_connections(user_id,token_sealed,parent_id,command_scopes,command_permission_revision) VALUES($1,$2,$3,$4,$5)",
-        [user, seal(user, "notion-adapter", token), parent, defaultNotionScopes, randomUUID()],
+        [
+          user,
+          seal(user, "notion-adapter", token),
+          parent,
+          defaultNotionScopes,
+          randomUUID(),
+        ],
       );
       // Documentation is useful but must not prevent connecting.
       // An uncertain outcome is reconciled only on an explicit guide retry.
@@ -335,11 +417,18 @@ export async function registerNotionRoutes(app: FastifyInstance) {
       let revocationWarning = false;
       if (current?.oauth_bot_id) {
         try {
-          await revokeNotionToken(unseal(user, "notion-adapter", current.token_sealed));
-        } catch { revocationWarning = true; }
+          await revokeNotionToken(
+            unseal(user, "notion-adapter", current.token_sealed),
+          );
+        } catch {
+          revocationWarning = true;
+        }
       }
       // Remote pages remain. Even an unavailable provider must not prevent local disconnect.
-      await postgresConnection().query("DELETE FROM core.notion_oauth_attempts WHERE user_id=$1", [user]);
+      await postgresConnection().query(
+        "DELETE FROM core.notion_oauth_attempts WHERE user_id=$1",
+        [user],
+      );
       await postgresConnection().query(
         "DELETE FROM core.notion_connections WHERE user_id=$1",
         [user],
@@ -361,7 +450,10 @@ export async function registerNotionRoutes(app: FastifyInstance) {
     return notionLock(user, async () => {
       const c = await connection(user);
       if ((await oauthConnection(user))?.oauth_bot_id)
-        throw new HttpError(409, "Reconnect the OAuth integration instead of replacing its token.");
+        throw new HttpError(
+          409,
+          "Reconnect the OAuth integration instead of replacing its token.",
+        );
       const client = new NotionClient(token);
       const page = await client.request("GET", "/pages/" + c.parent_id);
       if (
@@ -475,16 +567,23 @@ async function runCommandPoll(
         "UPDATE core.notion_connections SET command_last_webhook_at=now() WHERE user_id=$1",
         [user],
       );
-    const target = hint && !hint.scan && hint.pages.size
-      ? { pages: [...hint.pages], received: hint.received }
-      : undefined;
+    const target =
+      hint && !hint.scan && hint.pages.size
+        ? { pages: [...hint.pages], received: hint.received }
+        : undefined;
     const result = await commandPoll(user, target, hint ? "Webhook" : origin);
     await db.query(
       `UPDATE core.notion_connections SET command_next_at=least(
         CASE WHEN $4 THEN command_next_at END,$5::timestamptz,
         now()+make_interval(secs=>CASE WHEN $3 THEN 20 WHEN command_source_id=$2 AND oauth_bot_id IS NULL THEN 600 ELSE 60 END)),
       command_error=NULL,command_last_poll_at=now() WHERE user_id=$1 AND command_enabled`,
-      [user, webhookSource() ?? null, result?.backlog === true, target !== undefined, result?.retryAt ?? null],
+      [
+        user,
+        webhookSource() ?? null,
+        result?.backlog === true,
+        target !== undefined,
+        result?.retryAt ?? null,
+      ],
     );
   } catch (error) {
     notionCommandFailure("poll", error);

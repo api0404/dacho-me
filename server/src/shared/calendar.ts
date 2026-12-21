@@ -71,13 +71,15 @@ export function calendarFor(zone: string) {
   return { dayAt, buckets, startOfDay };
 }
 
-
-export const today = (zone = defaultTimezone) => calendarFor(zone).dayAt(Date.now());
+export const today = (zone = defaultTimezone) =>
+  calendarFor(zone).dayAt(Date.now());
 export function dayOf(value?: string, zone = defaultTimezone): string {
   if (!value) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? calendarFor(zone).dayAt(date.getTime()) : "";
+  return Number.isFinite(date.getTime())
+    ? calendarFor(zone).dayAt(date.getTime())
+    : "";
 }
 export function validDay(value: unknown): string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))

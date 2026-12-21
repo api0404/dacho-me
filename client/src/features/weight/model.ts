@@ -171,12 +171,27 @@ export function weightTargetGap(
 ) {
   if (value == null || target == null) return null;
   if (maximum != null && value >= target && value <= maximum) return 0;
-  if (maximum == null && (direction === "gain" && value >= target || direction === "loss" && value <= target)) return 0;
+  if (
+    maximum == null &&
+    ((direction === "gain" && value >= target) ||
+      (direction === "loss" && value <= target))
+  )
+    return 0;
   return (maximum != null && value > maximum ? maximum : target) - value;
 }
 export function weightGoalLabel(direction?: WeightGoalDirection) {
-  return direction === "gain" ? "Weight gain" : direction === "loss" ? "Weight loss" : direction === "maintain" ? "Maintenance" : null;
+  return direction === "gain"
+    ? "Weight gain"
+    : direction === "loss"
+      ? "Weight loss"
+      : direction === "maintain"
+        ? "Maintenance"
+        : null;
 }
-export function weightGoalBoundary(value: number, target: number, maximum?: number | null) {
+export function weightGoalBoundary(
+  value: number,
+  target: number,
+  maximum?: number | null,
+) {
   return maximum != null && value > maximum ? maximum : target;
 }

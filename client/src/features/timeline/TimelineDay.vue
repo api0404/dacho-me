@@ -2,7 +2,14 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import { navigate } from "../../shared/navigation";
 import TimelineEventRow from "./TimelineEventRow.vue";
-import { duration, labels, organizeDay, timeBounds, type Day, type Source } from "./model";
+import {
+  duration,
+  labels,
+  organizeDay,
+  timeBounds,
+  type Day,
+  type Source,
+} from "./model";
 
 const props = defineProps<{
   day: Day;
@@ -17,21 +24,46 @@ const batch = 80;
 const timedLimit = ref(batch);
 const untimedLimit = ref(batch);
 const expanded = ref<string>();
-const clockFormat = computed(() => new Intl.DateTimeFormat(undefined, {
-  timeZone: props.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-}));
-const hourFormat = computed(() => new Intl.DateTimeFormat("en-GB", {
-  timeZone: props.timezone, hour: "2-digit", hourCycle: "h23",
-}));
+const clockFormat = computed(
+  () =>
+    new Intl.DateTimeFormat(undefined, {
+      timeZone: props.timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }),
+);
+const hourFormat = computed(
+  () =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: props.timezone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }),
+);
 const clock = (at: string) => clockFormat.value.format(new Date(at));
-const model = computed(() => organizeDay(props.day.events.filter((event) => props.sources.includes(event.source))));
-const timedPositions = computed(() => new Map(model.value.timed.map((event, index) => [event.id, index])));
-const visibleSections = computed(() => model.value.sections
-  .filter(({ event }) => (timedPositions.value.get(event.id) ?? Infinity) < timedLimit.value)
-  .map(({ event, related }) => ({
-    event,
-    related: related.filter((item) => (timedPositions.value.get(item.id) ?? Infinity) < timedLimit.value),
-  })));
+const model = computed(() =>
+  organizeDay(
+    props.day.events.filter((event) => props.sources.includes(event.source)),
+  ),
+);
+const timedPositions = computed(
+  () => new Map(model.value.timed.map((event, index) => [event.id, index])),
+);
+const visibleSections = computed(() =>
+  model.value.sections
+    .filter(
+      ({ event }) =>
+        (timedPositions.value.get(event.id) ?? Infinity) < timedLimit.value,
+    )
+    .map(({ event, related }) => ({
+      event,
+      related: related.filter(
+        (item) =>
+          (timedPositions.value.get(item.id) ?? Infinity) < timedLimit.value,
+      ),
+    })),
+);
 const periods = [
   { hour: 0, label: "Overnight" },
   { hour: 6, label: "Morning" },
@@ -47,30 +79,60 @@ const jumps = computed(() => {
     const period = Math.floor(hour / 6) * 6;
     if (!firstInPeriod.has(period)) firstInPeriod.set(period, event.id);
   }
-  return periods.map((period) => ({ ...period, target: firstInPeriod.get(period.hour) }));
+  return periods.map((period) => ({
+    ...period,
+    target: firstInPeriod.get(period.hour),
+  }));
 });
 const summary = computed(() => {
   const fields = [
-    { source: "digital", label: "Computer activity", key: "estimatedSeconds", format: duration },
-    { source: "nutrition", label: "Energy logged", key: "kcal", format: (value: number) => Math.round(value).toLocaleString() + " kcal" },
-    { source: "activity", label: "Timed activity", key: "elapsedSeconds", format: duration },
+    {
+      source: "digital",
+      label: "Computer activity",
+      key: "estimatedSeconds",
+      format: duration,
+    },
+    {
+      source: "nutrition",
+      label: "Energy logged",
+      key: "kcal",
+      format: (value: number) => Math.round(value).toLocaleString() + " kcal",
+    },
+    {
+      source: "activity",
+      label: "Timed activity",
+      key: "elapsedSeconds",
+      format: duration,
+    },
   ] as const;
   return fields.flatMap((field) => {
     const value = props.day.summaries[field.source]?.[field.key];
     if (value == null || !props.sources.includes(field.source)) return [];
-    const target = model.value.timed.find((event) => event.source === field.source)?.id
-      ?? model.value.untimed.find((event) => event.source === field.source)?.id;
+    const target =
+      model.value.timed.find((event) => event.source === field.source)?.id ??
+      model.value.untimed.find((event) => event.source === field.source)?.id;
     return [{ ...field, value: field.format(value), target }];
   });
 });
-const knownTime = computed(() => props.sources.includes("places") ? props.day.summaries.places?.trackedSeconds : undefined);
-const partialSources = computed(() => props.sources.filter((source) => props.day.coverage?.[source] === "partial"));
+const knownTime = computed(() =>
+  props.sources.includes("places")
+    ? props.day.summaries.places?.trackedSeconds
+    : undefined,
+);
+const partialSources = computed(() =>
+  props.sources.filter((source) => props.day.coverage?.[source] === "partial"),
+);
 const eventId = (id: string) => "timeline-event-" + id;
 
 async function jumpTo(id: string) {
   const index = timedPositions.value.get(id);
-  if (index !== undefined) timedLimit.value = Math.max(timedLimit.value, index + 1);
-  else untimedLimit.value = Math.max(untimedLimit.value, model.value.untimed.findIndex((event) => event.id === id) + 1);
+  if (index !== undefined)
+    timedLimit.value = Math.max(timedLimit.value, index + 1);
+  else
+    untimedLimit.value = Math.max(
+      untimedLimit.value,
+      model.value.untimed.findIndex((event) => event.id === id) + 1,
+    );
   await nextTick();
   const row = document.getElementById(eventId(id));
   row?.querySelector("button")?.focus({ preventScroll: true });
@@ -82,15 +144,31 @@ function toggle(id: string) {
 }
 
 function openSource(event: MouseEvent) {
-  if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (
+    event.defaultPrevented ||
+    event.button ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
   event.preventDefault();
-  history.replaceState({
-    ...history.state,
-    timelineReturn: {
-      day: props.day.day, owner: props.owner, scroll: window.scrollY, expanded: expanded.value,
-      timedLimit: timedLimit.value, untimedLimit: untimedLimit.value, hidden: [...props.hidden],
+  history.replaceState(
+    {
+      ...history.state,
+      timelineReturn: {
+        day: props.day.day,
+        owner: props.owner,
+        scroll: window.scrollY,
+        expanded: expanded.value,
+        timedLimit: timedLimit.value,
+        untimedLimit: untimedLimit.value,
+        hidden: [...props.hidden],
+      },
     },
-  }, "");
+    "",
+  );
   navigate((event.currentTarget as HTMLAnchorElement).href);
 }
 
@@ -104,19 +182,31 @@ onMounted(async () => {
   untimedLimit.value = saved.untimedLimit;
   await nextTick();
   // The shared navigation restores scroll on the next frame, before the day may be ready.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (location.href !== returnUrl) return;
-    document.getElementById(eventId(saved.expanded))?.querySelector("a")?.focus({ preventScroll: true });
-    window.scrollTo({ top: saved.scroll, behavior: "instant" });
-  }));
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (location.href !== returnUrl) return;
+      document
+        .getElementById(eventId(saved.expanded))
+        ?.querySelector("a")
+        ?.focus({ preventScroll: true });
+      window.scrollTo({ top: saved.scroll, behavior: "instant" });
+    }),
+  );
 });
 </script>
 
 <template>
-  <section class="dashboard-panel dashboard-inset timeline-day" aria-label="Day history">
+  <section
+    class="dashboard-panel dashboard-inset timeline-day"
+    aria-label="Day history"
+  >
     <header class="timeline-day-heading">
       <h2>{{ title }}</h2>
-      <div v-if="summary.length" class="timeline-day-summary" aria-label="Daily summary">
+      <div
+        v-if="summary.length"
+        class="timeline-day-summary"
+        aria-label="Daily summary"
+      >
         <component
           :is="item.target ? 'button' : 'span'"
           v-for="item in summary"
@@ -131,7 +221,11 @@ onMounted(async () => {
       </div>
     </header>
 
-    <nav v-if="model.timed.length" class="timeline-jumps" aria-label="Jump to time">
+    <nav
+      v-if="model.timed.length"
+      class="timeline-jumps"
+      aria-label="Jump to time"
+    >
       <button
         v-for="jump in jumps"
         :key="jump.hour"
@@ -145,7 +239,11 @@ onMounted(async () => {
     </nav>
 
     <p v-if="!model.timed.length" class="muted timeline-empty">
-      {{ day.future ? "This day is in the future." : "No timed entries for the selected sources." }}
+      {{
+        day.future
+          ? "This day is in the future."
+          : "No timed entries for the selected sources."
+      }}
     </p>
     <ol v-else class="timeline-feed">
       <li
@@ -153,7 +251,8 @@ onMounted(async () => {
         :key="event.id"
         :class="{
           'timeline-visit': event.source === 'places' && event.kind === 'known',
-          'timeline-trip': event.source === 'places' && event.kind === 'movement',
+          'timeline-trip':
+            event.source === 'places' && event.kind === 'movement',
         }"
         :style="{ '--visit-color': event.color }"
       >
@@ -179,14 +278,22 @@ onMounted(async () => {
         </ol>
       </li>
     </ol>
-    <button v-if="model.timed.length > timedLimit" type="button" class="timeline-more" @click="timedLimit += batch">
+    <button
+      v-if="model.timed.length > timedLimit"
+      type="button"
+      class="timeline-more"
+      @click="timedLimit += batch"
+    >
       Show more entries ({{ model.timed.length - timedLimit }} remaining)
     </button>
 
     <section v-if="model.untimed.length" class="timeline-untimed">
       <h3>Without recorded time</h3>
       <ul class="timeline-feed">
-        <li v-for="event in model.untimed.slice(0, untimedLimit)" :key="event.id">
+        <li
+          v-for="event in model.untimed.slice(0, untimedLimit)"
+          :key="event.id"
+        >
           <TimelineEventRow
             :id="eventId(event.id)"
             :event="event"
@@ -197,7 +304,12 @@ onMounted(async () => {
           />
         </li>
       </ul>
-      <button v-if="model.untimed.length > untimedLimit" type="button" class="timeline-more" @click="untimedLimit += batch">
+      <button
+        v-if="model.untimed.length > untimedLimit"
+        type="button"
+        class="timeline-more"
+        @click="untimedLimit += batch"
+      >
         Show more entries ({{ model.untimed.length - untimedLimit }} remaining)
       </button>
     </section>
@@ -205,9 +317,17 @@ onMounted(async () => {
     <details class="timeline-coverage">
       <summary>Data coverage</summary>
       <div>
-        <p v-if="knownTime != null">{{ duration(knownTime) }} in known places.</p>
-        <p v-if="partialSources.length">Partial records: {{ partialSources.map((source) => labels[source]).join(", ") }}.</p>
-        <p>Times use {{ timezone }}. Entries grouped under a visit overlap it in time. Periods without records can have missing data.</p>
+        <p v-if="knownTime != null">
+          {{ duration(knownTime) }} in known places.
+        </p>
+        <p v-if="partialSources.length">
+          Partial records:
+          {{ partialSources.map((source) => labels[source]).join(", ") }}.
+        </p>
+        <p>
+          Times use {{ timezone }}. Entries grouped under a visit overlap it in
+          time. Periods without records can have missing data.
+        </p>
       </div>
     </details>
   </section>

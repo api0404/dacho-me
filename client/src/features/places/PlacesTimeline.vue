@@ -136,8 +136,9 @@ const positions = computed(() => {
       }}</small>
     </div>
     <div v-if="selected" class="places-time-selection" role="status">
-      <strong>{{ label(selected) }}</strong
-      ><small>{{ describe(selected).slice(label(selected).length + 3) }}</small>
+      <strong>{{ label(selected) }}</strong><small>{{
+        describe(selected).slice(label(selected).length + 3)
+      }}</small>
     </div>
     <small
       v-if="showDiagnostics !== false && analysis.reconstructedDuration"
@@ -164,11 +165,18 @@ const positions = computed(() => {
         ><i class="places-time-movement" />
         {{ duration(analysis.totals.movement) }} estimated movement</small
       >
-      <small v-if="analysis.totals.unclassified"><i class="places-time-unclassified" /> {{ duration(analysis.totals.unclassified) }} unclassified</small>
-      <small v-if="analysis.totals.uncertain"><i class="places-time-uncertain" /> {{ duration(analysis.totals.uncertain) }} insufficient evidence</small>
+      <small v-if="analysis.totals.unclassified"
+        ><i class="places-time-unclassified" />
+        {{ duration(analysis.totals.unclassified) }} unclassified</small
+      >
+      <small v-if="analysis.totals.uncertain"
+        ><i class="places-time-uncertain" />
+        {{ duration(analysis.totals.uncertain) }} insufficient evidence</small
+      >
       <small
         ><i class="places-time-unknown" />
-        {{ duration(analysis.totals.unknown) }} {{ filtered ? "unknown / filtered" : "no data" }}</small
+        {{ duration(analysis.totals.unknown) }}
+        {{ filtered ? "unknown / filtered" : "no data" }}</small
       >
     </div>
   </div>

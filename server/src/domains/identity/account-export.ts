@@ -85,10 +85,30 @@ async function accountData(user: string) {
     notion,
     journal: await exportJournal(user),
     physicalActivity: {
-      sessions: (await db.query('SELECT id,sport,day,timezone,started_at,completed_at,duration_seconds,duration_kind,title,location,notes,rpe,origin,revision FROM physical_activity.sessions WHERE user_id=$1 ORDER BY day,id',[user])).rows,
-      skiDays: (await db.query('SELECT account_id,day_id,season,local_day,resort_id,session_id,summary,graph FROM skiline.days WHERE user_id=$1 ORDER BY local_day,day_id',[user])).rows,
-      skiPasses: (await db.query('SELECT account_id,pass_id,payload FROM skiline.passes WHERE user_id=$1 ORDER BY pass_id',[user])).rows,
-      providers: (await db.query('SELECT provider,state,last_attempt,last_success FROM integrations.connections WHERE user_id=$1',[user])).rows,
+      sessions: (
+        await db.query(
+          "SELECT id,sport,day,timezone,started_at,completed_at,duration_seconds,duration_kind,title,location,notes,rpe,origin,revision FROM physical_activity.sessions WHERE user_id=$1 ORDER BY day,id",
+          [user],
+        )
+      ).rows,
+      skiDays: (
+        await db.query(
+          "SELECT account_id,day_id,season,local_day,resort_id,session_id,summary,graph FROM skiline.days WHERE user_id=$1 ORDER BY local_day,day_id",
+          [user],
+        )
+      ).rows,
+      skiPasses: (
+        await db.query(
+          "SELECT account_id,pass_id,payload FROM skiline.passes WHERE user_id=$1 ORDER BY pass_id",
+          [user],
+        )
+      ).rows,
+      providers: (
+        await db.query(
+          "SELECT provider,state,last_attempt,last_success FROM integrations.connections WHERE user_id=$1",
+          [user],
+        )
+      ).rows,
     },
     digitalActivity: {
       devices: await digitalDevices(user),
@@ -97,14 +117,34 @@ async function accountData(user: string) {
       exportPath: "/api/digital-activity/export",
     },
     widgetDevices: {
-      devices: (await db.query('SELECT id,label,created_at,paired_at,expires_at,revoked_at FROM identity.widget_devices WHERE user_id=$1 ORDER BY created_at,id',[user])).rows,
-      grants: (await db.query('SELECT g.device_id,g.widget,g.approved_bindings,g.development_enabled FROM identity.widget_device_grants g JOIN identity.widget_devices d ON d.id=g.device_id WHERE d.user_id=$1 ORDER BY g.device_id,g.widget',[user])).rows,
+      devices: (
+        await db.query(
+          "SELECT id,label,created_at,paired_at,expires_at,revoked_at FROM identity.widget_devices WHERE user_id=$1 ORDER BY created_at,id",
+          [user],
+        )
+      ).rows,
+      grants: (
+        await db.query(
+          "SELECT g.device_id,g.widget,g.approved_bindings,g.development_enabled FROM identity.widget_device_grants g JOIN identity.widget_devices d ON d.id=g.device_id WHERE d.user_id=$1 ORDER BY g.device_id,g.widget",
+          [user],
+        )
+      ).rows,
     },
     fitnessMedia,
     fitnessLiftShares,
     publicPages,
-    publicPageAssets: (await db.query("SELECT a.id,a.page_id AS \"pageId\",a.mime,octet_length(a.bytes) AS size,a.created_at AS \"createdAt\" FROM identity.public_page_assets a JOIN identity.public_pages p ON p.id=a.page_id WHERE p.user_id=$1 ORDER BY a.created_at",[user])).rows,
-    publicPagePublishedContent: (await db.query("SELECT id,published_content AS content FROM identity.public_pages WHERE user_id=$1 AND published_content IS NOT NULL",[user])).rows,
+    publicPageAssets: (
+      await db.query(
+        'SELECT a.id,a.page_id AS "pageId",a.mime,octet_length(a.bytes) AS size,a.created_at AS "createdAt" FROM identity.public_page_assets a JOIN identity.public_pages p ON p.id=a.page_id WHERE p.user_id=$1 ORDER BY a.created_at',
+        [user],
+      )
+    ).rows,
+    publicPagePublishedContent: (
+      await db.query(
+        "SELECT id,published_content AS content FROM identity.public_pages WHERE user_id=$1 AND published_content IS NOT NULL",
+        [user],
+      )
+    ).rows,
     modules,
     files: files.map(publicRecord),
     collections,
@@ -133,7 +173,12 @@ async function trackerData(user: string, tracker: Tracker) {
       effectiveWeightSettings(user),
       readWeights(user),
     ]);
-    return { targetKg: target.target, direction: target.direction, activeGoal: target.activeGoal, ...weights };
+    return {
+      targetKg: target.target,
+      direction: target.direction,
+      activeGoal: target.activeGoal,
+      ...weights,
+    };
   }
   const [foods, entries, targets, history, reports] = await Promise.all([
     catalog(user),

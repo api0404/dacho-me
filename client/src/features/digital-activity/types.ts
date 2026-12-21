@@ -37,7 +37,8 @@ export type Span = {
   start: number;
   end: number;
   state: "active" | "afk" | "unknown";
-  reason?: "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
+  reason?:
+    "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
   inferred?: true;
   app: string | null;
   domain: string | null;

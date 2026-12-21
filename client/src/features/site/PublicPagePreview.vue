@@ -4,7 +4,8 @@ const emit = defineEmits<{ refresh: []; close: [] }>();
 const device = defineModel<"desktop" | "mobile">("device", { required: true });
 
 function preventPreviewNavigation(event: MouseEvent) {
-  if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
+  if (event.target instanceof Element && event.target.closest("a"))
+    event.preventDefault();
 }
 </script>
 
@@ -14,7 +15,9 @@ function preventPreviewNavigation(event: MouseEvent) {
       <button type="button" :disabled="busy" @click="emit('refresh')">
         {{ previewHtml ? "Refresh preview" : "Preview page" }}
       </button>
-      <button v-if="previewHtml" type="button" @click="emit('close')">Close preview</button>
+      <button v-if="previewHtml" type="button" @click="emit('close')">
+        Close preview
+      </button>
       <select v-if="previewHtml" v-model="device" aria-label="Preview device">
         <option value="desktop">Desktop</option>
         <option value="mobile">Mobile</option>

@@ -101,7 +101,9 @@ function drawContext() {
   if (props.nearby)
     L.circleMarker(latLng(props.nearby), {
       radius: 4,
-      color: getComputedStyle(document.documentElement).getPropertyValue("--accent-secondary").trim(),
+      color: getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent-secondary")
+        .trim(),
       fillOpacity: 0.75,
       interactive: false,
     }).addTo(context);

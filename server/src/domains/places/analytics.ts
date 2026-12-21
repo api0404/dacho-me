@@ -188,7 +188,13 @@ function periodStats(
     const start = range.calendar.startOfDay(day),
       end = range.calendar.startOfDay(shiftDay(day, 1));
     while (timeline[index] && timeline[index].end <= start) index++;
-    const sums = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
+    const sums = {
+      known: 0,
+      movement: 0,
+      unknown: 0,
+      unclassified: 0,
+      uncertain: 0,
+    };
     for (let i = index; timeline[i] && timeline[i].start < end; i++)
       sums[timeline[i].type] += overlap(timeline[i], start, end);
     daily.push({ day, ...sums });
@@ -415,29 +421,80 @@ function selectCurrentVisit(
   end: number,
   included: (zoneId: string) => boolean = () => true,
 ) {
-  return candidates
-    .filter(item => item.open && included(item.zoneId) && item.end <= end &&
-      !best.some(visit => visit.start >= item.end && visit.zoneId !== item.zoneId))
-    .sort((a, b) => b.end - a.end ||
-      map.get(a.zoneId)!.radius - map.get(b.zoneId)!.radius ||
-      a.zoneId.localeCompare(b.zoneId))[0] ?? null;
+  return (
+    candidates
+      .filter(
+        (item) =>
+          item.open &&
+          included(item.zoneId) &&
+          item.end <= end &&
+          !best.some(
+            (visit) => visit.start >= item.end && visit.zoneId !== item.zoneId,
+          ),
+      )
+      .sort(
+        (a, b) =>
+          b.end - a.end ||
+          map.get(a.zoneId)!.radius - map.get(b.zoneId)!.radius ||
+          a.zoneId.localeCompare(b.zoneId),
+      )[0] ?? null
+  );
 }
 
 // Home needs the same current-place semantics as Places without computing
 // mobility, historical distributions or map geometry on every refresh.
 export async function readCurrentPlace(user: string, now = Date.now()) {
   const { range, zones, reconstruction } = await filtersFor(user, {}, now);
-  const { candidates, best, enabled } = await visitStreams(user, {}, now, range, zones, reconstruction);
-  const current = selectCurrentVisit(candidates, best, new Map(zones.map(zone => [zone.id, zone])), Math.min(range.end, now));
+  const { candidates, best, enabled } = await visitStreams(
+    user,
+    {},
+    now,
+    range,
+    zones,
+    reconstruction,
+  );
+  const current = selectCurrentVisit(
+    candidates,
+    best,
+    new Map(zones.map((zone) => [zone.id, zone])),
+    Math.min(range.end, now),
+  );
   return { current, zones: enabled.map(({ id, name }) => ({ id, name })) };
 }
 
 // Activity suggestions need resolved visits, not map geometry or mobility analytics.
-export async function readActivityVisits(user: string, from: string, to: string, now = Date.now()) {
-  const { range, zones, timezone, reconstruction } = await filtersFor(user, { from, to }, now);
-  const { best, candidates } = await visitStreams(user, {}, now, range, zones, reconstruction);
-  const current = selectCurrentVisit(candidates, best, new Map(zones.map(zone => [zone.id, zone])), Math.min(range.end, now));
-  return { timezone, visits: best.filter(visit => visit.start >= range.start && visit.end <= now), current };
+export async function readActivityVisits(
+  user: string,
+  from: string,
+  to: string,
+  now = Date.now(),
+) {
+  const { range, zones, timezone, reconstruction } = await filtersFor(
+    user,
+    { from, to },
+    now,
+  );
+  const { best, candidates } = await visitStreams(
+    user,
+    {},
+    now,
+    range,
+    zones,
+    reconstruction,
+  );
+  const current = selectCurrentVisit(
+    candidates,
+    best,
+    new Map(zones.map((zone) => [zone.id, zone])),
+    Math.min(range.end, now),
+  );
+  return {
+    timezone,
+    visits: best.filter(
+      (visit) => visit.start >= range.start && visit.end <= now,
+    ),
+    current,
+  };
 }
 
 export async function readPlaces(
@@ -484,12 +541,27 @@ export async function readPlaces(
       start: Math.max(trip.start, range.start),
       end: Math.min(trip.end, end),
     }));
-  const spans = timeline(range.start, end, clipped, trips, filtered ? [] : locationSegments(byDevice, deleted), filtered ? [] : events);
+  const spans = timeline(
+    range.start,
+    end,
+    clipped,
+    trips,
+    filtered ? [] : locationSegments(byDevice, deleted),
+    filtered ? [] : events,
+  );
   const byZone = visitStats(clipped, map, timezone);
-  const totals = { known: 0, movement: 0, unknown: 0, unclassified: 0, uncertain: 0 };
+  const totals = {
+    known: 0,
+    movement: 0,
+    unknown: 0,
+    unclassified: 0,
+    uncertain: 0,
+  };
   for (const span of spans) totals[span.type] += ms(span);
   const reconstructedDuration = spans.reduce(
-    (sum, span) => sum + (span.reconstructedMilliseconds ?? (span.reconstructed ? ms(span) : 0)),
+    (sum, span) =>
+      sum +
+      (span.reconstructedMilliseconds ?? (span.reconstructed ? ms(span) : 0)),
     0,
   );
   const current = selectCurrentVisit(candidates, best, map, end, included);
@@ -515,7 +587,13 @@ export async function readPlaces(
     visits: clipped,
     trips,
     spans,
-    byMunicipality: sumBy(spans.flatMap(span => (span.parts ?? [span]).filter(part => part.area && !part.destination).map(part => ({ name: part.area!.name, duration: ms(part) })))),
+    byMunicipality: sumBy(
+      spans.flatMap((span) =>
+        (span.parts ?? [span])
+          .filter((part) => part.area && !part.destination)
+          .map((part) => ({ name: part.area!.name, duration: ms(part) })),
+      ),
+    ),
     byZone,
     totals,
     reconstructedDuration,

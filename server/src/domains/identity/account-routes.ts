@@ -1,5 +1,14 @@
-import { deviceId, profileInput, listWorkspaceDevices, workspaceDevice, saveWorkspaceDevice } from "./workspace.js";
-import { accountTimezone, setAccountTimezone } from "../../shared/account-calendar.js";
+import {
+  deviceId,
+  profileInput,
+  listWorkspaceDevices,
+  workspaceDevice,
+  saveWorkspaceDevice,
+} from "./workspace.js";
+import {
+  accountTimezone,
+  setAccountTimezone,
+} from "../../shared/account-calendar.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -62,21 +71,41 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     modules: await modulesFor(request.principal!.id),
     timezone: await accountTimezone(request.principal!.id),
   }));
-  app.get("/account/workspace-devices", async request => listWorkspaceDevices(request.principal!.id));
-  app.get("/account/workspace-devices/:id", async request => {
+  app.get("/account/workspace-devices", async (request) =>
+    listWorkspaceDevices(request.principal!.id),
+  );
+  app.get("/account/workspace-devices/:id", async (request) => {
     const parsed = deviceId.safeParse((request.params as { id: string }).id);
     if (!parsed.success) throw new HttpError(400, "Invalid workspace device.");
     return workspaceDevice(request.principal!.id, parsed.data);
   });
-  app.put("/account/workspace-devices/:id", async request => {
-    const id = deviceId.safeParse((request.params as { id: string }).id), input = profileInput.safeParse(request.body);
-    if (!id.success || !input.success) throw new HttpError(400, "Invalid workspace device or layout.");
+  app.put("/account/workspace-devices/:id", async (request) => {
+    const id = deviceId.safeParse((request.params as { id: string }).id),
+      input = profileInput.safeParse(request.body);
+    if (!id.success || !input.success)
+      throw new HttpError(400, "Invalid workspace device or layout.");
     return saveWorkspaceDevice(request.principal!.id, id.data, input.data);
   });
-  app.get("/account/calendar", async request => ({ timezone: await accountTimezone(request.principal!.id) }));
-  app.put<{ Body: { timezone: string } }>("/account/calendar", {
-    schema: { body: { type: "object", required: ["timezone"], additionalProperties: false, properties: { timezone: { type: "string", minLength: 1, maxLength: 80 } } } },
-  }, request => setAccountTimezone(request.principal!.id, request.body.timezone));
+  app.get("/account/calendar", async (request) => ({
+    timezone: await accountTimezone(request.principal!.id),
+  }));
+  app.put<{ Body: { timezone: string } }>(
+    "/account/calendar",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["timezone"],
+          additionalProperties: false,
+          properties: {
+            timezone: { type: "string", minLength: 1, maxLength: 80 },
+          },
+        },
+      },
+    },
+    (request) =>
+      setAccountTimezone(request.principal!.id, request.body.timezone),
+  );
   app.addContentTypeParser(/^image\/(jpeg|png|webp)$/, streamParser);
 
   app.get("/account/profile", async (request) =>

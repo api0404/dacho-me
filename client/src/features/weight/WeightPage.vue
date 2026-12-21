@@ -116,7 +116,15 @@ const projection = computed(() =>
 );
 const goalDate = computed(() =>
   fittedTrend.value && settings.value?.target != null
-    ? projectTarget(fittedTrend.value, now.value, weightGoalBoundary(fittedTrend.value.weightAt(now.value), settings.value.target, settings.value.activeGoal?.targetMax))
+    ? projectTarget(
+        fittedTrend.value,
+        now.value,
+        weightGoalBoundary(
+          fittedTrend.value.weightAt(now.value),
+          settings.value.target,
+          settings.value.activeGoal?.targetMax,
+        ),
+      )
     : null,
 );
 const goalRate = computed(
@@ -299,19 +307,24 @@ const isWeightView = () =>
 async function syncRenphoOnPull() {
   const account = appUser.value?.id;
   const href = location.href;
-  const stillOnWeight = () => isWeightView() && location.href === href && appUser.value?.id === account;
+  const stillOnWeight = () =>
+    isWeightView() && location.href === href && appUser.value?.id === account;
   if (!account || !stillOnWeight()) return;
   try {
-    const status = await apiJson<{ connected: boolean; running: boolean; state: string }>(
-      "/weight/renpho",
-      { cache: "no-store" },
-    );
+    const status = await apiJson<{
+      connected: boolean;
+      running: boolean;
+      state: string;
+    }>("/weight/renpho", { cache: "no-store" });
     if (!stillOnWeight() || !status.connected) return;
     if (status.running) {
       toast("RENPHO is already syncing.");
       return;
     }
-    if (status.state === "auth_required" || status.state === "account_mismatch") {
+    if (
+      status.state === "auth_required" ||
+      status.state === "account_mismatch"
+    ) {
       toast("Reconnect RENPHO in Settings to sync.", "error");
       return;
     }
@@ -319,7 +332,10 @@ async function syncRenphoOnPull() {
     if (stillOnWeight()) toast("RENPHO sync queued.");
   } catch (cause) {
     if (stillOnWeight())
-      toast(cause instanceof Error ? cause.message : "Could not queue RENPHO sync.", "error");
+      toast(
+        cause instanceof Error ? cause.message : "Could not queue RENPHO sync.",
+        "error",
+      );
   }
 }
 
@@ -396,7 +412,9 @@ onActivated(() => {
           key="weight"
           scope="weight"
         />
-        <a v-if="!settingsOnly" class="module-link" href="/goals">Goals</a></template
+        <a v-if="!settingsOnly" class="module-link" href="/goals"
+          >Goals</a
+        ></template
       >
     </PageHeader>
     <PageTabs v-if="!settingsOnly" class="weight-nav" label="Body">
@@ -504,10 +522,13 @@ onActivated(() => {
               <div>
                 <dt>Target</dt>
                 <dd>
-                  <template v-if="settings.target != null">{{ kgText(settings.target)
-                  }}<template v-if="settings.activeGoal?.targetMax"
-                    >–{{ kgText(settings.activeGoal.targetMax) }}</template
-                  > kg</template><template v-else>Not set</template>
+                  <template v-if="settings.target != null"
+                    >{{ kgText(settings.target)
+                    }}<template v-if="settings.activeGoal?.targetMax"
+                      >–{{ kgText(settings.activeGoal.targetMax) }}</template
+                    >
+                    kg</template
+                  ><template v-else>Not set</template>
                   <a
                     v-if="settings.activeGoal"
                     class="weight-link"
@@ -538,9 +559,21 @@ onActivated(() => {
                 settings.activeGoal.milestone || settings.activeGoal.name
               }}</a>
               · {{ formatDay(settings.activeGoal.deadline)
-              }}<span v-if="weightGoalLabel(settings.direction ?? settings.activeGoal.direction)"> · {{weightGoalLabel(settings.direction ?? settings.activeGoal.direction)}}</span><span v-if="settings.activeGoal.achievedAt"> · Achieved</span>
+              }}<span
+                v-if="
+                  weightGoalLabel(
+                    settings.direction ?? settings.activeGoal.direction,
+                  )
+                "
+              >
+                ·
+                {{
+                  weightGoalLabel(
+                    settings.direction ?? settings.activeGoal.direction,
+                  )
+                }}</span
+              ><span v-if="settings.activeGoal.achievedAt"> · Achieved</span>
             </p>
-
           </div>
           <div class="weight-log">
             <div class="dashboard-heading">
@@ -586,7 +619,11 @@ onActivated(() => {
               </button>
             </form>
           </div>
-          <div v-if="settings.target != null" class="weight-target-projection" role="status">
+          <div
+            v-if="settings.target != null"
+            class="weight-target-projection"
+            role="status"
+          >
             <div class="weight-target-projection-heading">
               <h3 v-if="goalGap === 0 || typeof goalDate === 'number'">
                 Projected target date
@@ -598,9 +635,11 @@ onActivated(() => {
             }}</strong>
 
             <p v-if="typeof goalDate === 'number'">
-              Goal: {{ kgText(settings.target) }}<template v-if="settings.activeGoal?.targetMax">–{{ kgText(settings.activeGoal.targetMax) }}</template> kg<span
-                v-if="goalRate !== null"
+              Goal: {{ kgText(settings.target)
+              }}<template v-if="settings.activeGoal?.targetMax"
+                >–{{ kgText(settings.activeGoal.targetMax) }}</template
               >
+              kg<span v-if="goalRate !== null">
                 · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span
               >
             </p>

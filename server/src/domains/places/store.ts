@@ -13,11 +13,31 @@ import {
 
 import { devicesFor, requireDevice, type Device } from "./devices.js";
 import { changePlaces } from "./transactions.js";
-import { removeWaypoints, saveWaypointIntent, verifyWaypoints } from "./waypoint-sync.js";
+import {
+  removeWaypoints,
+  saveWaypointIntent,
+  verifyWaypoints,
+} from "./waypoint-sync.js";
 import { categoriesFor, waypointsFor, zonesFor } from "./zones.js";
 
-export { authenticateDevice, changeSync, createDevice, devicesFor, deviceSources, revokeDevice, rotateDevice, updateDeviceSource } from "./devices.js";
-export { addCategory, categoriesFor, deleteZone, saveZone, waypointsFor, zonesFor } from "./zones.js";
+export {
+  authenticateDevice,
+  changeSync,
+  createDevice,
+  devicesFor,
+  deviceSources,
+  revokeDevice,
+  rotateDevice,
+  updateDeviceSource,
+} from "./devices.js";
+export {
+  addCategory,
+  categoriesFor,
+  deleteZone,
+  saveZone,
+  waypointsFor,
+  zonesFor,
+} from "./zones.js";
 
 type Settings = {
   timezone: string;

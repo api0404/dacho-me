@@ -245,12 +245,15 @@ const signed = new Intl.NumberFormat("en", {
 });
 const display = computed(() => props.display ?? legacyOccupancyDisplay);
 const percent = (value: number | null) => occupancyLabel(value, display.value);
-const axisLabel = (value: number) => occupancyLabel(value, display.value, "axis");
+const axisLabel = (value: number) =>
+  occupancyLabel(value, display.value, "axis");
 const points = (value: number, withSign = false) => {
   const people = display.value.unit === "people";
-  return (withSign ? signed : oneDecimal).format(
-    people ? value * display.value.capacity / 100 : value,
-  ) + (people ? " people" : " pp");
+  return (
+    (withSign ? signed : oneDecimal).format(
+      people ? (value * display.value.capacity) / 100 : value,
+    ) + (people ? " people" : " pp")
+  );
 };
 
 function chooseDate(event: Event) {
@@ -397,9 +400,9 @@ watch(
       <figure class="occupancy-history-figure">
         <div class="occupancy-history-graph">
           <div class="occupancy-history-scale" aria-hidden="true">
-            <span v-for="tick in [100, 75, 50, 25, 0]" :key="tick"
-              >{{ axisLabel(tick) }}</span
-            >
+            <span v-for="tick in [100, 75, 50, 25, 0]" :key="tick">{{
+              axisLabel(tick)
+            }}</span>
           </div>
           <ChartInspection
             class="occupancy-history-plot"
@@ -426,7 +429,13 @@ watch(
           </ChartInspection>
         </div>
         <figcaption class="muted occupancy-history-caption">
-          <span>{{ display.unit === 'people' ? 'Estimated people' : 'Recorded occupancy' }} · Hourly averages</span
+          <span
+            >{{
+              display.unit === "people"
+                ? "Estimated people"
+                : "Recorded occupancy"
+            }}
+            · Hourly averages</span
           ><span>{{ sampleCount }} readings</span>
         </figcaption>
       </figure>
@@ -602,9 +611,9 @@ watch(
       >
         <div class="occupancy-history-graph">
           <div class="occupancy-history-scale" aria-hidden="true">
-            <span v-for="tick in [100, 75, 50, 25, 0]" :key="tick"
-              >{{ axisLabel(tick) }}</span
-            >
+            <span v-for="tick in [100, 75, 50, 25, 0]" :key="tick">{{
+              axisLabel(tick)
+            }}</span>
           </div>
           <ChartInspection
             class="occupancy-history-plot occupancy-comparison-plot"
@@ -745,7 +754,11 @@ watch(
         Reconstructed forecasts replay the current algorithm using information
         available at the time. Archived forecasts are original saved
         predictions. Errors use completed hours with at least eight readings.
-        <template v-if="display.unit === 'people'"> Person estimates and errors are scaled from percentages using the configured reference capacity. At the 5% floor, the actual count is unknown.</template>
+        <template v-if="display.unit === 'people'">
+          Person estimates and errors are scaled from percentages using the
+          configured reference capacity. At the 5% floor, the actual count is
+          unknown.</template
+        >
         Lower MAE is better; positive bias means overestimation. RMSE gives
         larger misses more weight. Times in {{ timeZone.replaceAll("_", " ") }}.
       </p>

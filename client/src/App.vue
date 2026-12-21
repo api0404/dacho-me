@@ -25,7 +25,9 @@ const pages = {
     () => import("./features/places/PlacesPage.vue"),
   ),
   more: defineAsyncComponent(() => import("./features/home/MorePage.vue")),
-  changelog: defineAsyncComponent(() => import("./features/changelog/ChangelogPage.vue")),
+  changelog: defineAsyncComponent(
+    () => import("./features/changelog/ChangelogPage.vue"),
+  ),
   profile: PublicProfilePage,
   nutrition: defineAsyncComponent(
     () => import("./features/nutrition/NutritionTracker.vue"),
@@ -53,7 +55,9 @@ const pages = {
 };
 // These workspace paths can also identify public profiles on the public host.
 const publicWorkspaceSlug = computed(
-  () => publicSite && ["/places", "/changelog"].includes(normalizePath(pathname.value)),
+  () =>
+    publicSite &&
+    ["/places", "/changelog"].includes(normalizePath(pathname.value)),
 );
 const page = computed(() =>
   publicWorkspaceSlug.value ? "profile" : pageForPath(pathname.value),
@@ -124,10 +128,7 @@ watchEffect(() => {
   <div class="site-layout" :class="{ 'site-layout-app': wideApp }">
     <SiteHeader :pathname="pathname" />
     <MobileAppShell v-if="!publicSite" />
-    <main
-      v-if="mobile && wideApp && !appReady"
-      class="page-grid site-frame"
-    >
+    <main v-if="mobile && wideApp && !appReady" class="page-grid site-frame">
       <LoadingSkeleton layout="cards" label="Opening your workspace…" />
     </main>
     <main v-else-if="blocked" class="page-grid site-frame">

@@ -284,8 +284,7 @@ onMounted(() => {
           <section class="goal-detail" :aria-label="selected.name">
             <h2 class="goal-detail-name">{{ selected.name }}</h2>
             <div class="goal-detail-target">
-              <strong>{{ targetLabel(selected) }}</strong
-              ><span>{{
+              <strong>{{ targetLabel(selected) }}</strong><span>{{
                 selected.achievedAt
                   ? "Achieved " + dateLabel(selected.achievedAt)
                   : selected.status === "invalid"

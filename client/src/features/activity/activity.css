@@ -1,20 +1,84 @@
 /* Shared activity statistics and compact steps drill-down. */
-.training-page > .page-body.dashboard-stack { grid-template-columns: minmax(0, 1fr); }
+.training-page > .page-body.dashboard-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
 
-.steps-summary-link { border-block-end: 1px solid var(--line); padding-block: .5rem; }
-.steps-period-chart { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap: .25rem; margin-block:1rem; }
-.steps-period-chart > div { display:grid; grid-template-rows:auto 100px auto; gap:.3rem; text-align:center; min-width:0; }
-.steps-period-chart small,.steps-bar-value { font-size:.65rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.steps-bar-track { display:flex; align-items:flex-end; background:var(--line); border-radius:4px; overflow:hidden; }
-.steps-bar-track span { display:block; width:100%; background:var(--text); border-radius:4px 4px 0 0; }
-.steps-history { width:100%; border-collapse:collapse; }
-.steps-history :is(th,td) { text-align:left; border-bottom:1px solid var(--line); padding:.55rem 0; }
-.steps-history :is(th,td):last-child { text-align:right; font-variant-numeric:tabular-nums; }
-@media (max-width:480px) { .steps-period-chart { grid-template-columns:repeat(12,minmax(42px,1fr)); overflow-x:auto; } }
-.training-program-summary .activity-session-link { border-bottom:0; padding-block:0; }
-.training-program-summary article { min-width:0; }
+.steps-summary-link {
+  border-block-end: 1px solid var(--line);
+  padding-block: 0.5rem;
+}
+.steps-period-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-block: 1rem;
+}
+.steps-period-chart > div {
+  display: grid;
+  grid-template-rows: auto 100px auto;
+  gap: 0.3rem;
+  text-align: center;
+  min-width: 0;
+}
+.steps-period-chart small,
+.steps-bar-value {
+  font-size: 0.65rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.steps-bar-track {
+  display: flex;
+  align-items: flex-end;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.steps-bar-track span {
+  display: block;
+  width: 100%;
+  background: var(--text);
+  border-radius: 4px 4px 0 0;
+}
+.steps-history {
+  width: 100%;
+  border-collapse: collapse;
+}
+.steps-history :is(th, td) {
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 0.55rem 0;
+}
+.steps-history :is(th, td):last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 480px) {
+  .steps-period-chart {
+    grid-template-columns: repeat(12, minmax(42px, 1fr));
+    overflow-x: auto;
+  }
+}
+.training-program-summary .activity-session-link {
+  border-bottom: 0;
+  padding-block: 0;
+}
+.training-program-summary article {
+  min-width: 0;
+}
 
-.activity-day-heading { margin: 1rem 0 0; color: var(--muted); font-size: .8rem; font-weight: 500; }
-.activity-day-group:first-of-type .activity-day-heading { margin-top: 0; }
-.activity-day-group .activity-session-content { flex: 1; }
-.activity-day-group .activity-session-link > .app-icon { flex-shrink: 0; }
+.activity-day-heading {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.activity-day-group:first-of-type .activity-day-heading {
+  margin-top: 0;
+}
+.activity-day-group .activity-session-content {
+  flex: 1;
+}
+.activity-day-group .activity-session-link > .app-icon {
+  flex-shrink: 0;
+}

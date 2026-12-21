@@ -96,7 +96,13 @@ export type Span = {
 export type TimelineItem =
   (Visit & { type: "visit" }) | (Trip & { type: "trip" }) | Span;
 export type Distribution = { name: string; duration: number };
-type Totals = { known: number; movement: number; unknown: number; unclassified?: number; uncertain?: number };
+type Totals = {
+  known: number;
+  movement: number;
+  unknown: number;
+  unclassified?: number;
+  uncertain?: number;
+};
 export type Mobility = {
   observedMeters: number | null;
   legCount: number;
@@ -192,10 +198,22 @@ export function reconstructedTime(visit: Visit) {
   );
 }
 export function coveragePercent(totals: Totals, reconstructed = 0) {
-  const elapsed = totals.known + totals.movement + totals.unknown + (totals.unclassified ?? 0) + (totals.uncertain ?? 0);
+  const elapsed =
+    totals.known +
+    totals.movement +
+    totals.unknown +
+    (totals.unclassified ?? 0) +
+    (totals.uncertain ?? 0);
   return elapsed > 0
     ? Math.round(
-        (Math.max(0, totals.known + totals.movement + (totals.unclassified ?? 0) - reconstructed) * 100) /
+        (Math.max(
+          0,
+          totals.known +
+            totals.movement +
+            (totals.unclassified ?? 0) -
+            reconstructed,
+        ) *
+          100) /
           elapsed,
       )
     : 0;
@@ -255,10 +273,14 @@ export function canCreateZoneAt(
 
 export function locationSegmentLabel(span: Span, filtered = false) {
   if (span.type === "movement") {
-    if (span.area && span.destination) return span.area.name + " → " + span.destination.name;
+    if (span.area && span.destination)
+      return span.area.name + " → " + span.destination.name;
     return span.area ? "Moving within " + span.area.name : "Estimated movement";
   }
-  if (span.type === "unclassified") return span.area ? "Unassigned location in " + span.area.name : "Unclassified location";
+  if (span.type === "unclassified")
+    return span.area
+      ? "Unassigned location in " + span.area.name
+      : "Unclassified location";
   if (span.type === "uncertain") return "Insufficient location evidence";
   return filtered ? "No data or outside filters" : "No location data";
 }
@@ -269,7 +291,10 @@ export function segmentDuration(ms: number) {
 export function segmentEvidence(span: Span) {
   return span.reconstructedMilliseconds
     ? segmentDuration(span.reconstructedMilliseconds) + " reconstructed"
-    : span.type === "movement" ? "Estimated movement" : "";
+    : span.type === "movement"
+      ? "Estimated movement"
+      : "";
 }
 
-export type HistoryDeletion = { all: true } | { all: false; from: string; to: string };
+export type HistoryDeletion =
+  { all: true } | { all: false; from: string; to: string };

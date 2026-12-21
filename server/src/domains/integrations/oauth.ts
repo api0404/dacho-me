@@ -76,18 +76,24 @@ const optionalScopes = [...nutritionScopes, ...additionalScopes];
 export const scopes = [...libraryScopes, ...optionalScopes] as const;
 export type Scope = (typeof scopes)[number];
 const scopeLabels: Record<Scope, string> = {
-  "widgets:studio": "Read, validate and save widget drafts and test permitted data bindings (administrator only)",
-  "widgets:publish": "Publish widget code and shared styles, configure data bindings or delete widgets (administrator only)",
-  "physical-activity:settings": "Manage Places-based activity suggestions and rules",
-  "places:settings": "Manage Places zones, categories and reconstruction preferences (includes zone coordinates)",
+  "widgets:studio":
+    "Read, validate and save widget drafts and test permitted data bindings (administrator only)",
+  "widgets:publish":
+    "Publish widget code and shared styles, configure data bindings or delete widgets (administrator only)",
+  "physical-activity:settings":
+    "Manage Places-based activity suggestions and rules",
+  "places:settings":
+    "Manage Places zones, categories and reconstruction preferences (includes zone coordinates)",
   "occupancy:settings": "Manage personal gym display and preferred bedtime",
   "training:settings": "Manage training synchronization schedule",
   "account:settings": "Manage account calendar time zone",
-  "workspace:settings": "Manage account-specific workspace device profiles and dashboards",
+  "workspace:settings":
+    "Manage account-specific workspace device profiles and dashboards",
   "integrations:read": "Read non-secret integration status",
   "integrations:sync": "Trigger supported integration synchronizations",
   "deployment:read": "Read production release and deployment status",
-  "deployment:write": "Deploy verified main commits to production (administrator only)",
+  "deployment:write":
+    "Deploy verified main commits to production (administrator only)",
   "pages:read": "Read your public pages and private page drafts",
   "pages:write": "Create and edit private page drafts",
   "pages:publish": "Publish, unpublish and approve live edits to your pages",
@@ -97,9 +103,12 @@ const scopeLabels: Record<Scope, string> = {
   "journal:write":
     "Write and delete private journal entries and resolve prompts",
   "journal:settings": "Manage private journal metrics and reminder rules",
-  "digital:settings": "Manage digital activity categorization rules and category labels",
-  "digital:detail": "Read your chronological app and hostname activity intervals, including exact timestamps",
-  "places:detail": "Read your named place visits, journeys and their timestamps; no raw GPS coordinates",
+  "digital:settings":
+    "Manage digital activity categorization rules and category labels",
+  "digital:detail":
+    "Read your chronological app and hostname activity intervals, including exact timestamps",
+  "places:detail":
+    "Read your named place visits, journeys and their timestamps; no raw GPS coordinates",
   "digital:summary":
     "Read private aggregate digital activity, including app and domain usage durations",
   "places:summary":
@@ -133,8 +142,14 @@ const scopeLabels: Record<Scope, string> = {
 };
 const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
   { name: "Widget Studio", scopes: ["widgets:studio", "widgets:publish"] },
-  { name: "Production deployment", scopes: ["deployment:read", "deployment:write"] },
-  { name: "Public pages", scopes: ["pages:read", "pages:write", "pages:publish"] },
+  {
+    name: "Production deployment",
+    scopes: ["deployment:read", "deployment:write"],
+  },
+  {
+    name: "Public pages",
+    scopes: ["pages:read", "pages:write", "pages:publish"],
+  },
   { name: "Nutrition", scopes: ["nutrition:read", "nutrition:write"] },
   {
     name: "Body & measurements",
@@ -153,16 +168,25 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
       "physical-activity:settings",
     ],
   },
-  { name: "Account & workspace", scopes: ["account:settings", "workspace:settings"] },
+  {
+    name: "Account & workspace",
+    scopes: ["account:settings", "workspace:settings"],
+  },
   { name: "Integrations", scopes: ["integrations:read", "integrations:sync"] },
   { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
-  { name: "Places & mobility", scopes: ["places:summary", "places:detail", "places:settings"] },
+  {
+    name: "Places & mobility",
+    scopes: ["places:summary", "places:detail", "places:settings"],
+  },
   { name: "Gym occupancy", scopes: ["occupancy:read", "occupancy:settings"] },
   {
     name: "Journal",
     scopes: ["journal:read", "journal:write", "journal:settings"],
   },
-  { name: "Digital activity", scopes: ["digital:summary", "digital:detail", "digital:settings"] },
+  {
+    name: "Digital activity",
+    scopes: ["digital:summary", "digital:detail", "digital:settings"],
+  },
   {
     name: "Files & collections",
     scopes: [
@@ -287,19 +311,36 @@ async function browserSession(
     return null;
   return sessionFor(request);
 }
-export function scopeEnabled(grants: ModuleGrants, scope: Scope, releaseAllowed = false, widgetAdmin = false) {
+export function scopeEnabled(
+  grants: ModuleGrants,
+  scope: Scope,
+  releaseAllowed = false,
+  widgetAdmin = false,
+) {
   if (scope.startsWith("widgets:")) return widgetAdmin;
   if (scope.startsWith("deployment:")) return releaseAllowed;
-  if (scope === "account:settings" || scope === "workspace:settings" || scope === "integrations:read") return true;
+  if (
+    scope === "account:settings" ||
+    scope === "workspace:settings" ||
+    scope === "integrations:read"
+  )
+    return true;
   if (scope === "integrations:sync") return grants.boostcamp;
-  if (scope === "physical-activity:settings") return grants.places && grants.boostcamp;
+  if (scope === "physical-activity:settings")
+    return grants.places && grants.boostcamp;
   if (scope === "places:settings") return grants.places;
   if (scope === "occupancy:settings") return grants.boostcamp;
   if (scope.startsWith("pages:")) return scopes.includes(scope);
-  if (scope === "places:summary" || scope === "places:detail") return grants.places;
+  if (scope === "places:summary" || scope === "places:detail")
+    return grants.places;
   if (scope === "occupancy:read") return grants.boostcamp;
   if (scope.startsWith("journal:")) return grants.journal;
-  if (scope === "digital:summary" || scope === "digital:detail" || scope === "digital:settings") return grants.digital_activity;
+  if (
+    scope === "digital:summary" ||
+    scope === "digital:detail" ||
+    scope === "digital:settings"
+  )
+    return grants.digital_activity;
   if (scope === "body:media-write") return grants.files && grants.weight;
   if (scope === "training:media-write") return grants.files && grants.boostcamp;
   if (scope.startsWith("nutrition:")) return grants.nutrition;
@@ -331,7 +372,12 @@ export async function activeMcpUser(userId: string) {
   const grants = { ...noModules };
   for (const name of moduleNames)
     grants[name] = user.role === "admin" || user[name] === true;
-  return { principal: { id: user.id, name: user.name }, grants, releaseAllowed: releaseAccess(user.id, user.role), widgetAdmin: user.role === "admin" };
+  return {
+    principal: { id: user.id, name: user.name },
+    grants,
+    releaseAllowed: releaseAccess(user.id, user.role),
+    widgetAdmin: user.role === "admin",
+  };
 }
 
 export interface McpAuthorization {
@@ -374,7 +420,14 @@ export async function authenticateMcp(
   const scopes = row.scope.split(" ");
   if (
     !user ||
-    !scopes.some((scope) => scopeEnabled(user.grants, scope as Scope, user.releaseAllowed, user.widgetAdmin))
+    !scopes.some((scope) =>
+      scopeEnabled(
+        user.grants,
+        scope as Scope,
+        user.releaseAllowed,
+        user.widgetAdmin,
+      ),
+    )
   ) {
     reply
       .code(403)
@@ -526,7 +579,14 @@ export async function registerOAuth(app: FastifyInstance) {
       !authRequest.scope
         .split(" ")
         .filter(Boolean)
-        .every((scope) => scopeEnabled(user.grants, scope as Scope, user.releaseAllowed, user.widgetAdmin))
+        .every((scope) =>
+          scopeEnabled(
+            user.grants,
+            scope as Scope,
+            user.releaseAllowed,
+            user.widgetAdmin,
+          ),
+        )
     )
       return reply.redirect(
         callbackUrl(authRequest, { error: "access_denied" }),
@@ -603,7 +663,14 @@ export async function registerOAuth(app: FastifyInstance) {
       body.decision !== "allow" ||
       !granted.length ||
       !user ||
-      !granted.every((value) => scopeEnabled(user.grants, value as Scope, user.releaseAllowed, user.widgetAdmin))
+      !granted.every((value) =>
+        scopeEnabled(
+          user.grants,
+          value as Scope,
+          user.releaseAllowed,
+          user.widgetAdmin,
+        ),
+      )
     )
       return completeConsent(reply, authRequest, { error: "access_denied" });
     const code = secret(),
@@ -658,7 +725,14 @@ export async function registerOAuth(app: FastifyInstance) {
           user &&
           grant.scope
             .split(" ")
-            .some((scope) => scopeEnabled(user.grants, scope as Scope, user.releaseAllowed, user.widgetAdmin))
+            .some((scope) =>
+              scopeEnabled(
+                user.grants,
+                scope as Scope,
+                user.releaseAllowed,
+                user.widgetAdmin,
+              ),
+            )
         );
       };
       if (body.grant_type === "authorization_code") {

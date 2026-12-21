@@ -105,7 +105,9 @@ const live = computed(() => {
       }
     : null;
 });
-const experimental = computed(() => live.value ? data.value?.experimental ?? null : null);
+const experimental = computed(() =>
+  live.value ? (data.value?.experimental ?? null) : null,
+);
 const level = computed(() => {
   const percentage = live.value?.percentage;
   if (percentage === undefined) return null;
@@ -249,7 +251,12 @@ const chartPoints = computed(() =>
     values: [
       bar.percentage === null
         ? "No data"
-        : bar.label + " · " + formatOccupancy(bar.percentage, bar.kind === "live" ? "live" : "aggregate"),
+        : bar.label +
+          " · " +
+          formatOccupancy(
+            bar.percentage,
+            bar.kind === "live" ? "live" : "aggregate",
+          ),
     ],
   })),
 );
@@ -332,7 +339,11 @@ onUnmounted(stopPolling);
 
 <template>
   <WidgetCard
-    tag="section" :title="standalone?'Live occupancy':'Gym Occupancy'" :icon="standalone?undefined:'gymOccupancy'" heading-id="gym-occupancy-heading" :heading-level="standalone?2:3"
+    tag="section"
+    :title="standalone ? 'Live occupancy' : 'Gym Occupancy'"
+    :icon="standalone ? undefined : 'gymOccupancy'"
+    heading-id="gym-occupancy-heading"
+    :heading-level="standalone ? 2 : 3"
     v-if="data?.studios.length"
     v-bind="$attrs"
     class="gym-occupancy"
@@ -340,7 +351,9 @@ onUnmounted(stopPolling);
       'dashboard-panel dashboard-inset gym-occupancy-standalone': standalone,
     }"
     aria-labelledby="gym-occupancy-heading"
-    :data-level="level" :refresh-error="!standalone&&error?error:undefined" @retry="load"
+    :data-level="level"
+    :refresh-error="!standalone && error ? error : undefined"
+    @retry="load"
   >
     <template #controls>
       <label class="gym-occupancy-picker">
@@ -370,9 +383,18 @@ onUnmounted(stopPolling);
       <div class="gym-occupancy-stat">
         <template v-if="live && level">
           <div class="gym-occupancy-reading">
-            <WidgetMetric :value="formatOccupancy(live.percentage)" :title="display.unit === 'people' ? 'Estimated from provider occupancy' : 'Provider occupancy'"/>
+            <WidgetMetric
+              :value="formatOccupancy(live.percentage)"
+              :title="
+                display.unit === 'people'
+                  ? 'Estimated from provider occupancy'
+                  : 'Provider occupancy'
+              "
+            />
             <span class="home-note">{{ levelLabels[level] }}</span>
-            <span v-if="display.unit === 'people'" class="gym-occupancy-source">Provider estimate</span>
+            <span v-if="display.unit === 'people'" class="gym-occupancy-source"
+              >Provider estimate</span
+            >
           </div>
         </template>
         <p
@@ -381,16 +403,30 @@ onUnmounted(stopPolling);
           "
           class="home-note gym-occupancy-status"
         >
-          Live data is stale. Last reading {{ formatOccupancy(latest.percentage) }}.
+          Live data is stale. Last reading
+          {{ formatOccupancy(latest.percentage) }}.
         </p>
         <p v-else class="home-note gym-occupancy-status">
           No current occupancy reading.
         </p>
-        <p v-if="experimental && experimental.estimatedPeople !== null" class="gym-occupancy-estimate">
-          <strong>~{{ Math.round(experimental.estimatedPeople) }} {{ Math.round(experimental.estimatedPeople) === 1 ? "person" : "people" }}</strong>
+        <p
+          v-if="experimental && experimental.estimatedPeople !== null"
+          class="gym-occupancy-estimate"
+        >
+          <strong
+            >~{{ Math.round(experimental.estimatedPeople) }}
+            {{
+              Math.round(experimental.estimatedPeople) === 1
+                ? "person"
+                : "people"
+            }}</strong
+          >
           <span>Model estimate</span>
         </p>
-        <div v-if="latest || (standalone && trend)" class="gym-occupancy-details">
+        <div
+          v-if="latest || (standalone && trend)"
+          class="gym-occupancy-details"
+        >
           <p v-if="standalone && trend" class="home-note">{{ trend }}</p>
           <time
             v-if="latest"
@@ -440,34 +476,79 @@ onUnmounted(stopPolling);
     </div>
 
     <template v-if="data.studio" #footer>
-      <p v-if="gymAdvice" class="home-note"><strong>{{gymAdvice}}</strong></p>
-      <WidgetAction v-if="standalone" href="/more?settings=preferences#bedtime" icon="calendar">Bedtime</WidgetAction>
+      <p v-if="gymAdvice" class="home-note">
+        <strong>{{ gymAdvice }}</strong>
+      </p>
+      <WidgetAction
+        v-if="standalone"
+        href="/more?settings=preferences#bedtime"
+        icon="calendar"
+        >Bedtime</WidgetAction
+      >
       <WidgetAction v-else href="/training#occupancy">Details</WidgetAction>
     </template>
-    <details v-if="standalone && experimental && experimental.estimatedPeople !== null" class="gym-occupancy-model">
+    <details
+      v-if="standalone && experimental && experimental.estimatedPeople !== null"
+      class="gym-occupancy-model"
+    >
       <summary>Experimental model</summary>
       <dl>
         <div v-if="experimental.plausibleRange">
           <dt>Plausible range</dt>
-          <dd>{{ experimental.plausibleRange.low }}–{{ experimental.plausibleRange.high }} people</dd>
+          <dd>
+            {{ experimental.plausibleRange.low }}–{{
+              experimental.plausibleRange.high
+            }}
+            people
+          </dd>
         </div>
         <div>
           <dt>Training data</dt>
-          <dd>{{ experimental.observations }} observations · {{ experimental.visits }} visits</dd>
+          <dd>
+            {{ experimental.observations }} observations ·
+            {{ experimental.visits }} visits
+          </dd>
         </div>
-        <div v-if="experimental.evaluation.model && experimental.evaluation.provider">
+        <div
+          v-if="
+            experimental.evaluation.model && experimental.evaluation.provider
+          "
+        >
           <dt>Replay MAE</dt>
-          <dd>{{ experimental.evaluation.model.mae.toFixed(1) }} people · provider {{ experimental.evaluation.provider.mae.toFixed(1) }}</dd>
+          <dd>
+            {{ experimental.evaluation.model.mae.toFixed(1) }} people · provider
+            {{ experimental.evaluation.provider.mae.toFixed(1) }}
+          </dd>
         </div>
       </dl>
-      <p class="home-note">Experimental headcount estimate, not a measured count. The chart and recommendation use provider-scale occupancy.</p>
+      <p class="home-note">
+        Experimental headcount estimate, not a measured count. The chart and
+        recommendation use provider-scale occupancy.
+      </p>
     </details>
-    <p v-if="standalone&&error" role="status" class="home-note gym-occupancy-status">
+    <p
+      v-if="standalone && error"
+      role="status"
+      class="home-note gym-occupancy-status"
+    >
       {{ error }}
     </p>
   </WidgetCard>
-  <WidgetCard v-else-if="!standalone&&error" tag="section" title="Gym Occupancy" icon="gymOccupancy" v-bind="$attrs" aria-label="Gym Occupancy">
-    <WidgetState title="Unable to refresh gym occupancy" :description="error" icon="warning" action="Retry" @action="load"/>
+  <WidgetCard
+    v-else-if="!standalone && error"
+    tag="section"
+    title="Gym Occupancy"
+    icon="gymOccupancy"
+    v-bind="$attrs"
+    aria-label="Gym Occupancy"
+  >
+    <WidgetState
+      title="Unable to refresh gym occupancy"
+      :description="error"
+      icon="warning"
+      action="Retry"
+      @action="load"
+    />
   </WidgetCard>
   <slot
     v-if="standalone && data?.studio"

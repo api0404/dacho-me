@@ -34,9 +34,10 @@ export async function settings(user: string) {
     'SELECT timezone,retention_days AS "retentionDays",purged_before AS "purgedBefore" FROM digital_activity.settings WHERE user_id=$1',
     [user],
   );
-  return (
-    { ...(row ?? { retentionDays: 365, purgedBefore: null }), timezone: await accountTimezone(user) }
-  );
+  return {
+    ...(row ?? { retentionDays: 365, purgedBefore: null }),
+    timezone: await accountTimezone(user),
+  };
 }
 export async function devices(user: string) {
   return (
@@ -158,10 +159,7 @@ export async function revoke(user: string, id: string) {
   if (!result.rowCount) throw new HttpError(404, "Device unavailable.");
   return { revoked: true };
 }
-export async function saveSettings(
-  user: string,
-  retentionDays: number,
-) {
+export async function saveSettings(user: string, retentionDays: number) {
   return inTransaction(postgresPool(), async (db) => {
     await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [
       user,
@@ -269,7 +267,11 @@ export async function rules(user: string): Promise<Rule[]> {
 }
 // Match app rules using the same normalization as analytics.
 const ruleKey = (rule: Rule) =>
-  rule.kind + ":" + (rule.kind === "app" ? rule.pattern.toLowerCase().replace(/\.exe$/, "") : rule.pattern);
+  rule.kind +
+  ":" +
+  (rule.kind === "app"
+    ? rule.pattern.toLowerCase().replace(/\.exe$/, "")
+    : rule.pattern);
 
 export async function upsertRules(user: string, input: Rule[]) {
   const items = parse(rulesSchema.min(1), input);
@@ -277,7 +279,9 @@ export async function upsertRules(user: string, input: Rule[]) {
   if (keys.size !== items.length)
     throw new HttpError(400, "Duplicate digital activity rule in batch.");
   return inTransaction(postgresPool(), async (db) => {
-    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [
+      user,
+    ]);
     const existing = await rules(user);
     // Explicitly supplied rules take precedence; preserve all unrelated rules
     // and their relative order. Never silently truncate the configured rules.
@@ -288,18 +292,39 @@ export async function upsertRules(user: string, input: Rule[]) {
     return saveRules(user, merged);
   });
 }
-export async function deleteRules(user: string, input: Pick<Rule, "kind" | "pattern">[]) {
-  const validated = parse(rulesSchema.min(1), input.map(rule => ({ ...rule, category: "Validation" })));
+export async function deleteRules(
+  user: string,
+  input: Pick<Rule, "kind" | "pattern">[],
+) {
+  const validated = parse(
+    rulesSchema.min(1),
+    input.map((rule) => ({ ...rule, category: "Validation" })),
+  );
   const keys = new Set(validated.map(ruleKey));
-  return inTransaction(postgresPool(), async db => {
-    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
-    return saveRules(user, (await rules(user)).filter(rule => !keys.has(ruleKey(rule))));
+  return inTransaction(postgresPool(), async (db) => {
+    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [
+      user,
+    ]);
+    return saveRules(
+      user,
+      (await rules(user)).filter((rule) => !keys.has(ruleKey(rule))),
+    );
   });
 }
 export async function renameCategory(user: string, from: string, to: string) {
-  return inTransaction(postgresPool(), async db => {
-    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
-    return saveRules(user, parse(rulesSchema, (await rules(user)).map(rule => rule.category === from ? { ...rule, category: to } : rule)));
+  return inTransaction(postgresPool(), async (db) => {
+    await db.query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [
+      user,
+    ]);
+    return saveRules(
+      user,
+      parse(
+        rulesSchema,
+        (await rules(user)).map((rule) =>
+          rule.category === from ? { ...rule, category: to } : rule,
+        ),
+      ),
+    );
   });
 }
 export async function saveRules(user: string, items: Rule[]) {

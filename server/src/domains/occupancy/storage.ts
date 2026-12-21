@@ -65,7 +65,7 @@ const studioColumns =
 
 export async function connection() {
   const { rows } = await postgresConnection().query<Connection>(`
-    SELECT credential_secret,session_secret,state,${epoch("last_success")},${epoch("coalesce(retry_at,to_timestamp(0))","retry_at")}
+    SELECT credential_secret,session_secret,state,${epoch("last_success")},${epoch("coalesce(retry_at,to_timestamp(0))", "retry_at")}
     FROM integrations.connections WHERE id='mysports'
   `);
   return (
@@ -538,7 +538,9 @@ export async function occupancyHistory(
 
 export type OccupancyDisplay = { unit: "people" | "percent"; capacity: number };
 
-export async function occupancyDisplay(userId: string): Promise<OccupancyDisplay> {
+export async function occupancyDisplay(
+  userId: string,
+): Promise<OccupancyDisplay> {
   const result = await postgresConnection().query<OccupancyDisplay>(
     "SELECT unit, capacity FROM occupancy.display_preferences WHERE user_id=$1",
     [userId],
@@ -546,7 +548,10 @@ export async function occupancyDisplay(userId: string): Promise<OccupancyDisplay
   return result.rows[0] ?? { unit: "people", capacity: 25 };
 }
 
-export async function saveOccupancyDisplay(userId: string, display: OccupancyDisplay) {
+export async function saveOccupancyDisplay(
+  userId: string,
+  display: OccupancyDisplay,
+) {
   await postgresConnection().query(
     `INSERT INTO occupancy.display_preferences (user_id,unit,capacity)
      VALUES ($1,$2,$3)
@@ -662,7 +667,12 @@ export async function overview(
     recommendation,
     accuracy: await forecastAccuracy(studio, history, now, start, profile),
     experimental: live
-      ? await readAdaptiveOccupancy(userId, studio.id, display.capacity, now).catch(() => {
+      ? await readAdaptiveOccupancy(
+          userId,
+          studio.id,
+          display.capacity,
+          now,
+        ).catch(() => {
           console.error("Experimental gym occupancy estimate unavailable.");
           return null;
         })

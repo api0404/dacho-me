@@ -51,4 +51,3 @@ export function nextLocalHour(after: number, zone: string) {
     ? earlier
     : candidate + (60 - offset) * minute;
 }
-

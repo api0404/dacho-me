@@ -56,34 +56,53 @@ const digitalView = computed(
     locationUrl.value.pathname === "/more" &&
     locationUrl.value.searchParams.get("view") === "digital-activity",
 );
-const analyticsView = computed(() => locationUrl.value.pathname === "/more" && locationUrl.value.searchParams.get("view") === "analytics");
-const journalView = computed(() => locationUrl.value.pathname === "/more" && locationUrl.value.searchParams.get("view") === "journal" && !locationUrl.value.searchParams.has("settings"));
-const timelineView = computed(() => locationUrl.value.pathname === "/more" && locationUrl.value.searchParams.get("view") === "timeline" && !locationUrl.value.searchParams.has("settings"));
+const analyticsView = computed(
+  () =>
+    locationUrl.value.pathname === "/more" &&
+    locationUrl.value.searchParams.get("view") === "analytics",
+);
+const journalView = computed(
+  () =>
+    locationUrl.value.pathname === "/more" &&
+    locationUrl.value.searchParams.get("view") === "journal" &&
+    !locationUrl.value.searchParams.has("settings"),
+);
+const timelineView = computed(
+  () =>
+    locationUrl.value.pathname === "/more" &&
+    locationUrl.value.searchParams.get("view") === "timeline" &&
+    !locationUrl.value.searchParams.has("settings"),
+);
 const label = computed(() =>
-  timelineView.value ? "Timeline" : journalView.value ? "Journal" : analyticsView.value ? "Analytics" :
-  digitalView.value
-    ? "Digital Activity"
-    : (
-        {
-          goals: "Goals",
-          home: "Home",
-          more: "More",
-          changelog: "Changelog",
-          places: "Places",
-          pages: "Pages",
-          admin: "Admin",
-          library: "Files",
-          nutrition: "Nutrition",
-          weight: "Body",
-          boostcamp: "Activity",
-          account:
-            locationUrl.value.pathname === "/pages"
-              ? "Pages"
-              : locationUrl.value.pathname === "/admin"
-                ? "Admin"
-                : "Account",
-        } as Record<string, string>
-      )[currentPage.value] || "dacho.me",
+  timelineView.value
+    ? "Timeline"
+    : journalView.value
+      ? "Journal"
+      : analyticsView.value
+        ? "Analytics"
+        : digitalView.value
+          ? "Digital Activity"
+          : (
+              {
+                goals: "Goals",
+                home: "Home",
+                more: "More",
+                changelog: "Changelog",
+                places: "Places",
+                pages: "Pages",
+                admin: "Admin",
+                library: "Files",
+                nutrition: "Nutrition",
+                weight: "Body",
+                boostcamp: "Activity",
+                account:
+                  locationUrl.value.pathname === "/pages"
+                    ? "Pages"
+                    : locationUrl.value.pathname === "/admin"
+                      ? "Admin"
+                      : "Account",
+              } as Record<string, string>
+            )[currentPage.value] || "dacho.me",
 );
 const roots: Record<string, string> = {
   goals: "/goals",
@@ -111,7 +130,10 @@ const root = computed(() =>
 );
 const deep = computed(
   () =>
-    timelineView.value || journalView.value || analyticsView.value || digitalView.value ||
+    timelineView.value ||
+    journalView.value ||
+    analyticsView.value ||
+    digitalView.value ||
     locationUrl.value.searchParams.has("goal") ||
     !!settingsArea.value ||
     ["/files", "/account", "/admin", "/pages", "/places"].includes(
@@ -122,7 +144,24 @@ const deep = computed(
     !!locationUrl.value.searchParams.get("session") ||
     !!locationUrl.value.searchParams.get("exercise"),
 );
-const activityRoot = computed(() => currentPage.value === "boostcamp" && !deep.value && !locationUrl.value.searchParams.has("sportSession") && !locationUrl.value.searchParams.has("day") && ["", "#overview", "#sessions", "#all-sessions", "#workouts", "#program"].includes(locationUrl.value.hash) && !["activity","movement","exercises","media","occupancy"].includes(locationUrl.value.searchParams.get("view") || ""));
+const activityRoot = computed(
+  () =>
+    currentPage.value === "boostcamp" &&
+    !deep.value &&
+    !locationUrl.value.searchParams.has("sportSession") &&
+    !locationUrl.value.searchParams.has("day") &&
+    [
+      "",
+      "#overview",
+      "#sessions",
+      "#all-sessions",
+      "#workouts",
+      "#program",
+    ].includes(locationUrl.value.hash) &&
+    !["activity", "movement", "exercises", "media", "occupancy"].includes(
+      locationUrl.value.searchParams.get("view") || "",
+    ),
+);
 const title = computed(() =>
   settingsArea.value
     ? settingsArea.value === "all"
@@ -200,7 +239,9 @@ const exportAvailable = computed(
 const settingsLink = computed(() =>
   section.value === "boostcamp" || section.value === "nutrition"
     ? "/more?settings=preferences"
-    : section.value === "weight" ? "/goals" : undefined,
+    : section.value === "weight"
+      ? "/goals"
+      : undefined,
 );
 let lastResume = 0;
 let relaxedHeight = innerHeight,
@@ -343,7 +384,13 @@ async function runToastAction() {
         href="#upload"
         >Upload</a
       >
-      <a v-if="activityRoot" class="app-icon-button" href="/training?action=log#all-sessions" aria-label="Add activity"><AppIcon name="add" /></a>
+      <a
+        v-if="activityRoot"
+        class="app-icon-button"
+        href="/training?action=log#all-sessions"
+        aria-label="Add activity"
+        ><AppIcon name="add"
+      /></a>
       <button
         v-if="settingsLink || exportAvailable"
         type="button"
@@ -396,9 +443,9 @@ async function runToastAction() {
       </div></Teleport
     >
     <AppSheet :open="sheet" :title="label + ' actions'" @close="sheet = false">
-      <a v-if="settingsLink" :href="settingsLink" class="app-menu-link"
-        >{{ section === 'weight' ? 'Weight goals' : label + ' settings' }}</a
-      >
+      <a v-if="settingsLink" :href="settingsLink" class="app-menu-link">{{
+        section === "weight" ? "Weight goals" : label + " settings"
+      }}</a>
       <JsonExportButton
         v-if="exportAvailable && exportScope"
         :scope="exportScope"

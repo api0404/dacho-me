@@ -5,10 +5,22 @@ import AccountMenu from "../../shared/mobile/AccountMenu.vue";
 import { appUser, loadAccess } from "../../shared/mobile/access";
 import { locationUrl } from "../../shared/navigation";
 import { signInUrl } from "../../shared/session";
-const Timeline = defineAsyncComponent(() => import("../timeline/TimelinePage.vue"));
-const timeline = computed(() => locationUrl.value.searchParams.get("view") === "timeline" && !locationUrl.value.searchParams.has("settings"));
-const Analytics = defineAsyncComponent(() => import("../analytics/AnalyticsPage.vue"));
-const analytics = computed(() => locationUrl.value.searchParams.get("view") === "analytics" && !locationUrl.value.searchParams.has("settings"));
+const Timeline = defineAsyncComponent(
+  () => import("../timeline/TimelinePage.vue"),
+);
+const timeline = computed(
+  () =>
+    locationUrl.value.searchParams.get("view") === "timeline" &&
+    !locationUrl.value.searchParams.has("settings"),
+);
+const Analytics = defineAsyncComponent(
+  () => import("../analytics/AnalyticsPage.vue"),
+);
+const analytics = computed(
+  () =>
+    locationUrl.value.searchParams.get("view") === "analytics" &&
+    !locationUrl.value.searchParams.has("settings"),
+);
 const Journal = defineAsyncComponent(
   () => import("../journal/JournalPage.vue"),
 );

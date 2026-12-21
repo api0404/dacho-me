@@ -9,7 +9,14 @@ import {
 import { HttpError } from "../../shared/errors.js";
 import { requireAdmin, requireAnyModule } from "../identity/authorization.js";
 import { assertConnectionIdle } from "../../integrations/runtime/lifecycle.js";
-import { credentialInput,studioConfig as config,adminOverview,publicDirectory,saveCredentials,reauthenticate } from "../../integrations/jobs/mysports.js";
+import {
+  credentialInput,
+  studioConfig as config,
+  adminOverview,
+  publicDirectory,
+  saveCredentials,
+  reauthenticate,
+} from "../../integrations/jobs/mysports.js";
 export { startOccupancyScheduler } from "../../integrations/jobs/mysports.js";
 import {
   modelForecastSnapshots,
@@ -45,19 +52,25 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
   const admin = { onRequest: requireAdmin };
   registerHeadcountRoutes(app);
   app.get("/training/occupancy/display", training, async (request, reply) => {
-    return reply.header("Cache-Control", "private, no-store").send(
-      await occupancyDisplay(request.principal!.id),
-    );
+    return reply
+      .header("Cache-Control", "private, no-store")
+      .send(await occupancyDisplay(request.principal!.id));
   });
   app.put("/training/occupancy/display", training, async (request, reply) => {
-    const parsed = z.object({
-      unit: z.enum(["people", "percent"]),
-      capacity: z.number().int().min(1).max(10000),
-    }).safeParse(request.body);
-    if (!parsed.success) throw new HttpError(400, "Choose an occupancy unit and a capacity of 1–10000 people.");
-    return reply.header("Cache-Control", "private, no-store").send(
-      await saveOccupancyDisplay(request.principal!.id, parsed.data),
-    );
+    const parsed = z
+      .object({
+        unit: z.enum(["people", "percent"]),
+        capacity: z.number().int().min(1).max(10000),
+      })
+      .safeParse(request.body);
+    if (!parsed.success)
+      throw new HttpError(
+        400,
+        "Choose an occupancy unit and a capacity of 1–10000 people.",
+      );
+    return reply
+      .header("Cache-Control", "private, no-store")
+      .send(await saveOccupancyDisplay(request.principal!.id, parsed.data));
   });
   app.get("/training/occupancy", training, async (request) => {
     const parsed = z
@@ -254,7 +267,7 @@ export async function registerOccupancyRoutes(app: FastifyInstance) {
       await client.query(
         "INSERT INTO integrations.connections (provider,retry_at) VALUES ('mysports',to_timestamp(0)) ON CONFLICT DO NOTHING",
       );
-      await assertConnectionIdle(client,"mysports");
+      await assertConnectionIdle(client, "mysports");
       await client.query(
         `
         INSERT INTO occupancy.studios AS studio (connection_id,tenant,external_id,name,time_zone,enabled,shared)

@@ -204,7 +204,9 @@ export function registerSupplementalTrackerTools(
           groupBy: z
             .enum(["apps", "domains", "categories"])
             .default("categories"),
-          basis: z.enum(["confirmed", "inferred", "foreground"]).default("confirmed"),
+          basis: z
+            .enum(["confirmed", "inferred", "foreground"])
+            .default("confirmed"),
           ...pageInput,
         },
       },
@@ -212,8 +214,20 @@ export function registerSupplementalTrackerTools(
         run(scope, async () => {
           const data = await report({ from: input.from, to: input.to });
           if (input.basis === "foreground" && input.groupBy !== "apps")
-            throw new HttpError(400, "Foreground rankings are available for apps only.");
-          const rankings = input.basis === "foreground" ? data.foregroundApps : input.basis === "inferred" ? ({ apps: data.inferredApps, domains: data.inferredDomains, categories: data.inferredCategories })[input.groupBy] : data[input.groupBy];
+            throw new HttpError(
+              400,
+              "Foreground rankings are available for apps only.",
+            );
+          const rankings =
+            input.basis === "foreground"
+              ? data.foregroundApps
+              : input.basis === "inferred"
+                ? {
+                    apps: data.inferredApps,
+                    domains: data.inferredDomains,
+                    categories: data.inferredCategories,
+                  }[input.groupBy]
+                : data[input.groupBy];
           return {
             from: data.from,
             to: data.to,

@@ -382,10 +382,32 @@
   }
 }
 
-.places-page .places-time-unclassified { background: #688f9c; }
-.places-page .places-time-uncertain { background: repeating-linear-gradient(135deg, #85888d 0 3px, #b0b3b7 3px 6px); }
+.places-page .places-time-unclassified {
+  background: #688f9c;
+}
+.places-page .places-time-uncertain {
+  background: repeating-linear-gradient(135deg, #85888d 0 3px, #b0b3b7 3px 6px);
+}
 
-.places-segment-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; list-style: none; }
-.places-segment-details > summary::-webkit-details-marker { display: none; }
-.places-segment-details[open] > summary .places-chevron { transform: rotate(90deg); }
-.places-page .places-time-bar > .places-time-movement.places-time-reconstructed { background: repeating-linear-gradient(135deg, #b69156 0 5px, color-mix(in srgb, #b69156 60%, var(--panel)) 5px 8px); }
+.places-segment-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  list-style: none;
+}
+.places-segment-details > summary::-webkit-details-marker {
+  display: none;
+}
+.places-segment-details[open] > summary .places-chevron {
+  transform: rotate(90deg);
+}
+.places-page
+  .places-time-bar
+  > .places-time-movement.places-time-reconstructed {
+  background: repeating-linear-gradient(
+    135deg,
+    #b69156 0 5px,
+    color-mix(in srgb, #b69156 60%, var(--panel)) 5px 8px
+  );
+}

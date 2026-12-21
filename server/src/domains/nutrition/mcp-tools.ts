@@ -1,5 +1,8 @@
 import { appOrigin } from "../../shared/origins.js";
-import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -169,7 +172,9 @@ function dateFor(
   timezone: string,
   fallback = today(timezone),
 ) {
-  const result = validDay(explicit ?? (stamp ? dayOf(stamp, timezone) : fallback));
+  const result = validDay(
+    explicit ?? (stamp ? dayOf(stamp, timezone) : fallback),
+  );
   entryTime(result, stamp, timezone);
   return result;
 }
@@ -443,13 +448,15 @@ export function registerNutritionTools(
             input.start ??
             (input.consumedAfter
               ? dayOf(input.consumedAfter, timezone)
-              : (firstWindow ?? input.end ?? await accountToday(userId)));
+              : (firstWindow ?? input.end ?? (await accountToday(userId))));
           const end =
             input.end ??
             (input.consumedBefore
               ? dayOf(input.consumedBefore, timezone)
               : (lastWindow ??
-                (input.start || input.consumedAfter ? await accountToday(userId) : start)));
+                (input.start || input.consumedAfter
+                  ? await accountToday(userId)
+                  : start)));
           return readNutrition(userId, start, end, {
             ...input,
             includeEntries:
@@ -521,7 +528,11 @@ export function registerNutritionTools(
           let food: Food | undefined;
           let date: string | undefined;
           try {
-            const selectedDay = dateFor(item.day ?? input.day, item.consumedAt, await accountTimezone(userId));
+            const selectedDay = dateFor(
+              item.day ?? input.day,
+              item.consumedAt,
+              await accountTimezone(userId),
+            );
             date = selectedDay;
             // The inbox retains the nutrition lock across the batch. Take it before
             // per-item receipts in both transports to avoid reversing lock order.
@@ -692,7 +703,12 @@ export function registerNutritionTools(
                   422,
                   "Select a food profile before changing the quantity.",
                 );
-              const date = dateFor(item.day, item.consumedAt, await accountTimezone(userId), current.day);
+              const date = dateFor(
+                item.day,
+                item.consumedAt,
+                await accountTimezone(userId),
+                current.day,
+              );
               const food =
                 item.quantity && foodId
                   ? await findFood(userId, foodId)
@@ -764,7 +780,7 @@ export function registerNutritionTools(
         if (input.day && input.days)
           throw new HttpError(400, "Supply day or days.");
         if (!input.days) {
-          const date = validDay(input.day ?? await accountToday(userId));
+          const date = validDay(input.day ?? (await accountToday(userId)));
           await setDayComplete(userId, date, input.complete);
           return {
             day: date,

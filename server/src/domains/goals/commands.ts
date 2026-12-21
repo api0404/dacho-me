@@ -272,7 +272,12 @@ export async function saveGoal(
       origin: prior?.origin ?? "",
       revision: randomUUID(),
     };
-    draft.baseline ??= baselineFor(draft, data, draft.createdAt, await accountTimezone(user, client));
+    draft.baseline ??= baselineFor(
+      draft,
+      data,
+      draft.createdAt,
+      await accountTimezone(user, client),
+    );
     const result = await writeGoal(
       client,
       user,

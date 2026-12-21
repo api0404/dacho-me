@@ -11,7 +11,16 @@ import { fingerprint } from "../../shared/intent.js";
 import { HttpError } from "../../shared/errors.js";
 import { requireBrowser } from "./authorization.js";
 import { normalizeProfileSlug } from "./profile-slugs.js";
-import { pageTypeSchema, pageWidthSchema, parsePageBlocks, blockAssetIds, renderTypedPage, type PageType, type PageWidth, type PageBlock } from "./public-page-blocks.js";
+import {
+  pageTypeSchema,
+  pageWidthSchema,
+  parsePageBlocks,
+  blockAssetIds,
+  renderTypedPage,
+  type PageType,
+  type PageWidth,
+  type PageBlock,
+} from "./public-page-blocks.js";
 
 type Link = { label: string; url: string; pinned: boolean };
 type Feature =
@@ -67,7 +76,24 @@ type PageRow = Details & {
   blocks: PageBlock[];
   published_content: PublishedContent | null;
 };
-type PublishedContent = Pick<PageRow, "name"|"bio"|"instagram"|"github"|"website"|"links"|"featured"|"seo_title"|"seo_description"|"introduction"|"featured_title"|"indexable"|"page_type"|"layout_width"|"blocks">;
+type PublishedContent = Pick<
+  PageRow,
+  | "name"
+  | "bio"
+  | "instagram"
+  | "github"
+  | "website"
+  | "links"
+  | "featured"
+  | "seo_title"
+  | "seo_description"
+  | "introduction"
+  | "featured_title"
+  | "indexable"
+  | "page_type"
+  | "layout_width"
+  | "blocks"
+>;
 
 export async function indexablePublicPaths() {
   const { rows } = await postgresConnection().query<{ slug: string }>(
@@ -124,9 +150,14 @@ const pageImageUrl = (
       version
     : null;
 
-export async function readVisiblePageAsset(pageId: string, slug: string, assetId: string) {
-  return (await postgresConnection().query<{mime:string;bytes:Buffer}>(
-    `SELECT a.mime,a.bytes FROM identity.public_page_assets a JOIN identity.public_pages p ON p.id=a.page_id
+export async function readVisiblePageAsset(
+  pageId: string,
+  slug: string,
+  assetId: string,
+) {
+  return (
+    await postgresConnection().query<{ mime: string; bytes: Buffer }>(
+      `SELECT a.mime,a.bytes FROM identity.public_page_assets a JOIN identity.public_pages p ON p.id=a.page_id
       WHERE p.id=$1 AND p.slug=$2 AND a.id::text=$3 AND EXISTS (
         SELECT 1 FROM jsonb_array_elements(coalesce(p.published_content->'blocks',p.blocks)) AS b(block)
         WHERE NOT coalesce((block->>'hidden')::boolean,false)
@@ -134,24 +165,31 @@ export async function readVisiblePageAsset(pageId: string, slug: string, assetId
             OR (block->>'kind'='gallery' AND EXISTS (
               SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(block->'images')='array' THEN block->'images' ELSE '[]'::jsonb END) AS i(image)
               WHERE image->>'assetId'=$3)))
-      )`,[pageId,slug,assetId]
-  )).rows[0];
+      )`,
+      [pageId, slug, assetId],
+    )
+  ).rows[0];
 }
 
 export async function readPublicPageAsset(pageId: string, assetId: string) {
-  return (await postgresConnection().query<{ mime: string; bytes: Buffer }>(
-    "SELECT mime,bytes FROM identity.public_page_assets WHERE page_id=$1 AND id::text=$2", [pageId, assetId]
-  )).rows[0];
+  return (
+    await postgresConnection().query<{ mime: string; bytes: Buffer }>(
+      "SELECT mime,bytes FROM identity.public_page_assets WHERE page_id=$1 AND id::text=$2",
+      [pageId, assetId],
+    )
+  ).rows[0];
 }
 
 export async function readPublishedPageImage(pageId: string, version: string) {
-  return (await postgresConnection().query<{ mime: string; bytes: Buffer }>(
-    `SELECT i.mime,i.bytes FROM identity.public_page_images i JOIN identity.public_pages p ON p.id=i.page_id
+  return (
+    await postgresConnection().query<{ mime: string; bytes: Buffer }>(
+      `SELECT i.mime,i.bytes FROM identity.public_page_images i JOIN identity.public_pages p ON p.id=i.page_id
      WHERE p.id=$1 AND p.slug IS NOT NULL AND p.published_content IS NULL AND i.version=$2
      UNION ALL SELECT i.mime,i.bytes FROM identity.public_page_published_images i JOIN identity.public_pages p ON p.id=i.page_id
      WHERE p.id=$1 AND p.slug IS NOT NULL AND p.published_content IS NOT NULL AND i.version=$2`,
-    [pageId, version],
-  )).rows[0];
+      [pageId, version],
+    )
+  ).rows[0];
 }
 
 export async function readPageImage(pageId: string) {
@@ -185,7 +223,12 @@ export async function ownedPublicPages(user: string) {
       layoutWidth: row.layout_width,
       blocks: row.blocks,
       hasUnpublishedChanges: row.published_content !== null,
-      pageImage: row.imageVersion ? "/api/account/public-pages/" + encodeURIComponent(id) + "/image?v=" + row.imageVersion : null,
+      pageImage: row.imageVersion
+        ? "/api/account/public-pages/" +
+          encodeURIComponent(id) +
+          "/image?v=" +
+          row.imageVersion
+        : null,
     };
   });
 }
@@ -246,7 +289,8 @@ export async function displayPublicPage(
             label: item.label || name,
             description: item.description,
             url:
-              fileOrigin + "/collection/" +
+              fileOrigin +
+              "/collection/" +
               encodeURIComponent(item.collectionId),
           },
         ]
@@ -259,7 +303,7 @@ export async function displayPublicPage(
   const profile = {
     pageType: row.page_type,
     layoutWidth: row.layout_width,
-    blocks: row.blocks.filter(block => !block.hidden),
+    blocks: row.blocks.filter((block) => !block.hidden),
     seoTitle: row.seo_title,
     seoDescription: row.seo_description,
     introduction: row.introduction,
@@ -286,12 +330,31 @@ export async function displayPublicPage(
   };
   if (row.page_type !== "profile" || profile.blocks.length) {
     const allLinks = [...profile.links];
-    const add = (label: string, url: string) => { if (!allLinks.some(link => link.url === url)) allLinks.push({ label, url, pinned: false }); };
+    const add = (label: string, url: string) => {
+      if (!allLinks.some((link) => link.url === url))
+        allLinks.push({ label, url, pinned: false });
+    };
     if (profile.website) add("Website", profile.website);
-    if (profile.github) add("GitHub", "https://github.com/" + encodeURIComponent(profile.github));
-    if (profile.instagram) add("Instagram", "https://www.instagram.com/" + encodeURIComponent(profile.instagram) + "/");
-    return { ...profile, renderedHtml: renderTypedPage({ ...profile, links: allLinks },
-      id => "/api/profile/asset?slug=" + encodeURIComponent(slug) + "&id=" + encodeURIComponent(id)) };
+    if (profile.github)
+      add("GitHub", "https://github.com/" + encodeURIComponent(profile.github));
+    if (profile.instagram)
+      add(
+        "Instagram",
+        "https://www.instagram.com/" +
+          encodeURIComponent(profile.instagram) +
+          "/",
+      );
+    return {
+      ...profile,
+      renderedHtml: renderTypedPage(
+        { ...profile, links: allLinks },
+        (id) =>
+          "/api/profile/asset?slug=" +
+          encodeURIComponent(slug) +
+          "&id=" +
+          encodeURIComponent(id),
+      ),
+    };
   }
   return { ...profile, renderedHtml: undefined };
 }
@@ -324,12 +387,24 @@ const formSchema = {
   additionalProperties: false,
   required: ["name", "bio", "links", "featured"],
   properties: {
-    pageType: { type: "string", enum: ["profile","project","article","blank"] },
-    layoutWidth: { type: "string", enum: ["compact","standard","wide"] },
-    blocks: { type: "array", maxItems: 40, items: { type: "object", additionalProperties: true } },
+    pageType: {
+      type: "string",
+      enum: ["profile", "project", "article", "blank"],
+    },
+    layoutWidth: { type: "string", enum: ["compact", "standard", "wide"] },
+    blocks: {
+      type: "array",
+      maxItems: 40,
+      items: { type: "object", additionalProperties: true },
+    },
     draftOnly: { type: "boolean" },
     previewPageId: limited(128),
-    expectedRevision: { type: "string", minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{43}$" },
+    expectedRevision: {
+      type: "string",
+      minLength: 43,
+      maxLength: 43,
+      pattern: "^[A-Za-z0-9_-]{43}$",
+    },
     seoTitle: limited(120),
     seoDescription: limited(300),
     introduction: limited(1500),
@@ -422,7 +497,7 @@ function cleanForm(
   };
 }
 
-const pageLimit = (admin: boolean) => admin ? 50 : 10;
+const pageLimit = (admin: boolean) => (admin ? 50 : 10);
 
 async function save(
   user: string,
@@ -447,11 +522,15 @@ async function save(
       if (id && expectedRevision) await checkedPage(user, id, expectedRevision);
 
       if (!existing) {
-        const { rows } = await db.query<{ count: number }>("SELECT count(*)::int AS count FROM identity.public_pages WHERE user_id=$1", [user]);
-        if (rows[0].count >= pageLimit(admin)) throw new HttpError(409, "Your public page limit has been reached.");
+        const { rows } = await db.query<{ count: number }>(
+          "SELECT count(*)::int AS count FROM identity.public_pages WHERE user_id=$1",
+          [user],
+        );
+        if (rows[0].count >= pageLimit(admin))
+          throw new HttpError(409, "Your public page limit has been reached.");
       }
       const slug = keepUnpublished
-        ? existing?.slug ?? null
+        ? (existing?.slug ?? null)
         : existing?.slug === "" || (admin && !existing && input.slug === "")
           ? ""
           : normalizeProfileSlug(input.slug ?? "");
@@ -473,20 +552,71 @@ async function save(
           ? decodePageImage(input.image)
           : input.image;
       const pageId = existing?.id ?? randomUUID();
-      const pageType = pageTypeSchema.parse(input.pageType ?? existing?.page_type ?? "profile");
-      const layoutWidth = pageWidthSchema.parse(input.layoutWidth ?? existing?.layout_width ?? "standard");
+      const pageType = pageTypeSchema.parse(
+        input.pageType ?? existing?.page_type ?? "profile",
+      );
+      const layoutWidth = pageWidthSchema.parse(
+        input.layoutWidth ?? existing?.layout_width ?? "standard",
+      );
       const blocks = parsePageBlocks(input.blocks ?? existing?.blocks ?? []);
       const assets = blockAssetIds(blocks);
       if (assets.length) {
-        const { rows } = await db.query("SELECT id FROM identity.public_page_assets WHERE page_id=$1 AND id=ANY($2::uuid[])", [pageId, assets]);
-        if (rows.length !== assets.length) throw new HttpError(400, "Choose images uploaded to this page.");
+        const { rows } = await db.query(
+          "SELECT id FROM identity.public_page_assets WHERE page_id=$1 AND id=ANY($2::uuid[])",
+          [pageId, assets],
+        );
+        if (rows.length !== assets.length)
+          throw new HttpError(400, "Choose images uploaded to this page.");
       }
       // Freeze the current public version only on the first private edit.
-      if (keepUnpublished && existing && existing.slug !== null && existing.published_content === null) {
-        const { name, bio, instagram, github, website, links, featured, seo_title, seo_description, introduction, featured_title, indexable, page_type, layout_width, blocks } = existing;
-        const snapshot: PublishedContent = { name,bio,instagram,github,website,links,featured,seo_title,seo_description,introduction,featured_title,indexable,page_type,layout_width,blocks };
-        await db.query("UPDATE identity.public_pages SET published_content=$2::jsonb WHERE id=$1", [pageId, JSON.stringify(snapshot)]);
-        await db.query("INSERT INTO identity.public_page_published_images(page_id,version,mime,bytes) SELECT page_id,version,mime,bytes FROM identity.public_page_images WHERE page_id=$1 ON CONFLICT(page_id) DO NOTHING", [pageId]);
+      if (
+        keepUnpublished &&
+        existing &&
+        existing.slug !== null &&
+        existing.published_content === null
+      ) {
+        const {
+          name,
+          bio,
+          instagram,
+          github,
+          website,
+          links,
+          featured,
+          seo_title,
+          seo_description,
+          introduction,
+          featured_title,
+          indexable,
+          page_type,
+          layout_width,
+          blocks,
+        } = existing;
+        const snapshot: PublishedContent = {
+          name,
+          bio,
+          instagram,
+          github,
+          website,
+          links,
+          featured,
+          seo_title,
+          seo_description,
+          introduction,
+          featured_title,
+          indexable,
+          page_type,
+          layout_width,
+          blocks,
+        };
+        await db.query(
+          "UPDATE identity.public_pages SET published_content=$2::jsonb WHERE id=$1",
+          [pageId, JSON.stringify(snapshot)],
+        );
+        await db.query(
+          "INSERT INTO identity.public_page_published_images(page_id,version,mime,bytes) SELECT page_id,version,mime,bytes FROM identity.public_page_images WHERE page_id=$1 ON CONFLICT(page_id) DO NOTHING",
+          [pageId],
+        );
       }
       await db.query(
         `
@@ -517,7 +647,9 @@ async function save(
             existing?.featured_title ||
             "Selected projects",
           input.indexable ?? existing?.indexable ?? true,
-          pageType, layoutWidth, JSON.stringify(blocks),
+          pageType,
+          layoutWidth,
+          JSON.stringify(blocks),
         ],
       );
       if (image === null)
@@ -534,8 +666,14 @@ async function save(
           [pageId, randomUUID(), image.mime, image.bytes],
         );
       if (!keepUnpublished && existing?.published_content) {
-        await db.query("UPDATE identity.public_pages SET published_content=NULL WHERE id=$1", [pageId]);
-        await db.query("DELETE FROM identity.public_page_published_images WHERE page_id=$1", [pageId]);
+        await db.query(
+          "UPDATE identity.public_pages SET published_content=NULL WHERE id=$1",
+          [pageId],
+        );
+        await db.query(
+          "DELETE FROM identity.public_page_published_images WHERE page_id=$1",
+          [pageId],
+        );
       }
       const {
         rows: [storedImage],
@@ -545,7 +683,12 @@ async function save(
       );
       return {
         id: pageId,
-        pageImage: storedImage?.version ? "/api/account/public-pages/" + encodeURIComponent(pageId) + "/image?v=" + storedImage.version : null,
+        pageImage: storedImage?.version
+          ? "/api/account/public-pages/" +
+            encodeURIComponent(pageId) +
+            "/image?v=" +
+            storedImage.version
+          : null,
       };
     });
   } catch (error) {
@@ -555,63 +698,165 @@ async function save(
   }
 }
 
-export type OwnedPublicPage = Awaited<ReturnType<typeof ownedPublicPages>>[number];
+export type OwnedPublicPage = Awaited<
+  ReturnType<typeof ownedPublicPages>
+>[number];
 
 export function pageSnapshot(page: OwnedPublicPage) {
-  return { ...page, revision: fingerprint(page), published: page.slug !== null,
-    url: page.slug === null ? null : publicOrigin + "/" + page.slug };
+  return {
+    ...page,
+    revision: fingerprint(page),
+    published: page.slug !== null,
+    url: page.slug === null ? null : publicOrigin + "/" + page.slug,
+  };
 }
 
 export async function ownedPage(user: string, id: string) {
-  const page = (await ownedPublicPages(user)).find(item => item.id === id);
+  const page = (await ownedPublicPages(user)).find((item) => item.id === id);
   if (!page) throw new HttpError(404, "Page not found.");
   return pageSnapshot(page);
 }
 
 // Caller holds the account row lock for the entire mutation and receipt.
 export async function lockPageAccount(user: string) {
-  const { rows: [account] } = await postgresConnection().query<{ role: string | null }>(
-    'SELECT role FROM identity."user" WHERE id=$1 AND "emailVerified" AND (NOT coalesce(banned,false) OR "banExpires"<=CURRENT_TIMESTAMP) FOR UPDATE', [user]);
-  if (!account) throw new HttpError(403, "Account access is no longer enabled.");
+  const {
+    rows: [account],
+  } = await postgresConnection().query<{ role: string | null }>(
+    'SELECT role FROM identity."user" WHERE id=$1 AND "emailVerified" AND (NOT coalesce(banned,false) OR "banExpires"<=CURRENT_TIMESTAMP) FOR UPDATE',
+    [user],
+  );
+  if (!account)
+    throw new HttpError(403, "Account access is no longer enabled.");
   return account.role === "admin";
 }
 
 export async function createPageDraft(user: string, input: PageInput) {
   const admin = await lockPageAccount(user);
-  const result = await save(user, admin, { ...input, indexable: input.indexable ?? false }, undefined, true);
+  const result = await save(
+    user,
+    admin,
+    { ...input, indexable: input.indexable ?? false },
+    undefined,
+    true,
+  );
   return ownedPage(user, result.id);
 }
 
 export async function checkedPage(user: string, id: string, revision: string) {
   const page = await ownedPage(user, id);
-  if (page.revision !== revision) throw new HttpError(409, "Page changed. Read the current page before retrying.");
+  if (page.revision !== revision)
+    throw new HttpError(
+      409,
+      "Page changed. Read the current page before retrying.",
+    );
   return page;
 }
 
-export async function editOwnedPage(user: string, id: string, revision: string, changes: Partial<PageInput>, allowLive: boolean, saveAsDraft = false) {
+export async function editOwnedPage(
+  user: string,
+  id: string,
+  revision: string,
+  changes: Partial<PageInput>,
+  allowLive: boolean,
+  saveAsDraft = false,
+) {
   const admin = await lockPageAccount(user);
   const page = await checkedPage(user, id, revision);
-  if (page.published && !saveAsDraft && !allowLive) throw new HttpError(403, "Editing a live page requires publication permission and explicit confirmation.");
-  const { name, bio, instagram, github, website, seoTitle, seoDescription, introduction, featuredTitle, indexable, links, featured, pageType, layoutWidth, blocks } = page;
-  await save(user, admin, { name, bio, instagram, github, website, seoTitle, seoDescription, introduction,
-    featuredTitle, indexable, links, featured, pageType, layoutWidth, blocks, ...changes, slug: page.slug ?? undefined }, id, !page.published || saveAsDraft);
+  if (page.published && !saveAsDraft && !allowLive)
+    throw new HttpError(
+      403,
+      "Editing a live page requires publication permission and explicit confirmation.",
+    );
+  const {
+    name,
+    bio,
+    instagram,
+    github,
+    website,
+    seoTitle,
+    seoDescription,
+    introduction,
+    featuredTitle,
+    indexable,
+    links,
+    featured,
+    pageType,
+    layoutWidth,
+    blocks,
+  } = page;
+  await save(
+    user,
+    admin,
+    {
+      name,
+      bio,
+      instagram,
+      github,
+      website,
+      seoTitle,
+      seoDescription,
+      introduction,
+      featuredTitle,
+      indexable,
+      links,
+      featured,
+      pageType,
+      layoutWidth,
+      blocks,
+      ...changes,
+      slug: page.slug ?? undefined,
+    },
+    id,
+    !page.published || saveAsDraft,
+  );
   return ownedPage(user, id);
 }
 
-export async function setPagePublication(user: string, id: string, revision: string, address: string | null) {
+export async function setPagePublication(
+  user: string,
+  id: string,
+  revision: string,
+  address: string | null,
+) {
   await lockPageAccount(user);
   const page = await checkedPage(user, id, revision);
-  if (page.slug === "" && address !== "") throw new HttpError(409, "The homepage address cannot be changed or unpublished.");
-  if (address !== null && page.published && !page.hasUnpublishedChanges) throw new HttpError(409, "This page is already published.");
-  if (address !== null && page.published && address !== page.slug) throw new HttpError(409, "Publish the working draft at its current address.");
-  if (address === null && !page.published) throw new HttpError(409, "This page is already a draft.");
-  const slug = address === null ? null : page.slug === "" && address === "" ? "" : normalizeProfileSlug(address);
-  if (address !== null && slug === null) throw new HttpError(400, "Choose an available address using letters, numbers, and hyphens.");
+  if (page.slug === "" && address !== "")
+    throw new HttpError(
+      409,
+      "The homepage address cannot be changed or unpublished.",
+    );
+  if (address !== null && page.published && !page.hasUnpublishedChanges)
+    throw new HttpError(409, "This page is already published.");
+  if (address !== null && page.published && address !== page.slug)
+    throw new HttpError(
+      409,
+      "Publish the working draft at its current address.",
+    );
+  if (address === null && !page.published)
+    throw new HttpError(409, "This page is already a draft.");
+  const slug =
+    address === null
+      ? null
+      : page.slug === "" && address === ""
+        ? ""
+        : normalizeProfileSlug(address);
+  if (address !== null && slug === null)
+    throw new HttpError(
+      400,
+      "Choose an available address using letters, numbers, and hyphens.",
+    );
   try {
-    await postgresConnection().query("UPDATE identity.public_pages SET slug=$1,published_content=NULL WHERE id=$2 AND user_id=$3", [slug, id, user]);
-    await postgresConnection().query("DELETE FROM identity.public_page_published_images WHERE page_id=$1", [id]);
+    await postgresConnection().query(
+      "UPDATE identity.public_pages SET slug=$1,published_content=NULL WHERE id=$2 AND user_id=$3",
+      [slug, id, user],
+    );
+    await postgresConnection().query(
+      "DELETE FROM identity.public_page_published_images WHERE page_id=$1",
+      [id],
+    );
   } catch (error) {
-    if ((error as { code?: string }).code === "23505") throw new HttpError(409, "That address is already taken.");
+    if ((error as { code?: string }).code === "23505")
+      throw new HttpError(409, "That address is already taken.");
     throw error;
   }
   return ownedPage(user, id);
@@ -638,7 +883,7 @@ async function removePage(user: string, id: string) {
 export async function registerPublicPageEditor(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
   app.get("/account/public-pages", async (request, reply) => {
-    reply.header("Cache-Control","private, no-store");
+    reply.header("Cache-Control", "private, no-store");
     const user = request.principal!.id;
     return {
       pages: (await ownedPublicPages(user)).map(pageSnapshot),
@@ -657,21 +902,33 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
       const result = await save(
         request.principal!.id,
         request.current!.user.role === "admin",
-        { ...request.body, indexable: request.body.indexable ?? !request.body.draftOnly },
+        {
+          ...request.body,
+          indexable: request.body.indexable ?? !request.body.draftOnly,
+        },
         undefined,
         request.body.draftOnly === true,
       );
-      return reply.code(201).send({ ...result, page: await ownedPage(request.principal!.id, result.id) });
+      return reply
+        .code(201)
+        .send({
+          ...result,
+          page: await ownedPage(request.principal!.id, result.id),
+        });
     },
   );
-  app.put<{ Body: PageInput & { draftOnly?: boolean; expectedRevision?: string }; Params: { id: string } }>(
+  app.put<{
+    Body: PageInput & { draftOnly?: boolean; expectedRevision?: string };
+    Params: { id: string };
+  }>(
     "/account/public-pages/:id",
     {
       schema: { body: formSchema },
       bodyLimit: 3 * 1024 * 1024,
     },
     async (request) => {
-      if (!request.body.expectedRevision) throw new HttpError(409, "Reload the page before saving.");
+      if (!request.body.expectedRevision)
+        throw new HttpError(409, "Reload the page before saving.");
       const result = await save(
         request.principal!.id,
         request.current!.user.role === "admin",
@@ -680,87 +937,234 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
         request.body.draftOnly === true,
         request.body.expectedRevision,
       );
-      return { ...result, page: await ownedPage(request.principal!.id, result.id) };
+      return {
+        ...result,
+        page: await ownedPage(request.principal!.id, result.id),
+      };
     },
   );
-  app.post<{ Body: PageInput & { previewPageId?: string } }>("/account/public-pages/preview", {
-    schema: { body: formSchema }, bodyLimit: 3 * 1024 * 1024,
-  }, async (request, reply) => {
-    const user = request.principal!.id;
-    const input = request.body;
-    const existing = input.previewPageId ? (await readOwned(user)).find(row=>row.id===input.previewPageId) : undefined;
-    if (input.previewPageId && !existing) throw new HttpError(404, "Page not found.");
-    const collections = new Map((await publicCollections(user)).map(item=>[item.id,item.name]));
-    const allowed = new Set(collections.keys());
-    for (const item of existing ? readFeatured(existing) : []) if (item.kind==="collection") allowed.add(item.collectionId);
-    const clean = cleanForm(input, allowed, existing);
-    const blocks = parsePageBlocks(input.blocks ?? existing?.blocks ?? []);
-    const featured = clean.featured.flatMap(item => item.kind==="link" ? [{label:item.label,description:item.description,url:item.url}] : collections.has(item.collectionId) ? [{label:item.label || collections.get(item.collectionId)!,description:item.description,url:fileOrigin + "/collection/"+encodeURIComponent(item.collectionId)}] : []);
-    const image = typeof input.image==="string" ? (decodePageImage(input.image), input.image) : input.image===null ? null : existing?.imageVersion ? "/api/account/public-pages/"+encodeURIComponent(existing.id)+"/image?v="+existing.imageVersion : null;
-    const html = renderTypedPage({
-      ...clean, featured, image, introduction:input.introduction, featuredTitle:input.featuredTitle,
-      pageType:pageTypeSchema.parse(input.pageType ?? existing?.page_type ?? "profile"), layoutWidth:pageWidthSchema.parse(input.layoutWidth ?? existing?.layout_width ?? "standard"), blocks,
-    }, id=>"/api/account/public-pages/"+encodeURIComponent(existing?.id ?? "")+"/assets/"+encodeURIComponent(id));
-    return reply.header("Cache-Control","private, no-store").send({html});
-  });
-  app.get<{ Params: { id: string } }>("/account/public-pages/:id/image", async (request, reply) => {
-    await ownedPage(request.principal!.id, request.params.id);
-    const image = await readPageImage(request.params.id);
-    if (!image) throw new HttpError(404, "Image not found.");
-    return reply.type(image.mime).header("Cache-Control", "private, no-store").header("X-Content-Type-Options", "nosniff").send(image.bytes);
-  });
-  app.post<{ Params: { id: string }; Body: { image: string } }>("/account/public-pages/:id/assets", {
-    bodyLimit: 3 * 1024 * 1024,
-    schema: { body: { type: "object", required: ["image"], additionalProperties: false, properties: { image: { type: "string", maxLength: Math.ceil((2 * 1024 * 1024) / 3) * 4 + 32 } } } },
-  }, async (request, reply) => {
-    const user = request.principal!.id;
-    const asset = decodePageImage(request.body.image);
-    if (!asset.bytes.length) throw new HttpError(400, "Image is empty.");
-    return inTransaction(postgresPool(), async db => {
-      await lockPageAccount(user);
-      await ownedPage(user, request.params.id);
-      const count = await db.query<{ count: number }>("SELECT count(*)::int AS count FROM identity.public_page_assets WHERE page_id=$1", [request.params.id]);
-      if (count.rows[0].count >= 24) throw new HttpError(409, "This page already has 24 images.");
-      const id = randomUUID();
-      await db.query("INSERT INTO identity.public_page_assets(id,page_id,mime,bytes) VALUES($1,$2,$3,$4)", [id, request.params.id, asset.mime, asset.bytes]);
-      return reply.code(201).send({ id });
-    });
-  });
-  app.get<{ Params: { id: string; assetId: string } }>("/account/public-pages/:id/assets/:assetId", async (request, reply) => {
-    await ownedPage(request.principal!.id, request.params.id);
-    const asset = await readPublicPageAsset(request.params.id, request.params.assetId);
-    if (!asset) throw new HttpError(404, "Image not found.");
-    return reply.type(asset.mime).header("Cache-Control", "private, no-store").header("X-Content-Type-Options", "nosniff").send(asset.bytes);
-  });
-  app.get<{ Params: { id: string } }>("/account/public-pages/:id/assets", async request => {
-    await ownedPage(request.principal!.id, request.params.id);
-    const { rows } = await postgresConnection().query<{ id: string }>("SELECT id FROM identity.public_page_assets WHERE page_id=$1 ORDER BY created_at", [request.params.id]);
-    return { items: rows };
-  });
-  app.delete<{ Params: { id: string; assetId: string } }>("/account/public-pages/:id/assets/:assetId", async (request, reply) => {
-    return inTransaction(postgresPool(), async db => {
-      await lockPageAccount(request.principal!.id);
-      const page = await ownedPage(request.principal!.id, request.params.id);
-      const row = (await readOwned(request.principal!.id)).find(item=>item.id===page.id);
-      if (blockAssetIds([...page.blocks, ...(row?.published_content?.blocks ?? [])]).includes(request.params.assetId)) throw new HttpError(409, "Remove the image from both draft and published content before deleting it.");
-      await db.query("DELETE FROM identity.public_page_assets WHERE page_id=$1 AND id::text=$2", [page.id, request.params.assetId]);
-      return reply.code(204).send();
-    });
-  });
-  app.post<{ Params: { id: string }; Body: { expectedRevision: string } }>("/account/public-pages/:id/unpublish", {
-    schema: { body: { type: "object", required: ["expectedRevision"], additionalProperties: false, properties: { expectedRevision: { type: "string", minLength: 43, maxLength: 43 } } } },
-  }, async request => inTransaction(postgresPool(), () => setPagePublication(request.principal!.id, request.params.id, request.body.expectedRevision, null)));
-  app.delete<{ Params: { id: string }; Querystring: { expectedRevision?: string } }>(
-    "/account/public-pages/:id",
+  app.post<{ Body: PageInput & { previewPageId?: string } }>(
+    "/account/public-pages/preview",
+    {
+      schema: { body: formSchema },
+      bodyLimit: 3 * 1024 * 1024,
+    },
     async (request, reply) => {
-      const expected = request.query.expectedRevision;
-      if (typeof expected !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(expected)) throw new HttpError(409,"Reload the page before deleting.");
-      await inTransaction(postgresPool(),async()=>{
-        await lockPageAccount(request.principal!.id);
-        await checkedPage(request.principal!.id,request.params.id,expected);
-        await removePage(request.principal!.id, request.params.id);
-      });
-      return reply.code(204).send();
+      const user = request.principal!.id;
+      const input = request.body;
+      const existing = input.previewPageId
+        ? (await readOwned(user)).find((row) => row.id === input.previewPageId)
+        : undefined;
+      if (input.previewPageId && !existing)
+        throw new HttpError(404, "Page not found.");
+      const collections = new Map(
+        (await publicCollections(user)).map((item) => [item.id, item.name]),
+      );
+      const allowed = new Set(collections.keys());
+      for (const item of existing ? readFeatured(existing) : [])
+        if (item.kind === "collection") allowed.add(item.collectionId);
+      const clean = cleanForm(input, allowed, existing);
+      const blocks = parsePageBlocks(input.blocks ?? existing?.blocks ?? []);
+      const featured = clean.featured.flatMap((item) =>
+        item.kind === "link"
+          ? [
+              {
+                label: item.label,
+                description: item.description,
+                url: item.url,
+              },
+            ]
+          : collections.has(item.collectionId)
+            ? [
+                {
+                  label: item.label || collections.get(item.collectionId)!,
+                  description: item.description,
+                  url:
+                    fileOrigin +
+                    "/collection/" +
+                    encodeURIComponent(item.collectionId),
+                },
+              ]
+            : [],
+      );
+      const image =
+        typeof input.image === "string"
+          ? (decodePageImage(input.image), input.image)
+          : input.image === null
+            ? null
+            : existing?.imageVersion
+              ? "/api/account/public-pages/" +
+                encodeURIComponent(existing.id) +
+                "/image?v=" +
+                existing.imageVersion
+              : null;
+      const html = renderTypedPage(
+        {
+          ...clean,
+          featured,
+          image,
+          introduction: input.introduction,
+          featuredTitle: input.featuredTitle,
+          pageType: pageTypeSchema.parse(
+            input.pageType ?? existing?.page_type ?? "profile",
+          ),
+          layoutWidth: pageWidthSchema.parse(
+            input.layoutWidth ?? existing?.layout_width ?? "standard",
+          ),
+          blocks,
+        },
+        (id) =>
+          "/api/account/public-pages/" +
+          encodeURIComponent(existing?.id ?? "") +
+          "/assets/" +
+          encodeURIComponent(id),
+      );
+      return reply.header("Cache-Control", "private, no-store").send({ html });
     },
   );
+  app.get<{ Params: { id: string } }>(
+    "/account/public-pages/:id/image",
+    async (request, reply) => {
+      await ownedPage(request.principal!.id, request.params.id);
+      const image = await readPageImage(request.params.id);
+      if (!image) throw new HttpError(404, "Image not found.");
+      return reply
+        .type(image.mime)
+        .header("Cache-Control", "private, no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .send(image.bytes);
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { image: string } }>(
+    "/account/public-pages/:id/assets",
+    {
+      bodyLimit: 3 * 1024 * 1024,
+      schema: {
+        body: {
+          type: "object",
+          required: ["image"],
+          additionalProperties: false,
+          properties: {
+            image: {
+              type: "string",
+              maxLength: Math.ceil((2 * 1024 * 1024) / 3) * 4 + 32,
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const user = request.principal!.id;
+      const asset = decodePageImage(request.body.image);
+      if (!asset.bytes.length) throw new HttpError(400, "Image is empty.");
+      return inTransaction(postgresPool(), async (db) => {
+        await lockPageAccount(user);
+        await ownedPage(user, request.params.id);
+        const count = await db.query<{ count: number }>(
+          "SELECT count(*)::int AS count FROM identity.public_page_assets WHERE page_id=$1",
+          [request.params.id],
+        );
+        if (count.rows[0].count >= 24)
+          throw new HttpError(409, "This page already has 24 images.");
+        const id = randomUUID();
+        await db.query(
+          "INSERT INTO identity.public_page_assets(id,page_id,mime,bytes) VALUES($1,$2,$3,$4)",
+          [id, request.params.id, asset.mime, asset.bytes],
+        );
+        return reply.code(201).send({ id });
+      });
+    },
+  );
+  app.get<{ Params: { id: string; assetId: string } }>(
+    "/account/public-pages/:id/assets/:assetId",
+    async (request, reply) => {
+      await ownedPage(request.principal!.id, request.params.id);
+      const asset = await readPublicPageAsset(
+        request.params.id,
+        request.params.assetId,
+      );
+      if (!asset) throw new HttpError(404, "Image not found.");
+      return reply
+        .type(asset.mime)
+        .header("Cache-Control", "private, no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .send(asset.bytes);
+    },
+  );
+  app.get<{ Params: { id: string } }>(
+    "/account/public-pages/:id/assets",
+    async (request) => {
+      await ownedPage(request.principal!.id, request.params.id);
+      const { rows } = await postgresConnection().query<{ id: string }>(
+        "SELECT id FROM identity.public_page_assets WHERE page_id=$1 ORDER BY created_at",
+        [request.params.id],
+      );
+      return { items: rows };
+    },
+  );
+  app.delete<{ Params: { id: string; assetId: string } }>(
+    "/account/public-pages/:id/assets/:assetId",
+    async (request, reply) => {
+      return inTransaction(postgresPool(), async (db) => {
+        await lockPageAccount(request.principal!.id);
+        const page = await ownedPage(request.principal!.id, request.params.id);
+        const row = (await readOwned(request.principal!.id)).find(
+          (item) => item.id === page.id,
+        );
+        if (
+          blockAssetIds([
+            ...page.blocks,
+            ...(row?.published_content?.blocks ?? []),
+          ]).includes(request.params.assetId)
+        )
+          throw new HttpError(
+            409,
+            "Remove the image from both draft and published content before deleting it.",
+          );
+        await db.query(
+          "DELETE FROM identity.public_page_assets WHERE page_id=$1 AND id::text=$2",
+          [page.id, request.params.assetId],
+        );
+        return reply.code(204).send();
+      });
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { expectedRevision: string } }>(
+    "/account/public-pages/:id/unpublish",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["expectedRevision"],
+          additionalProperties: false,
+          properties: {
+            expectedRevision: { type: "string", minLength: 43, maxLength: 43 },
+          },
+        },
+      },
+    },
+    async (request) =>
+      inTransaction(postgresPool(), () =>
+        setPagePublication(
+          request.principal!.id,
+          request.params.id,
+          request.body.expectedRevision,
+          null,
+        ),
+      ),
+  );
+  app.delete<{
+    Params: { id: string };
+    Querystring: { expectedRevision?: string };
+  }>("/account/public-pages/:id", async (request, reply) => {
+    const expected = request.query.expectedRevision;
+    if (typeof expected !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(expected))
+      throw new HttpError(409, "Reload the page before deleting.");
+    await inTransaction(postgresPool(), async () => {
+      await lockPageAccount(request.principal!.id);
+      await checkedPage(request.principal!.id, request.params.id, expected);
+      await removePage(request.principal!.id, request.params.id);
+    });
+    return reply.code(204).send();
+  });
 }

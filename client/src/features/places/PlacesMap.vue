@@ -115,7 +115,9 @@ function draw() {
     L.polyline(
       [first, ...segment.slice(1).map((point) => latLng(point, first[1]))],
       {
-        color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+        color: getComputedStyle(document.documentElement)
+          .getPropertyValue("--accent")
+          .trim(),
         weight: 3,
         dashArray: "5 6",
         opacity: 0.85,

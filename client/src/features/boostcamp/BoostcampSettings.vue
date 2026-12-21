@@ -112,8 +112,7 @@ onUnmounted(() => {
           :disabled="busy || status.running"
           @click="run(() => apiJson('/boostcamp/sync', { method: 'POST' }))"
         >
-          {{ status.running ? "Syncing…" : "Sync now" }}</button
-        ><button
+          {{ status.running ? "Syncing…" : "Sync now" }}</button><button
           type="button"
           :aria-expanded="managing"
           @click="managing = !managing"
@@ -147,8 +146,7 @@ onUnmounted(() => {
               status.boostcampConnected
                 ? "Reconnect Boostcamp"
                 : "Connect Boostcamp"
-            }}</button
-          ><button
+            }}</button><button
             v-if="status.boostcampConnected"
             type="button"
             :disabled="busy"

@@ -20,7 +20,10 @@ export function loadAccess(refresh = false) {
       appUser.value = session?.user || null;
       if (appUser.value) {
         try {
-          const access = await apiJson<{ modules: ModuleGrants; timezone?: string }>("/account/access", { cache: "no-store" });
+          const access = await apiJson<{
+            modules: ModuleGrants;
+            timezone?: string;
+          }>("/account/access", { cache: "no-store" });
           appGrants.value = access.modules;
           setCalendarTimezone(access.timezone);
         } catch {

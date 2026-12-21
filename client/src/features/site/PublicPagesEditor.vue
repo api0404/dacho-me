@@ -11,7 +11,13 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageBlocksEditor from "./PageBlocksEditor.vue";
 import PublicPagePreview from "./PublicPagePreview.vue";
 import "./public-profile.css";
-import { pageTypes, newBlock, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
+import {
+  pageTypes,
+  newBlock,
+  type PageType,
+  type PageWidth,
+  type PageBlock,
+} from "./pageBlocks";
 const publicHost = new URL(publicOrigin).host;
 
 type Link = { label: string; url: string; pinned: boolean };
@@ -56,7 +62,11 @@ const saved = computed(() =>
   pages.value.find((page) => page.id === draft.value?.id),
 );
 const root = computed(() => saved.value?.slug === "");
-const canCreate = computed(() => maxPages.value !== undefined ? pages.value.length < maxPages.value : multiple.value || !pages.value.length);
+const canCreate = computed(() =>
+  maxPages.value !== undefined
+    ? pages.value.length < maxPages.value
+    : multiple.value || !pages.value.length,
+);
 const viewHeading = ref<HTMLElement>();
 const loaded = ref(false);
 const busy = ref(false);
@@ -111,7 +121,12 @@ function existingLinks(page: Page) {
     )
   )
     links.push({ label: "Website", url: page.website, pinned: false });
-  return [...page.links, ...links.filter(link => !page.links.some(item => item.url === link.url))];
+  return [
+    ...page.links,
+    ...links.filter(
+      (link) => !page.links.some((item) => item.url === link.url),
+    ),
+  ];
 }
 
 async function focusHeading() {
@@ -122,7 +137,13 @@ async function focusHeading() {
 function edit(page?: Page) {
   draft.value = page
     ? (JSON.parse(
-        JSON.stringify({ ...page, pageType: page.pageType ?? "profile", layoutWidth: page.layoutWidth ?? "standard", blocks: page.blocks ?? [], links: existingLinks(page) }),
+        JSON.stringify({
+          ...page,
+          pageType: page.pageType ?? "profile",
+          layoutWidth: page.layoutWidth ?? "standard",
+          blocks: page.blocks ?? [],
+          links: existingLinks(page),
+        }),
       ) as Page)
     : {
         introduction: "",
@@ -217,24 +238,74 @@ async function chooseImage(event: Event) {
 
 async function previewPage() {
   if (!draft.value || busy.value || imageReading.value) return;
-  busy.value=true; error.value="";
+  busy.value = true;
+  error.value = "";
   try {
-    const {name,bio,seoTitle,seoDescription,introduction,featuredTitle,indexable,links,featured,pageType,layoutWidth,blocks,id} = draft.value;
-    const result = await apiJson<{html:string}>(endpoint+"/preview",{method:"POST",body:JSON.stringify({name,bio,seoTitle,seoDescription,introduction,featuredTitle,indexable,links,featured,pageType,layoutWidth,blocks,previewPageId:id||undefined,image:imageChange.value})});
-    previewHtml.value=result.html;
-  } catch(cause) { error.value=errorMessage(cause,"Could not preview page."); }
-  finally { busy.value=false; }
+    const {
+      name,
+      bio,
+      seoTitle,
+      seoDescription,
+      introduction,
+      featuredTitle,
+      indexable,
+      links,
+      featured,
+      pageType,
+      layoutWidth,
+      blocks,
+      id,
+    } = draft.value;
+    const result = await apiJson<{ html: string }>(endpoint + "/preview", {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        bio,
+        seoTitle,
+        seoDescription,
+        introduction,
+        featuredTitle,
+        indexable,
+        links,
+        featured,
+        pageType,
+        layoutWidth,
+        blocks,
+        previewPageId: id || undefined,
+        image: imageChange.value,
+      }),
+    });
+    previewHtml.value = result.html;
+  } catch (cause) {
+    error.value = errorMessage(cause, "Could not preview page.");
+  } finally {
+    busy.value = false;
+  }
 }
 function starterSections() {
-  const page=draft.value;
+  const page = draft.value;
   if (!page?.blocks || page.blocks.length) return;
-  const titles = page.pageType==="project" ? ["Overview","Features","Architecture","Resources"] : page.pageType==="article" ? ["Introduction","Details","Getting started"] : [];
-  page.blocks.push(...titles.map(title=>({...newBlock("text"),title})));
+  const titles =
+    page.pageType === "project"
+      ? ["Overview", "Features", "Architecture", "Resources"]
+      : page.pageType === "article"
+        ? ["Introduction", "Details", "Getting started"]
+        : [];
+  page.blocks.push(...titles.map((title) => ({ ...newBlock("text"), title })));
 }
 async function save(draftOnly = false) {
   if (!draft.value || busy.value || imageReading.value) return;
-  if (!draftOnly && !root.value && !draft.value.slug?.trim()) { error.value = "Choose a public address before publishing."; return; }
-  if (!draftOnly && saved.value?.slug !== null && saved.value && !confirm("Publish the complete working page now?")) return;
+  if (!draftOnly && !root.value && !draft.value.slug?.trim()) {
+    error.value = "Choose a public address before publishing.";
+    return;
+  }
+  if (
+    !draftOnly &&
+    saved.value?.slug !== null &&
+    saved.value &&
+    !confirm("Publish the complete working page now?")
+  )
+    return;
   busy.value = true;
   error.value = "";
   const {
@@ -249,36 +320,50 @@ async function save(draftOnly = false) {
     indexable,
     links,
     featured,
-    pageImage, pageType, layoutWidth, blocks, revision,
+    pageImage,
+    pageType,
+    layoutWidth,
+    blocks,
+    revision,
   } = draft.value;
   try {
-    const result = await apiJson<{ id: string; pageImage?: string | null; page?: Page }>(
-      endpoint + (id ? "/" + encodeURIComponent(id) : ""),
-      {
-        method: id ? "PUT" : "POST",
-        body: JSON.stringify({
-          name,
-          bio,
-          seoTitle,
-          seoDescription,
-          introduction,
-          featuredTitle,
-          indexable,
-          links,
-          featured,
-          pageType, layoutWidth, blocks, expectedRevision: revision, draftOnly,
-          instagram: "",
-          github: "",
-          website: "",
-          ...(slug != null && { slug }),
-          image: imageChange.value,
-        }),
-      },
-    );
+    const result = await apiJson<{
+      id: string;
+      pageImage?: string | null;
+      page?: Page;
+    }>(endpoint + (id ? "/" + encodeURIComponent(id) : ""), {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify({
+        name,
+        bio,
+        seoTitle,
+        seoDescription,
+        introduction,
+        featuredTitle,
+        indexable,
+        links,
+        featured,
+        pageType,
+        layoutWidth,
+        blocks,
+        expectedRevision: revision,
+        draftOnly,
+        instagram: "",
+        github: "",
+        website: "",
+        ...(slug != null && { slug }),
+        image: imageChange.value,
+      }),
+    });
     const page = result.page ?? {
       id: result.id,
-      slug: draftOnly ? saved.value?.slug ?? null : slug?.trim().toLowerCase() ?? null,
-      pageType, layoutWidth, blocks, revision,
+      slug: draftOnly
+        ? (saved.value?.slug ?? null)
+        : (slug?.trim().toLowerCase() ?? null),
+      pageType,
+      layoutWidth,
+      blocks,
+      revision,
       name,
       bio,
       seoTitle,
@@ -298,7 +383,7 @@ async function save(draftOnly = false) {
       : [...pages.value, page];
     if (draftOnly) {
       edit(page);
-      if (slug && !root.value) draft.value!.slug=slug;
+      if (slug && !root.value) draft.value!.slug = slug;
       message.value = "Draft saved.";
       return;
     }
@@ -313,14 +398,34 @@ async function save(draftOnly = false) {
 }
 
 async function unpublish(page: Page) {
-  if (!page.revision || page.slug === null || page.slug === "" || busy.value || !confirm("Unpublish this page? Its public address will stop working.")) return;
-  busy.value = true; error.value = "";
+  if (
+    !page.revision ||
+    page.slug === null ||
+    page.slug === "" ||
+    busy.value ||
+    !confirm("Unpublish this page? Its public address will stop working.")
+  )
+    return;
+  busy.value = true;
+  error.value = "";
   try {
-    const result = await apiJson<Page>(endpoint + "/" + encodeURIComponent(page.id) + "/unpublish", {method:"POST",body:JSON.stringify({expectedRevision:page.revision})});
-    pages.value = pages.value.map(item=>item.id===page.id?result:item);
-    edit(result); message.value = "Page unpublished.";
-  } catch(cause) { error.value = errorMessage(cause,"Could not unpublish page."); }
-  finally { busy.value=false; }
+    const result = await apiJson<Page>(
+      endpoint + "/" + encodeURIComponent(page.id) + "/unpublish",
+      {
+        method: "POST",
+        body: JSON.stringify({ expectedRevision: page.revision }),
+      },
+    );
+    pages.value = pages.value.map((item) =>
+      item.id === page.id ? result : item,
+    );
+    edit(result);
+    message.value = "Page unpublished.";
+  } catch (cause) {
+    error.value = errorMessage(cause, "Could not unpublish page.");
+  } finally {
+    busy.value = false;
+  }
 }
 async function remove(page: Page) {
   if (
@@ -335,9 +440,17 @@ async function remove(page: Page) {
   error.value = "";
   message.value = "";
   try {
-    await apiJson(endpoint + "/" + encodeURIComponent(page.id) + (page.revision ? "?expectedRevision="+encodeURIComponent(page.revision) : ""), {
-      method: "DELETE",
-    });
+    await apiJson(
+      endpoint +
+        "/" +
+        encodeURIComponent(page.id) +
+        (page.revision
+          ? "?expectedRevision=" + encodeURIComponent(page.revision)
+          : ""),
+      {
+        method: "DELETE",
+      },
+    );
     pages.value = pages.value.filter((item) => item.id !== page.id);
     draft.value = undefined;
     message.value = "Page deleted.";
@@ -413,7 +526,16 @@ onBeforeUnmount(() => {
             <img v-if="page.pageImage" :src="page.pageImage" alt="" />
             <div>
               <h3>{{ page.name }}</h3>
-              <p>{{ pageTypes.find(t=>t.id===(page.pageType ?? "profile"))?.name }} · {{ addressFor(page) || "Draft · not published" }}{{ page.hasUnpublishedChanges ? " · Unpublished changes" : "" }}</p>
+              <p>
+                {{
+                  pageTypes.find((t) => t.id === (page.pageType ?? "profile"))
+                    ?.name
+                }}
+                · {{ addressFor(page) || "Draft · not published"
+                }}{{
+                  page.hasUnpublishedChanges ? " · Unpublished changes" : ""
+                }}
+              </p>
             </div>
           </div>
           <div
@@ -451,15 +573,37 @@ onBeforeUnmount(() => {
         </div>
         <LivePageLink v-if="saved && urlFor(saved)" :href="urlFor(saved)" />
       </div>
-      <div class="pages-editor-toolbar"><button type="button" :disabled="busy || imageReading" @click="previewOpen=!previewOpen;if(previewOpen)previewPage()">{{previewOpen?'Hide preview':'Preview page'}}</button><span class="muted">{{dirty?'Unsaved changes':saved?.hasUnpublishedChanges?'Unpublished changes':saved?.slug!=null?'Published':'Draft'}}</span></div>
-        <PublicPagePreview
-          v-model:device="previewDevice"
-          :open="previewOpen"
-          :preview-html="previewHtml"
-          :busy="busy || imageReading"
-          @refresh="previewPage"
-          @close="previewOpen = false; previewHtml = ''"
-        />
+      <div class="pages-editor-toolbar">
+        <button
+          type="button"
+          :disabled="busy || imageReading"
+          @click="
+            previewOpen = !previewOpen;
+            if (previewOpen) previewPage();
+          "
+        >
+          {{ previewOpen ? "Hide preview" : "Preview page" }}</button
+        ><span class="muted">{{
+          dirty
+            ? "Unsaved changes"
+            : saved?.hasUnpublishedChanges
+              ? "Unpublished changes"
+              : saved?.slug != null
+                ? "Published"
+                : "Draft"
+        }}</span>
+      </div>
+      <PublicPagePreview
+        v-model:device="previewDevice"
+        :open="previewOpen"
+        :preview-html="previewHtml"
+        :busy="busy || imageReading"
+        @refresh="previewPage"
+        @close="
+          previewOpen = false;
+          previewHtml = '';
+        "
+      />
 
       <form class="public-page-form" @submit.prevent="save(false)">
         <div class="dashboard-panel pages-card pages-details">
@@ -486,58 +630,96 @@ onBeforeUnmount(() => {
                 maxlength="500"
               ></textarea>
             </label>
-            <details class="pages-editor-options"><summary>Design &amp; page type</summary>            <div class="page-type-picker" role="group" aria-label="Page type">
-              <button v-for="type in pageTypes" :key="type.id" type="button" :aria-pressed="draft.pageType===type.id" @click="draft.pageType=type.id; draft.layoutWidth=type.id==='project'?'wide':type.id==='article'?'compact':'standard'">
-                <strong>{{type.name}}</strong><small>{{type.description}}</small>
+            <details class="pages-editor-options">
+              <summary>Design &amp; page type</summary>
+              <div class="page-type-picker" role="group" aria-label="Page type">
+                <button
+                  v-for="type in pageTypes"
+                  :key="type.id"
+                  type="button"
+                  :aria-pressed="draft.pageType === type.id"
+                  @click="
+                    draft.pageType = type.id;
+                    draft.layoutWidth =
+                      type.id === 'project'
+                        ? 'wide'
+                        : type.id === 'article'
+                          ? 'compact'
+                          : 'standard';
+                  "
+                >
+                  <strong>{{ type.name }}</strong><small>{{
+                    type.description
+                  }}</small>
+                </button>
+              </div>
+              <button
+                v-if="
+                  !draft.blocks?.length &&
+                  (draft.pageType === 'project' || draft.pageType === 'article')
+                "
+                type="button"
+                @click="starterSections"
+              >
+                Add starter sections
               </button>
-            </div>
-            <button v-if="!draft.blocks?.length && (draft.pageType==='project' || draft.pageType==='article')" type="button" @click="starterSections">Add starter sections</button>
-            <label v-if="draft.pageType!=='profile' || draft.blocks?.length">Page width<select v-model="draft.layoutWidth"><option value="compact">Compact</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
-            <label
-              >Project section title<input
-                v-model.trim="draft.featuredTitle"
-                maxlength="80"
-                placeholder="Selected projects"
-            /></label>
-</details>
-            <details class="pages-editor-options" :open="!saved || saved.slug===null"><summary>Address &amp; search settings</summary>            <label v-if="!root"
-              >Web address
-              <span class="pages-address">
-                <span aria-hidden="true">{{ publicHost }}/</span>
-                <input
-                  v-model.trim="draft.slug"
-                  aria-describedby="page-address-hint"
-                  maxlength="30"
-                  pattern="[A-Za-z0-9](?:[A-Za-z0-9\-]{0,28}[A-Za-z0-9])?"
-                  placeholder="your-name"
-                />
-              </span>
-              <small id="page-address-hint">{{
-                saved?.slug === null
-                  ? "Save privately or publish at this address."
-                  : saved
-                    ? "Changing this address breaks links to the previous one."
-                    : "Use letters, numbers, and hyphens."
-              }}</small>
-            </label>
-            <label
-              >Search title<input
-                v-model.trim="draft.seoTitle"
-                maxlength="120"
-                :placeholder="draft.name + ' · dacho.me'"
-            /></label>
-            <label
-              >Search description<textarea
-                v-model.trim="draft.seoDescription"
-                rows="2"
-                maxlength="300"
-              ></textarea>
-            </label>
-            <label class="pages-indexing"
-              ><input v-model="draft.indexable" type="checkbox" /> Allow search
-              engines to index this public page</label
+              <label v-if="draft.pageType !== 'profile' || draft.blocks?.length"
+                >Page width<select v-model="draft.layoutWidth">
+                  <option value="compact">Compact</option>
+                  <option value="standard">Standard</option>
+                  <option value="wide">Wide</option>
+                </select></label
+              >
+              <label
+                >Project section title<input
+                  v-model.trim="draft.featuredTitle"
+                  maxlength="80"
+                  placeholder="Selected projects"
+              /></label>
+            </details>
+            <details
+              class="pages-editor-options"
+              :open="!saved || saved.slug === null"
             >
-</details>
+              <summary>Address &amp; search settings</summary>
+              <label v-if="!root"
+                >Web address
+                <span class="pages-address">
+                  <span aria-hidden="true">{{ publicHost }}/</span>
+                  <input
+                    v-model.trim="draft.slug"
+                    aria-describedby="page-address-hint"
+                    maxlength="30"
+                    pattern="[A-Za-z0-9](?:[A-Za-z0-9\-]{0,28}[A-Za-z0-9])?"
+                    placeholder="your-name"
+                  />
+                </span>
+                <small id="page-address-hint">{{
+                  saved?.slug === null
+                    ? "Save privately or publish at this address."
+                    : saved
+                      ? "Changing this address breaks links to the previous one."
+                      : "Use letters, numbers, and hyphens."
+                }}</small>
+              </label>
+              <label
+                >Search title<input
+                  v-model.trim="draft.seoTitle"
+                  maxlength="120"
+                  :placeholder="draft.name + ' · dacho.me'"
+              /></label>
+              <label
+                >Search description<textarea
+                  v-model.trim="draft.seoDescription"
+                  rows="2"
+                  maxlength="300"
+                ></textarea>
+              </label>
+              <label class="pages-indexing"
+                ><input v-model="draft.indexable" type="checkbox" /> Allow
+                search engines to index this public page</label
+              >
+            </details>
           </fieldset>
           <div class="pages-image">
             <img
@@ -589,7 +771,12 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <PageBlocksEditor v-if="draft.blocks" :blocks="draft.blocks" :page-id="draft.id" :disabled="busy" />
+        <PageBlocksEditor
+          v-if="draft.blocks"
+          :blocks="draft.blocks"
+          :page-id="draft.id"
+          :disabled="busy"
+        />
         <div class="pages-side">
           <span id="page-item-reorder-help" class="links-sr-only"
             >Use the arrow keys to move the item, or Home and End to move it to
@@ -836,24 +1023,56 @@ onBeforeUnmount(() => {
           <p class="muted">
             {{
               saved
-                ? saved.slug === null ? "Save a private draft or publish explicitly." : "Save working changes privately, or publish them now."
+                ? saved.slug === null
+                  ? "Save a private draft or publish explicitly."
+                  : "Save working changes privately, or publish them now."
                 : "Save privately first, or publish with an address."
             }}
           </p>
           <div class="pages-row-actions">
             <button type="button" :disabled="busy" @click="back">Cancel</button>
-            <button type="button" :disabled="busy || imageReading || (!!saved && !dirty)" @click="save(true)">Save draft</button>
+            <button
+              type="button"
+              :disabled="busy || imageReading || (!!saved && !dirty)"
+              @click="save(true)"
+            >
+              Save draft
+            </button>
             <button
               class="dashboard-primary"
               type="submit"
-              :disabled="busy || imageReading || (!!saved && !dirty && !saved.hasUnpublishedChanges)"
+              :disabled="
+                busy ||
+                imageReading ||
+                (!!saved && !dirty && !saved.hasUnpublishedChanges)
+              "
             >
-              {{ busy ? "Saving…" : !saved || saved.slug === null ? "Publish page" : "Publish changes" }}
+              {{
+                busy
+                  ? "Saving…"
+                  : !saved || saved.slug === null
+                    ? "Publish page"
+                    : "Publish changes"
+              }}
             </button>
           </div>
         </div>
       </form>
-      <div v-if="saved && !root && saved.slug!==null" class="pages-delete"><div><h3>Unpublish page</h3><p class="muted">Keep your content privately and release the public address.</p></div><button type="button" :disabled="busy || dirty" @click="unpublish(saved)">Unpublish</button></div>
+      <div v-if="saved && !root && saved.slug !== null" class="pages-delete">
+        <div>
+          <h3>Unpublish page</h3>
+          <p class="muted">
+            Keep your content privately and release the public address.
+          </p>
+        </div>
+        <button
+          type="button"
+          :disabled="busy || dirty"
+          @click="unpublish(saved)"
+        >
+          Unpublish
+        </button>
+      </div>
       <div v-if="saved && !root" class="pages-delete">
         <div>
           <h3>Delete page</h3>
@@ -873,10 +1092,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.pages-editor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.pages-editor-options{border-top:1px solid var(--line);padding-top:12px}
-.pages-editor-options[open]>summary{margin-bottom:10px}
-.pages-editor-options>label,.pages-editor-options>div,.pages-editor-options>button{margin-top:10px}
+.pages-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pages-editor-options {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.pages-editor-options[open] > summary {
+  margin-bottom: 10px;
+}
+.pages-editor-options > label,
+.pages-editor-options > div,
+.pages-editor-options > button {
+  margin-top: 10px;
+}
 
 .pages-workspace p {
   margin: 0;
@@ -1235,16 +1469,14 @@ onBeforeUnmount(() => {
 }
 @container featured-items (min-width: 540px) {
   .link-row.featured-row {
-    grid-template-columns: 36px minmax(145px, 0.9fr) minmax(0, 0.8fr) minmax(
-        0,
-        1.3fr
-      ) 36px;
+    grid-template-columns:
+      36px minmax(145px, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.3fr)
+      36px;
     grid-template-areas:
       "grip kind title title remove"
       "grip target target description remove";
   }
 }
-
 
 .public-page-fields .pages-indexing {
   display: flex;
@@ -1255,12 +1487,27 @@ onBeforeUnmount(() => {
   width: auto;
 }
 
-
-.page-type-picker { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px; }
-.page-type-picker button { display:grid;gap:4px;text-align:left;white-space:normal;min-width:0;padding:10px; }
-.page-type-picker button[aria-pressed=true] { border-color:var(--text); }
-.page-type-picker small { font-size:.75rem;color:var(--muted); }
-.page-block-editor { grid-column:1/-1; }
-
-
+.page-type-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.page-type-picker button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  white-space: normal;
+  min-width: 0;
+  padding: 10px;
+}
+.page-type-picker button[aria-pressed="true"] {
+  border-color: var(--text);
+}
+.page-type-picker small {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.page-block-editor {
+  grid-column: 1/-1;
+}
 </style>

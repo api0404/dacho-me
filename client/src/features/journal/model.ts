@@ -74,8 +74,7 @@ export const names: Record<Kind, string> = {
   nutrition_day: "Nutrition day",
   workout: "Workout",
 };
-export const timezone = () =>
-  accountTimezone.value;
+export const timezone = () => accountTimezone.value;
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", {
     timeZone: timezone(),

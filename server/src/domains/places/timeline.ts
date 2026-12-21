@@ -1,6 +1,10 @@
 import type { Event } from "./model.js";
 import type { Area } from "./geography.js";
-import { clipSegment, type LocationPart, type LocationSegment } from "./location-segments.js";
+import {
+  clipSegment,
+  type LocationPart,
+  type LocationSegment,
+} from "./location-segments.js";
 import type { Trip, Visit } from "./visits.js";
 
 export type Span = { start: number; end: number };
@@ -16,7 +20,14 @@ export type Coverage = Span & {
   method?: Visit["method"];
   reconstructed?: boolean;
 };
-export function timeline(start: number, end: number, visits: Visit[], trips: Trip[], additional: LocationSegment[] = [], events: Event[] = []) {
+export function timeline(
+  start: number,
+  end: number,
+  visits: Visit[],
+  trips: Trip[],
+  additional: LocationSegment[] = [],
+  events: Event[] = [],
+) {
   const items: Coverage[] = [
     ...visits.flatMap((visit) => {
       const blocks: Coverage[] = [];
@@ -60,31 +71,51 @@ export function timeline(start: number, end: number, visits: Visit[], trips: Tri
   if (cursor < end) output.push({ start: cursor, end, type: "unknown" });
   // Overlay additional evidence only where no personal visit or zone trip exists.
   const enriched: Coverage[] = [];
-  const stamps = events.filter(e => e.kind === "location").map(e => e.stamp).sort((a,b)=>a-b);
-  let index=0, sampleIndex=0;
+  const stamps = events
+    .filter((e) => e.kind === "location")
+    .map((e) => e.stamp)
+    .sort((a, b) => a - b);
+  let index = 0,
+    sampleIndex = 0;
   const gap = (from: number, to: number) => {
-    if (to<=from) return;
-    while(sampleIndex<stamps.length && stamps[sampleIndex]<from) sampleIndex++;
-    const first=sampleIndex;
-    while(sampleIndex<stamps.length && stamps[sampleIndex]<to) sampleIndex++;
-    const sampleCount=sampleIndex-first;
-    enriched.push({start:from,end:to,type:sampleCount?"uncertain":"unknown",...(sampleCount&&{sampleCount})});
+    if (to <= from) return;
+    while (sampleIndex < stamps.length && stamps[sampleIndex] < from)
+      sampleIndex++;
+    const first = sampleIndex;
+    while (sampleIndex < stamps.length && stamps[sampleIndex] < to)
+      sampleIndex++;
+    const sampleCount = sampleIndex - first;
+    enriched.push({
+      start: from,
+      end: to,
+      type: sampleCount ? "uncertain" : "unknown",
+      ...(sampleCount && { sampleCount }),
+    });
   };
   for (const block of output) {
-    if (block.type !== "unknown") { enriched.push(block); continue; }
-    let at=block.start;
-    while(index<additional.length && additional[index].end<=at) index++;
-    while(index<additional.length && additional[index].start<block.end) {
-      const item=additional[index];
-      const from=Math.max(at,item.start), to=Math.min(block.end,item.end);
-      if (to>from) {
-        gap(at,from);
-        enriched.push(from === item.start && to === item.end ? item : clipSegment(item, from, to));
-        at=to;
-      }
-      if(item.end<=block.end) index++; else break;
+    if (block.type !== "unknown") {
+      enriched.push(block);
+      continue;
     }
-    gap(at,block.end);
+    let at = block.start;
+    while (index < additional.length && additional[index].end <= at) index++;
+    while (index < additional.length && additional[index].start < block.end) {
+      const item = additional[index];
+      const from = Math.max(at, item.start),
+        to = Math.min(block.end, item.end);
+      if (to > from) {
+        gap(at, from);
+        enriched.push(
+          from === item.start && to === item.end
+            ? item
+            : clipSegment(item, from, to),
+        );
+        at = to;
+      }
+      if (item.end <= block.end) index++;
+      else break;
+    }
+    gap(at, block.end);
   }
   return enriched;
 }

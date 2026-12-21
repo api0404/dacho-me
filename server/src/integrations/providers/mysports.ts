@@ -1,5 +1,17 @@
-import {localHour,nextLocalHour,type StudioIdentity,type Hour,type Forecast} from "../../domains/occupancy/import-contract.js";
-export {localHour,nextLocalHour,type StudioIdentity,type Hour,type Forecast} from "../../domains/occupancy/import-contract.js";
+import {
+  localHour,
+  nextLocalHour,
+  type StudioIdentity,
+  type Hour,
+  type Forecast,
+} from "../../domains/occupancy/import-contract.js";
+export {
+  localHour,
+  nextLocalHour,
+  type StudioIdentity,
+  type Hour,
+  type Forecast,
+} from "../../domains/occupancy/import-contract.js";
 const origin = "https://member.gym-pod.de";
 export const directoryTenant = "gympod";
 const defaultFacilityGroup = "BRANDEDAPP-A7719B0E9AF04A0EBDA5B35FB1E3AEE0";

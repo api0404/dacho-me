@@ -96,7 +96,10 @@ export async function notionClientFor(user: string, token: string) {
   const authorizedFetch: typeof fetch = async (input, init) => {
     const headers = new Headers(init?.headers);
     headers.set("Authorization", "Bearer " + activeToken);
-    const response = await fetch(input, activeToken === token ? init : { ...init, headers });
+    const response = await fetch(
+      input,
+      activeToken === token ? init : { ...init, headers },
+    );
     if (response.status !== 401) return response;
     const refreshed = await refreshConnectedNotion(user, activeToken);
     if (!refreshed) return response;
@@ -104,7 +107,11 @@ export async function notionClientFor(user: string, token: string) {
     activeToken = refreshed;
     headers.set("Authorization", "Bearer " + activeToken);
     // The initial request was explicitly rejected, not an ambiguous remote write.
-    return fetch(input, { ...init, headers, signal: AbortSignal.timeout(15000) });
+    return fetch(input, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(15000),
+    });
   };
   return new NotionClient(
     token,

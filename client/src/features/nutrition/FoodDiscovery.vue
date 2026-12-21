@@ -16,7 +16,11 @@ type ReferenceFood = {
   release: string;
 };
 
-const props = defineProps<{ query: string; day?: string; disabled?: boolean }>();
+const props = defineProps<{
+  query: string;
+  day?: string;
+  disabled?: boolean;
+}>();
 const emit = defineEmits<{
   imported: [food: Food, amount: number | null, day: string | undefined];
   custom: [];
@@ -47,7 +51,9 @@ const same = (a: ReferenceFood, b?: ReferenceFood) =>
 const queryUrl = (provider: "bls" | "off", q: string) =>
   "/nutrition/foods/discovery?" + new URLSearchParams({ provider, q });
 const sourceName = (food: ReferenceFood) =>
-  food.provider === "bls" ? "BLS 4.0 · Generic food" : "Open Food Facts · Branded product";
+  food.provider === "bls"
+    ? "BLS 4.0 · Generic food"
+    : "Open Food Facts · Branded product";
 
 watch(
   () => props.query,
@@ -71,9 +77,10 @@ watch(
     controller = request;
     timer = setTimeout(async () => {
       try {
-        const response = await apiJson<{ foods: ReferenceFood[]; available: boolean }>(
-          queryUrl("bls", q), { signal: request.signal },
-        );
+        const response = await apiJson<{
+          foods: ReferenceFood[];
+          available: boolean;
+        }>(queryUrl("bls", q), { signal: request.signal });
         if (!request.signal.aborted) {
           bls.value = response.foods;
           available.value = response.available;
@@ -84,7 +91,8 @@ watch(
         if (!request.signal.aborted) loadingBls.value = false;
       }
     }, 250);
-  }, { immediate: true },
+  },
+  { immediate: true },
 );
 
 onBeforeUnmount(() => {
@@ -104,7 +112,8 @@ async function searchBrands() {
   offController = request;
   try {
     const response = await apiJson<{ foods: ReferenceFood[] }>(
-      queryUrl("off", q), { signal: request.signal },
+      queryUrl("off", q),
+      { signal: request.signal },
     );
     if (!request.signal.aborted) off.value = response.foods;
   } catch (error) {
@@ -122,23 +131,47 @@ function choose(food: ReferenceFood) {
   importError.value = "";
 }
 async function save() {
-  const reference = selected.value, unit = basis.value, amount = quantity.value, day = props.day;
-  if (!reference || !complete(reference) || !unit || busy.value || props.disabled) return;
-  if (day && (amount === null || !Number.isFinite(amount) || amount <= 0 || amount > 100000)) return;
+  const reference = selected.value,
+    unit = basis.value,
+    amount = quantity.value,
+    day = props.day;
+  if (
+    !reference ||
+    !complete(reference) ||
+    !unit ||
+    busy.value ||
+    props.disabled
+  )
+    return;
+  if (
+    day &&
+    (amount === null ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > 100000)
+  )
+    return;
   busy.value = true;
   importError.value = "";
   try {
     const food = await apiJson<Food>("/nutrition/foods/discovery/import", {
       method: "POST",
-      body: JSON.stringify({ provider: reference.provider, id: reference.id, unit }),
+      body: JSON.stringify({
+        provider: reference.provider,
+        id: reference.id,
+        unit,
+      }),
     });
     if (!active) return;
     // A concurrent import may return a previously edited personal profile.
     // Never log a quantity against a different basis or unseen nutrition values.
-    const unchanged = food.unit === unit &&
-      Object.entries(reference.macros).every(([key, value]) => food.macros[key as keyof Macros] === value);
-    bls.value = bls.value.filter(item => !same(item, reference));
-    off.value = off.value.filter(item => !same(item, reference));
+    const unchanged =
+      food.unit === unit &&
+      Object.entries(reference.macros).every(
+        ([key, value]) => food.macros[key as keyof Macros] === value,
+      );
+    bls.value = bls.value.filter((item) => !same(item, reference));
+    off.value = off.value.filter((item) => !same(item, reference));
     selected.value = undefined;
     emit("imported", food, day && unchanged ? amount : null, day);
   } catch (error) {
@@ -150,13 +183,28 @@ async function save() {
 </script>
 
 <template>
-  <div v-if="query.trim().length >= 2 && query.trim().length <= 120" class="food-discovery">
+  <div
+    v-if="query.trim().length >= 2 && query.trim().length <= 120"
+    class="food-discovery"
+  >
     <h3>Food database</h3>
-    <p v-if="loadingBls" class="muted" role="status">Searching reference foods…</p>
+    <p v-if="loadingBls" class="muted" role="status">
+      Searching reference foods…
+    </p>
     <p v-else-if="blsError" role="alert">{{ blsError }}</p>
-    <p v-else-if="!available" class="muted">Reference database has not been imported yet.</p>
-    <p v-else-if="!bls.length && !/^\d{8,14}$/.test(query.trim())" class="muted">No new reference foods match.</p>
-    <ul v-if="bls.length || off.length" class="nutrition-list discovery-results">
+    <p v-else-if="!available" class="muted">
+      Reference database has not been imported yet.
+    </p>
+    <p
+      v-else-if="!bls.length && !/^\d{8,14}$/.test(query.trim())"
+      class="muted"
+    >
+      No new reference foods match.
+    </p>
+    <ul
+      v-if="bls.length || off.length"
+      class="nutrition-list discovery-results"
+    >
       <li v-for="food in [...bls, ...off]" :key="food.provider + ':' + food.id">
         <button
           type="button"
@@ -167,16 +215,30 @@ async function save() {
         >
           <span class="nutrition-food-label">
             <strong>{{ food.name }}</strong>
-            <small>{{ [food.brand, sourceName(food)].filter(Boolean).join(" · ") }}</small>
-            <small>{{ kcal(food.macros.kcal) }} kcal / 100 {{ food.unit ?? "g or ml" }}</small>
+            <small>{{
+              [food.brand, sourceName(food)].filter(Boolean).join(" · ")
+            }}</small>
+            <small
+              >{{ kcal(food.macros.kcal) }} kcal / 100
+              {{ food.unit ?? "g or ml" }}</small
+            >
           </span>
           <span aria-hidden="true">{{ same(food, selected) ? "−" : "+" }}</span>
         </button>
-        <form v-if="same(food, selected)" class="food-edit discovery-review" @submit.prevent="save">
+        <form
+          v-if="same(food, selected)"
+          class="food-edit discovery-review"
+          @submit.prevent="save"
+        >
           <small>
-            P {{ fmt(food.macros.protein) }} g · C {{ fmt(food.macros.carbs) }} g · F {{ fmt(food.macros.fat) }} g per 100 {{ basis || "g or ml" }}
+            P {{ fmt(food.macros.protein) }} g · C
+            {{ fmt(food.macros.carbs) }} g · F {{ fmt(food.macros.fat) }} g per
+            100 {{ basis || "g or ml" }}
           </small>
-          <p v-if="!complete(food)" class="muted">Some nutrition values are missing. Create a custom food using verified values.</p>
+          <p v-if="!complete(food)" class="muted">
+            Some nutrition values are missing. Create a custom food using
+            verified values.
+          </p>
           <template v-else>
             <label v-if="food.provider === 'off'">
               Confirm package nutrition basis
@@ -186,32 +248,83 @@ async function save() {
                 <option value="ml">Per 100 ml</option>
               </select>
             </label>
-            <p v-if="food.provider === 'off'" class="muted">Community-provided values. Check the package label before using.</p>
+            <p v-if="food.provider === 'off'" class="muted">
+              Community-provided values. Check the package label before using.
+            </p>
             <label v-if="day">
               Quantity ({{ basis || "g or ml" }})
-              <DecimalField v-model="quantity" min="0.01" max="100000" required :disabled="busy" />
+              <DecimalField
+                v-model="quantity"
+                min="0.01"
+                max="100000"
+                required
+                :disabled="busy"
+              />
             </label>
             <small v-if="day && quantity !== null && basis">
-              {{ kcal(food.macros.kcal === null ? null : food.macros.kcal * quantity / 100) }} kcal
+              {{
+                kcal(
+                  food.macros.kcal === null
+                    ? null
+                    : (food.macros.kcal * quantity) / 100,
+                )
+              }}
+              kcal
             </small>
-            <button type="submit" class="dashboard-primary" :disabled="busy || disabled || !basis || (!!day && (!quantity || quantity <= 0))">
+            <button
+              type="submit"
+              class="dashboard-primary"
+              :disabled="
+                busy ||
+                disabled ||
+                !basis ||
+                (!!day && (!quantity || quantity <= 0))
+              "
+            >
               {{ busy ? "Saving…" : day ? "Add to day" : "Add to catalog" }}
             </button>
           </template>
           <a :href="food.sourceUrl" target="_blank" rel="noopener noreferrer">
-            {{ food.provider === "bls" ? "Max Rubner-Institut · CC BY 4.0" : "Open Food Facts · ODbL" }}
+            {{
+              food.provider === "bls"
+                ? "Max Rubner-Institut · CC BY 4.0"
+                : "Open Food Facts · ODbL"
+            }}
           </a>
           <p v-if="importError" role="alert">{{ importError }}</p>
         </form>
       </li>
     </ul>
-    <button type="button" class="discovery-brand-search" :disabled="loadingOff || busy" @click="searchBrands">
-      {{ loadingOff ? "Searching Open Food Facts…" : /^\d{8,14}$/.test(query.trim()) ? "Look up barcode" : "Search branded products" }}
+    <button
+      type="button"
+      class="discovery-brand-search"
+      :disabled="loadingOff || busy"
+      @click="searchBrands"
+    >
+      {{
+        loadingOff
+          ? "Searching Open Food Facts…"
+          : /^\d{8,14}$/.test(query.trim())
+            ? "Look up barcode"
+            : "Search branded products"
+      }}
     </button>
     <p v-if="offError" role="alert">{{ offError }}</p>
-    <p v-else-if="searchedOff && !loadingOff && !off.length" class="muted">No new branded products found.</p>
-    <small class="muted">Brand searches send only the entered food name or barcode to Open Food Facts.</small>
-    <button type="button" class="discovery-brand-search" :disabled="busy" @click="emit('custom')">Create custom food</button>
+    <p v-else-if="searchedOff && !loadingOff && !off.length" class="muted">
+      No new branded products found.
+    </p>
+    <small class="muted"
+      >Brand searches send only the entered food name or barcode to Open Food
+      Facts.</small
+    >
+    <button
+      type="button"
+      class="discovery-brand-search"
+      :disabled="busy"
+      @click="emit('custom')"
+    >
+      Create custom food
+    </button>
   </div>
 </template>
 
@@ -222,7 +335,8 @@ async function save() {
   padding: 0.75rem;
   border-top: 1px solid var(--line);
 }
-.food-discovery h3, .food-discovery p {
+.food-discovery h3,
+.food-discovery p {
   margin: 0;
 }
 .discovery-results {

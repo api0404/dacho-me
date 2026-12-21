@@ -1,6 +1,12 @@
-.digital-confirmed-fill { background: #79a98f; }
-.digital-inferred-fill { background: #9ab7ad; }
-.digital-unresolved-fill { background: #b69156; }
+.digital-confirmed-fill {
+  background: #79a98f;
+}
+.digital-inferred-fill {
+  background: #9ab7ad;
+}
+.digital-unresolved-fill {
+  background: #b69156;
+}
 
 .digital-report-panel :is(h2, p) {
   margin: 0;

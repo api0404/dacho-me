@@ -76,18 +76,39 @@
   --palette-mono: #525660;
   --palette-default: var(--palette-red);
 }
-:root[data-accent="blue"], .appearance-swatch[data-swatch="blue"] { --selected-accent: var(--palette-blue); }
-:root[data-accent="red"], .appearance-swatch[data-swatch="red"] { --selected-accent: var(--palette-red); }
-:root[data-accent="green"], .appearance-swatch[data-swatch="green"] { --selected-accent: var(--palette-green); }
-:root[data-accent="amber"], .appearance-swatch[data-swatch="amber"] { --selected-accent: var(--palette-amber); }
-:root[data-accent="mono"], .appearance-swatch[data-swatch="mono"] { --selected-accent: var(--palette-mono); }
-.appearance-swatch[data-swatch="default"] { --selected-accent: var(--palette-default); }
+:root[data-accent="blue"],
+.appearance-swatch[data-swatch="blue"] {
+  --selected-accent: var(--palette-blue);
+}
+:root[data-accent="red"],
+.appearance-swatch[data-swatch="red"] {
+  --selected-accent: var(--palette-red);
+}
+:root[data-accent="green"],
+.appearance-swatch[data-swatch="green"] {
+  --selected-accent: var(--palette-green);
+}
+:root[data-accent="amber"],
+.appearance-swatch[data-swatch="amber"] {
+  --selected-accent: var(--palette-amber);
+}
+:root[data-accent="mono"],
+.appearance-swatch[data-swatch="mono"] {
+  --selected-accent: var(--palette-mono);
+}
+.appearance-swatch[data-swatch="default"] {
+  --selected-accent: var(--palette-default);
+}
 :root[data-accent]:not([data-accent="default"]) {
   --accent: var(--selected-accent);
   --accent-secondary: color-mix(in srgb, var(--accent) 75%, var(--text));
 }
-:root[data-density="compact"] { --density-delta: -4px; }
-:root[data-density="spacious"] { --density-delta: 4px; }
+:root[data-density="compact"] {
+  --density-delta: -4px;
+}
+:root[data-density="spacious"] {
+  --density-delta: 4px;
+}
 :root[data-theme="dark"][data-surface="contrast"] {
   --bg: #000;
   --panel: #111;

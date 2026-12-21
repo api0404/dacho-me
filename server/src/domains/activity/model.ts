@@ -1,7 +1,22 @@
 import { HttpError } from "../../shared/errors.js";
 
-import { HOUR, defaultTimezone, instant, calendarDate, shiftDay, normalizeTimezone as activityZone, calendarFor as activityCalendar } from "../../shared/calendar.js";
-export { HOUR, instant, calendarDate, shiftDay, activityZone, activityCalendar };
+import {
+  HOUR,
+  defaultTimezone,
+  instant,
+  calendarDate,
+  shiftDay,
+  normalizeTimezone as activityZone,
+  calendarFor as activityCalendar,
+} from "../../shared/calendar.js";
+export {
+  HOUR,
+  instant,
+  calendarDate,
+  shiftDay,
+  activityZone,
+  activityCalendar,
+};
 const DAY = 24 * HOUR;
 export const maxBackfill = 365;
 export const defaultActivityZone = defaultTimezone;

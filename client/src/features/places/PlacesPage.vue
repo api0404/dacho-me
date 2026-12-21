@@ -91,7 +91,14 @@ const pendingFilters = ref({
   category: "",
 });
 const rangeModes = ["Day", "Week", "Month"] as const;
-const linkedDay = () => { const day=locationUrl.value.searchParams.get("day"); return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) ? day : ""; };
+const linkedDay = () => {
+  const day = locationUrl.value.searchParams.get("day");
+  return day &&
+    /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    Number.isFinite(Date.parse(day))
+    ? day
+    : "";
+};
 const anchor = ref(linkedDay());
 const loading = ref(true),
   error = ref(""),
@@ -333,7 +340,8 @@ async function configure(signal?: AbortSignal) {
     signal,
     cache: "no-store",
   });
-  if (!anchor.value || anchor.value > config.value.today) anchor.value = config.value.today;
+  if (!anchor.value || anchor.value > config.value.today)
+    anchor.value = config.value.today;
   if (!from.value) range();
 }
 async function refresh() {
@@ -497,7 +505,18 @@ onMounted(start);
 onActivated(start);
 onDeactivated(stop);
 onUnmounted(stop);
-watch(() => locationUrl.value.searchParams.get("day"), () => { if(tab.value==="History"&&linkedDay()&&config.value){anchor.value=linkedDay()>config.value.today?config.value.today:linkedDay();preset.value="day";range();void history();} });
+watch(
+  () => locationUrl.value.searchParams.get("day"),
+  () => {
+    if (tab.value === "History" && linkedDay() && config.value) {
+      anchor.value =
+        linkedDay() > config.value.today ? config.value.today : linkedDay();
+      preset.value = "day";
+      range();
+      void history();
+    }
+  },
+);
 watch(tab, () => {
   mapRequest?.abort();
   mapBusy.value = false;
@@ -682,8 +701,7 @@ watch(tab, () => {
                         :size="19"
                       />
                       <div>
-                        <strong>{{ zoneName(visit.zoneId) }}</strong
-                        ><small
+                        <strong>{{ zoneName(visit.zoneId) }}</strong><small
                           ><time
                             class="places-recent-visit-start"
                             :datetime="new Date(visit.start).toISOString()"
@@ -930,7 +948,9 @@ watch(tab, () => {
                           ? (zoneFor(item.zoneId)?.icon ?? 'pin')
                           : item.type === 'trip' || item.type === 'movement'
                             ? 'travel'
-                            : item.type === 'unclassified' ? 'pin' : 'history'
+                            : item.type === 'unclassified'
+                              ? 'pin'
+                              : 'history'
                       "
                       :size="19"
                     />
@@ -993,23 +1013,61 @@ watch(tab, () => {
                       ></template
                     >
                     <template v-else>
-                      <details v-if="item.parts && (item.parts.length > 1 || item.reconstructedMilliseconds)" class="places-segment-details">
+                      <details
+                        v-if="
+                          item.parts &&
+                          (item.parts.length > 1 ||
+                            item.reconstructedMilliseconds)
+                        "
+                        class="places-segment-details"
+                      >
                         <summary>
                           <span class="places-row-label">
-                            <strong>{{ locationSegmentLabel(item, !!(zone || category)) }}</strong>
-                            <small>{{ segmentDuration(item.end - item.start) }}<template v-if="segmentEvidence(item)"> · {{ segmentEvidence(item) }}</template></small>
+                            <strong>{{
+                              locationSegmentLabel(item, !!(zone || category))
+                            }}</strong>
+                            <small
+                              >{{ segmentDuration(item.end - item.start)
+                              }}<template v-if="segmentEvidence(item)">
+                                · {{ segmentEvidence(item) }}</template
+                              ></small
+                            >
                           </span>
-                          <AppIcon name="right" :size="16" class="places-chevron" />
+                          <AppIcon
+                            name="right"
+                            :size="16"
+                            class="places-chevron"
+                          />
                         </summary>
                         <div class="places-history-detail">
                           <small v-for="part in item.parts" :key="part.start">
-                            {{ time(part.start) }}–{{ time(part.end) }} · {{ locationSegmentLabel(part) }} · {{ segmentDuration(part.end - part.start) }}<template v-if="part.reconstructed"> · Reconstructed</template>
+                            {{ time(part.start) }}–{{ time(part.end) }} ·
+                            {{ locationSegmentLabel(part) }} ·
+                            {{ segmentDuration(part.end - part.start)
+                            }}<template v-if="part.reconstructed">
+                              · Reconstructed</template
+                            >
                           </small>
                         </div>
                       </details>
                       <template v-else>
-                        <span class="muted">{{ locationSegmentLabel(item, !!(zone || category)) }}</span>
-                        <small>{{ segmentDuration(item.end - item.start) }}{{ item.sampleCount ? " · " + item.sampleCount + (item.sampleCount === 1 ? " recorded fix" : " recorded fixes") : "" }}<template v-if="segmentEvidence(item)"> · {{ segmentEvidence(item) }}</template></small>
+                        <span class="muted">{{
+                          locationSegmentLabel(item, !!(zone || category))
+                        }}</span>
+                        <small
+                          >{{ segmentDuration(item.end - item.start)
+                          }}{{
+                            item.sampleCount
+                              ? " · " +
+                                item.sampleCount +
+                                (item.sampleCount === 1
+                                  ? " recorded fix"
+                                  : " recorded fixes")
+                              : ""
+                          }}<template v-if="segmentEvidence(item)">
+                            · {{ segmentEvidence(item) }}</template
+                          ></small
+                        >
                       </template>
                     </template>
                   </div>

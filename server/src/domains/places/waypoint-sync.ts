@@ -20,7 +20,10 @@ async function syncState(device: Device) {
   return rows;
 }
 
-export async function saveWaypointIntent(device: Device, waypoints: Waypoint[]) {
+export async function saveWaypointIntent(
+  device: Device,
+  waypoints: Waypoint[],
+) {
   const db = postgresConnection();
   for (const zone of waypoints) {
     await db.query(

@@ -56,16 +56,36 @@ type SessionRow = {
 type Field = { id: string; original_field_name: string; unit: string | null };
 
 // Preserve the original public field names while supplying the complete guided profile.
-export const defaultFields = ["Height (cm)", "Bideltoid width (cm)", "Shoulder circumference (cm)",
-  "Chest (cm)", "Upper arm circumference (cm)", "Forearm circumference (cm)", "Neck circumference (cm)",
-  "Waist (cm)", "Hips (cm)", "Thigh circumference (cm)", "Calf circumference (cm)"];
+export const defaultFields = [
+  "Height (cm)",
+  "Bideltoid width (cm)",
+  "Shoulder circumference (cm)",
+  "Chest (cm)",
+  "Upper arm circumference (cm)",
+  "Forearm circumference (cm)",
+  "Neck circumference (cm)",
+  "Waist (cm)",
+  "Hips (cm)",
+  "Thigh circumference (cm)",
+  "Calf circumference (cm)",
+];
 
 function fieldDefinitions(fields: Field[]) {
-  const base = fields.length ? fields.map(field => ({
-    name: field.original_field_name,
-    unit: field.unit ?? field.original_field_name.match(/\(([^)]+)\)$/)?.[1] ?? "",
-  })) : defaultFields.map(name => ({ name, unit: "cm" }));
-  return [...base, ...vitalFields.filter(field => !base.some(item => item.name === field.name))];
+  const base = fields.length
+    ? fields.map((field) => ({
+        name: field.original_field_name,
+        unit:
+          field.unit ??
+          field.original_field_name.match(/\(([^)]+)\)$/)?.[1] ??
+          "",
+      }))
+    : defaultFields.map((name) => ({ name, unit: "cm" }));
+  return [
+    ...base,
+    ...vitalFields.filter(
+      (field) => !base.some((item) => item.name === field.name),
+    ),
+  ];
 }
 
 async function ensureVitalFields(client: PoolClient, user: string) {
@@ -78,7 +98,8 @@ async function ensureVitalFields(client: PoolClient, user: string) {
   }
 }
 
-const weightColumns = "id,revision,day::text,measured_at,recorded_at,kg,source,timezone";
+const weightColumns =
+  "id,revision,day::text,measured_at,recorded_at,kg,source,timezone";
 const inputStamp = (input: Stamp, timezone: string) => {
   const raw = dateValue(input.day, input.time, timezone);
   return { raw, instant: raw.length > 10 ? raw : null };
@@ -318,7 +339,9 @@ export function bodyRepository(pool: Pool) {
         const unchanged =
           input.day === prior.day &&
           (input.time ?? "") ===
-            (prior.measured_at ? localTime(prior.measured_at, prior.timezone) : "");
+            (prior.measured_at
+              ? localTime(prior.measured_at, prior.timezone)
+              : "");
         const instant = unchanged
           ? prior.measured_at
           : inputStamp(input, prior.timezone).instant;
@@ -356,7 +379,12 @@ export function bodyRepository(pool: Pool) {
         bodyRows(postgresConnection(pool), user, start, end),
       ]);
       const definitions = fieldDefinitions(fields.rows);
-      return { fields: definitions.map(field => field.name), fieldDefinitions: definitions, notes: true, rows };
+      return {
+        fields: definitions.map((field) => field.name),
+        fieldDefinitions: definitions,
+        notes: true,
+        rows,
+      };
     },
 
     async createBody(user: string, booking: string, input: BodyInput) {
@@ -425,7 +453,12 @@ export function bodyRepository(pool: Pool) {
             "This measurement changed. Refresh before editing.",
           );
         const instant =
-          input.day === previous.day && (input.time === undefined || input.time === (previous.measured_at ? localTime(previous.measured_at, previous.timezone) : ""))
+          input.day === previous.day &&
+          (input.time === undefined ||
+            input.time ===
+              (previous.measured_at
+                ? localTime(previous.measured_at, previous.timezone)
+                : ""))
             ? previous.measured_at
             : inputStamp(input, previous.timezone).instant;
         await client.query(

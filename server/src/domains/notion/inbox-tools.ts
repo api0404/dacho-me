@@ -63,7 +63,12 @@ async function access(user: string, lock = false) {
       403,
       "Sign in with a verified account before using tracker tools.",
     );
-  const policy = connectionPermissions(await permissionConnection(user, lock), grants, releaseAccess(user, account.role), account.role === "admin");
+  const policy = connectionPermissions(
+    await permissionConnection(user, lock),
+    grants,
+    releaseAccess(user, account.role),
+    account.role === "admin",
+  );
   return { grants, admin: account.role === "admin", ...policy };
 }
 
@@ -84,7 +89,9 @@ export async function executeInboxTool(
     );
   const item = parsed.data;
   const auth = await access(user);
-  const tools = captureTrackerTools(user, scope => auth.effective.includes(scope));
+  const tools = captureTrackerTools(user, (scope) =>
+    auth.effective.includes(scope),
+  );
   if (item.action === "describe_tools") {
     if (observation) observation.readOnly = true;
     const query = discovery.safeParse(item.input);
@@ -118,10 +125,25 @@ export async function executeInboxTool(
       "Unsupported tool or required module or explicit sensitive read consent is not enabled.",
     );
   if (observation) observation.readOnly = tool.readOnly;
-  const pageWrite = ["create_public_page", "update_public_page", "publish_public_page", "unpublish_public_page", "edit_page_blocks"].includes(item.action);
-  const pageTool = pageWrite || ["list_public_pages", "get_public_page", "list_page_assets"].includes(item.action);
-  const usesRequestId = pageWrite || item.action === "start_boostcamp_sync" || item.action === "create_place_zone";
-  const supplied = usesRequestId ? { ...item.input, requestId: item.requestId } : item.input;
+  const pageWrite = [
+    "create_public_page",
+    "update_public_page",
+    "publish_public_page",
+    "unpublish_public_page",
+    "edit_page_blocks",
+  ].includes(item.action);
+  const pageTool =
+    pageWrite ||
+    ["list_public_pages", "get_public_page", "list_page_assets"].includes(
+      item.action,
+    );
+  const usesRequestId =
+    pageWrite ||
+    item.action === "start_boostcamp_sync" ||
+    item.action === "create_place_zone";
+  const supplied = usesRequestId
+    ? { ...item.input, requestId: item.requestId }
+    : item.input;
   if (
     usesRequestId &&
     item.input.requestId !== undefined &&
@@ -145,7 +167,10 @@ export async function executeInboxTool(
   };
   // Starting an import has its own durable request-ID handling and starts
   // asynchronous work after committing; never wrap the launch in a transaction.
-  if (item.action === "start_boostcamp_sync" || item.action === "deploy_release") {
+  if (
+    item.action === "start_boostcamp_sync" ||
+    item.action === "deploy_release"
+  ) {
     const current = await access(user);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");
@@ -156,7 +181,19 @@ export async function executeInboxTool(
   const result = await inTransaction(postgresPool(), async () => {
     // Check under the account and module locks before both execution and replay.
     // Page and digital rule mutations need an exclusive account lock before the shared grant lock.
-    if (pageWrite || ["upsert_digital_activity_rules", "delete_digital_activity_rules", "rename_digital_activity_category", "update_account_preferences"].includes(item.action)) await postgresConnection().query('SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE', [user]);
+    if (
+      pageWrite ||
+      [
+        "upsert_digital_activity_rules",
+        "delete_digital_activity_rules",
+        "rename_digital_activity_category",
+        "update_account_preferences",
+      ].includes(item.action)
+    )
+      await postgresConnection().query(
+        'SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE',
+        [user],
+      );
     const current = await access(user, true);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");
@@ -165,13 +202,26 @@ export async function executeInboxTool(
       "notion-tool",
       item.requestId,
       // Preserve the exact historical receipt fingerprint for existing tracker tools.
-      { ...item, authorization: auth.legacy ? {
-        grants: auth.grants, admin: auth.admin, sensitive: auth.sensitive, journal: auth.journal,
-        ...(pageTool ? { pages: auth.pages, pagePublish: auth.pagePublish } : {}),
-      } : {
-        grants: auth.grants, admin: auth.admin, sourceId: auth.sourceId,
-        revision: auth.revision, scopes: auth.effective,
-      } },
+      {
+        ...item,
+        authorization: auth.legacy
+          ? {
+              grants: auth.grants,
+              admin: auth.admin,
+              sensitive: auth.sensitive,
+              journal: auth.journal,
+              ...(pageTool
+                ? { pages: auth.pages, pagePublish: auth.pagePublish }
+                : {}),
+            }
+          : {
+              grants: auth.grants,
+              admin: auth.admin,
+              sourceId: auth.sourceId,
+              revision: auth.revision,
+              scopes: auth.effective,
+            },
+      },
       invoke,
       () => {
         if (observation) observation.replay = true;

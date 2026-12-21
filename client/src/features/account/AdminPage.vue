@@ -305,8 +305,9 @@ onMounted(async () => {
               </span>
               <div class="admin-identity-text">
                 <div class="admin-name">
-                  <strong>{{ user.name }}</strong
-                  ><span v-if="user.role === 'admin'" class="admin-role"
+                  <strong>{{ user.name }}</strong><span
+                    v-if="user.role === 'admin'"
+                    class="admin-role"
                     >Admin</span
                   >
                 </div>
@@ -323,8 +324,11 @@ onMounted(async () => {
               <small v-if="!grants(user.modules).length">No access</small>
             </div>
             <div class="admin-session-count">
-              <span>{{ user.sessionCount ?? 0 }}</span
-              ><small class="admin-mobile-label"> sessions</small>
+              <span>{{ user.sessionCount ?? 0 }}</span><small
+                class="admin-mobile-label"
+              >
+                sessions</small
+              >
             </div>
             <button
               type="button"
@@ -368,8 +372,9 @@ onMounted(async () => {
           <div class="admin-module-summary">
             <span v-for="label in inviteGrants(invite)" :key="label">{{
               label
-            }}</span
-            ><small v-if="!inviteGrants(invite).length">No app access</small>
+            }}</span><small v-if="!inviteGrants(invite).length"
+              >No app access</small
+            >
           </div>
           <button
             class="danger"

@@ -38,18 +38,28 @@ const sessionsLoading = ref(false);
 const profile = ref<AccountProfile | null>(null);
 const profileForm = ref({ name: "" });
 const accountPanel = computed(() => props.settingsPanel || "account");
-const timezoneDraft = ref(accountTimezone.value), timezoneBusy = ref(false), timezoneNotice = ref("");
-watch(accountTimezone, value => { timezoneDraft.value = value; });
+const timezoneDraft = ref(accountTimezone.value),
+  timezoneBusy = ref(false),
+  timezoneNotice = ref("");
+watch(accountTimezone, (value) => {
+  timezoneDraft.value = value;
+});
 async function saveTimezone() {
   timezoneBusy.value = true;
   timezoneNotice.value = "";
   try {
-    const saved = await apiJson<{timezone: string}>("/account/calendar", { method:"PUT", body:JSON.stringify({timezone:timezoneDraft.value.trim()}) });
+    const saved = await apiJson<{ timezone: string }>("/account/calendar", {
+      method: "PUT",
+      body: JSON.stringify({ timezone: timezoneDraft.value.trim() }),
+    });
     setCalendarTimezone(saved.timezone);
     timezoneNotice.value = "Time zone saved.";
   } catch (error) {
-    timezoneNotice.value = error instanceof Error ? error.message : "Could not save time zone.";
-  } finally { timezoneBusy.value = false; }
+    timezoneNotice.value =
+      error instanceof Error ? error.message : "Could not save time zone.";
+  } finally {
+    timezoneBusy.value = false;
+  }
 }
 
 const avatarVersion = ref(0);
@@ -292,7 +302,10 @@ onMounted(async () => {
         label="Loading account…"
       />
       <template v-else-if="pathname === '/account' && session?.user && profile">
-        <div v-if="accountPanel === 'account'" class="dashboard-stack account-preferences">
+        <div
+          v-if="accountPanel === 'account'"
+          class="dashboard-stack account-preferences"
+        >
           <section class="account-profile dashboard-panel dashboard-inset">
             <div class="profile-heading">
               <img
@@ -341,17 +354,37 @@ onMounted(async () => {
                   autocomplete="name"
                   required
               /></label>
-              <button class="dashboard-primary" :disabled="busy || profileForm.name === profile.name">
+              <button
+                class="dashboard-primary"
+                :disabled="busy || profileForm.name === profile.name"
+              >
                 Save account name
               </button>
             </form>
           </section>
-          <section id="account-calendar" class="dashboard-panel dashboard-inset">
+          <section
+            id="account-calendar"
+            class="dashboard-panel dashboard-inset"
+          >
             <h2>Time zone</h2>
-            <p class="muted">Account calendar for tracking and reports. Stored source dates and past reminders are preserved.</p>
+            <p class="muted">
+              Account calendar for tracking and reports. Stored source dates and
+              past reminders are preserved.
+            </p>
             <form class="tracker-form" @submit.prevent="saveTimezone">
-              <label>IANA time zone<input v-model.trim="timezoneDraft" required maxlength="80" placeholder="Europe/Vienna" /></label>
-              <button type="submit" :disabled="timezoneBusy || timezoneDraft === accountTimezone">Save time zone</button>
+              <label
+                >IANA time zone<input
+                  v-model.trim="timezoneDraft"
+                  required
+                  maxlength="80"
+                  placeholder="Europe/Vienna"
+              /></label>
+              <button
+                type="submit"
+                :disabled="timezoneBusy || timezoneDraft === accountTimezone"
+              >
+                Save time zone
+              </button>
             </form>
             <p v-if="timezoneNotice" role="status">{{ timezoneNotice }}</p>
           </section>

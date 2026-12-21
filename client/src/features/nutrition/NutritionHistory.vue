@@ -2,10 +2,25 @@
 import { computed } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import { completenessLabel, formatDay, intakeAverages, isCompleted, kcal, type Summary } from "./types";
+import {
+  completenessLabel,
+  formatDay,
+  intakeAverages,
+  isCompleted,
+  kcal,
+  type Summary,
+} from "./types";
 
-const props = defineProps<{ history?: Summary[]; loading: boolean; historyDays: number; calorieGoal: number }>();
-const emit = defineEmits<{ selectDay: [day: string]; dayOptions: [day: string] }>();
+const props = defineProps<{
+  history?: Summary[];
+  loading: boolean;
+  historyDays: number;
+  calorieGoal: number;
+}>();
+const emit = defineEmits<{
+  selectDay: [day: string];
+  dayOptions: [day: string];
+}>();
 
 const tracked = computed(
   () => props.history?.filter((day) => day.count > 0) ?? [],
@@ -22,10 +37,7 @@ const historyBarWidth = (kcal: number) =>
 </script>
 
 <template>
-  <section
-    class="page-section-flush"
-    aria-label="Nutrition history"
-  >
+  <section class="page-section-flush" aria-label="Nutrition history">
     <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
     <template v-if="history">
       <div class="nutrition-history-summary">
@@ -33,8 +45,13 @@ const historyBarWidth = (kcal: number) =>
           <span>Daily average</span>
           <strong>{{ kcal(averages.completed) }} kcal</strong>
           <div class="nutrition-history-meta">
-            <small>{{ averages.completedCount }}
-              {{ averages.completedCount === 1 ? "day" : "days" }} included</small>
+            <small
+              >{{ averages.completedCount }}
+              {{
+                averages.completedCount === 1 ? "day" : "days"
+              }}
+              included</small
+            >
             <small class="nutrition-history-coverage">
               <span>Data coverage</span>
               <b>{{ tracked.length }} / {{ historyDays }}</b>
@@ -50,10 +67,9 @@ const historyBarWidth = (kcal: number) =>
         </div>
       </div>
       <p class="nutrition-history-key">
-        <span class="nutrition-goal-key" aria-hidden="true"></span> Current
-        goal · {{ kcal(calorieGoal) }} kcal/day
-        <span class="nutrition-over-key" aria-hidden="true"></span> Above
-        goal
+        <span class="nutrition-goal-key" aria-hidden="true"></span> Current goal
+        · {{ kcal(calorieGoal) }} kcal/day
+        <span class="nutrition-over-key" aria-hidden="true"></span> Above goal
       </p>
 
       <ul class="nutrition-list">

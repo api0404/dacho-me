@@ -1,13 +1,10 @@
-import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
-import {
-  amount,
-  dayOf,
-  object,
-  str,
-  validDay,
-} from "../../shared/calendar.js";
+import { amount, dayOf, object, str, validDay } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import {
   inTransaction,
@@ -447,7 +444,9 @@ export function editEntry(
         ? day === entry.day
           ? entry.consumedAt
           : null
-        : day === entry.day && input.consumedAt === entry.consumedAt ? entry.consumedAt : entryTime(day, input.consumedAt, await accountTimezone(user));
+        : day === entry.day && input.consumedAt === entry.consumedAt
+          ? entry.consumedAt
+          : entryTime(day, input.consumedAt, await accountTimezone(user));
     const notes =
       input.notes === undefined ? entry.notes : str(input.notes, 800);
     const quantity =

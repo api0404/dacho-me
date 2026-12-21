@@ -27,9 +27,11 @@ export async function verifyDatabaseMigrations() {
 }
 
 export async function checkDatabaseReadiness(maintenance: boolean) {
-  await inTransaction(postgresPool(), async db => {
+  await inTransaction(postgresPool(), async (db) => {
     await db.query("SET LOCAL statement_timeout = '1500ms'");
-    const { rows } = await db.query("SELECT 1 FROM identity.schema_migrations LIMIT 1");
+    const { rows } = await db.query(
+      "SELECT 1 FROM identity.schema_migrations LIMIT 1",
+    );
     if (!rows.length) throw new Error("Empty migration history.");
     if (maintenance) {
       // Check the required columns with the actual application role in one statement.

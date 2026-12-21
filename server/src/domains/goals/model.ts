@@ -1,4 +1,7 @@
-import { dayOf as calendarDay, defaultTimezone } from "../../shared/calendar.js";
+import {
+  dayOf as calendarDay,
+  defaultTimezone,
+} from "../../shared/calendar.js";
 import {
   dailyValues,
   rollingTrend,
@@ -266,7 +269,11 @@ export function relevantWeightGoal<
 }
 
 export type WeightGoalDirection = "gain" | "loss" | "maintain" | "unknown";
-export function weightGoalDirection(baseline: number | null | undefined, target: number, targetMax?: number | null): WeightGoalDirection {
+export function weightGoalDirection(
+  baseline: number | null | undefined,
+  target: number,
+  targetMax?: number | null,
+): WeightGoalDirection {
   if (baseline == null || !Number.isFinite(baseline)) return "unknown";
   if (baseline < target) return "gain";
   if (baseline > (targetMax ?? target)) return "loss";
@@ -295,11 +302,17 @@ export function evaluateGoal(
   const history = valid ? historyFor(goal, weights, sessions, today) : [];
   const latest = history.at(-1) ?? null;
   const baseline = goal.baseline;
-  const weightDirection = goal.type === "body_weight" ? weightGoalDirection(baseline?.value, goal.target, goal.targetMax) : null;
+  const weightDirection =
+    goal.type === "body_weight"
+      ? weightGoalDirection(baseline?.value, goal.target, goal.targetMax)
+      : null;
   const targetValue =
     goal.type === "body_weight"
-      ? weightDirection === "loss" ? (goal.targetMax ?? goal.target)
-        : weightDirection === "maintain" ? baseline!.value : goal.target
+      ? weightDirection === "loss"
+        ? (goal.targetMax ?? goal.target)
+        : weightDirection === "maintain"
+          ? baseline!.value
+          : goal.target
       : goal.type === "weight_reps"
         ? epley(goal.target, goal.reps)
         : goal.sets * goal.reps;
@@ -355,8 +368,13 @@ export function evaluateGoal(
       ? required > 0
         ? ((direction * (current.value - baseline.value)) / required) * 100
         : weightDirection === "maintain"
-          ? (current.value >= goal.target && current.value <= (goal.targetMax ?? goal.target) ? 100 : 0)
-          : direction * (current.value - targetValue) >= 0 ? 100 : 0
+          ? current.value >= goal.target &&
+            current.value <= (goal.targetMax ?? goal.target)
+            ? 100
+            : 0
+          : direction * (current.value - targetValue) >= 0
+            ? 100
+            : 0
       : null;
   const stale = latest
     ? dayNumber(today) - dayNumber(latest.day) >
@@ -407,8 +425,11 @@ export function evaluateGoal(
       : scheduleCurrent && !stale && remainingDays > 0
         ? ((goal.type === "body_weight"
             ? goal.targetMax != null
-              ? scheduleCurrent.value < goal.target ? goal.target - scheduleCurrent.value
-                : scheduleCurrent.value > goal.targetMax ? goal.targetMax - scheduleCurrent.value : 0
+              ? scheduleCurrent.value < goal.target
+                ? goal.target - scheduleCurrent.value
+                : scheduleCurrent.value > goal.targetMax
+                  ? goal.targetMax - scheduleCurrent.value
+                  : 0
               : targetValue - scheduleCurrent.value
             : Math.max(0, targetValue - scheduleCurrent.value)) *
             7) /

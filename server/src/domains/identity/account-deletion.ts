@@ -199,10 +199,15 @@ async function removeAccount(
           400,
           "Enter the account’s email address to confirm deletion.",
         );
-      const { rows: providerRuns } = await db.query<{running:boolean}>(
-        "SELECT coalesce(lease_until>CURRENT_TIMESTAMP,false) AS running FROM integrations.connections WHERE user_id=$1 FOR UPDATE", [targetId],
+      const { rows: providerRuns } = await db.query<{ running: boolean }>(
+        "SELECT coalesce(lease_until>CURRENT_TIMESTAMP,false) AS running FROM integrations.connections WHERE user_id=$1 FOR UPDATE",
+        [targetId],
       );
-      if (providerRuns.some(row=>row.running)) throw new HttpError(409,"Wait for provider sync to finish before deleting this account.");
+      if (providerRuns.some((row) => row.running))
+        throw new HttpError(
+          409,
+          "Wait for provider sync to finish before deleting this account.",
+        );
 
       await db.query(
         `

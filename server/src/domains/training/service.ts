@@ -1,5 +1,9 @@
 import { postgresConnection } from "../../shared/postgres.js";
-import { currentProgramSlots, currentProgramDays, type StoredPlan } from "./boostcamp-program.js";
+import {
+  currentProgramSlots,
+  currentProgramDays,
+  type StoredPlan,
+} from "./boostcamp-program.js";
 import { withWorkoutPerformance } from "./workout-performance.js";
 import {
   programFrom,
@@ -19,7 +23,10 @@ type SetRow = Omit<TrainingSet, "startedAt" | "completedAt"> & {
   completed_at: Date | null;
 };
 
-export async function trainingAnalytics(user: string, range?: { start: string; end: string }) {
+export async function trainingAnalytics(
+  user: string,
+  range?: { start: string; end: string },
+) {
   const db = postgresConnection();
   const [plan, log, imported] = await Promise.all([
     db.query<PlanRow>(
@@ -45,7 +52,8 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
       [user, range?.start ?? null, range?.end ?? null],
     ),
     db.query<StoredPlan>(
-      "SELECT * FROM training.boostcamp_program_versions WHERE user_id=$1 ORDER BY major DESC, minor DESC", [user],
+      "SELECT * FROM training.boostcamp_program_versions WHERE user_id=$1 ORDER BY major DESC, minor DESC",
+      [user],
     ),
   ]);
   const legacy = programFrom(
@@ -56,25 +64,38 @@ export async function trainingAnalytics(user: string, range?: { start: string; e
     })),
   );
   const current = imported.rows[0];
-  const weeks = [...new Set(current?.snapshot.workouts.map(w => w.week))]
-    .sort((a, b) => a - b);
-  const program = current ? {
-    ...programFrom(currentProgramSlots(current)),
-    days: currentProgramDays(current),
-    source: "boostcamp" as const, title: current.snapshot.title,
-    version: `v${current.major}.${current.minor}`, versionCount: imported.rows.length,
-    currentWeek: weeks.indexOf(current.current_week) + 1, nextDay: current.next_day,
-    weeks: weeks.length,
-    checkedAt: current.checked_at.toISOString(),
-  } : { ...legacy, source: "legacy" as const };
+  const weeks = [
+    ...new Set(current?.snapshot.workouts.map((w) => w.week)),
+  ].sort((a, b) => a - b);
+  const program = current
+    ? {
+        ...programFrom(currentProgramSlots(current)),
+        days: currentProgramDays(current),
+        source: "boostcamp" as const,
+        title: current.snapshot.title,
+        version: `v${current.major}.${current.minor}`,
+        versionCount: imported.rows.length,
+        currentWeek: weeks.indexOf(current.current_week) + 1,
+        nextDay: current.next_day,
+        weeks: weeks.length,
+        checkedAt: current.checked_at.toISOString(),
+      }
+    : { ...legacy, source: "legacy" as const };
   const history = sessionsFrom(
     log.rows.map(({ started_at, completed_at, ...row }) => ({
       ...row,
-      startedAt: started_at && started_at.getTime() !== completed_at?.getTime() ? started_at.toISOString() : null,
+      startedAt:
+        started_at && started_at.getTime() !== completed_at?.getTime()
+          ? started_at.toISOString()
+          : null,
       completedAt: completed_at?.toISOString() ?? null,
     })),
     legacy,
     imported.rows,
   );
-  return { program, ...history, sessions: withWorkoutPerformance(history.sessions) };
+  return {
+    program,
+    ...history,
+    sessions: withWorkoutPerformance(history.sessions),
+  };
 }

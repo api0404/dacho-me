@@ -28,8 +28,11 @@ import DigitalActivityEvidence from "./DigitalActivityEvidence.vue";
 import DigitalDeviceTimeline from "./DigitalDeviceTimeline.vue";
 import { duration, inferredTime, percent } from "./report-format";
 import type { Config, Day, Device, Report, Rule, Span } from "./types";
-const props = defineProps<{ settingsSection?: "devices" | "rules" | "privacy" }>();
-const showSettingsSection = (section: "devices" | "rules" | "privacy") => !props.settingsSection || props.settingsSection === section;
+const props = defineProps<{
+  settingsSection?: "devices" | "rules" | "privacy";
+}>();
+const showSettingsSection = (section: "devices" | "rules" | "privacy") =>
+  !props.settingsSection || props.settingsSection === section;
 const config = ref<Config>(),
   report = ref<Report>(),
   busy = ref(false),
@@ -60,7 +63,17 @@ const nowDay = () =>
     day: "2-digit",
   }).format(new Date());
 const today = ref(nowDay()),
-  selectedDay = ref((() => {const day=locationUrl.value.searchParams.get("day");return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&day<=today.value?day:today.value;})()),
+  selectedDay = ref(
+    (() => {
+      const day = locationUrl.value.searchParams.get("day");
+      return day &&
+        /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+        Number.isFinite(Date.parse(day)) &&
+        day <= today.value
+        ? day
+        : today.value;
+    })(),
+  ),
   customFrom = ref(today.value),
   customTo = ref(today.value);
 const shift = (day: string, n: number) =>
@@ -203,7 +216,9 @@ function applyFilters() {
 const group = ref<"Category" | "App" | "Domain">("Category");
 const basis = ref<"estimated" | "confirmed">("estimated");
 const uniqueTime = (day: Day) =>
-  basis.value === "estimated" ? day.estimatedUnique ?? day.unique : day.unique;
+  basis.value === "estimated"
+    ? (day.estimatedUnique ?? day.unique)
+    : day.unique;
 const summedTime = (day: Day) =>
   day.deviceTime + (basis.value === "estimated" ? inferredTime(day) : 0);
 const dailyRows = computed(() =>
@@ -264,7 +279,10 @@ const mergedSpans = computed(() => {
 });
 const recent = computed(() =>
   mergedSpans.value
-    .filter((s) => s.state === "active" || (basis.value === "estimated" && s.inferred))
+    .filter(
+      (s) =>
+        s.state === "active" || (basis.value === "estimated" && s.inferred),
+    )
     .slice()
     .sort((a, b) => b.end - a.end)
     .slice(0, 6),
@@ -279,14 +297,10 @@ const uniqueNames = (names: (string | null)[]) =>
   );
 const observedIdentity = (s: Span) => s.state !== "afk" && !!s.app;
 const historyApps = computed(() =>
-  uniqueNames(
-    mergedSpans.value.filter(observedIdentity).map((s) => s.app),
-  ),
+  uniqueNames(mergedSpans.value.filter(observedIdentity).map((s) => s.app)),
 );
 const historyDomains = computed(() =>
-  uniqueNames(
-    mergedSpans.value.filter(observedIdentity).map((s) => s.domain),
-  ),
+  uniqueNames(mergedSpans.value.filter(observedIdentity).map((s) => s.domain)),
 );
 const historyCategories = computed(() =>
   uniqueNames(
@@ -299,14 +313,16 @@ const historyRows = computed(() =>
   mergedSpans.value.filter(
     (s) =>
       (showShortAmbiguous.value ||
-        s.state !== "unknown" || s.inferred ||
+        s.state !== "unknown" ||
+        s.inferred ||
         s.end - s.start >= 60000) &&
       (!historyApp.value ||
         (observedIdentity(s) && s.app === historyApp.value)) &&
       (!historyDomain.value ||
         (observedIdentity(s) && s.domain === historyDomain.value)) &&
       (!historyCategory.value ||
-        (observedIdentity(s) && categoryFor(s.app, s.domain) === historyCategory.value)),
+        (observedIdentity(s) &&
+          categoryFor(s.app, s.domain) === historyCategory.value)),
   ),
 );
 const historyLimit = ref(80);
@@ -322,7 +338,13 @@ const hourFormatter = computed(
 const historyGroups = computed(() => {
   const groups = new Map<
     string,
-    { key: string; label: string; active: number; inferred: number; spans: Span[] }
+    {
+      key: string;
+      label: string;
+      active: number;
+      inferred: number;
+      spans: Span[];
+    }
   >();
   for (const span of historyRows.value) {
     const parts = hourFormatter.value.formatToParts(span.start);
@@ -331,7 +353,13 @@ const historyGroups = computed(() => {
     const key = hour + " " + offset;
     let group = groups.get(key);
     if (!group) {
-      group = { key, label: hour + ":00 · " + offset, active: 0, inferred: 0, spans: [] };
+      group = {
+        key,
+        label: hour + ":00 · " + offset,
+        active: 0,
+        inferred: 0,
+        spans: [],
+      };
       groups.set(key, group);
     }
     group.spans.push(span);
@@ -510,13 +538,25 @@ const clock = (value: number) =>
     hourCycle: "h23",
   }).format(value);
 const uncertaintyLabel = (s: Span) => {
-  const reason = { afk_conflict: "Conflicting AFK status", afk_missing: "AFK status missing",
-    window_conflict: "Conflicting foreground windows", window_missing: "Foreground window missing" };
-  return s.inferred ? "Inferred active · conflicting AFK status" :
-    s.reason ? reason[s.reason] : "Uncertain";
+  const reason = {
+    afk_conflict: "Conflicting AFK status",
+    afk_missing: "AFK status missing",
+    window_conflict: "Conflicting foreground windows",
+    window_missing: "Foreground window missing",
+  };
+  return s.inferred
+    ? "Inferred active · conflicting AFK status"
+    : s.reason
+      ? reason[s.reason]
+      : "Uncertain";
 };
 const spanLabel = (s: Span) =>
-  [clock(s.start) + "–" + clock(s.end), s.state === "unknown" ? uncertaintyLabel(s) : s.state, s.app, s.domain]
+  [
+    clock(s.start) + "–" + clock(s.end),
+    s.state === "unknown" ? uncertaintyLabel(s) : s.state,
+    s.app,
+    s.domain,
+  ]
     .filter(Boolean)
     .join(" · ");
 async function loadConfig() {
@@ -819,7 +859,21 @@ watch(tab, (next, previous) => {
     issued.value = undefined;
   }
 });
-watch(() => locationUrl.value.searchParams.get("day"), day => {if(tab.value==="History"&&day&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&day<=today.value){selectedDay.value=day;period.value="day";}});
+watch(
+  () => locationUrl.value.searchParams.get("day"),
+  (day) => {
+    if (
+      tab.value === "History" &&
+      day &&
+      /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+      Number.isFinite(Date.parse(day)) &&
+      day <= today.value
+    ) {
+      selectedDay.value = day;
+      period.value = "day";
+    }
+  },
+);
 watch(locationUrl, () => {
   if (props.settingsSection) return;
   if (locationUrl.value.searchParams.get("view") !== "digital-activity") {
@@ -841,7 +895,11 @@ onDeactivated(stop);
 onUnmounted(stop);
 </script>
 <template>
-  <component :is="settingsSection ? 'div' : 'main'" class="digital-page dashboard-page page-grid site-frame" :class="{ 'settings-embedded': settingsSection }">
+  <component
+    :is="settingsSection ? 'div' : 'main'"
+    class="digital-page dashboard-page page-grid site-frame"
+    :class="{ 'settings-embedded': settingsSection }"
+  >
     <PageHeader v-if="!settingsSection" title="Digital Activity" />
     <PageTabs v-if="!settingsSection" label="Digital Activity">
       <a
@@ -994,8 +1052,7 @@ onUnmounted(stop);
                 :aria-pressed="period === mode"
                 @click="chooseRange(mode)"
               >
-                {{ mode[0].toUpperCase() + mode.slice(1) }}</button
-              ><button
+                {{ mode[0].toUpperCase() + mode.slice(1) }}</button><button
                 type="button"
                 aria-label="History filters"
                 aria-haspopup="dialog"
@@ -1103,23 +1160,67 @@ onUnmounted(stop);
                     </button>
                   </div>
                   <div class="digital-basis-row">
-                    <div class="tracker-segment" role="group" aria-label="Activity basis">
-                      <button type="button" :aria-pressed="basis === 'estimated'" @click="basis = 'estimated'">Estimated</button>
-                      <button type="button" :aria-pressed="basis === 'confirmed'" @click="basis = 'confirmed'">Confirmed</button>
+                    <div
+                      class="tracker-segment"
+                      role="group"
+                      aria-label="Activity basis"
+                    >
+                      <button
+                        type="button"
+                        :aria-pressed="basis === 'estimated'"
+                        @click="basis = 'estimated'"
+                      >
+                        Estimated
+                      </button>
+                      <button
+                        type="button"
+                        :aria-pressed="basis === 'confirmed'"
+                        @click="basis = 'confirmed'"
+                      >
+                        Confirmed
+                      </button>
                     </div>
                   </div>
-                  <dl class="tracker-history-stats tracker-today-stats digital-stats">
+                  <dl
+                    class="tracker-history-stats tracker-today-stats digital-stats"
+                  >
                     <div>
-                      <dt>{{ basis === 'estimated' ? 'Estimated active time' : 'Confirmed active time' }}</dt>
-                      <dd :title="duration(uniqueTime(report))">{{ report.hasObservations ? compactDuration(uniqueTime(report)) : "—" }}</dd>
+                      <dt>
+                        {{
+                          basis === "estimated"
+                            ? "Estimated active time"
+                            : "Confirmed active time"
+                        }}
+                      </dt>
+                      <dd :title="duration(uniqueTime(report))">
+                        {{
+                          report.hasObservations
+                            ? compactDuration(uniqueTime(report))
+                            : "—"
+                        }}
+                      </dd>
                     </div>
                     <div>
-                      <dt>{{ basis === 'estimated' ? 'Estimated device time' : 'Confirmed device time' }}</dt>
-                      <dd :title="duration(summedTime(report))">{{ report.hasObservations ? compactDuration(summedTime(report)) : "—" }}</dd>
+                      <dt>
+                        {{
+                          basis === "estimated"
+                            ? "Estimated device time"
+                            : "Confirmed device time"
+                        }}
+                      </dt>
+                      <dd :title="duration(summedTime(report))">
+                        {{
+                          report.hasObservations
+                            ? compactDuration(summedTime(report))
+                            : "—"
+                        }}
+                      </dd>
                     </div>
                     <div>
                       <dt>Confirmed context switches</dt>
-                      <dd>{{ report.hasObservations ? report.switches : "—" }}</dd>
+                      <dd>
+                        {{ report.hasObservations ? report.switches : "—" }}
+                      </dd>
                     </div>
                   </dl>
                   <DigitalActivityEvidence :report="report" />
@@ -1132,7 +1233,9 @@ onUnmounted(stop);
                     :lanes="lanes"
                     :clock="clock"
                     :span-label="spanLabel"
-                    :selected-device-name="selectedSpan ? deviceName(selectedSpan.device) : undefined"
+                    :selected-device-name="
+                      selectedSpan ? deviceName(selectedSpan.device) : undefined
+                    "
                   />
                   <DigitalTimeDistribution
                     v-model:group="group"
@@ -1176,8 +1279,10 @@ onUnmounted(stop);
                           ><strong v-else>Activity</strong
                           ><small
                             >{{ deviceName(span.device) }} ·
-                            {{ clock(span.start) }} –
-                            {{ clock(span.end) }}<template v-if="span.inferred"> · Inferred</template></small
+                            {{ clock(span.start) }} – {{ clock(span.end)
+                            }}<template v-if="span.inferred">
+                              · Inferred</template
+                            ></small
                           >
                         </div>
                       </div>
@@ -1192,7 +1297,13 @@ onUnmounted(stop);
                   class="tracker-section tracker-panel dashboard-panel dashboard-inset"
                 >
                   <div class="tracker-entry">
-                    <h2>{{ basis === "estimated" ? "Estimated active time" : "Confirmed active time" }}</h2>
+                    <h2>
+                      {{
+                        basis === "estimated"
+                          ? "Estimated active time"
+                          : "Confirmed active time"
+                      }}
+                    </h2>
                     <small>Last 7 days</small>
                   </div>
                   <template v-if="dailyRows.length"
@@ -1210,8 +1321,25 @@ onUnmounted(stop);
                           })
                         }}</small>
                         <div class="tracker-distribution-track">
-                          <span class="digital-confirmed-fill" :style="{ width: percent(d.unique, d.calendarEnd - d.start) + '%' }" />
-                          <span v-if="basis === 'estimated'" class="digital-inferred-fill" :style="{ width: percent(Math.max(0, uniqueTime(d) - d.unique), d.calendarEnd - d.start) + '%' }" />
+                          <span
+                            class="digital-confirmed-fill"
+                            :style="{
+                              width:
+                                percent(d.unique, d.calendarEnd - d.start) +
+                                '%',
+                            }"
+                          />
+                          <span
+                            v-if="basis === 'estimated'"
+                            class="digital-inferred-fill"
+                            :style="{
+                              width:
+                                percent(
+                                  Math.max(0, uniqueTime(d) - d.unique),
+                                  d.calendarEnd - d.start,
+                                ) + '%',
+                            }"
+                          />
                         </div>
                         <strong>{{
                           d.deviceTime || d.afk || d.unknown
@@ -1223,7 +1351,10 @@ onUnmounted(stop);
                   >
                   <p v-else class="muted">Weekly data unavailable.</p>
                 </section>
-                <DigitalDeviceCoverage :devices="report.deviceStats" :basis="basis" />
+                <DigitalDeviceCoverage
+                  :devices="report.deviceStats"
+                  :basis="basis"
+                />
               </div>
             </div>
             <template v-else>
@@ -1231,26 +1362,70 @@ onUnmounted(stop);
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
                 <div class="digital-basis-row">
-                    <div class="tracker-segment" role="group" aria-label="Activity basis">
-                      <button type="button" :aria-pressed="basis === 'estimated'" @click="basis = 'estimated'">Estimated</button>
-                      <button type="button" :aria-pressed="basis === 'confirmed'" @click="basis = 'confirmed'">Confirmed</button>
-                    </div>
+                  <div
+                    class="tracker-segment"
+                    role="group"
+                    aria-label="Activity basis"
+                  >
+                    <button
+                      type="button"
+                      :aria-pressed="basis === 'estimated'"
+                      @click="basis = 'estimated'"
+                    >
+                      Estimated
+                    </button>
+                    <button
+                      type="button"
+                      :aria-pressed="basis === 'confirmed'"
+                      @click="basis = 'confirmed'"
+                    >
+                      Confirmed
+                    </button>
                   </div>
-                  <dl class="tracker-history-stats tracker-today-stats digital-stats">
-                    <div>
-                      <dt>{{ basis === 'estimated' ? 'Estimated active time' : 'Confirmed active time' }}</dt>
-                      <dd :title="duration(uniqueTime(report))">{{ report.hasObservations ? compactDuration(uniqueTime(report)) : "—" }}</dd>
-                    </div>
-                    <div>
-                      <dt>{{ basis === 'estimated' ? 'Estimated device time' : 'Confirmed device time' }}</dt>
-                      <dd :title="duration(summedTime(report))">{{ report.hasObservations ? compactDuration(summedTime(report)) : "—" }}</dd>
-                    </div>
-                    <div>
-                      <dt>Confirmed context switches</dt>
-                      <dd>{{ report.hasObservations ? report.switches : "—" }}</dd>
-                    </div>
-                  </dl>
-                  <DigitalActivityEvidence :report="report" />
+                </div>
+                <dl
+                  class="tracker-history-stats tracker-today-stats digital-stats"
+                >
+                  <div>
+                    <dt>
+                      {{
+                        basis === "estimated"
+                          ? "Estimated active time"
+                          : "Confirmed active time"
+                      }}
+                    </dt>
+                    <dd :title="duration(uniqueTime(report))">
+                      {{
+                        report.hasObservations
+                          ? compactDuration(uniqueTime(report))
+                          : "—"
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      {{
+                        basis === "estimated"
+                          ? "Estimated device time"
+                          : "Confirmed device time"
+                      }}
+                    </dt>
+                    <dd :title="duration(summedTime(report))">
+                      {{
+                        report.hasObservations
+                          ? compactDuration(summedTime(report))
+                          : "—"
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Confirmed context switches</dt>
+                    <dd>
+                      {{ report.hasObservations ? report.switches : "—" }}
+                    </dd>
+                  </div>
+                </dl>
+                <DigitalActivityEvidence :report="report" />
                 <template v-if="singleDay">
                   <DigitalDeviceTimeline
                     v-model="selectedSpan"
@@ -1258,7 +1433,9 @@ onUnmounted(stop);
                     :lanes="lanes"
                     :clock="clock"
                     :span-label="spanLabel"
-                    :selected-device-name="selectedSpan ? deviceName(selectedSpan.device) : undefined"
+                    :selected-device-name="
+                      selectedSpan ? deviceName(selectedSpan.device) : undefined
+                    "
                   />
                 </template>
                 <template v-else
@@ -1277,8 +1454,24 @@ onUnmounted(stop);
                         })
                       }}</small>
                       <div class="tracker-distribution-track">
-                        <span class="digital-confirmed-fill" :style="{ width: percent(d.unique, d.calendarEnd - d.start) + '%' }" />
-                          <span v-if="basis === 'estimated'" class="digital-inferred-fill" :style="{ width: percent(Math.max(0, uniqueTime(d) - d.unique), d.calendarEnd - d.start) + '%' }" />
+                        <span
+                          class="digital-confirmed-fill"
+                          :style="{
+                            width:
+                              percent(d.unique, d.calendarEnd - d.start) + '%',
+                          }"
+                        />
+                        <span
+                          v-if="basis === 'estimated'"
+                          class="digital-inferred-fill"
+                          :style="{
+                            width:
+                              percent(
+                                Math.max(0, uniqueTime(d) - d.unique),
+                                d.calendarEnd - d.start,
+                              ) + '%',
+                          }"
+                        />
                       </div>
                       <strong>{{
                         d.deviceTime || d.afk || d.unknown
@@ -1288,7 +1481,10 @@ onUnmounted(stop);
                     </div>
                   </div></template
                 ><small
-                  >Confirmed activity requires observed not-AFK time and foreground evidence. Estimated activity also includes reconstructed intervals; overlapping devices count only once.</small
+                  >Confirmed activity requires observed not-AFK time and
+                  foreground evidence. Estimated activity also includes
+                  reconstructed intervals; overlapping devices count only
+                  once.</small
                 >
               </section>
               <div
@@ -1370,8 +1566,8 @@ onUnmounted(stop);
                     </div>
                   </details>
                   <small v-if="!showShortAmbiguous"
-                    >Uncertain intervals under 1 min (except inferred) are hidden from this list
-                    only.</small
+                    >Uncertain intervals under 1 min (except inferred) are
+                    hidden from this list only.</small
                   >
                   <p v-if="!historyRows.length" class="muted">
                     No matching observations in this range.
@@ -1382,10 +1578,13 @@ onUnmounted(stop);
                     class="digital-hour"
                   >
                     <div class="tracker-entry">
-                      <strong>{{ hour.label }}</strong
-                      ><small
-                        >{{ duration(hour.active) }} confirmed<template v-if="hour.inferred"> · {{ duration(hour.inferred) }} inferred</template> · entries starting
-                        this hour</small
+                      <strong>{{ hour.label }}</strong><small
+                        >{{ duration(hour.active) }} confirmed<template
+                          v-if="hour.inferred"
+                        >
+                          · {{ duration(hour.inferred) }} inferred</template
+                        >
+                        · entries starting this hour</small
                       >
                     </div>
                     <ol class="tracker-history-timeline">
@@ -1395,8 +1594,7 @@ onUnmounted(stop);
                       >
                         <small class="tracker-history-time">{{
                           clock(span.start)
-                        }}</small
-                        ><span class="tracker-history-icon"
+                        }}</small><span class="tracker-history-icon"
                           ><AppIcon
                             :name="
                               span.state === 'active'
@@ -1429,13 +1627,17 @@ onUnmounted(stop);
                               : span.state === "afk"
                                 ? "AFK"
                                 : uncertaintyLabel(span)
-                           }}</strong
+                          }}</strong
                           ><small
                             >{{ deviceName(span.device) }} ·
                             {{ duration(span.end - span.start) }} ·
                             {{ clock(span.end) }}</small
-                          ><small v-if="span.state === 'unknown' && span.app">{{ uncertaintyLabel(span) }}</small>
-                           <small v-if="observedIdentity(span)">{{ categoryFor(span.app, span.domain) }}</small>
+                          ><small v-if="span.state === 'unknown' && span.app">{{
+                            uncertaintyLabel(span)
+                          }}</small>
+                          <small v-if="observedIdentity(span)">{{
+                            categoryFor(span.app, span.domain)
+                          }}</small>
                         </div>
                       </li>
                     </ol>
@@ -1465,8 +1667,8 @@ onUnmounted(stop);
                         <dd>{{ duration(report.afk) }}</dd>
                       </div>
                       <div v-if="report.foregroundDeviceTime !== undefined">
-                         <dt>Observed foreground (includes AFK)</dt>
-                         <dd>{{ duration(report.foregroundDeviceTime) }}</dd>
+                        <dt>Observed foreground (includes AFK)</dt>
+                        <dd>{{ duration(report.foregroundDeviceTime) }}</dd>
                       </div>
                       <div>
                         <dt>Confirmed active stretches</dt>
@@ -1474,7 +1676,10 @@ onUnmounted(stop);
                       </div>
                     </dl>
                   </section>
-                  <DigitalDeviceCoverage :devices="report.deviceStats" :basis="basis" />
+                  <DigitalDeviceCoverage
+                    :devices="report.deviceStats"
+                    :basis="basis"
+                  />
                 </div>
               </div>
               <div class="tracker-actions digital-data-actions">
@@ -1493,8 +1698,17 @@ onUnmounted(stop);
           </template>
         </template>
         <template v-else-if="!pairCode">
-          <div :class="settingsSection ? 'dashboard-stack' : 'dashboard-panels tracker-columns digital-settings-layout'">
-            <div v-if="showSettingsSection('devices')" class="dashboard-stack tracker-column">
+          <div
+            :class="
+              settingsSection
+                ? 'dashboard-stack'
+                : 'dashboard-panels tracker-columns digital-settings-layout'
+            "
+          >
+            <div
+              v-if="showSettingsSection('devices')"
+              class="dashboard-stack tracker-column"
+            >
               <section
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
@@ -1551,8 +1765,7 @@ onUnmounted(stop);
                       class="tracker-place-icon"
                     />
                     <div>
-                      <strong>{{ d.label }}</strong
-                      ><small
+                      <strong>{{ d.label }}</strong><small
                         >{{
                           d.revokedAt
                             ? "Disconnected"
@@ -1577,8 +1790,8 @@ onUnmounted(stop);
                     <button :disabled="busy" @click="browserPolicy(d)">
                       {{
                         d.browserEnabled ? "Disable domains" : "Allow domains"
-                      }}</button
-                    ><button :disabled="busy" @click="rotate(d)">Rotate</button
+                      }}</button><button :disabled="busy" @click="rotate(d)">
+                      Rotate</button
                     ><button :disabled="busy" class="danger" @click="revoke(d)">
                       Revoke
                     </button>
@@ -1602,7 +1815,12 @@ onUnmounted(stop);
                 </button>
               </section>
             </div>
-            <div v-if="showSettingsSection('rules') || showSettingsSection('privacy')" class="dashboard-stack tracker-column">
+            <div
+              v-if="
+                showSettingsSection('rules') || showSettingsSection('privacy')
+              "
+              class="dashboard-stack tracker-column"
+            >
               <section
                 v-if="showSettingsSection('rules')"
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"

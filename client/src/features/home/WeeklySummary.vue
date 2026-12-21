@@ -21,7 +21,7 @@ const props = defineProps<{
   error: boolean;
   errorDetail?: string;
 }>();
-defineEmits<{retry:[]}>();
+defineEmits<{ retry: [] }>();
 const expanded = ref(false);
 const weeks = computed(() =>
   weeklyOverview(
@@ -172,7 +172,22 @@ const dates = (start: string, end: string) => {
 };
 </script>
 <template>
-  <WidgetCard title="Weekly trends" icon="trend" heading-id="weekly-title" class="home-weekly" aria-labelledby="weekly-title" :aria-busy="loading" :refresh-error="error?(errorDetail||'Some records could not refresh.')+' Showing available data.':undefined" :refresh-busy="loading" @retry="$emit('retry')">
+  <WidgetCard
+    title="Weekly trends"
+    icon="trend"
+    heading-id="weekly-title"
+    class="home-weekly"
+    aria-labelledby="weekly-title"
+    :aria-busy="loading"
+    :refresh-error="
+      error
+        ? (errorDetail || 'Some records could not refresh.') +
+          ' Showing available data.'
+        : undefined
+    "
+    :refresh-busy="loading"
+    @retry="$emit('retry')"
+  >
     <template #controls>
       <PeriodSelector
         v-model="range"
@@ -182,24 +197,60 @@ const dates = (start: string, end: string) => {
       />
     </template>
     <div v-if="rows.length" class="weekly-reading-week">
-      <span class="weekly-reading-label" aria-live="polite">{{ dates(selectedWeek.start, selectedWeek.end) }} · {{ weekLabel(selectedWeek) }}</span>
-      <div class="weekly-reading-navigation" role="group" aria-label="Week shown">
-        <button type="button" aria-label="Previous week" :disabled="selectedIndex <= 0" @click="shiftWeek(-1)"><AppIcon name="back" :size="16"/></button>
-        <button type="button" aria-label="Next week" :disabled="selectedIndex >= chartWeeks.length-1" @click="shiftWeek(1)"><AppIcon name="right" :size="16"/></button>
+      <span class="weekly-reading-label" aria-live="polite"
+        >{{ dates(selectedWeek.start, selectedWeek.end) }} ·
+        {{ weekLabel(selectedWeek) }}</span
+      >
+      <div
+        class="weekly-reading-navigation"
+        role="group"
+        aria-label="Week shown"
+      >
+        <button
+          type="button"
+          aria-label="Previous week"
+          :disabled="selectedIndex <= 0"
+          @click="shiftWeek(-1)"
+        >
+          <AppIcon name="back" :size="16" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next week"
+          :disabled="selectedIndex >= chartWeeks.length - 1"
+          @click="shiftWeek(1)"
+        >
+          <AppIcon name="right" :size="16" />
+        </button>
       </div>
     </div>
     <dl v-if="rows.length" class="weekly-trends">
       <div v-for="trend in trends" :key="trend.key" class="weekly-trend">
-        <dt class="widget-metric-label">{{trend.label}} · {{trend.unit}}</dt>
+        <dt class="widget-metric-label">
+          {{ trend.label }} · {{ trend.unit }}
+        </dt>
         <dd class="weekly-trend-current">
-          <WidgetMetric :value="trend.current===null?'—':value(trend.current,trend.key)" compact/>
+          <WidgetMetric
+            :value="
+              trend.current === null ? '—' : value(trend.current, trend.key)
+            "
+            compact
+          />
         </dd>
         <dd class="weekly-trend-chart">
           <div class="weekly-trend-plot">
-            <WidgetPlot :points="trend.inspection" :label="trend.label+' by week'" compact sparkline/>
+            <WidgetPlot
+              :points="trend.inspection"
+              :label="trend.label + ' by week'"
+              compact
+              sparkline
+            />
           </div>
           <small v-if="!loading && trend.change" class="weekly-trend-change">
-            {{ trend.change }} <span class="weekly-comparison-context">vs {{ weekLabel(previousWeek) }}</span>
+            {{ trend.change }}
+            <span class="weekly-comparison-context"
+              >vs {{ weekLabel(previousWeek) }}</span
+            >
           </small>
         </dd>
       </div>
@@ -208,7 +259,16 @@ const dates = (start: string, end: string) => {
       {{ loading ? "Loading weekly records…" : "No weekly records yet." }}
     </p>
     <template #footer>
-      <WidgetAction class="home-weekly-toggle" quiet :aria-expanded="expanded" :trailing-icon="expanded?'minus':'right'" @click="expanded=!expanded">{{ expanded ? "Hide weekly breakdown" : "Weekly breakdown" }}</WidgetAction>
+      <WidgetAction
+        class="home-weekly-toggle"
+        quiet
+        :aria-expanded="expanded"
+        :trailing-icon="expanded ? 'minus' : 'right'"
+        @click="expanded = !expanded"
+        >{{
+          expanded ? "Hide weekly breakdown" : "Weekly breakdown"
+        }}</WidgetAction
+      >
     </template>
     <table
       v-if="expanded && rows.length"
@@ -304,27 +364,62 @@ const dates = (start: string, end: string) => {
   color: var(--muted);
   font-size: var(--home-secondary-size);
 }
-.weekly-reading-label { min-width:0; font-variant-numeric:tabular-nums; }
-.weekly-reading-navigation { display:flex; margin-inline-start:auto; }
+.weekly-reading-label {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.weekly-reading-navigation {
+  display: flex;
+  margin-inline-start: auto;
+}
 .weekly-reading-navigation button {
-  display:grid; place-items:center; min-width:36px; min-height:36px;
-  padding:0; border:0; background:transparent; color:var(--muted); border-radius:var(--control-radius);
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: var(--control-radius);
 }
-.weekly-reading-navigation button:disabled { opacity:.35; }
-.weekly-reading-navigation button:focus-visible { outline:1px solid var(--focus-ring); }
+.weekly-reading-navigation button:disabled {
+  opacity: 0.35;
+}
+.weekly-reading-navigation button:focus-visible {
+  outline: 1px solid var(--focus-ring);
+}
 .weekly-trends {
-  display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:var(--home-space-lg) var(--home-space-md);
-  margin:0;
-  align-content:start;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--home-space-lg) var(--home-space-md);
+  margin: 0;
+  align-content: start;
 }
-.weekly-trend { display:flex; flex-direction:column; min-width:0; gap:var(--home-space-xs); }
-.weekly-trend dd { margin:0; }
-.weekly-trend-chart { display:grid; gap:var(--home-space-xs); }
-.weekly-trend-plot { margin:0 2px; min-width:0; }
-.weekly-trend .weekly-trend-change { color:var(--muted); font-size:var(--home-secondary-size); }
-.weekly-comparison-context { white-space:nowrap; }
+.weekly-trend {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--home-space-xs);
+}
+.weekly-trend dd {
+  margin: 0;
+}
+.weekly-trend-chart {
+  display: grid;
+  gap: var(--home-space-xs);
+}
+.weekly-trend-plot {
+  margin: 0 2px;
+  min-width: 0;
+}
+.weekly-trend .weekly-trend-change {
+  color: var(--muted);
+  font-size: var(--home-secondary-size);
+}
+.weekly-comparison-context {
+  white-space: nowrap;
+}
 @container (max-width: 640px) {
   .weekly-trends {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -402,7 +497,12 @@ small {
   font-size: 0.72rem;
   line-height: 1.45;
 }
-.home-weekly-toggle { flex:1; justify-content:space-between; border-block-start:1px solid var(--line); padding-block-start:var(--home-space-xs); }
+.home-weekly-toggle {
+  flex: 1;
+  justify-content: space-between;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--home-space-xs);
+}
 @media (max-width: 350px) {
   table {
     font-size: 0.75rem;

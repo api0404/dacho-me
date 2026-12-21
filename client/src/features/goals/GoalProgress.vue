@@ -47,8 +47,7 @@ withDefaults(defineProps<{ goal: EvaluatedGoal; compact?: boolean }>(), {
       <div class="goal-schedule">
         <span>{{
           scheduleLabels[goal.schedule?.status ?? "insufficient"]
-        }}</span
-        ><small v-if="goal.schedule?.expectedProgress != null"
+        }}</span><small v-if="goal.schedule?.expectedProgress != null"
           >{{ percent(goal.schedule.expectedProgress) }} expected today</small
         >
       </div>

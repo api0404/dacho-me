@@ -132,4 +132,3 @@ export async function observations(
   );
   return { values, failures };
 }
-

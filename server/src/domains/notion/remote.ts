@@ -62,16 +62,33 @@ export class NotionPageIdentityError extends HttpError {
 }
 
 const notionErrorCodes = new Set([
-  "invalid_json", "invalid_request_url", "invalid_request", "invalid_grant",
-  "validation_error", "missing_version", "unauthorized", "restricted_resource",
-  "object_not_found", "conflict_error", "internal_server_error",
-  "bad_gateway", "service_unavailable", "database_connection_unavailable",
+  "invalid_json",
+  "invalid_request_url",
+  "invalid_request",
+  "invalid_grant",
+  "validation_error",
+  "missing_version",
+  "unauthorized",
+  "restricted_resource",
+  "object_not_found",
+  "conflict_error",
+  "internal_server_error",
+  "bad_gateway",
+  "service_unavailable",
+  "database_connection_unavailable",
   "gateway_timeout",
 ]);
 const networkErrorCodes = new Set([
-  "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN",
-  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "CERT_HAS_EXPIRED",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "CERT_HAS_EXPIRED",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
 ]);
 
 type Fetch = typeof fetch;
@@ -109,9 +126,16 @@ export class NotionClient {
     } catch (error) {
       if (error instanceof HttpError) throw error;
       const cause = error instanceof Error ? error.cause : undefined;
-      const code = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
-      const reason = error instanceof Error && error.name === "TimeoutError" ? "request_timeout" :
-        typeof code === "string" && networkErrorCodes.has(code) ? code : "request_failed";
+      const code =
+        cause && typeof cause === "object" && "code" in cause
+          ? cause.code
+          : undefined;
+      const reason =
+        error instanceof Error && error.name === "TimeoutError"
+          ? "request_timeout"
+          : typeof code === "string" && networkErrorCodes.has(code)
+            ? code
+            : "request_failed";
       throw new NotionRequestError(
         502,
         "Notion request failed; remote outcome may be unknown.",
@@ -133,7 +157,9 @@ export class NotionClient {
         throw new NotionThrottle(wait);
       }
       const upstream = await response.json().catch(() => null);
-      const reason = notionErrorCodes.has(upstream?.code) ? upstream.code : "upstream_http_error";
+      const reason = notionErrorCodes.has(upstream?.code)
+        ? upstream.code
+        : "upstream_http_error";
       if ([401, 403, 404].includes(response.status))
         throw new NotionRequestError(
           409,
@@ -141,12 +167,22 @@ export class NotionClient {
           reason,
           response.status,
         );
-      throw new NotionRequestError(502, "Notion returned HTTP " + response.status + ".", reason, response.status);
+      throw new NotionRequestError(
+        502,
+        "Notion returned HTTP " + response.status + ".",
+        reason,
+        response.status,
+      );
     }
     try {
       return record(await response.json());
     } catch {
-      throw new NotionRequestError(502, "Unexpected Notion response.", "invalid_response", response.status);
+      throw new NotionRequestError(
+        502,
+        "Unexpected Notion response.",
+        "invalid_response",
+        response.status,
+      );
     }
   }
   async provisionProperties(

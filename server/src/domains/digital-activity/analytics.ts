@@ -17,7 +17,8 @@ export type Span = {
   start: number;
   end: number;
   state: "active" | "afk" | "unknown";
-  reason?: "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
+  reason?:
+    "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
   inferred?: true;
   app: string | null;
   domain: string | null;
@@ -37,14 +38,22 @@ function inferConflicts(spans: Span[]): Span[] {
       continue;
     }
     let j = i + 1;
-    while (j < spans.length && spans[j].reason === "afk_conflict" &&
-      spans[j].start === spans[j - 1].end) j++;
+    while (
+      j < spans.length &&
+      spans[j].reason === "afk_conflict" &&
+      spans[j].start === spans[j - 1].end
+    )
+      j++;
     const ranges: { start: number; end: number }[] = [];
     let prior: Span | undefined;
     for (let k = i; k < j; k++) {
       const span = spans[k];
       if (!span.app) continue;
-      if (prior && prior.app !== span.app && span.start - prior.end <= SWITCH_GAP) {
+      if (
+        prior &&
+        prior.app !== span.app &&
+        span.start - prior.end <= SWITCH_GAP
+      ) {
         const start = Math.max(spans[i].start, span.start - INFERENCE_RADIUS);
         const end = Math.min(spans[j - 1].end, span.start + INFERENCE_RADIUS);
         const last = ranges.at(-1);
@@ -144,10 +153,16 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
         afk = only(afks);
       const state =
         afk === "afk" ? "afk" : afk === "not-afk" && app ? "active" : "unknown";
-      const reason: Span["reason"] = state !== "unknown" ? undefined :
-        afks.size > 1 ? "afk_conflict" :
-        windows.size > 1 ? "window_conflict" :
-        !afk ? "afk_missing" : "window_missing";
+      const reason: Span["reason"] =
+        state !== "unknown"
+          ? undefined
+          : afks.size > 1
+            ? "afk_conflict"
+            : windows.size > 1
+              ? "window_conflict"
+              : !afk
+                ? "afk_missing"
+                : "window_missing";
       const domain = state !== "afk" && app ? only(browsers.get(app)) : null;
       if (
         prior &&
@@ -159,7 +174,15 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
       )
         prior.end = end;
       else {
-        prior = { device, start, end, state, app, domain, ...(reason ? { reason } : {}) };
+        prior = {
+          device,
+          start,
+          end,
+          state,
+          app,
+          domain,
+          ...(reason ? { reason } : {}),
+        };
         deviceSpans.push(prior);
       }
     }
@@ -170,25 +193,27 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
   );
 }
 export function spanCategory(s: Span, categoryRules: Rule[] = []) {
-    const exact = categoryRules.find((rule) =>
-      rule.kind === "app"
-        ? s.app === normalized(rule.pattern)
-        : rule.kind === "domain" && s.domain === rule.pattern,
+  const exact = categoryRules.find((rule) =>
+    rule.kind === "app"
+      ? s.app === normalized(rule.pattern)
+      : rule.kind === "domain" && s.domain === rule.pattern,
+  );
+  const match =
+    exact ??
+    categoryRules.find(
+      (rule) =>
+        rule.kind === "domain_suffix" &&
+        !!s.domain &&
+        (s.domain === rule.pattern || s.domain.endsWith("." + rule.pattern)),
     );
-    const match =
-      exact ??
-      categoryRules.find(
-        (rule) =>
-          rule.kind === "domain_suffix" &&
-          !!s.domain &&
-          (s.domain === rule.pattern || s.domain.endsWith("." + rule.pattern)),
-      );
-    return match?.category ??
-        (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app ?? "")
-          ? "Development"
-          : /^(chrome|msedge|firefox|brave|opera)$/.test(s.app ?? "")
-            ? "Browser"
-            : "Uncategorized");
+  return (
+    match?.category ??
+    (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app ?? "")
+      ? "Development"
+      : /^(chrome|msedge|firefox|brave|opera)$/.test(s.app ?? "")
+        ? "Browser"
+        : "Uncategorized")
+  );
 }
 export function summarize(
   spans: Span[],
@@ -258,7 +283,9 @@ export function summarize(
     lastActive.set(s.device, { ...s, start, end });
   }
   const union = (events: Map<number, number>) => {
-    let total = 0, count = 0, prior = first;
+    let total = 0,
+      count = 0,
+      prior = first;
     for (const [at, delta] of [...events.entries()].sort(([a], [b]) => a - b)) {
       if (count > 0) total += at - prior;
       count += delta;
@@ -345,8 +372,13 @@ export async function overview(
     rows.map((s) => ({ ...s, start: s.start.getTime(), end: s.end.getTime() })),
     scanFirst,
     scanLast,
-  ).filter(s => s.start < last && s.end > r.first)
-    .map(s => ({ ...s, start: Math.max(s.start, r.first), end: Math.min(s.end, last) }));
+  )
+    .filter((s) => s.start < last && s.end > r.first)
+    .map((s) => ({
+      ...s,
+      start: Math.max(s.start, r.first),
+      end: Math.min(s.end, last),
+    }));
   // Internal analytics consumers may aggregate intervals; never add them to the summary response.
   inspectSpans?.(spans);
   const categoryRules = await rules(user);

@@ -44,10 +44,7 @@ const emit = defineEmits<{ approve: []; close: [] }>();
         matches and I authorize these uploads.</label
       >
       <div class="tracker-actions">
-        <button
-          type="submit"
-          :disabled="busy || !pairConsent || !pairLabel"
-        >
+        <button type="submit" :disabled="busy || !pairConsent || !pairLabel">
           Pair this device
         </button>
         <button type="button" :disabled="busy" @click="emit('close')">
@@ -55,16 +52,23 @@ const emit = defineEmits<{ approve: []; close: [] }>();
         </button>
       </div>
     </form>
-    <button v-else type="button" @click="emit('close')">
-      Close pairing
-    </button>
+    <button v-else type="button" @click="emit('close')">Close pairing</button>
   </section>
 </template>
 
 <style scoped>
-h2, p { margin: 0; }
-h2 { font-size: 1rem; font-weight: 550; letter-spacing: -0.015em; }
-p { overflow-wrap: anywhere; }
+h2,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: 1rem;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+p {
+  overflow-wrap: anywhere;
+}
 .pair-code {
   font-family: monospace;
   letter-spacing: 0.08em;

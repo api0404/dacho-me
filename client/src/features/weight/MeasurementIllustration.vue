@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-
 const props = defineProps<{ name: string }>();
 // Geometry identifiers are independent of measurement profile ordering.
-const known = ["Height", "Bideltoid width", "Shoulder circumference", "Chest circumference", "Upper arm circumference", "Forearm circumference", "Neck circumference", "Waist circumference", "Hip circumference", "Thigh circumference", "Calf circumference"];
+const known = [
+  "Height",
+  "Bideltoid width",
+  "Shoulder circumference",
+  "Chest circumference",
+  "Upper arm circumference",
+  "Forearm circumference",
+  "Neck circumference",
+  "Waist circumference",
+  "Hip circumference",
+  "Thigh circumference",
+  "Calf circumference",
+];
 const index = computed(() => known.indexOf(props.name));
 const framing = computed(() => {
   if (index.value === 0) return "0 0 220 310";
@@ -40,17 +51,53 @@ const torsoPath = computed(() => {
 
 <template>
   <div v-if="name === 'blood-pressure'" class="measurement-illustration">
-    <svg viewBox="0 0 280 150" role="img" aria-label="Seated blood pressure measurement with supported arm">
-      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="62" cy="28" r="15"/>
-        <path d="M57 44 L47 85 L85 92 L106 132 H146 M39 49 V116 H86 M86 116 V143 M39 116 V143 M47 85 L39 112 M66 50 L82 79 H135 M119 88 H258 M139 88 V144 M242 88 V144"/>
-        <rect x="187" y="46" width="59" height="39" rx="6"/>
-        <path d="M187 72 C153 72 163 39 85 61" stroke-dasharray="4 3"/>
-        <rect x="64" y="58" width="23" height="14" rx="3" transform="rotate(58 75 65)" fill="currentColor"/>
-        <path d="M80 79 H168" stroke-dasharray="3 4"/>
+    <svg
+      viewBox="0 0 280 150"
+      role="img"
+      aria-label="Seated blood pressure measurement with supported arm"
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="62" cy="28" r="15" />
+        <path
+          d="M57 44 L47 85 L85 92 L106 132 H146 M39 49 V116 H86 M86 116 V143 M39 116 V143 M47 85 L39 112 M66 50 L82 79 H135 M119 88 H258 M139 88 V144 M242 88 V144"
+        />
+        <rect x="187" y="46" width="59" height="39" rx="6" />
+        <path d="M187 72 C153 72 163 39 85 61" stroke-dasharray="4 3" />
+        <rect
+          x="64"
+          y="58"
+          width="23"
+          height="14"
+          rx="3"
+          transform="rotate(58 75 65)"
+          fill="currentColor"
+        />
+        <path d="M80 79 H168" stroke-dasharray="3 4" />
       </g>
-      <text x="216" y="61" font-size="9" text-anchor="middle" fill="currentColor">SYS</text>
-      <text x="216" y="73" font-size="9" text-anchor="middle" fill="currentColor">DIA</text>
+      <text
+        x="216"
+        y="61"
+        font-size="9"
+        text-anchor="middle"
+        fill="currentColor"
+      >
+        SYS
+      </text>
+      <text
+        x="216"
+        y="73"
+        font-size="9"
+        text-anchor="middle"
+        fill="currentColor"
+      >
+        DIA
+      </text>
     </svg>
     <small>Seated position · supported arm at heart level</small>
   </div>
@@ -68,10 +115,14 @@ const torsoPath = computed(() => {
           v-if="index !== 4"
           d="M73 63 Q59 58 52 72 Q48 87 47 100 L48 126 Q44 134 44 139 L42 153 Q40 162 43 171 L49 177 Q54 178 56 171 L60 149 Q63 138 65 126 L67 103 L78 89 Q78 80 73 63 Z"
         />
-        <path d="M147 63 Q161 58 168 72 Q172 87 173 100 L172 126 Q176 134 176 139 L178 153 Q180 162 177 171 L171 177 Q166 178 164 171 L160 149 Q157 138 155 126 L153 103 L142 89 Q142 80 147 63 Z" />
+        <path
+          d="M147 63 Q161 58 168 72 Q172 87 173 100 L172 126 Q176 134 176 139 L178 153 Q180 162 177 171 L171 177 Q166 178 164 171 L160 149 Q157 138 155 126 L153 103 L142 89 Q142 80 147 63 Z"
+        />
       </g>
       <g class="contours">
-        <path d="M110 57 V110 M80 77 Q92 89 107 83 M113 83 Q128 89 140 77 M110 124 V128 M84 221 Q92 224 100 221 M120 221 Q128 224 136 221" />
+        <path
+          d="M110 57 V110 M80 77 Q92 89 107 83 M113 83 Q128 89 140 77 M110 124 V128 M84 221 Q92 224 100 221 M120 221 Q128 224 136 221"
+        />
         <path
           v-if="index === 4"
           d="M51 65 Q67 61 78 89 M32 70 Q29 76 25 78 M37 33 L40 40 M42 31 L45 39"
@@ -79,10 +130,14 @@ const torsoPath = computed(() => {
         />
       </g>
       <g v-if="index === 0" class="measure">
-        <path d="M44 2 V302 M38 10 L44 2 L50 10 M38 294 L44 302 L50 294 M44 2 H92 M44 302 H78" />
+        <path
+          d="M44 2 V302 M38 10 L44 2 L50 10 M38 294 L44 302 L50 294 M44 2 H92 M44 302 H78"
+        />
       </g>
       <g v-else-if="index === 1" class="measure">
-        <path d="M50 43 V83 M170 43 V83 M50 44 H170 M57 38 L50 44 L57 50 M163 38 L170 44 L163 50" />
+        <path
+          d="M50 43 V83 M170 43 V83 M50 44 H170 M57 38 L50 44 L57 50 M163 38 L170 44 L163 50"
+        />
       </g>
       <g v-else-if="ring" class="measure">
         <path :d="ring.back" stroke-dasharray="4 4" />

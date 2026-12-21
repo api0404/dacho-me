@@ -1,7 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { effectiveWeightSettings } from "../goals/service.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { renphoStatus, connectRenpho, disconnectRenpho, queueRenpho } from "../../integrations/jobs/renpho.js";
+import {
+  renphoStatus,
+  connectRenpho,
+  disconnectRenpho,
+  queueRenpho,
+} from "../../integrations/jobs/renpho.js";
 import { HttpError } from "../../shared/errors.js";
 import {
   createWeight,
@@ -20,17 +25,26 @@ export async function registerWeightRoutes(app: FastifyInstance) {
     await requireWeight(request);
   });
   registerBodyRoutes(app);
-  app.get("/weight/renpho", request=>renphoStatus(request.principal!.id));
-  app.put("/weight/renpho/connection", request=>connectRenpho(request.principal!.id,request.body));
-  app.delete("/weight/renpho/connection", request=>disconnectRenpho(request.principal!.id));
-  app.post("/weight/renpho/sync", request=>queueRenpho(request.principal!.id));
+  app.get("/weight/renpho", (request) => renphoStatus(request.principal!.id));
+  app.put("/weight/renpho/connection", (request) =>
+    connectRenpho(request.principal!.id, request.body),
+  );
+  app.delete("/weight/renpho/connection", (request) =>
+    disconnectRenpho(request.principal!.id),
+  );
+  app.post("/weight/renpho/sync", (request) =>
+    queueRenpho(request.principal!.id),
+  );
 
   app.get("/weight/settings", (request) =>
     effectiveWeightSettings(request.principal!.id),
   );
   // Preserve a useful error for older clients without allowing a second target source.
   app.put("/weight/target", async () => {
-    throw new HttpError(409, "Create or edit your body weight target in Goals.");
+    throw new HttpError(
+      409,
+      "Create or edit your body weight target in Goals.",
+    );
   });
   app.get("/weight/measurements", (request) =>
     readWeights(request.principal!.id),

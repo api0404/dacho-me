@@ -217,16 +217,20 @@ export async function referenceOptions(user: string) {
   const grants = await requireJournal(user);
   const [workouts, nutritionDays] = await Promise.all([
     grants.boostcamp
-      ? db().query<{ id: string; label: string; day: string | null }>(
-          "SELECT id,concat_ws(' · ',nullif(title,''),day::text) AS label,day::text AS day FROM training.sessions WHERE user_id=$1 ORDER BY day DESC NULLS LAST,completed_at DESC NULLS LAST,id LIMIT 100",
-          [user],
-        ).then(result => result.rows)
+      ? db()
+          .query<{ id: string; label: string; day: string | null }>(
+            "SELECT id,concat_ws(' · ',nullif(title,''),day::text) AS label,day::text AS day FROM training.sessions WHERE user_id=$1 ORDER BY day DESC NULLS LAST,completed_at DESC NULLS LAST,id LIMIT 100",
+            [user],
+          )
+          .then((result) => result.rows)
       : [],
     grants.nutrition
-      ? db().query<{ day: string }>(
-          "SELECT day::text FROM nutrition.days WHERE user_id=$1 ORDER BY day DESC LIMIT 100",
-          [user],
-        ).then(result => result.rows.map(row => row.day))
+      ? db()
+          .query<{ day: string }>(
+            "SELECT day::text FROM nutrition.days WHERE user_id=$1 ORDER BY day DESC LIMIT 100",
+            [user],
+          )
+          .then((result) => result.rows.map((row) => row.day))
       : [],
   ]);
   return { workouts, nutritionDays };
@@ -367,12 +371,17 @@ export function saveDefaults(
 export function saveEntry(user: string, input: EntryInput) {
   return mutate(user, "entry", input, async () => {
     const previous = input.id ? await getEntry(user, input.id) : null;
-    const timezone = validateEffective(input, previous?.timezone ?? await accountTimezone(user)),
+    const timezone = validateEffective(
+        input,
+        previous?.timezone ?? (await accountTimezone(user)),
+      ),
       id = input.id ?? randomUUID(),
       revision = randomUUID();
     if (previous && previous.revision !== input.revision)
       throw new HttpError(409, "Entry changed. Reload first.");
-    const refs = input.references.map(ref => normalizeReference(ref, timezone)),
+    const refs = input.references.map((ref) =>
+        normalizeReference(ref, timezone),
+      ),
       keys = refs.map((r) => JSON.stringify([r.kind, r.target, r.timezone]));
     if (
       new Set(keys).size !== keys.length ||
@@ -495,7 +504,9 @@ export async function listRules(user: string) {
 }
 export function saveRule(user: string, input: RuleInput) {
   return mutate(user, "rule", input, async () => {
-    const timezone = normalizeZone(input.timezone || await accountTimezone(user)),
+    const timezone = normalizeZone(
+        input.timezone || (await accountTimezone(user)),
+      ),
       id = input.id ?? randomUUID(),
       revision = randomUUID();
     if (

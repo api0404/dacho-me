@@ -38,11 +38,7 @@ async function erase() {
       <PlacesDisclosure
         label="History retention"
         icon="history"
-        :value="
-          savedRetentionDays
-            ? savedRetentionDays + ' days'
-            : 'Keep all'
-        "
+        :value="savedRetentionDays ? savedRetentionDays + ' days' : 'Keep all'"
       >
         <form class="places-form" @submit.prevent="emit('save')">
           <label
@@ -64,13 +60,13 @@ async function erase() {
       </PlacesDisclosure>
       <PlacesDisclosure label="Privacy information" icon="security">
         <p class="muted">
-          Deleted records are removed from live history. Copies may remain
-          in backups until those backups expire. Revoking a device does not
-          change location monitoring on the phone.
+          Deleted records are removed from live history. Copies may remain in
+          backups until those backups expire. Revoking a device does not change
+          location monitoring on the phone.
         </p>
         <p class="muted">
-          Address searches send only entered text and a broad Austria
-          preference to the search provider.
+          Address searches send only entered text and a broad Austria preference
+          to the search provider.
         </p>
       </PlacesDisclosure>
       <PlacesDisclosure label="Delete history" icon="trash">
@@ -88,14 +84,8 @@ async function erase() {
             />
           </div>
           <div class="places-actions">
-            <button type="submit" :disabled="busy">
-              Delete date range
-            </button>
-            <button
-              type="button"
-              :disabled="busy"
-              @click="deletion = 'all'"
-            >
+            <button type="submit" :disabled="busy">Delete date range</button>
+            <button type="button" :disabled="busy" @click="deletion = 'all'">
               Delete all history
             </button>
           </div>

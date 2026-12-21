@@ -64,7 +64,8 @@
 }
 
 .dashboard-panel-header {
-  padding: calc(11px + var(--density-delta) / 2) var(--dashboard-panel-padding) calc(9px + var(--density-delta) / 2);
+  padding: calc(11px + var(--density-delta) / 2) var(--dashboard-panel-padding)
+    calc(9px + var(--density-delta) / 2);
   border-bottom: 0;
 }
 .dashboard-panel-header .dashboard-heading:last-child {
