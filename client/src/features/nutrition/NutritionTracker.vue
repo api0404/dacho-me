@@ -37,12 +37,11 @@ import JsonExportButton from "../../shared/JsonExportButton.vue";
 import FoodEditor from "./FoodEditor.vue";
 import FoodDiscovery from "./FoodDiscovery.vue";
 import DailyIntake from "./DailyIntake.vue";
+import NutritionHistory from "./NutritionHistory.vue";
 import {
   fmt,
   kcal,
   isCompleted,
-  completenessLabel,
-  intakeAverages,
   formatDay,
   targets,
   today,
@@ -199,18 +198,6 @@ const optionsDate = ref<string>();
 const optionsDay = computed(() =>
   history.value?.find((item) => item.day === optionsDate.value),
 );
-const tracked = computed(
-  () => history.value?.filter((day) => day.count > 0) ?? [],
-);
-const averages = computed(() => intakeAverages(history.value ?? []));
-const historyBarMax = computed(() =>
-  Math.max(
-    goals.value.kcal,
-    ...tracked.value.map((day) => day.totals.kcal ?? 0),
-  ),
-);
-const historyBarWidth = (kcal: number) =>
-  (Math.max(0, kcal) / historyBarMax.value) * 100 + "%";
 const errorText = (cause: unknown) =>
   cause instanceof Error ? cause.message : "Could not load nutrition data.";
 
@@ -1005,115 +992,15 @@ onActivated(() => {
         </div>
       </template>
 
-      <section
-        class="page-section-flush"
+      <NutritionHistory
         v-if="tab === 'History'"
-        aria-label="Nutrition history"
-      >
-        <LoadingSkeleton v-if="loading && !history" label="Loading history…" />
-        <template v-if="history">
-          <div class="nutrition-history-summary">
-            <div class="dashboard-stat nutrition-history-primary">
-              <span>Daily average</span>
-              <strong>{{ kcal(averages.completed) }} kcal</strong>
-              <div class="nutrition-history-meta">
-                <small>{{ averages.completedCount }}
-                  {{ averages.completedCount === 1 ? "day" : "days" }} included</small>
-                <small class="nutrition-history-coverage">
-                  <span>Data coverage</span>
-                  <b>{{ tracked.length }} / {{ historyDays }}</b>
-                </small>
-              </div>
-              <div v-if="averages.partialCount" class="nutrition-history-logged">
-                <div>
-                  <span>All logged days</span>
-                  <b>{{ kcal(averages.logged) }} kcal</b>
-                </div>
-                <small>{{ averages.partialCount }} excluded from average</small>
-              </div>
-            </div>
-          </div>
-          <p class="nutrition-history-key">
-            <span class="nutrition-goal-key" aria-hidden="true"></span> Current
-            goal · {{ kcal(goals.kcal) }} kcal/day
-            <span class="nutrition-over-key" aria-hidden="true"></span> Above
-            goal
-          </p>
-
-          <ul class="nutrition-list">
-            <li
-              v-for="item in history"
-              :key="item.day"
-              class="nutrition-history-item"
-            >
-              <button
-                class="nutrition-history-row"
-                type="button"
-                @click="chooseDate(item.day)"
-              >
-                <span
-                  ><strong>{{ formatDay(item.day) }}</strong
-                  ><small v-if="!item.count || !isCompleted(item)">{{
-                    completenessLabel(item)
-                  }}</small></span
-                >
-                <span
-                  v-if="item.totals.kcal !== null"
-                  class="nutrition-history-bar"
-                  aria-hidden="true"
-                >
-                  <span
-                    class="nutrition-history-fill"
-                    :style="{
-                      width: historyBarWidth(
-                        Math.min(item.totals.kcal, goals.kcal),
-                      ),
-                    }"
-                  ></span>
-                  <span
-                    v-if="item.totals.kcal > goals.kcal"
-                    class="nutrition-history-over"
-                    :style="{
-                      width: historyBarWidth(item.totals.kcal - goals.kcal),
-                    }"
-                  ></span>
-                  <span
-                    class="nutrition-history-goal"
-                    :style="{ left: historyBarWidth(goals.kcal) }"
-                  ></span>
-                </span>
-                <span v-else></span>
-                <span
-                  >{{
-                    item.totals.kcal === null
-                      ? "—"
-                      : kcal(item.totals.kcal) + " kcal"
-                  }}
-                  <small v-if="item.totals.kcal === goals.kcal"
-                    >Goal reached</small
-                  >
-                  <small
-                    v-else-if="
-                      item.totals.kcal !== null && item.totals.kcal > goals.kcal
-                    "
-                    >+{{ kcal(item.totals.kcal - goals.kcal) }} kcal over</small
-                  >
-                </span>
-              </button>
-              <button
-                v-if="item.count"
-                type="button"
-                class="nutrition-entry-more"
-                aria-haspopup="dialog"
-                :aria-label="'Day options for ' + formatDay(item.day)"
-                @click="optionsDate = item.day"
-              >
-                <AppIcon name="more" :size="18" />
-              </button>
-            </li>
-          </ul>
-        </template>
-      </section>
+        :history="history"
+        :loading="loading"
+        :history-days="historyDays"
+        :calorie-goal="goals.kcal"
+        @select-day="chooseDate"
+        @day-options="optionsDate = $event"
+      />
 
       <section
         class="page-section-flush"

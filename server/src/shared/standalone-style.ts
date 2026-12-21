@@ -1,6 +1,6 @@
 // The share and authorization pages use inline styles on their own hosts.
 export const standaloneStyle = `
-  :root { color-scheme: dark; --bg: #0f1011; --text: #ececed; --muted: #9b9b9f; --faint: #797a7e; --line: #242528; --control: #5f6064; --panel: #151617; --danger: #d88b8b; }
+  :root { color-scheme: dark; --bg: #0f1011; --text: #ececed; --muted: #9b9b9f; --faint: #838489; --line: #242528; --control: #5f6064; --panel: #151617; --danger: #d88b8b; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, sans-serif; }
   a { color: inherit; text-underline-offset: 3px; }

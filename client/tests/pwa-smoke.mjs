@@ -525,7 +525,9 @@ try {
   for(const width of [320,375,390,430,1280]){
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    const summary=page.locator('.activity-summary-pair');
+    const summary = page.locator("dl").filter({
+      has: page.getByText("7-day average", { exact: true }),
+    });
     await summary.waitFor();
     assert.equal(await summary.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
     assert.equal(await page.locator('.steps-history').count(),1);

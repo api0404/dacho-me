@@ -6,6 +6,7 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PlacesSettings from "../places/PlacesSettings.vue";
 import PlacesZones from "../places/PlacesZones.vue";
 import type { Config } from "../places/model";
+import "../../shared/tracker-layout.css";
 import "../places/places.css";
 defineProps<{ section: "devices" | "preferences" | "privacy" }>();
 const config = ref<Config>(), error = ref("");

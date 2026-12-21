@@ -33,7 +33,7 @@ onMounted(load);
     <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
     <LoadingSkeleton v-if="loading && !history" label="Loading steps…" />
     <template v-if="history">
-      <dl class="activity-summary activity-summary-pair">
+      <dl class="dashboard-stat-grid dashboard-stat-grid-pair">
         <div class="dashboard-stat"><dt>Today</dt><dd>{{ fmt(byDay.get(history.to)?.steps) }}</dd><small>Day in progress</small></div>
         <div class="dashboard-stat"><dt>7-day average</dt><dd>{{ fmt(recentStepAverage(history)) }}</dd><small>Complete days only</small></div>
       </dl>

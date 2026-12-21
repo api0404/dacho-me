@@ -1,52 +1,5 @@
 /* Shared activity statistics and compact steps drill-down. */
 .training-page > .page-body.dashboard-stack { grid-template-columns: minmax(0, 1fr); }
-.activity-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--dashboard-gap);
-  margin: 0;
-}
-.activity-summary-pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.activity-summary > div {
-  padding: var(--dashboard-panel-padding);
-}
-.activity-summary dt {
-  color: var(--muted);
-  font-size: 0.84rem;
-  line-height: 1.3;
-}
-.activity-summary dd {
-  margin: 4px 0;
-  font-size: clamp(1.15rem, 2.7vw, 1.6rem);
-  font-weight: 650;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-.activity-summary dd small {
-  display: inline;
-  font-weight: 400;
-}
-@media (max-width: 425px) {
-  .activity-summary {
-    gap: 6px;
-  }
-  .activity-summary > div {
-    padding: 8px;
-  }
-  .activity-summary dt {
-    font-size: 0.78rem;
-  }
-  .activity-summary dd small {
-    display: block;
-  }
-}
-
-.activity-summary dd {
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
 
 .steps-summary-link { border-block-end: 1px solid var(--line); padding-block: .5rem; }
 .steps-period-chart { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap: .25rem; margin-block:1rem; }

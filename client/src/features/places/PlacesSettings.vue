@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import DateRangePicker from "../../shared/DateRangePicker.vue";
+import PlacesPrivacySettings from "./PlacesPrivacySettings.vue";
 import {
   computed,
   onDeactivated,
@@ -13,7 +13,7 @@ import PlacesDisclosure from "./PlacesDisclosure.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
-import type { Config, Device, Settings } from "./model";
+import type { Config, Device, HistoryDeletion, Settings } from "./model";
 import { coordinate, stampLabel, defaultReconstruction } from "./model";
 
 const props = defineProps<{ config: Config; section?: "devices" | "preferences" | "privacy" }>();
@@ -59,9 +59,6 @@ const reconstruction = ref({
   ...defaultReconstruction,
   ...props.config.settings.reconstruction,
 });
-const from = ref(props.config.today),
-  to = ref(props.config.today);
-const deletion = ref<"range" | "all">();
 const devices = ref(props.config.devices);
 const selected = computed(() =>
   devices.value.find((device) => device.id === selectedId.value),
@@ -400,22 +397,15 @@ async function save(
     emit("refresh");
   });
 }
-async function erase() {
-  if (!deletion.value) return;
+async function erase(range: HistoryDeletion) {
+  let deleted = false;
   await run(async () => {
-    await apiJson(
-      "/places/history",
-      json(
-        "DELETE",
-        deletion.value === "all"
-          ? { all: true }
-          : { all: false, from: from.value, to: to.value },
-      ),
-    );
-    deletion.value = undefined;
+    await apiJson("/places/history", json("DELETE", range));
+    deleted = true;
     notice.value = "Location history deleted.";
     emit("refresh");
   });
+  return deleted;
 }
 </script>
 
@@ -951,105 +941,15 @@ async function erase() {
           </PlacesDisclosure>
         </div>
       </section>
-      <section
-        v-if="show('privacy')"
-        class="places-section places-panel dashboard-panel dashboard-inset"
-      >
-        <h2>Data &amp; privacy</h2>
-        <div class="places-disclosures">
-          <PlacesDisclosure
-            label="History retention"
-            icon="history"
-            :value="
-              persisted.retentionDays
-                ? persisted.retentionDays + ' days'
-                : 'Keep all'
-            "
-          >
-            <form class="places-form" @submit.prevent="save('retentionDays')">
-              <label
-                >Keep history (days)<input
-                  v-model="retentionDays"
-                  type="number"
-                  min="7"
-                  max="3650"
-                  placeholder="Keep all"
-              /></label>
-              <button type="submit" :disabled="busy">Save retention</button>
-            </form>
-          </PlacesDisclosure>
-          <PlacesDisclosure label="Export data" icon="data">
-            <div class="places-actions">
-              <a href="/api/places/export?format=json" download>Export JSON</a
-              ><a href="/api/places/export?format=csv" download>Export CSV</a>
-            </div>
-          </PlacesDisclosure>
-          <PlacesDisclosure label="Privacy information" icon="security">
-            <p class="muted">
-              Deleted records are removed from live history. Copies may remain
-              in backups until those backups expire. Revoking a device does not
-              change location monitoring on the phone.
-            </p>
-            <p class="muted">
-              Address searches send only entered text and a broad Austria
-              preference to the search provider.
-            </p>
-          </PlacesDisclosure>
-          <PlacesDisclosure label="Delete history" icon="trash">
-            <form
-              v-if="!deletion"
-              class="places-form"
-              @submit.prevent="deletion = 'range'"
-            >
-              <div class="places-grid two">
-                <DateRangePicker
-                  v-model:from="from"
-                  v-model:to="to"
-                  required
-                  from-label="Delete from"
-                />
-              </div>
-              <div class="places-actions">
-                <button type="submit" :disabled="busy">
-                  Delete date range
-                </button>
-                <button
-                  type="button"
-                  :disabled="busy"
-                  @click="deletion = 'all'"
-                >
-                  Delete all history
-                </button>
-              </div>
-            </form>
-            <div v-else class="places-form">
-              <p>
-                Delete
-                {{
-                  deletion === "all"
-                    ? "all measurements and transitions"
-                    : "measurements and transitions from " +
-                      from +
-                      " through " +
-                      to
-                }}? Devices and zones stay configured.
-              </p>
-              <div class="places-actions">
-                <button type="button" :disabled="busy" @click="erase">
-                  Confirm deletion
-                </button>
-                <button
-                  type="button"
-                  :disabled="busy"
-                  @click="deletion = undefined"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </PlacesDisclosure>
-        </div>
-      </section>
+      <PlacesPrivacySettings
+        v-model="retentionDays"
+        :visible="show('privacy')"
+        :saved-retention-days="persisted.retentionDays"
+        :today="config.today"
+        :busy="busy"
+        :delete-history="erase"
+        @save="save('retentionDays')"
+      />
       <slot />
     </div>
     <InlineNotice

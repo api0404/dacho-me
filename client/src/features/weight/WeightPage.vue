@@ -47,7 +47,6 @@ import {
   type Range,
   type WeightSettings,
 } from "./model";
-import "../account/account.css";
 import "./weight.css";
 
 const props = defineProps<{ settingsOnly?: boolean }>();

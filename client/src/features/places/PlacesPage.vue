@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import DateRangePicker from "../../shared/DateRangePicker.vue";
+import PlacesHistoryFilters from "./PlacesHistoryFilters.vue";
 import {
   computed,
   onActivated,
@@ -52,6 +52,7 @@ import {
   canCreateZoneAt,
   reconstructedTime,
 } from "./model";
+import "../../shared/tracker-layout.css";
 import "./places.css";
 
 const tabs = ["Overview", "History", "Zones", "Settings"] as const;
@@ -784,61 +785,15 @@ watch(tab, () => {
               close-text="Cancel"
               @close="historyFilters = false"
             >
-              <form
-                id="places-history-filters"
-                class="places-form"
-                @submit.prevent="applyHistoryFilters"
-              >
-                <div class="places-grid two">
-                  <DateRangePicker
-                    v-model:from="pendingFilters.from"
-                    v-model:to="pendingFilters.to"
-                    required
-                  />
-                  <label
-                    >Device<select
-                      v-model="pendingFilters.device"
-                      aria-label="Device"
-                    >
-                      <option value="">All devices</option>
-                      <option
-                        v-for="item in config.devices"
-                        :key="item.id"
-                        :value="item.id"
-                      >
-                        {{ item.name }}
-                      </option>
-                    </select></label
-                  >
-                  <label
-                    >Zone<select
-                      v-model="pendingFilters.zone"
-                      aria-label="Zone"
-                    >
-                      <option value="">All zones</option>
-                      <option
-                        v-for="item in config.zones"
-                        :key="item.id"
-                        :value="item.id"
-                      >
-                        {{ item.name }}
-                      </option>
-                    </select></label
-                  >
-                  <label
-                    >Category<select
-                      v-model="pendingFilters.category"
-                      aria-label="Category"
-                    >
-                      <option value="">All categories</option>
-                      <option v-for="item in config.categories" :key="item">
-                        {{ item }}
-                      </option>
-                    </select></label
-                  >
-                </div>
-                <button type="submit">Apply filters</button>
-              </form>
+              <PlacesHistoryFilters
+                v-model:from="pendingFilters.from"
+                v-model:to="pendingFilters.to"
+                v-model:device="pendingFilters.device"
+                v-model:zone="pendingFilters.zone"
+                v-model:category="pendingFilters.category"
+                :config="config"
+                @apply="applyHistoryFilters"
+              />
             </AppSheet>
             <small v-if="device || zone || category"
               >Filters:

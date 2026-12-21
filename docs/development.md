@@ -62,12 +62,17 @@ Boostcamp and RENPHO use native TypeScript provider adapters. No Python environm
 | Workspace routes and PWA | `client/src/shared/page.ts` holds route metadata. `shared/navigation.ts` and `shared/mobile/` handle navigation and mobile state. PWA assets are in `client/public/`. Keep the five primary tabs and check [the PWA runbook](../infra/pwa-runbook.md) when changing launch, offline, or viewport behavior. |
 | Host and permission checks | Nginx configs in `infra/nginx/` define public entry points. Fastify constraints in `server/src/hosts/` route requests to main, integrations, file delivery, and short links. Auth and shared permission helpers are in `server/src/domains/identity/`. |
 | Tracking and goals | PostgreSQL stores tracker records and goals. Goals commands perform mutations, services evaluate progress, and the scheduler persists calculated baselines and achievement dates. Body derives its target from Goals when a relevant weight goal exists. |
+| Places | `server/src/domains/places/store.ts` handles ingestion and retention. Device operations, zones, and waypoint synchronization live in `devices.ts`, `zones.ts`, and `waypoint-sync.ts` and share the account-scoped transaction helper in `transactions.ts`. |
 | Fitness media | Body and Activity store associations in PostgreSQL and reuse Library file IDs and bytes. New files are private and permanent. A photo owner can enable Library sharing explicitly. Recording owners can publish a revocable lift link with a snapshot of the details they approve. Its public player uses the existing file host and leaves the Library file private. PostgreSQL foreign keys clean up associations when files or accounts are deleted, and sharing triggers continue to protect attached files if an application release rolls back. |
 | Cross-page refresh | `client/src/shared/records.ts` defines record dependencies. `api.ts` deduplicates reads and invalidates caches. `useRecordRefresh.ts` refreshes active and retained views. |
 | MCP | `server/src/hosts/integrations.ts` registers the endpoints. Tool contracts, OAuth, and the adapters to tracker services are in `server/src/domains/integrations/`. See the [connector reference](mcp-connector.md) for exposed tools and scopes. |
 | Release workflow | `.github/workflows/release.yml` validates and packages releases. The [production runbook](../infra/release/README.md) covers promotion and rollback. |
 
+Home loads widget data and handles record refreshes in `client/src/features/home/useHomeWidgetData.ts`. Digital Activity uses the same evidence, timeline, distribution, and device coverage components in Overview and History. The route components own filters and navigation.
+
 ## Choose tests by change
+
+The workspace gets its theme tokens from `client/src/styles/base.css` and uses `mobile.css` for compact spacing at the shell's mobile breakpoint. Common dashboard controls and the stat grid live in `dashboard.css`. Places and Digital Activity import their shared panel, form and list rules from `client/src/shared/tracker-layout.css`. Keep rules specific to a route or component with that feature.
 
 Commands below run from the repository root. Browser tests use the production client build. Install Chromium once with `(cd client && npx playwright install --only-shell chromium)`. The browser runner accepts one or more exact script filenames, or runs the full suite with no arguments.
 

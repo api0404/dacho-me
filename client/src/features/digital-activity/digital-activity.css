@@ -1,0 +1,19 @@
+.digital-confirmed-fill { background: #79a98f; }
+.digital-inferred-fill { background: #9ab7ad; }
+.digital-unresolved-fill { background: #b69156; }
+
+.digital-report-panel :is(h2, p) {
+  margin: 0;
+}
+.digital-report-panel h2 {
+  font-size: 1rem;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+.digital-report-panel :is(strong, small, p) {
+  overflow-wrap: anywhere;
+}
+.digital-report-panel small {
+  color: var(--muted);
+  font-size: 0.79rem;
+}

@@ -9,6 +9,7 @@ import LivePageLink from "./LivePageLink.vue";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageBlocksEditor from "./PageBlocksEditor.vue";
+import PublicPagePreview from "./PublicPagePreview.vue";
 import "./public-profile.css";
 import { pageTypes, newBlock, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
 const publicHost = new URL(publicOrigin).host;
@@ -65,7 +66,7 @@ const message = ref("");
 const imageChange = ref<string | null>();
 const imageReading = ref(false);
 const previewHtml = ref("");
-const previewDevice = ref<"desktop"|"mobile">("desktop");
+const previewDevice = ref<"desktop" | "mobile">("desktop");
 const previewOpen = ref(false);
 let imageSelection = 0;
 let original = "";
@@ -229,9 +230,6 @@ function starterSections() {
   if (!page?.blocks || page.blocks.length) return;
   const titles = page.pageType==="project" ? ["Overview","Features","Architecture","Resources"] : page.pageType==="article" ? ["Introduction","Details","Getting started"] : [];
   page.blocks.push(...titles.map(title=>({...newBlock("text"),title})));
-}
-function preventPreviewNavigation(event: MouseEvent) {
-  if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
 }
 async function save(draftOnly = false) {
   if (!draft.value || busy.value || imageReading.value) return;
@@ -454,10 +452,14 @@ onBeforeUnmount(() => {
         <LivePageLink v-if="saved && urlFor(saved)" :href="urlFor(saved)" />
       </div>
       <div class="pages-editor-toolbar"><button type="button" :disabled="busy || imageReading" @click="previewOpen=!previewOpen;if(previewOpen)previewPage()">{{previewOpen?'Hide preview':'Preview page'}}</button><span class="muted">{{dirty?'Unsaved changes':saved?.hasUnpublishedChanges?'Unpublished changes':saved?.slug!=null?'Published':'Draft'}}</span></div>
-        <div v-if="previewOpen" class="page-preview-editor">
-          <div class="pages-row-actions"><button type="button" :disabled="busy || imageReading" @click="previewPage">{{ previewHtml ? "Refresh preview" : "Preview page" }}</button><button v-if="previewHtml" type="button" @click="previewOpen=false;previewHtml=''">Close preview</button><select v-if="previewHtml" v-model="previewDevice" aria-label="Preview device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></div>
-          <div v-if="previewHtml" class="page-preview-frame" :class="{ 'page-preview-mobile':previewDevice==='mobile' }" v-html="previewHtml" @click="preventPreviewNavigation"></div>
-        </div>
+        <PublicPagePreview
+          v-model:device="previewDevice"
+          :open="previewOpen"
+          :preview-html="previewHtml"
+          :busy="busy || imageReading"
+          @refresh="previewPage"
+          @close="previewOpen = false; previewHtml = ''"
+        />
 
       <form class="public-page-form" @submit.prevent="save(false)">
         <div class="dashboard-panel pages-card pages-details">
@@ -875,7 +877,6 @@ onBeforeUnmount(() => {
 .pages-editor-options{border-top:1px solid var(--line);padding-top:12px}
 .pages-editor-options[open]>summary{margin-bottom:10px}
 .pages-editor-options>label,.pages-editor-options>div,.pages-editor-options>button{margin-top:10px}
-.page-preview-editor{margin-bottom:16px}
 
 .pages-workspace p {
   margin: 0;
@@ -988,7 +989,8 @@ onBeforeUnmount(() => {
 .public-page-form {
   max-width: none;
   display: grid;
-  gap: 12px;
+  align-items: start;
+  gap: 16px;
 }
 .public-page-fields,
 .public-page-items {
@@ -1048,10 +1050,6 @@ onBeforeUnmount(() => {
 }
 .pages-workspace {
   min-width: 0;
-}
-.public-page-form {
-  align-items: start;
-  gap: 16px;
 }
 .pages-details {
   min-width: 0;
@@ -1246,9 +1244,8 @@ onBeforeUnmount(() => {
       "grip target target description remove";
   }
 }
-</style>
 
-<style scoped>
+
 .public-page-fields .pages-indexing {
   display: flex;
   align-items: center;
@@ -1257,18 +1254,13 @@ onBeforeUnmount(() => {
 .public-page-fields .pages-indexing input {
   width: auto;
 }
-</style>
 
-<style scoped>
+
 .page-type-picker { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px; }
 .page-type-picker button { display:grid;gap:4px;text-align:left;white-space:normal;min-width:0;padding:10px; }
 .page-type-picker button[aria-pressed=true] { border-color:var(--text); }
 .page-type-picker small { font-size:.75rem;color:var(--muted); }
 .page-block-editor { grid-column:1/-1; }
-</style>
 
-<style scoped>
-.page-preview-editor {grid-column:1/-1;min-width:0;display:grid;gap:12px;}
-.page-preview-frame {border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:850px;container-type:inline-size;}
-.page-preview-mobile {width:min(390px,100%);margin:auto;}
+
 </style>

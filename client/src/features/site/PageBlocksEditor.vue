@@ -175,7 +175,7 @@ watch(()=>props.blocks,()=>{selected.value=props.blocks[0]?.id;},{immediate:true
 .block-add,.block-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
 .block-workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .block-list { list-style:none; padding:0; margin:0; display:grid; align-content:start; gap:6px; }
-.block-list li { border:1px solid var(--line); border-radius:8px; padding:6px; display:grid; gap:5px; min-width:0; }
+.block-list li { border:1px solid var(--line); border-radius:8px; display:grid; gap:5px; min-width:0; }
 .block-list li.selected { border-color:var(--text); }
 .block-select { display:block;width:100%;text-align:left;overflow-wrap:anywhere;background:transparent;border:0;padding:10px 6px; }
 .block-select .block-kind{font-size:.75rem;letter-spacing:.025em}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "./gym-occupancy-history.css";
 import ChartInspection from "../../shared/ChartInspection.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import DateRangePicker from "../../shared/DateRangePicker.vue";

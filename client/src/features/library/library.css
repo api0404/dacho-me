@@ -341,56 +341,6 @@
     justify-content: center;
     margin-top: 18px;
   }
-  .media-card {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    min-width: 0;
-    padding: 12px;
-    transition:
-      background 0.12s,
-      border-color 0.12s;
-  }
-  .media-card.selected {
-    border-color: var(--text);
-  }
-  .card-select {
-    align-items: center;
-    color: var(--muted);
-    display: flex;
-    gap: 7px;
-    margin-bottom: 8px;
-  }
-  .card-select input {
-    min-height: auto;
-    width: auto;
-  }
-  .media-card:hover {
-    background: var(--panel-hover);
-    border-color: var(--control);
-  }
-  .thumb {
-    align-items: center;
-    background: var(--bg);
-    color: var(--faint);
-    display: flex;
-    aspect-ratio: 16 / 9;
-    justify-content: center;
-    margin-bottom: 11px;
-    overflow: hidden;
-  }
-  .thumb img,
-  .thumb video {
-    height: 100%;
-    object-fit: cover;
-    width: 100%;
-  }
-  .media-name {
-    display: block;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .meta {
     color: var(--faint);
     font-size: 0.85rem;

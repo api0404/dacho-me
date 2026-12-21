@@ -271,3 +271,5 @@ export function segmentEvidence(span: Span) {
     ? segmentDuration(span.reconstructedMilliseconds) + " reconstructed"
     : span.type === "movement" ? "Estimated movement" : "";
 }
+
+export type HistoryDeletion = { all: true } | { all: false; from: string; to: string };

@@ -63,9 +63,6 @@
 }
 .weight-date .weight-source {
   border-radius: 999px;
-  border: 1px solid var(--line);
-  padding: 2px 8px;
-  color: var(--text);
 }
 .weight-overview-content > .weight-empty-info {
   padding: 0;
@@ -81,7 +78,6 @@
 }
 .weight-stats dd {
   margin: 0;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .weight-page .weight-link {
@@ -172,9 +168,7 @@
 }
 .weight-chart-frame {
   position: relative;
-  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--panel-hover);
 }
 .weight-chart canvas {
   display: block;
@@ -322,10 +316,6 @@
   display: grid;
   gap: 6px;
   margin: 0 var(--weight-inset) var(--weight-inset);
-  padding: var(--weight-inset);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel-hover);
 }
 .weight-target-projection-heading {
   display: flex;

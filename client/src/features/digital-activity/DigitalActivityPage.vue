@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import "./digital-activity.css";
+import DigitalTimeDistribution from "./DigitalTimeDistribution.vue";
+import DigitalDeviceCoverage from "./DigitalDeviceCoverage.vue";
 import {
   computed,
   onActivated,
@@ -14,83 +17,19 @@ import AppIcon from "../../shared/mobile/AppIcon.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import DateRangePicker from "../../shared/DateRangePicker.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
-import "../places/places.css";
+import "../../shared/tracker-layout.css";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import { apiJson } from "../../shared/api";
 import { appUser, appGrants, loadAccess } from "../../shared/mobile/access";
 import { signInUrl } from "../../shared/session";
 import { locationUrl, navigate } from "../../shared/navigation";
+import DigitalPairingPanel from "./DigitalPairingPanel.vue";
+import DigitalActivityEvidence from "./DigitalActivityEvidence.vue";
+import DigitalDeviceTimeline from "./DigitalDeviceTimeline.vue";
+import { duration, inferredTime, percent } from "./report-format";
+import type { Config, Day, Device, Report, Rule, Span } from "./types";
 const props = defineProps<{ settingsSection?: "devices" | "rules" | "privacy" }>();
 const showSettingsSection = (section: "devices" | "rules" | "privacy") => !props.settingsSection || props.settingsSection === section;
-type Device = {
-  id: string;
-  label: string;
-  browserEnabled: boolean;
-  createdAt: string;
-  revokedAt: string | null;
-  lastContactAt: string | null;
-  lastSuccessAt: string | null;
-  agentVersion: string | null;
-  sourceVersion: string | null;
-};
-type Settings = { timezone: string; retentionDays: number };
-type Rule = {
-  kind: "app" | "domain" | "domain_suffix";
-  pattern: string;
-  category: string;
-};
-type Config = { settings: Settings; devices: Device[]; rules: Rule[] };
-type Ranked = { name: string; milliseconds: number };
-type Day = {
-  day: string;
-  start: number;
-  end: number;
-  calendarEnd: number;
-  unique: number;
-  deviceTime: number;
-  afk: number;
-  unknown: number;
-  estimatedUnique?: number;
-  inferredDeviceTime?: number;
-  foregroundDeviceTime?: number;
-  sessions: number;
-  switches: number;
-};
-type Span = {
-  device: string;
-  start: number;
-  end: number;
-  state: "active" | "afk" | "unknown";
-  reason?: "afk_conflict" | "afk_missing" | "window_conflict" | "window_missing";
-  inferred?: true;
-  app: string | null;
-  domain: string | null;
-};
-type Report = Day & {
-  from: string;
-  to: string;
-  timezone: string;
-  apps: Ranked[];
-  domains: Ranked[];
-  categories: Ranked[];
-  inferredApps?: Ranked[];
-  inferredDomains?: Ranked[];
-  inferredCategories?: Ranked[];
-  daily: Day[];
-  lanes: Span[];
-  lanesTruncated: boolean;
-  hasObservations: boolean;
-  deviceStats: {
-    id: string;
-    label: string;
-    active: number;
-    afk: number;
-    ambiguous: number;
-    inferredDeviceTime?: number;
-    unobserved: number;
-    coverage: number;
-  }[];
-};
 const config = ref<Config>(),
   report = ref<Report>(),
   busy = ref(false),
@@ -263,42 +202,10 @@ function applyFilters() {
 }
 const group = ref<"Category" | "App" | "Domain">("Category");
 const basis = ref<"estimated" | "confirmed">("estimated");
-const inferredTime = (d: Day) => d.inferredDeviceTime ?? 0;
-const unresolvedTime = (d: Day) => Math.max(0, d.unknown - inferredTime(d));
-const uniqueTime = (d: Day) =>
-  basis.value === "estimated" ? d.estimatedUnique ?? d.unique : d.unique;
-const summedTime = (d: Day) =>
-  d.deviceTime + (basis.value === "estimated" ? inferredTime(d) : 0);
-const ranks = computed(() => {
-  const r = report.value;
-  if (!r) return [];
-  const confirmed = group.value === "Category" ? r.categories : group.value === "App" ? r.apps : r.domains;
-  if (basis.value === "confirmed") return confirmed;
-  const inferred = group.value === "Category" ? r.inferredCategories : group.value === "App" ? r.inferredApps : r.inferredDomains;
-  const totals = new Map<string, number>();
-  for (const item of [...confirmed, ...(inferred ?? [])])
-    totals.set(item.name, (totals.get(item.name) ?? 0) + item.milliseconds);
-  return [...totals].map(([name, milliseconds]) => ({ name, milliseconds }))
-    .sort((a, b) => b.milliseconds - a.milliseconds || a.name.localeCompare(b.name));
-});
-type DeviceStat = Report["deviceStats"][number];
-const deviceInferred = (d: DeviceStat) => d.inferredDeviceTime ?? 0;
-const deviceUnresolved = (d: DeviceStat) => Math.max(0, d.ambiguous - deviceInferred(d));
-const deviceActive = (d: DeviceStat) =>
-  d.active + (basis.value === "estimated" ? deviceInferred(d) : 0);
-const palette = [
-  "#769bc9",
-  "#79a98f",
-  "#b69156",
-  "#a58abf",
-  "#c88383",
-  "#779ca6",
-];
-const rankColor = (name: string) =>
-  palette[
-    Array.from(name).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) %
-      palette.length
-  ];
+const uniqueTime = (day: Day) =>
+  basis.value === "estimated" ? day.estimatedUnique ?? day.unique : day.unique;
+const summedTime = (day: Day) =>
+  day.deviceTime + (basis.value === "estimated" ? inferredTime(day) : 0);
 const dailyRows = computed(() =>
   tab.value === "Overview"
     ? (weekReport.value?.daily ?? [])
@@ -583,14 +490,6 @@ const lanes = computed(() =>
     spans: report.value?.lanes.filter((s) => s.device === d.id) ?? [],
   })),
 );
-const duration = (ms: number) => {
-  if (ms > 0 && ms < 60000)
-    return ms < 1000 ? "<1 s" : Math.floor(ms / 1000) + " s";
-  const minutes = Math.round(ms / 60000);
-  return minutes >= 60
-    ? Math.floor(minutes / 60) + " h " + (minutes % 60) + " min"
-    : minutes + " min";
-};
 const compactDuration = (ms: number) =>
   duration(ms)
     .replace(/(\d+) h/g, "$1h")
@@ -620,17 +519,6 @@ const spanLabel = (s: Span) =>
   [clock(s.start) + "–" + clock(s.end), s.state === "unknown" ? uncertaintyLabel(s) : s.state, s.app, s.domain]
     .filter(Boolean)
     .join(" · ");
-const percent = (n: number, d: number) =>
-  d > 0 ? Math.max(0, Math.min(100, (n / d) * 100)) : 0;
-function position(s: Span) {
-  const r = report.value;
-  if (!r) return {};
-  const full = r.calendarEnd - r.start || 1;
-  return {
-    left: percent(s.start - r.start, full) + "%",
-    width: percent(s.end - s.start, full) + "%",
-  };
-}
 async function loadConfig() {
   const data = await apiJson<Config>("/digital-activity/config", {
     cache: "no-store",
@@ -1038,56 +926,16 @@ onUnmounted(stop);
             </button>
           </form>
         </AppSheet>
-        <section
+        <DigitalPairingPanel
           v-if="pairCode"
-          class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-        >
-          <h2>Pair Windows client</h2>
-          <form
-            v-if="pairRequest"
-            class="tracker-form"
-            @submit.prevent="approvePairing"
-          >
-            <p>
-              Check that
-              <strong class="pair-code">{{ pairCode.slice(-8) }}</strong>
-              matches the code on your Windows client. Only approve a client you
-              started on your own computer.
-            </p>
-            <p>
-              Uploads: applications and AFK status{{
-                pairRequest.browserEnabled
-                  ? ", plus eligible browser hostnames."
-                  : "."
-              }}
-            </p>
-            <label
-              >Device name<input
-                v-model.trim="pairLabel"
-                maxlength="80"
-                placeholder="Desktop"
-                required
-            /></label>
-            <label class="tracker-check"
-              ><input v-model="pairConsent" type="checkbox" required />The code
-              matches and I authorize these uploads.</label
-            >
-            <div class="tracker-actions">
-              <button
-                type="submit"
-                :disabled="busy || !pairConsent || !pairLabel"
-              >
-                Pair this device
-              </button>
-              <button type="button" :disabled="busy" @click="closePairing">
-                Cancel
-              </button>
-            </div>
-          </form>
-          <button v-else type="button" @click="closePairing">
-            Close pairing
-          </button>
-        </section>
+          v-model:label="pairLabel"
+          v-model:consent="pairConsent"
+          :pair-code="pairCode"
+          :pair-request="pairRequest"
+          :busy="busy"
+          @approve="approvePairing"
+          @close="closePairing"
+        />
 
         <template v-if="tab !== 'Settings'">
           <section
@@ -1274,158 +1122,25 @@ onUnmounted(stop);
                       <dd>{{ report.hasObservations ? report.switches : "—" }}</dd>
                     </div>
                   </dl>
-                  <div v-if="report.hasObservations" class="digital-evidence">
-                    <div class="tracker-distribution-track digital-evidence-track" aria-hidden="true">
-                      <span class="digital-confirmed-fill" :style="{ width: percent(report.deviceTime, report.deviceTime + report.unknown) + '%' }" />
-                      <span class="digital-inferred-fill" :style="{ width: percent(inferredTime(report), report.deviceTime + report.unknown) + '%' }" />
-                      <span class="digital-unresolved-fill" :style="{ width: percent(unresolvedTime(report), report.deviceTime + report.unknown) + '%' }" />
-                    </div>
-                    <dl class="digital-evidence-values" aria-label="Activity evidence (device sum)">
-                      <div><dt><i class="active-dot" />Confirmed</dt><dd>{{ duration(report.deviceTime) }}</dd></div>
-                      <div><dt><i class="inferred-dot" />Inferred</dt><dd>{{ duration(inferredTime(report)) }}</dd></div>
-                      <div><dt><i class="ambiguous-dot" />Unresolved</dt><dd>{{ duration(unresolvedTime(report)) }}</dd></div>
-                    </dl>
-                    <small>Evidence breakdown sums devices; active time counts overlapping devices only once.</small>
-                  </div>
+                  <DigitalActivityEvidence :report="report" />
                   <p v-if="!report.hasObservations" class="muted">
                     No observed intervals. Usage is unknown, not zero.
                   </p>
-                  <div class="digital-timeline">
-                    <div class="tracker-entry">
-                      <h2>Device timeline</h2>
-                      <small>{{ report.timezone }}</small>
-                    </div>
-                    <div class="digital-axis">
-                      <span>{{ clock(report.start) }}</span
-                      ><span>{{
-                        clock(
-                          report.start +
-                            (report.calendarEnd - report.start) / 2,
-                        )
-                      }}</span
-                      ><span>{{ clock(report.calendarEnd) }}</span>
-                    </div>
-                    <div
-                      v-for="lane in lanes"
-                      :key="lane.device.id"
-                      class="digital-lane"
-                    >
-                      <small>{{ lane.device.label }}</small>
-                      <div class="digital-track">
-                        <div
-                          class="digital-future"
-                          :style="{
-                            left:
-                              percent(
-                                report.end - report.start,
-                                report.calendarEnd - report.start,
-                              ) + '%',
-                          }"
-                          aria-hidden="true"
-                        ></div>
-                        <button
-                          v-for="(span, i) in lane.spans"
-                          :key="i"
-                          type="button"
-                          class="digital-segment"
-                          :data-state="span.inferred ? 'inferred' : span.state"
-                          :style="position(span)"
-                          :title="spanLabel(span)"
-                          :aria-label="spanLabel(span)"
-                          @click="selectedSpan = span"
-                        ></button>
-                      </div>
-                      <small v-if="!lane.spans.length">No observations</small>
-                    </div>
-                    <div class="digital-legend">
-                      <small><i class="active-dot" />Active</small
-                      ><small><i class="afk-dot" />AFK</small
-                      ><small><i class="inferred-dot" />Inferred active</small
-                      ><small><i class="ambiguous-dot" />Uncertain</small
-                      ><small><i class="unknown-dot" />Unobserved</small>
-                    </div>
-                    <small v-if="report.lanesTruncated"
-                      >Timeline display is capped; totals use the full bounded
-                      result.</small
-                    >
-                    <p v-if="selectedSpan" class="digital-detail">
-                      {{ deviceName(selectedSpan.device) }} ·
-                      {{ spanLabel(selectedSpan) }} ·
-                      {{ duration(selectedSpan.end - selectedSpan.start) }}
-                    </p>
-                  </div>
-                  <div
-                    class="tracker-analysis-block"
-                    role="region"
-                    aria-label="Time distribution"
-                  >
-                    <div class="tracker-entry">
-                      <h2>Time distribution</h2>
-                      <div
-                        class="tracker-segment"
-                        role="group"
-                        aria-label="Group time by"
-                      >
-                        <button
-                          v-for="mode in ['Category', 'App', 'Domain'] as const"
-                          :key="mode"
-                          :aria-pressed="group === mode"
-                          type="button"
-                          @click="group = mode"
-                        >
-                          {{ mode }}
-                        </button>
-                      </div>
-                    </div>
-                    <p v-if="!ranks.length" class="muted">
-                      {{ basis === "confirmed" ? "No confirmed active data." : "No estimated active data." }}
-                    </p>
-                    <ul v-else class="tracker-distribution-list">
-                      <li v-for="item in ranks.slice(0, 15)" :key="item.name">
-                        <div class="tracker-entry">
-                          <button
-                            v-if="group !== 'Category'"
-                            type="button"
-                            class="digital-category-trigger tracker-distribution-label"
-                            :aria-label="'Categorize ' + item.name"
-                            aria-haspopup="dialog"
-                            @click="
-                              openCategory(
-                                group === 'App' ? 'app' : 'domain',
-                                item.name,
-                              )
-                            "
-                          >
-                            <i
-                              class="digital-rank-dot"
-                              :style="{ background: rankColor(item.name) }"
-                            />{{ item.name }} <small>· Category</small></button
-                          ><span v-else class="tracker-distribution-label"
-                            ><i
-                              class="digital-rank-dot"
-                              :style="{ background: rankColor(item.name) }"
-                            />{{ item.name }}</span
-                          ><strong>{{ duration(item.milliseconds) }}</strong>
-                        </div>
-                        <div
-                          class="tracker-distribution-track"
-                          aria-hidden="true"
-                        >
-                          <span
-                            :style="{
-                              width:
-                                percent(item.milliseconds, summedTime(report)) +
-                                '%',
-                              background: rankColor(item.name),
-                            }"
-                          />
-                        </div>
-                      </li>
-                    </ul>
-                    <small
-                      >Share of {{ basis }} active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small
-                    >
-                  </div>
+                  <DigitalDeviceTimeline
+                    v-model="selectedSpan"
+                    :report="report"
+                    :lanes="lanes"
+                    :clock="clock"
+                    :span-label="spanLabel"
+                    :selected-device-name="selectedSpan ? deviceName(selectedSpan.device) : undefined"
+                  />
+                  <DigitalTimeDistribution
+                    v-model:group="group"
+                    :report="report"
+                    :basis="basis"
+                    :total="summedTime(report)"
+                    @categorize="openCategory"
+                  />
                 </section>
               </div>
               <div class="dashboard-stack tracker-column">
@@ -1508,58 +1223,7 @@ onUnmounted(stop);
                   >
                   <p v-else class="muted">Weekly data unavailable.</p>
                 </section>
-                <section
-                  class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-                >
-                  <h2>Device comparison &amp; coverage</h2>
-                  <p v-if="!report.deviceStats?.length" class="muted">
-                    No devices in this selection.
-                  </p>
-                  <ul v-else class="tracker-distribution-list">
-                    <li v-for="d in report.deviceStats" :key="d.id">
-                      <div class="tracker-entry">
-                        <strong>{{ d.label }}</strong
-                        ><strong>{{ duration(deviceActive(d)) }}</strong>
-                      </div>
-                      <div
-                        class="tracker-distribution-track"
-                        aria-hidden="true"
-                      >
-                        <span
-                          :style="{
-                            width:
-                              percent(
-                                d.active,
-                                d.active + d.afk + d.ambiguous + d.unobserved,
-                              ) + '%',
-                            background: '#79a98f',
-                          }"
-                        /><span
-                          :style="{
-                            width:
-                              percent(
-                                d.afk,
-                                d.active + d.afk + d.ambiguous + d.unobserved,
-                              ) + '%',
-                            background: '#88919f',
-                          }"
-                        /><span class="digital-inferred-fill" :style="{ width: percent(deviceInferred(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
-                        <span class="digital-unresolved-fill" :style="{ width: percent(deviceUnresolved(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
-                      </div>
-                      <small
-                        >{{ Math.round(d.coverage * 100) }}% observed ·
-                        {{ duration(d.afk) }} AFK ·
-                        {{ duration(deviceInferred(d)) }} inferred ·
-                        {{ duration(deviceUnresolved(d)) }} unresolved ·
-                        {{ duration(d.unobserved) }} unobserved</small
-                      >
-                    </li>
-                  </ul>
-                  <small
-                    >Unobserved time is unknown, not zero. Coverage is relative
-                    to elapsed selected calendar time.</small
-                  >
-                </section>
+                <DigitalDeviceCoverage :devices="report.deviceStats" :basis="basis" />
               </div>
             </div>
             <template v-else>
@@ -1586,85 +1250,18 @@ onUnmounted(stop);
                       <dd>{{ report.hasObservations ? report.switches : "—" }}</dd>
                     </div>
                   </dl>
-                  <div v-if="report.hasObservations" class="digital-evidence">
-                    <div class="tracker-distribution-track digital-evidence-track" aria-hidden="true">
-                      <span class="digital-confirmed-fill" :style="{ width: percent(report.deviceTime, report.deviceTime + report.unknown) + '%' }" />
-                      <span class="digital-inferred-fill" :style="{ width: percent(inferredTime(report), report.deviceTime + report.unknown) + '%' }" />
-                      <span class="digital-unresolved-fill" :style="{ width: percent(unresolvedTime(report), report.deviceTime + report.unknown) + '%' }" />
-                    </div>
-                    <dl class="digital-evidence-values" aria-label="Activity evidence (device sum)">
-                      <div><dt><i class="active-dot" />Confirmed</dt><dd>{{ duration(report.deviceTime) }}</dd></div>
-                      <div><dt><i class="inferred-dot" />Inferred</dt><dd>{{ duration(inferredTime(report)) }}</dd></div>
-                      <div><dt><i class="ambiguous-dot" />Unresolved</dt><dd>{{ duration(unresolvedTime(report)) }}</dd></div>
-                    </dl>
-                    <small>Evidence breakdown sums devices; active time counts overlapping devices only once.</small>
-                  </div>
-                <template v-if="singleDay"
-                  ><div class="digital-timeline">
-                    <div class="tracker-entry">
-                      <h2>Device timeline</h2>
-                      <small>{{ report.timezone }}</small>
-                    </div>
-                    <div class="digital-axis">
-                      <span>{{ clock(report.start) }}</span
-                      ><span>{{
-                        clock(
-                          report.start +
-                            (report.calendarEnd - report.start) / 2,
-                        )
-                      }}</span
-                      ><span>{{ clock(report.calendarEnd) }}</span>
-                    </div>
-                    <div
-                      v-for="lane in lanes"
-                      :key="lane.device.id"
-                      class="digital-lane"
-                    >
-                      <small>{{ lane.device.label }}</small>
-                      <div class="digital-track">
-                        <div
-                          class="digital-future"
-                          :style="{
-                            left:
-                              percent(
-                                report.end - report.start,
-                                report.calendarEnd - report.start,
-                              ) + '%',
-                          }"
-                          aria-hidden="true"
-                        ></div>
-                        <button
-                          v-for="(span, i) in lane.spans"
-                          :key="i"
-                          type="button"
-                          class="digital-segment"
-                          :data-state="span.inferred ? 'inferred' : span.state"
-                          :style="position(span)"
-                          :title="spanLabel(span)"
-                          :aria-label="spanLabel(span)"
-                          @click="selectedSpan = span"
-                        ></button>
-                      </div>
-                      <small v-if="!lane.spans.length">No observations</small>
-                    </div>
-                    <div class="digital-legend">
-                      <small><i class="active-dot" />Active</small
-                      ><small><i class="afk-dot" />AFK</small
-                      ><small><i class="inferred-dot" />Inferred active</small
-                      ><small><i class="ambiguous-dot" />Uncertain</small
-                      ><small><i class="unknown-dot" />Unobserved</small>
-                    </div>
-                    <small v-if="report.lanesTruncated"
-                      >Timeline display is capped; totals use the full bounded
-                      result.</small
-                    >
-                    <p v-if="selectedSpan" class="digital-detail">
-                      {{ deviceName(selectedSpan.device) }} ·
-                      {{ spanLabel(selectedSpan) }} ·
-                      {{ duration(selectedSpan.end - selectedSpan.start) }}
-                    </p>
-                  </div></template
-                ><template v-else
+                  <DigitalActivityEvidence :report="report" />
+                <template v-if="singleDay">
+                  <DigitalDeviceTimeline
+                    v-model="selectedSpan"
+                    :report="report"
+                    :lanes="lanes"
+                    :clock="clock"
+                    :span-label="spanLabel"
+                    :selected-device-name="selectedSpan ? deviceName(selectedSpan.device) : undefined"
+                  />
+                </template>
+                <template v-else
                   ><h2>Daily active time</h2>
                   <div class="tracker-period-chart">
                     <div
@@ -1855,85 +1452,13 @@ onUnmounted(stop);
                   <section
                     class="tracker-section tracker-panel dashboard-panel dashboard-inset"
                   >
-                    <div
-                      class="tracker-analysis-block"
-                      role="region"
-                      aria-label="Time distribution"
-                    >
-                      <div class="tracker-entry">
-                        <h2>Time distribution</h2>
-                        <div
-                          class="tracker-segment"
-                          role="group"
-                          aria-label="Group time by"
-                        >
-                          <button
-                            v-for="mode in [
-                              'Category',
-                              'App',
-                              'Domain',
-                            ] as const"
-                            :key="mode"
-                            :aria-pressed="group === mode"
-                            type="button"
-                            @click="group = mode"
-                          >
-                            {{ mode }}
-                          </button>
-                        </div>
-                      </div>
-                      <p v-if="!ranks.length" class="muted">
-                        {{ basis === "confirmed" ? "No confirmed active data." : "No estimated active data." }}
-                      </p>
-                      <ul v-else class="tracker-distribution-list">
-                        <li v-for="item in ranks.slice(0, 15)" :key="item.name">
-                          <div class="tracker-entry">
-                            <button
-                              v-if="group !== 'Category'"
-                              type="button"
-                              class="digital-category-trigger tracker-distribution-label"
-                              :aria-label="'Categorize ' + item.name"
-                              aria-haspopup="dialog"
-                              @click="
-                                openCategory(
-                                  group === 'App' ? 'app' : 'domain',
-                                  item.name,
-                                )
-                              "
-                            >
-                              <i
-                                class="digital-rank-dot"
-                                :style="{ background: rankColor(item.name) }"
-                              />{{ item.name }}
-                              <small>· Category</small></button
-                            ><span v-else class="tracker-distribution-label"
-                              ><i
-                                class="digital-rank-dot"
-                                :style="{ background: rankColor(item.name) }"
-                              />{{ item.name }}</span
-                            ><strong>{{ duration(item.milliseconds) }}</strong>
-                          </div>
-                          <div
-                            class="tracker-distribution-track"
-                            aria-hidden="true"
-                          >
-                            <span
-                              :style="{
-                                width:
-                                  percent(
-                                    item.milliseconds,
-                                    summedTime(report),
-                                  ) + '%',
-                                background: rankColor(item.name),
-                              }"
-                            />
-                          </div>
-                        </li>
-                      </ul>
-                      <small
-                        >Share of {{ basis }} active device time. Domains enrich application time rather than adding to it. Select App or Domain to assign a category.</small
-                      >
-                    </div>
+                    <DigitalTimeDistribution
+                      v-model:group="group"
+                      :report="report"
+                      :basis="basis"
+                      :total="summedTime(report)"
+                      @categorize="openCategory"
+                    />
                     <dl class="tracker-metrics">
                       <div>
                         <dt>AFK (device sum)</dt>
@@ -1949,58 +1474,7 @@ onUnmounted(stop);
                       </div>
                     </dl>
                   </section>
-                  <section
-                    class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-                  >
-                    <h2>Device comparison &amp; coverage</h2>
-                    <p v-if="!report.deviceStats?.length" class="muted">
-                      No devices in this selection.
-                    </p>
-                    <ul v-else class="tracker-distribution-list">
-                      <li v-for="d in report.deviceStats" :key="d.id">
-                        <div class="tracker-entry">
-                          <strong>{{ d.label }}</strong
-                          ><strong>{{ duration(deviceActive(d)) }}</strong>
-                        </div>
-                        <div
-                          class="tracker-distribution-track"
-                          aria-hidden="true"
-                        >
-                          <span
-                            :style="{
-                              width:
-                                percent(
-                                  d.active,
-                                  d.active + d.afk + d.ambiguous + d.unobserved,
-                                ) + '%',
-                              background: '#79a98f',
-                            }"
-                          /><span
-                            :style="{
-                              width:
-                                percent(
-                                  d.afk,
-                                  d.active + d.afk + d.ambiguous + d.unobserved,
-                                ) + '%',
-                              background: '#88919f',
-                            }"
-                          /><span class="digital-inferred-fill" :style="{ width: percent(deviceInferred(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
-                        <span class="digital-unresolved-fill" :style="{ width: percent(deviceUnresolved(d), d.active + d.afk + d.ambiguous + d.unobserved) + '%' }" />
-                        </div>
-                        <small
-                          >{{ Math.round(d.coverage * 100) }}% observed ·
-                          {{ duration(d.afk) }} AFK ·
-                          {{ duration(deviceInferred(d)) }} inferred ·
-                        {{ duration(deviceUnresolved(d)) }} unresolved ·
-                          {{ duration(d.unobserved) }} unobserved</small
-                        >
-                      </li>
-                    </ul>
-                    <small
-                      >Unobserved time is unknown, not zero. Coverage is
-                      relative to elapsed selected calendar time.</small
-                    >
-                  </section>
+                  <DigitalDeviceCoverage :devices="report.deviceStats" :basis="basis" />
                 </div>
               </div>
               <div class="tracker-actions digital-data-actions">
@@ -2282,116 +1756,11 @@ onUnmounted(stop);
 .digital-history-controls > :not(.tracker-date-nav, .tracker-period) {
   grid-column: 1/-1;
 }
-.digital-timeline {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-}
-.digital-axis {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.79rem;
-  color: var(--muted);
-}
-.digital-lane {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.digital-track {
-  position: relative;
-  height: 19px;
-  background: var(--line);
-  border-radius: 30px;
-  overflow: hidden;
-}
-.digital-segment {
-  position: absolute;
-  height: 100%;
-  min-width: 1px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: #79a98f;
-}
-.digital-segment[data-state="afk"] {
-  background: #88919f;
-}
-.digital-segment[data-state="inferred"], .inferred-dot {
-  background: #9ab7ad;
-}
 .digital-basis-row {
   display: flex;
   justify-content: flex-end;
   min-width: 0;
 }
-.digital-evidence {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.digital-evidence-track { height: 7px; }
-.digital-confirmed-fill { background: #79a98f; }
-.digital-inferred-fill { background: #9ab7ad; }
-.digital-unresolved-fill { background: #b69156; }
-.digital-evidence-values {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.digital-evidence-values dt { color: var(--muted); font-size: .75rem; }
-.digital-evidence-values dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.digital-evidence-values i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-inline-end: 4px; }
-@media (max-width: 360px) {
-  .digital-evidence-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.digital-segment[data-state="unknown"] {
-  background: #b69156;
-}
-.digital-segment:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: -2px;
-  z-index: 2;
-}
-.digital-future {
-  position: absolute;
-  inset-block: 0;
-  right: 0;
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--line);
-  border-radius: 0 30px 30px 0;
-  pointer-events: none;
-}
-.digital-legend {
-  display: flex;
-  gap: 6px 12px;
-  flex-wrap: wrap;
-}
-.digital-legend i,
-.digital-rank-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  flex: 0 0 8px;
-  border-radius: 50%;
-  vertical-align: 1px;
-  margin-inline-end: 4px;
-}
-.active-dot {
-  background: #79a98f;
-}
-.afk-dot {
-  background: #88919f;
-}
-.ambiguous-dot {
-  background: #b69156;
-}
-.unknown-dot {
-  background: var(--line);
-}
-.digital-detail,
 .digital-issued {
   padding: 10px;
   border: 1px solid var(--line);
@@ -2425,7 +1794,7 @@ onUnmounted(stop);
 .digital-disconnected-toggle[aria-expanded="true"] .tracker-chevron {
   transform: rotate(90deg);
 }
-.digital-category-trigger {
+:deep(.digital-category-trigger) {
   border: 0;
   background: transparent;
   color: inherit;
@@ -2475,10 +1844,6 @@ onUnmounted(stop);
 .digital-download {
   justify-self: start;
   width: fit-content;
-}
-.pair-code {
-  font-family: monospace;
-  letter-spacing: 0.08em;
 }
 .digital-data-actions {
   justify-content: space-between;

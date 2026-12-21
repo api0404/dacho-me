@@ -14,6 +14,7 @@ const project = {...profile, name:"Fixture project", root:false, slug:"fixture-p
 ]};
 project.renderedHtml=renderTypedPage(project,id=>"/api/profile/asset?id="+id);
 let saved;
+let previewed;
 let profileRequests = 0;
 const user = { id: "owner", name: "Private account name", email: "private@example.test", role: "admin" };
 const editorPage = { ...profile, id: "homepage", featured: profile.featured.map(item => ({ ...item, kind: "link" })) };
@@ -80,6 +81,10 @@ try {
     if (url.pathname === "/auth/get-session") return route.fulfill({ json: { user: authenticated ? user : null, session: authenticated ? { token: "test" } : null } });
     if (url.pathname === "/api/account/access") return route.fulfill({ json: { modules: { files: true, nutrition: true, weight: true, boostcamp: true } } });
     if (url.pathname === "/api/account/public-pages") return route.fulfill({ json: { pages: [editorPage], collections: [], canCreateMultiple: true } });
+    if (url.pathname === "/api/account/public-pages/preview") {
+      previewed = request.postDataJSON();
+      return route.fulfill({ json: { html: '<a href="#preview-link">Preview link</a>' } });
+    }
     if (url.pathname === "/api/account/public-pages/homepage") {
       saved = request.postDataJSON();
       return route.fulfill({ json: { id: "homepage" } });
@@ -90,6 +95,21 @@ try {
   await page.goto("https://app.dacho.me/pages");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Introduction", { exact: true }).fill("Edited public introduction.");
+  await page.getByRole("button", { name: "Preview page", exact: true }).click();
+  const previewLink = page.getByRole("link", { name: "Preview link", exact: true });
+  await previewLink.waitFor();
+  assert.equal(previewed.introduction, "Edited public introduction.");
+  await page.getByLabel("Preview device").selectOption("mobile");
+  assert.ok(await page.locator(".page-preview-mobile").isVisible());
+  const editorUrl = page.url();
+  await previewLink.click();
+  assert.equal(page.url(), editorUrl);
+  await page.getByRole("button", { name: "Close preview", exact: true }).click();
+  await previewLink.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preview page", exact: true }).click();
+  await previewLink.waitFor();
+  assert.equal(await page.getByLabel("Preview device").inputValue(), "mobile");
+  await page.getByRole("button", { name: "Close preview", exact: true }).click();
   assert.equal(await page.getByLabel("Search title", { exact: true }).isVisible(), false);
   await page.getByText("Address & search settings", { exact: true }).click();
   await page.getByLabel("Search title", { exact: true }).fill("My public title");

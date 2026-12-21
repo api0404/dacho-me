@@ -1,0 +1,552 @@
+/* Shared tracker layouts and controls used by Places and Digital Activity. */
+:is(.places-page, .digital-page) :is(.places-stack, .tracker-stack) {
+  display: grid;
+  gap: var(--dashboard-gap);
+  min-width: 0;
+  align-content: start;
+}
+:is(.places-page, .digital-page) :is(.places-section, .tracker-section) {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-block-end: 16px;
+  border-bottom: 1px solid var(--line);
+}
+:is(.places-page, .digital-page)
+  :is(.places-section, .tracker-section):last-child {
+  border-bottom: 0;
+}
+:is(.places-page, .digital-page)
+  :is(.places-section, .tracker-section)
+  > :is(button, a) {
+  justify-self: start;
+}
+:is(.places-page, .digital-page) :is(.places-entry, .tracker-entry),
+:is(.places-page, .digital-page) :is(.places-actions, .tracker-actions),
+:is(.places-page, .digital-page) :is(.places-spotted, .tracker-spotted) {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+:is(.places-page, .digital-page) :is(.places-entry, .tracker-entry) {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+:is(.places-page, .digital-page)
+  :is(.places-entry, .tracker-entry)
+  > div
+  > small,
+:is(.places-page, .digital-page) :is(.places-list, .tracker-list) li > small {
+  display: block;
+}
+:is(.places-page, .digital-page) :is(.places-list, .tracker-list) {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+:is(.places-page, .digital-page) :is(.places-list, .tracker-list) li {
+  border-top: 1px solid var(--line);
+  padding-block: 9px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-list, .tracker-list)
+  li:first-child {
+  border-top: 0;
+}
+:is(.places-page, .digital-page) :is(.places-spotted, .tracker-spotted) {
+  gap: 8px;
+}
+:is(.places-page, .digital-page) :is(.places-spotted, .tracker-spotted) > span {
+  flex: 0 0 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+:is(.places-page, .digital-page) :is(.places-actions, .tracker-actions) {
+  flex-wrap: wrap;
+}
+:is(.places-page, .digital-page) :is(.places-grid, .tracker-grid) {
+  display: grid;
+  gap: 10px 12px;
+  min-width: 0;
+}
+:is(.places-page, .digital-page) :is(.places-grid, .tracker-grid).two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:is(.places-page, .digital-page) :is(.places-form, .tracker-form) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  justify-items: start;
+}
+:is(.places-page, .digital-page)
+  :is(.places-form, .tracker-form)
+  > :is(
+    :is(.places-grid, .tracker-grid),
+    label:not(:is(.places-check, .tracker-check))
+  ) {
+  width: 100%;
+}
+:is(.places-page, .digital-page) :is(.places-form, .tracker-form) label,
+:is(.places-page, .digital-page) :is(.places-copy, .tracker-copy) label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+:is(.places-page, .digital-page)
+  :is(.places-form, .tracker-form)
+  :is(input:not([type="checkbox"], [type="color"]), select, textarea),
+:is(.places-page, .digital-page) :is(.places-copy, .tracker-copy) input {
+  width: 100%;
+  min-width: 0;
+  font-size: max(0.92rem, 16px);
+}
+:is(.places-page, .digital-page)
+  :is(.places-form, .tracker-form)
+  input[type="color"] {
+  width: 56px;
+  height: 40px;
+  min-width: 0;
+  font-size: max(0.92rem, 16px);
+}
+:is(.places-page, .digital-page) label:is(.places-check, .tracker-check) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+}
+:is(.places-page, .digital-page) :is(.places-check, .tracker-check) input {
+  flex: 0 0 auto;
+  margin: 0;
+}
+:is(.places-page, .digital-page) :is(.places-copy, .tracker-copy) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-block: 8px;
+}
+:is(.places-page, .digital-page) :is(.places-details, .tracker-details) {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+:is(.places-page, .digital-page)
+  :is(.places-details, .tracker-details)
+  > :not(summary) {
+  margin-block-start: 9px;
+}
+:is(.places-page, .digital-page) :is(.places-steps, .tracker-steps) {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+:is(.places-page, .digital-page) :is(.places-steps, .tracker-steps) li + li {
+  margin-top: 7px;
+}
+:is(.places-page, .digital-page) :is(.places-metrics, .tracker-metrics) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+:is(.places-page, .digital-page) :is(.places-metrics, .tracker-metrics) > div {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+:is(.places-page, .digital-page) :is(.places-metrics, .tracker-metrics) dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+:is(.places-page, .digital-page) :is(.places-metrics, .tracker-metrics) dd {
+  font-size: clamp(1rem, 3.5vw, 1.32rem);
+  font-weight: 600;
+}
+:is(.places-page, .digital-page) :is(.places-note, .tracker-note) {
+  font-size: 0.84rem;
+}
+@media (min-width: 750px) {
+  :is(.places-page, .digital-page) :is(.places-metrics, .tracker-metrics) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  :is(.places-page, .digital-page) :is(.places-grid, .tracker-grid).two {
+    max-width: 660px;
+  }
+}
+:is(.places-page, .digital-page) :is(.places-place-icon, .tracker-place-icon) {
+  flex: 0 0 auto;
+  padding: 10px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--muted);
+}
+:is(.places-page, .digital-page)
+  :is(.places-spotted, .tracker-spotted)
+  > div
+  > small {
+  display: block;
+}
+:is(.places-page, .digital-page) :is(.places-content, .tracker-content) {
+  width: 100%;
+  min-width: 0;
+  justify-self: stretch;
+}
+:is(.places-page, .digital-page)
+  :is(.places-icon-button, .tracker-icon-button) {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--text);
+  border-radius: 9px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-icon-button, .tracker-icon-button):hover {
+  background: var(--panel);
+}
+:is(.places-page, .digital-page) :is(.places-row, .tracker-row) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+  width: 100%;
+  padding: 10px 4px;
+  min-height: 47px;
+  font-size: 0.96rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  list-style: none;
+}
+:is(.places-page, .digital-page)
+  :is(.places-row, .tracker-row)::-webkit-details-marker {
+  display: none;
+}
+:is(.places-page, .digital-page) :is(.places-row, .tracker-row):hover {
+  background: var(--panel);
+}
+:is(.places-page, .digital-page) :is(.places-row-label, .tracker-row-label) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.places-page, .digital-page)
+  :is(.places-row-label, .tracker-row-label)
+  small {
+  display: block;
+  margin-top: 1px;
+}
+:is(.places-page, .digital-page) :is(.places-row-value, .tracker-row-value) {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+:is(.places-page, .digital-page) :is(.places-row-icon, .tracker-row-icon),
+:is(.places-page, .digital-page) :is(.places-chevron, .tracker-chevron) {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+:is(.places-page, .digital-page) :is(.places-date-nav, .tracker-date-nav) {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  text-align: center;
+}
+:is(.places-page, .digital-page)
+  :is(.places-date-nav, .tracker-date-nav)
+  button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  height: 44px;
+  padding: 0;
+}
+:is(.places-page, .digital-page) :is(.places-period, .tracker-period) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+:is(.places-page, .digital-page) :is(.places-period, .tracker-period) button {
+  border: 0;
+  padding: 6px;
+  background: transparent;
+  min-height: 39px;
+  color: var(--muted);
+}
+:is(.places-page, .digital-page)
+  :is(.places-period, .tracker-period)
+  [aria-pressed="true"],
+:is(.places-page, .digital-page)
+  :is(.places-period, .tracker-period)
+  [aria-expanded="true"] {
+  background: var(--accent-surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-stats, .tracker-history-stats) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-stats, .tracker-history-stats)
+  dt {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-stats, .tracker-history-stats)
+  dd {
+  font-size: 1.4rem;
+  font-weight: 650;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-timeline, .tracker-history-timeline) {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-timeline, .tracker-history-timeline)
+  li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(42px, max-content) 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 9px 0;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-timeline, .tracker-history-timeline)
+  li
+  + li {
+  border-top: 1px solid var(--line);
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-time, .tracker-history-time) {
+  padding-top: 9px;
+  font-variant-numeric: tabular-nums;
+  max-width: 88px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-icon, .tracker-history-icon) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--muted);
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-event, .tracker-history-event) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-event, .tracker-history-event)
+  > :first-child:not(button) {
+  margin-top: 2px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-visit, .tracker-history-visit) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  width: 100%;
+  padding: 0;
+  text-align: start;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-visit, .tracker-history-visit)
+  small {
+  display: block;
+  line-height: 1.4;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-visit, .tracker-history-visit)[aria-expanded="true"]
+  :is(.places-chevron, .tracker-chevron) {
+  transform: rotate(90deg);
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-detail, .tracker-history-detail) {
+  display: grid;
+  gap: 3px;
+  padding: 6px 0;
+}
+:is(.places-page, .digital-page)
+  :is(.places-history-heading, .tracker-history-heading) {
+  flex-wrap: nowrap;
+}
+@media (max-width: 359px) {
+  :is(.places-page, .digital-page)
+    :is(.places-history-stats, .tracker-history-stats)
+    dd {
+    font-size: 1.15rem;
+  }
+  :is(.places-page, .digital-page)
+    :is(.places-history-timeline, .tracker-history-timeline)
+    li {
+    grid-template-columns: minmax(38px, max-content) 28px minmax(0, 1fr);
+    gap: 6px;
+  }
+  :is(.places-page, .digital-page)
+    :is(.places-history-icon, .tracker-history-icon) {
+    width: 28px;
+    height: 28px;
+  }
+}
+:is(.places-page, .digital-page)
+  :is(.places-analysis-block, .tracker-analysis-block) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+:is(.places-page, .digital-page) :is(.places-segment, .tracker-segment) {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--panel);
+}
+:is(.places-page, .digital-page) :is(.places-segment, .tracker-segment) button {
+  background: transparent;
+  border: 0;
+  min-height: 36px;
+  border-radius: 7px;
+  color: var(--muted);
+  padding: 5px 10px;
+  font-size: 0.85rem;
+}
+:is(.places-page, .digital-page)
+  :is(.places-segment, .tracker-segment)
+  button[aria-pressed="true"] {
+  background: var(--accent-surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+:is(.places-page, .digital-page)
+  :is(.places-distribution-list, .tracker-distribution-list) {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:is(.places-page, .digital-page)
+  :is(.places-distribution-list, .tracker-distribution-list)
+  li {
+  display: grid;
+  gap: 5px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-distribution-label, .tracker-distribution-label) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.places-page, .digital-page)
+  :is(.places-distribution-label, .tracker-distribution-label)
+  svg {
+  flex: 0 0 auto;
+}
+:is(.places-page, .digital-page)
+  :is(.places-distribution-track, .tracker-distribution-track) {
+  display: flex;
+  overflow: hidden;
+  background: var(--panel);
+  border-radius: 9px;
+  height: 6px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-distribution-track, .tracker-distribution-track)
+  > span {
+  flex: 0 0 auto;
+}
+:is(.places-page, .digital-page)
+  :is(.places-period-chart, .tracker-period-chart) {
+  display: grid;
+  gap: 8px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-period-chart-row, .tracker-period-chart-row) {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-period-chart-row, .tracker-period-chart-row)
+  strong {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+:is(.places-page, .digital-page)
+  :is(.places-period-chart-row, .tracker-period-chart-row)
+  :is(.places-distribution-track, .tracker-distribution-track) {
+  height: 9px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-today-stats, .tracker-today-stats) {
+  gap: 6px;
+}
+:is(.places-page, .digital-page)
+  :is(.places-today-stats, .tracker-today-stats)
+  dd {
+  white-space: nowrap;
+  line-height: 1.25;
+  font-size: clamp(1rem, 4.5vw, 1.4rem);
+}
+@media (max-width: 359px) {
+  :is(.places-page, .digital-page)
+    :is(.places-today-stats, .tracker-today-stats)
+    dd {
+    font-size: 0.95rem;
+  }
+}
+:is(.places-page, .digital-page) :is(.places-columns, .tracker-columns) {
+  margin-top: 0;
+  min-width: 0;
+}
+:is(.places-page, .digital-page) :is(.places-column, .tracker-column) {
+  min-width: 0;
+  align-content: start;
+}
+:is(.places-page, .digital-page)
+  :is(.places-panel, .tracker-panel).dashboard-panel {
+  padding: var(--dashboard-panel-padding);
+  gap: var(--dashboard-gap);
+}
+:is(.places-page, .digital-page)
+  :is(.places-panel, .tracker-panel).dashboard-panel:last-child {
+  border-bottom: 1px solid var(--line);
+}
+:is(.places-page, .digital-page) :is(.places-full-width, .tracker-full-width) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 999px) {
+  :is(.places-page, .digital-page) :is(.places-columns, .tracker-columns) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

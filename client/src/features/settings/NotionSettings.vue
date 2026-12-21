@@ -852,9 +852,9 @@ onMounted(async () => {
   margin-bottom: 8px;
 }
 .notion-permissions { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
-.permission-group { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.permission-group { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 12px; border-bottom: 1px solid var(--line); }
 .permission-group strong { font-size: .88rem; font-weight: 600; }
-.permission-options { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .85rem; }
+.permission-options { font-size: .85rem; }
 .permission-options small { color: var(--muted); }
 .notion-permissions button { justify-self: start; }
 @media (max-width: 520px) { .permission-group { grid-template-columns: 1fr; gap: 6px; } }

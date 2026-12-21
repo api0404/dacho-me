@@ -4,6 +4,7 @@
   --dashboard-panel-padding: var(--workspace-panel-padding);
   --dashboard-gap: var(--workspace-gap);
   --dashboard-section-space: var(--workspace-section-space);
+  --page-toolbar-top: var(--page-tabs-height, 0px);
 }
 
 .dashboard-heading {
@@ -74,6 +75,43 @@
   border: 1px solid var(--line);
   border-radius: 11px;
   background: var(--panel);
+}
+
+.dashboard-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--stat-columns, 3), minmax(0, 1fr));
+  gap: var(--dashboard-gap);
+  margin: 0;
+}
+.dashboard-stat-grid-pair {
+  --stat-columns: 2;
+}
+.dashboard-stat-grid > .dashboard-stat {
+  padding: var(--dashboard-panel-padding);
+}
+.dashboard-stat-grid dt {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.3;
+}
+.dashboard-stat-grid dd {
+  margin: 4px 0;
+  font-size: clamp(1.15rem, 2.7vw, 1.6rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 425px) {
+  .dashboard-stat-grid {
+    gap: 6px;
+  }
+  .dashboard-stat-grid > .dashboard-stat {
+    padding: 8px;
+  }
+  .dashboard-stat-grid dt {
+    font-size: 0.78rem;
+  }
 }
 
 @media (max-width: 700px) {
@@ -312,32 +350,7 @@ body.app-surface {
   color: var(--text);
   text-decoration: underline;
 }
-@media (max-width: 739px),
-  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
-  .dashboard-page:not(.home-page) {
-  }
-}
-
-/* A primary reading and two compact secondary statistics. */
-@media (max-width: 600px) {
-  .dashboard-page .dashboard-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .dashboard-page .dashboard-stat-grid > .dashboard-stat-primary {
-    grid-column: 1/-1;
-  }
-  .dashboard-page
-    .dashboard-stat-grid
-    > .dashboard-stat-primary
-    :is(dd, strong) {
-    font-size: 1.75rem;
-  }
-}
-
 /* Shared page actions and filters stay available while their content scrolls. */
-.dashboard-page {
-  --page-toolbar-top: var(--page-tabs-height, 0px);
-}
 .dashboard-page > .page-tabs {
   position: sticky;
   top: 0;

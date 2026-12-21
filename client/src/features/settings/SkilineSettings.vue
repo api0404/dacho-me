@@ -5,7 +5,6 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
-import "../activity/activity.css";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 
 type Status={state:string;connected:boolean;running:boolean;lastSuccess?:string;lastError?:string|null;nextRun?:string|null;records:number;profiles:number;sessions:number;discovery:{total:number;completed:number;lastCompletedAt:string|null}};
@@ -67,7 +66,7 @@ async function disconnect(){if(!confirm("Disconnect Skiline? Imported records re
       <SectionHeading title="Ski history">
         <button v-if="status.connected&&!needsAuth" type="button" :disabled="busy||status.running||discovering" @click="sync">Refresh history</button>
       </SectionHeading>
-      <dl class="activity-summary">
+      <dl class="dashboard-stat-grid">
         <div class="dashboard-stat"><dt>Ski sessions</dt><dd>{{ status.sessions }}</dd></div>
         <div class="dashboard-stat"><dt>Source records</dt><dd>{{ status.records }}</dd></div>
         <div class="dashboard-stat"><dt>Profiles</dt><dd>{{ status.profiles }}</dd></div>
@@ -76,7 +75,7 @@ async function disconnect(){if(!confirm("Disconnect Skiline? Imported records re
         <p v-if="needsAuth" class="muted">Reconnect to continue synchronization.</p>
         <template v-else-if="discovering">
           <p>Discovering all seasons · {{ progress.completed }} / {{ progress.total }}</p>
-          <progress :value="progress.completed" :max="progress.total" aria-label="Season discovery progress" style="width:100%" />
+          <progress :value="progress.completed" :max="progress.total" aria-label="Season discovery progress" />
           <p class="muted">History is imported in the background. You can close this page.</p>
           <p v-if="status.lastError" class="muted">A provider request could not finish. Synchronization will resume automatically.</p>
         </template>
@@ -108,3 +107,8 @@ async function disconnect(){if(!confirm("Disconnect Skiline? Imported records re
   </div>
 </template>
 <style src="../physical-activity/activity-editor.css"></style>
+<style scoped>
+progress {
+  width: 100%;
+}
+</style>

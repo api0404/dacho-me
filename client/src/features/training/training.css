@@ -19,43 +19,11 @@
 .training-page .training-source-note p {
   margin: 0.2rem 0;
 }
-.training-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  padding: 2px 0 5px;
-}
-.training-summary > div {
-  padding-inline: clamp(8px, 2vw, 22px);
-  min-width: 0;
-}
-.training-summary > div:first-child {
-  padding-inline-start: 0;
-}
-.training-summary > div + div {
-  border-inline-start: 1px solid var(--line);
-}
-.training-summary dt,
-.training-page small,
-.training-summary small {
+.training-page small {
   display: block;
   color: var(--muted);
   font-size: 0.82rem;
   overflow-wrap: anywhere;
-}
-.training-summary dd {
-  margin: 3px 0 0;
-  font-size: clamp(1.1rem, 2.5vw, 1.45rem);
-  font-weight: 650;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-.training-summary small {
-  margin-top: 5px;
-  font-weight: 400;
-}
-.training-summary a {
-  text-decoration: none;
 }
 .training-section-title,
 .training-chart-toolbar,
@@ -153,9 +121,7 @@
 }
 .training-plan-slots li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 9px;
-  padding-block: 8px;
   border-top: 1px solid var(--line);
 }
 .training-plan-slots small {
@@ -382,35 +348,6 @@
   .training-session-exercises {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-@media (max-width: 620px) {
-  .training-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 18px;
-  }
-  .training-summary > div:nth-child(3) {
-    border-inline-start: 0;
-    padding-inline-start: 0;
-  }
-}
-
-.training-page .training-summary {
-  padding: var(--dashboard-panel-padding);
-  gap: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
-  background: var(--panel);
-}
-.training-summary > div {
-  padding: 0;
-}
-.training-summary > div + div {
-  border-inline-start: 0;
-}
-.training-summary dd {
-  font-weight: 600;
-  letter-spacing: -0.02em;
 }
 .training-page .training-recent-list li:last-child {
   border-bottom: 0;

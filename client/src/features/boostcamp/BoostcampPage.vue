@@ -193,7 +193,7 @@ onUnmounted(() => {
             <summary>{{ source.source.replaceAll("_", " ") }} · {{ source.status.replaceAll("_", " ") }}</summary>
             <ul v-if="source.fields.length" class="sync-list">
               <li v-for="field in source.fields" :key="field.path">
-                <strong style="overflow-wrap: anywhere">{{ field.path }}</strong>
+                <strong class="boostcamp-audit-field">{{ field.path }}</strong>
                 <span>{{ field.types.join(" / ") }}<template v-if="field.counts?.length"> · count {{ field.counts.join(", ") }}</template><template v-if="field.states?.length"> · {{ field.states.join(", ") }}</template></span>
               </li>
             </ul>
