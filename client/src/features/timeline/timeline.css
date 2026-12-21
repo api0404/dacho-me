@@ -189,6 +189,9 @@
 .timeline-page .timeline-event-button:focus-visible {
   outline-offset: -2px;
 }
+.timeline-page .timeline-visit > .timeline-event[data-source="places"] {
+  --timeline-source: var(--visit-color, #77998a);
+}
 .timeline-visit > .timeline-event strong {
   font-size: 1rem;
 }
