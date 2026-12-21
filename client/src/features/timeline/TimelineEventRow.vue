@@ -85,7 +85,8 @@ const fields = [
 const metrics = computed(() =>
   fields.flatMap(([key, label, unit]) => {
     const value = props.event.metrics[key];
-    if (value == null) return [];
+    if (value == null || (key === "reconstructedSeconds" && value === 0))
+      return [];
     return [
       {
         label,
