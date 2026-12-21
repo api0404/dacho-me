@@ -110,7 +110,14 @@ const metrics = computed(() =>
       @click="emit('toggle')"
     >
       <span class="timeline-event-time muted">{{ timeLabel }}</span>
-      <AppIcon :name="sourceIcons[event.source]" :size="17" />
+      <AppIcon
+        :name="
+          event.source === 'places' && event.kind === 'movement'
+            ? 'car'
+            : sourceIcons[event.source]
+        "
+        :size="17"
+      />
       <span class="timeline-event-text">
         <strong>{{ event.title }}</strong>
         <small v-if="subtitle" class="muted">{{ subtitle }}</small>

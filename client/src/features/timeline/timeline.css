@@ -195,6 +195,9 @@
 .timeline-visit > .timeline-event strong {
   font-size: 1rem;
 }
+.timeline-page .timeline-trip > .timeline-event[data-source="places"] {
+  --timeline-source: var(--muted);
+}
 .timeline-page .timeline-trip .timeline-event-button {
   padding-block: 0.4rem;
   color: var(--muted);
