@@ -69,6 +69,7 @@ const metrics = computed(() => fields.flatMap(([key, label, unit]) => {
       type="button"
       class="timeline-event-button"
       :aria-expanded="expanded"
+      :aria-controls="expanded ? 'timeline-details-' + event.id : undefined"
       @click="emit('toggle')"
     >
       <span class="timeline-event-time muted">{{ timeLabel }}</span>
@@ -79,18 +80,18 @@ const metrics = computed(() => fields.flatMap(([key, label, unit]) => {
       </span>
       <span class="timeline-event-indicator" aria-hidden="true">{{ expanded ? "−" : "+" }}</span>
     </button>
-    <div v-if="expanded" class="timeline-event-detail">
-      <p v-if="event.time.kind === 'instant' && event.time.basis === 'created'" class="muted">
+    <div v-if="expanded" :id="'timeline-details-' + event.id" class="timeline-event-detail">
+      <p v-if="event.time.kind === 'instant' && event.time.basis === 'created'" class="timeline-detail-note muted">
         {{ event.source === "nutrition" ? "Food logging time. Meal time is unknown." : "Time this entry was written." }}
       </p>
-      <p v-if="event.source === 'digital' && event.detail">{{ event.detail }}</p>
-      <dl v-if="metrics.length">
+      <p v-if="event.source === 'digital' && event.detail" class="timeline-detail-note muted">{{ event.detail }}</p>
+      <dl v-if="metrics.length" class="timeline-detail-metrics">
         <div v-for="metric in metrics" :key="metric.label">
           <dt class="muted">{{ metric.label }}</dt>
           <dd>{{ metric.value }}</dd>
         </div>
       </dl>
-      <a :href="event.href" data-app-navigation="ignore" @click="emit('openSource', $event)">
+      <a class="timeline-source-link" :href="event.href" data-app-navigation="ignore" @click="emit('openSource', $event)">
         Open in {{ labels[event.source] }} <span aria-hidden="true">→</span>
       </a>
     </div>
