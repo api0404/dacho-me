@@ -1,10 +1,11 @@
+import { appOrigin } from "../../shared/origins.js";
 import { createHash, randomBytes } from "node:crypto";
 import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { HttpError } from "../../shared/errors.js";
 import { notionId, record } from "./remote.js";
 
-export const notionOAuthCallback = "https://app.dacho.me/api/notion-adapter/oauth/callback";
+export const notionOAuthCallback = appOrigin + "/api/notion-adapter/oauth/callback";
 const tokenEndpoint = "https://api.notion.com/v1/oauth/";
 const oauthVersion = "2026-03-11";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");

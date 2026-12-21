@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
+import productionOrigins from "../server/config/origins.json";
 
 type Png = { width: number; height: number; data: Buffer };
 const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: {
@@ -71,9 +72,18 @@ const copyStablePublicAssets = () => {
   };
 };
 
-export default defineConfig({
+const backend = process.env.DACHO_DEV_API_ORIGIN ?? "http://127.0.0.1:8787";
+const backendProxy = { target: backend, changeOrigin: false };
+
+export default defineConfig(({ mode }) => ({
   plugins: [vue(), copyStablePublicAssets()],
   define: {
+    "import.meta.env.DACHO_APP_ORIGIN": JSON.stringify(
+      mode === "development" ? "" : process.env.DACHO_APP_ORIGIN ?? productionOrigins.app,
+    ),
+    "import.meta.env.DACHO_PUBLIC_ORIGIN": JSON.stringify(
+      mode === "development" ? "" : process.env.DACHO_PUBLIC_ORIGIN ?? productionOrigins.public,
+    ),
     "import.meta.env.DACHO_WORKER_VERSION": JSON.stringify(createHash("sha256")
       .update(["sw.js", "offline.html", "assets/offline-v1.js", "manifest.json"].map(file =>
         readFileSync(fileURLToPath(new URL("./public/" + file, import.meta.url)), "utf8")).join("\n")).digest("hex").slice(0, 16)),
@@ -94,11 +104,17 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8787",
-      "/auth": "http://127.0.0.1:8787",
-      "/mcp": "http://127.0.0.1:8787",
-      "/oauth": "http://127.0.0.1:8787",
-      "/.well-known/oauth-": "http://127.0.0.1:8787",
+      "/api/": { ...backendProxy, rewrite: path => path.slice(4) },
+      "/auth/": backendProxy,
+      "^/mcp(?:\\?|$)": backendProxy,
+      "/oauth/": backendProxy,
+      "/.well-known/oauth-": backendProxy,
+      "/raw/": { ...backendProxy, rewrite: path => path.replace(/^\/raw\//, "/media/") },
+      "/collection/": { ...backendProxy, rewrite: path => path.replace(/^\/collection\//, "/bundle/") },
+      "/view/": backendProxy,
+      "/download/": backendProxy,
+      "/thumb/": backendProxy,
+      "^/s(?:/|\\?|$)": backendProxy,
     },
   },
-});
+}));

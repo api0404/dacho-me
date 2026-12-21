@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appOrigin } from "../../shared/hosts";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { ref } from "vue";
 import { requestJson } from "../../shared/api";
@@ -35,7 +36,7 @@ async function submit(kind: "password" | "email") {
         method: "POST",
         body: JSON.stringify({
           newEmail: newEmail.value.trim(),
-          callbackURL: "https://app.dacho.me/account",
+          callbackURL: appOrigin + "/account",
         }),
       });
       newEmail.value = "";

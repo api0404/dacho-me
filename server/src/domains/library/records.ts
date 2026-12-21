@@ -1,3 +1,4 @@
+import { fileOrigin } from "../../shared/origins.js";
 import { inlineTypes } from "../../shared/config.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import type * as Models from "../../shared/types.js";
@@ -63,11 +64,11 @@ export async function activeCollection(id: string, owner?: string) {
 }
 
 export const rawUrl = (record: Models.FileRecord) =>
-  `https://f.dacho.me/raw/${record.stored_name}`;
+  `${fileOrigin}/raw/${record.stored_name}`;
 export const viewUrl = (record: Models.FileRecord) =>
-  `https://f.dacho.me/view/${record.stored_name}`;
+  `${fileOrigin}/view/${record.stored_name}`;
 export const downloadUrl = (record: Models.FileRecord) =>
-  `https://f.dacho.me/download/${record.stored_name}` +
+  `${fileOrigin}/download/${record.stored_name}` +
   (record.fitness_media ? "" : "/" + encodeURIComponent(record.original_name));
 export const publicUrl = (record: Models.FileRecord) =>
   record.visibility === "protected" ? viewUrl(record) : rawUrl(record);
@@ -89,7 +90,7 @@ export const publicRecord = (record: Models.FileRecord) => ({
   downloadUrl: downloadUrl(record),
   previewable: inlineTypes.has(record.mime),
   posterUrl: record.poster_name
-    ? `https://f.dacho.me/thumb/${record.poster_name}`
+    ? `${fileOrigin}/thumb/${record.poster_name}`
     : null,
 });
 
@@ -105,8 +106,7 @@ export async function bundleFiles(bundleId: string) {
   return rows;
 }
 
-export const collectionUrl = (id: string) =>
-  `https://f.dacho.me/collection/${id}`;
+export const collectionUrl = (id: string) => `${fileOrigin}/collection/${id}`;
 
 export const publicBundle = async (bundle: Models.BundleRecord) => ({
   id: bundle.id,

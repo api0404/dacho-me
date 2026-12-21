@@ -8,6 +8,7 @@ import {
 } from "../domains/integrations/oauth.js";
 import { createMcpServer } from "../domains/integrations/tools.js";
 import { HttpError } from "../shared/errors.js";
+import { hostConstraint } from "../shared/origins.js";
 
 // Isolated from browser APIs: bearer authentication does not weaken their
 // session/origin checks and browser cookies never authorize MCP calls.
@@ -15,7 +16,7 @@ export async function registerIntegrationHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
     route.constraints = {
       ...route.constraints,
-      host: /^app\.dacho\.me(?::\d+)?$/i,
+      host: hostConstraint(issuer),
     };
   });
   app.addHook("onRequest", async (request, reply) => {

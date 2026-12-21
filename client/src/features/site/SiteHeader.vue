@@ -2,7 +2,12 @@
 import AccountButton from "../../shared/mobile/AccountButton.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { computed, onMounted, ref, watch } from "vue";
-import { publicSite, appSite } from "../../shared/hosts";
+import {
+  publicSite,
+  appSite,
+  appOrigin,
+  publicOrigin,
+} from "../../shared/hosts";
 import { sectionFor, switchTab, tabHref } from "../../shared/navigation";
 import {
   appUser as user,
@@ -43,14 +48,14 @@ onMounted(() => {
       <a
         v-else
         class="dacho-brand"
-        :href="publicFacing ? 'https://dacho.me/' : appSite ? '/home' : '/'"
+        :href="publicFacing ? publicOrigin + '/' : appSite ? '/home' : '/'"
         :aria-current="pathname === '/' ? 'page' : undefined"
         >{{ publicFacing ? "dacho.me" : "Nikolas Dacho" }}</a
       >
       <div class="dacho-header-actions">
         <a
           v-if="publicFacing"
-          :href="appSite ? 'https://dacho.me/' : 'https://app.dacho.me/'"
+          :href="appSite ? publicOrigin + '/' : appOrigin + '/'"
           class="app-header-action"
           >{{ appSite ? "Website" : "Open app" }}</a
         >

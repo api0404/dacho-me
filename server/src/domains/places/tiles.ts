@@ -1,3 +1,4 @@
+import { publicOrigin } from "../../shared/origins.js";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { authSecret } from "../../shared/config.js";
@@ -117,7 +118,7 @@ async function download(
     const headers = new Headers({
       Accept: "image/png",
       Referer: referer,
-      "User-Agent": "dacho.me Places/1.0 (+https://dacho.me/support)",
+      "User-Agent": `dacho.me Places/1.0 (+${publicOrigin}/support)`,
     });
     if (existing?.etag) headers.set("If-None-Match", existing.etag);
     else if (existing?.modified)

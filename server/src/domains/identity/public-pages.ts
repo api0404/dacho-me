@@ -1,3 +1,4 @@
+import { fileOrigin, publicOrigin } from "../../shared/origins.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -245,7 +246,7 @@ export async function displayPublicPage(
             label: item.label || name,
             description: item.description,
             url:
-              "https://f.dacho.me/collection/" +
+              fileOrigin + "/collection/" +
               encodeURIComponent(item.collectionId),
           },
         ]
@@ -558,7 +559,7 @@ export type OwnedPublicPage = Awaited<ReturnType<typeof ownedPublicPages>>[numbe
 
 export function pageSnapshot(page: OwnedPublicPage) {
   return { ...page, revision: fingerprint(page), published: page.slug !== null,
-    url: page.slug === null ? null : "https://dacho.me/" + page.slug };
+    url: page.slug === null ? null : publicOrigin + "/" + page.slug };
 }
 
 export async function ownedPage(user: string, id: string) {
@@ -694,7 +695,7 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
     for (const item of existing ? readFeatured(existing) : []) if (item.kind==="collection") allowed.add(item.collectionId);
     const clean = cleanForm(input, allowed, existing);
     const blocks = parsePageBlocks(input.blocks ?? existing?.blocks ?? []);
-    const featured = clean.featured.flatMap(item => item.kind==="link" ? [{label:item.label,description:item.description,url:item.url}] : collections.has(item.collectionId) ? [{label:item.label || collections.get(item.collectionId)!,description:item.description,url:"https://f.dacho.me/collection/"+encodeURIComponent(item.collectionId)}] : []);
+    const featured = clean.featured.flatMap(item => item.kind==="link" ? [{label:item.label,description:item.description,url:item.url}] : collections.has(item.collectionId) ? [{label:item.label || collections.get(item.collectionId)!,description:item.description,url:fileOrigin + "/collection/"+encodeURIComponent(item.collectionId)}] : []);
     const image = typeof input.image==="string" ? (decodePageImage(input.image), input.image) : input.image===null ? null : existing?.imageVersion ? "/api/account/public-pages/"+encodeURIComponent(existing.id)+"/image?v="+existing.imageVersion : null;
     const html = renderTypedPage({
       ...clean, featured, image, introduction:input.introduction, featuredTitle:input.featuredTitle,

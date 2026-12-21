@@ -70,17 +70,15 @@ The public website and private workspace use separate hosts. Private modules enf
 
 ## Development
 
-Requires **Node.js 22.14+**. From the repository root:
+Requires **Node.js 22.14+** and a running **Docker engine with Compose v2**. From the repository root:
 
 ```bash
 npm --prefix server ci
 npm --prefix client ci
-npm run check
-npm run build
-npm test
+npm run dev
 ```
 
-For local servers, environment configuration and targeted browser tests, see the [developer guide](docs/development.md).
+Open [localhost:5173/home](http://localhost:5173/home). The [developer guide](docs/development.md) lists the sample login and verification commands.
 
 ```text
 client/   Vue application and PWA

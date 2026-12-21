@@ -1,3 +1,4 @@
+import { localOrigin } from "../../shared/origins.js";
 import type { FastifyRequest } from "fastify";
 import { createHmac } from "node:crypto";
 import { adminMaxBytes, authSecret, maxBytes } from "../../shared/config.js";
@@ -47,7 +48,7 @@ const signature = (value: string) =>
   createHmac("sha256", authSecret).update(value).digest("base64url");
 const grant = (prefix: string, idValue: string) => {
   const expires = now() + 86400000;
-  return `${prefix}_${idValue}=${expires}.${signature(`${prefix}.${idValue}.${expires}`)}; Path=/; Max-Age=86400; HttpOnly; Secure; SameSite=Strict`;
+  return `${prefix}_${idValue}=${expires}.${signature(`${prefix}.${idValue}.${expires}`)}; Path=/; Max-Age=86400; HttpOnly;${localOrigin ? "" : " Secure;"} SameSite=Strict`;
 };
 const hasGrant = (request: FastifyRequest, prefix: string, idValue: string) => {
   const [expires, signed] = (

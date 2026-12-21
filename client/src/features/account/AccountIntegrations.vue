@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicOrigin } from "../../shared/hosts";
 import { computed, nextTick, ref, watch } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { apiJson } from "../../shared/api";
@@ -67,7 +68,7 @@ function downloadShareX(key: IssuedKey) {
     Name: `dacho.me - ${key.name} (${suffix})`,
     DestinationType: "ImageUploader, TextUploader, FileUploader",
     RequestMethod: "POST",
-    RequestURL: "https://dacho.me/api/upload",
+    RequestURL: publicOrigin + "/api/upload",
     Body: "MultipartFormData",
     Arguments: {
       visibility: "public",
@@ -170,7 +171,10 @@ watch(
 
 <template>
   <div id="integrations" class="integration-stack">
-    <section v-if="!canUpload" class="dashboard-panel dashboard-inset integration-panel">
+    <section
+      v-if="!canUpload"
+      class="dashboard-panel dashboard-inset integration-panel"
+    >
       <div class="integration-heading">
         <AppIcon name="integrations" :size="23" />
         <div>
@@ -259,8 +263,7 @@ watch(
         <div v-for="key in activeKeys" :key="key.id" class="integration-row">
           <AppIcon name="security" :size="19" />
           <div>
-            <strong>{{ key.name }}</strong
-            ><small
+            <strong>{{ key.name }}</strong><small
               >Created {{ date(key.createdAt) }} ·
               {{
                 key.lastUsedAt
@@ -282,8 +285,9 @@ watch(
           <summary>Revoked keys ({{ revokedKeys.length }})</summary>
           <div v-for="key in revokedKeys" :key="key.id" class="integration-row">
             <div>
-              <strong>{{ key.name }}</strong
-              ><small>Revoked {{ date(key.revokedAt!) }}</small>
+              <strong>{{ key.name }}</strong><small
+                >Revoked {{ date(key.revokedAt!) }}</small
+              >
             </div>
           </div>
         </details>
@@ -307,7 +311,7 @@ watch(
         </h2>
         <template v-if="issued">
           <p>
-            Use <code>https://dacho.me/api/upload</code> with an
+            Use <code>{{ publicOrigin }}/api/upload</code> with an
             <code>x-api-key</code> header and the <code>file</code> form field.
             Save this key securely; it is shown only once.
           </p>

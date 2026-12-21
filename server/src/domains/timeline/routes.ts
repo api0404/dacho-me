@@ -1,3 +1,4 @@
+import { appHostname } from "../../shared/origins.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -7,7 +8,7 @@ import { timelineInput } from "./model.js";
 import { readTimeline } from "./service.js";
 export async function registerTimelineRoutes(app:FastifyInstance){
   app.get("/timeline",async (r,reply)=>{
-    if(r.hostname!=="app.dacho.me")return reply.code(404).send();
+    if(r.hostname!==appHostname)return reply.code(404).send();
     await requireBrowser(r);
     const user=r.principal!.id, account=await activeMcpUser(user);
     if(!account)throw new HttpError(403,"Account is unavailable.");

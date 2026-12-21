@@ -1,3 +1,4 @@
+import { appHostname } from "../../shared/origins.js";
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -115,19 +116,17 @@ export async function registerOwnTracks(app: FastifyInstance) {
       errorHandler(error, _request, reply) {
         const status =
           error instanceof HttpError ? error.status : (error.statusCode ?? 500);
-        return reply
-          .code(status)
-          .send({
-            error:
-              status === 400
-                ? "Invalid OwnTracks payload."
-                : status === 429
-                  ? "Too many reports. Try again shortly."
-                  : "Could not accept report.",
-          });
+        return reply.code(status).send({
+          error:
+            status === 400
+              ? "Invalid OwnTracks payload."
+              : status === 429
+                ? "Too many reports. Try again shortly."
+                : "Could not accept report.",
+        });
       },
       onRequest: async (request, reply) => {
-        if (request.hostname !== "app.dacho.me") return reply.code(404).send();
+        if (request.hostname !== appHostname) return reply.code(404).send();
         // The existing application TLS vhost may omit X-Forwarded-Proto on generic API requests.
         // Its cleartext vhost redirects without proxying, and Fastify listens on loopback only.
         const forwarded = request.headers["x-forwarded-proto"];
@@ -174,7 +173,7 @@ export async function registerOwnTracks(app: FastifyInstance) {
 
 export async function registerPlacesRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
-    if (request.hostname !== "app.dacho.me") return reply.code(404).send();
+    if (request.hostname !== appHostname) return reply.code(404).send();
     await requireAnyModule("places")(request);
     reply.header("Referrer-Policy", "no-referrer");
   });
@@ -304,7 +303,13 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     const items = [
       ...history.visits.map((item) => ({ ...item, type: "visit" as const })),
       ...history.trips.map((item) => ({ ...item, type: "trip" as const })),
-      ...history.spans.filter((item) => item.type === "unknown" || item.type === "unclassified" || item.type === "uncertain" || item.standalone),
+      ...history.spans.filter(
+        (item) =>
+          item.type === "unknown" ||
+          item.type === "unclassified" ||
+          item.type === "uncertain" ||
+          item.standalone,
+      ),
     ].sort((a, b) => b.start - a.start);
     const page = items.slice(input.offset, input.offset + 60);
     return {

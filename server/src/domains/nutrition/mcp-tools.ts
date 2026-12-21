@@ -1,3 +1,4 @@
+import { appOrigin } from "../../shared/origins.js";
 import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -257,7 +258,7 @@ async function balances(user: string, dates: Set<string>) {
       );
       days.push({
         ...balance,
-        url: `https://app.dacho.me/nutrition?date=${date}`,
+        url: `${appOrigin}/nutrition?date=${date}`,
       });
     } catch {
       days.push({

@@ -7,28 +7,48 @@ npm --prefix server ci
 npm --prefix client ci
 ```
 
-## Choose a local setup
+## Start the local workspace
+
+Install Docker with Compose v2 and start the Docker engine. After installing the npm dependencies, run this from the repository root.
+
+```bash
+npm run dev
+```
+
+Open [localhost:5173/home](http://localhost:5173/home). Sign in with `dev@example.test` and `dacho-local-dev`. The first run downloads PostgreSQL 16, applies the repository migrations, and creates a verified local administrator with synthetic weight history and a Journal entry.
+
+Vite reloads Vue changes in the browser. The Fastify process restarts when compiled TypeScript changes. Restart `npm run dev` after changing migrations, server templates or origin configuration. Vite uses port 5173, Fastify uses port 8787, and PostgreSQL listens on loopback port 55432.
+
+Ctrl+C stops Vite and Fastify. PostgreSQL keeps running with its Docker volume so the next start can reuse your edits and test data. Use `docker compose -f compose.dev.yml stop` to stop it. The launcher stores uploads and its generated signing key under `local-data/dev/`.
+
+Vite forwards browser requests to Fastify on the same origin and strips the `/api` prefix as Nginx does. Local sessions use host-only cookies and check mutation requests against the localhost origin. Email uses the in-memory test transport. Deployment origins come from [the shared origin configuration](../server/config/origins.json). Set `DACHO_APP_ORIGIN` and `DACHO_PUBLIC_ORIGIN` consistently at client build time and server startup if you change them. The file and short-link origin overrides are server-side.
+
+The demo and synced workspaces enable the provider schedulers for Boostcamp, RENPHO, Skiline and MySports, plus the Notion adapter and Command Inbox. Sign in as the local test administrator to configure provider connections, including gym occupancy. Jobs use the connections saved in that workspace. For Notion OAuth or webhook settings, put development credentials in `local-data/dev/adapters.env` or `local-data/dev-sync/adapters.env` and restart the stack. The Notion OAuth callback for this stack is `http://localhost:5173/api/notion-adapter/oauth/callback`. See [Notion OAuth](notion-oauth.md) and [Notion webhooks](notion-webhooks.md) for the corresponding environment variables.
+
+The 2026-12-18 Windows smoke check covered PostgreSQL startup and migration, Chromium sign-in and session persistence, seeded Body and Journal reads, an authenticated Body write, a rejected foreign-origin write, Vue hot reload and a Fastify restart after a TypeScript edit. The PostgreSQL auth security and migration checks and the `public-site-browser.mjs` and `hosts-smoke.mjs` browser jobs also passed locally.
+
+## Sync your production tracker data
+
+```bash
+npm run dev:sync -- --ssh <operator-ssh-alias> --account <production-email>
+npm run dev -- --synced
+```
+
+Use an authorized VPS SSH account with a verified host key, key authentication and permission to run PostgreSQL's `psql` as `postgres` through sudo. Run the command directly in a terminal to answer the VPS sudo password prompt. Automation without a terminal requires noninteractive sudo. The release receiver's deploy key has a forced command for package uploads. The sync runs a read-only PostgreSQL transaction against the VPS's `dacho_me` database on its local socket at port 5434.
+
+The command streams one account's Body, Goals, Activity, Training and Nutrition records into `dacho_dev_sync`. It includes physical activity and Skiline history. The data remains identifiable. Use a private development machine. Production sign-in credentials, keys, sessions, provider connections, uploaded files, Journal, Places and public pages are outside the sync. The synced workspace uses the same local test login as the demo and its own database, signing key and upload directory.
+
+Each successful sync replaces the synced account's records in the covered trackers, including local edits in those trackers. A failed transfer or import leaves the previous tracker snapshot in place. Use plain `npm run dev` for the separate synthetic workspace. Stop a running dev workspace before switching modes so the local ports are available.
+
+The local sync rehearsal used two disposable PostgreSQL databases with synthetic accounts. It covered account filtering, dependent tracker rows, local credentials, a second refresh, rollback after an interrupted export and a real localhost sign-in in synced mode.
+
+## Choose a targeted setup
 
 | What you need | How to run it |
 | --- | --- |
 | A frontend layout or authenticated UI flow | Use a browser test in `client/tests/`. The runner serves the built client on a loopback port and the tests mock account access, API responses, and external services. |
 | A backend route or data change | Start from an existing test in `server/test/`. Tests can inject requests into Fastify with a host header and a temporary database. |
-| Client hot reload or a standalone API process | Run the development servers below. For end-to-end authentication, use a local HTTPS proxy for the configured hosts. |
-
-Create an empty local PostgreSQL database and set `DATABASE_URL` to a role that can create its schemas. From the repository root, configure the local upload directory and apply migrations before starting the API.
-
-```bash
-export BETTER_AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
-export UPLOAD_DIR="$PWD/local-data/uploads"
-export EMAIL_TRANSPORT=test
-export DATABASE_URL="postgresql://localhost/dacho_dev"
-npm --prefix server run migrate:postgres
-npm --prefix server run dev
-```
-
-The API listens on `127.0.0.1:8787`. Test it from a second terminal with `curl --fail -H 'Host: dacho.me' http://127.0.0.1:8787/health`. The app stores records in PostgreSQL and stages pending uploads alongside the uploads directory. Keep the same local `BETTER_AUTH_SECRET` when reusing local data with saved integration credentials. The test email transport keeps messages in process memory.
-
-Run `npm --prefix client run dev` for Vite. Its proxy forwards API, auth, and integration paths to port 8787. Host-constrained routes, trusted origins, and secure auth cookies still apply. Use the mocked browser tests for workspace UI work without configured HTTPS hostnames.
+| A standalone API or Vite process | Use `npm --prefix server run dev` with an explicitly configured disposable database and signing secret, or `npm --prefix client run dev` with a compatible API on port 8787. Use the root command for the integrated environment. |
 
 Native provider adapters use Node.js without additional runtime packages. The Windows build has its own pinned Python environment and saves its resolved versions in the CI artifact. The scheduled [dependency review workflow](../.github/workflows/dependency-review.yml) checks the npm lockfiles and Windows build dependencies.
 

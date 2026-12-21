@@ -1,3 +1,4 @@
+import { appOrigin } from "../../shared/origins.js";
 import { releaseAccess } from "./release-access.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -17,7 +18,7 @@ import {
   type ModuleGrants,
 } from "../identity/modules.js";
 
-export const issuer = "https://app.dacho.me";
+export const issuer = appOrigin;
 export const resource = `${issuer}/mcp`;
 export const clientId = "dacho-chatgpt";
 export const chatgptMetadataClientId = "https://chatgpt.com/oauth/client.json";

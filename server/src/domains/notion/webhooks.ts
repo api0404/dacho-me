@@ -1,13 +1,17 @@
+import { appOrigin, hostConstraint, localOrigin } from "../../shared/origins.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { dataDir } from "../../shared/config.js";
 import type { FastifyInstance } from "fastify";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { notionId } from "./remote.js";
 import { notionCommandTiming } from "./timing.js";
 
-const verificationFile = "/var/lib/dacho-me/notion-webhook-verification";
-const oauthVerificationFile = "/var/lib/dacho-me/notion-oauth-webhook-verification";
+const verificationDirectory = localOrigin ? dataDir : "/var/lib/dacho-me";
+const verificationFile = join(verificationDirectory, "notion-webhook-verification");
+const oauthVerificationFile = join(verificationDirectory, "notion-oauth-webhook-verification");
 function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -96,7 +100,7 @@ export async function registerNotionWebhooks(
   for (const oauth of [false, true]) app.post(
     oauth ? "/webhooks/notion/oauth" : "/webhooks/notion",
     {
-      constraints: { host: /^app\.dacho\.me(?::\d+)?$/i },
+      constraints: { host: hostConstraint(appOrigin) },
       bodyLimit: 64 * 1024,
     },
     async (request, reply) => {

@@ -1,3 +1,4 @@
+import { appOrigin } from "../../shared/origins.js";
 import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -93,7 +94,7 @@ function sessionView(
 ) {
   return {
     ...session,
-    url: `https://app.dacho.me/training?session=${encodeURIComponent(session.id)}`,
+    url: `${appOrigin}/training?session=${encodeURIComponent(session.id)}`,
     source: "boostcamp_training_log",
     exercises: session.exercises.map(({ target, sets, ...exercise }) => ({
       ...exercise,

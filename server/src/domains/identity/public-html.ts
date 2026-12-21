@@ -1,8 +1,8 @@
+import { appOrigin, publicOrigin as origin } from "../../shared/origins.js";
 import { escapeHtml as e } from "../../shared/html.js";
 import { privacyHtml, supportIntroduction } from "./public-information.js";
 import type { displayPublicPage } from "./public-pages.js";
 type Profile = Awaited<ReturnType<typeof displayPublicPage>>;
-const origin = "https://dacho.me";
 export const jsonScript = (value: unknown) =>
   JSON.stringify(value)
     .replace(/</g, "\\u003c")
@@ -88,12 +88,25 @@ export function profileHtml(profile: Profile) {
 export function profileStructuredData(profile: Profile) {
   const url = origin + profile.path;
   if (profile.pageType && profile.pageType !== "profile") {
-    const type = profile.pageType === "article" ? "Article" : profile.pageType === "project" ? "SoftwareApplication" : "WebPage";
-    return '<script type="application/ld+json">' + jsonScript({
-      "@context": "https://schema.org", "@type": type, url, name: profile.name,
-      description: profile.seoDescription || profile.bio || profile.introduction,
-      ...(profile.image && { image: origin + profile.image }),
-    }) + '</script>';
+    const type =
+      profile.pageType === "article"
+        ? "Article"
+        : profile.pageType === "project"
+          ? "SoftwareApplication"
+          : "WebPage";
+    return (
+      '<script type="application/ld+json">' +
+      jsonScript({
+        "@context": "https://schema.org",
+        "@type": type,
+        url,
+        name: profile.name,
+        description:
+          profile.seoDescription || profile.bio || profile.introduction,
+        ...(profile.image && { image: origin + profile.image }),
+      }) +
+      "</script>"
+    );
   }
   const sameAs = [
     profile.instagram &&
@@ -150,7 +163,7 @@ export const informationPages: Record<
     title: "Privacy",
     description:
       "How dacho.me handles accounts, public profiles, uploaded files and connected services.",
-    html: privacyHtml,
+    html: privacyHtml(appOrigin),
   },
   support: {
     title: "Support",
@@ -193,7 +206,7 @@ export function documentShell(
   profile?: Profile,
   appEntry = false,
 ) {
-  const header = `<header class="dacho-header"><div class="dacho-header-inner site-frame"><a class="dacho-brand" href="/">dacho.me</a><div class="dacho-header-actions"><a href="${appEntry ? "https://dacho.me/" : "https://app.dacho.me/"}" class="app-header-action">${appEntry ? "Website" : "Open app"}</a></div></div></header>`;
+  const header = `<header class="dacho-header"><div class="dacho-header-inner site-frame"><a class="dacho-brand" href="/">dacho.me</a><div class="dacho-header-actions"><a href="${appEntry ? origin : appOrigin}/" class="app-header-action">${appEntry ? "Website" : "Open app"}</a></div></div></header>`;
   const footer =
     '<footer class="site-footer site-frame"><a href="/privacy">Privacy</a><a href="/support">Support</a></footer>';
   return shell

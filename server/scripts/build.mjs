@@ -25,6 +25,7 @@ await cp(new URL("templates/", serverRoot), new URL("templates/", output), {
   recursive: true,
 });
 await cp(new URL("migrations/", serverRoot), new URL("migrations/", output), { recursive: true });
+await cp(new URL("config/", serverRoot), new URL("config/", output), { recursive: true });
 await mkdir(new URL("scripts/", output), { recursive: true });
 for (const script of ["postgres-migrations.mjs", "release-migrations.mjs", "import-bls.mjs", "prepare-bls.py"]) {
   await cp(new URL("scripts/" + script, serverRoot), new URL("scripts/" + script, output));

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appOrigin } from "../../shared/hosts";
 import {
   privacyHtml,
   supportIntroduction,
@@ -59,7 +60,7 @@ async function submit() {
     <div
       v-if="privacy"
       class="page-body dashboard-stack site-information"
-      v-html="privacyHtml"
+      v-html="privacyHtml(appOrigin)"
     ></div>
     <div v-else class="page-body dashboard-stack site-information">
       <section class="dashboard-panel dashboard-inset">

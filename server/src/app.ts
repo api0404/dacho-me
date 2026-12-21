@@ -1,3 +1,4 @@
+import { localOrigin, publicHostname, shortPrefix } from "./shared/origins.js";
 import { releaseMaintenance } from "./shared/release-maintenance.js";
 import Fastify from "fastify";
 import { readFile } from "node:fs/promises";
@@ -28,7 +29,7 @@ export async function buildApp() {
   app.addHook("onSend", async (request, reply, payload) => {
     // Only the explicit public HTML routes can opt into indexing.
     const publicHtml =
-      request.hostname === "dacho.me" &&
+      !localOrigin && request.hostname === publicHostname &&
       /^\/public-(?:profile|page)-shell(?:\/|$)/.test(
         request.routeOptions.url ?? "",
       );
@@ -84,6 +85,6 @@ export async function buildApp() {
     registerNotionWebhooks(scope, wakeNotionScheduler),
   );
   await app.register(registerFileDeliveryHost);
-  await app.register(registerShortLinkHost);
+  await app.register(registerShortLinkHost, { prefix: shortPrefix });
   return app;
 }

@@ -1,3 +1,4 @@
+import { appHostname } from "../../shared/origins.js";
 import { activeWidgetAdmin } from "../widgets/studio.js";
 import { activeReleaseAccess } from "../integrations/release-access.js";
 import { randomUUID } from "node:crypto";
@@ -117,7 +118,7 @@ async function enableCommands(user: string) {
 
 export async function registerNotionRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
-    if (request.hostname !== "app.dacho.me")
+    if (request.hostname !== appHostname)
       throw new HttpError(404, "Not found.");
     await requireBrowser(request);
     await assertNotionAccount(request.principal!.id);

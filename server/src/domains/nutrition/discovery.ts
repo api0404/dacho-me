@@ -1,3 +1,4 @@
+import { publicOrigin } from "../../shared/origins.js";
 import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { changeNutrition, findFood, saveFood, type Macros } from "./data.js";
@@ -112,7 +113,7 @@ function put<K,V>(cache: Map<K,V>, key: K, value: V, maximum: number) {
 }
 const fields = "code,product_name,product_name_de,product_name_en,brands,nutriments,last_modified_t,no_nutrition_data";
 const searchFields = "code,product_name,brands,nutriments,last_modified_t,no_nutrition_data";
-const headers = { "User-Agent": "dacho.me/1.0 (https://dacho.me)", Accept: "application/json" };
+const headers = { "User-Agent": `dacho.me/1.0 (${publicOrigin})`, Accept: "application/json" };
 class OffFailure extends Error {
   constructor(readonly service: string, readonly reason: string, readonly status?: number) {
     super(service + ": " + reason);

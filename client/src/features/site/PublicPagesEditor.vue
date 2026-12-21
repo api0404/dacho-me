@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicOrigin } from "../../shared/hosts";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
@@ -10,6 +11,7 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageBlocksEditor from "./PageBlocksEditor.vue";
 import "./public-profile.css";
 import { pageTypes, newBlock, type PageType, type PageWidth, type PageBlock } from "./pageBlocks";
+const publicHost = new URL(publicOrigin).host;
 
 type Link = { label: string; url: string; pinned: boolean };
 type Featured = {
@@ -77,7 +79,7 @@ const imagePreview = computed(() =>
   imageChange.value === undefined ? draft.value?.pageImage : imageChange.value,
 );
 const urlFor = (page: Page) =>
-  page.slug == null ? "" : "https://dacho.me/" + page.slug;
+  page.slug == null ? "" : publicOrigin + "/" + page.slug;
 const addressFor = (page: Page) =>
   page.slug === ""
     ? "Homepage · dacho.me"
@@ -499,7 +501,7 @@ onBeforeUnmount(() => {
             <details class="pages-editor-options" :open="!saved || saved.slug===null"><summary>Address &amp; search settings</summary>            <label v-if="!root"
               >Web address
               <span class="pages-address">
-                <span aria-hidden="true">dacho.me/</span>
+                <span aria-hidden="true">{{ publicHost }}/</span>
                 <input
                   v-model.trim="draft.slug"
                   aria-describedby="page-address-hint"

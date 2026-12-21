@@ -1,3 +1,4 @@
+import { appOrigin } from "../../shared/origins.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { mutationBodySchema } from "../../shared/validation.js";
 import { authForApp } from "./auth.js";
@@ -121,7 +122,7 @@ export async function registerIdentityRoutes(app: FastifyInstance) {
       response.code(201).send({
         invite: {
           id: inviteId,
-          url: `https://app.dacho.me/sign-up?invite=${encodeURIComponent(token)}`,
+          url: `${appOrigin}/sign-up?invite=${encodeURIComponent(token)}`,
           created_at: createdAt,
           expires_at: expiresAt,
           max_uses: maxUses,

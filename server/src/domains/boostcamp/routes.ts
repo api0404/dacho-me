@@ -1,17 +1,26 @@
+import { browserOrigins } from "../../shared/origins.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { requireAnyModule } from "../identity/authorization.js";
-import { minimumIntervalMinutes, status, startBoostcampRun,configureBoostcampSchedule,connectBoostcamp,disconnectBoostcamp } from "../../integrations/jobs/boostcamp.js";
-export { boostcampStatus, boostcampRun, startBoostcampRun, startBoostcampScheduler } from "../../integrations/jobs/boostcamp.js";
+import {
+  minimumIntervalMinutes,
+  status,
+  startBoostcampRun,
+  configureBoostcampSchedule,
+  connectBoostcamp,
+  disconnectBoostcamp,
+} from "../../integrations/jobs/boostcamp.js";
+export {
+  boostcampStatus,
+  boostcampRun,
+  startBoostcampRun,
+  startBoostcampScheduler,
+} from "../../integrations/jobs/boostcamp.js";
 
 function requireOrigin(request: FastifyRequest) {
-  if (
-    !["https://dacho.me", "https://app.dacho.me"].includes(
-      request.headers.origin ?? "",
-    )
-  )
+  if (!browserOrigins.includes(request.headers.origin ?? ""))
     throw new HttpError(403, "Invalid request origin.");
 }
 const interval = z.number().int().min(minimumIntervalMinutes).max(525_600);
@@ -42,14 +51,14 @@ export async function registerBoostcampRoutes(app: FastifyInstance) {
           400,
           `Enter a whole number of minutes, at least ${minimumIntervalMinutes}.`,
         );
-      return configureBoostcampSchedule(request.principal!.id,value.data);
+      return configureBoostcampSchedule(request.principal!.id, value.data);
     },
   );
   app.put("/boostcamp/connection", rate, async (request) => {
     const value = credential.safeParse(request.body);
     if (!value.success)
       throw new HttpError(400, "Enter your Boostcamp email and password.");
-    return connectBoostcamp(request.principal!.id,value.data);
+    return connectBoostcamp(request.principal!.id, value.data);
   });
   app.delete("/boostcamp/connection", rate, async (request) => {
     return disconnectBoostcamp(request.principal!.id);

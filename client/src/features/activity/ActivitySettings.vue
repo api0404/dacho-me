@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicOrigin } from "../../shared/hosts";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import {
@@ -63,7 +64,7 @@ const activeKeys = computed(
 const previousKeys = computed(
   () => settings.value?.keys.filter((key) => key.revokedAt) ?? [],
 );
-const endpoint = "https://dacho.me/api/activity/sync";
+const endpoint = publicOrigin + "/api/activity/sync";
 const dateTime = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",

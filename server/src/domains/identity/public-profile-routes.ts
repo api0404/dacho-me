@@ -1,3 +1,4 @@
+import { appHostname, appOrigin, localOrigin, publicHostname, publicOrigin } from "../../shared/origins.js";
 import { blockAssetIds } from "./public-page-blocks.js";
 import { avatarFileName } from "./account-deletion.js";
 import { readFile } from "node:fs/promises";
@@ -88,7 +89,7 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
             .map(
               (path) =>
                 "<url><loc>" +
-                escapeHtml("https://dacho.me" + path) +
+                escapeHtml(publicOrigin + path) +
                 "</loc></url>",
             )
             .join("") +
@@ -117,7 +118,7 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
           );
       const indexable =
         ["privacy", "support"].includes(request.params.page) &&
-        request.hostname === "dacho.me";
+        !localOrigin && request.hostname === publicHostname;
       const title = page.title + " · dacho.me";
       return reply
         .type("text/html; charset=utf-8")
@@ -134,13 +135,11 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
               indexable,
               "/sun.png",
               "website",
-              request.hostname === "app.dacho.me"
-                ? "https://app.dacho.me"
-                : "https://dacho.me",
+              request.hostname === appHostname ? appOrigin : publicOrigin,
             ),
             `<main class="account-page page-grid site-frame"><h1>${escapeHtml(page.title)}</h1><div class="page-body dashboard-stack site-information">${page.html}</div></main>`,
             undefined,
-            request.hostname === "app.dacho.me",
+            request.hostname === appHostname,
           ),
         );
     },
@@ -199,11 +198,11 @@ export async function registerPublicProfileRoutes(app: FastifyInstance) {
   );
 
   app.get("/public-profile-shell", async (request, reply) =>
-    profileShell(undefined, reply, request.hostname === "dacho.me"),
+    profileShell(undefined, reply, !localOrigin && request.hostname === publicHostname),
   );
   app.get<{ Params: { slug: string } }>(
     "/public-profile-shell/:slug",
     async (request, reply) =>
-      profileShell(request.params.slug, reply, request.hostname === "dacho.me"),
+      profileShell(request.params.slug, reply, !localOrigin && request.hostname === publicHostname),
   );
 }

@@ -1,3 +1,4 @@
+import { appOrigin } from "../../shared/origins.js";
 import { z } from "zod";
 import { activityCalendar, calendarDate, shiftDay } from "../activity/model.js";
 import { HttpError } from "../../shared/errors.js";
@@ -17,7 +18,7 @@ export const categories = [
   "Travel",
   "Other",
 ];
-export const endpoint = "https://app.dacho.me/api/integrations/owntracks";
+export const endpoint = appOrigin + "/api/integrations/owntracks";
 export const intakePath = "/integrations/owntracks";
 export const latitude = z.number().min(-90).max(90);
 export const longitude = z.number().min(-180).max(180);

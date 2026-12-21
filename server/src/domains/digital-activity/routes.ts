@@ -1,3 +1,4 @@
+import { appHostname } from "../../shared/origins.js";
 import { windowsReleaseUrl } from "./releases.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -47,19 +48,17 @@ export async function registerDigitalIntake(app: FastifyInstance) {
       r: import("fastify").FastifyRequest,
       reply: import("fastify").FastifyReply,
     ) => {
-      if (r.hostname !== "app.dacho.me") return reply.code(404).send();
+      if (r.hostname !== appHostname) return reply.code(404).send();
       const forwarded = r.headers["x-forwarded-proto"];
       const local =
         ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
           r.raw.socket.remoteAddress ?? "",
         ) && typeof r.headers["x-real-ip"] === "string";
       if (forwarded !== "https" && !(forwarded === undefined && local))
-        return reply
-          .code(403)
-          .send({
-            error: "Digital Activity requires HTTPS.",
-            code: "https_required",
-          });
+        return reply.code(403).send({
+          error: "Digital Activity requires HTTPS.",
+          code: "https_required",
+        });
     },
     errorHandler(
       error: import("fastify").FastifyError,
@@ -79,14 +78,10 @@ export async function registerDigitalIntake(app: FastifyInstance) {
           code,
         });
       }
-      return reply
-        .code(status)
-        .send({
-          error:
-            status === 429
-              ? "Retry later."
-              : "Digital Activity report rejected.",
-        });
+      return reply.code(status).send({
+        error:
+          status === 429 ? "Retry later." : "Digital Activity report rejected.",
+      });
     },
   };
   app.post(digitalIntakePath, options, (r) => {
@@ -119,7 +114,7 @@ export async function registerDigitalIntake(app: FastifyInstance) {
 }
 export async function registerDigitalActivity(app: FastifyInstance) {
   app.addHook("onRequest", async (r, reply) => {
-    if (r.hostname !== "app.dacho.me") return reply.code(404).send();
+    if (r.hostname !== appHostname) return reply.code(404).send();
     await requireAnyModule("digital_activity")(r);
     reply.header("Referrer-Policy", "no-referrer");
   });

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicOrigin } from "../../shared/hosts";
 import { computed, onMounted, ref } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
 import type { PublicProfile } from "../../shared/types";
@@ -47,7 +48,7 @@ const hasPortrait = computed(
 function isHomeLink(value: string) {
   const url = new URL(value, location.origin);
   return (
-    url.hostname.replace(/^www\./, "") === "dacho.me" &&
+    url.hostname.replace(/^www\./, "") === new URL(publicOrigin).hostname &&
     url.pathname === "/" &&
     !url.search &&
     !url.hash
@@ -76,7 +77,7 @@ function setMetadata(value: PublicProfile) {
     canonical.rel = "canonical";
     document.head.append(canonical);
   }
-  canonical.href = `https://dacho.me${value.path}`;
+  canonical.href = publicOrigin + value.path;
 }
 onMounted(async () => {
   try {

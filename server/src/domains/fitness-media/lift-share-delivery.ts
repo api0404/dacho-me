@@ -1,3 +1,4 @@
+import { fileOrigin } from "../../shared/origins.js";
 import type { FastifyInstance } from "fastify";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -66,7 +67,7 @@ function liftPage({
   <title>${title} | dacho.me</title>
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
-  ${poster ? `<meta property="og:image" content="https://f.dacho.me${poster}">` : ""}
+  ${poster ? `<meta property="og:image" content="${fileOrigin}${poster}">` : ""}
   <style>${standaloneStyle}${cardStyle}
     body { padding: clamp(24px, 6vw, 56px) 16px; }
     main { max-width: 720px; margin-inline: auto; }

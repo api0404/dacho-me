@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appOrigin } from "../../shared/hosts";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -164,7 +165,7 @@ const resendVerification = () =>
       method: "POST",
       body: JSON.stringify({
         email: verificationEmail.value,
-        callbackURL: "https://app.dacho.me/sign-in",
+        callbackURL: appOrigin + "/sign-in",
       }),
     });
   }, "If that address is waiting for verification, we sent a new link.");
@@ -174,7 +175,7 @@ const submitForgot = () =>
       method: "POST",
       body: JSON.stringify({
         email: forgotEmail.value,
-        redirectTo: "https://app.dacho.me/reset-password",
+        redirectTo: appOrigin + "/reset-password",
       }),
     });
   }, "If the account exists, a reset link has been sent.");

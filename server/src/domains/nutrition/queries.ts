@@ -1,4 +1,8 @@
-import { accountTimezone, accountToday } from "../../shared/account-calendar.js";
+import { appOrigin } from "../../shared/origins.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import {
   catalog,
@@ -318,7 +322,7 @@ export async function readNutrition(
     );
     return {
       ...balance,
-      url: `https://app.dacho.me/nutrition?date=${day.day}`,
+      url: `${appOrigin}/nutrition?date=${day.day}`,
       targetValues,
       status: !day.count
         ? "untracked"

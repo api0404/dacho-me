@@ -45,13 +45,20 @@ import { registerOccupancyRoutes } from "../domains/occupancy/routes.js";
 import { registerPhysicalActivityRoutes } from "../domains/physical-activity/routes.js";
 import { registerTrainingRoutes } from "../domains/training/routes.js";
 import { HttpError } from "../shared/errors.js";
+import {
+  appHostname,
+  appOrigin,
+  browserOrigins,
+  hostConstraint,
+  publicOrigin,
+} from "../shared/origins.js";
 const retiredPaths = ["/landmark-api", "/landmark-api/*"];
 
 export async function registerMainHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
     route.constraints = {
       ...route.constraints,
-      host: /^(?:app\.)?dacho\.me(?::\d+)?$/i,
+      host: hostConstraint(...browserOrigins),
     };
     if (route.url === selfDeletePath) return;
     const handler = route.handler;
@@ -92,9 +99,7 @@ export async function registerMainHost(app: FastifyInstance) {
         !request.headers.origin &&
         !request.headers.cookie
       ) &&
-      !["https://dacho.me", "https://app.dacho.me"].includes(
-        request.headers.origin || "",
-      )
+      !browserOrigins.includes(request.headers.origin || "")
     )
       throw new HttpError(403, "Invalid request origin.");
     request.current = await sessionFor(request);
@@ -122,9 +127,7 @@ export async function registerMainHost(app: FastifyInstance) {
         new Request(
           new URL(
             request.url,
-            request.hostname === "app.dacho.me"
-              ? "https://app.dacho.me"
-              : "https://dacho.me",
+            request.hostname === appHostname ? appOrigin : publicOrigin,
           ),
           {
             method: request.method,

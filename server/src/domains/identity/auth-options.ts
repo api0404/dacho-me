@@ -1,6 +1,13 @@
 import { apiKey } from "@better-auth/api-key";
 import type { BetterAuthOptions } from "better-auth";
 import { authSecret } from "../../shared/config.js";
+import {
+  appOrigin,
+  browserOrigins,
+  fileOrigin,
+  localOrigin,
+  publicHostname,
+} from "../../shared/origins.js";
 import { hashPassword, verifyPassword } from "../../shared/security.js";
 import {
   sendChangeEmailConfirmation,
@@ -10,7 +17,7 @@ import {
 
 export const authOptions = {
   appName: "dacho.me",
-  baseURL: "https://app.dacho.me/auth",
+  baseURL: appOrigin + "/auth",
   basePath: "/auth",
   secret: authSecret,
   user: {
@@ -28,11 +35,7 @@ export const authOptions = {
       },
     },
   },
-  trustedOrigins: [
-    "https://app.dacho.me",
-    "https://dacho.me",
-    "https://f.dacho.me",
-  ],
+  trustedOrigins: [...new Set([...browserOrigins, fileOrigin])],
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
@@ -54,10 +57,14 @@ export const authOptions = {
   },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   advanced: {
-    useSecureCookies: true,
+    useSecureCookies: !localOrigin,
     cookiePrefix: "dacho",
-    defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax" },
-    crossSubDomainCookies: { enabled: true, domain: "dacho.me" },
+    defaultCookieAttributes: {
+      httpOnly: true,
+      secure: !localOrigin,
+      sameSite: "lax",
+    },
+    crossSubDomainCookies: { enabled: !localOrigin, domain: publicHostname },
     ipAddress: { ipAddressHeaders: ["x-real-ip"] },
   },
   plugins: [

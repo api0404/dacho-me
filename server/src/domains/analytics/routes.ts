@@ -1,3 +1,4 @@
+import { appHostname } from "../../shared/origins.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -24,7 +25,7 @@ async function access(r:FastifyRequest) {
 }
 export async function registerAnalyticsRoutes(app:FastifyInstance) {
   app.addHook("onRequest",async(r,reply)=>{
-    if(r.hostname!=="app.dacho.me")return reply.code(404).send();
+    if(r.hostname!==appHostname)return reply.code(404).send();
     await requireBrowser(r);
     reply.header("Referrer-Policy","no-referrer");
     reply.header("Cache-Control","no-store");

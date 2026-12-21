@@ -1,3 +1,4 @@
+import { fileOrigin as shareOrigin } from "../../shared/origins.js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { postgresConnection } from "../../shared/postgres.js";
@@ -42,7 +43,6 @@ type ShareRow = {
 type TrainingSet = NonNullable<
   ReturnType<Awaited<ReturnType<typeof trainingReferences>>["sets"]["get"]>
 >;
-const shareOrigin = "https://f.dacho.me";
 const sharePath = (token: string) => "/view/pr/" + token;
 const loadNumber = new Intl.NumberFormat("en", { maximumFractionDigits: 10 });
 

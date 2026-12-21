@@ -2,11 +2,12 @@ import type { FastifyInstance } from "fastify";
 import { shortNotFoundPage } from "../domains/library/links.js";
 import { postgresConnection } from "../shared/postgres.js";
 import type { ApiRoute } from "../shared/types.js";
+import { appOrigin, hostConstraint, shortOrigin } from "../shared/origins.js";
 export async function registerShortLinkHost(app: FastifyInstance) {
   app.addHook("onRoute", (route) => {
     route.constraints = {
       ...route.constraints,
-      host: /^s\.dacho\.me(?::\d+)?$/i,
+      host: hostConstraint(shortOrigin),
     };
   });
   app.addHook("onRequest", async (_req, reply) => {
@@ -17,7 +18,7 @@ export async function registerShortLinkHost(app: FastifyInstance) {
     });
   });
   app.get("/", async (_req, reply) =>
-    reply.redirect("https://app.dacho.me/files#links", 302),
+    reply.redirect(appOrigin + "/files#links", 302),
   );
   app.get<ApiRoute>("/:slug", async (request, reply) => {
     const slug = request.params.slug;

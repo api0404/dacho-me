@@ -1,3 +1,4 @@
+import { publicOrigin } from "../../shared/origins.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -128,7 +129,7 @@ export async function searchPlaces(
       redirect: "error",
       headers: {
         Accept: "application/json",
-        "User-Agent": "dacho.me Places/1.0 (+https://dacho.me/support)",
+        "User-Agent": `dacho.me Places/1.0 (+${publicOrigin}/support)`,
       },
     });
     if (!response.ok) {
