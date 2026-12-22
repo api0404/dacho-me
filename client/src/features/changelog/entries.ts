@@ -10,7 +10,7 @@ export const changelog: readonly Period[] = [
       [
         "Integrations",
         "Rolling Places widget data",
-        "Use a rolling calendar-day range in Places widget bindings without manually changing dates.",
+        "Use a rolling calendar-day range and choose which named Places zones to compare in widget bindings without changing script code.",
       ],
       [
         "Workspace",
