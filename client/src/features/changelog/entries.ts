@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-22",
     changes: [
       [
+        "Integrations",
+        "Rolling Places widget data",
+        "Use a rolling calendar-day range in Places widget bindings without manually changing dates.",
+      ],
+      [
         "Workspace",
         "Compact Next workout on mobile",
         "Scan the workout name, set total, and first two exercises in a shorter Home card. Open Activity for the full plan.",
