@@ -53,6 +53,7 @@ The [numbered roadmap](roadmap/README.md) owns sequencing, dependencies and acce
 - [Semantic Analytics](roadmap/12-semantic-analytics.md) — implemented initial scope and remaining extensions.
 - [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) — shared provider runtime, generic sport sessions and API-only Skiline history discovery.
 - [Boostcamp program sync audit](boostcamp-program-sync-audit.md) — research and implementation evidence, not the general training contract.
+- [Personalized TDEE model](research/tdee-model/README.md) — research proposal for longitudinal energy expenditure estimation, data maturity and validation gates.
 
 New research belongs under `docs/research/<topic>/`; keep credentials, raw personal exports and private fixtures outside Git. A proof of concept is not a deployed integration.
 
