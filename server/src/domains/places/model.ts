@@ -251,6 +251,36 @@ export function placesDateRange(
   );
 }
 
+type OverviewZone = Pick<Zone, "id" | "name" | "category" | "enabled">;
+type OverviewVisitStats = Pick<Zone, "id" | "name" | "category"> & {
+  count: number;
+  duration: number;
+  average: number;
+};
+
+export function overviewZones(
+  visits: readonly OverviewVisitStats[],
+  selection?: { names: readonly string[]; zones: readonly OverviewZone[] },
+) {
+  const summarize = ({ name, category, count, duration, average }: OverviewVisitStats) =>
+    ({ name, category, count, duration, average });
+  if (!selection) return visits.map(summarize);
+  const { names, zones } = selection;
+  if (new Set(names).size !== names.length)
+    throw new HttpError(400, "Select distinct zone names.");
+  const byId = new Map(visits.map((visit) => [visit.id, visit]));
+  return names.map((name) => {
+    const matches = zones.filter((zone) => zone.enabled && zone.name === name);
+    if (matches.length !== 1)
+      throw new HttpError(400, "Each selected name must match one enabled zone.");
+    const zone = matches[0]!;
+    const visit = byId.get(zone.id);
+    return visit
+      ? summarize(visit)
+      : { name: zone.name, category: zone.category, count: 0, duration: 0, average: null };
+  });
+}
+
 export function distance(
   a: { lat: number; lon: number },
   b: { lat: number; lon: number },
