@@ -7,6 +7,13 @@ await page.clock.setFixedTime(new Date("2026-11-24T12:00:00Z"));
 const base = process.env.FRONTEND_TEST_URL || "http://127.0.0.1:8097";
 const series = "squat-barbell";
 const slot = { id: "slot", name: "High-Bar Squat (Barbell)", sets: 3, reps: [8,10], rir: [2,3], muscle: "Quadrizeps", version: "2026-11-23" };
+const programSlots = [
+  slot,
+  { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true },
+  { ...slot, id: "leg-curl", name: "Seated Leg Curl (Machine)", muscle: "Hamstrings" },
+  { ...slot, id: "calf-raise", name: "Standing Calf Raise (Machine)", muscle: "Calves" },
+  { ...slot, id: "leg-press", name: "Single-Leg Press (Machine)", muscle: "Glutes" },
+];
 const sessions = [23, 20].map((day, i) => ({
   id: "workout:" + day, day: "2026-11-" + day, startedAt: "2026-11-" + day + "T19:05:00Z",
   split: i ? "Limbs A" : "Limbs B", inferred: false, orderSource: "program", title: "Week 3 · Day 4", program: "Gym", count: 2, durationSeconds: i ? null : 5633,
@@ -40,7 +47,7 @@ await page.route("**/api/training/sports/skiline/ski-fixture",route=>route.fulfi
 await page.route("**/api/training/sports/summary?*", route => route.fulfill({ json: { sessions: 0, reviewRequired: 0, sports: [], latest: [] } }));
 await page.route("**/api/training/analytics", route => route.fulfill({
   json: { ...settings, sessions, omitted: 0,
-    program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 3, slots: [slot, { ...slot, id: "technique", name: "Hanging Leg Raise", muscle: "Core", rir: [null, null], technique: true }] }], versions: ["2026-11-22", "2026-11-23"], sets: 3, omitted: 0 } },
+    program: { days: [{ name: "Limbs B", weekday: "Freitag", sets: 15, slots: programSlots }], versions: ["2026-11-22", "2026-11-23"], sets: 15, omitted: 0 } },
 }));
 const studio = { id: 1, name: "GYMPOD Enns", timeZone: "Europe/Vienna" };
 let currentZoneId = null;
@@ -221,11 +228,17 @@ try {
   await strengthCard.locator(".home-number").filter({hasText:/117\s*kg e1RM/}).waitFor();
   assert.ok(await strengthCard.locator(".home-number small").evaluate(el=>parseFloat(getComputedStyle(el).marginInlineStart)>0),"shared metric unit spacing");
   const nextWorkoutCard=page.locator("[data-home-card=next-workout] .home-card");
+  await nextWorkoutCard.getByText("Limbs B", { exact: true }).waitFor();
+  assert.equal(await nextWorkoutCard.getByRole("link", { name: "Next workout" }).getAttribute("href"), "/training");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:860});
     assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"compact widget fits at "+width);
+    assert.ok(await nextWorkoutCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"Next workout fits at "+width);
+    assert.equal(await nextWorkoutCard.locator(".widget-record-list li:visible").count(), width < 740 ? 2 : 5);
+    assert.equal(await nextWorkoutCard.getByText("+3 more exercises", { exact: true }).isVisible(), width < 740);
     const [strengthBox,nextBox]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
     assert.ok(Math.abs(strengthBox.y-nextBox.y)<1&&Math.abs(strengthBox.height-nextBox.height)<1,"compact cards share row height at "+width);
+    await nextWorkoutCard.screenshot({path:`/tmp/dacho-next-workout-${width}.png`});
   }
   await nextWorkoutCard.evaluate(el=>{el.style.minHeight="400px";});
   const [stretchA,stretchB]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);

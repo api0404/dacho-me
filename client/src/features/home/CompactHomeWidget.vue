@@ -191,6 +191,13 @@ const link = computed(() => props.view.href || definition.value.href);
         />
         <WidgetRecordList v-if="rows.length" :rows="rows" kind="workout" />
         <p
+          v-if="(view.totalRows ?? 0) > 2"
+          class="widget-workout-more widget-workout-more-mobile"
+        >
+          +{{ (view.totalRows ?? 0) - 2 }} more
+          {{ view.totalRows === 3 ? "exercise" : "exercises" }}
+        </p>
+        <p
           v-if="(view.totalRows ?? 0) > 3"
           class="widget-workout-more widget-workout-more-narrow"
         >

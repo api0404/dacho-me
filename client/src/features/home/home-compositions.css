@@ -443,6 +443,48 @@
   color: var(--muted);
   font-size: var(--home-secondary-size);
 }
+.widget-workout-more-mobile {
+  display: none;
+}
+@media (max-width: 739px), (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+  .widget-workout {
+    flex: 0 0 auto;
+    gap: var(--home-space-sm);
+  }
+  .widget-workout .widget-metric {
+    gap: 2px;
+  }
+  .widget-workout .widget-record-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .widget-workout .widget-record-list li {
+    padding: 5px 0;
+  }
+  .widget-workout .widget-record-list li:last-child {
+    padding-bottom: 0;
+  }
+  .widget-workout .widget-record-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--home-space-sm);
+    row-gap: 1px;
+  }
+  .widget-workout .widget-record-copy {
+    flex: 1 1 8rem;
+  }
+  .widget-workout .widget-record-list li:nth-child(n + 3),
+  .widget-workout .widget-record-index,
+  .widget-workout-more-narrow,
+  .widget-workout-more-wide,
+  .home-widget-next-workout > .widget-footer {
+    display: none;
+  }
+  .widget-workout-more-mobile {
+    display: block;
+  }
+}
 .widget-record-milestone .widget-progress {
   height: var(--home-track-size);
 }
