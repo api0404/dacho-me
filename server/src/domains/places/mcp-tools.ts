@@ -6,7 +6,7 @@ import {
   type RunTool,
 } from "../integrations/tool-contract.js";
 import { readPlaces } from "./analytics.js";
-import { day, historyLimit } from "./model.js";
+import { day, historyLimit, overviewZones } from "./model.js";
 import { zonesFor } from "./store.js";
 
 export function registerPlacesTools(
@@ -30,13 +30,25 @@ export function registerPlacesTools(
           .max(historyLimit)
           .optional()
           .describe("Rolling local calendar days including today; omit from/to."),
+        zoneNames: z
+          .array(z.string().trim().min(1).max(60))
+          .min(1)
+          .max(20)
+          .refine((names) => new Set(names).size === names.length, "Select distinct zone names.")
+          .optional()
+          .describe("Exact enabled zone names, in output order. Omit for all visited zones."),
       },
       description:
-        "Summarize private Places coverage and visit frequency by zone. Use lastDays for a rolling range including today, or from/to for fixed dates. Omits coordinates, devices, and individual visit times.",
+        "Summarize private Places coverage and visit frequency by zone. Use lastDays for a rolling range including today, or from/to for fixed dates. Select zoneNames for ordered recorded durations, including zero recorded visits. Omits coordinates, devices, and individual visit times.",
     },
     (input) =>
       run(scope, async () => {
-        const data = await readPlaces(user, input);
+        const [data, selection] = await Promise.all([
+          readPlaces(user, input),
+          input.zoneNames
+            ? zonesFor(user).then((zones) => ({ names: input.zoneNames!, zones }))
+            : undefined,
+        ]);
         return {
           from: data.from,
           to: data.to,
@@ -45,15 +57,7 @@ export function registerPlacesTools(
           totalsMilliseconds: data.totals,
           unassignedMunicipalities: data.byMunicipality,
           reconstructedMilliseconds: data.reconstructedDuration,
-          zones: data.byZone.map(
-            ({ name, category, count, duration, average }) => ({
-              name,
-              category,
-              count,
-              duration,
-              average,
-            }),
-          ),
+          zones: overviewZones(data.byZone, selection),
         };
       }),
   );
