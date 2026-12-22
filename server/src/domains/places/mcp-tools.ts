@@ -1,11 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import {
   readHints,
   security,
   type RunTool,
 } from "../integrations/tool-contract.js";
 import { readPlaces } from "./analytics.js";
-import { day } from "./model.js";
+import { day, historyLimit } from "./model.js";
 import { zonesFor } from "./store.js";
 
 export function registerPlacesTools(
@@ -20,9 +21,18 @@ export function registerPlacesTools(
     "get_places_overview",
     {
       ...read,
-      inputSchema,
+      inputSchema: {
+        ...inputSchema,
+        lastDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(historyLimit)
+          .optional()
+          .describe("Rolling local calendar days including today; omit from/to."),
+      },
       description:
-        "Summarize private Places coverage and visit frequency by zone. Omits coordinates, devices, and individual visit times.",
+        "Summarize private Places coverage and visit frequency by zone. Use lastDays for a rolling range including today, or from/to for fixed dates. Omits coordinates, devices, and individual visit times.",
     },
     (input) =>
       run(scope, async () => {

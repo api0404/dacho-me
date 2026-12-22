@@ -223,6 +223,34 @@ export function dateRange(
   };
 }
 
+export type PlacesDateInput = {
+  from?: string;
+  to?: string;
+  lastDays?: number;
+};
+
+export function placesDateRange(
+  timezone: string,
+  input: PlacesDateInput,
+  now = Date.now(),
+) {
+  const { from, to, lastDays } = input;
+  if (lastDays === undefined)
+    return dateRange(timezone, from, to, undefined, now);
+  if (from !== undefined || to !== undefined)
+    throw new HttpError(400, "Use lastDays or from/to, not both.");
+  if (!Number.isInteger(lastDays) || lastDays < 1 || lastDays > historyLimit)
+    throw new HttpError(400, `Choose between 1 and ${historyLimit} days.`);
+  const today = activityCalendar(timezone).dayAt(now);
+  return dateRange(
+    timezone,
+    shiftDay(today, 1 - lastDays),
+    today,
+    undefined,
+    now,
+  );
+}
+
 export function distance(
   a: { lat: number; lon: number },
   b: { lat: number; lon: number },

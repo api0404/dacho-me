@@ -5,10 +5,12 @@ import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
 import {
   dateRange,
+  placesDateRange,
   distance,
   minute,
   dayMs,
   type Event,
+  type PlacesDateInput,
   type Zone,
 } from "./model.js";
 import {
@@ -32,9 +34,7 @@ import {
   type Visit,
 } from "./visits.js";
 
-export type Filters = {
-  from?: string;
-  to?: string;
+export type Filters = PlacesDateInput & {
   device?: string;
   zone?: string;
   category?: string;
@@ -48,7 +48,7 @@ async function filtersFor(user: string, input: Filters, now = Date.now()) {
     settingsFor(user),
     zonesFor(user),
   ]);
-  const range = dateRange(timezone, input.from, input.to, undefined, now);
+  const range = placesDateRange(timezone, input, now);
   const selected = zones.filter(
     (zone) =>
       (!input.zone || zone.id === input.zone) &&
