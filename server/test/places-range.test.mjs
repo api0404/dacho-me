@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
-const { placesDateRange, historyLimit } = await import(
+const { placesDateRange, historyLimit, overviewZones } = await import(
   build + "/src/domains/places/model.js"
 );
 
@@ -33,4 +33,26 @@ test("relative Places ranges reject mixed or excessive ranges and preserve fixed
     { lastDays: 0 }, { lastDays: 1.5 }, { lastDays: historyLimit + 1 },
     { lastDays: 28, from: "2026-11-25" }, { lastDays: 28, to: "2026-12-22" },
   ]) assert.throws(() => placesDateRange("Europe/Vienna", input, now));
+});
+
+test("selected overview zones preserve parameter order and zero recorded visits", () => {
+  const zones = [
+    { id: "a", name: "First", category: "Home", enabled: true },
+    { id: "b", name: "Second", category: "Work", enabled: true },
+    { id: "c", name: "Other", category: "Other", enabled: true },
+  ];
+  const visits = [
+    { id: "c", name: "Other", category: "Other", count: 1, duration: 999, average: 999 },
+    { id: "b", name: "Second", category: "Work", count: 2, duration: 40, average: 20 },
+  ];
+  assert.deepEqual(overviewZones(visits, { names: ["First", "Second"], zones }), [
+    { name: "First", category: "Home", count: 0, duration: 0, average: null },
+    { name: "Second", category: "Work", count: 2, duration: 40, average: 20 },
+  ]);
+  assert.deepEqual(overviewZones(visits, { names: ["Second", "First"], zones }).map(z => z.name), ["Second", "First"]);
+  assert.deepEqual(overviewZones(visits).map(z => z.name), ["Other", "Second"]);
+  assert.throws(() => overviewZones(visits, { names: ["First", "Missing"], zones }));
+  assert.throws(() => overviewZones(visits, { names: ["First", "First"], zones }));
+  assert.throws(() => overviewZones(visits, { names: ["First"], zones: [...zones, { ...zones[0], id: "duplicate" }] }));
+  assert.throws(() => overviewZones(visits, { names: ["First"], zones: [{ ...zones[0], enabled: false }] }));
 });
