@@ -9,6 +9,11 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Integrations",
+        "OpenCode MCP sign-in",
+        "Connect OpenCode to dacho.me using its official OAuth client and local browser callback.",
+      ],
+      [
+        "Integrations",
         "Rolling Places widget data",
         "Use a rolling calendar-day range and choose which named Places zones to compare in widget bindings without changing script code.",
       ],

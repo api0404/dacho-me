@@ -2,6 +2,8 @@
 
 Der Connector läuft am bestehenden Streamable-HTTP-Endpunkt `https://app.dacho.me/mcp`. Neue Rechte lassen sich beim erneuten Verbinden über den OAuth-Dialog auswählen. Bestehende Verbindungen behalten ihre bisherigen Rechte. Die Tool-Liste zeigt die Funktionen, die der Verbindung und den aktuell freigeschalteten dacho.me-Modulen entsprechen. Jeder Aufruf prüft diese Rechte erneut. Die Tracker verwenden PostgreSQL; eine Notion-Verbindung ist nicht erforderlich.
 
+OpenCode kann den MCP-Endpunkt mit seiner [offiziellen OAuth-Client-ID](https://opencode.ai/oauth/opencode/client.json) verbinden. Zugelassen sind `http://127.0.0.1/callback`, `http://localhost/callback` und für ältere Clients `http://127.0.0.1/mcp/oauth/callback` mit einem optionalen lokalen Port. Der Token-Tausch erfordert dieselbe vollständige Rücksprungadresse wie die Autorisierung. Es gelten weiterhin S256-PKCE und die MCP-Ressource `https://app.dacho.me/mcp`.
+
 | OAuth-Berechtigung | Tools |
 | --- | --- |
 | Ein oder mehrere Tracker-Leserechte | `get_daily_brief`, `get_tracker_status`; mit Ernährung, Body, Activity oder Training auch `get_timeseries` und `compare_periods` |

@@ -25,6 +25,7 @@ export const chatgptMetadataClientId = "https://chatgpt.com/oauth/client.json";
 const chatgptCallback = "https://chatgpt.com/connector_platform_oauth_redirect";
 export const claudeClientId =
   "https://claude.ai/oauth/mcp-oauth-client-metadata";
+const openCodeClientId = "https://opencode.ai/oauth/opencode/client.json";
 const libraryScopes = [
   "files:read",
   "collections:read",
@@ -230,8 +231,33 @@ const clients = new Map([
     claudeClientId,
     { name: "Claude", redirects: ["https://claude.ai/api/mcp/auth_callback"] },
   ],
+  [
+    openCodeClientId,
+    {
+      name: "OpenCode",
+      redirects: [
+        "http://127.0.0.1/callback",
+        "http://localhost/callback",
+        "http://127.0.0.1/mcp/oauth/callback",
+      ],
+    },
+  ],
 ]);
 const acceptedClientIds = [...clients.keys()];
+function clientForRedirect(id: string, redirectUri: string | undefined) {
+  const client = clients.get(id);
+  if (!client || !redirectUri) return undefined;
+  // RFC 8252 permits a variable loopback port. Compare every other character
+  // as registered and preserve the original URI for the code exchange.
+  const registeredUri = id === openCodeClientId
+    ? redirectUri.replace(
+        /^(http:\/\/(?:127\.0\.0\.1|localhost)):(\d{1,5})(?=\/)/,
+        (authority, origin: string, port: string) =>
+          Number(port) > 0 && Number(port) <= 65535 ? origin : authority,
+      )
+    : redirectUri;
+  return client.redirects.includes(registeredUri) ? client : undefined;
+}
 const validResource = (value: string | undefined, client: string) =>
   value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
@@ -523,8 +549,8 @@ export async function registerOAuth(app: FastifyInstance) {
   }));
   app.get("/oauth/authorize", async (request, reply) => {
     const query = params(request.query);
-    const client = clients.get(query.client_id);
-    if (!client || !client.redirects.includes(query.redirect_uri))
+    const client = clientForRedirect(query.client_id, query.redirect_uri);
+    if (!client)
       return oauthError(
         reply,
         "invalid_request",
@@ -639,9 +665,7 @@ export async function registerOAuth(app: FastifyInstance) {
       pending && JSON.parse(pending.request_json);
     if (
       !authRequest ||
-      !clients
-        .get(authRequest.client_id)
-        ?.redirects.includes(authRequest.redirect_uri)
+      !clientForRedirect(authRequest.client_id, authRequest.redirect_uri)
     ) {
       const retry = body.retry
         ? `<p><a href="/oauth/authorize?${escape(body.retry)}">Review connection again</a></p>`

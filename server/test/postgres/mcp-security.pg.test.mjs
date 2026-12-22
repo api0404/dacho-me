@@ -5,6 +5,7 @@ import { browser, host, seedAccount, signIn } from "./accounts.mjs";
 import { claudeClient, clientId, oauth, resource, rpc, sdkClient } from "./oauth.mjs";
 
 let fixture, app, owner, other, flow, tokenHash;
+const openCodeClient = "https://opencode.ai/oauth/opencode/client.json";
 before(async () => {
   fixture = await disposablePostgres();
   app = await fixture.startApp();
@@ -51,6 +52,88 @@ test("R3 binds OAuth consent and authorization codes to account, state, PKCE, cl
   assert.deepEqual(attempts.map(result => result.statusCode).sort(), [200, 400]);
   assert.equal(attempts.find(result => result.statusCode === 400).json().error, "invalid_grant");
   assert.equal((await fixture.pool.query("SELECT hash FROM core.mcp_oauth_tokens")).rowCount, 2);
+});
+
+test("OpenCode exchanges codes for its documented loopback callbacks with the exact original redirect", async () => {
+  for (const redirect of [
+    "http://127.0.0.1:52817/callback",
+    "http://localhost:19876/callback",
+    "http://127.0.0.1:49152/mcp/oauth/callback",
+    "http://127.0.0.1/callback",
+  ]) {
+    const { query, verifier } = flow.authorization("files:read");
+    const consent = await flow.authorize({ ...query, client_id: openCodeClient, redirect_uri: redirect }, owner);
+    assert.equal(consent.statusCode, 200, consent.body);
+    assert.match(consent.body, /Connect OpenCode to dacho\.me/);
+    const pending = /name="consent" value="([^"]+)"/.exec(consent.body)?.[1];
+    assert.ok(pending);
+    const approved = await flow.form("/oauth/authorize", { consent: pending, decision: "allow" }, owner);
+    assert.equal(approved.statusCode, 200, approved.body);
+    const link = /<a href="([^"]+)" rel="noreferrer">Return to OpenCode/.exec(approved.body)?.[1];
+    assert.ok(link);
+    const callback = new URL(link.replaceAll("&amp;", "&"));
+    assert.equal(callback.origin + callback.pathname, redirect);
+    assert.equal(callback.searchParams.get("state"), query.state);
+    const code = callback.searchParams.get("code");
+    assert.ok(code);
+    const request = { ...flow.exchange(code, verifier), client_id: openCodeClient, redirect_uri: redirect };
+    if (callback.port === "52817") {
+      for (const [change, error] of [
+        [{ redirect_uri: "http://127.0.0.1:60123/callback" }, "invalid_grant"],
+        [{ client_id: clientId }, "invalid_grant"],
+        [{ code_verifier: "x".repeat(43) }, "invalid_grant"],
+        [{ resource: "https://example.test/mcp" }, "invalid_target"],
+      ]) {
+        const rejected = await flow.form("/oauth/token", { ...request, ...change });
+        assert.equal(rejected.statusCode, 400, rejected.body);
+        assert.equal(rejected.json().error, error);
+      }
+    }
+    const token = await flow.form("/oauth/token", request);
+    assert.equal(token.statusCode, 200, token.body);
+    assert.equal((await rpc(app, token.json().access_token, "tools/list")).statusCode, 200);
+  }
+});
+
+test("Only OpenCode can use the registered loopback host and path combinations", async () => {
+  const { query } = flow.authorization("files:read");
+  const knownRedirect = "http://127.0.0.1:52817/callback";
+  const openCode = { ...query, client_id: openCodeClient, redirect_uri: knownRedirect };
+  for (const change of [
+    { client_id: clientId },
+    { client_id: claudeClient },
+    { client_id: "https://example.test/client.json" },
+    ...[
+      "https://127.0.0.1:52817/callback",
+      "http://127.0.0.2:52817/callback",
+      "http://[::1]:52817/callback",
+      "http://localhost:52817/mcp/oauth/callback",
+      "http://localhost.example.test:52817/callback",
+      "http://127.0.0.1:0/callback",
+      "http://127.0.0.1:65536/callback",
+      "http://user@127.0.0.1:52817/callback",
+      "http://127.0.0.1:52817/other",
+      "http://127.0.0.1:52817/path/../callback",
+      "http://127.0.0.1:52817/callback?",
+      "http://127.0.0.1:52817/callback#",
+      "http://127.0.0.1:52817/callback\n",
+    ].map(redirect_uri => ({ redirect_uri })),
+  ]) {
+    const rejected = await flow.authorize({ ...openCode, ...change }, owner);
+    assert.equal(rejected.statusCode, 400, JSON.stringify(change));
+    assert.equal(rejected.json().error, "invalid_request");
+    assert.equal(rejected.headers.location, undefined);
+  }
+  for (const change of [
+    { code_challenge_method: "plain" },
+    { resource: "https://example.test/mcp" },
+  ]) {
+    const rejected = await flow.authorize({ ...openCode, ...change }, owner);
+    assert.equal(rejected.statusCode, 302);
+    const callback = new URL(rejected.headers.location);
+    assert.equal(callback.origin + callback.pathname, knownRedirect);
+    assert.equal(callback.searchParams.get("error"), "invalid_request");
+  }
 });
 
 test("R3 rejects expired consent, codes, access and refresh tokens and supports explicit revocation and refresh rotation", async () => {
