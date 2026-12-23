@@ -237,3 +237,10 @@ Boostcamp and RENPHO now use direct TypeScript HTTPS adapters. Provider-specific
 ### RENPHO empty-history and diagnostics follow-up
 
 A complete, empty RENPHO response advances the last successful sync with zero received measurements. Invalid responses keep the earlier summary and carry fixed diagnostic codes for the failing stage. Synthetic adapter, PostgreSQL and browser fixtures cover the new contract. Pull-to-refresh on Weight in the installed mobile app queues the same RENPHO sync as Settings. Live provider and device acceptance remain separate.
+
+
+## Ski interval corrections (2026-12-23)
+
+Migration 0044 adds interval provenance and backfills canonical ski sessions from ordered, clock-validated graph points in the resort timezone. Graph boundaries are minute-resolution estimates, not actual skiing or moving time. Unknown or invalid graph times remain absent. The Activity editor and scoped annotations command accept a personal local start/end pair, or null to restore the graph estimate; omitting the interval preserves the current value. The provider-reported duration, original graph, and performance metrics are independent. Refresh retains manual boundaries and late exact-profile merges carry an orphaned correction to the surviving session; conflicting manual intervals prevent automatic merging. Timeline marks graph estimates as estimated and user-entered intervals as reported.
+
+Local verification: server and client type checks and production builds passed, 130 server and 63 client model tests passed, and eight physical-activity PostgreSQL integration tests passed on a disposable database (including sync, account isolation, reset and duplicate conflicts). Production deployment and live acceptance are separate.

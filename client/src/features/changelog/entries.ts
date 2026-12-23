@@ -4,6 +4,17 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-23",
+    to: "2026-12-23",
+    changes: [
+      [
+        "Activity",
+        "Ski activity time intervals",
+        "See estimated ski-day times in Activity and Timeline, correct them manually, and restore the Skiline estimate without changing the imported duration.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-22",
     to: "2026-12-22",
     changes: [

@@ -52,12 +52,12 @@ export async function deleteManual(user: string, id: string) {
 export type SessionFilters = { sport?: string; from?: string; to?: string };
 const sessionQuery = `
     SELECT * FROM (
-      SELECT s.id::text, s.sport, s.day::text, s.timezone, s.started_at AS "startedAt", s.completed_at AS "completedAt", s.duration_seconds AS "durationSeconds", s.duration_kind AS "durationKind",s.title,s.location,s.notes,s.rpe,s.origin,CASE WHEN EXISTS(SELECT 1 FROM physical_activity.place_decisions p WHERE p.user_id=s.user_id AND p.session_id=s.id) THEN 'places' ELSE s.origin END AS source,
+      SELECT s.id::text, s.sport, s.day::text, s.timezone, s.started_at AS "startedAt", s.completed_at AS "completedAt", s.duration_seconds AS "durationSeconds", s.duration_kind AS "durationKind",s.interval_source AS "intervalSource",s.title,s.location,s.notes,s.rpe,s.origin,CASE WHEN EXISTS(SELECT 1 FROM physical_activity.place_decisions p WHERE p.user_id=s.user_id AND p.session_id=s.id) THEN 'places' ELSE s.origin END AS source,
         (SELECT count(*)::int FROM skiline.days d WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "sourceCount",
         EXISTS(SELECT 1 FROM skiline.days d JOIN skiline.days other ON other.user_id=d.user_id AND other.account_id=d.account_id AND other.local_day=d.local_day AND other.resort_id=d.resort_id AND other.session_id<>d.session_id WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "reviewRequired"
       FROM physical_activity.sessions s WHERE s.user_id=$1
       UNION ALL
-      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',coalesce(nullif(split,''),title),'','',NULL,'training','training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
+      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',NULL::text,coalesce(nullif(split,''),title),'','',NULL,'training','training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
     ) AS sessions`;
 export async function listSessions(
   user: string,
@@ -187,7 +187,69 @@ export async function updateActivityAnnotations(
     input.requestId,
     { id, input },
     async () => {
-      const updated = await postgresConnection().query(
+      const db = postgresConnection();
+      if (input.interval !== undefined) {
+        // Use the same account lock as provider reconciliation.
+        await db.query(
+          "SELECT pg_advisory_xact_lock(hashtext('skiline.ingest'),hashtext($1))",
+          [user],
+        );
+        const {
+          rows: [session],
+        } = await db.query<{
+          day: string;
+          timezone: string | null;
+          origin: string;
+        }>(
+          "SELECT day::text,timezone,origin FROM physical_activity.sessions WHERE user_id=$1 AND id=$2 FOR UPDATE",
+          [user, id],
+        );
+        if (!session) throw new HttpError(404, "Activity not found.");
+        if (session.origin !== "skiline")
+          throw new HttpError(
+            400,
+            "Only imported ski intervals can be annotated.",
+          );
+        if (input.interval === null) {
+          await db.query(
+            "UPDATE physical_activity.sessions SET interval_source=NULL,started_at=NULL,completed_at=NULL WHERE user_id=$1 AND id=$2",
+            [user, id],
+          );
+          await db.query("SELECT skiline.refresh_interval($1,$2)", [user, id]);
+        } else {
+          const { start, end, timezone } = input.interval;
+          if (
+            start >= end ||
+            (session.timezone && session.timezone !== timezone)
+          )
+            throw new HttpError(
+              400,
+              "Choose an ordered interval in the activity timezone.",
+            );
+          const {
+            rows: [valid],
+          } = await db.query(
+            "SELECT EXISTS(SELECT 1 FROM pg_timezone_names WHERE name=$1) AS valid",
+            [timezone],
+          );
+          if (!valid.valid) throw new HttpError(400, "Invalid timezone.");
+          const result = await db.query(
+            `UPDATE physical_activity.sessions SET
+              started_at=(day+$3::time) AT TIME ZONE $5,
+              completed_at=(day+$4::time) AT TIME ZONE $5,
+              timezone=$5,interval_source='manual'
+              WHERE user_id=$1 AND id=$2
+                AND ((day+$4::time) AT TIME ZONE $5) > ((day+$3::time) AT TIME ZONE $5)
+                AND ((day+$4::time) AT TIME ZONE $5)-((day+$3::time) AT TIME ZONE $5) <= interval '24 hours'
+                AND (((day+$3::time) AT TIME ZONE $5) AT TIME ZONE $5) = day+$3::time
+                AND (((day+$4::time) AT TIME ZONE $5) AT TIME ZONE $5) = day+$4::time`,
+            [user, id, start, end, timezone],
+          );
+          if (!result.rowCount)
+            throw new HttpError(400, "Invalid local activity interval.");
+        }
+      }
+      const updated = await db.query(
         "UPDATE physical_activity.sessions SET rpe=$3,notes=$4,revision=revision+1 WHERE user_id=$1 AND id=$2",
         [user, id, input.rpe, input.notes],
       );
@@ -219,6 +281,7 @@ export async function timelineSessions(
     title: string;
     origin: string;
     source: string;
+    intervalSource: string | null;
   }>(
     sessionQuery +
       ` WHERE ((origin='training' AND $6::boolean) OR (origin<>'training' AND $7::boolean)) AND ((day >= $2 AND day <= $3) OR ("startedAt"<$5 AND "completedAt">$4) OR ("startedAt">=$4 AND "startedAt"<$5) OR ("completedAt">=$4 AND "completedAt"<$5)) ORDER BY day,id LIMIT 2001`,

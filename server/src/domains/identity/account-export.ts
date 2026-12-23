@@ -87,7 +87,7 @@ async function accountData(user: string) {
     physicalActivity: {
       sessions: (
         await db.query(
-          "SELECT id,sport,day,timezone,started_at,completed_at,duration_seconds,duration_kind,title,location,notes,rpe,origin,revision FROM physical_activity.sessions WHERE user_id=$1 ORDER BY day,id",
+          "SELECT id,sport,day,timezone,started_at,completed_at,duration_seconds,duration_kind,interval_source,title,location,notes,rpe,origin,revision FROM physical_activity.sessions WHERE user_id=$1 ORDER BY day,id",
           [user],
         )
       ).rows,
