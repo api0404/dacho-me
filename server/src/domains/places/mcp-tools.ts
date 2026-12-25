@@ -16,7 +16,16 @@ export function registerPlacesTools(
 ) {
   const scope = "places:summary";
   const read = { annotations: readHints, _meta: security(scope) };
-  const inputSchema = { from: day.optional(), to: day.optional() };
+  const inputSchema = {
+    from: day
+      .optional()
+      .describe(
+        `Inclusive local date (YYYY-MM-DD); defaults to today. A call covers at most ${historyLimit} days.`,
+      ),
+    to: day
+      .optional()
+      .describe("Inclusive local date (YYYY-MM-DD); defaults to from."),
+  };
   server.registerTool(
     "get_places_overview",
     {

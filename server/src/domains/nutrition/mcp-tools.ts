@@ -327,12 +327,18 @@ export function registerNutritionTools(
       {
         title: "Get nutrition overview or history",
         description:
-          "By default returns today’s totals, daily targets, signed remaining amounts, logged entries, day status and frequent foods from the last 30 days. Frequent use does not indicate pantry availability. Supply an inclusive date range for history, per-macro averages of tracked and completed days, and top protein contributors. Null means missing data. Filter entries and food quantities by literal food name, IDs, or explicit timestamp windows. Daily totals always cover the full logged day. Use nextEntryOffset or nextFoodOffset to page.",
+          "By default returns today’s totals, daily targets, signed remaining amounts, logged entries, day status and frequent foods from the last 30 days. Frequent use does not indicate pantry availability. Supply an inclusive date range of up to 366 days for history, per-macro averages of tracked and completed days, and top protein contributors. Null means missing data. Filter entries and food quantities by literal food name, IDs, or explicit timestamp windows. Daily totals always cover the full logged day. Ranges over 31 days omit untracked days from days; counts still include them. Use nextEntryOffset or nextFoodOffset to page.",
         inputSchema: {
           start: day.optional(),
           end: day.optional(),
           includeEntries: z.boolean().optional(),
           includeFrequent: z.boolean().optional(),
+          includeUntrackedDays: z
+            .boolean()
+            .optional()
+            .describe(
+              "Return days without entries. Defaults to true for up to 31 days and false for longer ranges.",
+            ),
           consumedAfter: consumedAt
             .optional()
             .describe("Inclusive timestamp; filters entries and food totals."),
@@ -373,6 +379,7 @@ export function registerNutritionTools(
               ]),
             }),
           ),
+          untrackedDaysOmitted: z.boolean(),
           averages: z.object({
             tracked: averageOutput,
             completed: averageOutput,

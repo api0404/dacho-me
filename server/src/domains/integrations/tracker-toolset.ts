@@ -19,6 +19,7 @@ import { registerDigitalActivityRuleTools } from "../digital-activity/mcp-tools.
 import { registerContextDetailTools } from "./context-detail-tools.js";
 import { registerPlacesTools } from "../places/mcp-tools.js";
 import { registerTrackerTools } from "./tracker-tools.js";
+import { registerInventoryTools } from "./inventory-tools.js";
 import { registerSupplementalTrackerTools } from "./supplemental-tracker-tools.js";
 
 // One tracker tool catalog for native MCP and the private Notion transport.
@@ -50,6 +51,7 @@ export function registerTrackerToolset(
     ).some(has)
   )
     registerTrackerTools(server, user, run, has, has);
+  registerInventoryTools(server, user, run, has);
   registerSupplementalTrackerTools(server, user, run, has);
   registerContextDetailTools(server, user, run, has);
   registerTimelineTools(server, user, run, has);

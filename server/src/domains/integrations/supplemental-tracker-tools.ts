@@ -36,7 +36,9 @@ export function registerSupplementalTrackerTools(
     const studioId = z.number().int().positive();
     const range = {
       studioId,
-      from: z.iso.date(),
+      from: z.iso
+        .date()
+        .describe("Inclusive local date. A call covers at most 31 days."),
       to: z.iso.date(),
       leadMinutes: z.union([z.literal(55), z.literal(175)]).default(55),
     };
@@ -89,7 +91,7 @@ export function registerSupplementalTrackerTools(
       {
         ...read,
         description:
-          "Hourly observed occupancy, sample count and reconstructed forecasts; bounded range and pagination.",
+          "Hourly observed occupancy, sample count and reconstructed forecasts for up to 31 days per call. Paginated hours include hours without readings, so total is not a reading count.",
         inputSchema: { ...range, ...pageInput },
       },
       (input) =>
@@ -142,8 +144,16 @@ export function registerSupplementalTrackerTools(
     const scope = "digital:summary";
     const read = { annotations: readHints, _meta: security(scope) };
     const range = {
-      from: z.iso.date().optional(),
-      to: z.iso.date().optional(),
+      from: z.iso
+        .date()
+        .optional()
+        .describe(
+          "Inclusive local date; defaults to to. A call covers at most 31 days.",
+        ),
+      to: z.iso
+        .date()
+        .optional()
+        .describe("Inclusive local date; defaults to today."),
     };
     const report = async (input: { from?: string; to?: string }) =>
       digitalOverview(user, input, (await digitalSettings(user)).timezone);

@@ -4,6 +4,17 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-25",
+    to: "2026-12-25",
+    changes: [
+      [
+        "Integrations",
+        "Data inventory and leaner MCP responses",
+        "Ask a connected assistant how much data each granted source holds and since when. Long nutrition histories omit untracked days, tracker status is shorter, and tools state their date-range limits.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-22",
     to: "2026-12-22",
     changes: [

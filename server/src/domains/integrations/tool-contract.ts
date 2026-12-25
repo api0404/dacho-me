@@ -88,7 +88,14 @@ export const pageInput = {
 export const day = z.iso
   .date()
   .describe("Inclusive local calendar date (YYYY-MM-DD).");
-export const dateRange = { start: day.optional(), end: day.optional() };
+export const dateRange = {
+  start: day
+    .optional()
+    .describe(
+      "Inclusive local calendar date (YYYY-MM-DD). A call covers at most 366 days.",
+    ),
+  end: day.optional(),
+};
 export function dates(
   input: { start?: string; end?: string },
   length = 30,
