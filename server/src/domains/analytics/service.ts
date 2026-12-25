@@ -9,7 +9,13 @@ import {
   pageInput,
   pageOf,
 } from "../integrations/tool-contract.js";
-import { catalog, publicDefinition, type Definition } from "./catalog.js";
+import {
+  catalog,
+  chunkedRangeDays,
+  isChunked,
+  publicDefinition,
+  type Definition,
+} from "./catalog.js";
 import {
   lazyTraining,
   readSeries,
@@ -279,13 +285,11 @@ export async function plan(
         400,
         "Requested alignment has no elapsed source dates.",
       );
-    const chunked =
-      metric.source.includes("places") ||
-      metric.source.includes("digital_activity");
-    if (chunked && sourceEnd > shift(first, 89))
+    const chunked = isChunked(metric);
+    if (chunked && sourceEnd > shift(first, chunkedRangeDays - 1))
       throw new HttpError(
         400,
-        "Place and digital sources allow at most 90 days including lookback.",
+        `Place and digital sources allow at most ${chunkedRangeDays} days including lookback.`,
       );
     let series: Series | undefined;
     for (let cursor = first; cursor <= sourceEnd;) {

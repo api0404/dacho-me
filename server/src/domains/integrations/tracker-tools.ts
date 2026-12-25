@@ -61,6 +61,15 @@ const errorText = (error: unknown) =>
   error instanceof HttpError
     ? error.message
     : "The source could not be loaded.";
+// The provider schema audit is large and stays available in get_boostcamp_sync.
+function withoutProgramAudit<T extends { result: unknown }>(status: T): T {
+  if (!status.result || typeof status.result !== "object") return status;
+  const { programAudit: _audit, ...result } = status.result as Record<
+    string,
+    unknown
+  >;
+  return { ...status, result };
+}
 const timezonesSchema = z.record(z.string(), z.string());
 const coverageSchema = z.object({
   value: z.number().nullable(),
@@ -504,7 +513,7 @@ export function registerTrackerTools(
     "get_tracker_status",
     {
       description:
-        "Report available source configuration, latest observations, sync diagnostics and running imports for trackers authorized by this connection.",
+        "Report available source configuration, latest observations, sync diagnostics and running imports for trackers authorized by this connection. The Boostcamp program schema audit is available in get_boostcamp_sync.",
       inputSchema: {
         day: day
           .optional()
@@ -519,7 +528,8 @@ export function registerTrackerTools(
       run([...trackerScopes], async () => {
         const tasks: Record<string, () => Promise<unknown>> = {};
         if (permitted("training:read"))
-          tasks.training = async () => boostcampStatus(user);
+          tasks.training = async () =>
+            withoutProgramAudit(await boostcampStatus(user));
         if (permitted("activity:read"))
           tasks.activity = async () => {
             const diagnostic = await activityDiagnostics(user);

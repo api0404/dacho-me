@@ -30,7 +30,7 @@ Omit names to list the currently available tools and descriptions. Specify names
 | --- | --- |
 | Nutrition | search_nutrition_foods, get_nutrition, log_nutrition, save_nutrition_food, correct_nutrition_entries, set_nutrition_day_status, set_nutrition_targets |
 | Training | get_exercise_progress, get_training_overview, list_training_sessions, get_training_session, search_training_exercises, get_training_program, start_boostcamp_sync, get_boostcamp_sync |
-| Analytics | get_daily_brief, get_body, get_timeseries, compare_periods, get_goals, get_tracker_status, get_movement; describe_metrics, explain_metric, query_metrics, correlate_metrics, discover_insights |
+| Analytics | get_data_inventory, get_daily_brief, get_body, get_timeseries, compare_periods, get_goals, get_tracker_status, get_movement; describe_metrics, explain_metric, query_metrics, correlate_metrics, discover_insights |
 | Body writes | log_body_measurements, correct_body_measurements |
 | Goal writes | save_goal, save_milestone, remove_goal_or_milestone |
 | Places | get_places_overview, get_time_distribution, get_mobility_summary, list_zones |

@@ -59,7 +59,7 @@ export function registerPhysicalActivityTools(
       "summarize_activity_sessions",
       {
         description:
-          "Summarize activity sessions by sport over a date range. Review-required durations are excluded; overlapping timed sessions are not necessarily moving time.",
+          "Summarize activity sessions by sport over a date range of up to one year. Review-required durations are excluded; overlapping timed sessions are not necessarily moving time.",
         inputSchema: { from: z.iso.date(), to: z.iso.date() },
         annotations: readHints,
         _meta: security("physical-activity:read"),
