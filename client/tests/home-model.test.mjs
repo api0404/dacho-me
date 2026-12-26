@@ -242,7 +242,7 @@ test("Next Workout resolves raw Boostcamp position instead of indexing sorted na
  assert.equal(get(0).value,"Limbs A");
  assert.equal(get(0).rows[0].label,"Squat");
  assert.equal(get(2).rows[0].label,"Leg curl");
- assert.equal(get(2).detail,"Next in program");
+ assert.equal(get(2).detail,undefined,"the card title is not repeated above the workout");
  assert.equal(get(5).value,"Torso A");
  assert.equal(get(1).value,"—","missing raw position never falls back to array offset");
  assert.equal(get(0,{day:"2026-12-13"}).value,"—","today's pointer is not projected into history");

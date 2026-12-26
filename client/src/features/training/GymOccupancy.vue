@@ -14,6 +14,7 @@ import {
   ref,
 } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
+import { navigate } from "../../shared/navigation";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -298,21 +299,13 @@ function loadStudio(studioId: number) {
 async function changeGym(event: Event) {
   saving.value = true;
   try {
-    const value = (event.target as HTMLSelectElement).value;
-    const studioId = value === "" ? null : Number(value);
-    data.value =
-      props.standalone && studioId !== null
-        ? await loadStudio(studioId)
-        : await apiJson<Occupancy>("/training/occupancy/preference", {
-            method: "PUT",
-            body: JSON.stringify({ studioId }),
-          });
+    data.value = await loadStudio(
+      Number((event.target as HTMLSelectElement).value),
+    );
     clock.value = Date.now();
     error.value = "";
   } catch {
-    error.value = props.standalone
-      ? "Could not load the selected gym."
-      : "Could not save your preferred gym.";
+    error.value = "Could not load the selected gym.";
   } finally {
     saving.value = false;
   }
@@ -355,19 +348,14 @@ onUnmounted(stopPolling);
     :refresh-error="!standalone && error ? error : undefined"
     @retry="load"
   >
-    <template #controls>
+    <template v-if="standalone && data.studios.length > 1" #controls>
       <label class="gym-occupancy-picker">
-        <span class="visually-hidden">{{
-          standalone ? "Gym" : "Preferred gym"
-        }}</span>
+        <span class="visually-hidden">Gym</span>
         <select
           :value="data.studio?.id ?? ''"
           :disabled="saving"
           @change="changeGym"
         >
-          <option v-if="!standalone" value="">
-            {{ data.studio ? "Hide occupancy" : "Choose a gym" }}
-          </option>
           <option v-for="gym in data.studios" :key="gym.id" :value="gym.id">
             {{ gym.name }}
           </option>
@@ -474,6 +462,13 @@ onUnmounted(stopPolling);
         </figcaption>
       </figure>
     </div>
+    <WidgetState
+      v-else-if="!standalone"
+      title="No gym selected"
+      icon="gymOccupancy"
+      action="Choose a gym"
+      @action="navigate('/more?settings=preferences#occupancy-display')"
+    />
 
     <template v-if="data.studio" #footer>
       <p v-if="gymAdvice" class="home-note">

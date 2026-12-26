@@ -19,6 +19,11 @@ export type Definition = {
   fieldId?: string;
   description: string;
 };
+export const chunkedRangeDays = 90;
+export const occupancyRangeDays = 31;
+export const isChunked = (m: Pick<Definition, "source">) =>
+  m.source.includes("places") || m.source.includes("digital_activity");
+const requiredFilterNames = ["exerciseVariantId", "studioId", "foodId"];
 const ops: Operation[] = ["sum", "avg", "min", "max"];
 const nonAdditive: Operation[] = ["avg", "min", "max"];
 const legacyIds: Record<Metric, string> = {
@@ -257,6 +262,15 @@ export function publicDefinition(m: Definition) {
           : "explicit_calendar_window_or_lag",
     dimensions: ["date", "weekday"],
     filterDimensions: m.filters,
+    requiredFilters: m.filters.filter((name) =>
+      requiredFilterNames.includes(name),
+    ),
+    // The shorter provider limits also include rolling-window and lag lookback.
+    maxRangeDays: isChunked(m)
+      ? chunkedRangeDays
+      : m.source === "occupancy"
+        ? occupancyRangeDays
+        : 366,
     missingPolicy: "exclude",
     supportsRolling: m.nativeGrain === "day",
     supportsLag: m.nativeGrain === "day",

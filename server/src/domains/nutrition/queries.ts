@@ -287,6 +287,7 @@ export async function readNutrition(
     includeFoodTotals?: boolean;
     foodLimit?: number;
     foodOffset?: number;
+    includeUntrackedDays?: boolean;
   },
 ) {
   validDay(start);
@@ -353,6 +354,10 @@ export async function readNutrition(
       }),
     );
   const tracked = daily.filter((day) => day.count > 0);
+  // Long histories are mostly empty days for new accounts. Counts still report them.
+  const omitUntracked = !(
+    options.includeUntrackedDays ?? end <= shift(start, 30)
+  );
   const completed = tracked.filter((day) =>
     nutritionDayComplete(day.completeness),
   );
@@ -452,7 +457,8 @@ export async function readNutrition(
     end,
     timezone: await accountTimezone(user),
     targets,
-    days: daily,
+    days: omitUntracked ? tracked : daily,
+    untrackedDaysOmitted: omitUntracked,
     averages: { tracked: averages(tracked), completed: averages(completed) },
     counts: {
       tracked: tracked.length,

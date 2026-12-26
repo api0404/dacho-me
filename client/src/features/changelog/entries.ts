@@ -4,13 +4,29 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
-    from: "2026-12-23",
-    to: "2026-12-23",
+    from: "2026-12-26",
+    to: "2026-12-26",
     changes: [
+      [
+        "Workspace",
+        "Quieter Next workout and Gym Occupancy cards",
+        "Next workout no longer repeats its title above the workout name. Choose the gym shown on Home in Settings → Tracking preferences instead of on the card.",
+      ],
       [
         "Activity",
         "Ski activity time intervals",
         "See estimated ski-day times in Activity and Timeline, correct them manually, and restore the Skiline estimate without changing the imported duration.",
+      ],
+    ],
+  },
+  {
+    from: "2026-12-25",
+    to: "2026-12-25",
+    changes: [
+      [
+        "Integrations",
+        "Data inventory and leaner MCP responses",
+        "Ask a connected assistant how much data each granted source holds and since when. Long nutrition histories omit untracked days, tracker status is shorter, and tools state their date-range limits.",
       ],
     ],
   },

@@ -615,6 +615,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           ? providerMatches[0]
           : undefined;
       const target = planned ?? scheduledNext ?? indexed;
+      // The card title already says "Next workout"; only add timing it lacks.
       const detail = target
         ? target === planned
           ? day === s.today
@@ -622,7 +623,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
             : shortDay(day)
           : target === scheduledNext && workout?.next?.day
             ? shortDay(workout.next.day)
-            : "Next in program"
+            : undefined
         : "No upcoming workout confirmed";
       return {
         value: target?.name ?? "—",

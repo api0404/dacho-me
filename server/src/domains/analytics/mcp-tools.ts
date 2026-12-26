@@ -41,7 +41,7 @@ export function registerAnalyticsTools(
     {
       ...meta,
       description:
-        "Discover authorized analytics metrics, units, versions, filters and supported grains. Use search_training_exercises, search_nutrition_foods and list_zones for filter values.",
+        "Discover authorized analytics metrics, units, versions, required filters, supported grains and maxRangeDays per query. Use search_training_exercises, search_nutrition_foods and list_zones for filter values.",
       inputSchema: { ...pagination, search: z.string().max(120).optional() },
     },
     (input) =>
@@ -82,7 +82,7 @@ export function registerAnalyticsTools(
     {
       ...meta,
       description:
-        "Query bounded calendar or workout observations with authorized metrics, typed filters, aggregation, windows and lag. Missing or incomplete observations are excluded.",
+        "Query bounded calendar or workout observations with authorized metrics, typed filters, aggregation, windows and lag. Range limits per metric: 31 days for gym occupancy and 90 for Places and Digital Activity, both including lookback; otherwise 366. Missing or incomplete observations are excluded.",
       inputSchema: queryInput,
     },
     (input) =>
@@ -93,7 +93,7 @@ export function registerAnalyticsTools(
     {
       ...meta,
       description:
-        "Compute Pearson and/or Spearman association on paired aligned observations. Positive lagDays uses earlier source days. No causal inference; small samples are exploratory.",
+        "Compute Pearson and/or Spearman association on paired aligned observations. Positive lagDays uses earlier source days. The per-metric range limits of query_metrics apply. No causal inference; small samples are exploratory.",
       inputSchema: correlationInput,
     },
     (input) =>
