@@ -203,7 +203,9 @@ test("Digital category rule management shares canonical state and requires expli
   const request = cmd("upsert_digital_activity_rules", { rules:[ai] });
   await assert.rejects(execute(other, request), /consent/);
   const result = await execute(user, request);
-  assert.deepEqual(result.data.rules, [ai, unrelated]);
+  assert.deepEqual(result.data.rules, [ai]);
+  assert.equal(result.data.total, 2);
+  assert.deepEqual(await rules(user), [ai, unrelated]);
   assert.ok(result.data.categories.includes("AI Interaction"));
   assert.deepEqual(await execute(user, request), result);
   assert.deepEqual(await rules(other), []);
@@ -217,10 +219,27 @@ test("Digital category rule management shares canonical state and requires expli
     assert.ok(!value.isError && value.structuredContent, JSON.stringify(value));
     return value.structuredContent;
   };
-  assert.deepEqual(await nativeCall("list_digital_activity_rules", {}), result.data);
+  assert.deepEqual(await nativeCall("list_digital_activity_rules", {}), {
+    rules:[ai,unrelated],categories:result.data.categories,total:2,nextOffset:null,
+  });
   const changed = {...ai,category:"AI"};
-  assert.deepEqual((await nativeCall("upsert_digital_activity_rules",{rules:[changed]})).rules,[changed,unrelated]);
+  assert.deepEqual((await nativeCall("upsert_digital_activity_rules",{rules:[changed]})).rules,[changed]);
   assert.deepEqual((await execute(user,cmd("list_digital_activity_rules"))).data.rules,[changed,unrelated]);
+  // The account limit is above the batch limit, and rejected writes change nothing.
+  const many = Array.from({length:1000},(_,i)=>({kind:"domain",pattern:`site-${i}.example.com`,category:i%2?"Odd":"Even"}));
+  await saveRules(user, many.slice(0,950));
+  await assert.rejects(execute(user,cmd("upsert_digital_activity_rules",{rules:many.slice(0,101)})));
+  await assert.rejects(execute(user,cmd("upsert_digital_activity_rules",{rules:[...many.slice(950),unrelated]})),/limit of 1000/);
+  assert.equal((await rules(user)).length,950);
+  assert.equal((await nativeCall("upsert_digital_activity_rules",{rules:many.slice(950)})).total,1000);
+  const last = await nativeCall("list_digital_activity_rules",{category:"Odd",offset:400});
+  assert.equal(last.rules.length,100);
+  assert.equal(last.total,500);
+  assert.equal(last.nextOffset,null);
+  assert.ok(last.categories.includes("Even"));
+  const saved = await app.inject({method:"PUT",url:"/digital-activity/rules",headers,payload:many});
+  assert.equal(saved.statusCode,200,saved.body);
+  await saveRules(user,[changed,unrelated]);
   await pool.query("UPDATE core.notion_connections SET command_scopes=ARRAY['digital:summary'] WHERE user_id=$1",[user]);
   await assert.rejects(execute(user,request),/consent/);
 });

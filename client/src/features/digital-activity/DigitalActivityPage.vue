@@ -451,7 +451,7 @@ async function saveCategory() {
             ),
         ),
       ];
-      if (updated.length > 100) {
+      if (updated.length > MAX_RULES) {
         categoryError.value =
           "The rule limit has been reached. Remove an existing rule first.";
         return;
@@ -750,8 +750,10 @@ async function browserPolicy(d: Device) {
     notice.value = "Browser policy saved; existing history is unchanged.";
   });
 }
+// Matches the server limit.
+const MAX_RULES = 1000;
 function addRule() {
-  if (ruleDraft.value.length < 100)
+  if (ruleDraft.value.length < MAX_RULES)
     ruleDraft.value.push({ kind: "app", pattern: "", category: "" });
 }
 function moveRule(i: number, step: number) {
@@ -1889,7 +1891,7 @@ onUnmounted(stop);
                   <div class="tracker-actions">
                     <button
                       type="button"
-                      :disabled="ruleDraft.length >= 100"
+                      :disabled="ruleDraft.length >= MAX_RULES"
                       @click="addRule"
                     >
                       Add rule</button

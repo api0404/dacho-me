@@ -11,6 +11,8 @@ import { withAccountWrite } from "../identity/account-deletion.js";
 import {
   partitionSchema,
   parse,
+  MAX_RULES,
+  ruleBatchSchema,
   rulesSchema,
   validPartition,
   type Partition,
@@ -274,7 +276,7 @@ const ruleKey = (rule: Rule) =>
     : rule.pattern);
 
 export async function upsertRules(user: string, input: Rule[]) {
-  const items = parse(rulesSchema.min(1), input);
+  const items = parse(ruleBatchSchema, input);
   const keys = new Set(items.map(ruleKey));
   if (keys.size !== items.length)
     throw new HttpError(400, "Duplicate digital activity rule in batch.");
@@ -285,11 +287,16 @@ export async function upsertRules(user: string, input: Rule[]) {
     const existing = await rules(user);
     // Explicitly supplied rules take precedence; preserve all unrelated rules
     // and their relative order. Never silently truncate the configured rules.
-    const merged = parse(rulesSchema, [
+    const merged = [
       ...items,
       ...existing.filter((rule) => !keys.has(ruleKey(rule))),
-    ]);
-    return saveRules(user, merged);
+    ];
+    if (merged.length > MAX_RULES)
+      throw new HttpError(
+        400,
+        `The limit of ${MAX_RULES} digital activity rules would be exceeded.`,
+      );
+    return saveRules(user, parse(rulesSchema, merged));
   });
 }
 export async function deleteRules(
@@ -297,7 +304,7 @@ export async function deleteRules(
   input: Pick<Rule, "kind" | "pattern">[],
 ) {
   const validated = parse(
-    rulesSchema.min(1),
+    ruleBatchSchema,
     input.map((rule) => ({ ...rule, category: "Validation" })),
   );
   const keys = new Set(validated.map(ruleKey));
