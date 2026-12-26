@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { navigate } from "../../shared/navigation";
 import TimelineEventRow from "./TimelineEventRow.vue";
 import {
@@ -184,15 +184,46 @@ onMounted(async () => {
   // The shared navigation restores scroll on the next frame, before the day may be ready.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      if (location.href !== returnUrl) return;
+      if (unmounted || location.href !== returnUrl) return;
       document
         .getElementById(eventId(saved.expanded))
         ?.querySelector("a")
         ?.focus({ preventScroll: true });
-      window.scrollTo({ top: saved.scroll, behavior: "instant" });
+      restoreScroll(saved.scroll, returnUrl);
     }),
   );
 });
+
+let unmounted = false;
+let stopRestore: (() => void) | undefined;
+onBeforeUnmount(() => {
+  unmounted = true;
+  stopRestore?.();
+});
+
+/** Keep the saved position until the page is tall enough or the user takes over. */
+function restoreScroll(top: number, url: string) {
+  const reached = () => {
+    window.scrollTo({ top, behavior: "instant" });
+    return document.documentElement.scrollHeight - innerHeight >= top;
+  };
+  if (reached()) return;
+  const events = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timeout);
+    for (const event of events) window.removeEventListener(event, stop);
+    stopRestore = undefined;
+  };
+  const observer = new ResizeObserver(() => {
+    if (location.href !== url || reached()) stop();
+  });
+  const timeout = setTimeout(stop, 5_000);
+  stopRestore = stop;
+  for (const event of events)
+    window.addEventListener(event, stop, { passive: true });
+  observer.observe(document.body);
+}
 </script>
 
 <template>

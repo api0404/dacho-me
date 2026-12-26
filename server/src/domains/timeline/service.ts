@@ -360,7 +360,9 @@ async function activity(
         eventTime(s.day, s.startedAt, s.completedAt),
         s.source === "places"
           ? "reconstructed"
-          : s.origin === "training" || s.origin === "manual"
+          : s.origin === "training" ||
+              s.origin === "manual" ||
+              s.intervalSource === "manual"
             ? "reported"
             : "estimated",
         s.origin === "training"

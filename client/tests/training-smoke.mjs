@@ -40,9 +40,9 @@ await page.route("**/api/activity/history?*", route => {
   ]} });
 });
 await page.route("**/api/training/sports?*", route => route.fulfill({ json: { items: sessions.map(s=>({id:s.id,day:s.day,sport:"Strength training",title:s.split,durationSeconds:s.durationSeconds,origin:"training",location:"",reviewRequired:false})).concat([{id:"ski-fixture",day:"2026-11-19",sport:"Alpine skiing",title:"",durationSeconds:14400,origin:"skiline",location:"",reviewRequired:false}]), nextOffset:null } }));
-const skiFixture={id:"ski-fixture",day:"2026-11-19",sport:"Alpine skiing",title:"",durationSeconds:14400,durationKind:"provider",origin:"skiline",location:"Synthetic ski resort",reviewRequired:false,rpe:null,notes:"",sourceCount:1};
+const skiFixture={id:"ski-fixture",day:"2026-11-19",sport:"Alpine skiing",title:"",durationSeconds:14400,durationKind:"provider",origin:"skiline",location:"Synthetic ski resort",reviewRequired:false,rpe:null,notes:"",sourceCount:1,timezone:"Europe/Vienna",startedAt:"2026-11-19T08:00:00Z",completedAt:"2026-11-19T12:00:00Z",intervalSource:"skiline_graph"};
 await page.route("**/api/training/sports/ski-fixture",route=>route.fulfill({json:skiFixture}));
-await page.route("**/api/training/sports/ski-fixture/annotations",route=>{assert.equal(route.request().method(),"PATCH");const {requestId,rpe,notes,...extra}=route.request().postDataJSON();assert.ok(requestId);assert.deepEqual(extra,{});Object.assign(skiFixture,{rpe,notes});return route.fulfill({json:{id:skiFixture.id}});});
+await page.route("**/api/training/sports/ski-fixture/annotations",route=>{assert.equal(route.request().method(),"PATCH");const {requestId,rpe,notes,...extra}=route.request().postDataJSON();assert.ok(requestId);assert.deepEqual(extra,{interval:{start:"08:30",end:"15:20",timezone:"Europe/Vienna"}});Object.assign(skiFixture,{rpe,notes,startedAt:"2026-11-19T07:30:00Z",completedAt:"2026-11-19T14:20:00Z",intervalSource:"manual"});return route.fulfill({json:{id:skiFixture.id}});});
 await page.route("**/api/training/sports/skiline/ski-fixture",route=>route.fulfill({json:{records:[{id:"1",summary:{verticalMeters:9479,slopeDistance:42144,liftCount:23},graph:{minY:700,maxY:2200,graphData:[{x:3240,y:982,time:"09:00",lift:"Synthetic lift"},{x:3270,y:500,time:"09:05"}]}}]}}));
 await page.route("**/api/training/sports/summary?*", route => route.fulfill({ json: { sessions: 0, reviewRequired: 0, sports: [], latest: [] } }));
 await page.route("**/api/training/analytics", route => route.fulfill({
@@ -451,9 +451,13 @@ try {
   await page.getByRole("button",{name:"Add session effort"}).click();
   await page.getByLabel("Session effort (optional)").selectOption("7");
   await page.getByLabel("Notes",{exact:true}).fill("Good snow");
+  assert.equal(await page.getByLabel("Activity start").inputValue(),"09:00");
+  await page.getByLabel("Activity start").fill("08:30");
+  await page.getByLabel("Activity end").fill("15:20");
   await page.getByRole("button",{name:"Save activity"}).click();
   await page.getByRole("button",{name:"Edit session effort"}).waitFor();
   assert.equal(skiFixture.rpe,7);assert.equal(skiFixture.notes,"Good snow");
+  await page.getByText(/08:30.*(15:20|03:20)/).waitFor();
   assert.equal(await page.locator(".sport-detail .page-toolbar").count(),0);
   await page.locator(".sport-back").click();
   await page.getByRole("heading",{name:"History"}).waitFor();

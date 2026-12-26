@@ -29,7 +29,7 @@ export function registerPhysicalActivityTools(
       "list_activity_sessions",
       {
         description:
-          "List physical sport sessions including strength training projections, manual records and reconciled skiing. Imported duration is provider-reported; unknown time is null.",
+          "List physical sport sessions including strength training projections, manual records and reconciled skiing. Imported duration is provider-reported; ski intervalSource identifies graph estimates or manual times; unknown time is null.",
         inputSchema: {
           limit: z.number().int().min(1).max(100).default(50),
           offset: z.number().int().min(0).max(1000000).default(0),
@@ -103,7 +103,7 @@ export function registerPhysicalActivityTools(
       "update_activity_annotations",
       {
         description:
-          "Update only personal session RPE and notes, including imported ski activities. Read existing values first; null clears RPE. Provider data is unchanged.",
+          "Update personal session RPE and notes; optionally set a ski session interval using local HH:mm times and its timezone, or null to restore a graph estimate. Omit interval to preserve it. Read existing values first; null clears RPE. Provider duration and raw data are unchanged.",
         inputSchema: { id: z.uuid(), annotations: annotationInput },
         annotations: {
           readOnlyHint: false,

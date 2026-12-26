@@ -97,5 +97,14 @@ export const annotationInput = z.strictObject({
   requestId: z.uuid(),
   rpe: z.number().int().min(0).max(10).nullable(),
   notes: z.string().max(4000),
+  // Omitted preserves the current interval; null restores graph estimates.
+  interval: z
+    .strictObject({
+      start: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+      end: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+      timezone: z.string().min(1).max(80),
+    })
+    .nullable()
+    .optional(),
 });
 export type AnnotationInput = z.infer<typeof annotationInput>;

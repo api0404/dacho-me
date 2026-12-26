@@ -45,7 +45,7 @@ async function projectSession(
     rg = representative.graph,
     seconds = rep.duration ?? null;
   await client.query(
-    "UPDATE physical_activity.sessions SET day=$3,timezone=$4,duration_seconds=$5,duration_kind=$6,location=$7,revision=revision+1 WHERE user_id=$1 AND id=$2",
+    "UPDATE physical_activity.sessions SET day=$3,timezone=CASE WHEN interval_source='manual' THEN timezone ELSE $4 END,duration_seconds=$5,duration_kind=$6,location=$7,revision=revision+1 WHERE user_id=$1 AND id=$2",
     [
       user,
       session,
@@ -56,6 +56,7 @@ async function projectSession(
       rep.resort.name ?? rg?.skiingDay.resortName ?? "",
     ],
   );
+  await client.query("SELECT skiline.refresh_interval($1,$2)", [user, session]);
 }
 export async function saveSnapshot(
   client: PoolClient,
@@ -135,8 +136,15 @@ export async function saveSnapshot(
         const {
           rows: [same],
         } = await client.query<{ session_id: string }>(
-          "SELECT session_id FROM skiline.days WHERE user_id=$1 AND account_id=$2 AND local_day=$3 AND resort_id=$4 AND graph_fingerprint=$5 AND day_id<>$6 ORDER BY day_id LIMIT 1",
-          [user, snapshot.accountId, day, resort, hash, d.id],
+          `SELECT d.session_id FROM skiline.days d
+          JOIN physical_activity.sessions target ON target.user_id=d.user_id AND target.id=d.session_id
+          LEFT JOIN physical_activity.sessions prior_session ON prior_session.user_id=d.user_id AND prior_session.id=$7
+          WHERE d.user_id=$1 AND d.account_id=$2 AND d.local_day=$3 AND d.resort_id=$4
+            AND d.graph_fingerprint=$5 AND d.day_id<>$6
+            AND NOT (coalesce(target.interval_source='manual',false) AND coalesce(prior_session.interval_source='manual',false)
+              AND (target.started_at,target.completed_at) IS DISTINCT FROM (prior_session.started_at,prior_session.completed_at))
+          ORDER BY (target.interval_source='manual') DESC NULLS LAST,d.day_id LIMIT 1`,
+          [user, snapshot.accountId, day, resort, hash, d.id, session ?? null],
         );
         if (same && (!session || same.session_id !== session)) {
           session = same.session_id;
@@ -201,8 +209,19 @@ export async function saveSnapshot(
           [user, snapshot.accountId, d.id],
         );
       await projectSession(client, user, session);
-      if (prior && prior.session_id !== session)
+      if (prior && prior.session_id !== session) {
+        // A late exact-profile merge must not discard an orphaned manual interval.
+        await client.query(
+          `UPDATE physical_activity.sessions target SET started_at=old.started_at,completed_at=old.completed_at,
+            timezone=old.timezone,interval_source='manual',revision=target.revision+1
+          FROM physical_activity.sessions old
+          WHERE target.user_id=$1 AND target.id=$2 AND old.user_id=$1 AND old.id=$3
+            AND target.day=old.day AND old.interval_source='manual' AND target.interval_source IS DISTINCT FROM 'manual'
+            AND NOT EXISTS(SELECT 1 FROM skiline.days WHERE user_id=$1 AND session_id=$3)`,
+          [user, session, prior.session_id],
+        );
         await projectSession(client, user, prior.session_id);
+      }
       if (prior) updated++;
       else added++;
     }

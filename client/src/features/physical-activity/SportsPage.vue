@@ -28,6 +28,7 @@ type Session = {
   day: string;
   durationSeconds: number | null;
   durationKind: string;
+  intervalSource?: "skiline_graph" | "manual" | null;
   title: string;
   location: string;
   notes: string;
@@ -80,6 +81,9 @@ const filtersOpen = ref(false);
 const annotationsOnly = computed(
   () => !!editing.value && editing.value.origin !== "manual",
 );
+const skiEditor = computed(() => editing.value?.origin === "skiline");
+const restoreGraphInterval = ref(false);
+const initialSkiTimes = ref({ start: "", end: "" });
 const editor = ref(false),
   sheet = ref<InstanceType<typeof AppSheet>>(),
   advanced = ref(false),
@@ -200,7 +204,8 @@ const timeLabel = (s: Session) => {
   return (
     fmt.format(new Date(s.startedAt)) +
     "–" +
-    fmt.format(new Date(s.completedAt))
+    fmt.format(new Date(s.completedAt)) +
+    (s.intervalSource === "skiline_graph" ? " (estimated)" : "")
   );
 };
 const title = (s: Session) =>
@@ -221,6 +226,18 @@ function open(s?: Session) {
   location.value = s?.location ?? "";
   start.value = "";
   end.value = "";
+  restoreGraphInterval.value = false;
+  if (s?.origin === "skiline" && s.timezone && s.startedAt && s.completedAt) {
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: s.timezone,
+    });
+    start.value = clock.format(new Date(s.startedAt));
+    end.value = clock.format(new Date(s.completedAt));
+  }
+  initialSkiTimes.value = { start: start.value, end: end.value };
   originalInterval.value =
     s?.startedAt && s.completedAt && s.timezone
       ? {
@@ -242,22 +259,44 @@ async function save() {
   editError.value = "";
   try {
     if (annotationsOnly.value && editing.value) {
+      const changed =
+        skiEditor.value &&
+        (restoreGraphInterval.value ||
+          start.value !== initialSkiTimes.value.start ||
+          end.value !== initialSkiTimes.value.end);
+      if (
+        changed &&
+        !restoreGraphInterval.value &&
+        (!start.value || !end.value || start.value >= end.value)
+      )
+        throw Error("Enter both start and end, with end after start.");
+      const interval = changed
+        ? restoreGraphInterval.value
+          ? null
+          : {
+              start: start.value,
+              end: end.value,
+              timezone:
+                editing.value.timezone ??
+                Intl.DateTimeFormat().resolvedOptions().timeZone,
+            }
+        : undefined;
       await apiJson(base + "/" + editing.value.id + "/annotations", {
         method: "PATCH",
         body: JSON.stringify({
           requestId: requestId.value,
           rpe: rpe.value === "" ? null : Number(rpe.value),
           notes: notes.value,
+          ...(interval !== undefined ? { interval } : {}),
         }),
       });
       if (selected.value?.id === editing.value.id)
-        selected.value = {
-          ...selected.value,
-          rpe: rpe.value === "" ? null : Number(rpe.value),
-          notes: notes.value,
-        };
+        selected.value = await apiJson<Session>(base + "/" + editing.value.id, {
+          cache: "no-store",
+        });
       sheet.value?.dismiss();
       close();
+      await load();
       return;
     }
     if (Boolean(start.value) !== Boolean(end.value))
@@ -388,7 +427,11 @@ watch(editor, (open) => {
               <div>
                 <dt>
                   {{
-                    selected.source === "places" ? "Visit duration" : "Duration"
+                    selected.source === "places"
+                      ? "Visit duration"
+                      : selected.origin === "skiline"
+                        ? "Skiline duration"
+                        : "Duration"
                   }}
                 </dt>
                 <dd>{{ duration(selected.durationSeconds) }}</dd>
@@ -529,12 +572,12 @@ watch(editor, (open) => {
               :size="20"
             />
             <div class="activity-session-content">
-              <strong>{{ title(s) }}</strong
-              ><small
+              <strong>{{ title(s) }}</strong><small
                 >{{ s.sport === title(s) ? "" : s.sport + " · "
                 }}{{ duration(s.durationSeconds)
-                }}<template v-if="s.location">
-                  · {{ s.location }}</template
+                }}<template v-if="s.location"> · {{ s.location }}</template
+                ><template v-if="timeLabel(s)">
+                  · {{ timeLabel(s) }}</template
                 ></small
               ><small v-if="s.reviewRequired"
                 >Overlapping source records — review required</small
@@ -562,7 +605,9 @@ watch(editor, (open) => {
       :open="editor"
       :title="
         annotationsOnly
-          ? 'Edit session effort and notes'
+          ? skiEditor
+            ? 'Edit ski activity'
+            : 'Edit session effort and notes'
           : editing
             ? 'Edit activity'
             : 'Add activity'
@@ -573,7 +618,43 @@ watch(editor, (open) => {
       <InlineNotice v-if="editError" tone="error">{{ editError }}</InlineNotice>
       <form class="activity-editor" @submit.prevent="save">
         <template v-if="annotationsOnly">
-          <p class="muted">
+          <template v-if="skiEditor">
+            <p class="muted ski-interval-context">
+              <template v-if="editing?.intervalSource === 'skiline_graph'">
+                Estimated from the lift profile.
+              </template>
+              <template v-else-if="editing?.intervalSource === 'manual'">
+                Manual times retained on sync.
+              </template>
+              Skiline duration is unchanged.
+              · {{ editing?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }}
+            </p>
+            <label
+              >Start<TimePicker
+                v-model="start"
+                label="Activity start"
+                :disabled="restoreGraphInterval"
+            /></label>
+            <label
+              >End<TimePicker
+                v-model="end"
+                label="Activity end"
+                :disabled="restoreGraphInterval"
+            /></label>
+            <button
+              v-if="editing?.intervalSource === 'manual'"
+              type="button"
+              :aria-pressed="restoreGraphInterval"
+              @click="restoreGraphInterval = !restoreGraphInterval"
+            >
+              {{
+                restoreGraphInterval
+                  ? "Keep manual times instead"
+                  : "Restore Skiline estimate"
+              }}
+            </button>
+          </template>
+          <p v-else class="muted">
             Imported activity data is read-only. Add personal effort or notes.
           </p>
           <label
