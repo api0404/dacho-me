@@ -1,4 +1,5 @@
 import { pairingPath as widgetPairingPath } from "../domains/widgets/devices.js";
+import { registerSchoolRoutes } from "../integrations/school/routes.js";
 import { registerWidgetRoutes } from "../domains/widgets/routes.js";
 import { registerTimelineRoutes } from "../domains/timeline/routes.js";
 import { registerAnalyticsRoutes } from "../domains/analytics/routes.js";
@@ -170,4 +171,5 @@ export async function registerMainHost(app: FastifyInstance) {
   await app.register(registerTimelineRoutes);
   await app.register(registerShortcutDownload);
   await app.register(registerMediaRoutes);
+  await app.register(registerSchoolRoutes);
 }

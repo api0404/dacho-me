@@ -26,6 +26,7 @@ The latest promotion job reviewed on December 17 confirmed the running release t
 | Timeline | Cross-domain read-only daily and weekly views, source coverage, logged-time fallback and responsive navigation | [Timeline](roadmap/11-unified-timeline.md) |
 | iOS widgets | Four starter widgets, account-owned Studio, shared style and generic data gateway with device-specific binding consent in the reviewed release | [Widget design](ios-widgets-design.md) |
 | Physical Activity and providers | Shared provider runtime, generic sport sessions, Skiline and native Boostcamp and experimental RENPHO adapters | [Provider roadmap](roadmap/13-provider-adapters-and-physical-activity.md) |
+| School calendar (temporary) | Isolated WebUntis and Moodle import with a private calendar feed; not tested with live accounts | [School calendar](school-integration.md) |
 | Training | Boostcamp history and active program import, major/minor versions and session associations; next-workout position fixes | [Boostcamp runbook](../infra/boostcamp-runbook.md) |
 | Gym occupancy | Provider samples, own/provider forecast evaluation, configurable display capacity and manual headcount records | [Architecture](architecture-and-integrations.md) |
 | Nutrition | Canonical personal foods and historical macro snapshots; BLS discovery and explicit OFF lookups; BLS reference import requires operator action | [Food discovery](food-discovery.md) |

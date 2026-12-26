@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-26",
     changes: [
       [
+        "Integrations",
+        "School calendar",
+        "Administrators can connect WebUntis and Moodle in Settings → Integrations and subscribe to exams, homework, deadlines and lesson changes from Google Calendar.",
+      ],
+      [
         "Workspace",
         "Quieter Next workout and Gym Occupancy cards",
         "Next workout no longer repeats its title above the workout name. Choose the gym shown on Home in Settings → Tracking preferences instead of on the card.",

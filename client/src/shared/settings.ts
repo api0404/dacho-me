@@ -25,14 +25,17 @@ export type SettingsId =
   | "owntracks"
   | "activitywatch"
   | "mcp"
-  | "widgets";
+  | "widgets"
+  | "school";
+// "admin" entries are only visible to administrators.
+export type SettingsGrant = keyof ModuleGrants | "admin";
 export const settingsUrl = (area: SettingsId) => "/more?settings=" + area;
 export type SettingsEntry = {
   key: SettingsId;
   title: string;
   description: string;
   icon: IconName;
-  grant?: keyof ModuleGrants;
+  grant?: SettingsGrant;
   href?: string;
 };
 type SettingsGroup = { label: string; rows: SettingsEntry[] };
@@ -192,6 +195,18 @@ export const integrationGroups: SettingsGroup[] = [
     ],
   },
   {
+    label: "School",
+    rows: [
+      {
+        key: "school",
+        title: "School calendar",
+        description: "WebUntis and Moodle as a calendar feed",
+        icon: "education",
+        grant: "admin",
+      },
+    ],
+  },
+  {
     label: "Files",
     rows: [
       {
@@ -220,7 +235,7 @@ export const settingsHref = (entry: SettingsEntry) =>
   entry.href || settingsUrl(entry.key);
 export function settingsAllowed(
   entry: SettingsEntry,
-  allowed: (grant: keyof ModuleGrants) => boolean,
+  allowed: (grant: SettingsGrant) => boolean,
 ) {
   if (entry.key === "widgets")
     return (
@@ -240,7 +255,7 @@ export function settingsAllowed(
 }
 export function visibleSettingsGroups(
   groups: SettingsGroup[],
-  allowed: (grant: keyof ModuleGrants) => boolean,
+  allowed: (grant: SettingsGrant) => boolean,
 ) {
   return groups
     .map((group) => ({

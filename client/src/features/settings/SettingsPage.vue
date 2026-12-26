@@ -10,7 +10,6 @@ import AppearanceSettings from "./AppearanceSettings.vue";
 import WorkspaceDevices from "./WorkspaceDevices.vue";
 import { apiJson } from "../../shared/api";
 import type { BoostcampStatus } from "../boostcamp/status";
-import type { ModuleGrants } from "../../shared/types";
 import {
   settingsGroups,
   integrationGroups,
@@ -20,7 +19,7 @@ import {
   settingsAllowed,
   visibleSettingsGroups,
 } from "../../shared/settings";
-import type { SettingsEntry } from "../../shared/settings";
+import type { SettingsEntry, SettingsGrant } from "../../shared/settings";
 import SettingsRow from "./SettingsRow.vue";
 import "./settings.css";
 const Account = defineAsyncComponent(
@@ -43,6 +42,7 @@ const Boostcamp = defineAsyncComponent(
 );
 const Widgets = defineAsyncComponent(() => import("./WidgetSettings.vue"));
 const Renpho = defineAsyncComponent(() => import("./RenphoSettings.vue"));
+const School = defineAsyncComponent(() => import("./SchoolSettings.vue"));
 const Skiline = defineAsyncComponent(() => import("./SkilineSettings.vue"));
 const Health = defineAsyncComponent(
   () => import("../activity/ActivitySettings.vue"),
@@ -55,8 +55,9 @@ const Tracking = defineAsyncComponent(() => import("./TrackingSettings.vue"));
 const area = computed(
   () => locationUrl.value.searchParams.get("settings") || "all",
 );
-const allowed = (key: keyof ModuleGrants) =>
-  appUser.value?.role === "admin" || appGrants.value?.[key] === true;
+const allowed = (key: SettingsGrant) =>
+  appUser.value?.role === "admin" ||
+  (key !== "admin" && appGrants.value?.[key] === true);
 const boostcampStatus = ref("Checking…"),
   healthStatus = ref("Checking…"),
   skilineStatus = ref("Checking…"),
@@ -292,6 +293,7 @@ watch(area, () => {
         <Health v-else-if="area === 'apple-health'" />
         <Skiline v-else-if="area === 'skiline'" />
         <Renpho v-else-if="area === 'renpho'" />
+        <School v-else-if="area === 'school'" />
         <Widgets v-else-if="area === 'widgets'" />
         <Notion v-else-if="area === 'notion'" />
         <Integrations

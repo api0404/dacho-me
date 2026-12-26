@@ -35,6 +35,7 @@ Start here rather than treating every Markdown file as a current specification.
 | [Notion webhooks](notion-webhooks.md) | Signed wakeups and polling fallback |
 | [Notion projection retirement](notion-projection-retirement.md) | One-time legacy cleanup and verification; not normal runtime behavior |
 | [Provider adapters and physical activity](roadmap/13-provider-adapters-and-physical-activity.md) | Shared runtime, Activity, API-only Skiline discovery and experimental RENPHO implemented in source; live acceptance separate |
+| [School calendar](school-integration.md) | Temporary WebUntis and Moodle calendar feed; implemented in source, live acceptance separate |
 
 ## Operations and verification
 
