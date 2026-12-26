@@ -1,5 +1,7 @@
 # PostgreSQL backup and recovery
 
+> Since 2026-12-26 the server makes nightly encrypted backups that personal computers fetch. See [dacho.me backups](../backup/README.md). The section below records the state before that.
+
 ## Verified on 2026-12-10
 
 The production PostgreSQL 16 cluster listens on a local socket. WAL archiving is off and both archive destinations are unset. The VPS has a root-only December 9 cutover archive with PostgreSQL dumps and protected legacy migration inputs. The repository, systemd timer and service inventory, and readable root cron configuration did not show a recurring dacho.me backup. Restic is installed. No dacho.me repository, off-host retention, recent successful upload, or provider-level VPS snapshot policy was verified. The cutover archive covers its capture date.

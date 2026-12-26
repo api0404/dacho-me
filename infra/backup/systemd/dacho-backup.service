@@ -1,0 +1,13 @@
+[Unit]
+Description=Back up dacho.me
+After=postgresql@16-dacho.service network-online.target
+Wants=network-online.target
+OnFailure=dacho-backup-alert@%n.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/dacho-backup backup
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=read-only
+TimeoutStartSec=1h

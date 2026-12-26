@@ -63,6 +63,7 @@ fi
   trap 'result=$?; echo "Python finished in $((SECONDS-started))s (exit $result)"' EXIT
   python3 -B -m unittest discover -s infra/release -p 'test_*.py'
   python3 -B -m unittest discover -s infra/shortcuts -p 'test_*.py'
+  python3 -B -m unittest discover -s infra/backup -p 'test_*.py'
 ) > >(tee "$RUNNER_TEMP/python.log" | sed -u 's/^/[python] /') 2>&1 &
 python=$!
 

@@ -1,0 +1,7 @@
+[Unit]
+Description=Test restoring the dacho.me backup every month
+[Timer]
+OnCalendar=*-*-02 04:15:00 Europe/Vienna
+Persistent=true
+[Install]
+WantedBy=timers.target

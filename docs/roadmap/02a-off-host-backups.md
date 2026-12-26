@@ -1,6 +1,6 @@
 # 02A — Recurring encrypted off-host backups
 
-**Status:** Planned; operational P0 gate open  
+**Status:** Server side live since 2026-12-26 ([setup](../../infra/backup/README.md)); gate stays open until a personal computer holds a copy  
 **Priority:** P0  
 **Roadmap:** [Post-cutover roadmap](README.md)  
 **Prerequisites:** [01](01-postgres-regressions-core.md) and [02](02-postgres-regressions-recovery.md) regression verification; owner-approved destination, cost, recovery objectives and maintenance window.
