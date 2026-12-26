@@ -4,6 +4,7 @@ import { joinPeriods, parseQrLink, pullWebuntis, readTimetable, totp } from "../
 import { moodleLink, pullMoodle, readMoodleCalendar } from "../dist/src/integrations/school/moodle.js";
 import { schoolTime } from "../dist/src/integrations/school/model.js";
 import { renderCalendar } from "../dist/src/integrations/school/calendar.js";
+import { knownNames, rename } from "../dist/src/integrations/school/names.js";
 import { http, publicAddress } from "../dist/src/integrations/school/http.js";
 import { ics, moodle, qr, school, timetable } from "./fixtures/school.mjs";
 
@@ -61,6 +62,21 @@ test("special events use their own title", () => {
   assert.equal(read({ status: "CANCELLED", lessonInfo: "Expert talk" }).title, "Cancelled: Expert talk");
   assert.equal(read({ lessonInfo: "Trip\nMeet at 8" }).detail, "Trip\nMeet at 8");
   assert.equal(read({}).title, "School event");
+});
+test("chosen names replace codes only where they are codes", () => {
+  const aliases = { subject: { AM: "Maths", D: "German" }, teacher: { AB: "Ms Example", D: "Wrong" } };
+  const item = (title, detail = "", source = "webuntis", kind = "lesson") => ({ source, kind, title, detail });
+  const show = (...args) => { const { title, detail } = rename(item(...args), aliases); return [title, detail]; };
+  assert.deepEqual(show("Exam: AM", "Applied AM\nTeacher: AB, CD\nTeacher: AB → none\nSubject: AM → D"),
+    ["Exam: Maths", "Applied AM\nTeacher: Ms Example, CD\nTeacher: Ms Example → none\nSubject: Maths → German"]);
+  assert.deepEqual(show("AM, D"), ["Maths, German", ""]);
+  assert.deepEqual(show("AMX"), ["AMX", ""]);
+  assert.deepEqual(show("constructor"), ["constructor", ""]);
+  assert.deepEqual(show("AM", "Teacher: AB", "moodle"), ["AM", "Teacher: AB"]);
+  const known = knownNames([item("AM", "Applied Maths\nTeacher: AB"), item("Changed: E", "Teacher: CD\nTeacher: AB → CD", "webuntis", "change"),
+    item("Expert talk", "", "webuntis", "change"), item("Exam: AM", "Chapter 3", "webuntis", "exam")], { subject: { OLD: "Gone" } });
+  assert.deepEqual(known.subject, [{ code: "AM", fullName: "Applied Maths", alias: "" }, { code: "E", fullName: "", alias: "" }, { code: "OLD", fullName: "", alias: "Gone" }]);
+  assert.deepEqual(known.teacher.map((t) => t.code), ["AB", "CD"]);
 });
 test("periods join across breaks but not across gaps, rooms or parallel lessons", () => {
   const lesson = (id, start, end, extra = {}) => ({ kind: "lesson", id, title: "A", location: "R1", detail: "", startsAt: new Date("2027-01-15T" + start + ":00Z"), endsAt: new Date("2027-01-15T" + end + ":00Z"), ...extra });

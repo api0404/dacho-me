@@ -12,9 +12,14 @@ type Source = {
   lastError: string | null;
   paused: boolean;
 };
+type Name = { code: string; fullName: string; alias: string };
+type NameKind = "subject" | "teacher";
 type Status = {
   sources: Source[];
   feedUrl: string | null;
+  examsUrl: string | null;
+  separateExams: boolean;
+  names: Record<NameKind, Name[]>;
   timetable: { lessons: number; until: string } | null;
   total: number;
   upcoming: {
@@ -45,6 +50,22 @@ const status = ref<Status>(),
 const empty = () => ({ link: "", server: "", school: "", user: "", key: "" });
 const form = ref(empty());
 const manual = ref(false);
+const nameGroups: { kind: NameKind; title: string }[] = [
+  { kind: "subject", title: "Subjects" },
+  { kind: "teacher", title: "Teachers" },
+];
+const names = ref<Record<NameKind, Record<string, string>>>({
+  subject: {},
+  teacher: {},
+});
+const separateExams = ref(false);
+function fillPreferences(value: Status) {
+  separateExams.value = value.separateExams;
+  for (const { kind } of nameGroups)
+    names.value[kind] = Object.fromEntries(
+      value.names[kind].map(({ code, alias }) => [code, alias]),
+    );
+}
 const base = "/school";
 const rows = computed(() =>
   providers.map((provider) => ({
@@ -68,7 +89,11 @@ async function act(action: () => Promise<Status>, done = "") {
     busy.value = false;
   }
 }
-onMounted(() => act(() => apiJson<Status>(base, { cache: "no-store" })));
+async function load() {
+  await act(() => apiJson<Status>(base, { cache: "no-store" }));
+  if (status.value) fillPreferences(status.value);
+}
+onMounted(load);
 function closeForm() {
   connecting.value = undefined;
   form.value = empty();
@@ -87,7 +112,9 @@ async function connect() {
       }),
     connectingTitle.value + " connected.",
   );
-  if (!error.value) closeForm();
+  if (error.value) return;
+  fillPreferences(status.value!);
+  closeForm();
 }
 const sync = (source: SourceId) =>
   act(() =>
@@ -107,10 +134,24 @@ async function disconnect(source: SourceId, title: string) {
     apiJson<Status>(base + "/sources/" + source, { method: "DELETE" }),
   );
 }
-async function copyFeed() {
+async function savePreferences() {
+  await act(
+    () =>
+      apiJson<Status>(base + "/preferences", {
+        method: "PUT",
+        body: JSON.stringify({
+          aliases: names.value,
+          separateExams: separateExams.value,
+        }),
+      }),
+    "Saved. Google Calendar shows it after its next refresh.",
+  );
+  if (!error.value) fillPreferences(status.value!);
+}
+async function copyFeed(url: string) {
   error.value = notice.value = "";
   try {
-    await navigator.clipboard.writeText(status.value!.feedUrl!);
+    await navigator.clipboard.writeText(url);
     notice.value = "Calendar link copied.";
   } catch {
     error.value = "Could not copy. Select the link and copy it manually.";
@@ -219,14 +260,72 @@ const when = (item: Status["upcoming"][number]) =>
           readonly
           @focus="($event.target as HTMLInputElement).select()"
       /></label>
-      <p class="muted">Anyone with this link can read your school items.</p>
+      <label v-if="status.examsUrl" class="school-feed"
+        >Exams link<input
+          :value="status.examsUrl"
+          readonly
+          @focus="($event.target as HTMLInputElement).select()"
+      /></label>
+      <p v-if="status.examsUrl" class="muted">
+        Add the exams link the same way, then pick its color in Google Calendar.
+      </p>
+      <p class="muted">
+        Anyone with {{ status.examsUrl ? "these links" : "this link" }} can read
+        your school items.
+      </p>
       <div class="page-toolbar-controls">
-        <button type="button" @click="copyFeed">Copy link</button>
+        <button type="button" @click="copyFeed(status.feedUrl)">
+          Copy link
+        </button>
+        <button
+          v-if="status.examsUrl"
+          type="button"
+          @click="copyFeed(status.examsUrl)"
+        >
+          Copy exams link
+        </button>
         <button type="button" :disabled="busy" @click="replaceFeed">
-          Replace link
+          Replace {{ status.examsUrl ? "links" : "link" }}
         </button>
       </div>
     </section>
+    <form
+      v-if="status?.feedUrl"
+      class="dashboard-panel dashboard-inset dashboard-stack school-preferences"
+      @submit.prevent="savePreferences"
+    >
+      <SectionHeading title="Names and exam color" />
+      <label class="school-check"
+        ><input v-model="separateExams" type="checkbox" /><span
+          >Put exams in their own calendar
+          <span class="muted"
+            >Google uses one color per calendar. Exams leave the main calendar and
+            get a second link you can color differently.</span
+          ></span
+        ></label
+      >
+      <template v-for="group in nameGroups" :key="group.kind">
+        <details v-if="status.names[group.kind].length">
+          <summary>
+            {{ group.title }} ({{ status.names[group.kind].length }})
+          </summary>
+          <div class="school-names">
+            <label v-for="name in status.names[group.kind]" :key="name.code"
+              >{{ name.code
+              }}<input
+                v-model="names[group.kind][name.code]"
+                autocomplete="off"
+                maxlength="100"
+                :placeholder="name.fullName || 'Name to show'"
+            /></label>
+          </div>
+        </details>
+      </template>
+      <p class="muted">Leave a name empty to keep the WebUntis code.</p>
+      <div class="page-toolbar-controls">
+        <button class="dashboard-primary" :disabled="busy">Save</button>
+      </div>
+    </form>
     <section
       v-if="status?.sources.length"
       class="dashboard-panel dashboard-inset"
@@ -341,6 +440,38 @@ const when = (item: Status["upcoming"][number]) =>
   gap: 6px;
 }
 .school-feed input {
+  width: 100%;
+  min-width: 0;
+}
+.school-feed + .school-feed {
+  margin-top: 12px;
+}
+.school-preferences {
+  width: 100%;
+  max-width: none;
+}
+.school-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.school-check > span,
+.school-check .muted {
+  display: block;
+}
+.school-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.school-names label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.school-names input {
   width: 100%;
   min-width: 0;
 }

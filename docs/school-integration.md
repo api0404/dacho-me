@@ -32,8 +32,12 @@ integration never changes or deletes events in other calendars.
 - Imports the full WebUntis timetable, exams, open homework and Moodle calendar
   events. Cancelled and changed lessons keep their slot with a prefix. Special
   events without a subject use the title WebUntis gives them.
-- Joins back-to-back periods of the same lesson into one block. Subject names are
-  the ones WebUntis uses.
+- Joins back-to-back periods of the same lesson into one block. Subjects and
+  teachers show their WebUntis code unless you name them under "Names and exam
+  color". Names apply when the feed is read, so saved items keep the codes.
+- Google Calendar uses one color per subscribed calendar. "Put exams in their own
+  calendar" moves exams from the main feed to a second link, `…/exams.ics`, that
+  can have its own color.
 - Checks each source every two hours. WebUntis covers 120 days ahead for exams
   and homework and about 12 weeks for the timetable. Moodle's standard export covers 60.
 - A failed or unreadable response removes nothing. WebUntis views that a school
@@ -74,5 +78,5 @@ Disconnect both sources and unsubscribe in Google Calendar, then:
 2. Remove the school lines from `server/server.ts`, `server/src/hosts/main.ts`,
    `client/src/shared/settings.ts`, `SettingsPage.vue`, `navigation-smoke.mjs`
    and the nginx configuration. `git grep -i school` lists them.
-3. Keep `0045-school.sql`, since applied migrations are checksummed. After that
+3. Keep `0045-school.sql` and `0046-school-preferences.sql`, since applied migrations are checksummed. After that
    release is stable, add a migration with `DROP SCHEMA school CASCADE`.

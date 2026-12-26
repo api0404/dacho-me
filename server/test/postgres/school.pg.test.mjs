@@ -22,7 +22,7 @@ test("school integration", async (t) => {
     const get = (headers) => app.inject({ url: "/school", headers });
     assert.equal((await get(browser)).statusCode, 401);
     assert.equal((await get(member.headers)).statusCode, 403);
-    assert.deepEqual((await get(admin.headers)).json(), { sources: [], feedUrl: null, timetable: null, total: 0, upcoming: [] });
+    assert.deepEqual((await get(admin.headers)).json(), { sources: [], feedUrl: null, examsUrl: null, separateExams: false, names: { subject: [], teacher: [] }, timetable: null, total: 0, upcoming: [] });
     const bad = await app.inject({ method: "PUT", url: "/school/sources/moodle", headers: admin.headers, payload: { link: "https://example.com/" } });
     assert.equal(bad.statusCode, 400);
     assert.match(bad.json().error, /not a Moodle calendar/);
@@ -42,6 +42,31 @@ test("school integration", async (t) => {
     assert.equal(status.timetable.lessons, 3);
     assert.equal(response.body.match(/^BEGIN:VEVENT/gm).length, 6);
     assert.equal((await feed("https://x/school/calendar/wrong.ics")).statusCode, 404);
+  });
+
+  await t.test("names and separate exams change the feed, not the saved items", async () => {
+    const member = await signIn(app, memberEmail), admin = await signIn(app, adminEmail);
+    const put = (payload, { headers } = admin) => app.inject({ method: "PUT", url: "/school/preferences", headers, payload });
+    const choice = { aliases: { subject: { MATH: " Maths ", ENG: " " }, teacher: { AB: "Ms Example" } }, separateExams: false };
+    assert.equal((await put(choice, member)).statusCode, 403);
+    assert.equal((await put({ ...choice, aliases: { subject: { MATH: "x".repeat(101) }, teacher: {} } })).statusCode, 400);
+    const before = await titles();
+    const named = (await put(choice)).json();
+    assert.deepEqual(named.names, { subject: [{ code: "MATH", fullName: "", alias: "Maths" }], teacher: [{ code: "AB", fullName: "", alias: "Ms Example" }] });
+    assert.equal(named.examsUrl, null);
+    const all = (await feed(named.feedUrl)).body;
+    assert.match(all, /SUMMARY:Exam: Maths/);
+    assert.match(all, /Teacher: Ms Example/);
+    assert.doesNotMatch(all, /MATH/);
+    assert.deepEqual(await titles(), before);
+    const split = (await put({ ...choice, separateExams: true })).json();
+    const main = (await feed(split.feedUrl)).body, only = (await feed(split.examsUrl)).body;
+    assert.doesNotMatch(main, /SUMMARY:Exam/);
+    assert.match(only, /X-WR-CALNAME:School exams/);
+    assert.deepEqual(only.match(/^SUMMARY:.*/gm).map((l) => l.trim()), ["SUMMARY:Exam: Maths"]);
+    assert.equal(main.match(/^BEGIN:VEVENT/gm).length + 1, all.match(/^BEGIN:VEVENT/gm).length);
+    assert.equal((await feed("https://x/school/calendar/wrong/exams.ics")).statusCode, 404);
+    await service.savePreferences(user, { aliases: { subject: {}, teacher: {} }, separateExams: false });
   });
 
   await t.test("a failed connection keeps the working one", async () => {

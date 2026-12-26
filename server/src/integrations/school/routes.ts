@@ -4,6 +4,7 @@ import {
   connectSchool,
   disconnectSchool,
   replaceFeed,
+  savePreferences,
   schoolFeed,
   schoolStatus,
   sourceId,
@@ -20,11 +21,21 @@ export async function registerSchoolRoutes(app: FastifyInstance) {
         .type("text/calendar; charset=utf-8")
         .send(await schoolFeed(request.params.token)),
   );
+  app.get<{ Params: { token: string } }>(
+    "/school/calendar/:token/exams.ics",
+    async (request, reply) =>
+      reply
+        .type("text/calendar; charset=utf-8")
+        .send(await schoolFeed(request.params.token, true)),
+  );
   await app.register(async (scope) => {
     scope.addHook("onRequest", requireAdmin);
     scope.get("/school", (request) => schoolStatus(request.principal!.id));
     scope.post("/school/calendar", (request) =>
       replaceFeed(request.principal!.id),
+    );
+    scope.put("/school/preferences", (request) =>
+      savePreferences(request.principal!.id, request.body),
     );
     scope.put<Source>("/school/sources/:source", (request) =>
       connectSchool(

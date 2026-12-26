@@ -9,7 +9,12 @@ import {
   postgresPool,
 } from "../../shared/postgres.js";
 import { startPoller } from "../runtime/poller.js";
-import { renderCalendar, withoutRepeats, type FeedItem } from "./calendar.js";
+import {
+  isExam,
+  renderCalendar,
+  withoutRepeats,
+  type FeedItem,
+} from "./calendar.js";
 import { http, type Http } from "./http.js";
 import {
   SchoolError,
@@ -18,6 +23,12 @@ import {
   type SourceId,
 } from "./model.js";
 import { moodleLink, pullMoodle } from "./moodle.js";
+import {
+  knownNames,
+  preferencesInput,
+  rename,
+  type Aliases,
+} from "./names.js";
 import { parseQrLink, pullWebuntis, webuntisSecret } from "./webuntis.js";
 
 const adapters: Record<
@@ -255,9 +266,37 @@ export async function replaceFeed(user: string) {
   return schoolStatus(user);
 }
 
+type Preferences = {
+  aliases: Aliases;
+  separateExams: boolean;
+  updatedAt: Date | null;
+};
+async function preferences(user: string): Promise<Preferences> {
+  const { rows } = await postgresConnection().query<Preferences>(
+    `SELECT aliases,separate_exams AS "separateExams",updated_at AS "updatedAt"
+    FROM school.preferences WHERE user_id=$1`,
+    [user],
+  );
+  return rows[0] ?? { aliases: {}, separateExams: false, updatedAt: null };
+}
+export async function savePreferences(user: string, input: unknown) {
+  const parsed = preferencesInput.safeParse(input);
+  if (!parsed.success)
+    throw new HttpError(400, "Names can have at most 100 characters.");
+  await postgresConnection().query(
+    `INSERT INTO school.preferences(user_id,aliases,separate_exams) VALUES($1,$2,$3)
+    ON CONFLICT(user_id) DO UPDATE SET aliases=excluded.aliases,
+    separate_exams=excluded.separate_exams,updated_at=now()`,
+    [user, JSON.stringify(parsed.data.aliases), parsed.data.separateExams],
+  );
+  return schoolStatus(user);
+}
+
 const itemColumns = `i.source,i.kind,i.id,i.title,i.starts_at AS "startsAt",i.ends_at AS "endsAt",
   i.day::text AS day,i.location,i.detail,i.updated_at AS "updatedAt"`;
-export async function schoolFeed(token: string) {
+// With separate exams, the main feed leaves them to the exams feed, so nothing
+// appears twice and each calendar can have its own color.
+export async function schoolFeed(token: string, examsOnly = false) {
   const db = postgresConnection();
   const {
     rows: [feed],
@@ -271,7 +310,16 @@ export async function schoolFeed(token: string) {
     `SELECT ${itemColumns} FROM school.items i WHERE i.user_id=$1 ORDER BY i.starts_at,i.id`,
     [feed.user_id],
   );
-  return renderCalendar(rows);
+  const { aliases, separateExams, updatedAt } = await preferences(feed.user_id);
+  const items = withoutRepeats(rows)
+    .filter((item) => (examsOnly ? isExam(item) : !separateExams || !isExam(item)))
+    .map((item) => ({
+      ...rename(item, aliases),
+      // A new name counts as an update for calendar services.
+      updatedAt:
+        updatedAt && updatedAt > item.updatedAt ? updatedAt : item.updatedAt,
+    }));
+  return renderCalendar(items, examsOnly ? "School exams" : "School");
 }
 
 export async function schoolStatus(user: string) {
@@ -293,21 +341,28 @@ export async function schoolStatus(user: string) {
     [user],
   );
   const { rows } = await db.query<FeedItem>(
-    `SELECT ${itemColumns} FROM school.items i WHERE i.user_id=$1 AND i.ends_at>=now() ORDER BY i.starts_at,i.id`,
+    `SELECT ${itemColumns} FROM school.items i WHERE i.user_id=$1 ORDER BY i.starts_at,i.id`,
     [user],
   );
-  const items = withoutRepeats(rows);
+  const { aliases, separateExams } = await preferences(user);
+  const now = new Date();
+  const items = withoutRepeats(rows.filter((item) => item.endsAt >= now)).map(
+    (item) => rename(item, aliases),
+  );
   const lessons = items.filter((item) => timetableKinds.includes(item.kind));
   // Regular lessons would bury everything that needs attention.
   const upcoming = items.filter((item) => item.kind !== "lesson");
+  const address =
+    feed &&
+    appOrigin +
+      "/api/school/calendar/" +
+      unseal(user, secretField("feed"), feed.token_secret);
   return {
     sources,
-    feedUrl: feed
-      ? appOrigin +
-        "/api/school/calendar/" +
-        unseal(user, secretField("feed"), feed.token_secret) +
-        ".ics"
-      : null,
+    feedUrl: address ? address + ".ics" : null,
+    examsUrl: address && separateExams ? address + "/exams.ics" : null,
+    separateExams,
+    names: knownNames(rows, aliases),
     timetable: lessons.length
       ? { lessons: lessons.length, until: lessons.at(-1)!.startsAt }
       : null,

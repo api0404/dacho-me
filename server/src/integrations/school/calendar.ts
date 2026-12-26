@@ -53,14 +53,17 @@ export function withoutRepeats<
   );
 }
 
-export function renderCalendar(items: FeedItem[]) {
+export const isExam = (item: { kind: string }) =>
+  item.kind === "exam" || item.kind === "lesson-exam";
+
+export function renderCalendar(items: FeedItem[], name = "School") {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//dacho.me//School//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:School",
+    "X-WR-CALNAME:" + escape(name),
     "REFRESH-INTERVAL;VALUE=DURATION:PT2H",
     "X-PUBLISHED-TTL:PT2H",
   ];

@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 
 const web = fileURLToPath(new URL("../dist", import.meta.url));
 const shots = process.env.SCHOOL_SCREENSHOTS;
-let role = "admin", status = { sources: [], feedUrl: null, timetable: null, total: 0, upcoming: [] };
+let role = "admin", status = { sources: [], feedUrl: null, examsUrl: null, separateExams: false, names: { subject: [], teacher: [] }, timetable: null, total: 0, upcoming: [] };
 const puts = [];
+let saved;
 const connected = (source, extra = {}) => ({ source, lastSuccess: "2026-12-26T09:00:00Z", lastError: null, paused: false, ...extra });
 const server = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://127.0.0.1");
@@ -18,12 +19,20 @@ const server = createServer(async (req, res) => {
   if (pathname === "/auth/get-session") return json({ user: { id: "tester", name: "Tester", role } });
   if (pathname === "/api/account/access") return json({ modules: { files: true, nutrition: true, weight: true, boostcamp: true } });
   if (pathname === "/api/school") return json(status);
+  if (pathname === "/api/school/preferences") {
+    saved = JSON.parse(body);
+    status = { ...status, separateExams: saved.separateExams, examsUrl: status.feedUrl.replace(".ics", "/exams.ics") };
+    for (const kind of ["subject", "teacher"]) status.names[kind] = status.names[kind].map((n) => ({ ...n, alias: saved.aliases[kind][n.code] }));
+    return json(status);
+  }
   if (pathname.startsWith("/api/school/sources/") && req.method === "PUT") {
     puts.push([pathname.split("/").pop(), JSON.parse(body)]);
     if (puts.length === 1) return json({ error: "This is not a complete WebUntis QR code link." }, 400);
     status = {
       sources: [connected("webuntis", { lastError: "Not available: exams." }), connected("moodle", { paused: true, lastError: "Moodle no longer accepts this calendar link. Create a new one and reconnect." })],
-      feedUrl: "https://app.dacho.me/api/school/calendar/sample-token-sample-token-sample-token-1234.ics", timetable: { lessons: 212, until: "2027-03-19T12:00:00Z" }, total: 24,
+      feedUrl: "https://app.dacho.me/api/school/calendar/sample-token-sample-token-sample-token-1234.ics", examsUrl: null, separateExams: false,
+      names: { subject: [{ code: "AM", fullName: "Applied mathematics", alias: "" }, { code: "POS_C#_T", fullName: "", alias: "Coding" }], teacher: [{ code: "ABCD", fullName: "", alias: "" }] },
+      timetable: { lessons: 212, until: "2027-03-19T12:00:00Z" }, total: 24,
       upcoming: [
         { key: "a", title: "Exam: MATH", startsAt: "2027-01-12T07:00:00Z", day: null, location: "R1" },
         { key: "b", title: "Homework: ENG", startsAt: "2027-01-13T23:00:00Z", day: "2027-01-14", location: "" },
@@ -59,6 +68,16 @@ try {
   assert.match(await page.getByLabel("Private link").inputValue(), /\.ics$/);
   await page.getByText(/Next 2 of 24/).waitFor();
   await page.getByText(/212 lesson blocks until/).waitFor();
+  assert.equal(await page.getByLabel("Exams link").count(), 0);
+  await page.getByText("Subjects (2)").click();
+  await page.getByText("Teachers (1)").click();
+  await page.getByLabel("AM", { exact: true }).fill("Maths");
+  await page.getByLabel("ABCD", { exact: true }).fill("Ms Example");
+  await page.getByLabel(/Put exams in their own calendar/).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText(/^Saved\./).waitFor();
+  assert.deepEqual(saved, { aliases: { subject: { AM: "Maths", "POS_C#_T": "Coding" }, teacher: { ABCD: "Ms Example" } }, separateExams: true });
+  assert.match(await page.getByLabel("Exams link").inputValue(), /exams\.ics$/);
   if (shots) await page.screenshot({ path: shots + "/desktop.png", fullPage: true });
   await page.setViewportSize({ width: 360, height: 800 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "No horizontal overflow");
