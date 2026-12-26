@@ -192,20 +192,44 @@ export function sweep(rows: Interval[], first: number, last: number): Span[] {
     (a, b) => a.start - b.start || a.device.localeCompare(b.device),
   );
 }
-export function spanCategory(s: Span, categoryRules: Rule[] = []) {
-  const exact = categoryRules.find((rule) =>
-    rule.kind === "app"
-      ? s.app === normalized(rule.pattern)
-      : rule.kind === "domain" && s.domain === rule.pattern,
+type Matcher = {
+  exact: Map<string, number>;
+  suffix: Map<string, number>;
+};
+const matchers = new WeakMap<Rule[], Matcher>();
+// Index each loaded rule list once. The lowest index wins, as in a linear scan.
+function matcher(categoryRules: Rule[]): Matcher {
+  const cached = matchers.get(categoryRules);
+  if (cached) return cached;
+  const result: Matcher = { exact: new Map(), suffix: new Map() };
+  categoryRules.forEach((rule, index) => {
+    const map = rule.kind === "domain_suffix" ? result.suffix : result.exact;
+    const key =
+      rule.kind === "app"
+        ? "app:" + normalized(rule.pattern)
+        : rule.kind === "domain"
+          ? "domain:" + rule.pattern
+          : rule.pattern;
+    if (!map.has(key)) map.set(key, index);
+  });
+  matchers.set(categoryRules, result);
+  return result;
+}
+const NO_RULES: Rule[] = [];
+export function spanCategory(s: Span, categoryRules: Rule[] = NO_RULES) {
+  const { exact, suffix } = matcher(categoryRules);
+  let index = Math.min(
+    exact.get("app:" + s.app) ?? Infinity,
+    exact.get("domain:" + s.domain) ?? Infinity,
   );
-  const match =
-    exact ??
-    categoryRules.find(
-      (rule) =>
-        rule.kind === "domain_suffix" &&
-        !!s.domain &&
-        (s.domain === rule.pattern || s.domain.endsWith("." + rule.pattern)),
-    );
+  if (index === Infinity && s.domain) {
+    // Try the hostname itself, then each parent domain.
+    for (let name = s.domain; ; name = name.slice(name.indexOf(".") + 1)) {
+      index = Math.min(index, suffix.get(name) ?? Infinity);
+      if (!name.includes(".")) break;
+    }
+  }
+  const match = index === Infinity ? undefined : categoryRules[index];
   return (
     match?.category ??
     (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(s.app ?? "")

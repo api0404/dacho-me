@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-const {sweep,summarize}=await import("../dist/src/domains/digital-activity/analytics.js");
+const {sweep,summarize,spanCategory}=await import("../dist/src/domains/digital-activity/analytics.js");
 const {activityCalendar}=await import("../dist/src/domains/activity/model.js");
 const row=(device,stream,start,end,fields)=>({device,stream,start,end,app:null,domain:null,afk:null,...fields});
 test("Digital Activity intersects AFK, merges heartbeats, and does not double count concurrent devices",()=>{
@@ -55,4 +55,32 @@ test("Static foreground, missing AFK, and conflicting windows are not inferred",
   const conflicting=sweep([...windows,row("a","window",0,end,{app:"code"}),row("a","afk",0,end,{afk:"not-afk"})],0,end);
   assert.equal(conflicting[0].reason,"window_conflict");
   assert.equal(summarize(conflicting,0,end).estimatedUnique,0);
+});
+
+test("Category rules keep first-match order, exact precedence and domain boundaries",()=>{
+  const at=(app,domain=null)=>({device:"d",start:0,end:1,state:"active",app,domain});
+  const rules=[
+    {kind:"domain_suffix",pattern:"example.com",category:"Parent"},
+    {kind:"domain_suffix",pattern:"docs.example.com",category:"Child"},
+    {kind:"domain",pattern:"docs.example.com",category:"Exact"},
+    {kind:"app",pattern:"Code.exe",category:"Editor"},
+    {kind:"app",pattern:"code",category:"Later"},
+  ];
+  assert.equal(spanCategory(at("brave","a.docs.example.com"),rules),"Parent");
+  assert.equal(spanCategory(at("brave","example.com"),rules),"Parent");
+  assert.equal(spanCategory(at("code","docs.example.com"),rules),"Exact");
+  assert.equal(spanCategory(at("code"),rules),"Editor");
+  assert.equal(spanCategory(at("brave","notexample.com"),rules),"Browser");
+  assert.equal(spanCategory(at("other"),rules),"Uncategorized");
+  assert.equal(spanCategory(at("code")),"Development");
+  // Compare with a plain ordered scan over generated rules.
+  const domains=["a.com","b.a.com","c.b.a.com","x.com"],apps=["code","brave"];
+  let seed=7;const pick=(list)=>list[Math.floor((seed=(seed*1103515245+12345)%2147483648)/65536)%list.length];
+  for(let round=0;round<500;round++){
+    const list=Array.from({length:6},(_,i)=>{const kind=pick(["app","domain","domain_suffix"]);return{kind,pattern:pick(kind==="app"?apps:domains),category:"c"+i};});
+    const s=at(pick(apps),pick([null,...domains]));
+    const expected=list.find(r=>r.kind==="app"?r.pattern===s.app:r.kind==="domain"&&r.pattern===s.domain)
+      ??list.find(r=>r.kind==="domain_suffix"&&s.domain&&(s.domain===r.pattern||s.domain.endsWith("."+r.pattern)));
+    assert.equal(spanCategory(s,list),expected?.category??(s.app==="code"?"Development":"Browser"));
+  }
 });

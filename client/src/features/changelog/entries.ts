@@ -9,6 +9,11 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Integrations",
+        "Room for more Digital Activity rules",
+        "Save up to 1,000 category rules instead of 100. Connected assistants can page through rules or filter them by category, and get a shorter response after adding rules.",
+      ],
+      [
+        "Integrations",
         "School calendar",
         "Administrators can connect WebUntis and Moodle in Settings → Integrations and subscribe to the full timetable, exams, homework and deadlines from Google Calendar. Give subjects and teachers your own names, and put exams in a separately colored calendar.",
       ],

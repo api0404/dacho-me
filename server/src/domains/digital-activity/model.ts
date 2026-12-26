@@ -77,6 +77,9 @@ export const batchSchema = z.strictObject({
   sourceVersion: version.optional(),
   partitions: z.array(z.unknown()).min(1).max(24),
 });
+// Keep in sync with the category_rules priority constraint and the client limit.
+export const MAX_RULES = 1000;
+export const RULE_BATCH = 100;
 export const rulesSchema = z
   .array(
     z
@@ -91,7 +94,8 @@ export const rulesSchema = z
           : publicHostname(r.pattern),
       ),
   )
-  .max(100);
+  .max(MAX_RULES);
+export const ruleBatchSchema = rulesSchema.min(1).max(RULE_BATCH);
 export type Rule = z.infer<typeof rulesSchema>[number];
 export const deviceInput = z.strictObject({
   label: z.string().trim().min(1).max(80),

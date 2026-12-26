@@ -150,8 +150,11 @@ export async function registerDigitalActivity(app: FastifyInstance) {
     devices: await devices(user(r)),
     rules: await rules(user(r)),
   }));
-  app.put("/digital-activity/rules", limited, (r) =>
-    saveRules(user(r), parse(rulesSchema, r.body)),
+  // The whole ordered list is replaced, so allow for the maximum rule count.
+  app.put(
+    "/digital-activity/rules",
+    { ...limited, bodyLimit: 512 * 1024 },
+    (r) => saveRules(user(r), parse(rulesSchema, r.body)),
   );
   app.post("/digital-activity/devices", limited, async (r, reply) => {
     const p = parse(deviceInput, r.body);
