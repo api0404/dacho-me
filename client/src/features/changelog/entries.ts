@@ -17,6 +17,11 @@ export const changelog: readonly Period[] = [
         "Ski activity time intervals",
         "See estimated ski-day times in Activity and Timeline, correct them manually, and restore the Skiline estimate without changing the imported duration.",
       ],
+      [
+        "Workspace",
+        "Reliable return to Timeline",
+        "Going back to Timeline from a linked source on desktop no longer occasionally jumps to the top of the day.",
+      ],
     ],
   },
   {
