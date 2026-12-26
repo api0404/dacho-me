@@ -209,11 +209,20 @@ export function readTimetable(value: unknown): Lesson[] {
           .map((e) => e![name] || e!.displayName || e!.longName || e!.shortName)
           .filter(Boolean)
           .join(", ");
+      const lessonSubject =
+        names("current", "SUBJECT") || names("removed", "SUBJECT");
+      // Special events have no subject and carry their title in a text field.
       const subject =
-        names("current", "SUBJECT") ||
-        names("removed", "SUBJECT") ||
-        entry.name ||
-        "Lesson";
+        lessonSubject ||
+        [
+          entry.name,
+          names("current", "INFO"),
+          entry.lessonInfo,
+          entry.substitutionText,
+        ]
+          .map((value) => value.split("\n")[0]!.trim())
+          .find(Boolean) ||
+        "School event";
       const fullName =
         names("current", "SUBJECT", "longName") ||
         names("removed", "SUBJECT", "longName");
@@ -247,7 +256,7 @@ export function readTimetable(value: unknown): Lesson[] {
       const prefix = {
         cancelled: "Cancelled: ",
         "lesson-exam": "Exam: ",
-        change: "Changed: ",
+        change: lessonSubject ? "Changed: " : "",
         lesson: "",
       }[kind];
       lessons.push({
@@ -263,9 +272,9 @@ export function readTimetable(value: unknown): Lesson[] {
           fullName === subject ? "" : fullName,
           teacher && "Teacher: " + teacher,
           ...replaced,
-          entry.substitutionText,
-          entry.name === subject ? "" : entry.name,
-          entry.lessonInfo,
+          ...[entry.substitutionText, entry.name, entry.lessonInfo].map((value) =>
+            value === subject ? "" : value,
+          ),
         ),
       });
     }

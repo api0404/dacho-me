@@ -30,7 +30,8 @@ integration never changes or deletes events in other calendars.
 ## Behavior
 
 - Imports the full WebUntis timetable, exams, open homework and Moodle calendar
-  events. Cancelled and changed lessons keep their slot with a prefix.
+  events. Cancelled and changed lessons keep their slot with a prefix. Special
+  events without a subject use the title WebUntis gives them.
 - Joins back-to-back periods of the same lesson into one block. Subject names are
   the ones WebUntis uses.
 - Checks each source every two hours. WebUntis covers 120 days ahead for exams

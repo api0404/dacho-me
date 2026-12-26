@@ -52,6 +52,16 @@ test("an unknown timetable shape is an error, not an empty timetable", () => {
   assert.throws(() => readTimetable({ unexpected: [] }));
   assert.equal(readTimetable(timetable).length, 5);
 });
+test("special events use their own title", () => {
+  const read = (extra) => readTimetable({ days: [{ gridEntries: [{ ids: [1], duration: { start: "2027-01-15T09:50", end: "2027-01-15T11:45" }, type: "EVENT", status: "CHANGED", ...extra }] }] })[0];
+  for (const field of ["name", "lessonInfo", "substitutionText"]) {
+    const event = read({ [field]: "Expert talk" });
+    assert.deepEqual([event.title, event.detail, event.kind], ["Expert talk", "", "change"], field);
+  }
+  assert.equal(read({ status: "CANCELLED", lessonInfo: "Expert talk" }).title, "Cancelled: Expert talk");
+  assert.equal(read({ lessonInfo: "Trip\nMeet at 8" }).detail, "Trip\nMeet at 8");
+  assert.equal(read({}).title, "School event");
+});
 test("periods join across breaks but not across gaps, rooms or parallel lessons", () => {
   const lesson = (id, start, end, extra = {}) => ({ kind: "lesson", id, title: "A", location: "R1", detail: "", startsAt: new Date("2027-01-15T" + start + ":00Z"), endsAt: new Date("2027-01-15T" + end + ":00Z"), ...extra });
   const blocks = joinPeriods([
