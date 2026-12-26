@@ -30,7 +30,7 @@ const server = createServer(async (req, res) => {
     "/api/training/sports/providers": { skiline: { state: "connected" } },
     "/api/boostcamp/status": { boostcampConnected: true },
     "/api/weight/renpho": emptyRenpho,
-    "/api/school": { sources: [], feedUrl: null, total: 0, upcoming: [] },
+    "/api/school": { sources: [], feedUrl: null, timetable: null, total: 0, upcoming: [] },
     "/api/weight/renpho/sync": {
       ...emptyRenpho, state: "invalid_response", lastError: "invalid_response",
       lastErrorMessage: "RENPHO returned an unreadable measurement history. Try syncing again.",

@@ -15,6 +15,7 @@ type Source = {
 type Status = {
   sources: Source[];
   feedUrl: string | null;
+  timetable: { lessons: number; until: string } | null;
   total: number;
   upcoming: {
     key: string;
@@ -28,7 +29,7 @@ const providers: { id: SourceId; title: string; about: string }[] = [
   {
     id: "webuntis",
     title: "WebUntis",
-    about: "Exams, homework and lessons that are cancelled or changed.",
+    about: "Your full timetable with cancellations and changes, exams and homework.",
   },
   {
     id: "moodle",
@@ -231,7 +232,14 @@ const when = (item: Status["upcoming"][number]) =>
       class="dashboard-panel dashboard-inset"
     >
       <SectionHeading title="Coming up" />
-      <p v-if="!status.total" class="muted">Nothing coming up.</p>
+      <p v-if="status.timetable" class="muted">
+        Timetable: {{ status.timetable.lessons }} lesson blocks until
+        {{ new Date(status.timetable.until).toLocaleDateString() }}. Regular
+        lessons are only in the calendar feed.
+      </p>
+      <p v-if="!status.total" class="muted">
+        No exams, deadlines or changes coming up.
+      </p>
       <ul v-else class="school-items">
         <li v-for="item in status.upcoming" :key="item.key">
           <strong>{{ item.title }}</strong>

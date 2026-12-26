@@ -8,6 +8,7 @@ import {
   addDays,
   schoolDay,
   schoolTime,
+  timetableKinds,
   SchoolError,
   type Pulled,
   type SchoolItem,
@@ -183,9 +184,9 @@ export function readHomework(value: unknown): SchoolItem[] {
       detail: item.text,
     }));
 }
-export function readTimetable(value: unknown) {
-  const exams: SchoolItem[] = [],
-    changes: SchoolItem[] = [];
+type Lesson = SchoolItem & { kind: string };
+export function readTimetable(value: unknown): Lesson[] {
+  const lessons: Lesson[] = [];
   for (const day of timetableResponse.parse(value).days)
     for (const entry of day.gridEntries ?? []) {
       const slots = [
@@ -197,11 +198,15 @@ export function readTimetable(value: unknown) {
         entry.position6,
         entry.position7,
       ].flatMap((p) => p ?? []);
-      const names = (which: "current" | "removed", kind: string) =>
+      const names = (
+        which: "current" | "removed",
+        kind: string,
+        name: "shortName" | "longName" = "shortName",
+      ) =>
         slots
           .map((slot) => slot[which])
           .filter((e) => e?.type.toUpperCase() === kind)
-          .map((e) => e!.shortName || e!.displayName || e!.longName)
+          .map((e) => e![name] || e!.displayName || e!.longName || e!.shortName)
           .filter(Boolean)
           .join(", ");
       const subject =
@@ -209,16 +214,11 @@ export function readTimetable(value: unknown) {
         names("removed", "SUBJECT") ||
         entry.name ||
         "Lesson";
+      const fullName =
+        names("current", "SUBJECT", "longName") ||
+        names("removed", "SUBJECT", "longName");
       const at = (local: string) =>
         schoolTime(local.slice(0, 10), local.slice(11, 16));
-      const item = {
-        id: entry.ids?.length
-          ? entry.ids.join("-")
-          : entry.duration.start + " " + subject,
-        startsAt: at(entry.duration.start),
-        endsAt: at(entry.duration.end),
-        location: names("current", "ROOM"),
-      };
       const replaced = (
         [
           ["Subject", "SUBJECT"],
@@ -235,22 +235,70 @@ export function readTimetable(value: unknown) {
             " → " +
             (names("current", kind) || "none"),
         );
-      const note = lines(
-        ...replaced,
-        entry.substitutionText,
-        entry.name,
-        entry.lessonInfo,
-      );
+      const teacher = names("current", "TEACHER");
       const status = entry.status.toUpperCase();
-      const cancelled = status.includes("CANCEL");
-      if (entry.type.toUpperCase().includes("EXAM") && !cancelled)
-        exams.push({ ...item, title: "Exam: " + subject, detail: note });
-      else if (cancelled)
-        changes.push({ ...item, title: "Cancelled: " + subject, detail: note });
-      else if (replaced.length || entry.substitutionText || status === "CHANGED")
-        changes.push({ ...item, title: "Changed: " + subject, detail: note });
+      const kind = status.includes("CANCEL")
+        ? "cancelled"
+        : entry.type.toUpperCase().includes("EXAM")
+          ? "lesson-exam"
+          : replaced.length || entry.substitutionText || status === "CHANGED"
+            ? "change"
+            : "lesson";
+      const prefix = {
+        cancelled: "Cancelled: ",
+        "lesson-exam": "Exam: ",
+        change: "Changed: ",
+        lesson: "",
+      }[kind];
+      lessons.push({
+        kind,
+        id: entry.ids?.length
+          ? entry.ids.join("-")
+          : entry.duration.start + " " + subject,
+        title: prefix + subject,
+        startsAt: at(entry.duration.start),
+        endsAt: at(entry.duration.end),
+        location: names("current", "ROOM"),
+        detail: lines(
+          fullName === subject ? "" : fullName,
+          teacher && "Teacher: " + teacher,
+          ...replaced,
+          entry.substitutionText,
+          entry.name === subject ? "" : entry.name,
+          entry.lessonInfo,
+        ),
+      });
     }
-  return { exams, changes };
+  return lessons;
+}
+
+// WebUntis lists single periods. Join periods that differ only in time and are
+// separated by at most a normal break.
+export function joinPeriods(lessons: Lesson[]): Lesson[] {
+  const joined: Lesson[] = [];
+  const open = new Map<string, Lesson>();
+  for (const lesson of [...lessons].sort(
+    (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+  )) {
+    const key = JSON.stringify([
+      lesson.kind,
+      lesson.title,
+      lesson.location,
+      lesson.detail,
+    ]);
+    const previous = open.get(key);
+    const gap = previous
+      ? lesson.startsAt.getTime() - previous.endsAt.getTime()
+      : -1;
+    if (previous && gap >= 0 && gap <= 20 * 60000)
+      previous.endsAt = lesson.endsAt;
+    else {
+      const block = { ...lesson };
+      joined.push(block);
+      open.set(key, block);
+    }
+  }
+  return joined;
 }
 
 function parseJson(body: string): unknown {
@@ -366,7 +414,8 @@ export async function pullWebuntis(
       parseJson(await get("api/homeworks/lessons", range)),
     );
   });
-  await attempt("lesson changes", async () => {
+  let timetableUntil: Date | undefined;
+  await attempt("timetable", async () => {
     const token = (await get("api/token/new")).trim().replace(/^"|"$/g, "");
     const claims = z
       .object({ tenant_id: z.union([z.string(), z.number()]).optional() })
@@ -378,26 +427,42 @@ export async function pullWebuntis(
     headers.Authorization = "Bearer " + token;
     if (claims.tenant_id !== undefined)
       headers["Tenant-Id"] = String(claims.tenant_id);
-    const { exams, changes } = readTimetable(
-      parseJson(
-        await get("api/rest/view/v1/timetable/entries", {
-          start: from,
-          end: addDays(today, 28),
-          format: "4",
-          resourceType: "STUDENT",
-          resources: String(elemId),
-          periodTypes: "",
-          timetableType: "MY_TIMETABLE",
-        }),
-      ),
-    );
-    kinds["lesson-exam"] = exams;
-    kinds.change = changes;
+    const lessons = new Map<string, Lesson>();
+    // Large ranges are slow. Requests share a boundary day so none is missed.
+    for (let part = 0; part < 3; part++) {
+      const start = addDays(from, part * 30);
+      try {
+        for (const lesson of readTimetable(
+          parseJson(
+            await get("api/rest/view/v1/timetable/entries", {
+              start,
+              end: addDays(start, 30),
+              format: "4",
+              resourceType: "STUDENT",
+              resources: String(elemId),
+              periodTypes: "",
+              timetableType: "MY_TIMETABLE",
+            }),
+          ),
+        ))
+          lessons.set(lesson.id, lesson);
+      } catch (error) {
+        if (!part) throw error;
+        // The next school year may not exist yet. Keep what was readable.
+        timetableUntil = schoolTime(start);
+        unavailable.push("timetable from " + start);
+        break;
+      }
+    }
+    for (const kind of timetableKinds) kinds[kind] = [];
+    for (const { kind, ...lesson } of joinPeriods([...lessons.values()]))
+      if (!timetableUntil || lesson.startsAt < timetableUntil)
+        kinds[kind]!.push(lesson);
   });
   if (!Object.keys(kinds).length)
     throw new SchoolError(
       "unavailable",
       "WebUntis accepted the sign-in but returned no school data.",
     );
-  return { kinds, unavailable };
+  return { kinds, unavailable, timetableUntil };
 }

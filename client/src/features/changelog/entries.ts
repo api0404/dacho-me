@@ -10,7 +10,7 @@ export const changelog: readonly Period[] = [
       [
         "Integrations",
         "School calendar",
-        "Administrators can connect WebUntis and Moodle in Settings → Integrations and subscribe to exams, homework, deadlines and lesson changes from Google Calendar.",
+        "Administrators can connect WebUntis and Moodle in Settings → Integrations and subscribe to the full timetable, exams, homework and deadlines from Google Calendar.",
       ],
       [
         "Workspace",

@@ -21,19 +21,28 @@ Google chooses its own refresh interval for subscribed calendars, often many
 hours. Same-day lesson changes can arrive too late, so WebUntis stays the
 authority for those.
 
+## Replacing manual lessons
+
+Keep manually created lesson events until the feed has been compared with them in
+Google Calendar for at least one full week. Then delete the manual series. The
+integration never changes or deletes events in other calendars.
+
 ## Behavior
 
-- Imports exams, open homework, cancelled or changed lessons, and Moodle calendar
-  events. Regular lessons are left out because they are already in the calendar.
+- Imports the full WebUntis timetable, exams, open homework and Moodle calendar
+  events. Cancelled and changed lessons keep their slot with a prefix.
+- Joins back-to-back periods of the same lesson into one block. Subject names are
+  the ones WebUntis uses.
 - Checks each source every two hours. WebUntis covers 120 days ahead for exams
-  and homework and 28 for lesson changes. Moodle's standard export covers 60.
+  and homework and about 12 weeks for the timetable. Moodle's standard export covers 60.
 - A failed or unreadable response removes nothing. WebUntis views that a school
-  disables are reported and keep their saved items.
+  disables are reported and keep their saved items. If only the first weeks of
+  the timetable can be read, later saved lessons stay.
 - Rejected credentials pause automatic checks until reconnection, so checks end
   by themselves once the school closes the account.
-- Past items stay for 60 days. Disconnecting deletes that source's items.
+- Past items stay for a year. Disconnecting deletes that source's items.
 - Times are read as Europe/Vienna.
-- Only exams mark time as busy.
+- Lessons and exams mark time as busy. Cancelled lessons and deadlines do not.
 
 The credentials and feed token are encrypted at rest. The feed address is a
 bearer credential. `infra/nginx/app.dacho.me.conf` disables access logging for

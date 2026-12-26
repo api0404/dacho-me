@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { browser, seedAccount, signIn } from "./accounts.mjs";
-import { exams, ics, later, moodle, qr, school } from "../fixtures/school.mjs";
+import { exams, ics, later, moodle, qr, school, soon, timetable } from "../fixtures/school.mjs";
 
 test("school integration", async (t) => {
   const fixture = await disposablePostgres();
@@ -22,7 +22,7 @@ test("school integration", async (t) => {
     const get = (headers) => app.inject({ url: "/school", headers });
     assert.equal((await get(browser)).statusCode, 401);
     assert.equal((await get(member.headers)).statusCode, 403);
-    assert.deepEqual((await get(admin.headers)).json(), { sources: [], feedUrl: null, total: 0, upcoming: [] });
+    assert.deepEqual((await get(admin.headers)).json(), { sources: [], feedUrl: null, timetable: null, total: 0, upcoming: [] });
     const bad = await app.inject({ method: "PUT", url: "/school/sources/moodle", headers: admin.headers, payload: { link: "https://example.com/" } });
     assert.equal(bad.statusCode, 400);
     assert.match(bad.json().error, /not a Moodle calendar/);
@@ -39,14 +39,15 @@ test("school integration", async (t) => {
     const response = await feed(status.feedUrl);
     assert.equal(response.statusCode, 200);
     assert.match(response.headers["content-type"], /^text\/calendar/);
-    assert.equal(response.body.match(/^BEGIN:VEVENT/gm).length, 5);
+    assert.equal(status.timetable.lessons, 3);
+    assert.equal(response.body.match(/^BEGIN:VEVENT/gm).length, 6);
     assert.equal((await feed("https://x/school/calendar/wrong.ics")).statusCode, 404);
   });
 
   await t.test("a failed connection keeps the working one", async () => {
     await assert.rejects(service.connectSchool(user, "webuntis", { link: qr }, school({ rejected: true }).http), { status: 400 });
     assert.equal((await service.schoolStatus(user)).sources.length, 2);
-    assert.equal((await titles()).length, 6);
+    assert.equal((await titles()).length, 7);
   });
 
   await t.test("updates move and remove items, failures remove nothing", async () => {
@@ -65,6 +66,24 @@ test("school integration", async (t) => {
     const { sources } = await service.schoolStatus(user);
     assert.match(sources.find((s) => s.source === "webuntis").lastError, /Not available: exams/);
     assert.ok(sources.every((s) => !s.paused));
+  });
+
+  await t.test("a cancelled lesson replaces itself and unread weeks keep their lessons", async () => {
+    delete server.state.examStatus;
+    server.state.moodleStatus = 200;
+    const cancelled = structuredClone(timetable);
+    for (const entry of cancelled.days[0].gridEntries) if (entry.ids[0] === 11) entry.status = "CANCELLED";
+    server.state.timetable = cancelled;
+    await pool.query("INSERT INTO school.items(user_id,source,kind,id,title,starts_at,ends_at) VALUES($1,'webuntis','lesson','far','Far lesson',now()+interval '60 days',now()+interval '61 days')", [user]);
+    server.state.failFrom = soon;
+    await service.syncSchool(user, "webuntis", server.http);
+    const kinds = async (id) => (await pool.query("SELECT kind FROM school.items WHERE id=$1", [id])).rows.map((r) => r.kind);
+    assert.deepEqual(await kinds("11"), ["cancelled"]);
+    assert.deepEqual(await kinds("far"), ["lesson"]);
+    delete server.state.failFrom;
+    await service.syncSchool(user, "webuntis", server.http);
+    assert.deepEqual(await kinds("far"), []);
+    server.state.moodleStatus = 503;
   });
 
   await t.test("past items stay when the source drops them", async () => {

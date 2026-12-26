@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseQrLink, pullWebuntis, readTimetable, totp } from "../dist/src/integrations/school/webuntis.js";
+import { joinPeriods, parseQrLink, pullWebuntis, readTimetable, totp } from "../dist/src/integrations/school/webuntis.js";
 import { moodleLink, pullMoodle, readMoodleCalendar } from "../dist/src/integrations/school/moodle.js";
 import { schoolTime } from "../dist/src/integrations/school/model.js";
 import { renderCalendar } from "../dist/src/integrations/school/calendar.js";
@@ -24,14 +24,17 @@ test("QR links only accept WebUntis servers", () => {
     assert.throws(() => parseQrLink(qr.replace("sample.webuntis.com", bad)), /not a complete WebUntis/);
   assert.throws(() => parseQrLink("untis://setschool?url=sample.webuntis.com"));
 });
-test("WebUntis returns exams, open homework and lesson changes only", async () => {
+test("WebUntis returns exams, open homework and the full timetable", async () => {
   const server = school();
   const { kinds, unavailable } = await pullWebuntis(parseQrLink(qr), server.http);
   assert.deepEqual(unavailable, []);
   assert.deepEqual(kinds.exam.map((i) => i.title), ["Exam: MATH"]);
   assert.deepEqual(kinds.homework.map((i) => i.title), ["Homework: ENG"]);
-  assert.deepEqual(kinds.change.map((i) => i.title), ["Cancelled: MATH", "Changed: MATH"]);
-  assert.equal(kinds.change[1].detail, "Room: R1 → R2");
+  assert.deepEqual(kinds.lesson.map((i) => [i.title, i.location, i.detail, (i.endsAt - i.startsAt) / 60000]), [["MATH", "R1", "Teacher: AB", 105]]);
+  assert.deepEqual(kinds.cancelled.map((i) => i.title), ["Cancelled: MATH"]);
+  assert.deepEqual(kinds.change.map((i) => i.title), ["Changed: MATH"]);
+  assert.match(kinds.change[0].detail, /Room: R1 → R2/);
+  assert.equal(server.calls.filter((c) => c.url.includes("timetable")).length, 3);
   const last = server.calls.at(-1);
   assert.equal(last.options.headers["Tenant-Id"], "55");
   assert.match(last.options.headers.Cookie, /^JSESSIONID=session1; schoolname="_c2FtcGxl"$/);
@@ -47,7 +50,15 @@ test("rejected WebUntis access is an auth problem", () =>
   assert.rejects(pullWebuntis(parseQrLink(qr), school({ rejected: true }).http), { code: "auth" }));
 test("an unknown timetable shape is an error, not an empty timetable", () => {
   assert.throws(() => readTimetable({ unexpected: [] }));
-  assert.equal(readTimetable(timetable).exams.length, 1);
+  assert.equal(readTimetable(timetable).length, 5);
+});
+test("periods join across breaks but not across gaps, rooms or parallel lessons", () => {
+  const lesson = (id, start, end, extra = {}) => ({ kind: "lesson", id, title: "A", location: "R1", detail: "", startsAt: new Date("2027-01-15T" + start + ":00Z"), endsAt: new Date("2027-01-15T" + end + ":00Z"), ...extra });
+  const blocks = joinPeriods([
+    lesson("1", "07:00", "07:50"), lesson("x", "07:55", "08:45", { title: "B" }), lesson("2", "07:55", "08:45"),
+    lesson("3", "09:00", "09:50"), lesson("4", "10:15", "11:00"), lesson("5", "11:00", "11:45", { location: "R2" }),
+  ]);
+  assert.deepEqual(blocks.map((b) => [b.id, b.endsAt.toISOString().slice(11, 16)]), [["1", "09:50"], ["x", "08:45"], ["4", "11:00"], ["5", "11:45"]]);
 });
 test("Moodle links are checked and widened", () => {
   assert.equal(new URL(moodleLink(moodle)).searchParams.get("preset_time"), "recentupcoming");
@@ -78,6 +89,10 @@ test("the feed escapes text, folds by bytes and round-trips", () => {
   assert.equal(feed.match(/^BEGIN:VEVENT/gm).length, 1);
   assert.equal(readMoodleCalendar(feed)[0].title, "Moodle: " + title);
   assert.match(feed, /TRANSP:OPAQUE/);
+  const later = new Date(at.getTime() + 3600000);
+  const during = renderCalendar([{ ...base, kind: "exam", id: "1", endsAt: later }, { ...base, kind: "lesson", id: "2", endsAt: later }, { ...base, kind: "cancelled", id: "3", endsAt: later }]);
+  assert.equal(during.match(/^BEGIN:VEVENT/gm).length, 2);
+  assert.match(during, /UID:webuntis-lesson-3@/);
 });
 test("requests cannot reach internal addresses", async () => {
   for (const [address, family] of [["127.0.0.1", 4], ["10.1.2.3", 4], ["169.254.169.254", 4], ["::1", 6], ["fd00::1", 6], ["::ffff:127.0.0.1", 6]])

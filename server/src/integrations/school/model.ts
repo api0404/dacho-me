@@ -13,7 +13,12 @@ export type SchoolItem = {
 export type Pulled = {
   kinds: Record<string, SchoolItem[]>;
   unavailable: string[];
+  // Set when the timetable could only be read up to this time. Saved lessons
+  // after it are kept.
+  timetableUntil?: Date;
 };
+// A timetable entry can move between these kinds without becoming a new event.
+export const timetableKinds = ["lesson", "change", "cancelled", "lesson-exam"];
 
 export class SchoolError extends Error {
   constructor(

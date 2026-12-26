@@ -20,6 +20,7 @@ export const homework = { data: { homeworks: [
 export const timetable = { days: [{ date: soon, gridEntries: [
   entry(10, "08:00", "09:50", { type: "EXAM" }),
   entry(11, "10:00", "10:50", {}),
+  entry(14, "10:55", "11:45", {}),
   entry(12, "11:00", "11:50", { status: "CANCELLED" }),
   entry(13, "12:00", "12:50", { status: "CHANGED", position3: slot("ROOM", "R2", "R1") }),
 ] }] };
@@ -41,7 +42,9 @@ export function school(state = {}) {
     if (url.pathname.endsWith("/api/token/new")) return reply("x." + Buffer.from('{"tenant_id":"55"}').toString("base64url") + ".y");
     if (url.pathname.endsWith("/api/exams")) return reply(state.exams ?? exams, state.examStatus);
     if (url.pathname.endsWith("/api/homeworks/lessons")) return reply(homework);
-    return reply(state.timetable ?? timetable);
+    const from = url.searchParams.get("start");
+    if (state.failFrom && from >= state.failFrom) return reply("", 500);
+    return reply(from <= soon && soon <= url.searchParams.get("end") ? state.timetable ?? timetable : { days: [] });
   };
   return { http, calls, state };
 }

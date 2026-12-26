@@ -1,4 +1,4 @@
-import { addDays } from "./model.js";
+import { addDays, timetableKinds } from "./model.js";
 export type FeedItem = {
   source: string;
   kind: string;
@@ -35,16 +35,21 @@ function fold(line: string) {
   return output;
 }
 
-// Exams can appear both in the exam list and on the lesson. Keep the richer
-// exam-list entry when both start at the same time.
-export function withoutRepeats<T extends { kind: string; startsAt: Date }>(
-  items: T[],
-): T[] {
-  const exams = new Set(
-    items.filter((i) => i.kind === "exam").map((i) => i.startsAt.getTime()),
-  );
+// Exams can appear both in the exam list and in the timetable. Keep the richer
+// exam-list entry and leave out the lesson it takes place in.
+export function withoutRepeats<
+  T extends { kind: string; startsAt: Date; endsAt: Date },
+>(items: T[]): T[] {
+  const exams = items.filter((item) => item.kind === "exam");
   return items.filter(
-    (i) => i.kind !== "lesson-exam" || !exams.has(i.startsAt.getTime()),
+    (item) =>
+      !["lesson", "change", "lesson-exam"].includes(item.kind) ||
+      !exams.some((exam) =>
+        item.kind === "lesson-exam"
+          ? exam.startsAt.getTime() === item.startsAt.getTime() ||
+            (exam.startsAt < item.endsAt && exam.endsAt > item.startsAt)
+          : exam.startsAt <= item.startsAt && exam.endsAt >= item.endsAt,
+      ),
   );
 }
 
@@ -63,7 +68,13 @@ export function renderCalendar(items: FeedItem[]) {
     lines.push(
       "BEGIN:VEVENT",
       "UID:" +
-        escape(item.source + "-" + item.kind + "-" + item.id) +
+        escape(
+          [
+            item.source,
+            timetableKinds.includes(item.kind) ? "lesson" : item.kind,
+            item.id,
+          ].join("-"),
+        ) +
         "@school.dacho.me",
       "DTSTAMP:" + stamp(item.updatedAt),
       "LAST-MODIFIED:" + stamp(item.updatedAt),
@@ -80,9 +91,11 @@ export function renderCalendar(items: FeedItem[]) {
     );
     if (item.location) lines.push("LOCATION:" + escape(item.location));
     if (item.detail) lines.push("DESCRIPTION:" + escape(item.detail));
-    // Only exams block time. Everything else sits beside existing events.
+    // Lessons and exams block time. Deadlines and cancelled lessons do not.
     lines.push(
-      "TRANSP:" + (item.kind.endsWith("exam") ? "OPAQUE" : "TRANSPARENT"),
+      "TRANSP:" + (["exam", "lesson-exam", "lesson", "change"].includes(item.kind)
+          ? "OPAQUE"
+          : "TRANSPARENT"),
       "END:VEVENT",
     );
   }

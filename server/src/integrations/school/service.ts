@@ -11,7 +11,12 @@ import {
 import { startPoller } from "../runtime/poller.js";
 import { renderCalendar, withoutRepeats, type FeedItem } from "./calendar.js";
 import { http, type Http } from "./http.js";
-import { SchoolError, type Pulled, type SourceId } from "./model.js";
+import {
+  SchoolError,
+  timetableKinds,
+  type Pulled,
+  type SourceId,
+} from "./model.js";
 import { moodleLink, pullMoodle } from "./moodle.js";
 import { parseQrLink, pullWebuntis, webuntisSecret } from "./webuntis.js";
 
@@ -67,10 +72,24 @@ async function save(
   pulled: Pulled,
 ) {
   for (const [kind, items] of Object.entries(pulled.kinds)) {
+    const timetable = timetableKinds.includes(kind);
+    const ids = items.map((item) => item.id);
+    // A lesson that is now cancelled or changed replaces its earlier version.
+    if (timetable)
+      await client.query(
+        "DELETE FROM school.items WHERE user_id=$1 AND source=$2 AND kind<>$3 AND kind=ANY($4) AND id=ANY($5)",
+        [user, source, kind, timetableKinds, ids],
+      );
     // Past items stay after a source stops listing them.
     await client.query(
-      "DELETE FROM school.items WHERE user_id=$1 AND source=$2 AND kind=$3 AND ends_at>now() AND NOT id=ANY($4)",
-      [user, source, kind, items.map((item) => item.id)],
+      "DELETE FROM school.items WHERE user_id=$1 AND source=$2 AND kind=$3 AND ends_at>now() AND NOT id=ANY($4) AND ($5::timestamptz IS NULL OR starts_at<$5)",
+      [
+        user,
+        source,
+        kind,
+        ids,
+        (timetable && pulled.timetableUntil) || null,
+      ],
     );
     for (const item of items)
       await client.query(
@@ -95,7 +114,7 @@ async function save(
       );
   }
   await client.query(
-    "DELETE FROM school.items WHERE user_id=$1 AND source=$2 AND ends_at<now()-interval '60 days'",
+    "DELETE FROM school.items WHERE user_id=$1 AND source=$2 AND ends_at<now()-interval '1 year'",
     [user, source],
   );
 }
@@ -277,7 +296,10 @@ export async function schoolStatus(user: string) {
     `SELECT ${itemColumns} FROM school.items i WHERE i.user_id=$1 AND i.ends_at>=now() ORDER BY i.starts_at,i.id`,
     [user],
   );
-  const upcoming = withoutRepeats(rows);
+  const items = withoutRepeats(rows);
+  const lessons = items.filter((item) => timetableKinds.includes(item.kind));
+  // Regular lessons would bury everything that needs attention.
+  const upcoming = items.filter((item) => item.kind !== "lesson");
   return {
     sources,
     feedUrl: feed
@@ -285,6 +307,9 @@ export async function schoolStatus(user: string) {
         "/api/school/calendar/" +
         unseal(user, secretField("feed"), feed.token_secret) +
         ".ics"
+      : null,
+    timetable: lessons.length
+      ? { lessons: lessons.length, until: lessons.at(-1)!.startsAt }
       : null,
     total: upcoming.length,
     upcoming: upcoming

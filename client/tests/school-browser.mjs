@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const web = fileURLToPath(new URL("../dist", import.meta.url));
 const shots = process.env.SCHOOL_SCREENSHOTS;
-let role = "admin", status = { sources: [], feedUrl: null, total: 0, upcoming: [] };
+let role = "admin", status = { sources: [], feedUrl: null, timetable: null, total: 0, upcoming: [] };
 const puts = [];
 const connected = (source, extra = {}) => ({ source, lastSuccess: "2026-12-26T09:00:00Z", lastError: null, paused: false, ...extra });
 const server = createServer(async (req, res) => {
@@ -23,7 +23,7 @@ const server = createServer(async (req, res) => {
     if (puts.length === 1) return json({ error: "This is not a complete WebUntis QR code link." }, 400);
     status = {
       sources: [connected("webuntis", { lastError: "Not available: exams." }), connected("moodle", { paused: true, lastError: "Moodle no longer accepts this calendar link. Create a new one and reconnect." })],
-      feedUrl: "https://app.dacho.me/api/school/calendar/sample-token-sample-token-sample-token-1234.ics", total: 24,
+      feedUrl: "https://app.dacho.me/api/school/calendar/sample-token-sample-token-sample-token-1234.ics", timetable: { lessons: 212, until: "2027-03-19T12:00:00Z" }, total: 24,
       upcoming: [
         { key: "a", title: "Exam: MATH", startsAt: "2027-01-12T07:00:00Z", day: null, location: "R1" },
         { key: "b", title: "Homework: ENG", startsAt: "2027-01-13T23:00:00Z", day: "2027-01-14", location: "" },
@@ -58,6 +58,7 @@ try {
   await page.getByText("Reconnect needed").waitFor();
   assert.match(await page.getByLabel("Private link").inputValue(), /\.ics$/);
   await page.getByText(/Next 2 of 24/).waitFor();
+  await page.getByText(/212 lesson blocks until/).waitFor();
   if (shots) await page.screenshot({ path: shots + "/desktop.png", fullPage: true });
   await page.setViewportSize({ width: 360, height: 800 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "No horizontal overflow");
