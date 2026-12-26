@@ -13,18 +13,6 @@
 .gym-occupancy-picker {
   min-inline-size: 0;
 }
-.home-page .gym-occupancy-picker select {
-  max-inline-size: 100%;
-  padding: 2px 4px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.home-page .gym-occupancy-picker select:hover {
-  border-color: var(--line);
-}
 .gym-occupancy-picker option {
   background: var(--panel);
   color: var(--text);
@@ -179,9 +167,6 @@
   }
   .gym-occupancy-picker {
     max-inline-size: 100%;
-  }
-  .home-page .gym-occupancy-picker select {
-    text-overflow: ellipsis;
   }
   .gym-occupancy-summary {
     grid-template-columns: minmax(0, 1fr);

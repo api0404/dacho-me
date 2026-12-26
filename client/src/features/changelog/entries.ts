@@ -4,6 +4,17 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-26",
+    to: "2026-12-26",
+    changes: [
+      [
+        "Workspace",
+        "Quieter Next workout and Gym Occupancy cards",
+        "Next workout no longer repeats its title above the workout name. Choose the gym shown on Home in Settings → Tracking preferences instead of on the card.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-25",
     to: "2026-12-25",
     changes: [

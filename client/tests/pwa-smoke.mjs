@@ -52,6 +52,7 @@ async function mockWorkspace(route) {
   if (path === "/api/training/sports/summary") return json({sessions:sportRecords.length,reviewRequired:0,sports:[],latest:sportRecords});
   if (path === "/api/training/sports" && req.method()==="POST"){const body=req.postDataJSON();const record={...body,id:"22d7628c-82ed-4e51-95aa-167ee504810d",origin:"manual",durationKind:"manual",sourceCount:0,reviewRequired:false,rpe:body.rpe??null,durationSeconds:body.durationSeconds??null};sportRecords.unshift(record);return json({id:record.id});}
   if (path === "/api/training/sports") return json({items:[...sportRecords,...sessions.map(s=>({id:s.id,day:s.day,title:s.split||s.title,sport:"Strength training",origin:"training",durationSeconds:s.durationSeconds,location:"",reviewRequired:false}))],nextOffset:null});
+  if (path === "/api/training/occupancy") return json({ studios: [], studio: null, bedtime: null });
   if (path === "/api/training/analytics") { trainingReads++; return json({ connected: true, logSource: source, planSource: source, sessions, omitted: 0, program: { days: [], sets: null, versions: [], omitted: 0 }, planError: null, logError: null }); }
   if (path === "/api/weight/renpho") {
     await renphoStatusGate;
@@ -539,7 +540,7 @@ try {
   await page.getByRole("link", { name: "Activity settings", exact: true }).click();
   await page.getByRole("heading", { name: "Tracking preferences", exact: true }).waitFor();
   await page.getByRole("heading", { name: "Preferred sleep time", exact: true }).waitFor();
-  await page.getByRole("heading", { name: "Gym occupancy display", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Gym occupancy", exact: true }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Boostcamp synchronization", exact: true }).count(), 0);
   assert.equal(new URL(page.url()).searchParams.get("settings"), "preferences");
   await page.getByRole("button", { name: "Back", exact: true }).click();

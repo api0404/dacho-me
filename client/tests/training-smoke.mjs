@@ -155,7 +155,15 @@ await page.route("**/api/fitness-media/training/counts", route => route.fulfill(
 try {
   await page.goto(base + "/home");
   const gym = page.getByRole("region", { name: "Gym Occupancy" });
-  await gym.getByLabel("Preferred gym").selectOption("1");
+  assert.equal(await gym.getByRole("combobox").count(), 0, "Home leaves gym selection to Settings");
+  await gym.getByRole("button", { name: "Choose a gym", exact: true }).click();
+  const gymSettings = page.getByRole("region", { name: "Gym occupancy", exact: true });
+  await gymSettings.getByLabel("Gym on Home").selectOption({ label: studio.name });
+  await gymSettings.getByRole("button", { name: "Save gym occupancy" }).click();
+  await gymSettings.getByText("Gym occupancy settings saved.").waitFor();
+  assert.ok(await gymSettings.evaluate(el => el.scrollWidth <= el.clientWidth), "gym settings fit at 320px");
+  await gymSettings.screenshot({ path: "/tmp/dacho-gym-settings.png" });
+  await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Home", exact: true }).click();
   assert.ok(await gym.evaluate(el => {
     const training = document.querySelector(".home-training");
     const goals = document.querySelector(".home-goals");
@@ -229,6 +237,7 @@ try {
   assert.ok(await strengthCard.locator(".home-number small").evaluate(el=>parseFloat(getComputedStyle(el).marginInlineStart)>0),"shared metric unit spacing");
   const nextWorkoutCard=page.locator("[data-home-card=next-workout] .home-card");
   await nextWorkoutCard.getByText("Limbs B", { exact: true }).waitFor();
+  assert.equal(await nextWorkoutCard.getByText("Next in program", { exact: true }).count(), 0);
   assert.equal(await nextWorkoutCard.getByRole("link", { name: "Next workout" }).getAttribute("href"), "/training");
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:860});
@@ -410,11 +419,10 @@ try {
   await settings.getByLabel("Bedtime").fill("14:00");
   await settings.getByRole("button", { name: "Save bedtime" }).click();
   await settings.getByText("Bedtime saved.", { exact: true }).waitFor();
-  const occupancySettings = page.getByRole("region", { name: "Gym occupancy display" });
-  await occupancySettings.getByLabel("Display unit").selectOption("people");
-  await occupancySettings.getByLabel("People at 100% occupancy").fill("50");
-  await occupancySettings.getByRole("button", { name: "Save occupancy display" }).click();
-  await occupancySettings.getByText("Occupancy display saved.").waitFor();
+  await gymSettings.getByLabel("Display unit").selectOption("people");
+  await gymSettings.getByLabel("People at 100% occupancy").fill("50");
+  await gymSettings.getByRole("button", { name: "Save gym occupancy" }).click();
+  await gymSettings.getByText("Gym occupancy settings saved.").waitFor();
   assert.deepEqual(display, { unit: "people", capacity: 50 });
   sparse = true;
   await page.getByRole("navigation", { name: "Application tabs" }).getByRole("link", { name: "Home", exact: true }).click();
@@ -428,8 +436,12 @@ try {
   savedBedtime = "23:00";
   await page.reload();
   await gym.getByText("Quieter at 14:00 · ~35%", { exact: true }).waitFor();
-  await gym.getByLabel("Preferred gym").selectOption("");
-  await gym.locator(".gym-occupancy-summary").waitFor({ state: "hidden" });
+  await page.goto(base + "/more?settings=preferences#occupancy-display");
+  await gymSettings.getByLabel("Gym on Home").selectOption({ label: "None" });
+  await gymSettings.getByRole("button", { name: "Save gym occupancy" }).click();
+  await gymSettings.getByText("Gym occupancy settings saved.").waitFor();
+  await page.goto(base + "/home");
+  await gym.getByText("No gym selected", { exact: true }).waitFor();
   assert.equal(savedStudio, null);
   await page.goto(base + "/training");
   await page.getByRole("heading", { name: "History" }).waitFor();
