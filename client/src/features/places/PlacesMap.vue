@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import {
   computed,
+  h,
   onActivated,
   onDeactivated,
   onMounted,
   onUnmounted,
   ref,
+  render,
   watch,
 } from "vue";
 import * as L from "leaflet";
 import { lightMode, appearanceRevision } from "../../shared/theme";
-import { renderHtml } from "../../shared/html";
-import { icon, icons, type IconName } from "../../shared/icons";
+import { icons } from "../../shared/icons";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PlacesMapFrame from "./PlacesMapFrame.vue";
 import {
@@ -135,12 +136,10 @@ function draw() {
       fillOpacity: 0.12,
       interactive: false,
     }).addTo(places);
-    const name = Object.hasOwn(icons, zone.icon)
-      ? (zone.icon as IconName)
-      : "pin";
+    const name = Object.hasOwn(icons, zone.icon) ? zone.icon : "pin";
     const content = document.createElement("span");
     content.className = "places-zone-glyph";
-    renderHtml(content, icon(name, 16));
+    render(h(AppIcon, { name, size: 16 }), content);
     const marker = L.marker(position, {
       icon: L.divIcon({
         className: "places-zone-pin",

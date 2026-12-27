@@ -1,5 +1,3 @@
-import { SafeHtml } from "./html";
-import { h, render } from "vue";
 import {
   House,
   Utensils,
@@ -152,23 +150,3 @@ export const icons = {
   coverage: ChartBar,
 };
 export type IconName = keyof typeof icons;
-const markup = new Map<string, SafeHtml>();
-export function icon(name: IconName, size = 18) {
-  const key = name + ":" + size;
-  if (!markup.has(key)) {
-    const host = document.createElement("div");
-    render(
-      h(icons[name], {
-        size,
-        strokeWidth: 1.8,
-        class: "app-icon",
-        "aria-hidden": "true",
-        focusable: "false",
-      }),
-      host,
-    );
-    markup.set(key, new SafeHtml(host.innerHTML));
-    render(null, host);
-  }
-  return markup.get(key)!;
-}

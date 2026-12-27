@@ -40,7 +40,7 @@ This consolidates the Places redesign follow-up and the repository-wide technica
 | TD-018 | P2 | Open | Dedicated OwnTracks onboarding | M |
 | TD-019 | P2 | Verify | Interactive day timeline | M |
 | TD-020 | P2 | Verify | Significant-mode visit inference and live freshness | M |
-| TD-021 | P2 | Open | Incremental migration of Files UI to Vue | L |
+| TD-021 | P2 | Done | Incremental migration of Files UI to Vue | L |
 | TD-022 | P2 | Open | Extract Nutrition, Training and Public Pages responsibilities | M–L |
 | TD-023 | P2 | Superseded | Versioned SQLite migrations | M |
 | TD-024 | P2 | Partial | Operational readiness and deployment checks | M |
@@ -264,14 +264,14 @@ PostgreSQL replaced Notion paging and upstream request limits. Food lookup is sc
 
 **Finding:** LibraryPage is ~321 lines plus a ~649-line imperative controller using innerHTML, querySelector and manual event listeners. The previous technical debt rework intentionally retained this rendering approach after extracting typed services.
 
-**Progress, 2026-12-27:** Files markup now goes through the escaping `html` template in `client/src/shared/html.ts`, and ESLint rejects direct `innerHTML` assignments. The migration to Vue remains open.
+**Outcome, 2026-12-27:** Files renders entirely with Vue. [`library-store.ts`](../client/src/features/library/library-store.ts) loads the shared records, and each section has its own component. The upload transport, resumable reservations and backend services are unchanged. The controller and the shared HTML helper were removed.
 
-**References:** [LibraryPage.vue](../client/src/features/library/LibraryPage.vue), [controller.ts](../client/src/features/library/controller.ts), [previous refactor](technical-debt-rework.md).
+**References:** [LibraryPage.vue](../client/src/features/library/LibraryPage.vue), [previous refactor](technical-debt-rework.md), [list, upload and resume test](../client/tests/files-smoke.mjs), [actions test](../client/tests/files-actions-browser.mjs).
 
-- [ ] Extract reactive file list, selection/bulk actions, upload queue, details, collections and sharing UI incrementally.
-- [ ] Reuse working upload transport, resumable reservations, short links, ZIP delivery, previews and sharing policies; do not rewrite backend services merely for framework uniformity.
-- [ ] Preserve pagination/search, focus, keyboard/mobile interactions, progress, cancellation, retry and object URL cleanup.
-- [ ] Replace obsolete HTML rendering/listeners once each feature has equivalent behavior and tests. Verify escaped user content and account-scoped state.
+- [x] Extract reactive file list, selection/bulk actions, upload queue, details, collections and sharing UI incrementally.
+- [x] Reuse working upload transport, resumable reservations, short links, ZIP delivery, previews and sharing policies; do not rewrite backend services merely for framework uniformity.
+- [x] Preserve pagination/search, focus, keyboard/mobile interactions, progress, cancellation, retry and object URL cleanup.
+- [x] Replace obsolete HTML rendering/listeners once each feature has equivalent behavior and tests. Verify escaped user content and account-scoped state.
 
 ### TD-022 — Extract Nutrition, Training and Public Pages responsibilities
 

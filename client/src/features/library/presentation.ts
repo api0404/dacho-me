@@ -1,5 +1,8 @@
-import { escapeHtml } from "../../shared/html";
-import type { FileRecord } from "../../shared/types";
+import type {
+  CollectionRecord,
+  FileRecord,
+  ShortLinkRecord,
+} from "../../shared/types";
 export interface LibraryChoice {
   id: string;
   name: string;
@@ -61,6 +64,35 @@ export const formatBytes = (bytes: number) =>
       : bytes < 1073741824
         ? `${(bytes / 1048576).toFixed(1)} MB`
         : `${(bytes / 1073741824).toFixed(1)} GB`;
+const htmlEntities: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (character) => htmlEntities[character]!);
+/** The choice that a collection's lifetime was created with. */
+export function collectionExpiry(bundle: CollectionRecord) {
+  if (!bundle.expiresAt) return "permanent";
+  const duration = bundle.expiresAt - bundle.createdAt;
+  if (duration < 43200000) return "1h";
+  if (duration < 129600000) return "1d";
+  if (duration < 345600000) return "2d";
+  if (duration < 1598400000) return "7d";
+  return "30d";
+}
+/** The shortest choice that covers the time a link has left. */
+export function linkExpiry(link: ShortLinkRecord, now = Date.now()) {
+  if (!link.expiresAt) return "permanent";
+  const remaining = link.expiresAt - now;
+  if (remaining <= 0) return "expired";
+  if (remaining <= 3600000) return "1h";
+  if (remaining <= 86400000) return "1d";
+  if (remaining <= 604800000) return "7d";
+  return "30d";
+}
 export const markupFor = (
   files: FileRecord[],
   format: "markdown" | "html" | "bbcode",

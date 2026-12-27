@@ -35,7 +35,7 @@ export default tseslint.config(
         {
           selector:
             "AssignmentExpression[left.property.name=/^(inner|outer)HTML$/], CallExpression[callee.property.name='insertAdjacentHTML']",
-          message: "Use html`…` with renderHtml() from shared/html.ts.",
+          message: "Render with Vue, which escapes text.",
         },
       ],
     },

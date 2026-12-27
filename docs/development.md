@@ -80,7 +80,7 @@ Home loads widget data and handles record refreshes in `client/src/features/home
 
 ## Client conventions
 
-Vue escapes text in templates. The Files UI still builds markup itself, so use the `html` template from `client/src/shared/html.ts`, which escapes every value, and insert it with `renderHtml`. ESLint rejects other `innerHTML` assignments and new `v-html` uses.
+Render with Vue templates, which escape text. ESLint rejects `innerHTML` assignments and new `v-html` uses.
 
 ## Choose tests by change
 

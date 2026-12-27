@@ -13,6 +13,11 @@ export const changelog: readonly Period[] = [
         "A slow upload no longer holds up the rest of the workspace, and other files can finish while a long video is being converted.",
       ],
       [
+        "Files",
+        "Clearer results when managing files",
+        "Files now tells you when a change to a file, collection or short link fails, and confirms finished uploads. Custom short link slugs are checked before you create the link.",
+      ],
+      [
         "Settings",
         "More time zones",
         "Choose any time zone the calendar supports, including Asia/Kolkata, even when your browser reports it under an older name.",
