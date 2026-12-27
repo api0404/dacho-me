@@ -58,6 +58,41 @@ test("reference discovery is authorized, account-scoped, idempotent and preserve
   assert.equal(day.json().entries[0].macros.kcal,700);
 });
 
+test("web logging records pieces, meal times and estimates, and corrects them later",async()=>{
+  const call=(method,url,payload)=>app.inject({method,url,headers:owner,payload});
+  const saved=await call("POST","/nutrition/foods",{name:"Fixture egg",brand:"",category:"",unit:"g",source:"Etikett",notes:"",
+    macros:{kcal:150,protein:12,carbs:1,fat:10},amountPerPiece:60});
+  assert.equal(saved.statusCode,200,saved.body);
+  const food=saved.json(),bookingId=randomUUID();
+  const payload={day:"2026-01-05",foodId:food.id,pieces:2,time:"08:15",estimated:true,bookingId};
+  const logged=await call("POST","/nutrition/entries",payload);
+  assert.equal(logged.statusCode,200,logged.body);
+  const entry=logged.json();
+  assert.equal(entry.quantity,120);
+  assert.equal(entry.macros.kcal,180);
+  assert.equal(entry.consumedAt,"2026-01-05T07:15:00.000Z");
+  assert.equal(entry.quantityStatus,"Geschätzt");
+  assert.deepEqual(entry.loggedQuantity,{value:2,unit:"piece",baseAmountPerUnit:60,estimated:true});
+  assert.equal((await call("POST","/nutrition/entries",payload)).json().id,entry.id);
+  const edit=async (revision,change)=>{
+    const response=await call("PATCH","/nutrition/entries/"+entry.id,{revision,...change});
+    assert.equal(response.statusCode,200,response.body);
+    return response.json();
+  };
+  const confirmed=await edit(entry.revision,{estimated:false});
+  assert.equal(confirmed.quantityStatus,"Genau");
+  assert.equal(confirmed.loggedQuantity.estimated,false);
+  assert.equal(confirmed.loggedQuantity.value,2);
+  const moved=await edit(confirmed.revision,{day:"2026-01-04",time:null,pieces:3,estimated:false});
+  assert.equal(moved.day,"2026-01-04");
+  assert.equal(moved.consumedAt,null);
+  assert.equal(moved.quantity,180);
+  assert.equal(moved.macros.kcal,270);
+  for (const change of [{time:"25:00"},{pieces:0},{pieces:"2"}])
+    assert.equal((await call("PATCH","/nutrition/entries/"+entry.id,{revision:moved.revision,...change})).statusCode,400);
+  assert.equal((await call("DELETE","/nutrition/entries/"+entry.id+"?revision="+moved.revision)).statusCode,204);
+});
+
 test("OFF is opt-in, caches public barcode results and requires confirmed mass or volume basis",async t=>{
   const fetch=globalThis.fetch;
   let calls=0;

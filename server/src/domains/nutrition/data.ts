@@ -4,7 +4,14 @@ import {
 } from "../../shared/account-calendar.js";
 import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
-import { amount, dayOf, object, str, validDay } from "../../shared/calendar.js";
+import {
+  amount,
+  dayOf,
+  object,
+  str,
+  validDay,
+  wallClock,
+} from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import {
   inTransaction,
@@ -321,6 +328,18 @@ export function entryTime(day: string, value: unknown, timezone?: string) {
   return new Date(value).toISOString();
 }
 
+/** A meal time entered as a wall-clock time in the account calendar. */
+export function mealTime(day: string, value: unknown, timezone: string) {
+  if (value === null) return null;
+  if (typeof value !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
+    throw new HttpError(400, "Enter the time as HH:MM.");
+  const clock = wallClock(timezone);
+  const stamp = clock.at(day, value);
+  if (clock.dayAt(stamp) !== day)
+    throw new HttpError(400, "This time does not exist on the chosen day.");
+  return new Date(stamp).toISOString();
+}
+
 const scaled = (macros: Macros, factor: number) =>
   macroKeys.map((key) =>
     macros[key] === null ? null : Math.round(macros[key] * factor * 100) / 100,
@@ -357,7 +376,11 @@ export function createEntry(
   const quantity = amount(input.quantity, 100_000, 0.01);
   const notes = input.notes === undefined ? "" : str(input.notes, 800);
   return changeNutrition(user, async () => {
-    const stamp = entryTime(day, input.consumedAt, await accountTimezone(user));
+    const timezone = await accountTimezone(user);
+    const stamp =
+      input.time === undefined
+        ? entryTime(day, input.consumedAt, timezone)
+        : mealTime(day, input.time, timezone);
     const db = postgresConnection();
     const {
       rows: [prior],
@@ -440,13 +463,15 @@ export function editEntry(
     const replacement = foodId !== entry.foodId;
     const day = input.day === undefined ? entry.day : validDay(input.day);
     const stamp =
-      input.consumedAt === undefined
-        ? day === entry.day
-          ? entry.consumedAt
-          : null
-        : day === entry.day && input.consumedAt === entry.consumedAt
-          ? entry.consumedAt
-          : entryTime(day, input.consumedAt, await accountTimezone(user));
+      input.time !== undefined
+        ? mealTime(day, input.time, await accountTimezone(user))
+        : input.consumedAt === undefined
+          ? day === entry.day
+            ? entry.consumedAt
+            : null
+          : day === entry.day && input.consumedAt === entry.consumedAt
+            ? entry.consumedAt
+            : entryTime(day, input.consumedAt, await accountTimezone(user));
     const notes =
       input.notes === undefined ? entry.notes : str(input.notes, 800);
     const quantity =
@@ -472,8 +497,12 @@ export function editEntry(
       replacement || basisChanged || quantity !== entry.quantity;
     const recalculate = measurementChanged || refresh;
     // Refreshing nutrition alone must not discard the original portion conversion.
+    const original = measurementChanged ? null : entry.loggedQuantity;
     const measured =
-      recorded ?? (measurementChanged ? null : entry.loggedQuantity);
+      recorded ??
+      (original && input.estimated !== undefined
+        ? { ...original, estimated: input.estimated === true }
+        : original);
     let macros = macroKeys.map((key) => entry.macros[key]);
     let { name, unit, source } = entry;
     if (recalculate) {
@@ -550,6 +579,20 @@ export function editEntry(
     );
     return presentEntry(updated!);
   });
+}
+
+/** Converts an optional count of pieces from the web form to the base unit. */
+export async function measuredInput(user: string, input: Json, id?: string) {
+  if (input.pieces === undefined) return { input };
+  const foodId =
+    input.foodId ??
+    (id === undefined ? null : (await findEntry(user, id)).foodId);
+  const { value, recorded } = baseQuantity(await findFood(user, foodId), {
+    value: amount(input.pieces, 1000, 0.01),
+    unit: "piece",
+    estimated: input.estimated === true,
+  });
+  return { input: { ...input, quantity: value }, recorded };
 }
 
 export function deleteEntry(user: string, id: string, revision: unknown) {

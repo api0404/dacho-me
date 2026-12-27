@@ -10,6 +10,7 @@ let entries = [];
 const incompleteDays = new Set();
 let count = 0;
 let targetsSaved = 0;
+let lastChange;
 const yogurt = { id: "yogurt", name: "Greek Yogurt 2%", brand: "Kri Kri", category: "Dairy", unit: "g",
   macros: { kcal: 75, protein: 9.5, carbs: 4.5, fat: 2 }, source: "Etikett", notes: "", typical: 800, suggested: 800, favorite: true };
 let foods = [yogurt, { ...yogurt, id: "milk", name: "Whole Milk", brand: "", unit: "ml", typical: 1000, suggested: 1000 }];
@@ -84,12 +85,19 @@ async function open(width) {
         count++;
         const food = foods.find(item => item.id === values.foodId);
         assert.ok(food, "Use a personal food ID for logging");
-        entries.push({ id: String(count), foodId: values.foodId, quantity: values.quantity, name: food.name,
-          notes: "", unit: food.unit, quantityStatus: "Genau", revision: "fixture",
-          macros: Object.fromEntries(Object.entries(food.macros).map(([key, value]) => [key, values.quantity * value / 100])) });
+        const quantity = values.pieces ? values.pieces * food.amountPerPiece : values.quantity;
+        entries.push({ id: String(count), foodId: values.foodId, quantity, name: food.name,
+          notes: "", unit: food.unit, quantityStatus: values.estimated ? "Geschätzt" : "Genau", revision: "fixture",
+          consumedAt: values.time ? new Date("2026-01-01T" + values.time + ":00+01:00").toISOString() : null,
+          loggedQuantity: values.pieces ? { value: values.pieces, unit: "piece" } : null,
+          macros: Object.fromEntries(Object.entries(food.macros).map(([key, value]) => [key, quantity * value / 100])) });
       } else if (method === "PATCH") {
         const item = entries.find(entry => entry.id === id);
         const change = route.request().postDataJSON();
+        lastChange = change;
+        if (change.estimated === false) item.quantityStatus = "Genau";
+        if (change.time) item.consumedAt = new Date("2026-01-01T" + change.time + ":00+01:00").toISOString();
+        if (change.quantity === undefined) return route.fulfill({ json: item });
         const factor = change.quantity / item.quantity;
         item.quantity = change.quantity;
         Object.keys(item.macros).forEach(key => item.macros[key] *= factor);
@@ -352,6 +360,42 @@ try {
   assert.equal(entries.at(-1).macros.kcal, 300);
   assert.equal(brandSearches, 1);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // One meal: a time and an estimate apply to each food, counted in pieces where the food allows it.
+  foods = [...foods, { ...yogurt, id: "egg", name: "Fixture egg", brand: "", amountPerPiece: 60, typical: 60, suggested: 60 }];
+  await page.goto(base + "/nutrition", { waitUntil: "networkidle" });
+  await page.getByRole("searchbox", { name: "Search foods to add" }).fill("egg");
+  await page.getByLabel("Eaten at (optional)").fill("08:15");
+  await page.getByRole("checkbox", { name: "Estimated", exact: true }).check();
+  await page.getByRole("button", { name: "Count Fixture egg in pieces" }).click();
+  await page.getByRole("spinbutton", { name: "Quantity for Fixture egg in pieces" }).fill("2");
+  await page.getByText("90 kcal", { exact: true }).waitFor();
+  await page.screenshot({ path: "/tmp/dacho-refinement/nutrition-meal-390.png", fullPage: true });
+  await page.getByRole("button", { name: "Add Fixture egg" }).click();
+  await page.getByText("Added Fixture egg · 2 pieces · 120 g.").waitFor();
+  const egg = page.getByRole("region", { name: "Logged food entries" }).getByRole("listitem").filter({ hasText: "Fixture egg" });
+  await egg.getByText(/08:15 · 2 pieces · 120 g\s+·\s+Estimated/).waitFor();
+  await egg.getByRole("button", { name: "Details for Fixture egg" }).click();
+  await egg.getByRole("button", { name: "Edit", exact: true }).click();
+  assert.equal(await egg.getByRole("spinbutton", { name: "Pieces" }).inputValue(), "2");
+  await egg.getByLabel("Eaten at", { exact: true }).last().fill("09:30");
+  await page.screenshot({ path: "/tmp/dacho-refinement/nutrition-entry-390.png", fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await egg.getByRole("button", { name: "Save entry" }).click();
+  await egg.getByText(/09:30 · 2 pieces/).waitFor();
+  assert.deepEqual(lastChange, { time: "09:30", revision: "fixture" });
+  await egg.getByRole("button", { name: "Details for Fixture egg" }).click();
+  await egg.getByRole("button", { name: "Confirm amount" }).click();
+  await page.getByText("Amount confirmed.").waitFor();
+  await egg.getByText("Estimated").waitFor({ state: "detached" });
+  await egg.getByRole("button", { name: "Details for Fixture egg" }).click();
+  await egg.getByRole("button", { name: "Edit", exact: true }).click();
+  await egg.getByRole("button", { name: "Change food" }).click();
+  await egg.getByRole("searchbox", { name: "Search your foods" }).fill("Greek");
+  await egg.getByRole("button", { name: /Greek Yogurt/ }).click();
+  await egg.getByRole("spinbutton", { name: "Quantity (g)" }).fill("150");
+  await egg.getByRole("button", { name: "Save entry" }).click();
+  await page.getByText("Entry updated.").last().waitFor();
+  assert.deepEqual(lastChange, { foodId: "yogurt", quantity: 150, estimated: false, revision: "fixture" });
   await page.goto(base + "/more?settings=nutrition");
   await page.getByRole("button", { name: "Save targets" }).waitFor();
   await page.getByRole("spinbutton", { name: "Calories (kcal)", exact: true }).fill("3300");

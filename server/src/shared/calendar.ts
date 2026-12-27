@@ -79,6 +79,27 @@ export function calendarFor(zone: string) {
   return { dayAt, buckets, startOfDay };
 }
 
+/** Converts between instants and the wall clock of one time zone. */
+export function wallClock(zone: string) {
+  const calendar = calendarFor(zone);
+  const formatter = new Intl.DateTimeFormat("sv-SE", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: zone,
+  });
+  const timeAt = (stamp: number) => formatter.format(stamp);
+  const minutes = (time: string) =>
+    Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  function at(day: string, time: string): number {
+    const start = calendar.startOfDay(day);
+    const guess = start + minutes(time) * 60_000;
+    // Clock changes move the wall time of the guess; correct it once.
+    const shown = calendar.dayAt(guess) === day ? minutes(timeAt(guess)) : 1440;
+    return guess + (minutes(time) - shown) * 60_000;
+  }
+  return { dayAt: calendar.dayAt, timeAt, at };
+}
+
 export const today = (zone = defaultTimezone) =>
   calendarFor(zone).dayAt(Date.now());
 export function dayOf(value?: string, zone = defaultTimezone): string {

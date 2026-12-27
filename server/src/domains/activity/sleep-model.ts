@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { calendarFor, HOUR, shiftDay } from "../../shared/calendar.js";
+import { HOUR, shiftDay, wallClock } from "../../shared/calendar.js";
 
 export const sleepSignalKinds = ["closed", "opened", "alarm"] as const;
 export type SleepSignalKind = (typeof sleepSignalKinds)[number];
@@ -22,34 +22,19 @@ const longestInterruption = 30 * MINUTE;
 export type SleepClock = ReturnType<typeof sleepClock>;
 /** Local wall-clock helpers. A night belongs to the date of its wake-up. */
 export function sleepClock(zone: string) {
-  const calendar = calendarFor(zone);
-  const formatter = new Intl.DateTimeFormat("sv-SE", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: zone,
-  });
-  const timeAt = (stamp: number) => formatter.format(stamp);
-  const minutes = (time: string) =>
-    Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-  function at(day: string, time: string): number {
-    const start = calendar.startOfDay(day);
-    const guess = start + minutes(time) * MINUTE;
-    // Clock changes move the wall time of the guess; correct it once.
-    const shown = calendar.dayAt(guess) === day ? minutes(timeAt(guess)) : 1440;
-    return guess + (minutes(time) - shown) * MINUTE;
-  }
+  const { dayAt, timeAt, at } = wallClock(zone);
   const windowOf = (day: string) => ({
     start: at(shiftDay(day, -1), "18:00"),
     end: at(day, "14:00"),
   });
   /** The night a signal can describe, or undefined during the afternoon. */
   function nightAt(stamp: number): string | undefined {
-    const day = calendar.dayAt(stamp);
+    const day = dayAt(stamp);
     const time = timeAt(stamp);
     if (time >= "18:00") return shiftDay(day, 1);
     return time < "14:00" ? day : undefined;
   }
-  return { dayAt: calendar.dayAt, timeAt, at, windowOf, nightAt };
+  return { dayAt, timeAt, at, windowOf, nightAt };
 }
 
 /**

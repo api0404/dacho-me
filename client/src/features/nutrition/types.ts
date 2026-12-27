@@ -1,4 +1,4 @@
-import { calendarDay } from "../../shared/calendar.ts";
+import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
 import { formatNumber, formatDate } from "../../shared/format";
 export type Macros = Record<
   "kcal" | "protein" | "carbs" | "fat",
@@ -17,6 +17,7 @@ export interface Food {
   favorite: boolean;
   typical: number | null;
   suggested: number | null;
+  amountPerPiece?: number | null;
 }
 export interface Entry {
   id: string;
@@ -29,6 +30,18 @@ export interface Entry {
   source: string;
   notes: string;
   revision: string;
+  consumedAt?: string | null;
+  loggedQuantity?: { value: number; unit: string } | null;
+}
+export interface EntryDraft {
+  foodId: string | null;
+  amount: number | null;
+  inPieces: boolean;
+  day: string;
+  time: string;
+  estimated: boolean;
+  notes: string;
+  refresh: boolean;
 }
 export interface Summary {
   day: string;
@@ -93,4 +106,61 @@ export function intakeAverages(days: Summary[]) {
     ).length,
     partialCount: logged.filter((day) => !isCompleted(day)).length,
   };
+}
+
+const normalizeFoodSearch = (value: string) =>
+  value
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
+    .trim();
+export function searchMatches(food: Food, query: string) {
+  const haystack = normalizeFoodSearch(
+    [food.name, food.brand, food.category].join(" "),
+  );
+  return normalizeFoodSearch(query)
+    .split(" ")
+    .every((term) => haystack.includes(term));
+}
+export const loggable = (food: Food) =>
+  !!food.unit && Object.values(food.macros).every((value) => value != null);
+
+/** The recorded meal time as HH:MM in the account calendar, or an empty string. */
+export const mealTime = (consumedAt?: string | null) =>
+  consumedAt
+    ? new Intl.DateTimeFormat("sv-SE", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: accountTimezone.value,
+      }).format(new Date(consumedAt))
+    : "";
+export const piecesOf = (entry: Entry) =>
+  entry.loggedQuantity?.unit === "piece" ? entry.loggedQuantity.value : null;
+export function entryAmount(entry: Entry) {
+  const base = fmt(entry.quantity) + " " + entry.unit;
+  const pieces = piecesOf(entry);
+  return pieces === null
+    ? base
+    : fmt(pieces) + (pieces === 1 ? " piece" : " pieces") + " · " + base;
+}
+/** Only what the person changed, so untouched details keep their stored value. */
+export function entryChange(before: EntryDraft, after: EntryDraft) {
+  const change: Record<string, unknown> = {};
+  const measured =
+    after.foodId !== before.foodId ||
+    after.amount !== before.amount ||
+    after.inPieces !== before.inPieces;
+  if (after.foodId !== before.foodId) change.foodId = after.foodId;
+  if (measured) change[after.inPieces ? "pieces" : "quantity"] = after.amount;
+  if (measured || after.estimated !== before.estimated)
+    change.estimated = after.estimated;
+  if (after.day !== before.day) change.day = after.day;
+  // Moving an entry clears its time unless the new day comes with one.
+  if (after.time !== before.time || after.day !== before.day)
+    change.time = after.time || null;
+  if (after.notes !== before.notes) change.notes = after.notes;
+  if (after.refresh) change.refreshMacros = true;
+  return Object.keys(change).length ? change : null;
 }

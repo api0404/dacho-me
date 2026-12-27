@@ -19,6 +19,7 @@ const food = reactive({
   notes: props.food?.notes ?? "",
   favorite: props.food?.favorite ?? false,
   typical: props.food?.typical ?? null,
+  amountPerPiece: props.food?.amountPerPiece ?? null,
   macros: props.food
     ? { ...props.food.macros }
     : { kcal: null, protein: null, carbs: null, fat: null },
@@ -37,7 +38,11 @@ async function save() {
       props.food ? "/nutrition/foods/" + props.food.id : "/nutrition/foods",
       {
         method: props.food ? "PATCH" : "POST",
-        body: JSON.stringify({ ...food, typical: food.typical || null }),
+        body: JSON.stringify({
+          ...food,
+          typical: food.typical || null,
+          amountPerPiece: food.amountPerPiece || null,
+        }),
       },
     );
     emit("saved");
@@ -82,6 +87,15 @@ async function save() {
       <label
         >Typical quantity ({{ food.unit }})<input
           v-model.number="food.typical"
+          type="number"
+          inputmode="decimal"
+          min="0.01"
+          max="100000"
+          step="any"
+      /></label>
+      <label
+        >One piece ({{ food.unit }}, optional)<input
+          v-model.number="food.amountPerPiece"
           type="number"
           inputmode="decimal"
           min="0.01"

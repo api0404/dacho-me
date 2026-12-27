@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DatePicker from "../../shared/DatePicker.vue";
+import TimePicker from "../../shared/TimePicker.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -34,15 +35,20 @@ import {
 } from "vue";
 import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
+import EntryEditor from "./EntryEditor.vue";
 import FoodEditor from "./FoodEditor.vue";
 import FoodDiscovery from "./FoodDiscovery.vue";
 import DailyIntake from "./DailyIntake.vue";
 import NutritionHistory from "./NutritionHistory.vue";
 import {
+  entryAmount,
   fmt,
   kcal,
   isCompleted,
   formatDay,
+  loggable,
+  mealTime,
+  searchMatches,
   targets,
   today,
   type Day,
@@ -111,13 +117,13 @@ const favoritesOnly = useViewPreference("nutrition:favorites-only", false, [
 ]);
 const foodDraft = ref<Food | "new">();
 const customFoodName = ref("");
-const entryDraft = ref<{
-  id: string;
-  quantity: number | null;
-  notes: string;
-  revision: string;
-}>();
+const editing = ref<string>();
 const quantities = reactive<Record<string, number | null>>({});
+// Foods that are being counted in pieces instead of grams or milliliters.
+const counted = reactive(new Set<string>());
+// Apply to every food added until the day changes, so one meal needs one time.
+const mealAt = ref("");
+const mealEstimated = ref(false);
 const pendingFoods = reactive(new Set<string>());
 const pendingEntries = reactive(
   new Map<string, { day: string; entry: Entry }>(),
@@ -155,24 +161,6 @@ let lastCatalog = 0;
 const categories = computed(() =>
   [...new Set(foods.value.map((food) => food.category).filter(Boolean))].sort(),
 );
-const normalizeFoodSearch = (value: string) =>
-  value
-    .normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/ß/g, "ss")
-    .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
-    .trim();
-const searchMatches = (food: Food, query: string) => {
-  const haystack = normalizeFoodSearch(
-    [food.name, food.brand, food.category].join(" "),
-  );
-  return normalizeFoodSearch(query)
-    .split(" ")
-    .every((term) => haystack.includes(term));
-};
-const loggable = (food: Food) =>
-  !!food.unit && Object.values(food.macros).every((value) => value != null);
 const matchingQuick = computed(() =>
   foods.value.filter(
     (food) => loggable(food) && searchMatches(food, quickSearch.value),
@@ -226,7 +214,7 @@ function applyRouteDay() {
   if (day.value === value) return;
   day.value = value;
   summary.value = undefined;
-  entryDraft.value = undefined;
+  editing.value = undefined;
   if (tab.value === "Today") void load();
 }
 function changeTab() {
@@ -237,7 +225,7 @@ function changeTab() {
   feedback.value = "";
   error.value = "";
   foodDraft.value = undefined;
-  entryDraft.value = undefined;
+  editing.value = undefined;
   void load(false, next === "Foods");
 }
 function chooseDate(value: string) {
@@ -392,19 +380,41 @@ watch(quickSearch, () => {
 });
 watch(day, () => {
   expandedEntry.value = undefined;
+  mealAt.value = "";
+  mealEstimated.value = false;
   if (entryList.value) entryList.value.scrollTop = 0;
 });
 
-async function startEditing(entry: Entry) {
+function startEditing(entry: Entry) {
   expandedEntry.value = entry.id;
-  entryDraft.value = {
-    id: entry.id,
-    quantity: entry.quantity,
-    notes: entry.notes,
-    revision: entry.revision,
-  };
-  await nextTick();
-  document.querySelector<HTMLInputElement>(".food-edit input")?.focus();
+  editing.value = entry.id;
+}
+async function entrySaved(savedDay: string) {
+  editing.value = undefined;
+  expandedEntry.value = undefined;
+  feedback.value =
+    savedDay === day.value
+      ? "Entry updated."
+      : "Entry moved to " + formatDay(savedDay) + ".";
+  await load(true);
+}
+async function confirmAmount(entry: Entry) {
+  if (saving.value) return;
+  saving.value = true;
+  error.value = "";
+  try {
+    await apiJson("/nutrition/entries/" + entry.id, {
+      method: "PATCH",
+      body: JSON.stringify({ estimated: false, revision: entry.revision }),
+    });
+    expandedEntry.value = undefined;
+    feedback.value = "Amount confirmed.";
+    await load(true);
+  } catch (cause) {
+    error.value = errorText(cause);
+  } finally {
+    saving.value = false;
+  }
 }
 
 function entryName(entry: Entry) {
@@ -414,14 +424,26 @@ function entryName(entry: Entry) {
     "Food entry"
   );
 }
+/** The amount in the food's own unit, or null while the field is not usable. */
 function previewQuantity(food: Food) {
   const value = quantities[food.id];
-  return typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= 0.01 &&
-    value <= 100000
-    ? value
-    : null;
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const base = counted.has(food.id)
+    ? value * (food.amountPerPiece ?? NaN)
+    : value;
+  return base >= 0.01 && base <= 100000 ? base : null;
+}
+function toggleCounting(food: Food) {
+  const size = food.amountPerPiece;
+  if (!size) return;
+  const base = previewQuantity(food) ?? food.typical ?? size;
+  if (counted.delete(food.id))
+    quantities[food.id] = Math.round(base * 100) / 100;
+  else {
+    counted.add(food.id);
+    // Start from whole pieces; people rarely count in fractions.
+    quantities[food.id] = Math.max(1, Math.round(base / size));
+  }
 }
 function previewMacro(food: Food, key: keyof Food["macros"]) {
   const quantity = previewQuantity(food),
@@ -452,6 +474,7 @@ async function handleDiscovered(
   // Retain the canonical personal ID and existing booking/retry flow.
   ++readVersion;
   foods.value = [food, ...foods.value.filter((item) => item.id !== food.id)];
+  counted.delete(food.id);
   quantities[food.id] = amount ?? food.typical ?? 100;
   if (date && tab.value === "Today" && day.value === date) {
     quickSearch.value = food.name;
@@ -470,22 +493,22 @@ async function handleDiscovered(
 }
 
 async function quickAdd(food: Food) {
-  const quantity = quantities[food.id];
-  if (
-    pendingFoods.has(food.id) ||
-    typeof quantity !== "number" ||
-    !Number.isFinite(quantity) ||
-    quantity <= 0
-  )
-    return;
+  const quantity = previewQuantity(food);
+  const pieces = counted.has(food.id) ? quantities[food.id] : null;
+  if (pendingFoods.has(food.id) || quantity === null) return;
   const date = day.value;
-  const key = [date, food.id, quantity].join("/");
+  const details = {
+    ...(pieces === null ? { quantity } : { pieces }),
+    ...(mealAt.value && { time: mealAt.value }),
+    ...(mealEstimated.value && { estimated: true }),
+  };
+  const key = [date, food.id, JSON.stringify(details)].join("/");
   pendingFoods.add(food.id);
   const booking =
     bookingIds.get(key) ??
     (await pendingBooking(
       "nutrition",
-      { day: date, foodId: food.id, quantity },
+      { day: date, foodId: food.id, ...details },
       appUser.value?.id,
     ));
   const bookingId = booking.id;
@@ -505,7 +528,7 @@ async function quickAdd(food: Food) {
           value == null ? null : (value * quantity) / 100,
         ]),
       ) as Food["macros"],
-      quantityStatus: "Genau",
+      quantityStatus: mealEstimated.value ? "Geschätzt" : "Genau",
       source: "Manuell",
       notes: "",
       revision: "",
@@ -516,7 +539,12 @@ async function quickAdd(food: Food) {
   try {
     const created = await apiJson<Entry>("/nutrition/entries", {
       method: "POST",
-      body: JSON.stringify({ day: date, foodId: food.id, quantity, bookingId }),
+      body: JSON.stringify({
+        day: date,
+        foodId: food.id,
+        ...details,
+        bookingId,
+      }),
     });
     if (!created?.id || !created.macros)
       throw new Error(
@@ -534,8 +562,7 @@ async function quickAdd(food: Food) {
     pendingEntries.delete(bookingId);
     await confirmBooking(booking);
     bookingIds.delete(key);
-    feedback.value =
-      "Added " + food.name + " · " + fmt(quantity) + " " + food.unit + ".";
+    feedback.value = "Added " + food.name + " · " + entryAmount(created) + ".";
     if (pendingFoods.size === 1) await load(true);
   } catch (cause) {
     pendingEntries.delete(bookingId);
@@ -543,26 +570,6 @@ async function quickAdd(food: Food) {
       errorText(cause) + " Retry uses the same booking to avoid duplicates.";
   } finally {
     pendingFoods.delete(food.id);
-  }
-}
-async function submitEntry() {
-  if (!entryDraft.value || saving.value) return;
-  const entry = entryDraft.value;
-  saving.value = true;
-  error.value = "";
-  try {
-    await apiJson("/nutrition/entries/" + entry.id, {
-      method: "PATCH",
-      body: JSON.stringify(entry),
-    });
-    entryDraft.value = undefined;
-    expandedEntry.value = undefined;
-    feedback.value = "Entry updated.";
-    await load(true);
-  } catch (cause) {
-    error.value = errorText(cause);
-  } finally {
-    saving.value = false;
   }
 }
 async function removeEntry(entry: Entry) {
@@ -581,7 +588,7 @@ async function removeEntry(entry: Entry) {
         encodeURIComponent(entry.revision),
       { method: "DELETE" },
     );
-    if (entryDraft.value?.id === entry.id) entryDraft.value = undefined;
+    if (editing.value === entry.id) editing.value = undefined;
     if (expandedEntry.value === entry.id) expandedEntry.value = undefined;
     feedback.value = "Entry removed.";
     await load(true);
@@ -783,6 +790,15 @@ onActivated(() => {
                   placeholder="Food, brand, or barcode"
                   maxlength="120"
               /></label>
+              <div class="quick-meal">
+                <label
+                  ><span>Eaten at</span
+                  ><TimePicker v-model="mealAt" label="Eaten at (optional)"
+                /></label>
+                <label class="check"
+                  ><input v-model="mealEstimated" type="checkbox" />Estimated</label
+                >
+              </div>
             </header>
             <LoadingSkeleton
               v-if="loading && !catalogLoaded"
@@ -829,7 +845,13 @@ onActivated(() => {
                     <label class="quick-quantity">
                       <span class="visually-hidden"
                         >Quantity for {{ food.name }} in
-                        {{ food.unit === "ml" ? "milliliters" : "grams" }}</span
+                        {{
+                          counted.has(food.id)
+                            ? "pieces"
+                            : food.unit === "ml"
+                              ? "milliliters"
+                              : "grams"
+                        }}</span
                       >
                       <DecimalField
                         v-model="quantities[food.id]"
@@ -838,7 +860,24 @@ onActivated(() => {
                         required
                         :disabled="pendingFoods.has(food.id)"
                       />
-                      <span class="quick-unit" aria-hidden="true">{{
+                      <button
+                        v-if="food.amountPerPiece"
+                        type="button"
+                        class="quick-unit quick-unit-switch"
+                        :aria-label="
+                          'Count ' +
+                          food.name +
+                          (counted.has(food.id)
+                            ? food.unit === 'ml'
+                              ? ' in milliliters'
+                              : ' in grams'
+                            : ' in pieces')
+                        "
+                        @click="toggleCounting(food)"
+                      >
+                        {{ counted.has(food.id) ? "pcs" : food.unit }}
+                      </button>
+                      <span v-else class="quick-unit" aria-hidden="true">{{
                         food.unit
                       }}</span>
                     </label>
@@ -913,7 +952,9 @@ onActivated(() => {
                         >Saving…</small
                       >
                       <small
-                        >{{ fmt(entry.quantity) }} {{ entry.unit
+                        ><template v-if="mealTime(entry.consumedAt)"
+                          >{{ mealTime(entry.consumedAt) }} · </template
+                        >{{ entryAmount(entry)
                         }}<template
                           v-if="
                             entry.quantityStatus &&
@@ -961,6 +1002,18 @@ onActivated(() => {
                     </p>
                     <div class="nutrition-entry-actions">
                       <button
+                        v-if="
+                          entry.quantityStatus &&
+                          entry.quantityStatus !== 'Genau' &&
+                          !entry.id.startsWith('pending:')
+                        "
+                        type="button"
+                        :disabled="saving"
+                        @click="confirmAmount(entry)"
+                      >
+                        Confirm amount
+                      </button>
+                      <button
                         type="button"
                         :disabled="saving"
                         @click="
@@ -981,33 +1034,14 @@ onActivated(() => {
                       </button>
                     </div>
                   </div>
-                  <form
-                    v-if="entryDraft?.id === entry.id"
-                    class="food-edit"
-                    @submit.prevent="submitEntry"
-                  >
-                    <label
-                      >Quantity ({{ entry.unit }})<DecimalField
-                        v-model="entryDraft.quantity"
-                        min="0.01"
-                        max="100000"
-                        step="any"
-                    /></label>
-                    <label
-                      >Note<input v-model="entryDraft.notes" maxlength="800"
-                    /></label>
-                    <div class="actions">
-                      <button type="submit" :disabled="saving">
-                        Save entry</button
-                      ><button
-                        type="button"
-                        :disabled="saving"
-                        @click="entryDraft = undefined"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
+                  <EntryEditor
+                    v-if="editing === entry.id"
+                    :entry="entry"
+                    :day="day"
+                    :foods="foods"
+                    @saved="entrySaved"
+                    @cancel="editing = undefined"
+                  />
                 </li>
               </ul>
             </div>

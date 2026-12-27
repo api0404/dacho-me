@@ -9,6 +9,7 @@ import {
   createEntry,
   deleteEntry,
   editEntry,
+  measuredInput,
   object,
   range,
   readGoals,
@@ -100,11 +101,24 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     },
   );
 
-  app.post("/nutrition/entries", (request) =>
-    createEntry(user(request), object(request.body)),
-  );
-  app.patch<{ Params: { id: string } }>("/nutrition/entries/:id", (request) =>
-    editEntry(user(request), request.params.id, object(request.body)),
+  app.post("/nutrition/entries", async (request) => {
+    const { input, recorded } = await measuredInput(
+      user(request),
+      object(request.body),
+    );
+    return createEntry(user(request), input, recorded);
+  });
+  app.patch<{ Params: { id: string } }>(
+    "/nutrition/entries/:id",
+    async (request) => {
+      const { id } = request.params;
+      const { input, recorded } = await measuredInput(
+        user(request),
+        object(request.body),
+        id,
+      );
+      return editEntry(user(request), id, input, recorded);
+    },
   );
   app.delete<{ Params: { id: string }; Querystring: { revision?: string } }>(
     "/nutrition/entries/:id",
