@@ -14,8 +14,6 @@ import {
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import AppSheet from "../../shared/mobile/AppSheet.vue";
-import DateRangePicker from "../../shared/DateRangePicker.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import "../../shared/tracker-layout.css";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -26,8 +24,27 @@ import { locationUrl, navigate } from "../../shared/navigation";
 import DigitalPairingPanel from "./DigitalPairingPanel.vue";
 import DigitalActivityEvidence from "./DigitalActivityEvidence.vue";
 import DigitalDeviceTimeline from "./DigitalDeviceTimeline.vue";
-import { duration, inferredTime, percent } from "./report-format";
-import type { Config, Day, Device, Report, Rule, Span } from "./types";
+import DigitalCategorySheet from "./DigitalCategorySheet.vue";
+import DigitalDailyBars from "./DigitalDailyBars.vue";
+import DigitalDeviceSettings from "./DigitalDeviceSettings.vue";
+import DigitalHistoryControls from "./DigitalHistoryControls.vue";
+import DigitalHistoryTimeline from "./DigitalHistoryTimeline.vue";
+import DigitalPrivacySettings from "./DigitalPrivacySettings.vue";
+import DigitalRecentActivity from "./DigitalRecentActivity.vue";
+import DigitalRuleSettings from "./DigitalRuleSettings.vue";
+import DigitalSummary from "./DigitalSummary.vue";
+import {
+  maxRules,
+  mergeSpans,
+  noTimelineFilters,
+  summedTime,
+  uncertaintyLabel,
+  withRule,
+  type Basis,
+} from "./activity-model";
+import { isPastDay, shift, useHistoryRange } from "./history-range";
+import { dateTime, displayDay, duration } from "./report-format";
+import type { Config, Device, Report, Rule, Span } from "./types";
 const props = defineProps<{
   settingsSection?: "devices" | "rules" | "privacy";
 }>();
@@ -53,68 +70,14 @@ const tab = computed(() =>
 const weekReport = ref<Report>();
 const zone = ref("Europe/Vienna"),
   retention = ref(365),
-  device = ref(""),
-  period = ref<"day" | "week" | "month" | "custom">("day");
-const nowDay = () =>
-  new Intl.DateTimeFormat("sv-SE", {
-    timeZone: zone.value,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-const today = ref(nowDay()),
-  selectedDay = ref(
-    (() => {
-      const day = locationUrl.value.searchParams.get("day");
-      return day &&
-        /^\d{4}-\d{2}-\d{2}$/.test(day) &&
-        Number.isFinite(Date.parse(day)) &&
-        day <= today.value
-        ? day
-        : today.value;
-    })(),
-  ),
-  customFrom = ref(today.value),
-  customTo = ref(today.value);
-const shift = (day: string, n: number) =>
-  new Date(Date.parse(day + "T00:00:00Z") + n * 86400000)
-    .toISOString()
-    .slice(0, 10);
-const historyFrom = computed(() =>
-  period.value === "custom"
-    ? customFrom.value
-    : period.value === "month"
-      ? selectedDay.value.slice(0, 7) + "-01"
-      : period.value === "week"
-        ? shift(
-            selectedDay.value,
-            -((new Date(selectedDay.value + "T00:00:00Z").getUTCDay() + 6) % 7),
-          )
-        : selectedDay.value,
-);
-const historyTo = computed(() => {
-  if (period.value === "custom") return customTo.value;
-  const end =
-    period.value === "month"
-      ? new Date(
-          Date.UTC(
-            +selectedDay.value.slice(0, 4),
-            +selectedDay.value.slice(5, 7),
-            0,
-          ),
-        )
-          .toISOString()
-          .slice(0, 10)
-      : period.value === "week"
-        ? shift(historyFrom.value, 6)
-        : selectedDay.value;
-  return end > today.value ? today.value : end;
-});
+  device = ref("");
+const range = useHistoryRange(zone, locationUrl.value.searchParams.get("day"));
+const { today, selectedDay } = range;
 const from = computed(() =>
-  tab.value === "Overview" ? today.value : historyFrom.value,
+  tab.value === "Overview" ? today.value : range.from.value,
 );
 const to = computed(() =>
-  tab.value === "Overview" ? today.value : historyTo.value,
+  tab.value === "Overview" ? today.value : range.to.value,
 );
 const singleDay = computed(() => from.value === to.value);
 const query = computed(() =>
@@ -134,149 +97,10 @@ const exportHref = computed(
     "/api/digital-activity/export?" +
     new URLSearchParams({ from: from.value, to: to.value }),
 );
-const filtersOpen = ref(false),
-  filterSheet = ref<InstanceType<typeof AppSheet>>();
-const includeRevoked = ref(false),
-  showRevoked = ref(false);
-const pendingFilters = ref({
-  from: nowDay(),
-  to: nowDay(),
-  device: "",
-  includeRevoked: false,
-});
-const filterError = ref("");
-const displayDay = (
-  day: string,
-  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
-) =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(
-    new Date(day + "T00:00:00Z"),
-  );
-const rangeLabel = computed(() =>
-  period.value === "month"
-    ? displayDay(historyFrom.value, { month: "long", year: "numeric" })
-    : historyFrom.value === historyTo.value
-      ? displayDay(historyFrom.value, {
-          weekday: "long",
-          day: "numeric",
-          month: "short",
-        })
-      : displayDay(historyFrom.value) + " – " + displayDay(historyTo.value),
-);
-const canAdvance = computed(() => historyTo.value < today.value);
-function chooseRange(mode: "day" | "week" | "month") {
-  if (period.value === "custom") selectedDay.value = customTo.value;
-  period.value = mode;
-}
-function moveRange(direction: number) {
-  if (period.value === "custom" || (direction > 0 && !canAdvance.value)) return;
-  const day = historyFrom.value;
-  const next =
-    period.value === "month"
-      ? new Date(
-          Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 + direction, 1),
-        )
-          .toISOString()
-          .slice(0, 10)
-      : shift(day, direction * (period.value === "week" ? 7 : 1));
-  selectedDay.value = next > today.value ? today.value : next;
-}
-function openFilters() {
-  pendingFilters.value = {
-    from: historyFrom.value,
-    to: historyTo.value,
-    device: device.value,
-    includeRevoked: includeRevoked.value,
-  };
-  filterError.value = "";
-  filtersOpen.value = true;
-}
-function applyFilters() {
-  const p = pendingFilters.value;
-  if (
-    !p.from ||
-    !p.to ||
-    p.from > p.to ||
-    p.to > today.value ||
-    p.to > shift(p.from, 30)
-  ) {
-    filterError.value = "Choose a range of at most 31 days.";
-    return;
-  }
-  if (p.from !== historyFrom.value || p.to !== historyTo.value) {
-    customFrom.value = p.from;
-    customTo.value = p.to;
-    period.value = "custom";
-  }
-  includeRevoked.value = p.includeRevoked;
-  device.value = p.device;
-  filterSheet.value?.dismiss();
-  filtersOpen.value = false;
-}
+const includeRevoked = ref(false);
 const group = ref<"Category" | "App" | "Domain">("Category");
-const basis = ref<"estimated" | "confirmed">("estimated");
-const uniqueTime = (day: Day) =>
-  basis.value === "estimated"
-    ? (day.estimatedUnique ?? day.unique)
-    : day.unique;
-const summedTime = (day: Day) =>
-  day.deviceTime + (basis.value === "estimated" ? inferredTime(day) : 0);
-const dailyRows = computed(() =>
-  tab.value === "Overview"
-    ? (weekReport.value?.daily ?? [])
-    : (report.value?.daily ?? []),
-);
-const normalizeApp = (name: string) => name.toLowerCase().replace(/\.exe$/, "");
-function categoryFor(app: string | null, domain: string | null) {
-  const rules = config.value?.rules ?? [];
-  const exact = rules.find((rule) =>
-    rule.kind === "app"
-      ? app === normalizeApp(rule.pattern)
-      : rule.kind === "domain" && domain === rule.pattern,
-  );
-  const match =
-    exact ??
-    rules.find(
-      (rule) =>
-        rule.kind === "domain_suffix" &&
-        !!domain &&
-        (domain === rule.pattern || domain.endsWith("." + rule.pattern)),
-    );
-  return (
-    match?.category ??
-    (/^(code|devenv|idea64|pycharm64|webstorm64)$/.test(app ?? "")
-      ? "Development"
-      : /^(chrome|msedge|firefox|brave|opera)$/.test(app ?? "")
-        ? "Browser"
-        : "Uncategorized")
-  );
-}
-const mergedSpans = computed(() => {
-  const ordered = [...(report.value?.lanes ?? [])].sort(
-    (a, b) =>
-      a.device.localeCompare(b.device) || a.start - b.start || a.end - b.end,
-  );
-  const merged: Span[] = [];
-  for (const span of ordered) {
-    const previous = merged.at(-1);
-    if (
-      previous &&
-      previous.device === span.device &&
-      previous.end === span.start &&
-      previous.state === span.state &&
-      previous.reason === span.reason &&
-      previous.inferred === span.inferred &&
-      previous.app === span.app &&
-      previous.domain === span.domain
-    )
-      previous.end = span.end;
-    else merged.push({ ...span });
-  }
-  return merged.sort(
-    (a, b) =>
-      b.start - a.start || b.end - a.end || a.device.localeCompare(b.device),
-  );
-});
+const basis = ref<Basis>("estimated");
+const mergedSpans = computed(() => mergeSpans(report.value?.lanes ?? []));
 const recent = computed(() =>
   mergedSpans.value
     .filter(
@@ -287,96 +111,7 @@ const recent = computed(() =>
     .sort((a, b) => b.end - a.end)
     .slice(0, 6),
 );
-const historyApp = ref(""),
-  historyDomain = ref(""),
-  historyCategory = ref(""),
-  showShortAmbiguous = ref(false);
-const uniqueNames = (names: (string | null)[]) =>
-  [...new Set(names.filter((name): name is string => !!name))].sort((a, b) =>
-    a.localeCompare(b),
-  );
-const observedIdentity = (s: Span) => s.state !== "afk" && !!s.app;
-const historyApps = computed(() =>
-  uniqueNames(mergedSpans.value.filter(observedIdentity).map((s) => s.app)),
-);
-const historyDomains = computed(() =>
-  uniqueNames(mergedSpans.value.filter(observedIdentity).map((s) => s.domain)),
-);
-const historyCategories = computed(() =>
-  uniqueNames(
-    mergedSpans.value
-      .filter(observedIdentity)
-      .map((s) => categoryFor(s.app, s.domain)),
-  ),
-);
-const historyRows = computed(() =>
-  mergedSpans.value.filter(
-    (s) =>
-      (showShortAmbiguous.value ||
-        s.state !== "unknown" ||
-        s.inferred ||
-        s.end - s.start >= 60000) &&
-      (!historyApp.value ||
-        (observedIdentity(s) && s.app === historyApp.value)) &&
-      (!historyDomain.value ||
-        (observedIdentity(s) && s.domain === historyDomain.value)) &&
-      (!historyCategory.value ||
-        (observedIdentity(s) &&
-          categoryFor(s.app, s.domain) === historyCategory.value)),
-  ),
-);
-const historyLimit = ref(80);
-const hourFormatter = computed(
-  () =>
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone.value,
-      hour: "2-digit",
-      hourCycle: "h23",
-      timeZoneName: "shortOffset",
-    }),
-);
-const historyGroups = computed(() => {
-  const groups = new Map<
-    string,
-    {
-      key: string;
-      label: string;
-      active: number;
-      inferred: number;
-      spans: Span[];
-    }
-  >();
-  for (const span of historyRows.value) {
-    const parts = hourFormatter.value.formatToParts(span.start);
-    const hour = parts.find((p) => p.type === "hour")?.value ?? "00",
-      offset = parts.find((p) => p.type === "timeZoneName")?.value ?? "";
-    const key = hour + " " + offset;
-    let group = groups.get(key);
-    if (!group) {
-      group = {
-        key,
-        label: hour + ":00 · " + offset,
-        active: 0,
-        inferred: 0,
-        spans: [],
-      };
-      groups.set(key, group);
-    }
-    group.spans.push(span);
-    if (span.state === "active") group.active += span.end - span.start;
-    if (span.inferred) group.inferred += span.end - span.start;
-  }
-  let remaining = historyLimit.value;
-  return [...groups.values()].flatMap((group) => {
-    if (remaining <= 0) return [];
-    const spans = group.spans.slice(0, remaining);
-    remaining -= spans.length;
-    return [{ ...group, spans }];
-  });
-});
-watch([historyApp, historyDomain, historyCategory, showShortAmbiguous], () => {
-  historyLimit.value = 80;
-});
+const timelineFilters = ref(noTimelineFilters());
 const deviceName = (id: string) =>
   config.value?.devices.find((d) => d.id === id)?.label ?? "Device";
 const latestSync = computed(
@@ -388,72 +123,25 @@ const latestSync = computed(
       .at(-1) ?? null,
 );
 const ruleDraft = ref<Rule[]>([]);
-const categorySheet = ref<InstanceType<typeof AppSheet>>();
-const categoryTarget = ref<{ kind: "app" | "domain"; pattern: string }>();
-const categoryOpen = ref(false),
-  categoryChoice = ref(""),
-  customCategory = ref(""),
-  categoryError = ref("");
-const categoryOptions = computed(() =>
-  uniqueNames([
-    "Development",
-    "Education",
-    "Communication",
-    "Entertainment",
-    "Gaming",
-    "Administration",
-    "Productivity",
-    "Browser",
-    "Uncategorized",
-    ...(config.value?.rules ?? []).map((r) => r.category),
-    ...(report.value?.categories ?? []).map((r) => r.name),
-  ]),
-);
-function openCategory(kind: "app" | "domain", pattern: string) {
-  categoryTarget.value = { kind, pattern };
-  categoryChoice.value =
-    kind === "app" ? categoryFor(pattern, null) : categoryFor(null, pattern);
-  if (!categoryOptions.value.includes(categoryChoice.value))
-    categoryChoice.value = "";
-  customCategory.value = "";
-  categoryError.value = "";
-  categoryOpen.value = true;
-}
+const categorySheet = ref<InstanceType<typeof DigitalCategorySheet>>();
 function categorizeSpan(span: Span) {
-  if (span.domain) openCategory("domain", span.domain);
-  else if (span.app) openCategory("app", span.app);
+  if (span.domain) categorySheet.value?.open("domain", span.domain);
+  else if (span.app) categorySheet.value?.open("app", span.app);
 }
-async function saveCategory() {
-  const target = categoryTarget.value,
-    category = (
-      categoryChoice.value === "__custom__"
-        ? customCategory.value
-        : categoryChoice.value
-    ).trim();
-  if (!target || !category || category.length > 50) return;
+async function saveCategory(
+  target: { kind: "app" | "domain"; pattern: string },
+  category: string,
+) {
   await action(async () => {
-    categoryError.value = "";
     try {
       const latest = await apiJson<Config>("/digital-activity/config", {
         cache: "no-store",
       });
-      const pattern =
-        target.kind === "app" ? normalizeApp(target.pattern) : target.pattern;
-      const updated: Rule[] = [
-        { ...target, pattern, category },
-        ...(latest.rules ?? []).filter(
-          (rule) =>
-            !(
-              rule.kind === target.kind &&
-              (rule.kind === "app"
-                ? normalizeApp(rule.pattern)
-                : rule.pattern) === pattern
-            ),
-        ),
-      ];
-      if (updated.length > MAX_RULES) {
-        categoryError.value =
-          "The rule limit has been reached. Remove an existing rule first.";
+      const updated = withRule(latest.rules ?? [], { ...target, category });
+      if (updated.length > maxRules) {
+        categorySheet.value?.fail(
+          "The rule limit has been reached. Remove an existing rule first.",
+        );
         return;
       }
       await apiJson("/digital-activity/rules", {
@@ -462,13 +150,13 @@ async function saveCategory() {
       });
       config.value = { ...latest, rules: updated };
       ruleDraft.value = updated.map((r) => ({ ...r }));
-      categorySheet.value?.dismiss();
-      categoryOpen.value = false;
+      categorySheet.value?.finish();
       await loadReport();
       notice.value = "Category saved for past and future activity.";
     } catch (e) {
-      categoryError.value =
-        e instanceof Error ? e.message : "Could not save category.";
+      categorySheet.value?.fail(
+        e instanceof Error ? e.message : "Could not save category.",
+      );
     }
   });
 }
@@ -487,16 +175,6 @@ const activeDevices = computed(
 const revokedDevices = computed(
   () => config.value?.devices.filter((d) => d.revokedAt) ?? [],
 );
-const settingsDevices = computed(() =>
-  showRevoked.value
-    ? [...activeDevices.value, ...revokedDevices.value]
-    : activeDevices.value,
-);
-const filterDevices = computed(() =>
-  pendingFilters.value.includeRevoked
-    ? [...activeDevices.value, ...revokedDevices.value]
-    : activeDevices.value,
-);
 const visibleDevices = computed(() =>
   (tab.value === "History" && includeRevoked.value
     ? [...activeDevices.value, ...revokedDevices.value]
@@ -505,31 +183,12 @@ const visibleDevices = computed(() =>
     (d) => tab.value !== "History" || !device.value || d.id === device.value,
   ),
 );
-watch(
-  () => pendingFilters.value.includeRevoked,
-  () => {
-    if (!filterDevices.value.some((d) => d.id === pendingFilters.value.device))
-      pendingFilters.value.device = "";
-  },
-);
 const lanes = computed(() =>
   visibleDevices.value.map((d) => ({
     device: d,
     spans: report.value?.lanes.filter((s) => s.device === d.id) ?? [],
   })),
 );
-const compactDuration = (ms: number) =>
-  duration(ms)
-    .replace(/(\d+) h/g, "$1h")
-    .replace(/(\d+) min/g, "$1m")
-    .replace(/(\d+) s/g, "$1s");
-const date = (v: string | null) =>
-  v
-    ? new Date(v).toLocaleString(undefined, {
-        dateStyle: "short",
-        timeStyle: "short",
-      })
-    : "Never";
 const clock = (value: number) =>
   new Intl.DateTimeFormat(undefined, {
     timeZone: zone.value,
@@ -537,19 +196,6 @@ const clock = (value: number) =>
     minute: "2-digit",
     hourCycle: "h23",
   }).format(value);
-const uncertaintyLabel = (s: Span) => {
-  const reason = {
-    afk_conflict: "Conflicting AFK status",
-    afk_missing: "AFK status missing",
-    window_conflict: "Conflicting foreground windows",
-    window_missing: "Foreground window missing",
-  };
-  return s.inferred
-    ? "Inferred active · conflicting AFK status"
-    : s.reason
-      ? reason[s.reason]
-      : "Uncertain";
-};
 const spanLabel = (s: Span) =>
   [
     clock(s.start) + "–" + clock(s.end),
@@ -572,7 +218,7 @@ async function loadConfig() {
   )
     device.value = "";
   zone.value = data.settings.timezone;
-  today.value = nowDay();
+  today.value = range.localToday();
   retention.value = data.settings.retentionDays;
   ruleDraft.value = (data.rules ?? []).map((r) => ({ ...r }));
 }
@@ -595,7 +241,6 @@ async function loadReport() {
   selectedSpan.value = undefined;
   report.value = undefined;
   weekReport.value = undefined;
-  historyLimit.value = 80;
   try {
     const signal = controller.signal;
     const weekly = new URLSearchParams({
@@ -640,7 +285,7 @@ async function initialize() {
       appGrants.value?.digital_activity === true;
     if (!access.value) return;
     await loadConfig();
-    selectedDay.value = nowDay();
+    selectedDay.value = range.localToday();
     if (!props.settingsSection) await loadPairing();
     await loadReport();
   } catch (e) {
@@ -750,19 +395,6 @@ async function browserPolicy(d: Device) {
     notice.value = "Browser policy saved; existing history is unchanged.";
   });
 }
-// Matches the server limit.
-const MAX_RULES = 1000;
-function addRule() {
-  if (ruleDraft.value.length < MAX_RULES)
-    ruleDraft.value.push({ kind: "app", pattern: "", category: "" });
-}
-function moveRule(i: number, step: number) {
-  const j = i + step;
-  if (j < 0 || j >= ruleDraft.value.length) return;
-  const next = [...ruleDraft.value];
-  [next[i], next[j]] = [next[j], next[i]];
-  ruleDraft.value = next;
-}
 async function saveRules() {
   await action(async () => {
     await apiJson("/digital-activity/rules", {
@@ -788,7 +420,7 @@ async function save() {
       }),
     });
     await loadConfig();
-    selectedDay.value = nowDay();
+    selectedDay.value = range.localToday();
     await loadReport();
     notice.value = "Settings saved.";
   });
@@ -849,9 +481,7 @@ watch([tab, query], () => {
     void loadReport();
 });
 watch(tab, (next, previous) => {
-  if (next !== "Settings") showRevoked.value = false;
-  filtersOpen.value = false;
-  categoryOpen.value = false;
+  categorySheet.value?.hide();
   selectedSpan.value = undefined;
   if (next === "Settings") {
     requestVersion++;
@@ -864,15 +494,9 @@ watch(tab, (next, previous) => {
 watch(
   () => locationUrl.value.searchParams.get("day"),
   (day) => {
-    if (
-      tab.value === "History" &&
-      day &&
-      /^\d{4}-\d{2}-\d{2}$/.test(day) &&
-      Number.isFinite(Date.parse(day)) &&
-      day <= today.value
-    ) {
+    if (tab.value === "History" && isPastDay(day, today.value)) {
       selectedDay.value = day;
-      period.value = "day";
+      range.period.value = "day";
     }
   },
 );
@@ -896,6 +520,7 @@ onActivated(start);
 onDeactivated(stop);
 onUnmounted(stop);
 </script>
+
 <template>
   <component
     :is="settingsSection ? 'div' : 'main'"
@@ -930,62 +555,13 @@ onUnmounted(stop);
         Digital Activity is available to enabled accounts only.
       </p>
       <template v-if="config && access">
-        <AppSheet
+        <DigitalCategorySheet
           ref="categorySheet"
-          :open="categoryOpen"
-          title="Assign category"
-          close-text="Cancel"
-          @close="categoryOpen = false"
-        >
-          <form
-            v-if="categoryTarget"
-            class="tracker-form"
-            @submit.prevent="saveCategory"
-          >
-            <p>
-              <strong>{{ categoryTarget.pattern }}</strong> ·
-              {{ categoryTarget.kind === "app" ? "Application" : "Domain" }}
-            </p>
-            <label
-              >Category<select
-                v-model="categoryChoice"
-                aria-label="Category"
-                required
-              >
-                <option disabled value="">Choose a category</option>
-                <option
-                  v-for="name in categoryOptions"
-                  :key="name"
-                  :value="name"
-                >
-                  {{ name }}
-                </option>
-                <option value="__custom__">Create new category…</option>
-              </select></label
-            >
-            <label v-if="categoryChoice === '__custom__'"
-              >New category<input
-                v-model.trim="customCategory"
-                maxlength="50"
-                required
-            /></label>
-            <small
-              >Applies to past and future matching activity. This exact rule
-              takes priority over other matching rules.</small
-            >
-            <p v-if="categoryError" role="alert">{{ categoryError }}</p>
-            <button
-              type="submit"
-              :disabled="
-                busy ||
-                !categoryChoice ||
-                (categoryChoice === '__custom__' && !customCategory.trim())
-              "
-            >
-              Save category
-            </button>
-          </form>
-        </AppSheet>
+          :rules="config.rules ?? []"
+          :categories="report?.categories ?? []"
+          :busy="busy"
+          @save="saveCategory"
+        />
         <DigitalPairingPanel
           v-if="pairCode"
           v-model:label="pairLabel"
@@ -1024,104 +600,14 @@ onUnmounted(stop);
               >
             </div>
           </section>
-          <section
+          <DigitalHistoryControls
             v-if="tab === 'History'"
-            class="tracker-section tracker-panel dashboard-panel dashboard-inset digital-history-controls"
-          >
-            <div class="tracker-date-nav">
-              <button
-                type="button"
-                aria-label="Previous period"
-                :disabled="period === 'custom'"
-                @click="moveRange(-1)"
-              >
-                <AppIcon name="back" :size="19" /></button
-              ><strong aria-live="polite">{{ rangeLabel }}</strong
-              ><button
-                type="button"
-                aria-label="Next period"
-                :disabled="period === 'custom' || !canAdvance"
-                @click="moveRange(1)"
-              >
-                <AppIcon name="right" :size="19" />
-              </button>
-            </div>
-            <div class="tracker-period" role="group" aria-label="History range">
-              <button
-                v-for="mode in ['day', 'week', 'month'] as const"
-                :key="mode"
-                type="button"
-                :aria-pressed="period === mode"
-                @click="chooseRange(mode)"
-              >
-                {{ mode[0].toUpperCase() + mode.slice(1) }}</button><button
-                type="button"
-                aria-label="History filters"
-                aria-haspopup="dialog"
-                :aria-expanded="filtersOpen"
-                @click="openFilters"
-              >
-                <AppIcon name="filter" :size="19" />
-              </button>
-            </div>
-            <small v-if="device || period === 'custom' || includeRevoked"
-              >Filters:
-              {{
-                [
-                  device ? deviceName(device) : "",
-                  period === "custom" ? "Custom range" : "",
-                  includeRevoked ? "Disconnected devices included" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              }}</small
-            >
-            <AppSheet
-              ref="filterSheet"
-              :open="filtersOpen"
-              title="History filters"
-              close-text="Cancel"
-              @close="filtersOpen = false"
-              ><form class="tracker-form" @submit.prevent="applyFilters">
-                <div class="tracker-grid two">
-                  <DateRangePicker
-                    v-model:from="pendingFilters.from"
-                    v-model:to="pendingFilters.to"
-                    :max="today"
-                    required
-                  /><label
-                    >Device<select
-                      v-model="pendingFilters.device"
-                      aria-label="Device"
-                    >
-                      <option value="">
-                        {{
-                          pendingFilters.includeRevoked
-                            ? "All devices"
-                            : "Active devices"
-                        }}
-                      </option>
-                      <option
-                        v-for="d in filterDevices"
-                        :key="d.id"
-                        :value="d.id"
-                      >
-                        {{ d.label }}{{ d.revokedAt ? " (Disconnected)" : "" }}
-                      </option>
-                    </select></label
-                  >
-                </div>
-                <label v-if="revokedDevices.length" class="tracker-check"
-                  ><input
-                    v-model="pendingFilters.includeRevoked"
-                    type="checkbox"
-                  />Include disconnected devices</label
-                >
-                <p v-if="filterError" role="alert">{{ filterError }}</p>
-                <button type="submit">Apply filters</button>
-              </form></AppSheet
-            >
-          </section>
+            v-model:device="device"
+            v-model:include-revoked="includeRevoked"
+            :range="range"
+            :active-devices="activeDevices"
+            :revoked-devices="revokedDevices"
+          />
           <LoadingSkeleton
             v-if="loading && visibleDevices.length"
             layout="list"
@@ -1146,7 +632,7 @@ onUnmounted(stop);
                         ·
                         {{
                           latestSync
-                            ? "Last sync " + date(latestSync)
+                            ? "Last sync " + dateTime(latestSync)
                             : "Awaiting first sync"
                         }}</small
                       >
@@ -1161,70 +647,7 @@ onUnmounted(stop);
                       <AppIcon name="sync" :size="19" />
                     </button>
                   </div>
-                  <div class="digital-basis-row">
-                    <div
-                      class="tracker-segment"
-                      role="group"
-                      aria-label="Activity basis"
-                    >
-                      <button
-                        type="button"
-                        :aria-pressed="basis === 'estimated'"
-                        @click="basis = 'estimated'"
-                      >
-                        Estimated
-                      </button>
-                      <button
-                        type="button"
-                        :aria-pressed="basis === 'confirmed'"
-                        @click="basis = 'confirmed'"
-                      >
-                        Confirmed
-                      </button>
-                    </div>
-                  </div>
-                  <dl
-                    class="tracker-history-stats tracker-today-stats digital-stats"
-                  >
-                    <div>
-                      <dt>
-                        {{
-                          basis === "estimated"
-                            ? "Estimated active time"
-                            : "Confirmed active time"
-                        }}
-                      </dt>
-                      <dd :title="duration(uniqueTime(report))">
-                        {{
-                          report.hasObservations
-                            ? compactDuration(uniqueTime(report))
-                            : "—"
-                        }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>
-                        {{
-                          basis === "estimated"
-                            ? "Estimated device time"
-                            : "Confirmed device time"
-                        }}
-                      </dt>
-                      <dd :title="duration(summedTime(report))">
-                        {{
-                          report.hasObservations
-                            ? compactDuration(summedTime(report))
-                            : "—"
-                        }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Confirmed context switches</dt>
-                      <dd>
-                        {{ report.hasObservations ? report.switches : "—" }}
-                      </dd>
-                    </div>
-                  </dl>
+                  <DigitalSummary v-model:basis="basis" :report="report" />
                   <DigitalActivityEvidence :report="report" />
                   <p v-if="!report.hasObservations" class="muted">
                     No observed intervals. Usage is unknown, not zero.
@@ -1243,58 +666,21 @@ onUnmounted(stop);
                     v-model:group="group"
                     :report="report"
                     :basis="basis"
-                    :total="summedTime(report)"
-                    @categorize="openCategory"
+                    :total="summedTime(report, basis)"
+                    @categorize="
+                      (kind, name) => categorySheet?.open(kind, name)
+                    "
                   />
                 </section>
               </div>
               <div class="dashboard-stack tracker-column">
-                <section
-                  class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-                >
-                  <div class="tracker-entry">
-                    <h2>Recent activity</h2>
-                    <a :href="root + '#history'">History</a>
-                  </div>
-                  <ul v-if="recent.length" class="tracker-list">
-                    <li
-                      v-for="(span, i) in recent"
-                      :key="i"
-                      class="tracker-entry"
-                    >
-                      <div class="tracker-spotted">
-                        <AppIcon name="digitalActivity" :size="19" />
-                        <div>
-                          <button
-                            v-if="span.domain || span.app"
-                            type="button"
-                            class="digital-category-trigger"
-                            :aria-label="
-                              'Categorize ' + (span.domain || span.app)
-                            "
-                            aria-haspopup="dialog"
-                            @click="categorizeSpan(span)"
-                          >
-                            <strong>{{
-                              span.domain || span.app
-                            }}</strong></button
-                          ><strong v-else>Activity</strong
-                          ><small
-                            >{{ deviceName(span.device) }} ·
-                            {{ clock(span.start) }} – {{ clock(span.end)
-                            }}<template v-if="span.inferred">
-                              · Inferred</template
-                            ></small
-                          >
-                        </div>
-                      </div>
-                      <small>{{
-                        compactDuration(span.end - span.start)
-                      }}</small>
-                    </li>
-                  </ul>
-                  <p v-else class="muted">No recent active intervals.</p>
-                </section>
+                <DigitalRecentActivity
+                  :spans="recent"
+                  :history-href="root + '#history'"
+                  :device-name="deviceName"
+                  :clock="clock"
+                  @categorize="categorizeSpan"
+                />
                 <section
                   class="tracker-section tracker-panel dashboard-panel dashboard-inset"
                 >
@@ -1308,49 +694,11 @@ onUnmounted(stop);
                     </h2>
                     <small>Last 7 days</small>
                   </div>
-                  <template v-if="dailyRows.length"
-                    ><div class="tracker-period-chart">
-                      <div
-                        v-for="d in dailyRows"
-                        :key="d.day"
-                        class="tracker-period-chart-row"
-                      >
-                        <small>{{
-                          displayDay(d.day, {
-                            weekday: "short",
-                            day: "numeric",
-                            month: "short",
-                          })
-                        }}</small>
-                        <div class="tracker-distribution-track">
-                          <span
-                            class="digital-confirmed-fill"
-                            :style="{
-                              width:
-                                percent(d.unique, d.calendarEnd - d.start) +
-                                '%',
-                            }"
-                          />
-                          <span
-                            v-if="basis === 'estimated'"
-                            class="digital-inferred-fill"
-                            :style="{
-                              width:
-                                percent(
-                                  Math.max(0, uniqueTime(d) - d.unique),
-                                  d.calendarEnd - d.start,
-                                ) + '%',
-                            }"
-                          />
-                        </div>
-                        <strong>{{
-                          d.deviceTime || d.afk || d.unknown
-                            ? compactDuration(uniqueTime(d))
-                            : "—"
-                        }}</strong>
-                      </div>
-                    </div></template
-                  >
+                  <template v-if="weekReport?.daily.length"
+                    ><DigitalDailyBars
+                      :days="weekReport?.daily ?? []"
+                      :basis="basis"
+                  /></template>
                   <p v-else class="muted">Weekly data unavailable.</p>
                 </section>
                 <DigitalDeviceCoverage
@@ -1363,70 +711,7 @@ onUnmounted(stop);
               <section
                 class="tracker-section tracker-panel dashboard-panel dashboard-inset"
               >
-                <div class="digital-basis-row">
-                  <div
-                    class="tracker-segment"
-                    role="group"
-                    aria-label="Activity basis"
-                  >
-                    <button
-                      type="button"
-                      :aria-pressed="basis === 'estimated'"
-                      @click="basis = 'estimated'"
-                    >
-                      Estimated
-                    </button>
-                    <button
-                      type="button"
-                      :aria-pressed="basis === 'confirmed'"
-                      @click="basis = 'confirmed'"
-                    >
-                      Confirmed
-                    </button>
-                  </div>
-                </div>
-                <dl
-                  class="tracker-history-stats tracker-today-stats digital-stats"
-                >
-                  <div>
-                    <dt>
-                      {{
-                        basis === "estimated"
-                          ? "Estimated active time"
-                          : "Confirmed active time"
-                      }}
-                    </dt>
-                    <dd :title="duration(uniqueTime(report))">
-                      {{
-                        report.hasObservations
-                          ? compactDuration(uniqueTime(report))
-                          : "—"
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>
-                      {{
-                        basis === "estimated"
-                          ? "Estimated device time"
-                          : "Confirmed device time"
-                      }}
-                    </dt>
-                    <dd :title="duration(summedTime(report))">
-                      {{
-                        report.hasObservations
-                          ? compactDuration(summedTime(report))
-                          : "—"
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Confirmed context switches</dt>
-                    <dd>
-                      {{ report.hasObservations ? report.switches : "—" }}
-                    </dd>
-                  </div>
-                </dl>
+                <DigitalSummary v-model:basis="basis" :report="report" />
                 <DigitalActivityEvidence :report="report" />
                 <template v-if="singleDay">
                   <DigitalDeviceTimeline
@@ -1442,46 +727,9 @@ onUnmounted(stop);
                 </template>
                 <template v-else
                   ><h2>Daily active time</h2>
-                  <div class="tracker-period-chart">
-                    <div
-                      v-for="d in dailyRows"
-                      :key="d.day"
-                      class="tracker-period-chart-row"
-                    >
-                      <small>{{
-                        displayDay(d.day, {
-                          weekday: "short",
-                          day: "numeric",
-                          month: "short",
-                        })
-                      }}</small>
-                      <div class="tracker-distribution-track">
-                        <span
-                          class="digital-confirmed-fill"
-                          :style="{
-                            width:
-                              percent(d.unique, d.calendarEnd - d.start) + '%',
-                          }"
-                        />
-                        <span
-                          v-if="basis === 'estimated'"
-                          class="digital-inferred-fill"
-                          :style="{
-                            width:
-                              percent(
-                                Math.max(0, uniqueTime(d) - d.unique),
-                                d.calendarEnd - d.start,
-                              ) + '%',
-                          }"
-                        />
-                      </div>
-                      <strong>{{
-                        d.deviceTime || d.afk || d.unknown
-                          ? compactDuration(uniqueTime(d))
-                          : "—"
-                      }}</strong>
-                    </div>
-                  </div></template
+                  <DigitalDailyBars
+                    :days="report.daily"
+                    :basis="basis" /></template
                 ><small
                   >Confirmed activity requires observed not-AFK time and
                   foreground evidence. Estimated activity also includes
@@ -1492,166 +740,16 @@ onUnmounted(stop);
               <div
                 class="dashboard-panels tracker-columns digital-history-layout"
               >
-                <section
+                <DigitalHistoryTimeline
                   v-if="singleDay"
-                  class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-                >
-                  <div class="tracker-entry">
-                    <h2>Timeline</h2>
-                    <small>Newest first</small>
-                  </div>
-                  <details class="digital-timeline-filters">
-                    <summary>Timeline filters</summary>
-                    <div class="tracker-form">
-                      <label
-                        >Application<select
-                          v-model="historyApp"
-                          aria-label="Application"
-                        >
-                          <option value="">All applications</option>
-                          <option
-                            v-for="name in historyApps"
-                            :key="name"
-                            :value="name"
-                          >
-                            {{ name }}
-                          </option>
-                        </select></label
-                      >
-                      <label
-                        >Domain<select
-                          v-model="historyDomain"
-                          aria-label="Domain"
-                        >
-                          <option value="">All domains</option>
-                          <option
-                            v-for="name in historyDomains"
-                            :key="name"
-                            :value="name"
-                          >
-                            {{ name }}
-                          </option>
-                        </select></label
-                      >
-                      <label
-                        >Category<select
-                          v-model="historyCategory"
-                          aria-label="Category"
-                        >
-                          <option value="">All categories</option>
-                          <option
-                            v-for="name in historyCategories"
-                            :key="name"
-                            :value="name"
-                          >
-                            {{ name }}
-                          </option>
-                        </select></label
-                      >
-                      <label class="tracker-check"
-                        ><input
-                          v-model="showShortAmbiguous"
-                          type="checkbox"
-                        />Show short uncertain intervals</label
-                      >
-                      <button
-                        type="button"
-                        @click="
-                          historyApp = '';
-                          historyDomain = '';
-                          historyCategory = '';
-                          showShortAmbiguous = false;
-                        "
-                      >
-                        Reset timeline filters
-                      </button>
-                    </div>
-                  </details>
-                  <small v-if="!showShortAmbiguous"
-                    >Uncertain intervals under 1 min (except inferred) are
-                    hidden from this list only.</small
-                  >
-                  <p v-if="!historyRows.length" class="muted">
-                    No matching observations in this range.
-                  </p>
-                  <div
-                    v-for="hour in historyGroups"
-                    :key="hour.key"
-                    class="digital-hour"
-                  >
-                    <div class="tracker-entry">
-                      <strong>{{ hour.label }}</strong><small
-                        >{{ duration(hour.active) }} confirmed<template
-                          v-if="hour.inferred"
-                        >
-                          · {{ duration(hour.inferred) }} inferred</template
-                        >
-                        · entries starting this hour</small
-                      >
-                    </div>
-                    <ol class="tracker-history-timeline">
-                      <li
-                        v-for="span in hour.spans"
-                        :key="span.device + ':' + span.start"
-                      >
-                        <small class="tracker-history-time">{{
-                          clock(span.start)
-                        }}</small><span class="tracker-history-icon"
-                          ><AppIcon
-                            :name="
-                              span.state === 'active'
-                                ? 'activity'
-                                : span.state === 'afk'
-                                  ? 'clock'
-                                  : 'history'
-                            "
-                            :size="19"
-                        /></span>
-                        <div class="tracker-history-event">
-                          <button
-                            v-if="
-                              span.state !== 'afk' && (span.domain || span.app)
-                            "
-                            type="button"
-                            class="digital-category-trigger"
-                            :aria-label="
-                              'Categorize ' + (span.domain || span.app)
-                            "
-                            aria-haspopup="dialog"
-                            @click="categorizeSpan(span)"
-                          >
-                            <strong>{{
-                              span.domain || span.app
-                            }}</strong></button
-                          ><strong v-else>{{
-                            span.state === "active"
-                              ? "Activity"
-                              : span.state === "afk"
-                                ? "AFK"
-                                : uncertaintyLabel(span)
-                          }}</strong
-                          ><small
-                            >{{ deviceName(span.device) }} ·
-                            {{ duration(span.end - span.start) }} ·
-                            {{ clock(span.end) }}</small
-                          ><small v-if="span.state === 'unknown' && span.app">{{
-                            uncertaintyLabel(span)
-                          }}</small>
-                          <small v-if="observedIdentity(span)">{{
-                            categoryFor(span.app, span.domain)
-                          }}</small>
-                        </div>
-                      </li>
-                    </ol>
-                  </div>
-                  <button
-                    v-if="historyRows.length > historyLimit"
-                    type="button"
-                    @click="historyLimit += 80"
-                  >
-                    Load more timeline entries
-                  </button>
-                </section>
+                  v-model:filters="timelineFilters"
+                  :spans="mergedSpans"
+                  :rules="config.rules ?? []"
+                  :zone="zone"
+                  :device-name="deviceName"
+                  :clock="clock"
+                  @categorize="categorizeSpan"
+                />
                 <div class="dashboard-stack tracker-column">
                   <section
                     class="tracker-section tracker-panel dashboard-panel dashboard-inset"
@@ -1660,8 +758,10 @@ onUnmounted(stop);
                       v-model:group="group"
                       :report="report"
                       :basis="basis"
-                      :total="summedTime(report)"
-                      @categorize="openCategory"
+                      :total="summedTime(report, basis)"
+                      @categorize="
+                        (kind, name) => categorySheet?.open(kind, name)
+                      "
                     />
                     <dl class="tracker-metrics">
                       <div>
@@ -1707,221 +807,36 @@ onUnmounted(stop);
                 : 'dashboard-panels tracker-columns digital-settings-layout'
             "
           >
-            <div
+            <DigitalDeviceSettings
               v-if="showSettingsSection('devices')"
-              class="dashboard-stack tracker-column"
-            >
-              <section
-                class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-              >
-                <div class="tracker-entry">
-                  <h2>Connect a computer</h2>
-                  <AppIcon name="integrations" :size="19" />
-                </div>
-                <p>
-                  Install the Windows client to select local ActivityWatch
-                  sources and review a sanitized preview before pairing.
-                </p>
-                <a
-                  class="digital-download"
-                  :href="downloadHref"
-                  download="DachoActivitySetup.exe"
-                  >Download Client for this Device</a
-                >
-              </section>
-              <section
-                class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-              >
-                <h2>Devices</h2>
-                <div v-if="issued" class="digital-issued">
-                  <strong>One-time replacement token</strong>
-                  <p>
-                    Use Rotate token in the Windows client to apply it to the
-                    existing device.
-                  </p>
-                  <input
-                    :value="issued.token"
-                    readonly
-                    aria-label="Device token"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                  <div class="tracker-actions">
-                    <button @click="copy">Copy token</button
-                    ><button @click="issued = undefined">Hide token</button>
-                  </div>
-                </div>
-                <p v-if="!activeDevices.length" class="muted">
-                  No active devices.
-                </p>
-                <div
-                  v-for="d in settingsDevices"
-                  :key="d.id"
-                  class="digital-device"
-                  :class="{ 'digital-disconnected': d.revokedAt }"
-                >
-                  <div class="tracker-spotted">
-                    <AppIcon
-                      name="digitalActivity"
-                      :size="24"
-                      class="tracker-place-icon"
-                    />
-                    <div>
-                      <strong>{{ d.label }}</strong><small
-                        >{{
-                          d.revokedAt
-                            ? "Disconnected"
-                            : d.lastSuccessAt
-                              ? "Last sync · " + date(d.lastSuccessAt)
-                              : "Awaiting first sync"
-                        }}
-                        ·
-                        {{
-                          d.browserEnabled ? "Domains allowed" : "Apps only"
-                        }}</small
-                      ><small>Last contact · {{ date(d.lastContactAt) }}</small
-                      ><small v-if="d.agentVersion"
-                        >Bridge {{ d.agentVersion
-                        }}<template v-if="d.sourceVersion">
-                          · ActivityWatch {{ d.sourceVersion }}</template
-                        ></small
-                      >
-                    </div>
-                  </div>
-                  <div v-if="!d.revokedAt" class="tracker-actions">
-                    <button :disabled="busy" @click="browserPolicy(d)">
-                      {{
-                        d.browserEnabled ? "Disable domains" : "Allow domains"
-                      }}</button><button :disabled="busy" @click="rotate(d)">
-                      Rotate</button
-                    ><button :disabled="busy" class="danger" @click="revoke(d)">
-                      Revoke
-                    </button>
-                  </div>
-                </div>
-                <button
-                  v-if="revokedDevices.length"
-                  type="button"
-                  class="tracker-row digital-disconnected-toggle"
-                  :aria-expanded="showRevoked"
-                  @click="showRevoked = !showRevoked"
-                >
-                  <AppIcon
-                    name="history"
-                    :size="18"
-                    class="tracker-row-icon"
-                  /><span class="tracker-row-label"
-                    >{{ showRevoked ? "Hide" : "Show" }} disconnected devices
-                    ({{ revokedDevices.length }})</span
-                  ><AppIcon name="right" :size="16" class="tracker-chevron" />
-                </button>
-              </section>
-            </div>
+              v-model:issued="issued"
+              :active-devices="activeDevices"
+              :revoked-devices="revokedDevices"
+              :download-href="downloadHref"
+              :busy="busy"
+              @copy="copy"
+              @privacy="browserPolicy"
+              @rotate="rotate"
+              @revoke="revoke"
+            />
             <div
               v-if="
                 showSettingsSection('rules') || showSettingsSection('privacy')
               "
               class="dashboard-stack tracker-column"
             >
-              <section
+              <DigitalRuleSettings
                 v-if="showSettingsSection('rules')"
-                class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-              >
-                <h2>Category rules</h2>
-                <p class="muted">
-                  Assign categories directly from activity or the App and Domain
-                  rankings. Use these advanced rules for exceptions. Exact rules
-                  take priority over suffix rules; first matching rule within
-                  each group wins. Original sanitized events are unchanged.
-                </p>
-                <form
-                  class="tracker-form digital-rules"
-                  @submit.prevent="saveRules"
-                >
-                  <div
-                    v-for="(rule, i) in ruleDraft"
-                    :key="i"
-                    class="digital-rule"
-                  >
-                    <label
-                      >Match<select v-model="rule.kind">
-                        <option value="app">Application</option>
-                        <option value="domain">Exact domain</option>
-                        <option value="domain_suffix">
-                          Domain and subdomains
-                        </option>
-                      </select></label
-                    >
-                    <label
-                      >Pattern<input
-                        v-model.trim="rule.pattern"
-                        maxlength="253"
-                        required
-                    /></label>
-                    <label
-                      >Category<input
-                        v-model.trim="rule.category"
-                        maxlength="50"
-                        required
-                    /></label>
-                    <div class="tracker-actions">
-                      <button
-                        type="button"
-                        :disabled="i === 0"
-                        @click="moveRule(i, -1)"
-                        :aria-label="'Move rule ' + (i + 1) + ' up'"
-                      >
-                        Up</button
-                      ><button
-                        type="button"
-                        :disabled="i === ruleDraft.length - 1"
-                        @click="moveRule(i, 1)"
-                        :aria-label="'Move rule ' + (i + 1) + ' down'"
-                      >
-                        Down</button
-                      ><button
-                        type="button"
-                        @click="ruleDraft.splice(i, 1)"
-                        :aria-label="'Remove rule ' + (i + 1)"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                  <div class="tracker-actions">
-                    <button
-                      type="button"
-                      :disabled="ruleDraft.length >= MAX_RULES"
-                      @click="addRule"
-                    >
-                      Add rule</button
-                    ><button type="submit" :disabled="busy">Save rules</button>
-                  </div>
-                </form>
-              </section>
-              <section
+                v-model="ruleDraft"
+                :busy="busy"
+                @save="saveRules"
+              />
+              <DigitalPrivacySettings
                 v-if="showSettingsSection('privacy')"
-                class="tracker-section tracker-panel dashboard-panel dashboard-inset"
-              >
-                <h2>Data &amp; privacy</h2>
-                <form class="tracker-form" @submit.prevent="save">
-                  <label
-                    >Remote retention (days)<input
-                      v-model.number="retention"
-                      type="number"
-                      min="7"
-                      max="365"
-                      required
-                  /></label>
-                  <button :disabled="busy">Save settings</button>
-                </form>
-                <p class="muted">
-                  Retention and deletion affect PostgreSQL only. ActivityWatch
-                  and local queues are independent. Remote deletion prevents
-                  replay of deleted UTC hours. Revoke a device to stop future
-                  uploads; pause from its local bridge.
-                </p>
-              </section>
+                v-model="retention"
+                :busy="busy"
+                @save="save"
+              />
             </div>
           </div>
         </template>
@@ -1929,159 +844,5 @@ onUnmounted(stop);
     </div>
   </component>
 </template>
-<style scoped>
-.digital-page {
-  min-width: 0;
-}
-.digital-page :is(h2, p, dl, dd, dt) {
-  margin: 0;
-}
-.digital-page h2 {
-  font-size: 1rem;
-  font-weight: 550;
-  letter-spacing: -0.015em;
-}
-.digital-page small {
-  color: var(--muted);
-  font-size: 0.79rem;
-}
-.digital-page :is(strong, small, p, a) {
-  overflow-wrap: anywhere;
-}
-.digital-page .tracker-history-stats dd {
-  font-size: clamp(1rem, 4.5vw, 1.4rem);
-  line-height: 1.25;
-}
-.digital-page .tracker-history-stats dt {
-  font-size: 0.79rem;
-}
-.digital-page .tracker-metrics {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.digital-overview-layout,
-.digital-history-layout,
-.digital-settings-layout {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-}
-.digital-history-layout:has(> .tracker-column:only-child) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.digital-history-content {
-  gap: 12px;
-}
-.digital-history-controls {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-}
-.digital-history-controls > :not(.tracker-date-nav, .tracker-period) {
-  grid-column: 1/-1;
-}
-.digital-basis-row {
-  display: flex;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.digital-issued {
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  overflow-wrap: anywhere;
-}
-.digital-issued input {
-  width: 100%;
-  min-width: 0;
-}
-.digital-device {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  border-top: 1px solid var(--line);
-  padding: 12px 0;
-  flex-wrap: wrap;
-}
-.digital-device small {
-  display: block;
-}
-.digital-disconnected {
-  opacity: 0.7;
-}
-.digital-page .digital-disconnected-toggle {
-  width: 100%;
-  font-size: 0.84rem;
-  color: var(--muted);
-}
-.digital-disconnected-toggle[aria-expanded="true"] .tracker-chevron {
-  transform: rotate(90deg);
-}
-:deep(.digital-category-trigger) {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  padding: 0;
-  min-height: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.digital-timeline-filters summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-.digital-timeline-filters .tracker-form {
-  padding-top: 10px;
-}
-.digital-hour {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.digital-hour > .tracker-entry {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  align-items: flex-start;
-}
-.digital-hour > .tracker-entry small {
-  text-align: right;
-}
-.digital-rule {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  align-items: end;
-  border-top: 1px solid var(--line);
-  padding: 10px 0;
-}
-.digital-rule :is(input, select) {
-  width: 100%;
-  min-width: 0;
-}
-.digital-download {
-  justify-self: start;
-  width: fit-content;
-}
-.digital-data-actions {
-  justify-content: space-between;
-}
-@media (max-width: 999px) {
-  .digital-overview-layout,
-  .digital-history-layout,
-  .digital-settings-layout,
-  .digital-history-controls {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 359px) {
-  .digital-page .tracker-history-stats dd {
-    font-size: 0.95rem;
-  }
-  .digital-page .tracker-history-stats dt {
-    font-size: 0.73rem;
-  }
-}
-</style>
+
+<style scoped src="./digital-page.css"></style>

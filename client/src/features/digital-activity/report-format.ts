@@ -15,3 +15,22 @@ export const duration = (ms: number) => {
 };
 export const percent = (n: number, d: number) =>
   d > 0 ? Math.max(0, Math.min(100, (n / d) * 100)) : 0;
+export const compactDuration = (ms: number) =>
+  duration(ms)
+    .replace(/(\d+) h/g, "$1h")
+    .replace(/(\d+) min/g, "$1m")
+    .replace(/(\d+) s/g, "$1s");
+export const displayDay = (
+  day: string,
+  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
+) =>
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(
+    new Date(day + "T00:00:00Z"),
+  );
+export const dateTime = (value: string | null) =>
+  value
+    ? new Date(value).toLocaleString(undefined, {
+        dateStyle: "short",
+        timeStyle: "short",
+      })
+    : "Never";
