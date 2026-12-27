@@ -116,7 +116,7 @@ Use account-scoped foreign keys and uniqueness constraints where possible. Refer
 - **Journal:** central searchable chronological view with date, reference type/target and metric filters; create/edit/delete entries.
 - **Contextual entries:** linked reflections displayed in workout details, nutrition day views and other supported domain screens, with an add-entry action that preselects the reference.
 - **Home:** quiet optional reminder cards; a single action opens a preconfigured editor.
-- **Settings:** manage periodic/event rules, prompts, reference-kind defaults and custom metric definitions.
+- **Settings:** reminders, the ratings each kind of entry asks for, and rating definitions. Each reads as a sentence and is edited in a sheet. A rating keeps its scale after creation, so existing observations stay comparable.
 - **Editor:** free text first, linked-entity chips, optional numerical inputs, suggested-metric chips and a custom-metric action. Show unfilled ratings as unselected. Keep mobile interaction short and do not require a separate modal for every rating.
 
 Use existing workspace navigation, responsive components, English UI labels, accessibility conventions, record refresh and error/retry patterns. New entities should integrate with account access, export and deletion. Journal contents are private by default; publishing/sharing is out of initial scope.

@@ -154,6 +154,7 @@ async function decide(
         </button>
       </li>
     </ul>
+    <small class="muted">Based on your time at a place.</small>
     <button
       v-if="preview && items.length > previewSize"
       type="button"
@@ -163,7 +164,6 @@ async function decide(
     >
       {{ expanded ? "Show fewer" : `Show ${items.length - previewSize} more` }}
     </button>
-    <small class="muted">Based on your time at a place.</small>
   </section>
 </template>
 <style scoped>
@@ -213,7 +213,13 @@ async function decide(
   min-block-size: 44px;
   padding: 0;
 }
+.activity-suggestions > small {
+  display: block;
+  padding-top: 8px;
+  color: var(--muted);
+}
 .activity-suggestions .suggestions-toggle {
+  display: block;
   min-height: 44px;
   padding-inline: 0;
   border: 0;

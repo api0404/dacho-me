@@ -101,6 +101,11 @@ const referenceLabel = (r: Reference) =>
   r.kind === "workout"
     ? (workouts.value.find((w) => w.id === r.target)?.label ?? "Workout")
     : linkText({ ...r, label: names[r.kind] + " · " + r.target });
+// An entry already stands under its own day.
+const otherSubjects = (entry: Entry) =>
+  entry.references.filter(
+    (r) => r.kind !== "calendar_day" || r.target !== entry.effectiveDay,
+  );
 const availableMetrics = computed(() =>
   activeMetrics.value.filter((m) => !(m.id in (draft.value?.values ?? {}))),
 );
@@ -534,7 +539,9 @@ onMounted(load);
               >
                 <div>
                   <strong>{{ prompt.label }}</strong>
-                  <p>{{ prompt.reference.label }}</p>
+                  <p>
+                    {{ linkText({ ...prompt, label: prompt.reference.label }) }}
+                  </p>
                   <p>{{ prompt.prompt }}</p>
                 </div>
                 <div class="journal-toolbar">
@@ -1050,7 +1057,7 @@ onMounted(load);
                 <p class="journal-body">{{ entry.body }}</p>
                 <div class="journal-toolbar">
                   <template
-                    v-for="r in entry.references"
+                    v-for="r in otherSubjects(entry)"
                     :key="r.kind + r.target + r.timezone"
                     ><a v-if="r.url" :href="r.url">{{
                       linkText(r, entry.effectiveDay)

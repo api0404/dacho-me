@@ -8,6 +8,8 @@ The personal food catalog remains the source of loggable food IDs. The shared BL
 - Foods: search the personal catalog, or expand a reference result and add it.
 - Select Search branded products or enter an EAN/UPC and choose Look up barcode for OFF. There is no remote search-as-you-type. Branded name searches use the Search-a-licious endpoint with German and English search languages; barcode lookups continue to use Product Opener v2. A single legacy search can recover an unavailable or empty search index, within the same request budget. Neither a provider rate limit nor a failed primary and secondary search is cached as an empty result. The public search index can lag the product database; barcode lookup is preferable when the exact code is known. Check the package and explicitly choose the 100 g/100 ml basis; missing macros cannot be logged.
 - A reference is imported once per account/provider/code. Later imports return the existing personal profile, never overwrite a correction. If the confirmed profile changes during the import, automatic logging is skipped.
+- Logged entries can be corrected: food, amount, day, time eaten and whether the amount is estimated. A food with a piece weight can be logged in pieces; the entry stores both the pieces and the measured amount. Confirming an estimate keeps its macro snapshot.
+- History and past days use the target that applied on each day.
 - Quick add uses the existing booking IDs and historical macro snapshots. An imported food remains available if logging fails or the user navigates away.
 
 ## Install BLS 4.0

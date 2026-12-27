@@ -11,7 +11,7 @@ OpenCode kann den MCP-Endpunkt mit seiner [offiziellen OAuth-Client-ID](https://
 | `nutrition:read` | `search_nutrition_foods`, `get_nutrition` |
 | `nutrition:write` | `log_nutrition`, `correct_nutrition_entries`, `save_nutrition_food`, `set_nutrition_day_status`, `set_nutrition_targets` |
 | `body:read` | `get_body` |
-| `body:write` | `log_body_measurements`, `correct_body_measurements` |
+| `body:write` | `log_body_measurements`, `correct_body_measurements` (weights accept an optional note) |
 | `training:read` | `get_training_overview`, `list_training_sessions`, `get_training_session`, `search_training_exercises`, `get_exercise_progress`, `get_training_program`, `get_boostcamp_sync` |
 | `training:sync` | `start_boostcamp_sync`, `get_boostcamp_sync` |
 | `activity:read` | `get_movement`, `get_sleep` |
@@ -208,7 +208,7 @@ Places rules generate suggestions after a closed visit, not an automatic activit
 
 ### Unified Timeline
 
-`get_timeline` returns paginated timed and date-only events for an inclusive range of at most seven days. `get_daily_context` returns a compact one-day summary. Both derive source permissions from existing detail/read scopes; no universal scope bypasses domain access. Training and physical-activity scopes are evaluated separately. Source failures are explicit and unknown timestamps remain unknown. No raw device identifiers or coordinates are returned.
+`get_timeline` returns paginated timed and date-only events for an inclusive range of at most seven days. `get_daily_context` returns a compact one-day summary. Both derive source permissions from existing detail/read scopes; no universal scope bypasses domain access. Training and physical-activity scopes are evaluated separately. Source failures are explicit and unknown timestamps remain unknown. No raw device identifiers or coordinates are returned. The `sleep` source needs `activity:read`; the `body` source returns weight measurements without their notes and needs `body:read`.
 
 ## Widget Studio (development channel)
 

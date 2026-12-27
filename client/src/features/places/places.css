@@ -126,7 +126,7 @@
   padding: 4px 8px 14px;
   min-width: 0;
 }
-.places-page .places-disclosure-body > :is(form, .places-map) {
+.places-page .places-disclosure-body > :is(form, ul, .places-map) {
   width: 100%;
 }
 .places-page .places-totals {

@@ -21,11 +21,14 @@
 .rule-list p {
   margin: 0;
 }
+.rule-list strong {
+  color: var(--text);
+}
 .rule-list small {
   display: block;
   color: var(--muted);
 }
-.rule-list li.paused p {
+.rule-list li.paused strong {
   color: var(--muted);
 }
 .rule-heading {
@@ -36,6 +39,10 @@
 }
 .rule-heading h2 {
   margin: 0;
+}
+.rule-heading > button {
+  flex: none;
+  white-space: nowrap;
 }
 .rule-form {
   display: grid;

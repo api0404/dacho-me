@@ -18,6 +18,51 @@ export const changelog: readonly Period[] = [
         "Connected assistants with activity access can read your bedtimes, wake-up times and unconfirmed estimates. Reconnect and allow the new sleep permission to confirm or correct nights from a chat.",
       ],
       [
+        "Nutrition",
+        "Correct what you logged",
+        "Open an entry to change its food, amount, day or the time you ate it, and mark amounts as estimated until you confirm them. Foods with a piece weight can be logged in pieces. History compares each day with the target that applied then.",
+      ],
+      [
+        "Home",
+        "Compact activity suggestions",
+        "Suggested activities from your places fit in one card. Confirm them one by one or all at once.",
+      ],
+      [
+        "Timeline",
+        "Sleep and weight in your day",
+        "Timeline shows your nights and weight measurements next to places, food and activities.",
+      ],
+      [
+        "Activity",
+        "Sessions by week",
+        "Sessions are grouped by week with their number and total time. Activities you add yourself can have a title.",
+      ],
+      [
+        "Settings",
+        "Rules and reminders in plain sentences",
+        "Activity rules, app categories and Journal reminders read as sentences, and you can pause, edit or rename them from the menu of each row. Weight, Measurements and Journal use the same menus for editing and deleting.",
+      ],
+      [
+        "Goals",
+        "Choose where a goal starts",
+        "Use your recorded results as the starting point or enter your own. A goal also shows its earlier versions.",
+      ],
+      [
+        "Body",
+        "Notes on weight measurements",
+        "Add a short note when you log or edit a weight, such as after a long run.",
+      ],
+      [
+        "Places",
+        "Rename and delete categories",
+        "Categories you added can be renamed or deleted. Places in a deleted category move to Other.",
+      ],
+      [
+        "Files",
+        "Order files in a collection",
+        "Choose Reorder to change the order in which a collection shows its files.",
+      ],
+      [
         "Files",
         "Uploads no longer wait for each other",
         "A slow upload no longer holds up the rest of the workspace, and other files can finish while a long video is being converted.",
