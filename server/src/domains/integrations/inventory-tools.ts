@@ -64,6 +64,14 @@ const sources: Source[] = [
       "SELECT day FROM activity.hourly_observations WHERE user_id=$1 AND $2::text IS NOT NULL",
   },
   {
+    source: "sleep",
+    scope: "activity:read",
+    unit: "confirmed nights by wake-up day",
+    records:
+      "SELECT day,quality FROM activity.sleep_nights WHERE user_id=$1 AND $2::text IS NOT NULL",
+    details: { rated: "count(quality)" },
+  },
+  {
     source: "places",
     scope: "places:summary",
     unit: "location samples",

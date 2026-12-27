@@ -13,7 +13,7 @@ import {
   type SleepSignalKind,
 } from "./sleep-model.js";
 
-const recentNights = 14;
+export const recentNights = 14;
 export const sleepHistoryNights = 90;
 const minutesBetween = (from: number, to: number) =>
   Math.round((to - from) / 60_000);
@@ -129,10 +129,11 @@ export async function sleepOverview(
   };
 }
 
+/** Leaving out the quality keeps a saved one. */
 export async function saveSleepNight(
   user: string,
   day: string,
-  input: { bedtime: string; wake: string; quality: number | null },
+  input: { bedtime: string; wake: string; quality?: number | null },
   now = Date.now(),
 ) {
   const clock = sleepClock(await accountTimezone(user));
@@ -152,13 +153,23 @@ export async function saveSleepNight(
       400,
       "Check the times. A night lasts from 30 minutes to 16 hours.",
     );
-  await postgresConnection().query(
+  const { rows } = await postgresConnection().query<{
+    quality: number | null;
+  }>(
     `INSERT INTO activity.sleep_nights (user_id,day,bedtime,wake,quality) VALUES ($1,$2,$3,$4,$5)
      ON CONFLICT (user_id,day) DO UPDATE SET bedtime=excluded.bedtime,wake=excluded.wake,
-       quality=excluded.quality,updated_at=CURRENT_TIMESTAMP`,
-    [user, day, instant(bedtime), instant(wake), input.quality],
+       quality=CASE WHEN $6 THEN excluded.quality ELSE sleep_nights.quality END,updated_at=CURRENT_TIMESTAMP
+     RETURNING quality`,
+    [
+      user,
+      day,
+      instant(bedtime),
+      instant(wake),
+      input.quality ?? null,
+      input.quality !== undefined,
+    ],
   );
-  return { day, minutes, quality: input.quality };
+  return { day, minutes, quality: rows[0].quality };
 }
 
 export async function exportSleep(user: string) {

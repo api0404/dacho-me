@@ -2,6 +2,7 @@ import { registerWidgetStudioTools } from "../widgets/mcp-tools.js";
 import { registerTimelineTools } from "../timeline/mcp-tools.js";
 import { registerConfigurationTools } from "./configuration-tools.js";
 import { registerWorkspaceTools } from "../identity/workspace-tools.js";
+import { registerSleepTools } from "../activity/mcp-tools.js";
 import { registerPhysicalActivityTools } from "../physical-activity/mcp-tools.js";
 import { registerReleaseTools } from "./release-tools.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -59,6 +60,7 @@ export function registerTrackerToolset(
   registerAnalyticsTools(server, user, run, has);
   registerJournalTools(server, user, run, has);
   registerPublicPageTools(server, user, run, has);
+  registerSleepTools(server, user, run, has);
   registerPhysicalActivityTools(server, user, run, has);
   registerReleaseTools(server, user, run, has);
   registerConfigurationTools(server, user, run, has);

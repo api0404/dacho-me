@@ -44,7 +44,7 @@ test("inventory counts every source for one account in local days", async () => 
   const { dataInventory } = await import("../../dist/src/domains/integrations/inventory-tools.js");
   const { timezone, items } = await dataInventory(user, () => true);
   assert.equal(timezone, "Europe/Vienna");
-  assert.equal(items.length, 12);
+  assert.equal(items.length, 13);
   const get = source => items.find(item => item.source === source);
   assert.deepEqual(get("nutrition_entries"), { source: "nutrition_entries", unit: "logged foods", count: 2, days: 2, firstDay: "2026-01-05", lastDay: "2026-03-20", details: { distinctFoods: 0 } });
   assert.equal(get("training_sessions").firstDay, "2026-02-02");

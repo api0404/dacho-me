@@ -38,7 +38,8 @@ export const permissionGroups = [
       { scope: "training:read", label: "Read workouts" },
       { scope: "training:sync", label: "Start imports" },
       { scope: "training:settings", label: "Manage synchronization schedule" },
-      { scope: "activity:read", label: "Read movement" },
+      { scope: "activity:read", label: "Read movement and sleep" },
+      { scope: "sleep:write", label: "Confirm sleep times" },
     ],
   },
   {
@@ -158,6 +159,7 @@ const newConfigurationScope = (scope: Scope) =>
   scope.startsWith("integrations:");
 const restricted = (scope: Scope) =>
   newConfigurationScope(scope) ||
+  scope === "sleep:write" ||
   scope.startsWith("physical-activity:") ||
   scope.startsWith("deployment:") ||
   scope.startsWith("widgets:") ||
@@ -218,6 +220,7 @@ export function connectionPermissions(
             (newConfigurationScope(scope) ||
             detail(scope) ||
             scope === "digital:settings" ||
+            scope === "sleep:write" ||
             scope.startsWith("deployment:") ||
             scope.startsWith("widgets:") ||
             scope.startsWith("physical-activity:")

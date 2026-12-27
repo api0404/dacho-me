@@ -14,7 +14,8 @@ OpenCode kann den MCP-Endpunkt mit seiner [offiziellen OAuth-Client-ID](https://
 | `body:write` | `log_body_measurements`, `correct_body_measurements` |
 | `training:read` | `get_training_overview`, `list_training_sessions`, `get_training_session`, `search_training_exercises`, `get_exercise_progress`, `get_training_program`, `get_boostcamp_sync` |
 | `training:sync` | `start_boostcamp_sync`, `get_boostcamp_sync` |
-| `activity:read` | `get_movement` |
+| `activity:read` | `get_movement`, `get_sleep` |
+| `sleep:write` | `confirm_sleep` |
 | `places:summary` | `get_places_overview`, `get_time_distribution`, `get_mobility_summary`, `list_zones` |
 | `places:detail` | `get_places_timeline`, `list_place_visits`, `list_place_journeys`, `get_place_routines` |
 | `occupancy:read` | `get_gym_forecast`, `get_gym_occupancy_history`, `get_gym_model_evaluation` |

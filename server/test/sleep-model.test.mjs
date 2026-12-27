@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
-const { estimateNight, sleepClock } = await import(build + "/src/domains/activity/sleep-model.js");
+const { estimateNight, sleepAverages, sleepClock } = await import(build + "/src/domains/activity/sleep-model.js");
 const clock = sleepClock("Europe/Vienna");
 const day = "2026-02-10", before = "2026-02-09";
 
@@ -70,4 +70,13 @@ test("wall times stay correct across both clock changes", () => {
   const length = date => (clock.at(date, "07:00") - clock.at(date === "2026-03-29" ? "2026-03-28" : "2026-10-24", "23:00")) / 3600000;
   assert.equal(length("2026-03-29"), 7);
   assert.equal(length("2026-10-25"), 9);
+});
+
+test("usual times are averaged across midnight and missing ratings stay out", () => {
+  const night = (bedtime, wake, minutes, quality = null) => ({ bedtime, wake, minutes, quality });
+  assert.deepEqual(sleepAverages([night("23:30", "07:00", 450, 4), night("00:30", "08:00", 450)]),
+    { confirmedNights: 2, minutes: 450, bedtime: "00:00", wake: "07:30", quality: 4 });
+  assert.deepEqual(sleepAverages([night("05:00", "11:00", 360), night("06:00", "13:00", 420)]),
+    { confirmedNights: 2, minutes: 390, bedtime: "05:30", wake: "12:00", quality: null });
+  assert.deepEqual(sleepAverages([]), { confirmedNights: 0, minutes: null, bedtime: null, wake: null, quality: null });
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { host, seedAccount, signIn } from "./accounts.mjs";
+import { oauth, sdkClient } from "./oauth.mjs";
 
 const user = "sleep-owner", other = "sleep-other";
 let fixture, pool, app, headers, otherHeaders, key, keyId, store, clock;
@@ -95,6 +96,67 @@ test("history covers 90 nights and analytics reads confirmed nights only", async
   const query = await app.inject({ method: "POST", url: "/analytics/query", headers, payload: { metrics: [{ metric: "sleep.duration", aggregation: "avg" }], range: { start: range[0], end: range[1] }, grain: "month" } });
   assert.equal(query.statusCode, 200, query.body);
   assert.match(query.body, /6\.91/);
+});
+
+test("MCP reads nights and confirms them only with its own permission", async t => {
+  const connect = async (scope, as = otherHeaders) => {
+    const client = await sdkClient(app, (await oauth(app).connect(as, scope)).access_token);
+    t.after(() => client.close());
+    const names = (await client.listTools()).tools.map(tool => tool.name);
+    return { names, call: (name, args = {}) => client.callTool({ name, arguments: args }) };
+  };
+  const reader = await connect("activity:read"), writer = await connect("activity:read sleep:write"), foreign = await connect("activity:read", headers);
+  assert.ok(reader.names.includes("get_sleep"));
+  assert.ok(!reader.names.includes("confirm_sleep"));
+  assert.ok((await reader.call("confirm_sleep", { day: "2026-02-10", bedtime: "23:00", wake: "07:00" })).isError);
+  assert.ok(writer.names.includes("confirm_sleep"));
+
+  const today = clock.dayAt(Date.now());
+  const day = clock.dayAt(clock.at(today, "12:00") - 86_400_000), evening = clock.dayAt(clock.at(day, "12:00") - 86_400_000);
+  const otherKey = (await app.inject({ method: "POST", url: "/activity/keys", headers: otherHeaders, payload: { name: "Sleep" } })).json().id;
+  await store.recordSleepSignal(other, otherKey, "closed", clock.at(evening, "23:40"));
+  await store.recordSleepSignal(other, otherKey, "opened", clock.at(day, "07:10"));
+  const read = async (from, args) => { const result = await from.call("get_sleep", args); assert.ok(!result.isError, JSON.stringify(result)); return result.structuredContent; };
+  const open = await read(reader);
+  const estimate = { bedtime: "23:40", wake: "07:10", minutes: 450 };
+  assert.deepEqual(open.nights, [{ day, estimate, confirmed: null }]);
+  assert.deepEqual(open.averages, { confirmedNights: 0, minutes: null, bedtime: null, wake: null, quality: null });
+  assert.equal(open.today, today);
+  const nightsOf = async () => (await rows("SELECT count(*)::int AS count FROM activity.sleep_nights WHERE user_id=$1", [other]))[0].count;
+  assert.equal(await nightsOf(), 0);
+
+  const confirm = async args => (await writer.call("confirm_sleep", args));
+  for (const bad of [{ day, bedtime: "23:40" }, { day, bedtime: "7:00", wake: "08:00" }, { day, bedtime: "23:40", wake: "07:00", quality: 0 },
+    { day: "2020-01-01", bedtime: "23:40", wake: "07:00" }, { day, bedtime: "07:00", wake: "07:10" }])
+    assert.ok((await confirm(bad)).isError, JSON.stringify(bad));
+  assert.equal(await nightsOf(), 0);
+  const first = await confirm({ day, bedtime: "23:55", wake: "07:10", quality: 4 });
+  assert.deepEqual(first.structuredContent, { day, bedtime: "23:55", wake: "07:10", minutes: 435, quality: 4 });
+  // Correcting only the times keeps the rating; null removes it.
+  assert.equal((await confirm({ day, bedtime: "00:10", wake: "07:10" })).structuredContent.quality, 4);
+  const done = await read(reader, { nights: 7 });
+  assert.deepEqual(done.nights, [{ day, estimate, confirmed: { bedtime: "00:10", wake: "07:10", minutes: 420, quality: 4 } }]);
+  assert.deepEqual(done.averages, { confirmedNights: 1, minutes: 420, bedtime: "00:10", wake: "07:10", quality: 4 });
+  assert.equal((await confirm({ day, bedtime: "00:10", wake: "07:10", quality: null })).structuredContent.quality, null);
+  assert.ok(!(await read(foreign, { nights: 90 })).nights.some(night => night.confirmed?.bedtime === "00:10"));
+  const inventory = (await reader.call("get_data_inventory")).structuredContent.items.find(item => item.source === "sleep");
+  assert.deepEqual(inventory, { source: "sleep", unit: "confirmed nights by wake-up day", count: 1, days: 1, firstDay: day, lastDay: day, details: { rated: 0 } });
+});
+
+test("Notion does not receive sleep confirmation without an explicit choice", async () => {
+  const { defaultNotionScopes, connectionPermissions } = await import("../../dist/src/domains/notion/permissions.js");
+  assert.ok(!defaultNotionScopes.includes("sleep:write"));
+  const saved = process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID;
+  process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID = "fixture-source";
+  try {
+    const legacy = { command_source_id: "fixture-source", command_permission_source_id: null, command_scopes: null, command_permission_revision: null };
+    const { selected } = connectionPermissions(legacy, { boostcamp: true });
+    assert.ok(selected.includes("pages:read"));
+    assert.ok(!selected.includes("sleep:write"));
+  } finally {
+    if (saved === undefined) delete process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID;
+    else process.env.DACHO_NOTION_PUBLIC_PAGES_SOURCE_ID = saved;
+  }
 });
 
 test("exports include sleep and account deletion removes it", async () => {

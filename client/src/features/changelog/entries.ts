@@ -13,6 +13,11 @@ export const changelog: readonly Period[] = [
         "Your iPhone can note when you last close and first open the apps you choose, and when you stop an alarm. In the morning, Home shows the estimated times so you can confirm or correct them and rate the night. Activity → Sleep shows your averages and every night, and Analytics can compare sleep with your other data. Set it up in Settings → Integrations → Sleep.",
       ],
       [
+        "Integrations",
+        "Sleep in your AI assistant",
+        "Connected assistants with activity access can read your bedtimes, wake-up times and unconfirmed estimates. Reconnect and allow the new sleep permission to confirm or correct nights from a chat.",
+      ],
+      [
         "Files",
         "Uploads no longer wait for each other",
         "A slow upload no longer holds up the rest of the workspace, and other files can finish while a long video is being converted.",

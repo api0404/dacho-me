@@ -19,7 +19,7 @@ import {
   revokeActivityKey,
   syncActivity,
 } from "./store.js";
-import { sleepSignalKinds } from "./sleep-model.js";
+import { sleepNightInput, sleepSignalKinds } from "./sleep-model.js";
 import {
   recordSleepSignal,
   saveSleepNight,
@@ -31,14 +31,8 @@ export const activitySyncPath = "/activity/sync";
 export const sleepSignalPath = "/activity/sleep/signals";
 const keyPaths = [activitySyncPath, sleepSignalPath];
 
-const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const sleepSignal = z.object({
   event: z.string().trim().toLowerCase().pipe(z.enum(sleepSignalKinds)),
-});
-const sleepNight = z.strictObject({
-  bedtime: time,
-  wake: time,
-  quality: z.number().int().min(1).max(5).nullable(),
 });
 
 async function authorizedKey(raw: unknown, lock = false) {
@@ -128,7 +122,7 @@ export async function registerActivityRoutes(app: FastifyInstance) {
     "/activity/sleep/nights/:day",
     { bodyLimit: 1024 },
     async (request) => {
-      const parsed = sleepNight.safeParse(request.body);
+      const parsed = sleepNightInput.safeParse(request.body);
       if (!parsed.success)
         throw new HttpError(
           400,

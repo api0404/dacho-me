@@ -1,9 +1,17 @@
+import { z } from "zod";
 import { calendarFor, HOUR, shiftDay } from "../../shared/calendar.js";
 
 export const sleepSignalKinds = ["closed", "opened", "alarm"] as const;
 export type SleepSignalKind = (typeof sleepSignalKinds)[number];
 export type SleepSignal = { at: number; kind: SleepSignalKind };
 export type SleepEstimate = { bedtime: number | null; wake: number | null };
+
+const localTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+export const sleepNightInput = z.strictObject({
+  bedtime: localTime,
+  wake: localTime,
+  quality: z.number().int().min(1).max(5).nullable(),
+});
 
 const MINUTE = 60_000;
 const shortestSleep = 3 * HOUR;
@@ -123,5 +131,41 @@ export function estimateNight(
   return {
     bedtime: from.kind ? from.at : null,
     wake: to.kind ? to.at : null,
+  };
+}
+
+const mean = (values: number[]) =>
+  values.length
+    ? values.reduce((total, value) => total + value, 0) / values.length
+    : null;
+/** Usual local times are averaged from noon, so 23:30 and 00:30 give 00:00. */
+export function sleepAverages(
+  nights: readonly {
+    bedtime: string;
+    wake: string;
+    minutes: number;
+    quality: number | null;
+  }[],
+) {
+  const sinceNoon = (time: string) =>
+    (Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + 720) % 1440;
+  const clock = (value: number | null) => {
+    if (value === null) return null;
+    const minutes = (Math.round(value) + 720) % 1440;
+    return [Math.floor(minutes / 60), minutes % 60]
+      .map((part) => String(part).padStart(2, "0"))
+      .join(":");
+  };
+  const bedtimes = nights.map((night) => sinceNoon(night.bedtime));
+  const wakes = nights.map((night, index) => {
+    const wake = sinceNoon(night.wake);
+    return wake > bedtimes[index] ? wake : wake + 1440;
+  });
+  return {
+    confirmedNights: nights.length,
+    minutes: mean(nights.map((night) => night.minutes)),
+    bedtime: clock(mean(bedtimes)),
+    wake: clock(mean(wakes)),
+    quality: mean(nights.flatMap((night) => night.quality ?? [])),
   };
 }

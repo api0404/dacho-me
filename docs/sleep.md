@@ -30,3 +30,9 @@ The Home card is contextual. It uses the `sleep-check` data condition and is sho
 Activity → Sleep (`/training#sleep`) shows the last 7, 30 or 90 nights: average duration, usual times, how much the bedtime varies (mean absolute deviation, from three nights on) and quality. Each night is a bar on a shared clock axis, solid when confirmed and outlined when only estimated. Any of the last 90 nights can be confirmed, corrected or added there. Weekly averages appear once there are confirmed nights in more than one week.
 
 Averages and the Analytics metrics `sleep.duration` and `sleep.quality` use confirmed nights only, by wake-up date. The account export includes signals and confirmed nights.
+
+## MCP
+
+`get_sleep` (`activity:read`) returns up to 90 recent nights with local times, estimates kept apart from confirmed nights, and averages over confirmed nights. `get_data_inventory` counts confirmed nights as the source `sleep`.
+
+`confirm_sleep` confirms, corrects or adds one of the last 90 nights under the same rules as the browser. It needs the separate `sleep:write` permission, so existing connections have to be reconnected and the Notion inbox needs it switched on. A call without a quality keeps the saved rating.
