@@ -3,7 +3,8 @@ import { accountTimezone } from "../../shared/account-calendar.js";
 import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import { normalize, type Mode } from "./model.js";
+import type { Mode } from "./model.js";
+import { normalize } from "./names.js";
 import type { Workout } from "./import-contract.js";
 
 const modePatterns: [RegExp, Mode][] = [

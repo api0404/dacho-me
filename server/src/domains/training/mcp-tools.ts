@@ -16,7 +16,7 @@ import {
   security,
   type RunTool,
 } from "../integrations/tool-contract.js";
-import { normalize } from "./model.js";
+import { normalize } from "./names.js";
 import { estimateSet, recordedSetVolume } from "./workout-performance.js";
 import { trainingAnalytics } from "./service.js";
 

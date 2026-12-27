@@ -5,14 +5,7 @@ import {
   belowPrescription,
   type ProgramContext,
 } from "./program-association.js";
-
-export const normalize = (value: string) =>
-  value
-    .normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+import { normalize } from "./names.js";
 
 export type TrainingSlot = {
   id: string;

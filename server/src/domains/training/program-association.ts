@@ -1,5 +1,6 @@
 import { workoutSlots, type StoredPlan } from "./boostcamp-program.js";
-import { normalize, type TrainingSet, type TrainingSlot } from "./model.js";
+import type { TrainingSet, TrainingSlot } from "./model.js";
+import { normalize } from "./names.js";
 
 export type ProgramContext = {
   programId: string | null;
