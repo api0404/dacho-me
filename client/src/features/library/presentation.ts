@@ -1,3 +1,4 @@
+import { escapeHtml } from "../../shared/html";
 import type { FileRecord } from "../../shared/types";
 export interface LibraryChoice {
   id: string;
@@ -60,20 +61,6 @@ export const formatBytes = (bytes: number) =>
       : bytes < 1073741824
         ? `${(bytes / 1048576).toFixed(1)} MB`
         : `${(bytes / 1073741824).toFixed(1)} GB`;
-export const escapeHtml = (value: unknown) =>
-  String(value).replace(
-    /[&<>"']/g,
-    (character) =>
-      (
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        }) as Record<string, string>
-      )[character],
-  );
 export const markupFor = (
   files: FileRecord[],
   format: "markdown" | "html" | "bbcode",

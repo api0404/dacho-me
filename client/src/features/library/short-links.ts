@@ -1,6 +1,6 @@
+import { html, renderHtml } from "../../shared/html";
 import { apiJson as api } from "../../shared/api";
 import { required, failure, type LibraryContext } from "./context";
-import { escapeHtml } from "./presentation";
 import type { ShortLinkRecord } from "../../shared/types";
 export function mountShortLinks({
   $,
@@ -22,11 +22,12 @@ export function mountShortLinks({
   function renderLinks() {
     const list = $("#short-list");
     if (!state.links.length) {
-      list.innerHTML = '<p class="empty">No short links yet.</p>';
+      renderHtml(list, html`<p class="empty">No short links yet.</p>`);
       return;
     }
-    list.innerHTML = state.links
-      .map((link) => {
+    renderHtml(
+      list,
+      state.links.map((link) => {
         const expiry = shortExpiry(link);
         const expiryText =
           expiry === "expired"
@@ -34,9 +35,63 @@ export function mountShortLinks({
             : link.expiresAt
               ? `expires ${new Date(link.expiresAt).toLocaleString()}`
               : "never expires";
-        return `<article class="short-link"><div class="short-link-head"><div><a class="short-link-title" href="${link.url}" target="_blank" rel="noopener">${escapeHtml(link.url)}</a><span class="short-target" title="${escapeHtml(link.target)}">${escapeHtml(link.target)}</span><div class="meta">${link.accessCount} visit${link.accessCount === 1 ? "" : "s"} · ${expiryText}${link.lastAccessedAt ? ` · last used ${new Date(link.lastAccessedAt).toLocaleString()}` : ""}</div></div><div class="card-actions"><button data-copy-link="${link.id}">Copy link</button><button data-qr-link="${link.id}"${expiry === "expired" ? " disabled" : ""}>QR</button><button data-edit-link="${link.id}">edit</button><button class="danger" data-delete-link="${link.id}">Delete</button></div></div><label class="field"><span>Expires</span><select data-link-expiry="${link.id}">${expiry === "expired" ? '<option value="" selected disabled>Expired</option>' : ""}<option value="permanent"${expiry === "permanent" ? " selected" : ""}>Never</option><option value="1h"${expiry === "1h" ? " selected" : ""}>After 1 hour</option><option value="1d"${expiry === "1d" ? " selected" : ""}>After 1 day</option><option value="7d"${expiry === "7d" ? " selected" : ""}>After 7 days</option><option value="30d"${expiry === "30d" ? " selected" : ""}>After 30 days</option></select></label></article>`;
-      })
-      .join("");
+        return html`<article class="short-link">
+          <div class="short-link-head">
+            <div>
+              <a
+                class="short-link-title"
+                href="${link.url}"
+                target="_blank"
+                rel="noopener"
+                >${link.url}</a
+              ><span class="short-target" title="${link.target}"
+                >${link.target}</span
+              >
+              <div class="meta">
+                ${link.accessCount} visit${link.accessCount === 1 ? "" : "s"} ·
+                ${expiryText}${link.lastAccessedAt ? ` · last used ${new Date(link.lastAccessedAt).toLocaleString()}` : ""}
+              </div>
+            </div>
+            <div class="card-actions">
+              <button data-copy-link="${link.id}">Copy link</button
+              ><button
+                data-qr-link="${link.id}"
+                ${expiry === "expired" ? " disabled" : ""}
+              >
+                QR</button
+              ><button data-edit-link="${link.id}">edit</button
+              ><button class="danger" data-delete-link="${link.id}">
+                Delete
+              </button>
+            </div>
+          </div>
+          <label class="field"
+            ><span>Expires</span
+            ><select data-link-expiry="${link.id}">
+              ${expiry === "expired" ? html`<option value="" selected disabled>Expired</option>` : ""}
+              <option
+                value="permanent"
+                ${expiry === "permanent" ? " selected" : ""}
+              >
+                Never
+              </option>
+              <option value="1h" ${expiry === "1h" ? " selected" : ""}>
+                After 1 hour
+              </option>
+              <option value="1d" ${expiry === "1d" ? " selected" : ""}>
+                After 1 day
+              </option>
+              <option value="7d" ${expiry === "7d" ? " selected" : ""}>
+                After 7 days
+              </option>
+              <option value="30d" ${expiry === "30d" ? " selected" : ""}>
+                After 30 days
+              </option>
+            </select></label
+          >
+        </article>`;
+      }),
+    );
     list
       .querySelectorAll<HTMLElement>("[data-copy-link]")
       .forEach(
@@ -79,7 +134,7 @@ export function mountShortLinks({
               body: JSON.stringify({ name, target, slug }),
             });
             toast("Short link updated");
-            loadLinks();
+            void loadLinks();
           } catch (error) {
             toast(failure(error));
           }
@@ -94,7 +149,7 @@ export function mountShortLinks({
           if (!confirm(`Delete ${link.url}?`)) return;
           await api(`/links/${link.id}`, { method: "DELETE" });
           toast("Short link deleted");
-          loadLinks();
+          void loadLinks();
         }),
     );
     list.querySelectorAll<HTMLSelectElement>("[data-link-expiry]").forEach(
@@ -107,10 +162,10 @@ export function mountShortLinks({
               body: JSON.stringify({ expiry: select.value }),
             });
             toast("Expiry updated");
-            loadLinks();
+            void loadLinks();
           } catch (error) {
             toast(failure(error));
-            loadLinks();
+            void loadLinks();
           }
         }),
     );
@@ -121,8 +176,10 @@ export function mountShortLinks({
       state.links = data.links;
       renderLinks();
     } catch (error) {
-      $("#short-list").innerHTML =
-        `<p class="empty">${escapeHtml(failure(error))}</p>`;
+      renderHtml(
+        $("#short-list"),
+        html`<p class="empty">${failure(error)}</p>`,
+      );
     }
   }
   $("#short-form").addEventListener(
@@ -145,7 +202,7 @@ export function mountShortLinks({
         $("#short-slug").value = "";
         status.textContent = `Created ${data.link.url}`;
         copy(data.link.url).catch(() => toast("Link created"));
-        loadLinks();
+        void loadLinks();
       } catch (error) {
         status.textContent = failure(error);
       }

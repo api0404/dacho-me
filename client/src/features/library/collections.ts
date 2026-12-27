@@ -1,7 +1,7 @@
-import { iconMarkup } from "../../shared/icons";
+import { html, renderHtml } from "../../shared/html";
+import { icon } from "../../shared/icons";
 import { apiJson as api } from "../../shared/api";
 import { required, failure, type LibraryContext } from "./context";
-import { escapeHtml } from "./presentation";
 import type { CollectionRecord } from "../../shared/types";
 import { requireElement } from "./elements";
 export function mountCollections(
@@ -20,23 +20,136 @@ export function mountCollections(
   function renderBundles() {
     const list = $("#bundle-list");
     if (!state.bundles.length) {
-      list.innerHTML = '<p class="empty">No collections yet.</p>';
+      renderHtml(list, html`<p class="empty">No collections yet.</p>`);
       return;
     }
-    list.innerHTML = state.bundles
-      .map((bundle) => {
+    renderHtml(
+      list,
+      state.bundles.map((bundle) => {
         const memberIds = new Set(bundle.files.map((file) => file.id));
         const choices = state.files.filter((file) => !memberIds.has(file.id));
-        const files =
-          bundle.files
-            .map(
+        const files = bundle.files.length
+          ? bundle.files.map(
               (file) =>
-                `<span class="bundle-file"><span title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><button data-remove-bundle="${bundle.id}" data-file-id="${file.id}" aria-label="Remove ${escapeHtml(file.name)}">${iconMarkup("close", 16)}</button></span>`,
+                html`<span class="bundle-file"
+                  ><span title="${file.name}">${file.name}</span
+                  ><button
+                    data-remove-bundle="${bundle.id}"
+                    data-file-id="${file.id}"
+                    aria-label="Remove ${file.name}"
+                  >
+                    ${icon("close", 16)}
+                  </button></span
+                >`,
             )
-            .join("") || '<span class="meta">Empty collection</span>';
-        return `<article class="bundle"><div class="bundle-head"><div><a class="bundle-title" href="${bundle.url}" target="_blank" rel="noopener">${escapeHtml(bundle.name)}</a><div class="meta">${bundle.files.length} item${bundle.files.length === 1 ? "" : "s"} · ${bundle.visibility}${bundle.expiresAt ? ` · expires ${new Date(bundle.expiresAt).toLocaleString()}` : ""}</div></div><div class="card-actions"><button data-copy-bundle-id="${bundle.id}">Copy link</button><button data-qr-bundle-id="${bundle.id}">QR</button><a href="${bundle.downloadUrl}">ZIP</a><button data-rename-bundle="${bundle.id}">Rename</button><button class="danger" data-delete-bundle="${bundle.id}">Delete</button></div></div><div class="options"><label class="field"><span>Visibility</span><select data-bundle-visibility="${bundle.id}"><option value="public"${bundle.visibility === "public" ? " selected" : ""}>Public, unlisted</option><option value="protected"${bundle.visibility === "protected" ? " selected" : ""}>Password protected</option><option value="private"${bundle.visibility === "private" ? " selected" : ""}>Only your account</option></select></label><label class="field"><span>Expires</span><select data-bundle-expiry="${bundle.id}"><option value="permanent"${bundleExpiry(bundle) === "permanent" ? " selected" : ""}>Never</option><option value="1h"${bundleExpiry(bundle) === "1h" ? " selected" : ""}>After 1 hour</option><option value="1d"${bundleExpiry(bundle) === "1d" ? " selected" : ""}>After 24 hours</option><option value="2d"${bundleExpiry(bundle) === "2d" ? " selected" : ""}>After 48 hours</option><option value="7d"${bundleExpiry(bundle) === "7d" ? " selected" : ""}>After 7 days</option><option value="30d"${bundleExpiry(bundle) === "30d" ? " selected" : ""}>After 30 days</option></select></label></div><div class="bundle-files">${files}</div>${choices.length ? `<div class="bundle-add"><label class="field"><span>Add existing media</span><select data-add-select="${bundle.id}">${choices.map((file) => `<option value="${file.id}">${escapeHtml(file.name)}</option>`).join("")}</select></label><button data-add-bundle="${bundle.id}">Add</button></div>` : ""}</article>`;
-      })
-      .join("");
+          : html`<span class="meta">Empty collection</span>`;
+        return html`<article class="bundle">
+          <div class="bundle-head">
+            <div>
+              <a
+                class="bundle-title"
+                href="${bundle.url}"
+                target="_blank"
+                rel="noopener"
+                >${bundle.name}</a
+              >
+              <div class="meta">
+                ${bundle.files.length}
+                item${bundle.files.length === 1 ? "" : "s"} ·
+                ${bundle.visibility}${bundle.expiresAt ? ` · expires ${new Date(bundle.expiresAt).toLocaleString()}` : ""}
+              </div>
+            </div>
+            <div class="card-actions">
+              <button data-copy-bundle-id="${bundle.id}">Copy link</button
+              ><button data-qr-bundle-id="${bundle.id}">QR</button
+              ><a href="${bundle.downloadUrl}">ZIP</a
+              ><button data-rename-bundle="${bundle.id}">Rename</button
+              ><button class="danger" data-delete-bundle="${bundle.id}">
+                Delete
+              </button>
+            </div>
+          </div>
+          <div class="options">
+            <label class="field"
+              ><span>Visibility</span
+              ><select data-bundle-visibility="${bundle.id}">
+                <option
+                  value="public"
+                  ${bundle.visibility === "public" ? " selected" : ""}
+                >
+                  Public, unlisted
+                </option>
+                <option
+                  value="protected"
+                  ${bundle.visibility === "protected" ? " selected" : ""}
+                >
+                  Password protected
+                </option>
+                <option
+                  value="private"
+                  ${bundle.visibility === "private" ? " selected" : ""}
+                >
+                  Only your account
+                </option>
+              </select></label
+            ><label class="field"
+              ><span>Expires</span
+              ><select data-bundle-expiry="${bundle.id}">
+                <option
+                  value="permanent"
+                  ${bundleExpiry(bundle) === "permanent" ? " selected" : ""}
+                >
+                  Never
+                </option>
+                <option
+                  value="1h"
+                  ${bundleExpiry(bundle) === "1h" ? " selected" : ""}
+                >
+                  After 1 hour
+                </option>
+                <option
+                  value="1d"
+                  ${bundleExpiry(bundle) === "1d" ? " selected" : ""}
+                >
+                  After 24 hours
+                </option>
+                <option
+                  value="2d"
+                  ${bundleExpiry(bundle) === "2d" ? " selected" : ""}
+                >
+                  After 48 hours
+                </option>
+                <option
+                  value="7d"
+                  ${bundleExpiry(bundle) === "7d" ? " selected" : ""}
+                >
+                  After 7 days
+                </option>
+                <option
+                  value="30d"
+                  ${bundleExpiry(bundle) === "30d" ? " selected" : ""}
+                >
+                  After 30 days
+                </option>
+              </select></label
+            >
+          </div>
+          <div class="bundle-files">${files}</div>
+          ${
+            choices.length
+              ? html`<div class="bundle-add">
+                  <label class="field"
+                    ><span>Add existing media</span
+                    ><select data-add-select="${bundle.id}">
+                      ${choices.map((file) => html`<option value="${file.id}">${file.name}</option>`)}
+                    </select></label
+                  ><button data-add-bundle="${bundle.id}">Add</button>
+                </div>`
+              : ""
+          }
+        </article>`;
+      }),
+    );
     list
       .querySelectorAll<HTMLElement>("[data-copy-bundle-id]")
       .forEach(
@@ -79,7 +192,7 @@ export function mountCollections(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name }),
           });
-          loadBundles();
+          void loadBundles();
         }),
     );
     list.querySelectorAll<HTMLElement>("[data-delete-bundle]").forEach(
@@ -90,7 +203,7 @@ export function mountCollections(
           await api(`/bundles/${button.dataset.deleteBundle}`, {
             method: "DELETE",
           });
-          loadBundles();
+          void loadBundles();
         }),
     );
     list.querySelectorAll<HTMLElement>("[data-remove-bundle]").forEach(
@@ -100,7 +213,7 @@ export function mountCollections(
             `/bundles/${button.dataset.removeBundle}/files/${button.dataset.fileId}`,
             { method: "DELETE" },
           );
-          loadBundles();
+          void loadBundles();
         }),
     );
     list.querySelectorAll<HTMLElement>("[data-add-bundle]").forEach(
@@ -128,7 +241,7 @@ export function mountCollections(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ fileId: select.value, confirmExposure }),
           });
-          loadBundles();
+          void loadBundles();
         }),
     );
     list
@@ -147,7 +260,7 @@ export function mountCollections(
                 "Making this collection public may expose its non-public files. Continue?",
               )
             ) {
-              loadBundles();
+              void loadBundles();
               return;
             }
             if (select.value === "public") body.confirmExposure = true;
@@ -156,7 +269,7 @@ export function mountCollections(
                 "Viewer password (at least 10 characters)",
               );
               if (!password) {
-                loadBundles();
+                void loadBundles();
                 return;
               }
               body.password = password;
@@ -167,10 +280,10 @@ export function mountCollections(
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(body),
               });
-              loadBundles();
+              void loadBundles();
             } catch (error) {
               toast(failure(error));
-              loadBundles();
+              void loadBundles();
             }
           }),
       );
@@ -182,7 +295,7 @@ export function mountCollections(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ expiry: select.value }),
           });
-          loadBundles();
+          void loadBundles();
         }),
     );
   }
@@ -192,19 +305,22 @@ export function mountCollections(
       state.bundles = data.bundles;
       onLoaded();
       const select = $("#bulk-collection");
-      select.innerHTML = state.bundles.length
-        ? state.bundles
-            .map(
+      renderHtml(
+        select,
+        state.bundles.length
+          ? state.bundles.map(
               (bundle) =>
-                `<option value="${bundle.id}">${escapeHtml(bundle.name)}</option>`,
+                html`<option value="${bundle.id}">${bundle.name}</option>`,
             )
-            .join("")
-        : '<option value="">No collections</option>';
+          : html`<option value="">No collections</option>`,
+      );
       $("#bulk-add-collection").disabled = !state.bundles.length;
       renderBundles();
     } catch (error) {
-      $("#bundle-list").innerHTML =
-        `<p class="empty">${escapeHtml(failure(error))}</p>`;
+      renderHtml(
+        $("#bundle-list"),
+        html`<p class="empty">${failure(error)}</p>`,
+      );
     }
   }
   $("#bundle-form").addEventListener(
@@ -223,7 +339,7 @@ export function mountCollections(
       });
       $("#new-bundle-name").value = "";
       toast("Collection created");
-      loadBundles();
+      void loadBundles();
     },
     { signal: signal },
   );

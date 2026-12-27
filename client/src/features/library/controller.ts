@@ -1,3 +1,4 @@
+import { html, renderHtml } from "../../shared/html";
 import { required, failure } from "./context";
 import { mountCollections } from "./collections";
 import { mountShortLinks } from "./short-links";
@@ -9,7 +10,6 @@ import {
   canConvertVideo,
   fileKind,
   formatBytes,
-  escapeHtml,
   markupFor,
 } from "./presentation";
 import type {
@@ -19,7 +19,7 @@ import type {
 } from "../../shared/types";
 import { ResumableUpload, type UploadOptions } from "./resumable-upload";
 import { bindLibraryElements, requireElement } from "./elements";
-import { iconMarkup } from "../../shared/icons";
+import { icon } from "../../shared/icons";
 import { convertHeic } from "./upload-api";
 import { toast as appToast } from "../../shared/mobile/toast";
 import { mobile } from "../../shared/mobile/runtime";
@@ -122,8 +122,9 @@ export function mountLibrary(root: HTMLElement): LibraryController {
     $("#selection-total").textContent = formatBytes(
       state.selected.reduce((sum, file) => sum + file.size, 0),
     );
-    grid.innerHTML = state.selected
-      .map((file, index) => {
+    renderHtml(
+      grid,
+      state.selected.map((file, index) => {
         let media;
         if (
           inlineImageTypes.has(file.type) ||
@@ -133,16 +134,40 @@ export function mountLibrary(root: HTMLElement): LibraryController {
             state.previewUrls.get(file) || URL.createObjectURL(file);
           nextPreviewUrls.set(file, source);
           media = inlineVideoTypes.has(file.type)
-            ? `<video controls muted playsinline preload="metadata" src="${source}"></video>`
-            : `<img src="${source}" alt="">`;
-        } else
-          media = `<span class="file-kind">${escapeHtml(fileKind(file))}</span>`;
+            ? html`<video
+                controls
+                muted
+                playsinline
+                preload="metadata"
+                src="${source}"
+              ></video>`
+            : html`<img src="${source}" alt="" />`;
+        } else media = html`<span class="file-kind">${fileKind(file)}</span>`;
         const mute = isVideoFile(file)
-          ? `<label class="selected-audio"><input type="checkbox" data-mute="${index}"${state.mutedVideos.has(file) ? " checked" : ""}> Upload without sound</label>`
+          ? html`<label class="selected-audio"
+              ><input
+                type="checkbox"
+                data-mute="${index}"
+                ${state.mutedVideos.has(file) ? " checked" : ""}
+              />
+              Upload without sound</label
+            >`
           : "";
-        return `<article class="selected-card"><div class="selected-media">${media}</div><span class="selected-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><span class="selected-meta">${escapeHtml(file.type || "file")} · ${formatBytes(file.size)}</span>${mute}<button class="remove-file" data-remove="${index}" aria-label="Remove ${escapeHtml(file.name)}">${iconMarkup("close", 16)}</button></article>`;
-      })
-      .join("");
+        return html`<article class="selected-card">
+          <div class="selected-media">${media}</div>
+          <span class="selected-name" title="${file.name}">${file.name}</span
+          ><span class="selected-meta"
+            >${file.type || "file"} · ${formatBytes(file.size)}</span
+          >${mute}<button
+            class="remove-file"
+            data-remove="${index}"
+            aria-label="Remove ${file.name}"
+          >
+            ${icon("close", 16)}
+          </button>
+        </article>`;
+      }),
+    );
     for (const [file, source] of state.previewUrls)
       if (!nextPreviewUrls.has(file))
         setTimeout(() => URL.revokeObjectURL(source), 0);
@@ -246,7 +271,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
       if (location.pathname.replace(/\/$/, "") !== "/files") return;
       const files = [...(event.clipboardData?.files ?? [])];
       if (files.length) {
-        prepareFiles(files, { append: true });
+        void prepareFiles(files, { append: true });
         location.hash = "upload";
       }
     },
@@ -305,15 +330,39 @@ export function mountLibrary(root: HTMLElement): LibraryController {
     const media = !first.previewable
       ? ""
       : first.mime.startsWith("video/")
-        ? `<video class="result-media" controls playsinline poster="${first.posterUrl || ""}" src="${first.mediaUrl}"></video>`
-        : `<img class="result-media" src="${first.mediaUrl}" alt="">`;
-    const links = files
-      .map(
-        (file) =>
-          `<div class="result-link-row"><a class="result-url" href="${file.url}" target="_blank" rel="noopener">${escapeHtml(file.name)} - ${escapeHtml(file.url)}</a><button data-qr-result="${file.id}">QR</button></div>`,
-      )
-      .join("");
-    result.innerHTML = `${media}${links}<div class="toolbar"><button data-copy-all>Copy ${files.length === 1 ? "URL" : "all URLs"}</button><button data-copy-markdown>Markdown</button><button data-copy-html>HTML</button><button data-copy-bbcode>BBCode</button><button data-open>Open first</button><button data-view>View details</button></div>`;
+        ? html`<video
+            class="result-media"
+            controls
+            playsinline
+            poster="${first.posterUrl || ""}"
+            src="${first.mediaUrl}"
+          ></video>`
+        : html`<img class="result-media" src="${first.mediaUrl}" alt="" />`;
+    const links = files.map(
+      (file) =>
+        html`<div class="result-link-row">
+          <a
+            class="result-url"
+            href="${file.url}"
+            target="_blank"
+            rel="noopener"
+            >${file.name} - ${file.url}</a
+          ><button data-qr-result="${file.id}">QR</button>
+        </div>`,
+    );
+    renderHtml(
+      result,
+      html`${media}${links}
+        <div class="toolbar">
+          <button data-copy-all>
+            Copy ${files.length === 1 ? "URL" : "all URLs"}</button
+          ><button data-copy-markdown>Markdown</button
+          ><button data-copy-html>HTML</button
+          ><button data-copy-bbcode>BBCode</button
+          ><button data-open>Open first</button
+          ><button data-view>View details</button>
+        </div>`,
+    );
     result.classList.remove("hidden");
     const urls = files.map((file) => file.url).join("\n");
     result
@@ -344,7 +393,24 @@ export function mountLibrary(root: HTMLElement): LibraryController {
   };
   const showBundleResult = (bundle: CollectionRecord) => {
     const result = $("#result");
-    result.innerHTML = `<h2>${escapeHtml(bundle.name)}</h2><p>${bundle.files.length} files in one shareable collection</p><a class="result-url" href="${bundle.url}" target="_blank" rel="noopener">${escapeHtml(bundle.url)}</a><div class="toolbar"><button data-copy-bundle>Copy collection URL</button><button data-qr-bundle>QR</button><button data-open-bundle>Open collection</button><a href="${bundle.downloadUrl}">Download ZIP</a></div>`;
+    renderHtml(
+      result,
+      html`<h2>${bundle.name}</h2>
+        <p>${bundle.files.length} files in one shareable collection</p>
+        <a
+          class="result-url"
+          href="${bundle.url}"
+          target="_blank"
+          rel="noopener"
+          >${bundle.url}</a
+        >
+        <div class="toolbar">
+          <button data-copy-bundle>Copy collection URL</button
+          ><button data-qr-bundle>QR</button
+          ><button data-open-bundle>Open collection</button
+          ><a href="${bundle.downloadUrl}">Download ZIP</a>
+        </div>`,
+    );
     result.classList.remove("hidden");
     requireElement<HTMLElement>(result, "[data-copy-bundle]").onclick = () =>
       copy(bundle.url);
@@ -449,8 +515,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         const clear = document.createElement("button");
         const text = label + ": " + control.selectedOptions[0].textContent;
         clear.type = "button";
-        clear.textContent = text;
-        clear.insertAdjacentHTML("beforeend", iconMarkup("close", 14));
+        renderHtml(clear, html`${text}${icon("close", 14)}`);
         clear.setAttribute("aria-label", "Clear " + text);
         clear.onclick = () => {
           control.value = initial;
@@ -511,46 +576,73 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         filters
           .slice(0, 2)
           .some(([selector, initial]) => $(selector).value !== initial);
-      list.innerHTML = `<p class="empty">${filtered ? "No matching files." : "No uploads yet."}</p>`;
+      renderHtml(
+        list,
+        html`<p class="empty">
+          ${filtered ? "No matching files." : "No uploads yet."}
+        </p>`,
+      );
       return;
     }
-    list.innerHTML = state.files
-      .map((file) => {
+    renderHtml(
+      list,
+      state.files.map((file) => {
         const checked = state.selectedLibrary.has(file.id);
-        const name = escapeHtml(file.name);
-        const kind = escapeHtml(fileKind(file));
+        const name = file.name;
+        const kind = fileKind(file);
         const previewUrl =
           file.previewable && file.mime.startsWith("image/")
             ? file.mediaUrl
             : file.posterUrl;
         const preview = previewUrl
-          ? `<img loading="lazy" src="${escapeHtml(previewUrl)}" alt="">`
-          : iconMarkup("file", 22);
+          ? html`<img loading="lazy" src="${previewUrl}" alt="" />`
+          : icon("file", 22);
         const expiry = file.expiresAt
           ? " · expires " + new Date(file.expiresAt).toLocaleString()
           : "";
         const checkbox = selecting
-          ? `<input class="file-checkbox" type="checkbox" aria-label="Select ${name}"${checked ? " checked" : ""}>`
+          ? html`<input
+              class="file-checkbox"
+              type="checkbox"
+              aria-label="Select ${name}"
+              ${checked ? " checked" : ""}
+            />`
           : "";
-        return `<article class="file-row${selecting ? " selectable" : ""}${checked ? " selected" : ""}">
-            ${checkbox}
-            <a class="file-primary" href="${escapeHtml(file.viewUrl)}" target="_blank" rel="noopener">
-              <span class="file-preview" aria-hidden="true">${preview}</span>
-              <span class="file-text"><span class="file-name" title="${name}">${name}</span>
-                <span class="file-meta">${kind.toUpperCase()} · ${formatBytes(file.size)} · ${escapeHtml(file.visibility + expiry)}</span>
-              </span>
-            </a>
-            <details class="file-menu"><summary aria-label="Actions for ${name}">${iconMarkup("more", 20)}</summary>
-              <div class="file-menu-actions">
-                <button data-copy>Copy link</button>
-                <button data-qr>QR code</button>
-                <a href="${escapeHtml(file.downloadUrl)}" target="_blank" rel="noopener">Download</a>
-                <button class="danger" data-delete>Delete</button>
-              </div>
-            </details>
-          </article>`;
-      })
-      .join("");
+        return html`<article
+          class="file-row${selecting ? " selectable" : ""}${checked ? " selected" : ""}"
+        >
+          ${checkbox}
+          <a
+            class="file-primary"
+            href="${file.viewUrl}"
+            target="_blank"
+            rel="noopener"
+          >
+            <span class="file-preview" aria-hidden="true">${preview}</span>
+            <span class="file-text"
+              ><span class="file-name" title="${name}">${name}</span>
+              <span class="file-meta"
+                >${kind.toUpperCase()} · ${formatBytes(file.size)} ·
+                ${file.visibility + expiry}</span
+              >
+            </span>
+          </a>
+          <details class="file-menu">
+            <summary aria-label="Actions for ${name}">
+              ${icon("more", 20)}
+            </summary>
+            <div class="file-menu-actions">
+              <button data-copy>Copy link</button>
+              <button data-qr>QR code</button>
+              <a href="${file.downloadUrl}" target="_blank" rel="noopener"
+                >Download</a
+              >
+              <button class="danger" data-delete>Delete</button>
+            </div>
+          </details>
+        </article>`;
+      }),
+    );
     [...list.children].forEach((row, index) => {
       const file = state.files[index];
       const checkbox = row.querySelector("input");
@@ -661,8 +753,10 @@ export function mountLibrary(root: HTMLElement): LibraryController {
       if (events.signal.aborted) return;
       if (failure(error).includes("Sign in")) redirectToSignIn();
       else
-        $("#file-list").innerHTML =
-          `<p class="empty">${escapeHtml(failure(error))}</p>`;
+        renderHtml(
+          $("#file-list"),
+          html`<p class="empty">${failure(error)}</p>`,
+        );
     } finally {
       state.filesLoading = false;
       more.disabled = false;
@@ -711,7 +805,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
         }),
       });
       toast("Expiry updated");
-      loadFiles(true);
+      void loadFiles(true);
     },
     { signal: events.signal },
   );
@@ -739,7 +833,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
           body: JSON.stringify({ fileId: file.id, confirmExposure: true }),
         });
       toast("Added to collection");
-      loadBundles();
+      void loadBundles();
     },
     { signal: events.signal },
   );
@@ -756,7 +850,7 @@ export function mountLibrary(root: HTMLElement): LibraryController {
       for (const id of selected)
         await api(`/files/${id}`, { method: "DELETE" });
       toast("Files deleted");
-      loadFiles(true);
+      void loadFiles(true);
     },
     { signal: events.signal },
   );

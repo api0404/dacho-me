@@ -10,7 +10,8 @@ import {
 } from "vue";
 import * as L from "leaflet";
 import { lightMode, appearanceRevision } from "../../shared/theme";
-import { iconMarkup, icons, type IconName } from "../../shared/icons";
+import { renderHtml } from "../../shared/html";
+import { icon, icons, type IconName } from "../../shared/icons";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PlacesMapFrame from "./PlacesMapFrame.vue";
 import {
@@ -139,7 +140,7 @@ function draw() {
       : "pin";
     const content = document.createElement("span");
     content.className = "places-zone-glyph";
-    content.innerHTML = iconMarkup(name, 16);
+    renderHtml(content, icon(name, 16));
     const marker = L.marker(position, {
       icon: L.divIcon({
         className: "places-zone-pin",
