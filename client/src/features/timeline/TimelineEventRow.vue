@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { formatDuration } from "../../shared/format";
+import { formatDuration, formatWeight } from "../../shared/format";
+import { sleepQualities } from "../activity/sleep";
 import { labels, sourceIcons, type TimelineEvent } from "./model";
 
 const props = defineProps<{
@@ -55,6 +56,16 @@ const subtitle = computed(() => {
       .filter(Boolean)
       .join(" · ");
   }
+  if (event.source === "sleep")
+    return [
+      // The row can be cut at midnight, so name the length of the whole night.
+      formatDuration(event.metrics.sleepSeconds) + " in total",
+      evidence.value || sleepQualities[(event.metrics.quality ?? 0) - 1],
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  if (event.source === "body" && event.metrics.kg != null)
+    return formatWeight(event.metrics.kg) + " kg";
   if (event.source === "nutrition")
     return [
       event.detail,
@@ -133,7 +144,7 @@ const metrics = computed(() =>
       >
         {{
           event.source === "nutrition"
-            ? "Food logging time. Meal time is unknown."
+            ? "Food logging time. Edit the entry to add when you ate."
             : "Time this entry was written."
         }}
       </p>

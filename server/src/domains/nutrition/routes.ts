@@ -2,7 +2,12 @@ import { accountToday } from "../../shared/account-calendar.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requireAnyModule } from "../identity/authorization.js";
 import { HttpError } from "../../shared/errors.js";
-import { foodUsage, nutritionDays, rankFoods } from "./queries.js";
+import {
+  foodUsage,
+  nutritionDays,
+  rankFoods,
+  withDayTargets,
+} from "./queries.js";
 import { importReference, searchBls, searchOff } from "./discovery.js";
 import {
   catalog,
@@ -75,7 +80,10 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       const day = request.query.date
         ? validDay(request.query.date)
         : await accountToday(user(request));
-      const [result] = await nutritionDays(user(request), day, day);
+      const [result] = await withDayTargets(
+        user(request),
+        await nutritionDays(user(request), day, day),
+      );
       return result;
     },
   );
@@ -96,7 +104,10 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
         start = shift(end, 1 - days);
       const history = await nutritionDays(user(request), start, end);
       return {
-        days: history.map(({ entries: _entries, ...summary }) => summary),
+        days: await withDayTargets(
+          user(request),
+          history.map(({ entries: _entries, ...summary }) => summary),
+        ),
       };
     },
   );

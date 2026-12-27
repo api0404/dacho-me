@@ -93,6 +93,20 @@ test("web logging records pieces, meal times and estimates, and corrects them la
   assert.equal((await call("DELETE","/nutrition/entries/"+entry.id+"?revision="+moved.revision)).statusCode,204);
 });
 
+test("past days keep the calorie target that applied then",async()=>{
+  const {rows:[{today}]}=await fixture.pool.query("SELECT (now() AT TIME ZONE 'Europe/Vienna')::date::text AS today");
+  await fixture.pool.query(`INSERT INTO nutrition.target_history (user_id,effective_day,kcal,protein,carbs,fat)
+    VALUES ('food-owner',$1::date-20,2000,150,200,60),('food-owner',$1::date-3,2500,160,300,70)`,[today]);
+  const read=async url=>{
+    const response=await app.inject({method:"GET",url,headers:owner});
+    assert.equal(response.statusCode,200,response.body);
+    return response.json();
+  };
+  const {days}=await read("/nutrition/history?days=30");
+  assert.deepEqual([0,1,3,4,20,21].map(index=>days[index].targets.kcal),[3250,2500,2500,2000,2000,3250]);
+  assert.equal((await read("/nutrition/day?date="+days[4].day)).targets.kcal,2000);
+});
+
 test("OFF is opt-in, caches public barcode results and requires confirmed mass or volume basis",async t=>{
   const fetch=globalThis.fetch;
   let calls=0;

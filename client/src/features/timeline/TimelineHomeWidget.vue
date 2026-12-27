@@ -44,6 +44,7 @@ async function load() {
 const refresh = useRecordRefresh({
   domains: [
     "nutrition",
+    "weight",
     "training",
     "activity",
     "journal",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDuration } from "../../shared/format";
+import { formatDuration, formatWeight } from "../../shared/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { navigate } from "../../shared/navigation";
 import TimelineEventRow from "./TimelineEventRow.vue";
@@ -87,6 +87,12 @@ const jumps = computed(() => {
 const summary = computed(() => {
   const fields = [
     {
+      source: "sleep",
+      label: "Sleep",
+      key: "sleepSeconds",
+      format: formatDuration,
+    },
+    {
       source: "digital",
       label: "Computer activity",
       key: "estimatedSeconds",
@@ -103,6 +109,12 @@ const summary = computed(() => {
       label: "Timed activity",
       key: "elapsedSeconds",
       format: formatDuration,
+    },
+    {
+      source: "body",
+      label: "Weight",
+      key: "kg",
+      format: (value: number) => formatWeight(value) + " kg",
     },
   ] as const;
   return fields.flatMap((field) => {

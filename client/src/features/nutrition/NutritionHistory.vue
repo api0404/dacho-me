@@ -27,17 +27,25 @@ const tracked = computed(
   () => props.history?.filter((day) => day.count > 0) ?? [],
 );
 const averages = computed(() => intakeAverages(props.history ?? []));
+const goalFor = (day: Summary) => day.targets?.kcal ?? props.calorieGoal;
+/** One target for the whole range, or undefined when it changed in between. */
+const singleGoal = computed(() => {
+  const values = new Set((props.history ?? []).map(goalFor));
+  return values.size === 1 ? [...values][0] : undefined;
+});
 const historyBarMax = computed(() =>
   Math.max(
     1,
-    props.calorieGoal ?? 0,
+    ...(props.history ?? []).map((day) => goalFor(day) ?? 0),
     ...tracked.value.map((day) => day.totals.kcal ?? 0),
   ),
 );
-const over = (day: Summary) =>
-  props.calorieGoal != null && day.totals.kcal != null
-    ? Math.max(0, day.totals.kcal - props.calorieGoal)
+const over = (day: Summary) => {
+  const goal = goalFor(day);
+  return goal != null && day.totals.kcal != null
+    ? Math.max(0, day.totals.kcal - goal)
     : 0;
+};
 const historyBarWidth = (kcal: number) =>
   (Math.max(0, kcal) / historyBarMax.value) * 100 + "%";
 </script>
@@ -71,8 +79,12 @@ const historyBarWidth = (kcal: number) =>
         </div>
       </div>
       <p v-if="calorieGoal != null" class="nutrition-history-key">
-        <span class="nutrition-goal-key" aria-hidden="true"></span> Current goal
-        · {{ kcal(calorieGoal) }} kcal/day
+        <span class="nutrition-goal-key" aria-hidden="true"></span>
+        {{
+          singleGoal != null
+            ? `Goal · ${kcal(singleGoal)} kcal/day`
+            : "Goal on that day"
+        }}
         <span class="nutrition-over-key" aria-hidden="true"></span> Above goal
       </p>
 
@@ -112,9 +124,9 @@ const historyBarWidth = (kcal: number) =>
                 }"
               ></span>
               <span
-                v-if="calorieGoal != null"
+                v-if="goalFor(item) != null"
                 class="nutrition-history-goal"
-                :style="{ left: historyBarWidth(calorieGoal) }"
+                :style="{ left: historyBarWidth(goalFor(item)!) }"
               ></span>
             </span>
             <span v-else></span>
@@ -125,7 +137,10 @@ const historyBarWidth = (kcal: number) =>
                   : kcal(item.totals.kcal) + " kcal"
               }}
               <small
-                v-if="calorieGoal != null && item.totals.kcal === calorieGoal"
+                v-if="
+                  item.totals.kcal !== null &&
+                  item.totals.kcal === goalFor(item)
+                "
                 >Goal reached</small
               >
               <small v-else-if="over(item)"

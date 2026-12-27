@@ -752,7 +752,13 @@ onActivated(() => {
           <DailyIntake
             v-else-if="visibleSummary"
             :summary="visibleSummary"
-            :goals="goalsLoaded ? goals : undefined"
+            :goals="
+              visibleSummary.day === today()
+                ? goalsLoaded
+                  ? goals
+                  : undefined
+                : (visibleSummary.targets ?? (goalsLoaded ? goals : undefined))
+            "
           />
         </section>
         <JournalContext
@@ -796,7 +802,10 @@ onActivated(() => {
                   ><TimePicker v-model="mealAt" label="Eaten at (optional)"
                 /></label>
                 <label class="check"
-                  ><input v-model="mealEstimated" type="checkbox" />Estimated</label
+                  ><input
+                    v-model="mealEstimated"
+                    type="checkbox"
+                  />Estimated</label
                 >
               </div>
             </header>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatDuration } from "../../shared/format";
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
@@ -19,10 +19,19 @@ type Suggestion = {
   method: string;
   reconstructedSeconds: number;
 };
+// Home shows the newest few; the Activity page lists every suggestion.
+const props = defineProps<{ preview?: boolean }>();
+const previewSize = 2;
 const items = ref<Suggestion[]>([]),
+  expanded = ref(false),
   busy = ref(""),
   loading = ref(false),
   error = ref("");
+const shown = computed(() =>
+  props.preview && !expanded.value
+    ? items.value.slice(0, previewSize)
+    : items.value,
+);
 const base = "/training/sports/place-suggestions";
 const refresh = useRecordRefresh({
   domains: ["training"],
@@ -63,16 +72,22 @@ function time(instant: string, timezone: string) {
     minute: "2-digit",
   }).format(new Date(instant));
 }
-async function decide(item: Suggestion, decision: "confirmed" | "dismissed") {
+async function decide(
+  chosen: Suggestion[],
+  decision: "confirmed" | "dismissed",
+) {
   if (busy.value) return;
-  busy.value = item.key;
   error.value = "";
   try {
-    await apiJson(base + "/decision", {
-      method: "POST",
-      body: JSON.stringify({ key: item.key, decision }),
-    });
-    items.value = items.value.filter((s) => s.key !== item.key);
+    // One at a time: a failure leaves the remaining suggestions to decide.
+    for (const { key } of chosen) {
+      busy.value = key;
+      await apiJson(base + "/decision", {
+        method: "POST",
+        body: JSON.stringify({ key, decision }),
+      });
+      items.value = items.value.filter((item) => item.key !== key);
+    }
   } catch (e) {
     error.value =
       e instanceof Error ? e.message : "Could not update suggestion.";
@@ -85,65 +100,124 @@ async function decide(item: Suggestion, decision: "confirmed" | "dismissed") {
 <template>
   <section
     v-if="items.length || error"
-    class="dashboard-panel dashboard-inset dashboard-stack"
+    class="dashboard-panel dashboard-inset activity-suggestions"
+    aria-labelledby="activity-suggestions-heading"
   >
-    <h2>Suggested activities</h2>
+    <header>
+      <h2 id="activity-suggestions-heading">Suggested activities</h2>
+      <button
+        v-if="items.length > 1"
+        type="button"
+        :disabled="!!busy"
+        @click="decide([...items], 'confirmed')"
+      >
+        Confirm all {{ items.length }}
+      </button>
+    </header>
     <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
-    <article
-      v-for="item in items"
-      :key="item.key"
-      class="place-activity-suggestion"
-    >
-      <div class="activity-session-link">
-        <AppIcon name="activity" :size="22" />
-        <div class="activity-session-content">
+    <ul>
+      <li v-for="item in shown" :key="item.key" :aria-busy="busy === item.key">
+        <div>
           <strong>{{ item.sport }}</strong><small
-            >{{ formatDay(item.day) }} · {{ item.location }}</small
+            >{{ formatDay(item.day) }} · {{ item.location }} ·
+            {{ item.method === "inferred" ? "about " : ""
+            }}{{ formatDuration(item.durationSeconds) }}</small
           ><small
             >{{ time(item.startedAt, item.timezone) }}–{{
               time(item.completedAt, item.timezone)
-            }}
-            ·
-            {{
-              item.method === "inferred" ? "Estimated visit" : "Places visit"
             }}</small
           >
         </div>
-        <strong>{{ formatDuration(item.durationSeconds) }}</strong>
-      </div>
-      <div class="page-toolbar-controls">
         <button
           type="button"
+          class="suggestion-action"
+          :aria-label="`Dismiss ${item.sport} on ${formatDay(item.day)}`"
+          title="Dismiss"
           :disabled="!!busy"
-          @click="decide(item, 'dismissed')"
+          @click="decide([item], 'dismissed')"
         >
-          Dismiss</button
-        ><button
-          type="button"
-          class="dashboard-primary"
-          :disabled="!!busy"
-          @click="decide(item, 'confirmed')"
-        >
-          Confirm activity
+          <AppIcon name="close" :size="18" />
         </button>
-      </div>
-    </article>
-    <small class="muted"
-      >Duration is time at the location, not playing time.</small
+        <button
+          type="button"
+          class="suggestion-action dashboard-primary"
+          :aria-label="`Confirm ${item.sport} on ${formatDay(item.day)}`"
+          title="Confirm"
+          :disabled="!!busy"
+          @click="decide([item], 'confirmed')"
+        >
+          <AppIcon
+            :name="busy === item.key ? 'loading' : 'check'"
+            :class="{ 'icon-spinning': busy === item.key }"
+            :size="18"
+          />
+        </button>
+      </li>
+    </ul>
+    <button
+      v-if="preview && items.length > previewSize"
+      type="button"
+      class="suggestions-toggle"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
     >
+      {{ expanded ? "Show fewer" : `Show ${items.length - previewSize} more` }}
+    </button>
+    <small class="muted">Based on your time at a place.</small>
   </section>
 </template>
 <style scoped>
-.activity-session-content {
-  flex: 1;
-  min-width: 0;
+.activity-suggestions > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
 }
-.place-activity-suggestion + .place-activity-suggestion {
+.activity-suggestions h2 {
+  margin: 0;
+}
+.activity-suggestions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.activity-suggestions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+}
+.activity-suggestions li + li {
   border-top: 1px solid var(--line);
-  padding-top: 8px;
 }
-.place-activity-suggestion .page-toolbar-controls {
-  justify-content: flex-end;
-  flex-wrap: wrap;
+.activity-suggestions li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.activity-suggestions strong,
+.activity-suggestions li small {
+  display: block;
+}
+.activity-suggestions strong::first-letter {
+  text-transform: uppercase;
+}
+.activity-suggestions li small {
+  color: var(--muted);
+}
+.activity-suggestions .suggestion-action {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+}
+.activity-suggestions .suggestions-toggle {
+  min-height: 44px;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
 }
 </style>

@@ -9,6 +9,7 @@ import {
 import {
   estimateNight,
   sleepClock,
+  type SleepClock,
   type SleepSignal,
   type SleepSignalKind,
 } from "./sleep-model.js";
@@ -47,20 +48,23 @@ export async function recordSleepSignal(
   return { recorded };
 }
 
-export async function sleepOverview(
+/** Estimates and confirmed times by wake-up date, newest first. */
+async function readNights(
   user: string,
-  now = Date.now(),
-  length = recentNights,
+  clock: SleepClock,
+  first: string,
+  last: string,
+  now: number,
 ) {
-  const timezone = await accountTimezone(user);
-  const clock = sleepClock(timezone);
-  const day = clock.dayAt(now);
-  const first = shiftDay(day, 1 - length);
   const db = postgresConnection();
-  const [signals, nights, status] = await Promise.all([
+  const [signals, nights] = await Promise.all([
     db.query<{ at: Date; kind: SleepSignalKind }>(
       "SELECT at,kind FROM activity.sleep_signals WHERE user_id=$1 AND at>=$2 AND at<=$3 ORDER BY at",
-      [user, instant(clock.windowOf(first).start), instant(now)],
+      [
+        user,
+        instant(clock.windowOf(first).start),
+        instant(Math.min(clock.windowOf(last).end, now)),
+      ],
     ),
     db.query<{
       day: string;
@@ -69,11 +73,7 @@ export async function sleepOverview(
       quality: number | null;
     }>(
       "SELECT day::text AS day,bedtime,wake,quality FROM activity.sleep_nights WHERE user_id=$1 AND day BETWEEN $2 AND $3",
-      [user, first, day],
-    ),
-    db.query<{ last_signal_at: Date; last_signal_kind: SleepSignalKind }>(
-      "SELECT last_signal_at,last_signal_kind FROM activity.sleep_status WHERE user_id=$1",
-      [user],
+      [user, first, last],
     ),
   ]);
   const byNight = new Map<string, SleepSignal[]>();
@@ -85,33 +85,61 @@ export async function sleepOverview(
     byNight.set(night, list);
   }
   const confirmed = new Map(nights.rows.map((row) => [row.day, row]));
-  const items = Array.from({ length }, (_, index) => {
-    const date = shiftDay(day, -index);
-    const estimate = estimateNight(byNight.get(date) ?? [], date, clock, now);
-    const saved = confirmed.get(date);
-    return {
-      day: date,
-      estimate: estimate && {
-        bedtime: estimate.bedtime && clock.timeAt(estimate.bedtime),
-        wake: estimate.wake && clock.timeAt(estimate.wake),
-        minutes:
-          estimate.bedtime && estimate.wake
-            ? minutesBetween(estimate.bedtime, estimate.wake)
-            : null,
-      },
-      confirmed: saved
-        ? {
-            bedtime: clock.timeAt(saved.bedtime.getTime()),
-            wake: clock.timeAt(saved.wake.getTime()),
-            minutes: minutesBetween(
-              saved.bedtime.getTime(),
-              saved.wake.getTime(),
-            ),
-            quality: saved.quality,
-          }
-        : null,
-    };
-  }).filter((night) => night.estimate || night.confirmed);
+  const result = [];
+  for (let day = last; day >= first; day = shiftDay(day, -1)) {
+    const estimate = estimateNight(byNight.get(day) ?? [], day, clock, now);
+    const saved = confirmed.get(day);
+    if (estimate || saved)
+      result.push({
+        day,
+        estimate,
+        confirmed: saved
+          ? {
+              bedtime: saved.bedtime.getTime(),
+              wake: saved.wake.getTime(),
+              quality: saved.quality,
+            }
+          : null,
+      });
+  }
+  return result;
+}
+
+export async function sleepOverview(
+  user: string,
+  now = Date.now(),
+  length = recentNights,
+) {
+  const timezone = await accountTimezone(user);
+  const clock = sleepClock(timezone);
+  const day = clock.dayAt(now);
+  const [nights, status] = await Promise.all([
+    readNights(user, clock, shiftDay(day, 1 - length), day, now),
+    postgresConnection().query<{
+      last_signal_at: Date;
+      last_signal_kind: SleepSignalKind;
+    }>(
+      "SELECT last_signal_at,last_signal_kind FROM activity.sleep_status WHERE user_id=$1",
+      [user],
+    ),
+  ]);
+  const items = nights.map(({ day, estimate, confirmed }) => ({
+    day,
+    estimate: estimate && {
+      bedtime: estimate.bedtime && clock.timeAt(estimate.bedtime),
+      wake: estimate.wake && clock.timeAt(estimate.wake),
+      minutes:
+        estimate.bedtime && estimate.wake
+          ? minutesBetween(estimate.bedtime, estimate.wake)
+          : null,
+    },
+    confirmed: confirmed && {
+      bedtime: clock.timeAt(confirmed.bedtime),
+      wake: clock.timeAt(confirmed.wake),
+      minutes: minutesBetween(confirmed.bedtime, confirmed.wake),
+      quality: confirmed.quality,
+    },
+  }));
   const time = clock.timeAt(now);
   const last = status.rows[0];
   return {
@@ -127,6 +155,32 @@ export async function sleepOverview(
       : null,
     nights: items,
   };
+}
+
+/** Nights with both times known. Confirmed times replace the estimate. */
+export async function sleepIntervals(
+  user: string,
+  first: string,
+  last: string,
+  timezone: string,
+  now = Date.now(),
+) {
+  const clock = sleepClock(timezone);
+  const nights = await readNights(user, clock, first, last, now);
+  return nights.flatMap(({ day, estimate, confirmed }) => {
+    const { bedtime, wake } = confirmed ?? estimate ?? {};
+    return bedtime && wake
+      ? [
+          {
+            day,
+            bedtime,
+            wake,
+            confirmed: !!confirmed,
+            quality: confirmed?.quality ?? null,
+          },
+        ]
+      : [];
+  });
 }
 
 /** Leaving out the quality keeps a saved one. */

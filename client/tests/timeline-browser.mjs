@@ -28,7 +28,7 @@ try {
       case "/api/timeline":{
         const from=url.searchParams.get("from"),to=url.searchParams.get("to"),days=[];
         for(let at=Date.parse(from);at<=Date.parse(to);at+=86400000){const d=new Date(at).toISOString().slice(0,10);days.push({day:d,start:at,end:at+86400000,future:false,events:d===day?items:[],summaries:{activity:{elapsedSeconds:d===day?3600:null},nutrition:{kcal:d===day?500:null}}});}
-        return route.fulfill({json:{timezone:"UTC",availableSources:["places","digital","activity","nutrition","journal"],sources:[{source:"places",status:"ok"},{source:"digital",status:"ok"},{source:"activity",status:"ok"},{source:"nutrition",status:"ok"},{source:"journal",status:"ok"}],days}});
+        return route.fulfill({json:{timezone:"UTC",availableSources:["places","digital","activity","sleep","nutrition","body","journal"],sources:[{source:"places",status:"ok"},{source:"digital",status:"ok"},{source:"activity",status:"ok"},{source:"nutrition",status:"ok"},{source:"journal",status:"ok"}],days}});
       }
       default:return route.continue();
     }
@@ -54,7 +54,7 @@ try {
   await loggedHistory.waitFor();
   assert.ok(await loggedHistory.evaluate((el)=>el===document.activeElement));
   await loggedHistory.click();
-  await history.getByText("Food logging time. Meal time is unknown.").waitFor();
+  await history.getByText("Food logging time. Edit the entry to add when you ate.").waitFor();
   const nutritionLink=history.getByRole("link",{name:"Open in Nutrition"});
   assert.equal(await nutritionLink.getAttribute("href"),"/nutrition?date="+day);
   await nutritionLink.scrollIntoViewIfNeeded();

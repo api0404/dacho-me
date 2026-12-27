@@ -12,6 +12,12 @@
 .timeline-page [data-source="activity"] {
   --timeline-source: #8ba477;
 }
+.timeline-page [data-source="sleep"] {
+  --timeline-source: #7f86c9;
+}
+.timeline-page [data-source="body"] {
+  --timeline-source: #6fa3a8;
+}
 .timeline-page [data-source="nutrition"] {
   --timeline-source: #b69156;
 }

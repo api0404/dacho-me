@@ -50,6 +50,8 @@ export interface Summary {
   completeness: string;
   confidence: string;
   partial: boolean;
+  /** The target that applied on this day; missing from an older server. */
+  targets?: Goals;
 }
 export interface Day extends Summary {
   entries: Entry[];

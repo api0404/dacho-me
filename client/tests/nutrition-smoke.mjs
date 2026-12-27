@@ -11,6 +11,7 @@ const incompleteDays = new Set();
 let count = 0;
 let targetsSaved = 0;
 let lastChange;
+let earlierGoal;
 const yogurt = { id: "yogurt", name: "Greek Yogurt 2%", brand: "Kri Kri", category: "Dairy", unit: "g",
   macros: { kcal: 75, protein: 9.5, carbs: 4.5, fat: 2 }, source: "Etikett", notes: "", typical: 800, suggested: 800, favorite: true };
 let foods = [yogurt, { ...yogurt, id: "milk", name: "Whole Milk", brand: "", unit: "ml", typical: 1000, suggested: 1000 }];
@@ -75,7 +76,7 @@ async function open(width) {
       { ...summarize("2026-11-22"), count: 0, totals: { kcal: null, protein: null, carbs: null, fat: null } },
       ...(url.searchParams.get("days") === "30" ? [2800] : [3250, 3500]).map((kcal, i) => {
         const day = summarize("2026-11-" + (21 - i));
-        return { ...day, count: 1, completeness:i===0?"Vollständig":"Wahrscheinlich vollständig", partial: false, totals: { ...day.totals, kcal } };
+        return { ...day, ...(earlierGoal && i === 0 && { targets: { ...targets, kcal: earlierGoal } }), count: 1, completeness:i===0?"Vollständig":"Wahrscheinlich vollständig", partial: false, totals: { ...day.totals, kcal } };
       }),
     ] } });
     if (endpoint === "entries") {
@@ -396,6 +397,13 @@ try {
   await egg.getByRole("button", { name: "Save entry" }).click();
   await page.getByText("Entry updated.").last().waitFor();
   assert.deepEqual(lastChange, { foodId: "yogurt", quantity: 150, estimated: false, revision: "fixture" });
+  // A day is compared with the goal that applied then, not with today's.
+  earlierGoal = 3000;
+  await page.goto(base + "/nutrition#history", { waitUntil: "networkidle" });
+  await page.getByRole("combobox", { name: "Date range", exact: true }).selectOption("7");
+  await page.getByText("Goal on that day").waitFor();
+  await page.getByText("+250 kcal over", { exact: true }).first().waitFor();
+  assert.equal(await page.getByText("Goal reached", { exact: true }).count(), 0);
   await page.goto(base + "/more?settings=nutrition");
   await page.getByRole("button", { name: "Save targets" }).waitFor();
   await page.getByRole("spinbutton", { name: "Calories (kcal)", exact: true }).fill("3300");

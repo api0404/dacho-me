@@ -5,7 +5,9 @@ export const sourceNames = [
   "places",
   "digital",
   "activity",
+  "sleep",
   "nutrition",
+  "body",
   "journal",
 ] as const;
 export type Source = (typeof sourceNames)[number];

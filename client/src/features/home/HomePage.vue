@@ -758,6 +758,7 @@ onUnmounted(() => {
           !editingLayout &&
           day === today()
         "
+        preview
       />
       <div
         ref="cardGrid"

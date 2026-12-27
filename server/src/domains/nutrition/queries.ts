@@ -159,6 +159,31 @@ export async function findNutritionFoods(
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** The target recorded for a past day, or undefined when none was. */
+const recordedTargets = (
+  history: Awaited<ReturnType<typeof targetHistory>>,
+  day: string,
+) => history.findLast((item) => item.effectiveDay <= day)?.targets;
+
+/** Adds the target that applied on each day; older days fall back to today's. */
+export async function withDayTargets<T extends { day: string }>(
+  user: string,
+  days: T[],
+) {
+  const currentDay = await accountToday(user);
+  const [current, history] = await Promise.all([
+    readGoals(user),
+    targetHistory(user),
+  ]);
+  return days.map((day) => ({
+    ...day,
+    targets:
+      (day.day === currentDay
+        ? undefined
+        : recordedTargets(history, day.day)) ?? current,
+  }));
+}
+
 function dayBalance(
   day: ReturnType<typeof summarize>,
   current: Awaited<ReturnType<typeof readGoals>>,
@@ -166,10 +191,8 @@ function dayBalance(
   currentDay: string,
 ) {
   const historical =
-    day.day === currentDay
-      ? undefined
-      : history.findLast((item) => item.effectiveDay <= day.day);
-  const targets = historical?.targets ?? current;
+    day.day === currentDay ? undefined : recordedTargets(history, day.day);
+  const targets = historical ?? current;
   const targetSource =
     day.day === currentDay
       ? "current"

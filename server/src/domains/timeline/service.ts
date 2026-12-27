@@ -20,6 +20,8 @@ import {
   dayStates,
   summarize as summarizeNutrition,
 } from "../nutrition/data.js";
+import { sleepIntervals } from "../activity/sleep-store.js";
+import { readWeights } from "../weight/body.js";
 import { timelineSessions } from "../physical-activity/store.js";
 import {
   activeMcpUser,
@@ -46,7 +48,9 @@ export const timelineScopes: Scope[] = [
   "digital:detail",
   "training:read",
   "physical-activity:read",
+  "activity:read",
   "nutrition:read",
+  "body:read",
   "journal:read",
 ];
 type Access = (scope: Scope) => boolean;
@@ -65,7 +69,11 @@ const dayHref = (source: Source, day: string) =>
         ? "/more?view=digital-activity&day=" + day + "#history"
         : source === "journal"
           ? "/more?view=journal#entries"
-          : "/training#all-sessions";
+          : source === "sleep"
+            ? "/training#sleep"
+            : source === "body"
+              ? "/weight"
+              : "/training#all-sessions";
 function make(
   source: Source,
   id: string,
@@ -450,6 +458,88 @@ async function nutrition(
   );
   return { events, summaries };
 }
+/** A night counts for its wake-up day, although it can start the evening before. */
+async function sleep(
+  user: string,
+  days: Day[],
+  zone: string,
+): Promise<SourceRead> {
+  const last = days.at(-1)!.day;
+  const nights = await sleepIntervals(
+    user,
+    days[0].day,
+    // The evening of the last day belongs to the following night.
+    shiftDay(last, 1),
+    zone,
+  );
+  const events = nights.map((night) =>
+    make(
+      "sleep",
+      night.day,
+      "night",
+      "Sleep",
+      interval(night.bedtime, night.wake),
+      night.confirmed ? "reported" : "estimated",
+      dayHref("sleep", night.day),
+      {
+        sleepSeconds: (night.wake - night.bedtime) / 1000,
+        quality: night.quality,
+      },
+    ),
+  );
+  return {
+    events,
+    summaries: Object.fromEntries(
+      days.map(({ day }) => {
+        const night = nights.find((item) => item.day === day);
+        return [
+          day,
+          {
+            sleepSeconds: night ? (night.wake - night.bedtime) / 1000 : null,
+            quality: night?.quality ?? null,
+          },
+        ];
+      }),
+    ),
+  };
+}
+async function body(user: string, days: Day[]): Promise<SourceRead> {
+  const first = days[0].day,
+    last = days.at(-1)!.day;
+  // Travel can place a timed measurement on a neighbouring account day.
+  const { measurements } = await readWeights(
+    user,
+    shiftDay(first, -1),
+    shiftDay(last, 1),
+  );
+  const events = measurements.map((item) =>
+    make(
+      "body",
+      item.id,
+      "weight",
+      "Weight",
+      item.time
+        ? { kind: "instant", at: item.stamp }
+        : { kind: "date", day: item.day },
+      item.source === "Manuell" ? "reported" : "observed",
+      dayHref("body", item.day),
+      { kg: item.kg },
+    ),
+  );
+  return {
+    events,
+    summaries: Object.fromEntries(
+      days.map((day) => [
+        day.day,
+        {
+          kg:
+            events.filter((event) => eventOnDay(event, day)).at(-1)?.metrics
+              .kg ?? null,
+        },
+      ]),
+    ),
+  };
+}
 async function journal(
   user: string,
   days: Day[],
@@ -498,8 +588,12 @@ export function sourceAllowed(source: Source, has: Access) {
       return has("digital:detail");
     case "activity":
       return has("training:read") || has("physical-activity:read");
+    case "sleep":
+      return has("activity:read");
     case "nutrition":
       return has("nutrition:read");
+    case "body":
+      return has("body:read");
     case "journal":
       return has("journal:read");
   }
@@ -529,6 +623,8 @@ export async function readTimeline(
     places: () => places(user, observedDays),
     digital: () => digital(user, observedDays, timezone),
     activity: () => activity(user, observedDays, granted),
+    sleep: () => sleep(user, observedDays, timezone),
+    body: () => body(user, observedDays),
     nutrition: () => nutrition(user, observedDays, timezone),
     journal: () => journal(user, observedDays, timezone),
   };

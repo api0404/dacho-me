@@ -42,3 +42,28 @@ test("timeline respects source grants and tenant isolation; source deletion upda
   assert.equal(deleted.statusCode,200,deleted.body);
   assert.deepEqual((await get(owner)).json().days[0].events,[]);
 });
+
+test("timeline shows nights on both sides of midnight and weights, each behind its own access",async t=>{
+  const fixture=await disposablePostgres();t.after(()=>fixture.close());
+  const {pool}=fixture;await fixture.startApp();
+  await seedAccount(pool,"timeline-body",{boostcamp:true,weight:true});
+  await pool.query(`INSERT INTO activity.sleep_nights (user_id,day,bedtime,wake,quality)
+    VALUES ('timeline-body','2026-01-06','2026-01-05T22:30:00Z','2026-01-06T06:00:00Z',4)`);
+  const {createWeight}=await import("../../dist/src/domains/weight/body.js");
+  await createWeight("timeline-body",{day:"2026-01-06",time:"07:15",kg:80.5,booking:randomUUID()});
+  await createWeight("timeline-body",{day:"2026-01-05",kg:81,booking:randomUUID()});
+  const {readTimeline}=await import("../../dist/src/domains/timeline/service.js");
+  const read=(has=()=>true)=>readTimeline("timeline-body",{from:"2026-01-05",to:"2026-01-06"},has);
+  const [evening,morning]=(await read()).days;
+  const pick=(day,source)=>day.events.filter(event=>event.source===source);
+  assert.deepEqual(pick(evening,"sleep")[0].time,{kind:"interval",start:"2026-01-05T22:30:00.000Z",end:"2026-01-05T23:00:00.000Z"});
+  assert.deepEqual(pick(morning,"sleep")[0].time,{kind:"interval",start:"2026-01-05T23:00:00.000Z",end:"2026-01-06T06:00:00.000Z"});
+  assert.equal(pick(morning,"sleep")[0].evidence,"reported");
+  assert.equal(evening.summaries.sleep.sleepSeconds,null,"a night counts once, for its wake-up day");
+  assert.deepEqual(morning.summaries.sleep,{sleepSeconds:27000,quality:4});
+  assert.deepEqual(pick(evening,"body")[0].time,{kind:"date",day:"2026-01-05"});
+  assert.deepEqual(pick(morning,"body")[0].time,{kind:"instant",at:"2026-01-06T06:15:00.000Z"});
+  assert.equal(morning.summaries.body.kg,80.5);
+  assert.deepEqual((await read(scope=>scope==="activity:read")).availableSources,["sleep"]);
+  assert.deepEqual((await read(scope=>scope==="body:read")).availableSources,["body"]);
+});

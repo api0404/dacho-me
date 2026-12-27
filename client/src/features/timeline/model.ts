@@ -1,17 +1,27 @@
 export type Source =
-  "places" | "digital" | "activity" | "nutrition" | "journal";
+  | "places"
+  | "digital"
+  | "activity"
+  | "sleep"
+  | "nutrition"
+  | "body"
+  | "journal";
 export const labels: Record<Source, string> = {
   places: "Places",
   digital: "Digital Activity",
   activity: "Activity",
+  sleep: "Sleep",
   nutrition: "Nutrition",
+  body: "Body",
   journal: "Journal",
 };
 export const sourceIcons: Record<Source, string> = {
   places: "places",
   digital: "digitalActivity",
   activity: "activity",
+  sleep: "moon",
   nutrition: "nutrition",
+  body: "weight",
   journal: "journal",
 };
 export type EventTime =

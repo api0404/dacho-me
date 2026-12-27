@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDuration } from "../../shared/format";
+import { formatDuration, formatWeight } from "../../shared/format";
 import { computed, ref, watch } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -88,6 +88,7 @@ async function load() {
 const refresh = useRecordRefresh({
   domains: [
     "nutrition",
+    "weight",
     "training",
     "activity",
     "journal",
@@ -131,6 +132,12 @@ const value = (date: Day, source: Source, key: string) =>
   date.summaries[source]?.[key] ?? null;
 const summaryFields = [
   {
+    source: "sleep",
+    label: "Sleep",
+    key: "sleepSeconds",
+    format: formatDuration,
+  },
+  {
     source: "digital",
     label: "Estimated computer activity",
     key: "estimatedSeconds",
@@ -148,6 +155,12 @@ const summaryFields = [
     label: "Timed activity",
     key: "elapsedSeconds",
     format: formatDuration,
+  },
+  {
+    source: "body",
+    label: "Weight",
+    key: "kg",
+    format: (n: number | null) => (n == null ? "—" : formatWeight(n) + " kg"),
   },
   {
     source: "places",
