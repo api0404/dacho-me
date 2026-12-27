@@ -6,6 +6,8 @@ Sleep times are estimated from iPhone use and confirmed in the morning. There is
 
 Personal automations in Apple Shortcuts call `POST https://dacho.me/api/activity/sleep/signals` with an Activity key in `x-api-key` and the JSON body `{"event":"closed"}`. The event is `closed` or `opened` for the chosen apps, or `alarm` when an alarm is stopped. The server uses its receipt time, so the Shortcut needs no date formatting, and app names are never sent. Settings → Integrations → Sleep lists the setup steps.
 
+Three prepared Shortcuts, one per event, are public files under `/api/activity-shortcuts/sleep/`. They contain no address and no key: on import, the iPhone asks for a setup code (`<address>|<key>`) that Settings creates. [`build_sleep.py`](../infra/shortcuts/build_sleep.py) builds them unsigned; the [Shortcut notes](../infra/shortcuts/README.md) cover signing. The automations that run them have to be added by hand, because Apple does not allow importing those.
+
 Signals between 18:00 and 14:00 in the account calendar are stored in `activity.sleep_signals`. Later ones only update `activity.sleep_status`, so setup can be tested during the day.
 
 ## Estimate

@@ -50,3 +50,12 @@ The hour-label fix addresses Shortcuts returning an off-hour start date for an
 hourly group. It changes date formatting only; no step rounding or backend
 alignment coercion is introduced. Regression tests cover the reported line-7
 error, valid hour labels, exact step counts and the repeated DST hour.
+
+# Sleep Shortcuts
+
+`python3 infra/shortcuts/build_sleep.py <directory>` writes three unsigned files that send
+`closed`, `opened` or `alarm`. They split the pasted setup code at `|` into an address and a key and
+POST `{"event": …}`. No address or key is embedded, so signing with HubSign as above shares nothing
+private. The signed files are `server/templates/shortcuts/Sleep-*.shortcut`. After signing, unpack each
+file with `python-aea`, verify its signature with the embedded certificate and compare the actions and
+import questions with the unsigned build. Execution on an iPhone still needs a manual check.

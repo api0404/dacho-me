@@ -3,7 +3,11 @@ import { nextTick, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 
-const props = defineProps<{ defaultName: string }>();
+const props = defineProps<{
+  defaultName: string;
+  /** Address that a prepared Shortcut expects in front of the key. */
+  address?: string;
+}>();
 const emit = defineEmits<{ created: [] }>();
 const keyName = ref(props.defaultName),
   token = ref(""),
@@ -20,7 +24,7 @@ async function issue() {
       method: "POST",
       body: JSON.stringify({ name: keyName.value }),
     });
-    token.value = key.token;
+    token.value = (props.address ? props.address + "|" : "") + key.token;
     emit("created");
     await nextTick();
     tokenField.value?.focus();
@@ -34,11 +38,13 @@ async function issue() {
 async function copyToken() {
   try {
     await navigator.clipboard.writeText(token.value);
-    notice.value = "Activity key copied.";
+    notice.value = props.address
+      ? "Setup code copied."
+      : "Activity key copied.";
   } catch {
     tokenField.value?.focus();
     tokenField.value?.select();
-    notice.value = "The key is selected for copying.";
+    notice.value = "Selected for copying.";
   }
 }
 function hide() {
@@ -50,24 +56,35 @@ defineExpose({ hide });
 
 <template>
   <form class="activity-key-form" @submit.prevent="issue">
-    <label
+    <label v-if="!address"
       >Activity key name<input v-model.trim="keyName" maxlength="80" required
     /></label>
-    <button type="submit" :disabled="busy">Create Activity key</button>
+    <button type="submit" :disabled="busy">
+      {{ address ? "Create setup code" : "Create Activity key" }}
+    </button>
   </form>
   <div v-if="token" class="activity-new-key">
     <label
-      >New Activity key<input
+      >{{ address ? "Setup code" : "New Activity key"
+      }}<input
         ref="tokenField"
         :value="token"
         readonly
         spellcheck="false"
         autocomplete="off"
     /></label>
-    <p class="muted">Copy the key now. It is shown only when created.</p>
+    <p class="muted">
+      {{ address ? "Copy the code now." : "Copy the key now." }} It is shown
+      only when created.
+    </p>
     <div class="actions">
-      <button type="button" @click="copyToken">Copy key</button
-      ><button type="button" @click="hide">Hide key</button>
+      <button type="button" @click="copyToken">
+        {{ address ? "Copy code" : "Copy key" }}</button><button
+        type="button"
+        @click="hide"
+      >
+        Hide
+      </button>
     </div>
   </div>
   <InlineNotice v-if="notice">{{ notice }}</InlineNotice>

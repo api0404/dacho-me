@@ -121,12 +121,15 @@ try {
   overview = { ...overview, lastSignal: null, nights: [] };
   await page.goto(base + "/more?settings=sleep");
   await page.getByText("Setup needed").waitFor();
-  await page.getByText("/api/activity/sleep/signals").waitFor();
-  await page.getByRole("button", { name: "Create Activity key" }).click();
-  assert.equal(await page.getByLabel("New Activity key").inputValue(), "dacho_activity_fixture");
+  await page.getByRole("button", { name: "Create setup code" }).click();
+  // The prepared Shortcuts split this code into an address and a key.
+  assert.match(await page.getByLabel("Setup code").inputValue(), /^https?:\/\/[^|]+\/api\/activity\/sleep\/signals\|dacho_activity_fixture$/);
+  for (const event of ["closed", "opened", "alarm"])
+    assert.match(await page.getByRole("link", { name: "Sleep " + event }).getAttribute("href"), new RegExp("/api/activity-shortcuts/sleep/" + event + "$"));
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await fits("Sleep setup at " + width);
+    if (shots) await page.screenshot({ path: shots + "/setup-" + width + ".png", fullPage: true });
   }
   reset(night(today, "23:41", "07:15", 454));
   await page.setViewportSize({ width: 390, height: 844 });

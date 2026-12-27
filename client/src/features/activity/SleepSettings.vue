@@ -16,6 +16,10 @@ import {
 } from "./sleep";
 
 const endpoint = publicOrigin + "/api/activity/sleep/signals";
+const shortcuts = (["closed", "opened", "alarm"] as const).map((event) => ({
+  name: "Sleep " + event,
+  href: publicOrigin + "/api/activity-shortcuts/sleep/" + event,
+}));
 const overview = ref<SleepOverview>(),
   busy = ref(false),
   error = ref("");
@@ -106,33 +110,20 @@ onMounted(read);
       <summary>Set up your iPhone</summary>
       <ol class="sleep-steps">
         <li>
-          Create a key and copy it.
-          <ActivityKeyForm default-name="Sleep" />
+          Create your setup code and copy it.
+          <ActivityKeyForm default-name="Sleep" :address="endpoint" />
         </li>
         <li>
-          In Apple Shortcuts, create a shortcut named
-          <strong>Sleep closed</strong> with one action,
-          <strong>Get Contents of URL</strong>:
-          <dl class="sleep-request">
-            <dt>URL</dt>
-            <dd>
-              <code>{{ endpoint }}</code>
-            </dd>
-            <dt>Method</dt>
-            <dd>POST</dd>
-            <dt>Headers</dt>
-            <dd><code>x-api-key</code> with your key</dd>
-            <dt>Request Body</dt>
-            <dd>
-              JSON, with the text field <code>event</code> set to
-              <code>closed</code>
-            </dd>
-          </dl>
-        </li>
-        <li>
-          Duplicate it twice. Name the copies <strong>Sleep opened</strong> and
-          <strong>Sleep alarm</strong>, and change <code>event</code> to
-          <code>opened</code> and <code>alarm</code>.
+          On your iPhone, add these three shortcuts. Paste the setup code when
+          Shortcuts asks for it.
+          <div class="actions">
+            <a
+              v-for="shortcut in shortcuts"
+              :key="shortcut.name"
+              :href="shortcut.href"
+              >{{ shortcut.name }}</a
+            >
+          </div>
         </li>
         <li>
           Under <strong>Automation</strong>, add these three. Choose
@@ -210,16 +201,7 @@ onMounted(read);
   margin: 6px 0 0;
   padding-inline-start: 1.2em;
 }
-.sleep-steps code {
-  overflow-wrap: anywhere;
-}
-.sleep-request {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 6px 0 0;
-}
-.sleep-request dd {
-  margin: 0;
+.sleep-steps .actions {
+  margin-top: 6px;
 }
 </style>
