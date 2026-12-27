@@ -264,6 +264,8 @@ PostgreSQL replaced Notion paging and upstream request limits. Food lookup is sc
 
 **Finding:** LibraryPage is ~321 lines plus a ~649-line imperative controller using innerHTML, querySelector and manual event listeners. The previous technical debt rework intentionally retained this rendering approach after extracting typed services.
 
+**Progress, 2026-12-27:** Files markup now goes through the escaping `html` template in `client/src/shared/html.ts`, and ESLint rejects direct `innerHTML` assignments. The migration to Vue remains open.
+
 **References:** [LibraryPage.vue](../client/src/features/library/LibraryPage.vue), [controller.ts](../client/src/features/library/controller.ts), [previous refactor](technical-debt-rework.md).
 
 - [ ] Extract reactive file list, selection/bulk actions, upload queue, details, collections and sharing UI incrementally.

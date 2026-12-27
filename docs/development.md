@@ -68,7 +68,19 @@ Boostcamp and RENPHO use native TypeScript provider adapters. No Python environm
 | MCP | `server/src/hosts/integrations.ts` registers the endpoints. Tool contracts, OAuth, and the adapters to tracker services are in `server/src/domains/integrations/`. See the [connector reference](mcp-connector.md) for exposed tools and scopes. |
 | Release workflow | `.github/workflows/release.yml` validates and packages releases. The [production runbook](../infra/release/README.md) covers promotion and rollback. |
 
-Home loads widget data and handles record refreshes in `client/src/features/home/useHomeWidgetData.ts`. Digital Activity uses the same evidence, timeline, distribution, and device coverage components in Overview and History. The route components own filters and navigation.
+Home loads widget data and handles record refreshes in `client/src/features/home/useHomeWidgetData.ts`. Digital Activity uses the same evidence, timeline, distribution, and device coverage components in Overview and History. Its page loads the data and owns navigation. `history-range.ts` holds the date range, `activity-model.ts` the category and timeline rules, and each section has its own component. `digital-page.css` is scoped separately by each of them.
+
+## Server conventions
+
+- **Database connections:** `inTransaction` holds a pooled connection until it returns. Receive request bodies and call other services before opening it. Work that outlives a transaction uses the pool again.
+- **Rate limits:** The server only sees the local proxy as the peer. Use `clientAddress` or `accountOrAddress` from `server/src/shared/client-address.ts` as the key.
+- **MCP scopes:** `server/src/domains/integrations/scopes.ts` has one rule per scope. A scope without a rule does not compile.
+- **Notion Command Inbox:** Declare special handling with the tool through `withInboxPolicy`. Results leave out `notes` unless the tool sets `returnsOwnNotes`.
+- **Profile names:** `shared-policies.test.mjs` fails if an application route is not reserved in `profile-slugs.ts`.
+
+## Client conventions
+
+Vue escapes text in templates. The Files UI still builds markup itself, so use the `html` template from `client/src/shared/html.ts`, which escapes every value, and insert it with `renderHtml`. ESLint rejects other `innerHTML` assignments and new `v-html` uses.
 
 ## Choose tests by change
 
@@ -78,7 +90,7 @@ Commands below run from the repository root. Browser tests use the production cl
 
 | Change | Useful checks |
 | --- | --- |
-| TypeScript and build | `npm run check` and `npm run build` |
+| TypeScript, lint and build | `npm run check`, `npm run lint` and `npm run build`. Run `npx prettier --write src` in the package to fix formatting. |
 | Backend integration or calculation | `npm --prefix server run build`, then `node --test server/test/nutrition.test.mjs` or the matching test in `server/test/` |
 | Client calculations | `npm --prefix client test` |
 | Feature UI | `npm --prefix client run build`, then `npm --prefix client run test:browser -- nutrition-smoke.mjs` or the matching script in `client/tests/` |

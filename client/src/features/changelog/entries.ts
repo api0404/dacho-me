@@ -4,6 +4,27 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-27",
+    to: "2026-12-27",
+    changes: [
+      [
+        "Files",
+        "Uploads no longer wait for each other",
+        "A slow upload no longer holds up the rest of the workspace, and other files can finish while a long video is being converted.",
+      ],
+      [
+        "Settings",
+        "More time zones",
+        "Choose any time zone the calendar supports, including Asia/Kolkata, even when your browser reports it under an older name.",
+      ],
+      [
+        "Integrations",
+        "Private notes in Notion commands",
+        "Results in the Notion Command Inbox leave out private notes for every command except logging food, which repeats the notes you just sent.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-26",
     to: "2026-12-26",
     changes: [
