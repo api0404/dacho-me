@@ -471,7 +471,7 @@ try {
   await page.locator(".sport-back").click();
   await page.getByRole("heading",{name:"History"}).waitFor();
   const nav = page.getByRole("navigation", { name: "Activity" });
-  assert.equal(await nav.getByRole("link").count(), 2);
+  assert.equal(await nav.getByRole("link").count(), 3);
   assert.equal(await page.getByRole("navigation", { name: "Training" }).count(), 0);
   await page.getByRole("link", { name: /Steps today/ }).click();
   await page.getByRole("heading", { name: "Average daily steps" }).waitFor();

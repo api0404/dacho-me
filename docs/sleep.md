@@ -23,6 +23,10 @@ Known limits: reading in bed without the phone counts as sleep, apps without an 
 
 ## Morning check
 
-The Home card is contextual. It uses the `sleep-check` data condition and is shown first from 05:00 to 18:00 while last night has an estimate that is not confirmed. Confirming stores the times and an optional quality from 1 to 5 in `activity.sleep_nights`, and the card disappears. The last 14 nights can be confirmed or corrected in Settings, which also shows the phone's estimate next to the confirmed times.
+The Home card is contextual. It uses the `sleep-check` data condition and is shown first from 05:00 to 18:00 while last night has an estimate that is not confirmed. Confirming stores the times and an optional quality from 1 to 5 in `activity.sleep_nights`, and the card disappears.
 
-Only confirmed nights should feed later analytics. The account export includes signals and confirmed nights.
+## Reading sleep
+
+Activity → Sleep (`/training#sleep`) shows the last 7, 30 or 90 nights: average duration, usual times, how much the bedtime varies (mean absolute deviation, from three nights on) and quality. Each night is a bar on a shared clock axis, solid when confirmed and outlined when only estimated. Any of the last 90 nights can be confirmed, corrected or added there. Weekly averages appear once there are confirmed nights in more than one week.
+
+Averages and the Analytics metrics `sleep.duration` and `sleep.quality` use confirmed nights only, by wake-up date. The account export includes signals and confirmed nights.

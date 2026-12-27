@@ -24,6 +24,7 @@ const night = computed(() =>
   <WidgetCard
     title="Sleep"
     icon="sleep"
+    href="/training#sleep"
     :context="day === sleep?.day ? 'Last night' : formatDate(day)"
     :aria-busy="loading || undefined"
     :refresh-error="sleep && error ? error : undefined"

@@ -510,7 +510,7 @@ try {
   await page.goto(base + "/training");
   const activityNav = page.getByRole("navigation", { name: "Activity", exact: true });
   await activityNav.waitFor();
-  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Sessions", "Training"]);
+  assert.deepEqual(await activityNav.getByRole("link").allTextContents(), ["Sessions", "Training", "Sleep"]);
   await page.getByRole("heading", { name: "History" }).waitFor();
   await page.getByRole("link", { name: "Add activity", exact: true }).waitFor();
   for(const width of [320,375,390,430,1280]){

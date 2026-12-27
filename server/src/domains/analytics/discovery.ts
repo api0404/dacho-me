@@ -32,6 +32,7 @@ const priority = [
   "nutrition.calories",
   "body.weight",
   "movement.steps",
+  "sleep.duration",
   "training.sessions",
   "digital.active_minutes",
   "places.dwell_minutes",

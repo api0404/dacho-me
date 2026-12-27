@@ -110,7 +110,7 @@ const training = [
     "training",
     "full",
     "sleep",
-    "/more?settings=sleep",
+    "/training#sleep",
     { enabled: true },
   ),
   contribution(

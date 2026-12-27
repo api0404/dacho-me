@@ -3,6 +3,10 @@ import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { shift } from "../../shared/calendar.js";
 import { activityCalendar, defaultActivityZone } from "../activity/model.js";
+import {
+  sleepObservations,
+  type SleepMetric,
+} from "../activity/sleep-store.js";
 import { activitySettings } from "../activity/store.js";
 import { trainingHistory, type Session } from "../training/mcp-tools.js";
 import { epley } from "../training/strength.js";
@@ -175,6 +179,12 @@ export async function readSeries(
     result.warnings.push(
       "Zero means no recorded matching food on a logged day, not proof of no consumption.",
     );
+    return result;
+  }
+  if (m.source === "sleep") {
+    const rows = await sleepObservations(user, m.id as SleepMetric, start, end);
+    result.samples = rows.map((row) => sample(row.day, row.value));
+    result.warnings.push("Only nights confirmed in the app are included.");
     return result;
   }
   if (m.id === "goals.recorded_completions") {

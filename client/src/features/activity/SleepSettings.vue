@@ -1,19 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
-import { formatDate } from "../../shared/format";
 import { publicOrigin } from "../../shared/hosts";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
 import ActivityKeyForm from "./ActivityKeyForm.vue";
-import SleepNightForm from "./SleepNightForm.vue";
-import {
-  sleepQualities,
-  sleepRange,
-  sleepSignalLabels,
-  type SleepOverview,
-} from "./sleep";
+import { sleepSignalLabels, type SleepOverview } from "./sleep";
 
 const endpoint = publicOrigin + "/api/activity/sleep/signals";
 const shortcuts = (["closed", "opened", "alarm"] as const).map((event) => ({
@@ -72,35 +65,7 @@ onMounted(read);
         :label="lastSignal ? 'Receiving signals' : 'Setup needed'"
       />
       <p v-if="lastSignal" class="muted">Last signal: {{ lastSignal }}</p>
-      <div v-if="overview.nights.length" class="sleep-group">
-        <h3>Last 14 nights</h3>
-        <details
-          v-for="night in overview.nights"
-          :key="night.day"
-          class="settings-disclosure"
-        >
-          <summary>
-            <span
-              >{{ formatDate(night.day)
-              }}<small>{{
-                night.confirmed
-                  ? "Confirmed" +
-                    (night.confirmed.quality
-                      ? " · " + sleepQualities[night.confirmed.quality - 1]
-                      : "")
-                  : "Not confirmed"
-              }}</small></span
-            >
-            <span
-              >{{ sleepRange(night.confirmed ?? night.estimate!)
-              }}<small v-if="night.confirmed && night.estimate"
-                >Phone: {{ sleepRange(night.estimate) }}</small
-              ></span
-            >
-          </summary>
-          <SleepNightForm :night="night" @saved="read" />
-        </details>
-      </div>
+      <a href="/training#sleep">View your sleep</a>
     </template>
     <details
       v-if="overview"
@@ -170,26 +135,6 @@ onMounted(read);
 }
 .sleep-group > summary {
   font-weight: 600;
-}
-.sleep-group details {
-  border-bottom: 1px solid var(--line);
-  padding-block: 8px;
-}
-.sleep-group details > summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 16px;
-}
-.sleep-group small {
-  display: block;
-  color: var(--muted);
-}
-.sleep-group details > summary > span:last-child {
-  text-align: end;
-}
-.sleep-group details .sleep-form {
-  margin-block: 12px 4px;
 }
 .sleep-steps {
   display: grid;

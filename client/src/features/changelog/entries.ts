@@ -10,7 +10,7 @@ export const changelog: readonly Period[] = [
       [
         "Activity",
         "Sleep times without a wearable",
-        "Your iPhone can note when you last close and first open the apps you choose, and when you stop an alarm. In the morning, Home shows the estimated times so you can confirm or correct them and rate the night. Set it up in Settings → Integrations → Sleep.",
+        "Your iPhone can note when you last close and first open the apps you choose, and when you stop an alarm. In the morning, Home shows the estimated times so you can confirm or correct them and rate the night. Activity → Sleep shows your averages and every night, and Analytics can compare sleep with your other data. Set it up in Settings → Integrations → Sleep.",
       ],
       [
         "Files",

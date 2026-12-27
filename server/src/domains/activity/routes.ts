@@ -23,6 +23,7 @@ import { sleepSignalKinds } from "./sleep-model.js";
 import {
   recordSleepSignal,
   saveSleepNight,
+  sleepHistoryNights,
   sleepOverview,
 } from "./sleep-store.js";
 
@@ -113,7 +114,16 @@ export async function registerActivityRoutes(app: FastifyInstance) {
       };
     },
   );
-  app.get("/activity/sleep", (request) => sleepOverview(request.principal!.id));
+  app.get<{ Querystring: { days?: unknown } }>("/activity/sleep", (request) => {
+    const days = request.query.days ?? "14";
+    if (
+      typeof days !== "string" ||
+      !/^[1-9][0-9]?$/.test(days) ||
+      Number(days) > sleepHistoryNights
+    )
+      throw new HttpError(400, "Choose a range from 1 to 90 nights.");
+    return sleepOverview(request.principal!.id, Date.now(), Number(days));
+  });
   app.put<{ Params: { day: string } }>(
     "/activity/sleep/nights/:day",
     { bodyLimit: 1024 },

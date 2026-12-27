@@ -14,6 +14,7 @@ import {
 } from "./sleep-model.js";
 
 const recentNights = 14;
+export const sleepHistoryNights = 90;
 const minutesBetween = (from: number, to: number) =>
   Math.round((to - from) / 60_000);
 
@@ -46,11 +47,15 @@ export async function recordSleepSignal(
   return { recorded };
 }
 
-export async function sleepOverview(user: string, now = Date.now()) {
+export async function sleepOverview(
+  user: string,
+  now = Date.now(),
+  length = recentNights,
+) {
   const timezone = await accountTimezone(user);
   const clock = sleepClock(timezone);
   const day = clock.dayAt(now);
-  const first = shiftDay(day, 1 - recentNights);
+  const first = shiftDay(day, 1 - length);
   const db = postgresConnection();
   const [signals, nights, status] = await Promise.all([
     db.query<{ at: Date; kind: SleepSignalKind }>(
@@ -80,7 +85,7 @@ export async function sleepOverview(user: string, now = Date.now()) {
     byNight.set(night, list);
   }
   const confirmed = new Map(nights.rows.map((row) => [row.day, row]));
-  const items = Array.from({ length: recentNights }, (_, index) => {
+  const items = Array.from({ length }, (_, index) => {
     const date = shiftDay(day, -index);
     const estimate = estimateNight(byNight.get(date) ?? [], date, clock, now);
     const saved = confirmed.get(date);
@@ -132,8 +137,8 @@ export async function saveSleepNight(
 ) {
   const clock = sleepClock(await accountTimezone(user));
   const today = clock.dayAt(now);
-  if (day > today || day < shiftDay(today, 1 - recentNights))
-    throw new HttpError(400, "Choose one of the last 14 nights.");
+  if (day > today || day < shiftDay(today, 1 - sleepHistoryNights))
+    throw new HttpError(400, "Choose one of the last 90 nights.");
   const wake = clock.at(day, input.wake);
   const bedtime = clock.at(
     input.bedtime < input.wake ? day : shiftDay(day, -1),
@@ -169,4 +174,27 @@ export async function exportSleep(user: string) {
     ),
   ]);
   return { signals: signals.rows, nights: nights.rows };
+}
+
+export type SleepMetric = "sleep.duration" | "sleep.quality";
+/** Confirmed nights only, by wake-up date. Estimates are not observations. */
+export async function sleepObservations(
+  user: string,
+  metric: SleepMetric,
+  start: string,
+  end: string,
+) {
+  const value =
+    metric === "sleep.quality"
+      ? "quality::float8"
+      : "(extract(epoch FROM wake-bedtime)/3600)::float8";
+  const { rows } = await postgresConnection().query<{
+    day: string;
+    value: number;
+  }>(
+    `SELECT day::text AS day,${value} AS value FROM activity.sleep_nights
+     WHERE user_id=$1 AND day BETWEEN $2 AND $3 AND ${value} IS NOT NULL ORDER BY day`,
+    [user, start, end],
+  );
+  return rows;
 }

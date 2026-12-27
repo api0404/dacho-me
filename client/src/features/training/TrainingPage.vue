@@ -21,6 +21,7 @@ import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import StepsPage from "../activity/StepsPage.vue";
+import SleepPage from "../activity/SleepPage.vue";
 import TrainingChart from "./TrainingChart.vue";
 import SetTable from "./SetTable.vue";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
@@ -70,6 +71,7 @@ const SportsPage = defineAsyncComponent(
 );
 const tabs = [
   "Movement",
+  "Sleep",
   "Sessions",
   "Exercises",
   "Workouts",
@@ -82,7 +84,7 @@ const slug = (tab: (typeof tabs)[number]) =>
     : tab === "Sessions"
       ? "all-sessions"
       : tab.toLowerCase();
-const primaryTabs = ["Sessions", "Workouts"] as const;
+const primaryTabs = ["Sessions", "Workouts", "Sleep"] as const;
 type Tab = (typeof tabs)[number] | "Settings";
 const settingsAnchors = new Set([
   "#settings",
@@ -705,6 +707,7 @@ onMounted(() => {
         @clear-context="navigate(href('Media'), { replace: true })"
       />
       <StepsPage v-else-if="active === 'Movement'" />
+      <SleepPage v-else-if="active === 'Sleep'" />
       <InlineNotice v-else-if="error" tone="error"
         >{{ error }}
         <button type="button" @click="load(true)">Retry</button></InlineNotice

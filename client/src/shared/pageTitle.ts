@@ -53,6 +53,7 @@ export function pageTitle(url: URL): string | undefined {
   } else if (page === "boostcamp") {
     const activityLabels: Record<string, string> = {
       movement: "Movement",
+      sleep: "Sleep",
       activity: "Movement",
       exercises: "Exercises",
       workouts: "Workouts",

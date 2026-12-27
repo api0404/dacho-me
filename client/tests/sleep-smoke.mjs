@@ -135,15 +135,47 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await page.getByText("Receiving signals").waitFor();
-  await page.locator(".sleep-settings summary").filter({ hasText: "8 Feb" }).click();
+  await page.getByRole("link", { name: "View your sleep" }).click();
+
+  // The Sleep page: averages from confirmed nights, one bar per known night.
+  const row = text => page.locator(".sleep-night").filter({ hasText: text });
+  await row("8 Feb").waitFor();
+  assert.equal(await page.getByRole("navigation", { name: "Activity" }).getByRole("link", { name: "Sleep" }).getAttribute("aria-current"), "location");
+  assert.match(await page.locator(".sleep-stats").innerText(), /7h 28m[\s\S]*1 of 3 nights confirmed[\s\S]*23:30[\s\S]*06:58[\s\S]*4 \/ 5/);
+  assert.equal(await page.locator(".sleep-night .sleep-bar").count(), 3);
+  assert.equal(await page.locator(".sleep-night .sleep-bar.sleep-estimated").count(), 2);
+  await row("8 Feb").locator("summary").click();
+  await row("8 Feb").getByRole("button", { name: "Looks right" }).click();
+  await page.getByText("2 of 3 nights confirmed").waitFor();
+  assert.deepEqual(saved, [{ day: "2026-02-08", bedtime: "00:41", wake: "09:05", quality: null }]);
+
+  // A longer history adds older nights and weekly averages.
+  overview.nights = Array.from({ length: 60 }, (_, index) => {
+    const day = new Date(Date.parse(today) - index * 86400000).toISOString().slice(0, 10);
+    const minute = String((index * 17) % 60).padStart(2, "0"), minutes = 420 + (index * 23) % 90;
+    const bedtime = (index % 5 ? "23:" : "00:") + minute;
+    const wakeAt = ((index % 5 ? 23 : 24) * 60 + Number(minute) + minutes) % 1440;
+    const wake = String(Math.floor(wakeAt / 60)).padStart(2, "0") + ":" + String(wakeAt % 60).padStart(2, "0");
+    const item = night(day, bedtime, wake, minutes, index && index % 6 ? { bedtime, wake, minutes, quality: 1 + index % 5 } : null);
+    return item;
+  }).filter((_, index) => index !== 4);
+  await page.reload();
+  await page.getByRole("heading", { name: "Average sleep by week" }).waitFor();
+  assert.equal(await page.locator(".sleep-night").count(), 14);
+  assert.match(await row("6 Feb").innerText(), /No times/);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
-    await fits("Sleep nights at " + width);
-    await shot("settings-" + width);
+    await fits("Sleep page at " + width);
+    if (shots) await page.screenshot({ path: shots + "/sleep-" + width + ".png", fullPage: true });
   }
-  await page.getByRole("button", { name: "Looks right" }).click();
-  await page.locator(".sleep-settings summary").filter({ hasText: "8 Feb" }).getByText("Confirmed", { exact: true }).waitFor();
-  assert.deepEqual(saved, [{ day: "2026-02-08", bedtime: "00:41", wake: "09:05", quality: null }]);
+  await page.getByRole("button", { name: "Show older nights" }).click();
+  assert.equal(await page.locator(".sleep-night").count(), 30);
+  await page.getByLabel("Sleep period").selectOption("7");
+  assert.equal(await page.locator(".sleep-night").count(), 7);
+
+  overview = { ...overview, lastSignal: null, nights: [] };
+  await page.reload();
+  await page.getByRole("link", { name: "Set up your iPhone" }).waitFor();
   assert.deepEqual(errors, []);
   console.log("Sleep confirmation and setup passed.");
 } finally {

@@ -59,7 +59,7 @@ test("the morning check asks once and keeps the confirmed times", async () => {
 
   await assert.rejects(store.saveSleepNight(user, "2026-02-10", { bedtime: "23:40", wake: "09:00", quality: null }, at("08:00")), /future/);
   await assert.rejects(store.saveSleepNight(user, "2026-02-10", { bedtime: "07:10", wake: "07:15", quality: null }, at("08:00")), /30 minutes/);
-  await assert.rejects(store.saveSleepNight(user, "2026-02-11", { bedtime: "23:40", wake: "07:00", quality: null }, at("08:00")), /14 nights/);
+  await assert.rejects(store.saveSleepNight(user, "2026-02-11", { bedtime: "23:40", wake: "07:00", quality: null }, at("08:00")), /90 nights/);
   assert.deepEqual(await store.saveSleepNight(user, "2026-02-10", { bedtime: "00:20", wake: "07:15", quality: 4 }, at("08:00")), { day: "2026-02-10", minutes: 415, quality: 4 });
   const done = await store.sleepOverview(user, at("08:05"));
   assert.equal(done.check, false);
@@ -79,6 +79,22 @@ test("the browser confirms nights for its own account only", async () => {
   assert.equal((await app.inject({ method: "PUT", url: "/activity/sleep/nights/yesterday", headers, payload })).statusCode, 400);
   assert.equal((await app.inject({ method: "GET", url: "/activity/sleep", headers })).json().nights[0].confirmed.minutes, 450);
   assert.deepEqual((await app.inject({ method: "GET", url: "/activity/sleep", headers: otherHeaders })).json().nights, []);
+});
+
+test("history covers 90 nights and analytics reads confirmed nights only", async () => {
+  for (const [days, status] of [["90", 200], ["1", 200], ["91", 400], ["0", 400], ["x", 400]])
+    assert.equal((await app.inject({ method: "GET", url: "/activity/sleep?days=" + days, headers })).statusCode, status, days);
+  const catalog = await app.inject({ method: "GET", url: "/analytics/catalog", headers });
+  assert.equal(catalog.statusCode, 200, catalog.body);
+  assert.match(catalog.body, /"sleep\.duration"/);
+  assert.match(catalog.body, /"sleep\.quality"/);
+  const range = ["2026-02-01", "2026-02-28"];
+  assert.deepEqual(await store.sleepObservations(user, "sleep.quality", ...range), [{ day: "2026-02-10", value: 4 }]);
+  const [night] = await store.sleepObservations(user, "sleep.duration", ...range);
+  assert.equal(Math.round(night.value * 60), 415);
+  const query = await app.inject({ method: "POST", url: "/analytics/query", headers, payload: { metrics: [{ metric: "sleep.duration", aggregation: "avg" }], range: { start: range[0], end: range[1] }, grain: "month" } });
+  assert.equal(query.statusCode, 200, query.body);
+  assert.match(query.body, /6\.91/);
 });
 
 test("exports include sleep and account deletion removes it", async () => {
