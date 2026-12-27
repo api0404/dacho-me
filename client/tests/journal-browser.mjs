@@ -6,7 +6,7 @@ const metric={id:"10000000-0000-4000-8000-000000000001",revision:"10000000-0000-
 try{
   for(const width of [320,390,800,1024,1280]){
     const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:"block"});
-    let entries=[],saved;
+    let entries=[],rules=[],saved;
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       switch(path){
@@ -14,7 +14,9 @@ try{
         case "/api/account/access":return route.fulfill({json:{modules:{journal:true,boostcamp:true,nutrition:true}}});
         case "/api/journal/reference-options":return route.fulfill({json:{workouts:[{id:"30000000-0000-4000-8000-000000000001",label:"Test workout",day:new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}],nutritionDays:[new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())]}});
         case "/api/journal/metrics":return route.fulfill({json:{metrics:[metric],defaults:[{kind:"standalone",metricId:metric.id,mode:"automatic"}]}});
-        case "/api/journal/rules":return route.fulfill({json:{rules:[]}});
+        case "/api/journal/rules":
+          if(req.method()==="POST"){const {requestId,...rule}=req.postDataJSON();assert.ok(requestId);rules=[{...rule,id:"40000000-0000-4000-8000-000000000001",revision:"40000000-0000-4000-8000-000000000002"}];return route.fulfill({json:{rule:rules[0]}});}
+          return route.fulfill({json:{rules}});
         case "/api/journal/prompts":return route.fulfill({json:{prompts:[]}});
         case "/api/journal/entries":
           if(req.method()==="POST"){saved=req.postDataJSON();entries=[{...saved,id:"20000000-0000-4000-8000-000000000001",revision:"20000000-0000-4000-8000-000000000002"}];return route.fulfill({json:{entry:entries[0]}});}
@@ -84,6 +86,24 @@ try{
     assert.equal(saved.references[0].kind,"workout");
     assert.equal(saved.references[0].target,"30000000-0000-4000-8000-000000000001");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(width===320||width===1280){
+      await page.goto(base+"/more?view=journal#settings");
+      await page.getByText("Asks for Energy",{exact:true}).waitFor();
+      await page.getByText("1–5 · Low to high",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Add reminder"}).click();
+      const sheet=page.getByRole("dialog",{name:"New reminder"});
+      await sheet.getByLabel("Name",{exact:true}).fill("Evening check-in");
+      await sheet.getByLabel("Wed",{exact:true}).check();
+      await sheet.getByLabel("Energy",{exact:true}).check();
+      await sheet.getByRole("button",{name:"Save reminder"}).click();
+      await page.getByText("Wed, Sun at 20:00 · asks for Energy",{exact:true}).waitFor();
+      await sheet.waitFor({state:"detached"});
+      await page.getByRole("button",{name:"Actions for Evening check-in"}).click();
+      await page.getByRole("button",{name:"Pause",exact:true}).click();
+      await page.getByText("Wed, Sun at 20:00 · asks for Energy · Paused",{exact:true}).waitFor();
+      assert.equal(rules[0].enabled,false);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"settings fit at "+width);
+    }
     await page.close();
   }
 }finally{await browser.close();}

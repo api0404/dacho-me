@@ -117,19 +117,6 @@
 .digital-hour > .tracker-entry small {
   text-align: right;
 }
-.digital-rule {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  align-items: end;
-  border-top: 1px solid var(--line);
-  padding: 10px 0;
-}
-.digital-rule :is(input, select) {
-  width: 100%;
-  min-width: 0;
-}
 .digital-download {
   justify-self: start;
   width: fit-content;

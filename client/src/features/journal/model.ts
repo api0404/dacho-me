@@ -1,4 +1,5 @@
 import { accountTimezone } from "../../shared/calendar.ts";
+import { formatDate } from "../../shared/format.ts";
 export type Kind =
   "workout" | "nutrition_day" | "calendar_day" | "calendar_week";
 export type Reference = {
@@ -74,6 +75,52 @@ export const names: Record<Kind, string> = {
   nutrition_day: "Nutrition day",
   workout: "Workout",
 };
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+/** Linked days read as dates, and an entry's own day needs no date at all. */
+export function linkText(
+  link: { kind: Kind; target: string; label?: string },
+  ownDay?: string,
+) {
+  if (!isDay(link.target)) return link.label || link.target;
+  return link.target === ownDay
+    ? names[link.kind]
+    : names[link.kind] + " · " + formatDate(link.target);
+}
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const weekdayNames = weekdays;
+/** When a reminder appears, as a phrase that follows its name. */
+export function reminderTiming(
+  rule: Pick<Rule, "trigger" | "weekdays" | "localTime">,
+) {
+  if (rule.trigger === "workout") return "After a workout";
+  if (rule.trigger === "nutrition_complete")
+    return "After you complete a day's food";
+  const days =
+    rule.trigger === "daily" || rule.weekdays.length === 7
+      ? "Every day"
+      : [...rule.weekdays]
+          .sort((a, b) => a - b)
+          .map((day) => weekdays[day - 1])
+          .join(", ");
+  return days + " at " + rule.localTime.slice(0, 5);
+}
+export const scaleText = (
+  metric: Pick<
+    Metric,
+    "minimum" | "maximum" | "unit" | "lowAnchor" | "highAnchor"
+  >,
+) =>
+  [
+    metric.minimum +
+      "–" +
+      metric.maximum +
+      (metric.unit && metric.unit !== "rating" ? " " + metric.unit : ""),
+    metric.lowAnchor && metric.highAnchor
+      ? metric.lowAnchor + " to " + metric.highAnchor.toLowerCase()
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 export const timezone = () => accountTimezone.value;
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", {

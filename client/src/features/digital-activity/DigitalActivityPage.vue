@@ -122,7 +122,6 @@ const latestSync = computed(
       .sort()
       .at(-1) ?? null,
 );
-const ruleDraft = ref<Rule[]>([]);
 const categorySheet = ref<InstanceType<typeof DigitalCategorySheet>>();
 function categorizeSpan(span: Span) {
   if (span.domain) categorySheet.value?.open("domain", span.domain);
@@ -149,7 +148,6 @@ async function saveCategory(
         body: JSON.stringify(updated),
       });
       config.value = { ...latest, rules: updated };
-      ruleDraft.value = updated.map((r) => ({ ...r }));
       categorySheet.value?.finish();
       await loadReport();
       notice.value = "Category saved for past and future activity.";
@@ -220,7 +218,6 @@ async function loadConfig() {
   zone.value = data.settings.timezone;
   today.value = range.localToday();
   retention.value = data.settings.retentionDays;
-  ruleDraft.value = (data.rules ?? []).map((r) => ({ ...r }));
 }
 async function loadReport() {
   if (!access.value || !config.value || tab.value === "Settings" || !active)
@@ -395,16 +392,23 @@ async function browserPolicy(d: Device) {
     notice.value = "Browser policy saved; existing history is unchanged.";
   });
 }
-async function saveRules() {
+async function changeRules(update: (rules: Rule[]) => Rule[], message: string) {
+  let saved = false;
   await action(async () => {
+    // Another device may have changed the rules since this page was opened.
+    const latest = await apiJson<Config>("/digital-activity/config", {
+      cache: "no-store",
+    });
     await apiJson("/digital-activity/rules", {
       method: "PUT",
-      body: JSON.stringify(ruleDraft.value),
+      body: JSON.stringify(update(latest.rules ?? [])),
     });
+    saved = true;
     await loadConfig();
     await loadReport();
-    notice.value = "Category rules saved.";
+    notice.value = message;
   });
+  return saved;
 }
 async function save() {
   await action(async () => {
@@ -827,9 +831,9 @@ onUnmounted(stop);
             >
               <DigitalRuleSettings
                 v-if="showSettingsSection('rules')"
-                v-model="ruleDraft"
+                :rules="config?.rules ?? []"
                 :busy="busy"
-                @save="saveRules"
+                :change="changeRules"
               />
               <DigitalPrivacySettings
                 v-if="showSettingsSection('privacy')"

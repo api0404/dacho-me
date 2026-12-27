@@ -5,10 +5,12 @@ import WidgetState from "../home/WidgetState.vue";
 import WidgetMetric from "../home/WidgetMetric.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
-import { journalHref, type Prompt } from "./model";
+import { journalHref, linkText, type Prompt } from "./model";
 const props = defineProps<{ home?: boolean }>();
 const prompts = ref<Prompt[]>([]);
 const activePrompt = computed(() => prompts.value[0]);
+const promptSubject = (prompt: Prompt) =>
+  linkText({ ...prompt, label: prompt.reference.label });
 const error = ref("");
 const busy = ref(false);
 const failed = ref(false);
@@ -88,7 +90,7 @@ onUnmounted(() => {
     <div v-if="props.home && activePrompt" class="widget-body">
       <WidgetMetric
         :value="activePrompt.label"
-        :context="activePrompt.reference.label"
+        :context="promptSubject(activePrompt)"
         text-value
       />
       <p v-if="activePrompt.prompt" class="home-note">
@@ -116,7 +118,7 @@ onUnmounted(() => {
       <article v-for="p in prompts.slice(0, 3)" :key="p.id">
         <div>
           <strong>{{ p.label }}</strong>
-          <p class="muted">{{ p.reference.label }}</p>
+          <p class="muted">{{ promptSubject(p) }}</p>
           <p v-if="p.prompt">{{ p.prompt }}</p>
         </div>
         <div class="actions">

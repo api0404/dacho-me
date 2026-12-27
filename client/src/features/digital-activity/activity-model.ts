@@ -64,16 +64,35 @@ export function categoryFor(
     ? "Browser"
     : "Uncategorized";
 }
-/** Puts an exact rule first and replaces an existing one for the same name. */
+const ruleName = ({ kind, pattern }: Rule) =>
+  kind === "app" ? normalizeApp(pattern) : pattern;
+const sameRule = (a: Rule, b: Rule) =>
+  a.kind === b.kind && ruleName(a) === ruleName(b);
+export const withoutRule = (rules: Rule[], rule: Rule) =>
+  rules.filter((item) => !sameRule(item, rule));
+/**
+ * Puts a rule first and replaces an existing one for the same name. A rule for a
+ * domain and its subdomains stays behind rules for those subdomains.
+ */
 export function withRule(rules: Rule[], rule: Rule): Rule[] {
-  const name = ({ kind, pattern }: Rule) =>
-    kind === "app" ? normalizeApp(pattern) : pattern;
-  return [
-    { ...rule, pattern: name(rule) },
-    ...rules.filter(
-      (item) => item.kind !== rule.kind || name(item) !== name(rule),
-    ),
-  ];
+  const rest = withoutRule(rules, rule);
+  let position = 0;
+  if (rule.kind === "domain_suffix")
+    rest.forEach((item, index) => {
+      if (item.kind === rule.kind && item.pattern.endsWith("." + rule.pattern))
+        position = index + 1;
+    });
+  rest.splice(position, 0, { ...rule, pattern: ruleName(rule) });
+  return rest;
+}
+/** Rules by category in alphabetical order, for people rather than for matching. */
+export function rulesByCategory(rules: Rule[]) {
+  return uniqueNames(rules.map((rule) => rule.category)).map((category) => ({
+    category,
+    rules: rules
+      .filter((rule) => rule.category === category)
+      .sort((a, b) => a.pattern.localeCompare(b.pattern)),
+  }));
 }
 
 /** Joins adjacent equal intervals of a device. Returns the newest first. */

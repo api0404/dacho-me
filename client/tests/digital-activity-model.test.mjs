@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  categoryFor, filterTimeline, groupByHour, mergeSpans, noTimelineFilters, withRule,
+  categoryFor, filterTimeline, groupByHour, mergeSpans, noTimelineFilters, rulesByCategory, withRule, withoutRule,
 } from "../src/features/digital-activity/activity-model.ts";
 
 const at = (time) => Date.parse("2026-10-25T" + time + "Z");
@@ -46,4 +46,17 @@ test("the repeated hour of a clock change stays separate and totals ignore the l
   assert.equal(groups[0].active, 1200000);
   assert.equal(groups[0].spans.length, 1);
   assert.deepEqual(groupByHour(spans, "Europe/Vienna", 9).map((group) => group.label), ["02:00 · GMT+1", "02:00 · GMT+2"]);
+});
+
+test("a subdomain rule stays ahead of a rule for its whole domain", () => {
+  const docs = { kind: "domain_suffix", pattern: "docs.example.com", category: "Reading" };
+  const all = { kind: "domain_suffix", pattern: "example.com", category: "Browsing" };
+  const app = { kind: "app", pattern: "code", category: "Reading" };
+  for (const rules of [withRule(withRule([app], docs), all), withRule(withRule([app], all), docs)]) {
+    assert.equal(categoryFor(rules, "chrome", "docs.example.com"), "Reading");
+    assert.equal(categoryFor(rules, "chrome", "www.example.com"), "Browsing");
+  }
+  assert.deepEqual(withoutRule([docs, all], { ...docs, category: "Other" }), [all]);
+  assert.deepEqual(rulesByCategory([docs, all, app]).map(group => [group.category, group.rules.map(rule => rule.pattern)]),
+    [["Browsing", ["example.com"]], ["Reading", ["code", "docs.example.com"]]]);
 });

@@ -71,14 +71,6 @@
   margin: 4px 0;
   overflow-wrap: anywhere;
 }
-.journal-section .journal-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.journal-check input {
-  width: auto;
-}
 .journal-toolbar span,
 .journal-toolbar a {
   overflow-wrap: anywhere;
