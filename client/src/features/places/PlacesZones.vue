@@ -15,6 +15,7 @@ import PlacesDisclosure from "./PlacesDisclosure.vue";
 import PlacesMap from "./PlacesMap.vue";
 import ZoneAddressSearch from "./ZoneAddressSearch.vue";
 const ZoneEditorMap = defineAsyncComponent(() => import("./ZoneEditorMap.vue"));
+import RowMenu from "../../shared/RowMenu.vue";
 import { categoryIcon, distinctZoneColor } from "./zone-appearance";
 import {
   coordinate,
@@ -350,6 +351,41 @@ async function category() {
     emit("refresh");
   });
 }
+async function renameCategory(name: string) {
+  const next = prompt("Category name", name)?.trim();
+  if (!next || next === name) return;
+  await run(async () => {
+    await apiJson("/places/categories/" + encodeURIComponent(name), {
+      method: "PUT",
+      body: JSON.stringify({ name: next }),
+    });
+    if (categoryFilter.value === name) categoryFilter.value = next;
+    notice.value = "Category renamed.";
+    emit("refresh");
+  });
+}
+async function removeCategory(name: string) {
+  const used = props.config.zones.filter(
+    (zone) => zone.category === name,
+  ).length;
+  if (
+    !confirm(
+      `Delete the category ${name}?` +
+        (used
+          ? ` ${used} ${used === 1 ? "zone moves" : "zones move"} to Other.`
+          : ""),
+    )
+  )
+    return;
+  await run(async () => {
+    await apiJson("/places/categories/" + encodeURIComponent(name), {
+      method: "DELETE",
+    });
+    if (categoryFilter.value === name) categoryFilter.value = "";
+    notice.value = "Category deleted.";
+    emit("refresh");
+  });
+}
 </script>
 
 <template>
@@ -506,6 +542,32 @@ async function category() {
               </p>
             </PlacesDisclosure>
             <PlacesDisclosure label="Categories" icon="settings">
+              <ul v-if="config.ownCategories?.length" class="places-list">
+                <li
+                  v-for="name in config.ownCategories"
+                  :key="name"
+                  class="places-entry"
+                >
+                  <span>{{ name }}</span>
+                  <RowMenu :label="'Actions for ' + name">
+                    <button
+                      type="button"
+                      :disabled="busy"
+                      @click="renameCategory(name)"
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      class="danger"
+                      :disabled="busy"
+                      @click="removeCategory(name)"
+                    >
+                      Delete
+                    </button>
+                  </RowMenu>
+                </li>
+              </ul>
               <form class="places-form" @submit.prevent="category">
                 <label
                   >New category<input

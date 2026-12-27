@@ -66,6 +66,7 @@ await page.route("**/api/**", async route => {
   if (kind === "bundles") bundles = bundles.map(bundle => bundle.id !== id ? bundle : {
     ...bundle, ...(body?.visibility && { visibility: body.visibility }),
     files: member ? bundle.files.filter(item => item.id !== member)
+      : body?.fileIds ? body.fileIds.map(item => bundle.files.find(file => file.id === item))
       : body?.fileId ? [...bundle.files, files.find(item => item.id === body.fileId)] : bundle.files,
   });
   if (kind === "links") links = links.map(link => ({ ...link, ...body }));
@@ -126,6 +127,12 @@ try {
   // Collections: remove an item, then decline and refuse a visibility change.
   await page.getByRole("link", { name: "Collections", exact: true }).click();
   const bundle = page.locator(".bundle").first(), visibility = select("Visibility", bundle);
+  await button("Reorder", bundle).click();
+  assert.equal(await button(`Move ${files[1].name} up`, bundle).isDisabled(), true);
+  await button("Move One.txt up", bundle).click();
+  await page.waitForFunction(() => document.querySelector(".bundle-order li span")?.textContent === "One.txt");
+  assert.deepEqual(changes.at(-1), ["PATCH", "/bundles/b1", { fileIds: ["f1", "f2"] }]);
+  await button("Done", bundle).click();
   await button("Remove One.txt", bundle).click();
   await button("Remove One.txt", bundle).waitFor({ state: "detached" });
   assert.equal(await select("Add existing media", bundle).inputValue(), "f1");

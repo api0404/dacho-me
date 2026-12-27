@@ -36,8 +36,11 @@ import {
 } from "./model.js";
 import {
   addCategory,
+  removeCategory,
+  renameCategory,
   authenticateDevice,
   categoriesFor,
+  ownCategoriesFor,
   changeSync,
   createDevice,
   deleteHistory,
@@ -250,6 +253,7 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
       today: dateRange(settings.timezone).today,
       zones: await zonesFor(user),
       categories: await categoriesFor(user),
+      ownCategories: await ownCategoriesFor(user),
       devices: await devicesFor(user),
       trainingAvailable: (await modulesFor(user)).boostcamp,
     };
@@ -417,6 +421,22 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
       parse(categoryInput, request.body).name,
     ),
   }));
+  app.put<{ Params: { name: string } }>(
+    "/places/categories/:name",
+    async (request) => ({
+      categories: await renameCategory(
+        userFor(request),
+        request.params.name,
+        parse(categoryInput, request.body).name,
+      ),
+    }),
+  );
+  app.delete<{ Params: { name: string } }>(
+    "/places/categories/:name",
+    async (request) => ({
+      categories: await removeCategory(userFor(request), request.params.name),
+    }),
+  );
   app.get("/places/devices", async (request) => ({
     devices: await devicesFor(userFor(request)),
   }));

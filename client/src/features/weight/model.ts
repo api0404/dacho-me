@@ -21,6 +21,7 @@ export interface Measurement {
   source: string;
   revision: string;
   recordedAt: string;
+  notes?: string;
 }
 export type WeightGoalDirection = "gain" | "loss" | "maintain" | "unknown";
 export interface WeightGoal {

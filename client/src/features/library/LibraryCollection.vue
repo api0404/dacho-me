@@ -42,6 +42,12 @@ const removeFile = (id: string) =>
     await send(`${path.value}/files/${id}`, "DELETE");
     await store.loadBundles();
   });
+const ordering = ref(false);
+const move = (index: number, by: number) => {
+  const fileIds = props.bundle.files.map((file) => file.id);
+  fileIds.splice(index + by, 0, ...fileIds.splice(index, 1));
+  return update({ fileIds });
+};
 async function addFile() {
   const file = choices.value.find((item) => item.id === addition.value);
   if (!file) return;
@@ -117,6 +123,12 @@ async function changeExpiry(select: HTMLSelectElement) {
         ><button @click="showQr('collection', bundle)">QR</button
         ><a :href="bundle.downloadUrl">ZIP</a
         ><button @click="rename">Rename</button
+        ><button
+          v-if="bundle.files.length > 1"
+          :aria-pressed="ordering"
+          @click="ordering = !ordering"
+        >
+          {{ ordering ? "Done" : "Reorder" }}</button
         ><button class="danger" @click="remove">Delete</button>
       </div>
     </div>
@@ -146,7 +158,26 @@ async function changeExpiry(select: HTMLSelectElement) {
         </select></label
       >
     </div>
-    <div class="bundle-files">
+    <ol v-if="ordering && bundle.files.length > 1" class="bundle-order">
+      <li v-for="(file, index) in bundle.files" :key="file.id">
+        <span :title="file.name">{{ file.name }}</span><button
+          type="button"
+          :aria-label="'Move ' + file.name + ' up'"
+          :disabled="index === 0"
+          @click="move(index, -1)"
+        >
+          <AppIcon name="up" :size="18" /></button
+        ><button
+          type="button"
+          :aria-label="'Move ' + file.name + ' down'"
+          :disabled="index === bundle.files.length - 1"
+          @click="move(index, 1)"
+        >
+          <AppIcon name="down" :size="18" />
+        </button>
+      </li>
+    </ol>
+    <div v-else class="bundle-files">
       <span v-for="file in bundle.files" :key="file.id" class="bundle-file"
         ><span :title="file.name">{{ file.name }}</span
         ><button

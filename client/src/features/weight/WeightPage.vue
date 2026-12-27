@@ -82,7 +82,9 @@ const horizon = useViewPreference<ProjectionHorizon | 0>(
 const kg = ref<number | null>(null);
 const day = ref(currentDay.value);
 const time = ref("");
-const includeTime = ref(false);
+// Time and note are optional details of a new measurement.
+const details = ref(false);
+const note = ref("");
 const editing = ref<Measurement>();
 const busy = ref(false);
 const loading = ref(true);
@@ -205,7 +207,8 @@ async function add() {
   const values = {
     kg: kg.value,
     day: day.value,
-    time: includeTime.value ? time.value : "",
+    time: details.value ? time.value : "",
+    ...(details.value && note.value.trim() && { notes: note.value.trim() }),
   };
   const key = JSON.stringify(values);
   busy.value = true;
@@ -236,6 +239,7 @@ async function add() {
     if (kg.value === values.kg && time.value === values.time) {
       kg.value = null;
       time.value = "";
+      note.value = "";
     }
     feedback.value = "Measurement saved.";
   } catch (cause) {
@@ -587,16 +591,16 @@ onActivated(() => {
               <button
                 class="weight-link"
                 type="button"
-                :aria-expanded="includeTime"
-                aria-controls="weight-manual-time"
-                @click="includeTime = !includeTime"
+                :aria-expanded="details"
+                aria-controls="weight-manual-time weight-manual-note"
+                @click="details = !details"
               >
-                {{ includeTime ? "Remove time" : "Add time" }}
+                {{ details ? "Remove details" : "Add time or note" }}
               </button>
             </div>
             <form
               class="weight-log-form weight-add-form"
-              :class="{ 'with-time': includeTime }"
+              :class="{ 'with-time': details }"
               @submit.prevent="add"
             >
               <label
@@ -611,10 +615,15 @@ onActivated(() => {
               <label
                 >Date<DatePicker v-model="day" :max="currentDay" required
               /></label>
-              <label v-show="includeTime" id="weight-manual-time"
-                >Time (optional)<TimePicker
-                  v-model="time"
-                  :disabled="!includeTime"
+              <label v-show="details" id="weight-manual-time"
+                >Time (optional)<TimePicker v-model="time" :disabled="!details"
+              /></label>
+              <label v-show="details" id="weight-manual-note"
+                >Note (optional)<input
+                  v-model="note"
+                  maxlength="1800"
+                  :disabled="!details"
+                  placeholder="After a long run"
               /></label>
               <button
                 type="submit"
@@ -767,6 +776,9 @@ onActivated(() => {
                         }}</template
                       ></small
                     >
+                    <p v-if="entry.notes" class="body-session-notes">
+                      {{ entry.notes }}
+                    </p>
                   </div>
                   <RowMenu
                     :label="
@@ -814,6 +826,11 @@ onActivated(() => {
                   /></label>
                   <label
                     >Time (optional)<TimePicker v-model="editing.time"
+                  /></label>
+                  <label
+                    >Note (optional)<input
+                      v-model="editing.notes"
+                      maxlength="1800"
                   /></label>
                   <div class="actions">
                     <button

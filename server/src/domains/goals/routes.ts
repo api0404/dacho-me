@@ -5,6 +5,7 @@ import { modulesFor } from "../identity/modules.js";
 import { HttpError } from "../../shared/errors.js";
 import { serialize } from "../../shared/serialize.js";
 import { goalOverview } from "./service.js";
+import { readGoalDefinitions } from "./store.js";
 import {
   createMilestone,
   updateMilestone,
@@ -56,6 +57,9 @@ export async function registerGoalRoutes(app: FastifyInstance) {
   );
   app.put<IdParams>("/goals/:id", (request) =>
     write(request, (user) => saveGoal(user, request.body, request.params.id)),
+  );
+  app.get<IdParams>("/goals/:id/history", (request) =>
+    readGoalDefinitions(request.principal!.id, request.params.id, 20, 0),
   );
   app.delete<IdParams>("/goals/:id", (request) =>
     write(request, (user) => deleteGoal(user, request.params.id)),

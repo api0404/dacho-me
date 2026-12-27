@@ -32,7 +32,10 @@ export {
 } from "./devices.js";
 export {
   addCategory,
+  removeCategory,
+  renameCategory,
   categoriesFor,
+  ownCategoriesFor,
   deleteZone,
   saveZone,
   waypointsFor,

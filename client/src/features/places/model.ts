@@ -53,6 +53,8 @@ export type Config = {
   today: string;
   zones: Zone[];
   categories: string[];
+  /** Those the person added; the others are built in. */
+  ownCategories?: string[];
   devices: Device[];
   trainingAvailable: boolean;
 };

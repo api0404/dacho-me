@@ -477,6 +477,24 @@
     min-height: auto;
     padding: 0;
   }
+  .bundle-order {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+  }
+  .bundle-order li {
+    align-items: center;
+    display: grid;
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .bundle-order span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .bundle-add {
     align-items: end;
     display: grid;

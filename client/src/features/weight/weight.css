@@ -110,7 +110,7 @@
   margin-top: 12px;
 }
 .weight-page .weight-log-form.with-time {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) auto;
 }
 .weight-page .weight-log-form label {
   min-width: 0;
@@ -515,6 +515,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 1.3fr);
   }
   .weight-page .weight-add-form.with-time > .weight-primary {
+    grid-column: 1 / -1;
     width: 100%;
   }
   .weight-log .dashboard-heading {

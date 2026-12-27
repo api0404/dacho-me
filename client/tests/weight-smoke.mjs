@@ -13,8 +13,8 @@ let bodySettings = { source: null, connected: true };
 let bodyRows = [];
 const bodyFields = ["Height (cm)", "Waist circumference (cm)", "Shoulder circumference (cm)", "Custom width (mm)", "Systolic blood pressure (mmHg)", "Diastolic blood pressure (mmHg)", "Heart rate (bpm)"];
 let records = [];
-const create = ({ kg, day, time = "" }) => ({
-  id: String(nextId++), kg, day, time, stamp: day, revision: "v1", source: "Manuell", recordedAt: new Date().toISOString(),
+const create = ({ kg, day, time = "", notes = "" }) => ({
+  id: String(nextId++), kg, day, time, notes, stamp: day, revision: "v1", source: "Manuell", recordedAt: new Date().toISOString(),
 });
 async function open(width) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, locale: "en-GB" });
@@ -118,8 +118,11 @@ async function assertAlignedAddButton(page, withTime) {
   }
   assert.ok(weight.x + weight.width < date.x, "Weight and Date must have a gap");
   if((page.viewportSize().width<=600&&withTime)||(page.viewportSize().width<=360&&!withTime)){
-    assert.ok(add.y>date.y+date.height,'optional time uses the second row');
-    if(withTime)assert.ok(Math.abs(lastField.y-add.y)<1);
+    assert.ok(add.y>date.y+date.height,'Add uses its own row');
+    if(withTime){
+      const note=await form.getByLabel('Note (optional)').boundingBox();
+      assert.ok(Math.abs(lastField.y-note.y)<1&&add.y>note.y+note.height,'time and note share the second row');
+    }
     assert.ok(date.width>=132,'native date value is not clipped');
   }else{
     assert.ok(Math.abs(add.y-date.y)<1,'default form stays on one compact row');
@@ -167,9 +170,10 @@ try {
   assert.equal(await mobile.locator(".weight-tooltip").count(), 1);
   await mobile.keyboard.press("Escape");
   assert.equal(await mobile.locator(".weight-tooltip").count(), 0);
-  await mobile.getByRole("button", { name: "Add time" }).click();
+  await mobile.getByRole("button", { name: "Add time or note" }).click();
   await assertAlignedAddButton(mobile, true);
   await mobile.getByLabel("Time (optional)").fill("07:30");
+  await mobile.getByLabel("Note (optional)").fill("After a run");
   await mobile.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76.5");
   await mobile.getByRole("button", { name: "Add", exact: true }).click();
   await mobile.getByText("2 logged").waitFor();
@@ -177,9 +181,12 @@ try {
   await list.getByRole("button", { name: /^Actions for 76.5 kg/ }).click();
   await list.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = list.locator(".weight-edit");
+  assert.equal(await editor.getByLabel("Note (optional)").inputValue(), "After a run");
   await editor.getByLabel("Weight (kg)").fill("77");
+  await editor.getByLabel("Note (optional)").fill("After a long run");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await mobile.getByText("Measurement updated.").waitFor();
+  await list.getByText("After a long run", { exact: true }).waitFor();
   await list.getByRole("button", { name: /^Actions for 77.0 kg/ }).click();
   await mobile.keyboard.press("Escape");
   assert.equal(await list.getByRole("button", { name: "Remove", exact: true }).count(), 0);
@@ -206,7 +213,7 @@ try {
   const key = desktop.locator(".weight-chart-key");
   await key.getByText("7-day trend").waitFor();
   await assertAlignedAddButton(desktop, false);
-  await desktop.getByRole("button", { name: "Add time" }).click();
+  await desktop.getByRole("button", { name: "Add time or note" }).click();
   await assertAlignedAddButton(desktop, true);
   const projection = desktop.getByRole("combobox", { name: "Projection", exact: true });
   await projection.selectOption("30");

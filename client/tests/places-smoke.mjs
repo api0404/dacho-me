@@ -47,7 +47,8 @@ const currentVisit = { ...visit, open: true, method: "inferred" };
 const openHistory = { ...analysis, end: openEnd, current: currentVisit, lastPlace: currentVisit,
   totals: { known: 2*h, movement: 0, unknown: 10*h + 4*60_000 },
   spans: [{ start, end: visit.start, type: "unknown" }, { start: visit.start, end: visit.end, type: "known", zoneId: zone.id, method: "inferred" }, { start: visit.end, end: openEnd, type: "unknown" }] };
-const searchTerms = [];
+const searchTerms = [], categoryChanges = [];
+config.ownCategories = ["Custom"];
 const publicPlace = { name: "Synthetic School", address: "Example Street 1, 1000 Example, Austria", lat: 48.201, lon: 14.627 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user } }));
@@ -56,6 +57,13 @@ await page.route("**/api/places/**", route => {
   const request = route.request(), { pathname } = new URL(request.url());
   switch (pathname.replace("/api/places/", "")) {
     case "config": return route.fulfill({ json: config });
+    case "categories/Custom": {
+      const next = request.method() === "PUT" ? request.postDataJSON().name : undefined;
+      categoryChanges.push([request.method(), next]);
+      config.ownCategories = next ? [next] : [];
+      config.categories = config.categories.flatMap(name => name !== "Custom" ? [name] : next ? [next] : []);
+      return route.fulfill({ json: { categories: config.categories } });
+    }
     case "zones/durations": return route.fulfill({ json: { durations: { [zone.id]: 2*h, frequent: 5*h } } });
     case "overview": return route.fulfill({ json: { today: analysis, weekly: analysis, recentVisits: [visit], map: geometry } });
     case "history": {
@@ -209,6 +217,12 @@ try {
   await page.getByLabel("Search zones", { exact: true }).fill("nonexistent");
   await page.getByText("No matching zones.", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.locator("summary").filter({ hasText: "Categories" }).click();
+  page.once("dialog", dialog => dialog.accept("Climbing"));
+  await page.getByRole("button", { name: "Actions for Custom" }).click();
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await page.getByRole("button", { name: "Actions for Climbing" }).waitFor();
+  assert.deepEqual(categoryChanges, [["PUT", "Climbing"]]);
   await page.getByLabel("Filter zone category", { exact: true }).selectOption("Home");
   await page.getByText("No matching zones.", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Clear filters" }).click();

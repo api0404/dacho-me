@@ -6,6 +6,7 @@ import { apiJson } from "../../shared/api";
 import { appUser, loadAccess } from "../../shared/mobile/access";
 import { locationUrl, navigate } from "../../shared/navigation";
 import { signInUrl } from "../../shared/session";
+import { today } from "../nutrition/types";
 import { toast } from "../../shared/mobile/toast";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -28,6 +29,9 @@ import {
   daysLabel,
   type Overview,
   type EvaluatedGoal,
+  type GoalVersion,
+  type StartDraft,
+  enteredStart,
 } from "./model";
 const data = ref<Overview>(),
   error = ref(""),
@@ -87,6 +91,42 @@ const draft = ref({
   deadline: "",
   booking: "",
 });
+const start = ref<StartDraft>({
+  mode: "records",
+  day: "",
+  value: "",
+  reps: "",
+});
+const edited = computed(() =>
+  data.value?.goals.find((goal) => goal.id === draft.value.id),
+);
+// A saved start belongs to the type and exercise it was measured with.
+const keepable = computed(() => {
+  const goal = edited.value;
+  return goal?.baseline &&
+    goal.type === draft.value.type &&
+    (goal.type === "body_weight" || goal.exercise === draft.value.exercise)
+    ? goal.baseline
+    : undefined;
+});
+watch(keepable, (kept) => {
+  if (!kept && start.value.mode === "keep") start.value.mode = "records";
+});
+const versions = ref<{ goal: string; items: GoalVersion[] }>();
+async function loadVersions(event: Event, goal: EvaluatedGoal) {
+  if (!(event.target as HTMLDetailsElement).open) return;
+  try {
+    const { items } = await apiJson<{ items: GoalVersion[] }>(
+      "/goals/" + goal.id + "/history",
+    );
+    versions.value = { goal: goal.id, items };
+  } catch (cause) {
+    toast(
+      cause instanceof Error ? cause.message : "Could not load versions.",
+      "error",
+    );
+  }
+}
 const milestoneDraft = ref({ id: "", name: "", deadline: "", booking: "" });
 const compatible = computed(
   () =>
@@ -169,6 +209,12 @@ function editGoal(goal?: EvaluatedGoal, milestone = "") {
         deadline: "",
         booking: crypto.randomUUID(),
       };
+  start.value = {
+    mode: goal?.baseline ? "keep" : "records",
+    day: today(),
+    value: "",
+    reps: "",
+  };
   editor.value = "goal";
 }
 function editMilestone(
@@ -187,6 +233,12 @@ function decimal(value: string) {
 }
 async function saveGoal() {
   const d = draft.value;
+  const { mode } = start.value;
+  const baseline = mode === "own" ? enteredStart(start.value, d) : undefined;
+  if (mode === "own" && !baseline) {
+    error.value = "Complete the starting point.";
+    return;
+  }
   await run(
     () =>
       apiJson("/goals" + (d.id ? "/" + d.id : ""), {
@@ -197,6 +249,9 @@ async function saveGoal() {
           targetMax: d.targetMax ? decimal(d.targetMax) : null,
           reps: Number(d.reps),
           sets: Number(d.sets),
+          ...(baseline && { baseline }),
+          ...(mode === "records" &&
+            edited.value?.baseline && { baseline: null }),
         }),
       }),
     "Goal saved",
@@ -404,6 +459,31 @@ onMounted(() => {
               <p v-if="selected.type === 'sets_reps'" class="muted goal-method">
                 Required sets must be completed in the same recorded session.
               </p>
+            </details>
+            <details
+              class="goal-method muted"
+              @toggle="loadVersions($event, selected)"
+            >
+              <summary>Earlier versions</summary>
+              <template v-if="versions?.goal === selected.id">
+                <p v-if="!versions.items.length">
+                  This goal has not been changed.
+                </p>
+                <ul v-else class="goal-versions">
+                  <li
+                    v-for="version in versions.items"
+                    :key="version.changedAt"
+                  >
+                    Until {{ dateLabel(version.changedAt.slice(0, 10)) }}:
+                    <template v-if="version.definition.name !== selected.name"
+                      >{{ version.definition.name }}, </template
+                    >{{ targetLabel(version.definition)
+                    }}<template v-if="version.definition.deadline">
+                      by {{ dateLabel(version.definition.deadline) }}</template
+                    >
+                  </li>
+                </ul>
+              </template>
             </details>
             <h2>
               Underlying
@@ -614,6 +694,41 @@ onMounted(() => {
                 v-model="draft.reps"
                 inputmode="numeric"
                 required
+            /></label>
+          </div>
+          <label
+            >Starting point<select
+              v-model="start.mode"
+              aria-label="Starting point"
+            >
+              <option v-if="keepable" value="keep">
+                {{ keepable.label }}, {{ dateLabel(keepable.day) }}
+              </option>
+              <option value="records">From my recorded results</option>
+              <option value="own">Enter it myself</option>
+            </select></label
+          >
+          <div v-if="start.mode === 'own'" class="goal-form-columns">
+            <label v-if="draft.type !== 'sets_reps'"
+              >{{
+                draft.type === "body_weight"
+                  ? "Starting weight (kg)"
+                  : "Lifted (kg)"
+              }}<input v-model="start.value" inputmode="decimal" required
+            /></label>
+            <label v-if="draft.type !== 'body_weight'"
+              >{{
+                draft.type === "sets_reps"
+                  ? "Repetitions in each set"
+                  : "For repetitions"
+              }}<input
+                v-model="start.reps"
+                :inputmode="draft.type === 'sets_reps' ? 'text' : 'numeric'"
+                :placeholder="draft.type === 'sets_reps' ? '8, 7, 6' : ''"
+                required
+            /></label>
+            <label
+              >On<DatePicker v-model="start.day" :max="today()" required
             /></label>
           </div>
           <label
@@ -842,6 +957,10 @@ onMounted(() => {
 .goal-method {
   font-size: 0.8rem;
   margin-block: 20px;
+}
+.goal-versions {
+  margin: 8px 0 0;
+  padding-left: 18px;
 }
 .goal-records a {
   display: flex;

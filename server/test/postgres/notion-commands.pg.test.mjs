@@ -169,6 +169,11 @@ test("Notion and native MCP share tracker registrations, canonical writes and tr
     assert.deepEqual(edited.data.results[0].measurement.values.map(row=>[row.field,row.value]).sort(),[["Chest (cm)",95],["Waist (cm)",0]]);
     const weight=await invoke("log_body_measurements",{items:[{type:"weight",requestId:randomUUID(),day:"2026-01-03",kg:78}]});
     assert.equal(weight.data.results[0].measurement.kg,78);
+    const noted=weight.data.results[0].measurement;
+    const annotated=await invoke("correct_body_measurements",{items:[{type:"weight",requestId:randomUUID(),id:noted.id,revision:noted.revision,notes:"After a run"}]});
+    assert.equal(annotated.data.results[0].ok,true);
+    assert.equal("notes" in annotated.data.results[0].measurement,false,"private notes stay out of Notion");
+    assert.equal((await pool.query("SELECT notes FROM body.weight_entries WHERE id=$1",[noted.id])).rows[0].notes,"After a run");
     const saved=await invoke("save_goal",{items:[{requestId:randomUUID(),name:"Synthetic weight goal",type:"body_weight",target:77,deadline:"2026-12-31"}]});
     const goal=saved.data.results[0].goal;
     assert.ok(goal.id&&goal.revision);

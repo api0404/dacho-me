@@ -1,4 +1,7 @@
-import { accountTimezone } from "../../shared/account-calendar.js";
+import {
+  accountTimezone,
+  accountToday,
+} from "../../shared/account-calendar.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { modulesFor } from "../identity/modules.js";
@@ -36,7 +39,8 @@ const goalInput = z.object({
       day: z.iso.date(),
       label: z.string().trim().min(1).max(150),
     })
-    .optional(),
+    // Null goes back to the recorded results; without it the start stays as it is.
+    .nullish(),
 });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -236,6 +240,8 @@ export async function saveGoal(
     (!reps || (input.type === "weight_reps" && reps > 30))
   )
     throw new HttpError(422, "Enter a valid repetition target.");
+  if (input.baseline && input.baseline.day > (await accountToday(user)))
+    throw new HttpError(422, "Choose today or a past day as the start.");
   const milestone = input.milestone || null;
   const deadline = milestone ? "" : parse(z.iso.date(), input.deadline);
   return inTransaction(postgresPool(), async (client) => {
@@ -255,6 +261,7 @@ export async function saveGoal(
       prior.targetMax !== max ||
       prior.reps !== reps ||
       prior.sets !== sets;
+    const kept = changed || input.baseline === null ? null : prior.baseline;
     const draft = {
       id: id ?? randomUUID(),
       name: input.name,
@@ -267,8 +274,10 @@ export async function saveGoal(
       milestone,
       deadline,
       createdAt: changed ? new Date().toISOString() : prior.createdAt,
-      achievedAt: targetChanged ? null : prior.achievedAt,
-      baseline: input.baseline ?? (changed ? null : prior.baseline),
+      // A different start can change the direction of a goal, so it is judged again.
+      achievedAt:
+        targetChanged || input.baseline !== undefined ? null : prior.achievedAt,
+      baseline: input.baseline ?? kept,
       origin: prior?.origin ?? "",
       revision: randomUUID(),
     };

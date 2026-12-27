@@ -17,6 +17,7 @@ const stamp = {
     .nullable()
     .optional(),
 };
+const notes = z.string().trim().max(1800).optional();
 const kg = z.number().min(1).max(1000);
 const revision = z.string().min(1).max(100);
 const booking = z.uuid();
@@ -38,10 +39,11 @@ const editBody = z.object({ ...body, revision });
 const createWeightBody = z.object({
   ...stamp,
   kg,
+  notes,
   booking,
   rejectImportedDuplicate: z.boolean().optional(),
 });
-const editWeight = z.object({ ...stamp, kg, revision });
+const editWeight = z.object({ ...stamp, kg, notes, revision });
 const repository = () => bodyRepository(postgresPool());
 
 function input<T>(schema: z.ZodType<T>, value: unknown): T {

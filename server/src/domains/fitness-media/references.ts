@@ -117,7 +117,9 @@ export async function photoReferences(
     optional(() => readWeights(user, start, end)),
   ]);
   const weights = new Map(
-    weight?.measurements.map((row) => [row.day, row]) ?? [],
+    // A photo shows the weight of its day, not the note kept with it.
+    weight?.measurements.map(({ notes: _notes, ...row }) => [row.day, row]) ??
+      [],
   );
   return {
     measurements: new Map(body?.rows.map((row) => [row.id, row]) ?? []),

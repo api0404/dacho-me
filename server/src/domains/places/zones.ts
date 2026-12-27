@@ -15,12 +15,19 @@ export async function zonesFor(user: string): Promise<Zone[]> {
   return rows;
 }
 
-export async function categoriesFor(user: string) {
+/** The categories a person added, without the built-in ones. */
+export async function ownCategoriesFor(user: string) {
   const { rows } = await postgresConnection().query<{ name: string }>(
     "SELECT name FROM places.categories WHERE user_id=$1 ORDER BY name",
     [user],
   );
-  return [...new Set([...categories, ...rows.map((row) => row.name)])];
+  return rows
+    .map((row) => row.name)
+    .filter((name) => !categories.includes(name));
+}
+
+export async function categoriesFor(user: string) {
+  return [...categories, ...(await ownCategoriesFor(user))];
 }
 
 export function addCategory(user: string, name: string) {
@@ -36,6 +43,54 @@ export function addCategory(user: string, name: string) {
     );
     return categoriesFor(user);
   });
+}
+
+/** Rename a category of your own, and the places that use it. */
+export function renameCategory(user: string, name: string, next: string) {
+  return changePlaces(user, async () => {
+    const own = await ownCategory(user, name);
+    if (
+      (await categoriesFor(user)).some(
+        (value) => value !== own && value.toLowerCase() === next.toLowerCase(),
+      )
+    )
+      throw new HttpError(409, "Category already exists.");
+    const db = postgresConnection();
+    await db.query(
+      "UPDATE places.categories SET name=$3 WHERE user_id=$1 AND name=$2",
+      [user, own, next],
+    );
+    await db.query(
+      "UPDATE places.zones SET category=$3 WHERE user_id=$1 AND category=$2",
+      [user, own, next],
+    );
+    return categoriesFor(user);
+  });
+}
+
+/** Remove a category of your own; its places move to Other. */
+export function removeCategory(user: string, name: string) {
+  return changePlaces(user, async () => {
+    const own = await ownCategory(user, name);
+    const db = postgresConnection();
+    await db.query(
+      "UPDATE places.zones SET category='Other' WHERE user_id=$1 AND category=$2",
+      [user, own],
+    );
+    await db.query(
+      "DELETE FROM places.categories WHERE user_id=$1 AND name=$2",
+      [user, own],
+    );
+    return categoriesFor(user);
+  });
+}
+
+async function ownCategory(user: string, name: string) {
+  if (categories.includes(name))
+    throw new HttpError(409, "Built-in categories cannot be changed.");
+  if (!(await ownCategoriesFor(user)).includes(name))
+    throw new HttpError(404, "Category unavailable.");
+  return name;
 }
 
 export function saveZone(user: string, input: ZoneInput, id?: string) {

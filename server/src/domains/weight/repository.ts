@@ -7,7 +7,7 @@ import { dateValue, localTime } from "./date.js";
 import { vitalFields, validateVitalValues } from "./measurement-fields.js";
 
 type Stamp = { day: string; time?: string | null };
-type WeightInput = Stamp & { kg: number };
+type WeightInput = Stamp & { kg: number; notes?: string };
 type BodyInput = Stamp & {
   values: Record<string, number | null>;
   notes?: string;
@@ -21,6 +21,7 @@ type FormWeight = {
   recordedAt: string;
   time: string;
   source: string;
+  notes: string;
 };
 type BodyValue = { field: string; value: number };
 type BodyRow = {
@@ -41,6 +42,7 @@ type WeightRow = {
   measured_at: Date | null;
   recorded_at: Date;
   source: string;
+  notes: string | null;
   timezone: string;
 };
 type SessionRow = {
@@ -99,7 +101,7 @@ async function ensureVitalFields(client: PoolClient, user: string) {
 }
 
 const weightColumns =
-  "id,revision,day::text,measured_at,recorded_at,kg,source,timezone";
+  "id,revision,day::text,measured_at,recorded_at,kg,source,notes,timezone";
 const inputStamp = (input: Stamp, timezone: string) => {
   const raw = dateValue(input.day, input.time, timezone);
   return { raw, instant: raw.length > 10 ? raw : null };
@@ -115,6 +117,7 @@ function weight(row: WeightRow): FormWeight {
     recordedAt: row.recorded_at.toISOString(),
     time: row.measured_at ? localTime(row.measured_at, row.timezone) : "",
     source: row.source,
+    notes: row.notes ?? "",
   };
 }
 
@@ -277,7 +280,8 @@ export function bodyRepository(pool: Pool) {
           user,
           "weight",
           booking,
-          [stamp.raw, input.kg],
+          // Without a note the receipt keeps the form earlier releases wrote.
+          [stamp.raw, input.kg, ...(input.notes ? [input.notes] : [])],
           async () => {
             if (rejectImportedDuplicate) {
               const duplicate = await client.query(
@@ -297,8 +301,8 @@ export function bodyRepository(pool: Pool) {
               rows: [row],
             } = await client.query<WeightRow>(
               `
-          INSERT INTO body.weight_entries (user_id,id,day,measured_at,recorded_at,updated_at,kg,source,revision,timezone)
-            VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,$5,'Manuell',$6,$7)
+          INSERT INTO body.weight_entries (user_id,id,day,measured_at,recorded_at,updated_at,kg,source,revision,timezone,notes)
+            VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,$5,'Manuell',$6,$7,$8)
           RETURNING ${weightColumns}
         `,
               [
@@ -309,6 +313,7 @@ export function bodyRepository(pool: Pool) {
                 input.kg,
                 randomUUID(),
                 timezone,
+                input.notes || null,
               ],
             );
             return weight(row);
@@ -349,10 +354,18 @@ export function bodyRepository(pool: Pool) {
           rows: [row],
         } = await client.query<WeightRow>(
           `
-          UPDATE body.weight_entries SET day=$3,measured_at=$4,kg=$5,revision=$6,updated_at=CURRENT_TIMESTAMP
+          UPDATE body.weight_entries SET day=$3,measured_at=$4,kg=$5,revision=$6,notes=$7,updated_at=CURRENT_TIMESTAMP
           WHERE user_id=$1 AND id=$2 RETURNING ${weightColumns}
         `,
-          [user, id, input.day, instant, input.kg, randomUUID()],
+          [
+            user,
+            id,
+            input.day,
+            instant,
+            input.kg,
+            randomUUID(),
+            input.notes === undefined ? prior.notes : input.notes || null,
+          ],
         );
         return weight(row);
       });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { goalsByProximity, targetLabel } from '../src/features/goals/model.ts';
+import { enteredStart, goalsByProximity, targetLabel } from '../src/features/goals/model.ts';
 
 test('sort goals by lowest target percentage first, before limiting the Home summary',()=>{
  const goals=[{id:'complete',proximity:100},{id:'missing',proximity:null},{id:'near',proximity:94},
@@ -16,4 +16,17 @@ test('fractional weight targets retain the same precision as Body',()=>{
  const weighted={type:'weight_reps',target:62.25,targetMax:null,reps:8,sets:1};
  assert.match(targetLabel(weighted),/62[.,]25/);
  assert.match(targetLabel({...weighted,type:'body_weight',target:82.25}),/82[.,]25/);
+});
+
+test('a start entered by hand uses the measure of its goal type',()=>{
+ const start={mode:'own',day:'2026-11-01',value:'82,5',reps:''};
+ const goal={type:'body_weight',exercise:'',reps:'8',sets:'3'};
+ assert.deepEqual(enteredStart(start,goal),{value:82.5,day:'2026-11-01',label:'82.5 kg'});
+ const lift={...goal,type:'weight_reps',exercise:JSON.stringify(['press','id','dumbbell',false])};
+ assert.equal(enteredStart(start,lift),undefined,'an unfinished entry is not saved');
+ const lifted=enteredStart({...start,value:'30',reps:'10'},lift);
+ assert.equal(lifted.value,40);assert.equal(lifted.label,'30 kg/hand × 10');
+ const sets={...goal,type:'sets_reps'};
+ assert.deepEqual(enteredStart({...start,reps:'9, 7, 6, 5'},sets),{value:21,day:'2026-11-01',label:'9/7/6 reps'},'repetitions above the target and extra sets do not count');
+ assert.equal(enteredStart({...start,reps:'none'},sets),undefined);
 });

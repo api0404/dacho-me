@@ -228,6 +228,17 @@ export function updateCollection(
     `,
       [name, visibility, passwordHash, expiresAt, user.id, bundle.id],
     );
+    // The listed files come first, in that order. Files not listed keep theirs after them.
+    if (Array.isArray(body.fileIds))
+      await db.query(
+        `
+        UPDATE library.collection_files member SET position=ranked.position
+        FROM (SELECT cf.file_id,(row_number() OVER (ORDER BY array_position($3::text[],cf.file_id) NULLS LAST,cf.position,cf.file_id)-1)::integer AS position
+          FROM library.collection_files cf WHERE cf.user_id=$1 AND cf.collection_id=$2) ranked
+        WHERE member.user_id=$1 AND member.collection_id=$2 AND member.file_id=ranked.file_id
+      `,
+        [user.id, resourceId, body.fileIds.map(String)],
+      );
     return {
       bundle: await publicBundle(await ownedCollection(user.id, resourceId)),
     };

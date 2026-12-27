@@ -1,4 +1,5 @@
 import { formatNumber, formatDate, formatWeight } from "../../shared/format.ts";
+import { epley } from "../../../../server/src/domains/training/strength.ts";
 import type {
   EvaluatedGoal,
   Milestone,
@@ -71,7 +72,11 @@ export function performanceLabel(
 ) {
   if (!point) return "No compatible records";
   if (goal.type === "body_weight")
-    return formatWeight(point.value) + " kg · 7-day average";
+    return (
+      formatWeight(point.value) +
+      " kg" +
+      (point.label.includes("average") ? " · 7-day average" : "")
+    );
   return point.label.replace(/\d+(?:\.\d+)?/g, (value) =>
     number(Number(value), 2),
   );
@@ -83,3 +88,56 @@ export const currentLabel = (goal: EvaluatedGoal) =>
     : goal.bestSinceStart
       ? "Best since start"
       : "Latest before start";
+
+/** Where a goal starts from: as saved, from recorded results, or entered by hand. */
+export interface StartDraft {
+  mode: "keep" | "records" | "own";
+  day: string;
+  value: string;
+  reps: string;
+}
+const decimalOf = (value: string) => Number(value.replace(",", "."));
+
+/** The start as the server stores it, or undefined while an entry is incomplete. */
+export function enteredStart(
+  start: StartDraft,
+  goal: { type: string; exercise: string; reps: string; sets: string },
+): { value: number; day: string; label: string } | undefined {
+  if (!start.day) return;
+  if (goal.type === "sets_reps") {
+    const done = start.reps
+      .split(/[^\d]+/)
+      .filter(Boolean)
+      .map(Number)
+      .slice(0, Number(goal.sets));
+    if (!done.length) return;
+    // Only repetitions up to the target count, as in recorded sessions.
+    return {
+      value: done.reduce(
+        (sum, reps) => sum + Math.min(reps, Number(goal.reps)),
+        0,
+      ),
+      day: start.day,
+      label: done.join("/") + " reps",
+    };
+  }
+  const load = decimalOf(start.value);
+  if (!start.value.trim() || !Number.isFinite(load) || load <= 0) return;
+  if (goal.type === "body_weight")
+    return { value: load, day: start.day, label: load + " kg" };
+  const reps = Number(start.reps);
+  if (!Number.isInteger(reps) || reps < 1 || reps > 30) return;
+  return {
+    value: epley(load, reps),
+    day: start.day,
+    label: `${load} ${loadUnit(goal)} × ${reps}`,
+  };
+}
+/** An earlier version of a goal, kept when it was changed. */
+export interface GoalVersion {
+  changedAt: string;
+  definition: Pick<
+    EvaluatedGoal,
+    "name" | "type" | "target" | "targetMax" | "reps" | "sets"
+  > & { exercise?: string; deadline?: string };
+}

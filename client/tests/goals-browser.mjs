@@ -42,6 +42,7 @@ try{
   if(path==='/api/goals/settings')return route.fulfill({json:{connected:true,sources:{goals:'goals-source',milestones:'mile-source'}}});
   if(path==='/api/goals/import'){imports++;return route.fulfill({json:{imported:0}});}
   if(path==='/api/goals/overview')return route.fulfill({json:overview()});
+  if(/^\/api\/goals\/[^/]+\/history$/.test(path))return route.fulfill({json:{items:[{changedAt:'2026-12-02T10:00:00Z',definition:{name:'Bench press',type:'weight_reps',exercise:series,target:60,targetMax:null,reps:8,sets:1,deadline:'2027-01-15'}}],nextOffset:null}});
   if(path==='/api/goals/milestones/'+mile.id&&request.method()==='PUT'){const input=request.postDataJSON();Object.assign(mile,input);return route.fulfill({json:{id:mile.id}});}
   if(path==='/api/goals'&&request.method()==='POST'){const input=request.postDataJSON();requests.push(input);const id='44444444-4444-4444-8444-444444444444';goals.push({...goals[0],...input,id});return route.fulfill({json:{id}});}
   if(path.startsWith('/api/goals/')&&request.method()==='PUT'){const id=path.split('/').at(-1),input=request.postDataJSON();requests.push(input);goals=goals.map(goal=>goal.id===id?{...goal,...input}:goal);return route.fulfill({json:{id}});}
@@ -116,17 +117,31 @@ try{
  await page.getByRole('button',{name:'Edit goal',exact:true}).click();
  const editor=page.getByRole('dialog',{name:'Edit goal',exact:true});
  await editor.getByLabel('Weight (kg)',{exact:true}).fill('62,5');
+ await editor.getByLabel('Starting point',{exact:true}).selectOption('own');
+ await editor.getByLabel('Lifted (kg)',{exact:true}).fill('45');
+ await editor.getByLabel('For repetitions',{exact:true}).fill('10');
+ await editor.getByLabel('On',{exact:true}).fill('2026-11-20');
  await editor.getByRole('button',{name:'Save goal',exact:true}).click();
  await editor.waitFor({state:'hidden'});
  assert.equal(requests.at(-1).target,62.5);
+ assert.deepEqual(requests.at(-1).baseline,{value:60,day:'2026-11-20',label:'45 kg × 10'});
+ await page.getByText('Earlier versions',{exact:true}).click();
+ await page.getByText('Until Dec 2, 2026: 60 kg × 8 by Jan 15, 2027',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Edit goal',exact:true}).click();
+ assert.equal(await editor.getByLabel('Starting point',{exact:true}).inputValue(),'keep');
+ await editor.getByLabel('Starting point',{exact:true}).selectOption('records');
+ await editor.getByRole('button',{name:'Save goal',exact:true}).click();
+ await editor.waitFor({state:'hidden'});
+ assert.equal(requests.at(-1).baseline,null);
  await page.getByRole('link',{name:'All goals',exact:true}).click();
  await page.getByRole('button',{name:'New goal',exact:true}).click();
  const create=page.getByRole('dialog',{name:'New goal',exact:true});
  await create.getByLabel('Name',{exact:true}).fill('Next weight');
  await create.getByLabel('Target weight (kg)',{exact:true}).fill('83,5');
  await create.getByLabel('Milestone',{exact:true}).selectOption(mile.id);
+ assert.equal(await create.getByLabel('Starting point',{exact:true}).inputValue(),'records');
  await create.getByRole('button',{name:'Save goal',exact:true}).click();
- await create.waitFor({state:'hidden'});assert.equal(requests.at(-1).target,83.5);
+ await create.waitFor({state:'hidden'});assert.equal(requests.at(-1).target,83.5);assert.equal('baseline' in requests.at(-1),false);
  await page.getByRole('region',{name:'Winter milestone',exact:true}).getByRole('button',{name:'Edit milestone',exact:true}).click();
  const editMile=page.getByRole('dialog',{name:'Edit milestone',exact:true});
  await editMile.getByLabel('Target date',{exact:true}).fill('2027-03-01');

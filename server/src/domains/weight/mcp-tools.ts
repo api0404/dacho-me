@@ -53,7 +53,13 @@ const notes = z.string().max(1800);
 const key = { requestId: z.uuid() };
 const record = { id: z.uuid(), revision: z.string().min(1).max(100) };
 const log = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("weight"), ...key, ...location, kg }),
+  z.object({
+    type: z.literal("weight"),
+    ...key,
+    ...location,
+    kg,
+    notes: notes.optional(),
+  }),
   z.object({
     type: z.literal("measurements"),
     ...key,
@@ -74,6 +80,7 @@ const correction = z.discriminatedUnion("type", [
     day: day.optional(),
     time: time.nullable().optional(),
     kg: kg.optional(),
+    notes: notes.optional(),
   }),
   z.object({
     type: z.literal("measurements"),
