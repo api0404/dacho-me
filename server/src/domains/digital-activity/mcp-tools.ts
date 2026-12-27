@@ -7,6 +7,7 @@ import {
   readHints,
   security,
   type RunTool,
+  withInboxPolicy,
 } from "../integrations/tool-contract.js";
 import { MAX_RULES, RULE_BATCH, ruleBatchSchema } from "./model.js";
 import { rules, upsertRules, deleteRules, renameCategory } from "./store.js";
@@ -81,7 +82,7 @@ export function registerDigitalActivityRuleTools(
           idempotentHint: true,
           openWorldHint: false,
         },
-        _meta: security(write),
+        _meta: withInboxPolicy(security(write), { accountLock: true }),
       },
       (p) => run(write, async () => result(await deleteRules(user, p.rules))),
     );
@@ -100,7 +101,7 @@ export function registerDigitalActivityRuleTools(
           idempotentHint: true,
           openWorldHint: false,
         },
-        _meta: security(write),
+        _meta: withInboxPolicy(security(write), { accountLock: true }),
       },
       (p) =>
         run(write, async () =>
@@ -118,7 +119,7 @@ export function registerDigitalActivityRuleTools(
           idempotentHint: true,
           openWorldHint: false,
         },
-        _meta: security(write),
+        _meta: withInboxPolicy(security(write), { accountLock: true }),
       },
       (input) =>
         run(write, async () => {

@@ -12,6 +12,30 @@ export type RunTool = (
 export const security = (...scopes: Scope[]) => ({
   securitySchemes: scopes.map((scope) => ({ type: "oauth2", scopes: [scope] })),
 });
+
+// How the Notion Command Inbox runs a tool. Declared with the tool, so that a
+// renamed or new tool cannot lose its handling.
+export interface InboxPolicy {
+  /** Pass the command's request ID to the tool as its requestId. */
+  commandRequestId?: true;
+  /** The tool updates the account row, so lock it before the grant locks. */
+  accountLock?: true;
+  /** The tool commits by itself and starts work that outlives the call. */
+  ownTransaction?: true;
+  /** The result only repeats notes from this command, so keep them. */
+  returnsOwnNotes?: true;
+}
+const inboxPolicies = new WeakMap<object, InboxPolicy>();
+// Kept outside the metadata itself, which MCP clients receive.
+export function withInboxPolicy<T extends object>(
+  meta: T,
+  policy: InboxPolicy,
+) {
+  inboxPolicies.set(meta, policy);
+  return meta;
+}
+export const inboxPolicy = (meta: object | undefined): InboxPolicy =>
+  (meta && inboxPolicies.get(meta)) ?? {};
 export const readHints = {
   readOnlyHint: true,
   destructiveHint: false,

@@ -10,7 +10,11 @@ import { HttpError } from "../../shared/errors.js";
 import { dayOf, today, validDay } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
-import { failureFields, toolFailure } from "../integrations/tool-contract.js";
+import {
+  failureFields,
+  toolFailure,
+  withInboxPolicy,
+} from "../integrations/tool-contract.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import { inSavepoint } from "../../shared/postgres.js";
 import {
@@ -518,7 +522,9 @@ export function registerNutritionTools(
         balances: balancesOutput,
       },
       annotations: writeHints,
-      _meta: metadata("nutrition:write"),
+      _meta: withInboxPolicy(metadata("nutrition:write"), {
+        returnsOwnNotes: true,
+      }),
     },
     (input) =>
       write(async () => {

@@ -125,27 +125,13 @@ export async function executeInboxTool(
       "Unsupported tool or required module or explicit sensitive read consent is not enabled.",
     );
   if (observation) observation.readOnly = tool.readOnly;
-  const pageWrite = [
-    "create_public_page",
-    "update_public_page",
-    "publish_public_page",
-    "unpublish_public_page",
-    "edit_page_blocks",
-  ].includes(item.action);
-  const pageTool =
-    pageWrite ||
-    ["list_public_pages", "get_public_page", "list_page_assets"].includes(
-      item.action,
-    );
-  const usesRequestId =
-    pageWrite ||
-    item.action === "start_boostcamp_sync" ||
-    item.action === "create_place_zone";
-  const supplied = usesRequestId
+  const { commandRequestId, accountLock, ownTransaction, returnsOwnNotes } =
+    tool.inbox;
+  const supplied = commandRequestId
     ? { ...item.input, requestId: item.requestId }
     : item.input;
   if (
-    usesRequestId &&
+    commandRequestId &&
     item.input.requestId !== undefined &&
     item.input.requestId !== item.requestId
   )
@@ -158,19 +144,15 @@ export async function executeInboxTool(
     );
   const invoke = async () => {
     const data = await tool.invoke(validated.data);
-    // Do not export existing free-text notes in queries or corrections.
-    const redact = tool.readOnly || item.action.startsWith("correct_");
+    // Do not export existing free-text notes unless the tool allows it.
     return boundedInboxResult({
       tool: item.action,
-      data: redact ? redactNotes(data) : data,
+      data: returnsOwnNotes ? data : redactNotes(data),
     });
   };
-  // Starting an import has its own durable request-ID handling and starts
-  // asynchronous work after committing; never wrap the launch in a transaction.
-  if (
-    item.action === "start_boostcamp_sync" ||
-    item.action === "deploy_release"
-  ) {
+  // These tools handle repeated request IDs themselves and start asynchronous
+  // work after committing; never wrap the launch in a transaction.
+  if (ownTransaction) {
     const current = await access(user);
     if (JSON.stringify(current) !== JSON.stringify(auth))
       throw new HttpError(409, "Access changed; use a new request ID.");
@@ -180,16 +162,7 @@ export async function executeInboxTool(
   // native write items. All canonical handlers remain in the shared toolset.
   const result = await inTransaction(postgresPool(), async () => {
     // Check under the account and module locks before both execution and replay.
-    // Page and digital rule mutations need an exclusive account lock before the shared grant lock.
-    if (
-      pageWrite ||
-      [
-        "upsert_digital_activity_rules",
-        "delete_digital_activity_rules",
-        "rename_digital_activity_category",
-        "update_account_preferences",
-      ].includes(item.action)
-    )
+    if (accountLock)
       await postgresConnection().query(
         'SELECT id FROM identity."user" WHERE id=$1 FOR UPDATE',
         [user],
@@ -210,7 +183,7 @@ export async function executeInboxTool(
               admin: auth.admin,
               sensitive: auth.sensitive,
               journal: auth.journal,
-              ...(pageTool
+              ...(tool.scopes.some((scope) => scope.startsWith("pages:"))
                 ? { pages: auth.pages, pagePublish: auth.pagePublish }
                 : {}),
             }

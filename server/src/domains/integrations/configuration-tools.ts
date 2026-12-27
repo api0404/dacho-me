@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Scope } from "./oauth.js";
-import { readHints, security, type RunTool } from "./tool-contract.js";
+import {
+  readHints,
+  security,
+  type RunTool,
+  withInboxPolicy,
+} from "./tool-contract.js";
 import { postgresWriteReceipt } from "./postgres-receipt.js";
 import { HttpError } from "../../shared/errors.js";
 import {
@@ -290,7 +295,7 @@ export function registerConfigurationTools(
           "Create an owned geofence from explicitly supplied coordinates and configuration. Use the same request ID on retry. Never infer coordinates.",
         inputSchema: { requestId: z.uuid(), zone: zoneInput },
         annotations: writeHints,
-        _meta: security(scope),
+        _meta: withInboxPolicy(security(scope), { commandRequestId: true }),
       },
       (p) =>
         run(scope, () =>
@@ -515,7 +520,7 @@ export function registerConfigurationTools(
           confirm: z.literal(true),
         },
         annotations: writeHints,
-        _meta: security(scope),
+        _meta: withInboxPolicy(security(scope), { accountLock: true }),
       },
       (p) =>
         run(scope, () => write(() => setAccountTimezone(user, p.timezone))),

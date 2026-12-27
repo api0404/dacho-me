@@ -1,8 +1,12 @@
 // One-segment public profiles must never shadow application, API, or asset routes.
-const reserved = new Set([
+export const reserved = new Set([
   "home",
   "goals",
   "more",
+  "places",
+  "changelog",
+  "collection",
+  "raw",
   "account",
   "admin",
   "api",

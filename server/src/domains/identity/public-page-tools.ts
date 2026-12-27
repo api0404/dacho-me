@@ -29,6 +29,7 @@ import {
   readHints,
   security,
   type RunTool,
+  withInboxPolicy,
 } from "../integrations/tool-contract.js";
 import type { Scope } from "../integrations/oauth.js";
 
@@ -202,7 +203,10 @@ export function registerPublicPageTools(
         inputSchema: { requestId, page: fields },
         outputSchema: output,
         annotations: draftHints,
-        _meta: security("pages:write"),
+        _meta: withInboxPolicy(security("pages:write"), {
+          commandRequestId: true,
+          accountLock: true,
+        }),
       },
       ({ requestId, page }) =>
         run("pages:write", () =>
@@ -226,7 +230,10 @@ export function registerPublicPageTools(
         },
         outputSchema: output,
         annotations: publicHints,
-        _meta: security("pages:write"),
+        _meta: withInboxPolicy(security("pages:write"), {
+          commandRequestId: true,
+          accountLock: true,
+        }),
       },
       ({ requestId, ...input }) =>
         run("pages:write", () =>
@@ -277,7 +284,10 @@ export function registerPublicPageTools(
         },
         outputSchema: output,
         annotations: draftHints,
-        _meta: security("pages:write"),
+        _meta: withInboxPolicy(security("pages:write"), {
+          commandRequestId: true,
+          accountLock: true,
+        }),
       },
       ({ requestId, ...input }) =>
         run("pages:write", () =>
@@ -340,7 +350,10 @@ export function registerPublicPageTools(
         },
         outputSchema: output,
         annotations: publicHints,
-        _meta: security("pages:publish"),
+        _meta: withInboxPolicy(security("pages:publish"), {
+          commandRequestId: true,
+          accountLock: true,
+        }),
       },
       ({ requestId, ...input }) =>
         run("pages:publish", () =>
@@ -362,7 +375,10 @@ export function registerPublicPageTools(
         inputSchema: { requestId, pageId, expectedRevision: revision, confirm },
         outputSchema: output,
         annotations: publicHints,
-        _meta: security("pages:publish"),
+        _meta: withInboxPolicy(security("pages:publish"), {
+          commandRequestId: true,
+          accountLock: true,
+        }),
       },
       ({ requestId, ...input }) =>
         run("pages:publish", () =>

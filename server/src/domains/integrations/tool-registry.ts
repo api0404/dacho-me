@@ -2,7 +2,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import type { Scope } from "./oauth.js";
-import type { RunTool } from "./tool-contract.js";
+import {
+  inboxPolicy,
+  type InboxPolicy,
+  type RunTool,
+} from "./tool-contract.js";
 import { registerTrackerToolset } from "./tracker-toolset.js";
 
 type RegisteredSchema = Record<string, z.ZodType> | z.ZodType;
@@ -13,6 +17,7 @@ export type RegisteredTrackerTool = {
   schema: z.ZodType;
   readOnly: boolean;
   scopes: Scope[];
+  inbox: InboxPolicy;
   invoke: (input: unknown) => Promise<unknown>;
 };
 
@@ -85,6 +90,7 @@ export function captureTrackerTools(
         schema,
         readOnly: config.annotations?.readOnlyHint === true,
         scopes,
+        inbox: inboxPolicy(config._meta),
         invoke: async (input) => {
           const response = await callback(input);
           if (response.isError || response.structuredContent === undefined)

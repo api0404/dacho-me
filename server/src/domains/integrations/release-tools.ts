@@ -6,7 +6,12 @@ import { HttpError } from "../../shared/errors.js";
 import { postgresPool } from "../../shared/postgres.js";
 import type { Scope } from "./oauth.js";
 import { activeReleaseAccess } from "./release-access.js";
-import { readHints, security, type RunTool } from "./tool-contract.js";
+import {
+  readHints,
+  security,
+  type RunTool,
+  withInboxPolicy,
+} from "./tool-contract.js";
 
 const repository = "api0404/dacho-me";
 const workflow = "release.yml";
@@ -483,7 +488,7 @@ export function registerReleaseTools(
           idempotentHint: true,
           openWorldHint: true,
         },
-        _meta: security(scope),
+        _meta: withInboxPolicy(security(scope), { ownTransaction: true }),
         description:
           "Queue deployment of the exact approved main commit on the server, dispatching only when checks finish successfully (or a docs-only commit has no push check). The workflow validates the package. Explicit approval for expectedSha required. Never retries an uncertain dispatch.",
         inputSchema: { expectedSha: shaSchema, confirm: z.literal(true) },

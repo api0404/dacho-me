@@ -17,6 +17,18 @@ import {
   noModules,
   type ModuleGrants,
 } from "../identity/modules.js";
+import {
+  connectionPermissions,
+  libraryScopes,
+  nutritionScopes,
+  optionalScopes,
+  scopeEnabled,
+  scopeLabels,
+  scopes,
+  type Scope,
+} from "./scopes.js";
+
+export { scopeEnabled, scopes, type Scope };
 
 export const issuer = appOrigin;
 export const resource = `${issuer}/mcp`;
@@ -26,191 +38,6 @@ const chatgptCallback = "https://chatgpt.com/connector_platform_oauth_redirect";
 export const claudeClientId =
   "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const openCodeClientId = "https://opencode.ai/oauth/opencode/client.json";
-const libraryScopes = [
-  "files:read",
-  "collections:read",
-  "links:write",
-] as const;
-const nutritionScopes = ["nutrition:read", "nutrition:write"] as const;
-const additionalScopes = [
-  "body:read",
-  "body:write",
-  "body:media-write",
-  "training:media-write",
-  "training:read",
-  "training:sync",
-  "activity:read",
-  "physical-activity:read",
-  "physical-activity:write",
-  "physical-activity:settings",
-  "places:settings",
-  "occupancy:settings",
-  "training:settings",
-  "account:settings",
-  "workspace:settings",
-  "integrations:read",
-  "integrations:sync",
-  "goals:read",
-  "goals:write",
-  "files:content",
-  "collections:write",
-  "links:read",
-  "sharing:write",
-  "places:summary",
-  "places:detail",
-  "occupancy:read",
-  "digital:summary",
-  "digital:detail",
-  "digital:settings",
-  "journal:read",
-  "journal:write",
-  "journal:settings",
-  "pages:read",
-  "pages:write",
-  "pages:publish",
-  "widgets:studio",
-  "widgets:publish",
-  "deployment:read",
-  "deployment:write",
-] as const;
-const optionalScopes = [...nutritionScopes, ...additionalScopes];
-export const scopes = [...libraryScopes, ...optionalScopes] as const;
-export type Scope = (typeof scopes)[number];
-const scopeLabels: Record<Scope, string> = {
-  "widgets:studio":
-    "Read, validate and save widget drafts and test permitted data bindings (administrator only)",
-  "widgets:publish":
-    "Publish widget code and shared styles, configure data bindings or delete widgets (administrator only)",
-  "physical-activity:settings":
-    "Manage Places-based activity suggestions and rules",
-  "places:settings":
-    "Manage Places zones, categories and reconstruction preferences (includes zone coordinates)",
-  "occupancy:settings": "Manage personal gym display and preferred bedtime",
-  "training:settings": "Manage training synchronization schedule",
-  "account:settings": "Manage account calendar time zone",
-  "workspace:settings":
-    "Manage account-specific workspace device profiles and dashboards",
-  "integrations:read": "Read non-secret integration status",
-  "integrations:sync": "Trigger supported integration synchronizations",
-  "deployment:read": "Read production release and deployment status",
-  "deployment:write":
-    "Deploy verified main commits to production (administrator only)",
-  "pages:read": "Read your public pages and private page drafts",
-  "pages:write": "Create and edit private page drafts",
-  "pages:publish": "Publish, unpublish and approve live edits to your pages",
-  "occupancy:read":
-    "Read accessible gym occupancy observations, forecasts and model accuracy",
-  "journal:read": "Read private journal entries and subjective observations",
-  "journal:write":
-    "Write and delete private journal entries and resolve prompts",
-  "journal:settings": "Manage private journal metrics and reminder rules",
-  "digital:settings":
-    "Manage digital activity categorization rules and category labels",
-  "digital:detail":
-    "Read your chronological app and hostname activity intervals, including exact timestamps",
-  "places:detail":
-    "Read your named place visits, journeys and their timestamps; no raw GPS coordinates",
-  "digital:summary":
-    "Read private aggregate digital activity, including app and domain usage durations",
-  "places:summary":
-    "Read private Places time and mobility summaries and zone names. Allows your AI client to receive these aggregates.",
-  "files:read":
-    "Search your files and read their names, metadata, and existing links",
-  "collections:read": "Browse your collections and their file metadata",
-  "links:write": "Create public short links to URLs you provide",
-  "nutrition:read": "Read food profiles, nutrition logs, and intake targets",
-  "nutrition:write":
-    "Create or edit foods, update nutrition targets, and log, correct, or remove nutrition entries",
-  "body:read": "Read weight, body measurements and weight targets",
-  "body:media-write": "Attach Library photos and edit progress photo metadata",
-  "training:media-write":
-    "Attach Library recordings and analyses and edit training media metadata",
-  "body:write": "Log, correct or remove body measurements",
-  "training:read": "Read workouts, exercise performance and training plans",
-  "training:sync": "Start Boostcamp imports and read their results",
-  "activity:read": "Read step counts and activity sync status",
-  "physical-activity:read": "Read sport sessions and ski profiles",
-  "physical-activity:write": "Record manual sport sessions",
-  "goals:read":
-    "Read goals, milestones and their supporting weight and training records",
-  "goals:write":
-    "Create, change or remove goals and milestones using supporting performance data",
-  "files:content":
-    "Read the contents of supported files you own, including private files",
-  "collections:write": "Create and organize your collections",
-  "links:read": "List your short links and their destinations",
-  "sharing:write": "Change file and collection sharing and disable short links",
-};
-const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
-  { name: "Widget Studio", scopes: ["widgets:studio", "widgets:publish"] },
-  {
-    name: "Production deployment",
-    scopes: ["deployment:read", "deployment:write"],
-  },
-  {
-    name: "Public pages",
-    scopes: ["pages:read", "pages:write", "pages:publish"],
-  },
-  { name: "Nutrition", scopes: ["nutrition:read", "nutrition:write"] },
-  {
-    name: "Body & measurements",
-    scopes: ["body:read", "body:write", "body:media-write"],
-  },
-  {
-    name: "Training & activity",
-    scopes: [
-      "training:read",
-      "training:sync",
-      "training:media-write",
-      "activity:read",
-      "training:settings",
-      "physical-activity:read",
-      "physical-activity:write",
-      "physical-activity:settings",
-    ],
-  },
-  {
-    name: "Account & workspace",
-    scopes: ["account:settings", "workspace:settings"],
-  },
-  { name: "Integrations", scopes: ["integrations:read", "integrations:sync"] },
-  { name: "Goals & milestones", scopes: ["goals:read", "goals:write"] },
-  {
-    name: "Places & mobility",
-    scopes: ["places:summary", "places:detail", "places:settings"],
-  },
-  { name: "Gym occupancy", scopes: ["occupancy:read", "occupancy:settings"] },
-  {
-    name: "Journal",
-    scopes: ["journal:read", "journal:write", "journal:settings"],
-  },
-  {
-    name: "Digital activity",
-    scopes: ["digital:summary", "digital:detail", "digital:settings"],
-  },
-  {
-    name: "Files & collections",
-    scopes: [
-      "files:read",
-      "files:content",
-      "collections:read",
-      "collections:write",
-    ],
-  },
-  {
-    name: "Links & sharing",
-    scopes: ["links:read", "links:write", "sharing:write"],
-  },
-];
-const connectionPermissions = (scope: string) => {
-  const granted = new Set(scope.split(" ").filter(Boolean));
-  return connectionScopeGroups
-    .map((group) => ({
-      name: group.name,
-      scopes: group.scopes.filter((value) => granted.has(value)),
-    }))
-    .filter((group) => group.scopes.length);
-};
 const chatgptRedirects = (
   process.env.MCP_CHATGPT_REDIRECT_URIS || chatgptCallback
 )
@@ -249,13 +76,14 @@ function clientForRedirect(id: string, redirectUri: string | undefined) {
   if (!client || !redirectUri) return undefined;
   // RFC 8252 permits a variable loopback port. Compare every other character
   // as registered and preserve the original URI for the code exchange.
-  const registeredUri = id === openCodeClientId
-    ? redirectUri.replace(
-        /^(http:\/\/(?:127\.0\.0\.1|localhost)):(\d{1,5})(?=\/)/,
-        (authority, origin: string, port: string) =>
-          Number(port) > 0 && Number(port) <= 65535 ? origin : authority,
-      )
-    : redirectUri;
+  const registeredUri =
+    id === openCodeClientId
+      ? redirectUri.replace(
+          /^(http:\/\/(?:127\.0\.0\.1|localhost)):(\d{1,5})(?=\/)/,
+          (authority, origin: string, port: string) =>
+            Number(port) > 0 && Number(port) <= 65535 ? origin : authority,
+        )
+      : redirectUri;
   return client.redirects.includes(registeredUri) ? client : undefined;
 }
 const validResource = (value: string | undefined, client: string) =>
@@ -336,46 +164,6 @@ async function browserSession(
   if (request.headers["x-api-key"] || request.headers.authorization)
     return null;
   return sessionFor(request);
-}
-export function scopeEnabled(
-  grants: ModuleGrants,
-  scope: Scope,
-  releaseAllowed = false,
-  widgetAdmin = false,
-) {
-  if (scope.startsWith("widgets:")) return widgetAdmin;
-  if (scope.startsWith("deployment:")) return releaseAllowed;
-  if (
-    scope === "account:settings" ||
-    scope === "workspace:settings" ||
-    scope === "integrations:read"
-  )
-    return true;
-  if (scope === "integrations:sync") return grants.boostcamp;
-  if (scope === "physical-activity:settings")
-    return grants.places && grants.boostcamp;
-  if (scope === "places:settings") return grants.places;
-  if (scope === "occupancy:settings") return grants.boostcamp;
-  if (scope.startsWith("pages:")) return scopes.includes(scope);
-  if (scope === "places:summary" || scope === "places:detail")
-    return grants.places;
-  if (scope === "occupancy:read") return grants.boostcamp;
-  if (scope.startsWith("journal:")) return grants.journal;
-  if (
-    scope === "digital:summary" ||
-    scope === "digital:detail" ||
-    scope === "digital:settings"
-  )
-    return grants.digital_activity;
-  if (scope === "body:media-write") return grants.files && grants.weight;
-  if (scope === "training:media-write") return grants.files && grants.boostcamp;
-  if (scope.startsWith("nutrition:")) return grants.nutrition;
-  if (scope.startsWith("body:")) return grants.weight;
-  if (scope.startsWith("physical-activity:")) return grants.boostcamp;
-  if (scope.startsWith("training:") || scope.startsWith("activity:"))
-    return grants.boostcamp;
-  if (scope.startsWith("goals:")) return grants.weight || grants.boostcamp;
-  return scopes.includes(scope) && grants.files;
 }
 export async function activeMcpUser(userId: string) {
   const {

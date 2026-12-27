@@ -6,6 +6,7 @@ import {
   readHints,
   security,
   type RunTool,
+  withInboxPolicy,
 } from "../integrations/tool-contract.js";
 import { boostcampRun, startBoostcampRun } from "./routes.js";
 
@@ -123,7 +124,10 @@ export function registerBoostcampTools(
           nextAction,
         },
         annotations: { destructiveHint: false, openWorldHint: true },
-        _meta: security("training:sync"),
+        _meta: withInboxPolicy(security("training:sync"), {
+          commandRequestId: true,
+          ownTransaction: true,
+        }),
       },
       ({ requestId }) =>
         run("training:sync", async () => {
