@@ -212,11 +212,18 @@ async function loadSessions() {
   }
 }
 const showSessions = () => run(loadSessions, "");
-const signOutEverywhere = () =>
-  run(async () => {
+function signOutEverywhere() {
+  if (
+    !confirm(
+      "Sign out on every device, including this one? You will need to sign in again.",
+    )
+  )
+    return;
+  return run(async () => {
     await requestJson("/auth/revoke-sessions", { method: "POST", body: "{}" });
     await signOutBrowser();
   }, "");
+}
 const revokeSession = (token: string) =>
   run(async () => {
     await requestJson("/auth/revoke-session", {

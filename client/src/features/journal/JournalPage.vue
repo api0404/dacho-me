@@ -40,7 +40,8 @@ const entries = ref<Entry[]>([]),
 const next = ref<number | null>(null),
   loading = ref(true),
   busy = ref(false),
-  error = ref("");
+  error = ref(""),
+  loadFailed = ref(false);
 const search = ref(""),
   filterKind = ref<Kind | "">(""),
   filterTarget = ref(""),
@@ -278,14 +279,19 @@ async function loadList(append = false) {
       { cache: "no-store" },
     );
     if (token === serial) {
+      loadFailed.value = false;
       entries.value = append ? [...entries.value, ...r.items] : r.items;
       next.value = r.nextOffset;
     }
   } catch (e) {
-    if (token === serial)
+    if (token === serial) {
+      loadFailed.value = true;
       error.value = e instanceof Error ? e.message : "Could not load Journal.";
+    }
   }
 }
+const valueUnit = (m?: Metric) =>
+  m?.unit === "rating" ? "/ " + m.maximum : (m?.unit ?? "");
 async function loadSettings() {
   const [m, r, q] = await Promise.all([
     apiJson<{ metrics: Metric[]; defaults: Default[] }>("/journal/metrics", {
@@ -345,6 +351,7 @@ async function load() {
       );
     }
   } catch (e) {
+    loadFailed.value = true;
     error.value = e instanceof Error ? e.message : "Could not load Journal.";
   } finally {
     if (allowed.value && !draft.value) resetDraft();
@@ -495,7 +502,12 @@ onMounted(load);
       </template>
     </PageHeader>
     <div class="page-body dashboard-stack">
-      <InlineNotice v-if="error" tone="error">{{ error }}</InlineNotice>
+      <InlineNotice v-if="error" tone="error"
+        >{{ error }}
+        <button v-if="loadFailed" type="button" @click="load">
+          Retry
+        </button></InlineNotice
+      >
       <p v-if="loading">Loading Journal…</p>
       <p v-else-if="!allowed">Journal is not enabled for this account.</p>
       <template v-else>
@@ -641,7 +653,12 @@ onMounted(load);
                   <span
                     v-if="Object.keys(draft.values).length && !observationsOpen"
                     class="muted journal-metric-count"
-                    >{{ Object.keys(draft.values).length }} metrics</span
+                    >{{ Object.keys(draft.values).length }}
+                    {{
+                      Object.keys(draft.values).length === 1
+                        ? "metric"
+                        : "metrics"
+                    }}</span
                   >
                   <button
                     type="submit"
@@ -849,7 +866,13 @@ onMounted(load);
                   }}</small>
                 </button>
               </div>
-              <p v-else class="muted">No tracked events for this day.</p>
+              <p v-else class="muted">
+                {{
+                  loadFailed
+                    ? "Tracked events could not be loaded."
+                    : "No tracked events for this day."
+                }}
+              </p>
             </section>
           </div>
           <section class="journal-timeline journal-section page-section-flush">
@@ -969,7 +992,7 @@ onMounted(load);
               </form>
             </AppSheet>
             <div v-if="!entries.length" class="journal-empty muted">
-              <p v-if="!hasFilters">
+              <p v-if="!hasFilters && !loadFailed">
                 {{
                   new Intl.DateTimeFormat("en-GB", {
                     month: "long",
@@ -980,9 +1003,11 @@ onMounted(load);
               </p>
               <p>
                 {{
-                  hasFilters
-                    ? "No reflections match."
-                    : "Your entries will appear here."
+                  loadFailed
+                    ? "Your entries could not be loaded."
+                    : hasFilters
+                      ? "No reflections match."
+                      : "Your entries will appear here."
                 }}
               </p>
             </div>
@@ -1034,7 +1059,7 @@ onMounted(load);
                   <span v-for="v in entry.values" :key="v.metricId"
                     >{{ metric(v.metricId)?.name || "Metric" }}:
                     <strong>{{ v.value }}</strong>
-                    {{ metric(v.metricId)?.unit }}</span
+                    {{ valueUnit(metric(v.metricId)) }}</span
                   >
                 </div>
               </article>

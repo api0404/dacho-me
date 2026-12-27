@@ -315,27 +315,29 @@ watch(area, () => {
           class="dashboard-panel dashboard-inset settings-data-exports"
         >
           <h2>Tracking exports</h2>
-          <JsonExportButton
-            v-if="allowed('nutrition')"
-            scope="nutrition"
-            label="Nutrition JSON"
-          /><JsonExportButton
-            v-if="allowed('weight')"
-            scope="weight"
-            label="Weight JSON"
-          /><JsonExportButton
-            v-if="allowed('weight')"
-            scope="body"
-            label="Measurements JSON"
-          /><JsonExportButton
-            v-if="allowed('boostcamp')"
-            scope="training"
-            label="Training JSON"
-          /><JsonExportButton
-            v-if="allowed('boostcamp')"
-            scope="activity"
-            label="Movement JSON"
-          />
+          <div class="settings-export-list">
+            <JsonExportButton
+              v-if="allowed('nutrition')"
+              scope="nutrition"
+              label="Nutrition JSON"
+            /><JsonExportButton
+              v-if="allowed('weight')"
+              scope="weight"
+              label="Weight JSON"
+            /><JsonExportButton
+              v-if="allowed('weight')"
+              scope="body"
+              label="Measurements JSON"
+            /><JsonExportButton
+              v-if="allowed('boostcamp')"
+              scope="training"
+              label="Training JSON"
+            /><JsonExportButton
+              v-if="allowed('boostcamp')"
+              scope="activity"
+              label="Movement JSON"
+            />
+          </div>
         </section>
       </div>
     </div>

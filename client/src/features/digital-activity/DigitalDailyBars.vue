@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { compactDuration, displayDay, percent } from "./report-format";
+import { duration, displayDay, percent } from "./report-format";
 import { uniqueTime, type Basis } from "./activity-model";
 import type { Day } from "./types";
 
@@ -37,7 +37,7 @@ defineProps<{ days: Day[]; basis: Basis }>();
       </div>
       <strong>{{
         d.deviceTime || d.afk || d.unknown
-          ? compactDuration(uniqueTime(d, basis))
+          ? duration(uniqueTime(d, basis))
           : "—"
       }}</strong>
     </div>

@@ -98,3 +98,9 @@
 .settings-detail .account-preferences .account-sessions {
   margin-block-start: 0;
 }
+
+.settings-export-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

@@ -87,6 +87,13 @@ function escapeEditor(event: KeyboardEvent) {
   padding: 0.65rem 0.5rem;
   tab-size: 2;
 }
+@media (max-width: 739px),
+  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+  .code-gutter,
+  .code-editor textarea {
+    font-size: 16px;
+  }
+}
 .code-gutter {
   overflow: hidden;
   text-align: right;

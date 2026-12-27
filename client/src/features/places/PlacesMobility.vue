@@ -51,7 +51,7 @@ defineProps<{ data: Mobility; compact?: boolean }>();
           ></small
         >
       </div>
-      <small>{{ pair.count }} trips</small>
+      <small>{{ pair.count }} {{ pair.count === 1 ? "trip" : "trips" }}</small>
     </li>
   </ul>
 </template>

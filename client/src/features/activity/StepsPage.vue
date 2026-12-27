@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import { apiJson } from "../../shared/api";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -43,6 +43,28 @@ const bars = computed(() =>
 const max = computed(() =>
   Math.max(1, ...bars.value.map((bar) => bar.average ?? 0)),
 );
+const chart = ref<HTMLElement>();
+// Narrow screens scroll the chart, so start at the most recent periods.
+watch(
+  [chart, bars],
+  () => {
+    if (chart.value) chart.value.scrollLeft = chart.value.scrollWidth;
+  },
+  { flush: "post" },
+);
+const weekLabel = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const monthLabel = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  timeZone: "UTC",
+});
+const barLabel = (start: string) =>
+  (period.value === "weekly" ? weekLabel : monthLabel).format(
+    new Date(start + "T00:00:00Z"),
+  );
 const fmt = (n: number | null | undefined) =>
   n == null ? "—" : extendedNumber.format(n);
 const refresh = useRecordRefresh({
@@ -99,6 +121,7 @@ onMounted(load);
           </select></PageToolbar
         >
         <div
+          ref="chart"
           class="steps-period-chart"
           role="list"
           aria-label="Average daily steps by period"
@@ -129,9 +152,7 @@ onMounted(load);
                 :style="{ height: (bar.average / max) * 100 + '%' }"
               ></span>
             </div>
-            <small>{{
-              period === "weekly" ? bar.start.slice(5) : bar.start.slice(0, 7)
-            }}</small>
+            <small>{{ barLabel(bar.start) }}</small>
           </div>
         </div>
         <p class="muted">
@@ -160,7 +181,12 @@ onMounted(load);
             </tr>
           </tbody>
         </table>
-        <button v-if="limit < dates.length" type="button" @click="limit += 30">
+        <button
+          v-if="limit < dates.length"
+          class="list-more"
+          type="button"
+          @click="limit += 30"
+        >
           Show older days
         </button>
       </section>

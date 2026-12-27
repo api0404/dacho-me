@@ -47,7 +47,6 @@ import {
   ongoingVisit,
   isTrailingUnknown,
   locationSegmentLabel,
-  segmentDuration,
   segmentEvidence,
   canCreateZoneAt,
   reconstructedTime,
@@ -126,11 +125,6 @@ function recentVisitStart(value: number) {
     day: "2-digit",
   }).format(value);
   return localDay === config.value?.today ? time(value) : stamp(value);
-}
-function compactDuration(value: number) {
-  return duration(value)
-    .replace(/(\d+) h/g, "$1h")
-    .replace(/(\d+) min/g, "$1m");
 }
 const query = computed(
   () =>
@@ -647,7 +641,7 @@ watch(tab, () => {
                       :aria-label="duration(overview.today.totals.known)"
                       :title="duration(overview.today.totals.known)"
                     >
-                      {{ compactDuration(overview.today.totals.known) }}
+                      {{ duration(overview.today.totals.known) }}
                     </dd>
                   </div>
                   <div>
@@ -1027,7 +1021,7 @@ watch(tab, () => {
                               locationSegmentLabel(item, !!(zone || category))
                             }}</strong>
                             <small
-                              >{{ segmentDuration(item.end - item.start)
+                              >{{ duration(item.end - item.start)
                               }}<template v-if="segmentEvidence(item)">
                                 · {{ segmentEvidence(item) }}</template
                               ></small
@@ -1043,7 +1037,7 @@ watch(tab, () => {
                           <small v-for="part in item.parts" :key="part.start">
                             {{ time(part.start) }}–{{ time(part.end) }} ·
                             {{ locationSegmentLabel(part) }} ·
-                            {{ segmentDuration(part.end - part.start)
+                            {{ duration(part.end - part.start)
                             }}<template v-if="part.reconstructed">
                               · Reconstructed</template
                             >
@@ -1055,7 +1049,7 @@ watch(tab, () => {
                           locationSegmentLabel(item, !!(zone || category))
                         }}</span>
                         <small
-                          >{{ segmentDuration(item.end - item.start)
+                          >{{ duration(item.end - item.start)
                           }}{{
                             item.sampleCount
                               ? " · " +

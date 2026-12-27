@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import { onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
@@ -55,10 +56,6 @@ watch(
   },
 );
 onMounted(load);
-function duration(seconds: number) {
-  const m = Math.round(seconds / 60);
-  return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "min";
-}
 function time(instant: string, timezone: string) {
   return new Intl.DateTimeFormat(undefined, {
     timeZone: timezone,
@@ -112,7 +109,7 @@ async function decide(item: Suggestion, decision: "confirmed" | "dismissed") {
             }}</small
           >
         </div>
-        <strong>{{ duration(item.durationSeconds) }}</strong>
+        <strong>{{ formatDuration(item.durationSeconds) }}</strong>
       </div>
       <div class="page-toolbar-controls">
         <button

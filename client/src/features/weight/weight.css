@@ -233,6 +233,16 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+@media (max-width: 739px),
+  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+  .weight-list-scroll {
+    max-block-size: none;
+    overflow-y: visible;
+  }
+}
+.weight-page .weight-list-more {
+  margin: 10px var(--weight-inset) 14px;
+}
 .weight-list-scroll:focus-visible {
   outline: 1px solid var(--text);
   outline-offset: -2px;

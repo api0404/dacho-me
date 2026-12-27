@@ -100,7 +100,7 @@ try {
   assert.equal(await page.locator(".places-overview-layout").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 1);
   const todayStats = page.locator(".places-today-stats dd").first();
   assert.equal(await todayStats.innerText(), "2h 0m");
-  assert.equal(await todayStats.getAttribute("aria-label"), "2 h 0 min");
+  assert.equal(await todayStats.getAttribute("aria-label"), "2h 0m");
   assert.equal(await todayStats.evaluate(el => getComputedStyle(el).whiteSpace), "nowrap");
   const recentStart = page.locator(".places-recent-visit-start").first();
   assert.equal(await recentStart.innerText(), await page.evaluate(value => new Intl.DateTimeFormat(undefined, { timeZone: "Europe/Vienna", timeStyle: "short" }).format(value), visit.start));
@@ -136,9 +136,9 @@ try {
   assert.equal(await page.locator(".places-time-pending").count(), 1);
   await page.getByRole("group", { name: "Day timeline" }).getByRole("button", { name: /Training Studio/ }).click();
   await page.locator(".places-time-selection").getByText("Training Studio", { exact: true }).waitFor();
-  assert.equal(await page.locator(".places-history-stats dd").first().innerText(), "2 h 0 min");
+  assert.equal(await page.locator(".places-history-stats dd").first().innerText(), "2h 0m");
   await page.getByRole("region", { name: "Timeline", exact: true }).getByRole("button", { name: /Training Studio/ }).click();
-  await page.getByText("4 min unconfirmed since last update", { exact: false }).waitFor();
+  await page.getByText("4m unconfirmed since last update", { exact: false }).waitFor();
   await page.getByRole("region", { name: "Timeline", exact: true }).getByRole("button", { name: /Training Studio/ }).click();
   assert.equal(mapRequests, 0, "Closed History map does not fetch geometry");
   await page.getByRole("button", { name: "Map", exact: true }).click();
@@ -350,7 +350,7 @@ try {
   });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   assert.equal(await tileFilter(), "none");
-  assert.equal(await fix.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(196, 61, 50)");
+  assert.equal(await fix.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(181, 52, 42)");
   assert.equal(await pin.evaluate(el => getComputedStyle(el).backgroundColor), originalZoneColor, "Zone category color is independent of the theme accent");
   await page.getByRole("link", { name: "History", exact: true }).first().click();
   await page.locator(".places-history-layout").waitFor();

@@ -93,7 +93,7 @@ try {
   const evidence=page.locator(".digital-evidence-values");
   // The initial Overview may still be visible while refresh first reloads config.
   // Wait for the new daily response, not the previous report's heading.
-  await evidence.getByText("5 s",{exact:true}).waitFor();
+  await evidence.getByText("5s",{exact:true}).waitFor();
   const refreshed=page.waitForResponse(response=>{
     const url=new URL(response.url());
     return url.pathname==="/api/digital-activity/overview"&&
@@ -101,24 +101,24 @@ try {
   });
   await page.getByRole("button",{name:"Refresh",exact:true}).click();
   await (await refreshed).finished();
-  await evidence.getByText("5 s",{exact:true}).waitFor();
+  await evidence.getByText("5s",{exact:true}).waitFor();
   await stats.getByText("Estimated active time",{exact:true}).waitFor();
   assert.equal(await basis.getByRole("button",{name:"Estimated",exact:true}).getAttribute("aria-pressed"),"true");
   assert.equal(await stats.locator("dd").first().innerText(),"1h 2m");
-  assert.deepEqual(await evidence.locator("dd").allTextContents(),["1 h 0 min","2 min","5 s"]);
+  assert.deepEqual(await evidence.locator("dd").allTextContents(),["1h 0m","2m","5s"]);
   const gaming=distribution.locator("li").filter({hasText:"Gaming"});
-  assert.match(await gaming.innerText(),/2 min/);
+  assert.match(await gaming.innerText(),/2m/);
   await basis.getByRole("button",{name:"Confirmed",exact:true}).click();
   await stats.getByText("Confirmed active time",{exact:true}).waitFor();
   assert.equal(await stats.locator("dd").first().innerText(),"1h 0m");
   assert.equal(await gaming.count(),0,"inferred-only category excluded from confirmed rankings");
   await basis.getByRole("button",{name:"Estimated",exact:true}).click();
   await distribution.getByRole("button",{name:"App",exact:true}).click();
-  assert.match(await distribution.locator("li").filter({hasText:"rainbowsix"}).innerText(),/2 min/);
+  assert.match(await distribution.locator("li").filter({hasText:"rainbowsix"}).innerText(),/2m/);
   await distribution.getByRole("button",{name:"Domain",exact:true}).click();
-  assert.match(await distribution.locator("li").filter({hasText:"example.com"}).innerText(),/20 s/);
+  assert.match(await distribution.locator("li").filter({hasText:"example.com"}).innerText(),/20s/);
   await distribution.getByRole("button",{name:"Category",exact:true}).click();
-  assert.match(await gaming.innerText(),/2 min/);
+  assert.match(await gaming.innerText(),/2m/);
   await page.getByRole("heading",{name:"Device comparison & coverage",exact:true}).waitFor();
   await page.getByRole("button",{name:"Categorize example.com",exact:true}).click();
   const categorySheet=page.getByRole("dialog",{name:"Assign category",exact:true});
@@ -137,14 +137,14 @@ try {
   await tabs.getByRole("link",{name:"History",exact:true}).click();
   await page.getByRole("heading",{name:"Timeline",exact:true}).waitFor();
   assert.equal(await stats.locator("dd").first().innerText(),"1h 2m");
-  assert.match(await gaming.innerText(),/2 min/);
+  assert.match(await gaming.innerText(),/2m/);
   const entries=page.locator(".digital-hour .tracker-history-event");
   assert.equal(await entries.count(),3,"short uncertain intervals hidden, inferred foreground retained and adjacent identical spans merged");
    const inferred=entries.filter({hasText:"rainbowsix"});
    assert.match(await inferred.innerText(),/Inferred active.*conflicting AFK status/i);
    assert.equal(await page.locator('.digital-segment[data-state="inferred"]').count(),1);
   assert.match(await entries.first().innerText(),/example\.com/);
-  assert.match(await entries.first().innerText(),/20 s/);
+  assert.match(await entries.first().innerText(),/20s/);
   assert.match(await entries.first().innerText(),/Education/);
   assert.match(await entries.last().innerText(),/code/);
   await page.getByText("Timeline filters",{exact:true}).click();

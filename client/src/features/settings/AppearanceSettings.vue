@@ -227,7 +227,7 @@ fieldset p {
 .appearance-mini {
   --mini-bg: #fff;
   --mini-panel: #edf0f3;
-  --mini-ink: #c43d32;
+  --mini-ink: #b5342a;
   display: grid;
   gap: 7px;
   padding: 8px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import WidgetPlot from "./WidgetPlot.vue";
 import PlaceActivitySuggestions from "../physical-activity/PlaceActivitySuggestions.vue";
 import WidgetCard from "./WidgetCard.vue";
@@ -47,7 +48,7 @@ import { useDeviceHomeLayout } from "./deviceLayout";
 import { today, formatDay } from "../nutrition/types";
 import { kgText, weightTargetGap, weightGoalLabel } from "../weight/model";
 import { previousStepWindow } from "../activity/model";
-import { durationLabel, sessionLabel } from "../training/model";
+import { sessionLabel } from "../training/model";
 import {
   recordedDuration,
   trainingOverview,
@@ -984,7 +985,7 @@ onUnmounted(() => {
                     label="Workout"
                   />
                   <p v-if="workoutDuration" class="home-note">
-                    {{ durationLabel(workoutDuration) }} recorded
+                    {{ formatDuration(workoutDuration) }} recorded
                   </p>
                   <p v-if="workout.next" class="home-note">
                     Next workout · {{ workout.next.name }} ·

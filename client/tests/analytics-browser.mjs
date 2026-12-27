@@ -40,7 +40,7 @@ try{
   await page.locator(".analytics-builder > summary").click();
   await page.getByRole("button",{name:"Run analysis",exact:true}).waitFor();
   await page.mouse.move(0, 0);
-  for (const [theme, expected] of [["dark", "rgb(111, 159, 231)"], ["light", "rgb(196, 61, 50)"], ["dark", "rgb(111, 159, 231)"]]) {
+  for (const [theme, expected] of [["dark", "rgb(111, 159, 231)"], ["light", "rgb(181, 52, 42)"], ["dark", "rgb(111, 159, 231)"]]) {
     await page.evaluate(value => {
       localStorage.setItem("dacho-theme", value);
       window.dispatchEvent(new StorageEvent("storage", { key: "dacho-theme" }));

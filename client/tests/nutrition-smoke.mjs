@@ -151,7 +151,7 @@ try {
     assert.equal(layout, width >= 701 ? 2 : 1);
     await page.close();
   }
-  // Use a crowded day and a broad catalog search to exercise both scroll regions.
+  // A crowded day and a broad search: desktop lists scroll in place, phone lists grow with the page.
   const savedFoods = foods;
   foods = Array.from({ length: 36 }, (_, index) => ({
     ...yogurt, id: "fixture-food-" + index, name: "Fixture Food " + (index + 1),
@@ -163,17 +163,20 @@ try {
   }));
   for (const width of [390, 1280]) {
     const crowded = await open(width);
+    const phone = width < 701;
     const quick = crowded.getByRole("region", { name: "Foods to add" });
     const log = crowded.getByRole("region", { name: "Logged food entries" });
     const search = crowded.getByRole("searchbox", { name: "Search foods to add" });
     await search.fill("Fixture");
-    await crowded.getByText("36 matches").waitFor();
+    await crowded.getByText(phone ? "36 matches · first 20" : "36 matches", { exact: true }).waitFor();
+    assert.equal(await quick.getByRole("button", { name: /^Add Fixture Food/ }).count(), phone ? 20 : 36);
     const list = async region => region.evaluate(el => ({
       size: el.clientHeight, content: el.scrollHeight, top: el.scrollTop,
     }));
     for (const region of [quick, log]) {
       const dimensions = await list(region);
-      assert.ok(dimensions.content > dimensions.size && dimensions.size <= 440);
+      if (phone) assert.ok(dimensions.content <= dimensions.size + 1, "phone lists do not scroll inside the page");
+      else assert.ok(dimensions.content > dimensions.size && dimensions.size <= 440);
     }
     assert.equal(await crowded.evaluate(() =>
       document.documentElement.scrollHeight <= Math.max(innerHeight, document.body.offsetHeight) + 1
@@ -183,17 +186,19 @@ try {
     assert.equal(await row.getByRole("button", { name: "Edit", exact: true }).count(), 0);
     const panel = crowded.locator(".nutrition-panel").first();
     assert.equal(await panel.evaluate(el => getComputedStyle(el).borderTopLeftRadius), "14px");
-    const searchTop = await search.evaluate(el => el.getBoundingClientRect().top);
-    await quick.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    assert.ok((await list(quick)).top > 0);
-    assert.equal((await list(log)).top, 0);
-    assert.equal(await search.evaluate(el => el.getBoundingClientRect().top), searchTop);
-    await search.fill("Food 1");
-    assert.equal((await list(quick)).top, 0);
+    if (!phone) {
+      const searchTop = await search.evaluate(el => el.getBoundingClientRect().top);
+      await quick.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      assert.ok((await list(quick)).top > 0);
+      assert.equal((await list(log)).top, 0);
+      assert.equal(await search.evaluate(el => el.getBoundingClientRect().top), searchTop);
+      await search.fill("Food 1");
+      assert.equal((await list(quick)).top, 0);
 
-    await log.focus();
-    await log.press("End");
-    await crowded.waitForFunction(() => document.querySelector('[aria-label="Logged food entries"]')?.scrollTop > 0);
+      await log.focus();
+      await log.press("End");
+      await crowded.waitForFunction(() => document.querySelector('[aria-label="Logged food entries"]')?.scrollTop > 0);
+    }
     const last = log.getByRole("listitem").last();
     await last.getByRole("button", { name: "Details for Fixture Food 24" }).click();
     await last.getByText("An entry note that can be opened when needed.", { exact: true }).waitFor();

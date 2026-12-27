@@ -430,3 +430,42 @@ body.app-surface {
 .dashboard-page .dashboard-panel:has(> .page-toolbar) {
   overflow: clip;
 }
+/* Inside a panel, the sticky bar takes the panel's surface instead of the page's. */
+.dashboard-page .page-body .dashboard-panel > .page-toolbar {
+  background: var(--panel);
+}
+@media (max-width: 739px),
+  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+  /* iOS zooms the page when a focused field is smaller than 16px. */
+  :is(.dashboard-page, .account-page, .site-frame)
+    :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+}
+/* Text links keep their size but get a comfortable tap area. */
+.dashboard-page
+  :is(
+    .dashboard-heading > a,
+    .training-section-title > a,
+    .training-preview-meta > a,
+    .training-session h3 > a,
+    .weight-goal-context > a,
+    a.weight-link
+  ) {
+  display: inline-block;
+  min-block-size: 0;
+  padding-block: 11px;
+  margin-block: -11px;
+}
+.dashboard-page :is(.workout-adherence, .timeline-coverage) > summary {
+  padding-block: 11px;
+}
+.page-heading-actions > .toolbar-icon-button {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+}
+.dashboard-page .list-more {
+  margin-block-start: 12px;
+}

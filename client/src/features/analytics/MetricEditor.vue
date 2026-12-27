@@ -67,6 +67,12 @@ function filter(key: string, value: string) {
   else delete (filters as Record<string, unknown>)[key];
   update({ filters });
 }
+const operationNames: Record<Operation, string> = {
+  avg: "Average",
+  sum: "Total",
+  min: "Lowest",
+  max: "Highest",
+};
 const filterNames: Record<string, string> = {
   exerciseVariantId: "Exercise variant",
   foodId: "Food",
@@ -95,7 +101,7 @@ const filterNames: Record<string, string> = {
         {{ metric.description }} · {{ metric.unit }}
       </p>
       <label
-        >Aggregation
+        >Summarize as
         <select
           :aria-label="label + ' aggregation'"
           :value="modelValue.aggregation ?? metric.defaultAggregation"
@@ -111,7 +117,7 @@ const filterNames: Record<string, string> = {
             :key="op"
             :value="op"
           >
-            {{ op }}
+            {{ operationNames[op] }}
           </option>
         </select>
       </label>
@@ -164,7 +170,7 @@ const filterNames: Record<string, string> = {
       </template>
       <div v-if="metric.supportsRolling" class="analytics-two">
         <label
-          >Window (days)
+          >Rolling window (days)
           <input
             :aria-label="label + ' window days'"
             type="number"
@@ -186,7 +192,7 @@ const filterNames: Record<string, string> = {
           />
         </label>
         <label
-          >Lag (days)
+          >Shift back (days)
           <input
             :aria-label="label + ' lag days'"
             type="number"
@@ -214,10 +220,11 @@ const filterNames: Record<string, string> = {
             })
           "
         />
-        Exclude anchor day</label
+        Leave out the day itself</label
       >
       <p v-if="metric.supportsLag" class="muted analytics-description">
-        Positive lag reads earlier days; zero window uses the aligned day.
+        A rolling window of 0 uses only the day itself. A shift of 7 uses the
+        value from 7 days earlier.
       </p>
     </template>
   </fieldset>

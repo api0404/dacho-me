@@ -1,3 +1,4 @@
+import { formatDuration } from "../../shared/format";
 export type Coordinate = { lat: number; lon: number };
 export type Device = {
   id: string;
@@ -176,12 +177,7 @@ export const daysAfter = (day: string, delta: number) =>
   new Date(Date.parse(day + "T00:00:00Z") + delta * 86400_000)
     .toISOString()
     .slice(0, 10);
-export function duration(ms: number) {
-  const minutes = Math.round(ms / 60_000);
-  return minutes >= 60
-    ? `${Math.floor(minutes / 60)} h ${minutes % 60} min`
-    : `${minutes} min`;
-}
+export const duration = (ms: number) => formatDuration(ms / 1000);
 export const coordinate = ({ lat, lon }: Coordinate) =>
   `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 export const stampLabel = (stamp: number, timezone: string) =>
@@ -285,12 +281,9 @@ export function locationSegmentLabel(span: Span, filtered = false) {
   return filtered ? "No data or outside filters" : "No location data";
 }
 
-export function segmentDuration(ms: number) {
-  return ms > 0 && ms < 60_000 ? "<1 min" : duration(ms);
-}
 export function segmentEvidence(span: Span) {
   return span.reconstructedMilliseconds
-    ? segmentDuration(span.reconstructedMilliseconds) + " reconstructed"
+    ? duration(span.reconstructedMilliseconds) + " reconstructed"
     : span.type === "movement"
       ? "Estimated movement"
       : "";

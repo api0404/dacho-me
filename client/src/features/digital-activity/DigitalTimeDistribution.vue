@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { duration, percent } from "./report-format";
+import { distinctColors, duration, percent } from "./report-format";
 import type { Report } from "./types";
 
 const props = defineProps<{
@@ -38,19 +38,10 @@ const ranks = computed(() => {
     );
 });
 
-const palette = [
-  "#769bc9",
-  "#79a98f",
-  "#b69156",
-  "#a58abf",
-  "#c88383",
-  "#779ca6",
-];
-const rankColor = (name: string) =>
-  palette[
-    Array.from(name).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) %
-      palette.length
-  ];
+const shown = computed(() => ranks.value.slice(0, 15));
+const colors = computed(() =>
+  distinctColors(shown.value.map((item) => item.name)),
+);
 </script>
 
 <template>
@@ -81,7 +72,7 @@ const rankColor = (name: string) =>
       }}
     </p>
     <ul v-else class="tracker-distribution-list">
-      <li v-for="item in ranks.slice(0, 15)" :key="item.name">
+      <li v-for="item in shown" :key="item.name">
         <div class="tracker-entry">
           <button
             v-if="group !== 'Category'"
@@ -95,12 +86,12 @@ const rankColor = (name: string) =>
           >
             <i
               class="digital-rank-dot"
-              :style="{ background: rankColor(item.name) }"
+              :style="{ background: colors.get(item.name) }"
             />{{ item.name }} <small>· Category</small></button
           ><span v-else class="tracker-distribution-label"
             ><i
               class="digital-rank-dot"
-              :style="{ background: rankColor(item.name) }"
+              :style="{ background: colors.get(item.name) }"
             />{{ item.name }}</span
           ><strong>{{ duration(item.milliseconds) }}</strong>
         </div>
@@ -108,7 +99,7 @@ const rankColor = (name: string) =>
           <span
             :style="{
               width: percent(item.milliseconds, total) + '%',
-              background: rankColor(item.name),
+              background: colors.get(item.name),
             }"
           />
         </div>

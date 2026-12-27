@@ -414,7 +414,7 @@ const canRun = computed(() =>
       ></PageTabs
     >
     <div class="page-body dashboard-stack">
-      <p v-if="loading" role="status">Loading authorized metrics…</p>
+      <p v-if="loading" role="status">Loading metrics…</p>
       <p v-if="error" class="analytics-error" role="alert">
         {{ error }}
         <button v-if="!metrics.length" type="button" @click="load">
@@ -423,7 +423,9 @@ const canRun = computed(() =>
       </p>
       <template v-if="!loading && metrics.length">
         <template v-if="view === 'overview'">
-          <section class="analytics-overview-section">
+          <section
+            class="dashboard-panel dashboard-inset analytics-overview-section"
+          >
             <h2>Discover insights</h2>
             <p class="muted">
               Explore associations across your available data. Results depend on
@@ -439,7 +441,7 @@ const canRun = computed(() =>
           </section>
           <section
             v-if="quickAnalyses.length"
-            class="analytics-overview-section"
+            class="dashboard-panel dashboard-inset analytics-overview-section"
           >
             <h2>Quick analyses</h2>
             <button
@@ -455,7 +457,9 @@ const canRun = computed(() =>
               ><span aria-hidden="true">›</span>
             </button>
           </section>
-          <section class="analytics-overview-section">
+          <section
+            class="dashboard-panel dashboard-inset analytics-overview-section"
+          >
             <div class="analytics-panel-heading">
               <h2>Saved queries</h2>
               <a :href="href('saved')">Manage</a>
@@ -488,155 +492,156 @@ const canRun = computed(() =>
             <summary>
               {{ results ? "Edit analysis" : "Analysis settings" }}
             </summary>
-            <div class="analytics-panel-heading">
-              <h2>Query</h2>
-              <span class="muted">{{ metrics.length }} available metrics</span>
-            </div>
-            <div class="analytics-dates">
-              <label
-                >From
-                <DatePicker
-                  v-model="draft.start"
-                  label="Start date"
-                  :max="draft.end"
-              /></label>
-              <label
-                >To
-                <DatePicker
-                  v-model="draft.end"
-                  label="End date"
-                  :min="draft.start"
-                  :max="draft.mode === 'discover' ? dateAt(-1) : dateAt()"
-              /></label>
-              <div class="analytics-presets">
-                <button
-                  v-for="days in [30, 60, 90]"
-                  :key="days"
-                  type="button"
-                  @click="setPeriod(days)"
-                >
-                  {{ days }}d
-                </button>
-              </div>
-            </div>
-            <template v-if="draft.mode !== 'discover'">
-              <label
-                >Observation grain
-                <select
-                  v-model="draft.grain"
-                  aria-label="Observation grain"
-                  @change="draft.groupBy = ''"
-                >
-                  <option value="day">Day</option>
-                  <option value="week">Week</option>
-                  <option value="month">Month</option>
-                  <option value="training_session">Training session</option>
-                </select>
-              </label>
-              <label v-if="draft.mode === 'query' && draft.grain === 'day'"
-                >Group by
-                <select v-model="draft.groupBy">
-                  <option value="">Calendar date</option>
-                  <option value="weekday">Weekday</option>
-                </select>
-              </label>
-              <div class="analytics-editor-grid">
-                <MetricEditor
-                  v-model="draft.x"
-                  :metrics="metrics"
-                  :label="draft.mode === 'correlate' ? 'X' : 'Metric 1'"
-                />
-                <MetricEditor
-                  v-if="draft.mode === 'correlate' || draft.second"
-                  v-model="draft.y"
-                  :metrics="metrics"
-                  :label="draft.mode === 'correlate' ? 'Y' : 'Metric 2'"
-                />
-              </div>
-              <label v-if="draft.mode === 'query'" class="analytics-check"
-                ><input v-model="draft.second" type="checkbox" /> Compare a
-                second metric</label
-              >
-              <p v-if="draft.grain === 'training_session'" class="muted">
-                Daily metrics need an explicit prior window or lag. Journal
-                ratings use explicit workout references.
-              </p>
-            </template>
-            <template v-else>
-              <p class="muted">
-                Automatic search uses up to 12 authorized daily metrics over
-                30–90 elapsed days. Select metrics to override the automatic
-                selection.
-              </p>
-              <details class="analytics-discovery-picker">
-                <summary>
-                  {{
-                    draft.discoveryMetrics.length
-                      ? draft.discoveryMetrics.length + " selected"
-                      : "Automatic metric selection"
-                  }}
-                </summary>
-                <input
-                  v-model="metricSearch"
-                  type="search"
-                  placeholder="Find metrics"
-                  aria-label="Find discovery metrics"
-                />
-                <div class="analytics-check-list">
-                  <label
-                    v-for="m in availableDiscovery"
-                    :key="m.id"
-                    class="analytics-check"
-                    ><input
-                      type="checkbox"
-                      :checked="draft.discoveryMetrics.includes(m.id)"
-                      :disabled="
-                        draft.discoveryMetrics.length >= 12 &&
-                        !draft.discoveryMetrics.includes(m.id)
-                      "
-                      @change="toggleMetric(m.id)"
-                    />{{ m.label }}
-                    <small class="muted">{{ m.source }}</small></label
+            <div class="analytics-fields">
+              <div class="analytics-dates">
+                <label
+                  >From
+                  <DatePicker
+                    v-model="draft.start"
+                    label="Start date"
+                    :max="draft.end"
+                /></label>
+                <label
+                  >To
+                  <DatePicker
+                    v-model="draft.end"
+                    label="End date"
+                    :min="draft.start"
+                    :max="draft.mode === 'discover' ? dateAt(-1) : dateAt()"
+                /></label>
+                <div class="analytics-presets">
+                  <button
+                    v-for="days in [30, 60, 90]"
+                    :key="days"
+                    type="button"
+                    @click="setPeriod(days)"
                   >
+                    {{ days }} days
+                  </button>
                 </div>
-              </details>
-              <label v-if="exercises.length"
-                >Optional exercise for curated workout comparisons
-                <select v-model="draft.exerciseVariantId">
-                  <option value="">None</option>
-                  <option
-                    v-for="e in exercises"
-                    :key="e.value"
-                    :value="String(e.value)"
-                  >
-                    {{ e.label }}
-                  </option>
-                </select>
-              </label>
-            </template>
-            <div class="analytics-actions">
-              <button
-                type="button"
-                class="analytics-primary"
-                :disabled="busy || !canRun"
-                @click="run()"
-              >
-                {{
-                  busy
-                    ? "Analyzing…"
-                    : draft.mode === "discover"
-                      ? "Discover insights"
-                      : "Run analysis"
-                }}</button><span v-if="dirty" class="muted"
-                >Settings changed — run again to update.</span
-              ><span
-                v-if="
-                  draft.mode === 'discover' &&
-                  draft.discoveryMetrics.length === 1
-                "
-                class="muted"
-                >Select at least two metrics, or use automatic selection.</span
-              >
+              </div>
+              <template v-if="draft.mode !== 'discover'">
+                <div class="analytics-two">
+                  <label
+                    >One value per
+                    <select
+                      v-model="draft.grain"
+                      aria-label="One value per"
+                      @change="draft.groupBy = ''"
+                    >
+                      <option value="day">Day</option>
+                      <option value="week">Week</option>
+                      <option value="month">Month</option>
+                      <option value="training_session">Training session</option>
+                    </select>
+                  </label>
+                  <label v-if="draft.mode === 'query' && draft.grain === 'day'"
+                    >Group by
+                    <select v-model="draft.groupBy">
+                      <option value="">Calendar date</option>
+                      <option value="weekday">Weekday</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="analytics-editor-grid">
+                  <MetricEditor
+                    v-model="draft.x"
+                    :metrics="metrics"
+                    label="First metric"
+                  />
+                  <MetricEditor
+                    v-if="draft.mode === 'correlate' || draft.second"
+                    v-model="draft.y"
+                    :metrics="metrics"
+                    label="Second metric"
+                  />
+                </div>
+                <label v-if="draft.mode === 'query'" class="analytics-check"
+                  ><input v-model="draft.second" type="checkbox" /> Compare a
+                  second metric</label
+                >
+                <p v-if="draft.grain === 'training_session'" class="muted">
+                  For training sessions, set a rolling window or a shift for
+                  daily metrics. Journal ratings are taken from entries linked
+                  to the workout.
+                </p>
+              </template>
+              <template v-else>
+                <p class="muted">
+                  Searches up to 12 daily metrics over 30–90 days. Choose
+                  metrics yourself to search only those.
+                </p>
+                <details class="analytics-discovery-picker">
+                  <summary>
+                    {{
+                      draft.discoveryMetrics.length
+                        ? draft.discoveryMetrics.length + " selected"
+                        : "Automatic metric selection"
+                    }}
+                  </summary>
+                  <input
+                    v-model="metricSearch"
+                    type="search"
+                    placeholder="Find metrics"
+                    aria-label="Find discovery metrics"
+                  />
+                  <div class="analytics-check-list">
+                    <label
+                      v-for="m in availableDiscovery"
+                      :key="m.id"
+                      class="analytics-check"
+                      ><input
+                        type="checkbox"
+                        :checked="draft.discoveryMetrics.includes(m.id)"
+                        :disabled="
+                          draft.discoveryMetrics.length >= 12 &&
+                          !draft.discoveryMetrics.includes(m.id)
+                        "
+                        @change="toggleMetric(m.id)"
+                      />{{ m.label }}
+                      <small class="muted">{{ m.source }}</small></label
+                    >
+                  </div>
+                </details>
+                <label v-if="exercises.length"
+                  >Exercise to compare with workouts (optional)
+                  <select v-model="draft.exerciseVariantId">
+                    <option value="">None</option>
+                    <option
+                      v-for="e in exercises"
+                      :key="e.value"
+                      :value="String(e.value)"
+                    >
+                      {{ e.label }}
+                    </option>
+                  </select>
+                </label>
+              </template>
+              <div class="analytics-actions">
+                <button
+                  type="button"
+                  class="analytics-primary"
+                  :disabled="busy || !canRun"
+                  @click="run()"
+                >
+                  {{
+                    busy
+                      ? "Analyzing…"
+                      : draft.mode === "discover"
+                        ? "Discover insights"
+                        : "Run analysis"
+                  }}</button><span v-if="dirty" class="muted"
+                  >Settings changed — run again to update.</span
+                ><span
+                  v-if="
+                    draft.mode === 'discover' &&
+                    draft.discoveryMetrics.length === 1
+                  "
+                  class="muted"
+                  >Select at least two metrics, or use automatic
+                  selection.</span
+                >
+              </div>
             </div>
           </details>
           <details
@@ -647,37 +652,43 @@ const canRun = computed(() =>
               Saved queries
               <span class="muted">{{ saved.length }} · This browser</span>
             </summary>
-            <div class="analytics-actions">
-              <input
-                v-model="name"
-                maxlength="80"
-                placeholder="Query name"
-                aria-label="Query name"
-              /><button type="button" :disabled="!name.trim()" @click="save">
-                Save query
-              </button>
+            <div class="analytics-fields">
+              <div class="analytics-actions">
+                <input
+                  v-model="name"
+                  maxlength="80"
+                  placeholder="Query name"
+                  aria-label="Query name"
+                /><button type="button" :disabled="!name.trim()" @click="save">
+                  Save query
+                </button>
+              </div>
+              <div v-if="saved.length" class="analytics-actions">
+                <select v-model="selectedSaved" aria-label="Saved query">
+                  <option value="">Choose saved query</option>
+                  <option v-for="s in saved" :key="s.id" :value="s.id">
+                    {{ s.name }}
+                  </option></select
+                ><button
+                  type="button"
+                  :disabled="!selectedSaved"
+                  @click="restore"
+                >
+                  Load</button
+                ><button
+                  type="button"
+                  :disabled="!selectedSaved"
+                  @click="remove"
+                >
+                  Remove
+                </button>
+              </div>
+              <p v-if="saveError" role="alert">{{ saveError }}</p>
+              <p class="muted">
+                Only query definitions are saved. Results are recomputed from
+                current records.
+              </p>
             </div>
-            <div v-if="saved.length" class="analytics-actions">
-              <select v-model="selectedSaved" aria-label="Saved query">
-                <option value="">Choose saved query</option>
-                <option v-for="s in saved" :key="s.id" :value="s.id">
-                  {{ s.name }}
-                </option></select
-              ><button
-                type="button"
-                :disabled="!selectedSaved"
-                @click="restore"
-              >
-                Load</button
-              ><button type="button" :disabled="!selectedSaved" @click="remove">
-                Remove
-              </button>
-            </div>
-            <p v-if="saveError" role="alert">{{ saveError }}</p>
-            <p class="muted">
-              Only query definitions are saved. Results are recomputed from
-              current records.
-            </p>
           </details>
           <section
             v-if="results && view !== 'saved'"
@@ -689,6 +700,7 @@ const canRun = computed(() =>
               <span class="muted">{{ results.start }} – {{ results.end }}</span>
             </div>
             <p v-if="query || correlation" class="muted">
+              One value per
               {{ (query ?? correlation)?.grain.replaceAll("_", " ") }} ·
               {{ (query ?? correlation)?.timezone }}
             </p>
@@ -1043,8 +1055,10 @@ const canRun = computed(() =>
 .analytics-overview-section {
   display: grid;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+}
+.analytics-overview-section > .analytics-quick-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 .analytics-overview-section > button.analytics-primary {
   justify-self: start;

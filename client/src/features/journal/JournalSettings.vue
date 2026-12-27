@@ -124,8 +124,10 @@ async function saveDefaults() {
         <div>
           <strong>{{ m.name }} {{ m.archived ? "(Archived)" : "" }}</strong>
           <p>
-            {{ m.minimum }}–{{ m.maximum }} {{ m.unit }} · {{ m.lowAnchor }} /
-            {{ m.highAnchor }}
+            {{ m.minimum }}–{{ m.maximum }} {{ m.unit
+            }}<template v-if="m.lowAnchor || m.highAnchor">
+              · {{ m.lowAnchor || "—" }} / {{ m.highAnchor || "—" }}</template
+            >
           </p>
         </div>
         <button type="button" @click="metricDraft = { ...m }">Edit</button>

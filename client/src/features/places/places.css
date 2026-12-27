@@ -154,6 +154,9 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+.places-page dl.places-history-stats dd {
+  font-size: clamp(1rem, 4.6vw, 1.4rem);
+}
 .places-page .places-history-content {
   gap: 12px;
 }

@@ -27,7 +27,7 @@ async function load() {
 onMounted(load);
 </script>
 <template>
-  <div class="dashboard-stack places-content">
+  <div class="places-page dashboard-stack places-content">
     <InlineNotice v-if="error" tone="error"
       >{{ error }}
       <button type="button" @click="load">Retry</button></InlineNotice

@@ -572,7 +572,7 @@ try {
   await page.getByText("Detailed readings", { exact: true }).click();
   await page.getByText("Advanced model statistics", { exact: true }).click();
   await page.getByRole("cell", { name: "+10 pp" }).waitFor();
-  await page.getByRole("button", { name: "2 h 55 min", exact: true }).click();
+  await page.getByRole("button", { name: "2h 55m", exact: true }).click();
   await page.getByRole("cell", { name: "+5 pp" }).waitFor();
   await page.getByRole("button", { name: "Archived", exact: true }).click();
   await page.getByText("No original dacho.me forecasts saved for this day and lead yet.").waitFor();
@@ -611,7 +611,7 @@ try {
   assert.equal(await page.getByText(/— RIR/).count(), 0);
   await page.locator("a.workout-back").click();
   await nav.getByRole("link", { name: "Sessions", exact: true }).click();
-  const firstSession = page.getByRole("link", { name: /Limbs B.*1h 34min/ });
+  const firstSession = page.getByRole("link", { name: /Limbs B.*1h 34m/ });
   await firstSession.waitFor();
   await page.getByRole("link", { name: /Limbs A.*Unknown duration/ }).waitFor();
   await page.setViewportSize({ width: 320, height: 860 });

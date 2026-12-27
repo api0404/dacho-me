@@ -117,4 +117,8 @@ onMounted(load);
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.settings-macro-inputs :is(label, input) {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
 </style>

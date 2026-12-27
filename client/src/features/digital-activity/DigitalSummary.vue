@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { compactDuration, duration } from "./report-format";
+import { duration } from "./report-format";
 import { summedTime, uniqueTime, type Basis } from "./activity-model";
 import type { Report } from "./types";
 
@@ -36,11 +36,7 @@ const basis = defineModel<Basis>("basis", { required: true });
         }}
       </dt>
       <dd :title="duration(uniqueTime(report, basis))">
-        {{
-          report.hasObservations
-            ? compactDuration(uniqueTime(report, basis))
-            : "—"
-        }}
+        {{ report.hasObservations ? duration(uniqueTime(report, basis)) : "—" }}
       </dd>
     </div>
     <div>
@@ -52,11 +48,7 @@ const basis = defineModel<Basis>("basis", { required: true });
         }}
       </dt>
       <dd :title="duration(summedTime(report, basis))">
-        {{
-          report.hasObservations
-            ? compactDuration(summedTime(report, basis))
-            : "—"
-        }}
+        {{ report.hasObservations ? duration(summedTime(report, basis)) : "—" }}
       </dd>
     </div>
     <div>

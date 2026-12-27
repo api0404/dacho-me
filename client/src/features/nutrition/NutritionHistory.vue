@@ -15,7 +15,8 @@ const props = defineProps<{
   history?: Summary[];
   loading: boolean;
   historyDays: number;
-  calorieGoal: number;
+  /** Missing until the account's own target has loaded. */
+  calorieGoal?: number;
 }>();
 const emit = defineEmits<{
   selectDay: [day: string];
@@ -28,10 +29,15 @@ const tracked = computed(
 const averages = computed(() => intakeAverages(props.history ?? []));
 const historyBarMax = computed(() =>
   Math.max(
-    props.calorieGoal,
+    1,
+    props.calorieGoal ?? 0,
     ...tracked.value.map((day) => day.totals.kcal ?? 0),
   ),
 );
+const over = (day: Summary) =>
+  props.calorieGoal != null && day.totals.kcal != null
+    ? Math.max(0, day.totals.kcal - props.calorieGoal)
+    : 0;
 const historyBarWidth = (kcal: number) =>
   (Math.max(0, kcal) / historyBarMax.value) * 100 + "%";
 </script>
@@ -64,7 +70,7 @@ const historyBarWidth = (kcal: number) =>
           </div>
         </div>
       </div>
-      <p class="nutrition-history-key">
+      <p v-if="calorieGoal != null" class="nutrition-history-key">
         <span class="nutrition-goal-key" aria-hidden="true"></span> Current goal
         · {{ kcal(calorieGoal) }} kcal/day
         <span class="nutrition-over-key" aria-hidden="true"></span> Above goal
@@ -95,19 +101,18 @@ const historyBarWidth = (kcal: number) =>
               <span
                 class="nutrition-history-fill"
                 :style="{
-                  width: historyBarWidth(
-                    Math.min(item.totals.kcal, calorieGoal),
-                  ),
+                  width: historyBarWidth(item.totals.kcal - over(item)),
                 }"
               ></span>
               <span
-                v-if="item.totals.kcal > calorieGoal"
+                v-if="over(item)"
                 class="nutrition-history-over"
                 :style="{
-                  width: historyBarWidth(item.totals.kcal - calorieGoal),
+                  width: historyBarWidth(over(item)),
                 }"
               ></span>
               <span
+                v-if="calorieGoal != null"
                 class="nutrition-history-goal"
                 :style="{ left: historyBarWidth(calorieGoal) }"
               ></span>
@@ -119,14 +124,12 @@ const historyBarWidth = (kcal: number) =>
                   ? "—"
                   : kcal(item.totals.kcal) + " kcal"
               }}
-              <small v-if="item.totals.kcal === calorieGoal"
+              <small
+                v-if="calorieGoal != null && item.totals.kcal === calorieGoal"
                 >Goal reached</small
               >
-              <small
-                v-else-if="
-                  item.totals.kcal !== null && item.totals.kcal > calorieGoal
-                "
-                >+{{ kcal(item.totals.kcal - calorieGoal) }} kcal over</small
+              <small v-else-if="over(item)"
+                >+{{ kcal(over(item)) }} kcal over</small
               >
             </span>
           </button>

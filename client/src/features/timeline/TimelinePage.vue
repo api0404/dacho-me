@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import { computed, ref, watch } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -11,7 +12,6 @@ import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { appUser } from "../../shared/mobile/access";
 import TimelineDay from "./TimelineDay.vue";
 import {
-  duration,
   labels,
   shift,
   sourceIcons,
@@ -134,7 +134,7 @@ const summaryFields = [
     source: "digital",
     label: "Estimated computer activity",
     key: "estimatedSeconds",
-    format: duration,
+    format: formatDuration,
   },
   {
     source: "nutrition",
@@ -147,13 +147,13 @@ const summaryFields = [
     source: "activity",
     label: "Timed activity",
     key: "elapsedSeconds",
-    format: duration,
+    format: formatDuration,
   },
   {
     source: "places",
     label: "Time in known zones",
     key: "trackedSeconds",
-    format: duration,
+    format: formatDuration,
   },
 ] as const;
 const weeklySummaryFields = computed(() =>

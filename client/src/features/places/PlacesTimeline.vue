@@ -3,7 +3,6 @@ import { computed, ref, watch } from "vue";
 import {
   duration,
   locationSegmentLabel,
-  segmentDuration,
   segmentEvidence,
   type Analysis,
   type Span,
@@ -61,7 +60,7 @@ function describe(block: Span) {
     "–" +
     time(block.end) +
     " · " +
-    segmentDuration(block.end - block.start) +
+    duration(block.end - block.start) +
     (block.reconstructed
       ? " · " + (segmentEvidence(block) || "Reconstructed GPS gap")
       : block.method

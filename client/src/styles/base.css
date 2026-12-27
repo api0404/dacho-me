@@ -65,14 +65,14 @@
   --danger: #a12732;
   --success: #26643d;
   --warning: #83541d;
-  --accent: #c43d32;
+  --accent: #b5342a;
   --accent-secondary: #a65b52;
   --accent-on: #fff;
   --primary-hover: #363b45;
   --palette-blue: #285ba4;
-  --palette-red: #c43d32;
+  --palette-red: #b5342a;
   --palette-green: #34704b;
-  --palette-amber: #986019;
+  --palette-amber: #885414;
   --palette-mono: #525660;
   --palette-default: var(--palette-red);
 }

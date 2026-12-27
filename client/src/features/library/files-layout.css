@@ -204,6 +204,13 @@
 .library-page .file-menu-actions :is(button, a):hover {
   background: var(--panel-hover);
 }
+.library-page .files-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--danger);
+}
 .library-page .files-index > .empty {
   padding: var(--dashboard-panel-padding);
 }

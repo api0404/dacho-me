@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetPlot from "./WidgetPlot.vue";
 import WidgetMetric from "./WidgetMetric.vue";
@@ -57,16 +58,11 @@ const decimal = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-function duration(seconds: number) {
-  const minutes = Math.round(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return (hours ? hours + "h " : "") + (minutes % 60) + "min";
-}
 function value(value: number | null, key: string) {
   return value == null
     ? "—"
     : key === "seconds"
-      ? duration(value)
+      ? formatDuration(value)
       : key === "kg"
         ? decimal.format(value)
         : integer.format(value);
@@ -88,7 +84,7 @@ function difference(
   return (
     (rounded > 0 ? "+" : "−") +
     (key === "seconds"
-      ? duration(Math.abs(rounded) * 60)
+      ? formatDuration(Math.abs(rounded) * 60)
       : key === "kg"
         ? decimal.format(Math.abs(rounded))
         : integer.format(Math.abs(rounded)))

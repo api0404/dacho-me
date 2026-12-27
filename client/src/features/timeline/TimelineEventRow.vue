@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { duration, labels, sourceIcons, type TimelineEvent } from "./model";
+import { formatDuration } from "../../shared/format";
+import { labels, sourceIcons, type TimelineEvent } from "./model";
 
 const props = defineProps<{
   event: TimelineEvent;
@@ -38,18 +39,11 @@ const evidence = computed(
       unknown: "Uncertain",
     })[props.event.evidence as "estimated" | "reconstructed" | "unknown"] ?? "",
 );
-function timeAmount(seconds: number) {
-  return seconds < 60
-    ? Math.round(seconds).toLocaleString() + " s"
-    : seconds < 3600
-      ? Math.round(seconds / 60).toLocaleString() + " min"
-      : duration(seconds);
-}
 const subtitle = computed(() => {
   const event = props.event;
   if (event.source === "digital" && event.metrics.estimatedSeconds != null)
     return [
-      timeAmount(event.metrics.estimatedSeconds) + " active",
+      formatDuration(event.metrics.estimatedSeconds) + " active",
       evidence.value,
     ]
       .filter(Boolean)
@@ -57,7 +51,9 @@ const subtitle = computed(() => {
   if (event.source === "places" && event.time.kind === "interval") {
     const seconds =
       (Date.parse(event.time.end) - Date.parse(event.time.start)) / 1000;
-    return [timeAmount(seconds), evidence.value].filter(Boolean).join(" · ");
+    return [formatDuration(seconds), evidence.value]
+      .filter(Boolean)
+      .join(" · ");
   }
   if (event.source === "nutrition")
     return [
@@ -92,7 +88,7 @@ const metrics = computed(() =>
         label,
         value:
           unit === "time"
-            ? timeAmount(value)
+            ? formatDuration(value)
             : value.toLocaleString() + " " + unit,
       },
     ];

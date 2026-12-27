@@ -304,7 +304,10 @@ onUnmounted(() => {
       </button>
     </div>
     <div id="file-list" class="files-index dashboard-panel dashboard-popovers">
-      <p v-if="filesError" class="empty">{{ filesError }}</p>
+      <div v-if="filesError" class="empty files-error" role="alert">
+        <span>{{ filesError }}</span>
+        <button type="button" @click="store.reload()">Retry</button>
+      </div>
       <LoadingSkeleton
         v-else-if="!files"
         class="library-list-skeleton"
@@ -343,7 +346,9 @@ onUnmounted(() => {
         {{
           storage
             ? `${formatBytes(storage.used)} used of ${formatBytes(storage.quota)} · ${formatBytes(storage.free)} free on server`
-            : "Checking storage…"
+            : filesError
+              ? "Storage use could not be loaded."
+              : "Checking storage…"
         }}
       </p>
       <button id="refresh" class="link-button" @click="store.reload()">

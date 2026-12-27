@@ -2,6 +2,7 @@
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onMounted,
   onUnmounted,
   ref,
@@ -78,6 +79,25 @@ const position = computed(() => {
 });
 const editing = ref<string>();
 const editor = ref<HTMLElement>();
+const root = ref<HTMLElement>();
+const editorHeading = ref<HTMLElement>();
+const zonesHeading = ref<HTMLElement>();
+let opener: string | undefined;
+// The editor replaces the list, so move keyboard focus with it.
+watch(
+  () => !!draft.value,
+  async (open) => {
+    if (open)
+      opener = document.activeElement?.getAttribute("aria-label") ?? undefined;
+    await nextTick();
+    if (open) return editorHeading.value?.focus({ preventScroll: true });
+    const button = [
+      ...(root.value?.querySelectorAll<HTMLElement>("button[aria-label]") ??
+        []),
+    ].find((item) => item.getAttribute("aria-label") === opener);
+    (button ?? zonesHeading.value)?.focus({ preventScroll: true });
+  },
+);
 const error = ref(""),
   notice = ref(""),
   busy = ref(false);
@@ -333,7 +353,7 @@ async function category() {
 </script>
 
 <template>
-  <div class="dashboard-stack">
+  <div ref="root" class="dashboard-stack">
     <div
       v-if="!draft"
       class="dashboard-panels places-columns places-zones-layout"
@@ -342,7 +362,7 @@ async function category() {
         class="places-section places-panel dashboard-panel dashboard-inset"
       >
         <div class="places-entry">
-          <h2>Zones</h2>
+          <h2 ref="zonesHeading" tabindex="-1">Zones</h2>
           <button
             class="places-icon-button"
             type="button"
@@ -504,7 +524,9 @@ async function category() {
       ref="editor"
       class="places-section places-panel dashboard-panel dashboard-inset"
     >
-      <h2>{{ editing ? "Edit zone" : "New zone" }}</h2>
+      <h2 ref="editorHeading" tabindex="-1">
+        {{ editing ? "Edit zone" : "New zone" }}
+      </h2>
       <form class="places-form places-zone-editor" @submit.prevent="save">
         <div class="places-zone-location">
           <ZoneAddressSearch :key="editing ?? 'new'" @select="choose" />
@@ -682,6 +704,9 @@ async function category() {
 </template>
 
 <style scoped>
+h2[tabindex="-1"]:focus {
+  outline: none;
+}
 .zone-advanced,
 .zone-radius {
   width: 100%;

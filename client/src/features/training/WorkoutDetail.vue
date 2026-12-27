@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import {
   computed,
   nextTick,
@@ -178,11 +179,7 @@ const signed = (value: number) => (value > 0 ? "+" : "") + number(value);
         <div>
           <dt>Duration</dt>
           <dd :title="durationLabel(duration)">
-            {{
-              durationLabel(
-                duration >= 60 ? Math.floor(duration / 60) * 60 : duration,
-              )
-            }}
+            {{ duration > 0 ? formatDuration(duration) : "—" }}
           </dd>
         </div>
         <div>

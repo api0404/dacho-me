@@ -7,7 +7,7 @@
   margin: 0;
 }
 .analytics-page h2 {
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 .analytics-page h3 {
   font-size: 0.98rem;
@@ -25,12 +25,9 @@
 .analytics-page input:not([type="checkbox"]) {
   max-width: 100%;
   min-width: 0;
-  font: inherit;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 10px;
+}
+.analytics-page :is(h2, .analytics-insight strong) {
+  font-weight: 550;
 }
 .analytics-page button {
   cursor: pointer;
@@ -59,6 +56,15 @@
   display: grid;
   gap: 16px;
   min-width: 0;
+}
+.analytics-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.analytics-page .muted,
+.analytics-page label:not(.analytics-check) {
+  color: var(--muted);
 }
 .analytics-panel-heading {
   display: flex;
@@ -95,7 +101,7 @@
   margin: 0;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
 }
 .analytics-metric legend {
   font-weight: 600;

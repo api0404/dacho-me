@@ -130,8 +130,3 @@ export function organizeDay(events: TimelineEvent[]) {
     untimed: events.filter((event) => event.time.kind === "date"),
   };
 }
-export function duration(seconds: number | null | undefined) {
-  if (seconds == null) return "—";
-  const m = Math.round(seconds / 60);
-  return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
-}

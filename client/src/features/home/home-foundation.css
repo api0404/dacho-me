@@ -204,6 +204,8 @@
   margin-block-end: 6px;
 }
 .widget-progress-label strong {
+  flex: none;
+  white-space: nowrap;
   color: var(--text);
   font-weight: 550;
   font-variant-numeric: tabular-nums;

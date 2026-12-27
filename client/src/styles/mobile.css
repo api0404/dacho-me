@@ -385,6 +385,9 @@
     max-width: 100%;
     scroll-margin-block: 110px;
   }
+  .has-mobile-shell .page-body .date-filter-compact > .date-control-input {
+    font-size: 16px;
+  }
   .has-mobile-shell :is(button, a, summary, label):active {
     opacity: 0.72;
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import "./gym-occupancy-history.css";
 import ChartInspection from "../../shared/ChartInspection.vue";
 import DatePicker from "../../shared/DatePicker.vue";
@@ -82,12 +83,20 @@ const quiet = computed(() =>
     undefined,
   ),
 );
-const quietCount = computed(() =>
-  quiet.value
-    ? rows.value.filter((slot) => slot.recorded === quiet.value!.recorded)
-        .length
-    : 0,
+const quietSlots = computed(() =>
+  rows.value.filter((slot) => slot.recorded === quiet.value?.recorded),
 );
+const quietLabel = computed(() => {
+  const slots = quietSlots.value;
+  if (!slots.length) return "—";
+  if (slots.length === 1) return time(slots[0].start);
+  const consecutive = slots.every(
+    (slot, i) => !i || slot.start - slots[i - 1].start === 3_600_000,
+  );
+  return consecutive
+    ? time(slots[0].start) + "–" + time(slots.at(-1)!.start + 3_600_000)
+    : slots.length + " hours tied";
+});
 const archives = computed(
   () =>
     new Map(
@@ -384,15 +393,11 @@ watch(
           <dd>{{ percent(peak?.recorded ?? null) }}</dd>
         </div>
         <div>
-          <dt>Quietest hour</dt>
+          <dt>
+            {{ quietSlots.length > 1 ? "Quietest hours" : "Quietest hour" }}
+          </dt>
           <dd>
-            <strong>{{
-              quietCount > 1
-                ? quietCount + " hours"
-                : quiet
-                  ? time(quiet.start)
-                  : "—"
-            }}</strong>
+            <strong>{{ quietLabel }}</strong>
           </dd>
           <dd>{{ percent(quiet?.recorded ?? null) }}</dd>
         </div>
@@ -526,7 +531,7 @@ watch(
         · {{ oneDecimal.format(Math.abs(improvement)) }}%
         {{ improvement >= 0 ? "lower" : "higher" }} error for dacho.me</span
       >
-      · {{ lead }} min lead
+      · {{ formatDuration(lead * 60) }} lead
     </p>
     <p v-else class="muted occupancy-method">
       {{
@@ -556,14 +561,14 @@ watch(
               :aria-pressed="lead === 55"
               @click="lead = 55"
             >
-              55 min
+              55m
             </button>
             <button
               type="button"
               :aria-pressed="lead === 175"
               @click="lead = 175"
             >
-              2 h 55 min
+              2h 55m
             </button>
           </div>
         </div>

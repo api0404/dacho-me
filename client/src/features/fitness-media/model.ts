@@ -1,3 +1,4 @@
+import { formatDuration } from "../../shared/format";
 import { formatDay } from "../nutrition/types";
 import { dayNumber, kgText } from "../weight/model";
 import {
@@ -146,16 +147,7 @@ export function comparePhotos(items: [Item, Item]) {
   const duration =
     elapsedMinutes === null
       ? `${days} ${days === 1 ? "day" : "days"}`
-      : [
-          elapsedMinutes >= 60
-            ? `${number(Math.floor(elapsedMinutes / 60))} h`
-            : "",
-          elapsedMinutes < 60 || elapsedMinutes % 60
-            ? `${number(elapsedMinutes % 60)} min`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
+      : formatDuration(elapsedMinutes * 60);
   const kg =
     before.weight && after.weight ? after.weight.kg - before.weight.kg : null;
   return {

@@ -22,7 +22,7 @@
 }
 .steps-period-chart small,
 .steps-bar-value {
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -37,7 +37,7 @@
 .steps-bar-track span {
   display: block;
   width: 100%;
-  background: var(--text);
+  background: var(--accent);
   border-radius: 4px 4px 0 0;
 }
 .steps-history {
@@ -55,7 +55,7 @@
 }
 @media (max-width: 480px) {
   .steps-period-chart {
-    grid-template-columns: repeat(12, minmax(42px, 1fr));
+    grid-template-columns: repeat(12, minmax(50px, 1fr));
     overflow-x: auto;
   }
 }
@@ -73,8 +73,8 @@
   font-size: 0.8rem;
   font-weight: 500;
 }
-.activity-day-group:first-of-type .activity-day-heading {
-  margin-top: 0;
+.dashboard-page .activity-day-group:not(:first-of-type) .activity-day-heading {
+  margin-top: 1.25rem;
 }
 .activity-day-group .activity-session-content {
   flex: 1;

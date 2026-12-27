@@ -148,6 +148,11 @@ const goalGap = computed(() =>
     : null,
 );
 const reversed = computed(() => [...ordered.value].reverse());
+// Phones scroll the page itself, so the list grows in steps.
+const listLimit = ref(10);
+const listed = computed(() =>
+  mobile.value ? reversed.value.slice(0, listLimit.value) : reversed.value,
+);
 const weeklyLabel = computed(() => {
   const rate = stats.value.weekly;
   return rate === null
@@ -744,7 +749,7 @@ onActivated(() => {
             tabindex="0"
           >
             <ul>
-              <li v-for="entry in reversed" :key="entry.id">
+              <li v-for="entry in listed" :key="entry.id">
                 <div class="weight-entry">
                   <div>
                     <strong>{{ kgText(entry.kg) }} kg</strong
@@ -823,6 +828,14 @@ onActivated(() => {
                 </form>
               </li>
             </ul>
+            <button
+              v-if="listed.length < reversed.length"
+              type="button"
+              class="weight-list-more"
+              @click="listLimit += 20"
+            >
+              Show more
+            </button>
           </div>
         </section>
       </template>

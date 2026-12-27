@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -177,15 +178,8 @@ watch([sportFilter, from, to], () => {
 watch(detailId, (id, previous) => {
   if (!id && previous) void load();
 });
-const duration = (x: number | null) => {
-  if (x === null) return "Unknown duration";
-  const total = Math.round(x / 60);
-  return (
-    (Math.floor(total / 60) ? Math.floor(total / 60) + "h " : "") +
-    (total % 60) +
-    "min"
-  );
-};
+const duration = (seconds: number | null) =>
+  seconds === null ? "Unknown duration" : formatDuration(seconds);
 const sourceLabel = (s: Session) =>
   s.origin === "skiline"
     ? "Skiline"
@@ -588,6 +582,8 @@ watch(editor, (open) => {
         </div>
         <button
           v-if="nextOffset !== null"
+          class="list-more"
+          type="button"
           :disabled="loading"
           @click="load(nextOffset!)"
         >
@@ -720,7 +716,7 @@ watch(editor, (open) => {
                 :aria-pressed="minutes === String(m)"
                 @click="minutes = String(m)"
               >
-                {{ m }}min
+                {{ m }}m
               </button>
             </div>
             <label

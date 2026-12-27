@@ -180,7 +180,7 @@ const matchingQuick = computed(() =>
 );
 const quickFoods = computed(() =>
   quickSearch.value.trim()
-    ? matchingQuick.value
+    ? matchingQuick.value.slice(0, mobile.value ? 20 : undefined)
     : matchingQuick.value.slice(0, 6),
 );
 const quickQuantitySize = computed(() => ({
@@ -729,10 +729,11 @@ onActivated(() => {
       }}</InlineNotice>
       <InlineNotice v-if="error" class="nutrition-error" tone="error"
         >{{ error }}
-        <button type="button" @click="load()">Refresh</button></InlineNotice
+        <button type="button" @click="load()">Retry</button></InlineNotice
       >
       <template v-if="tab === 'Today'">
         <section
+          v-if="loading || visibleSummary"
           class="nutrition-intake page-section-flush"
           aria-label="Daily nutrition"
         >
@@ -741,7 +742,11 @@ onActivated(() => {
             layout="cards"
             label="Loading this day…"
           />
-          <DailyIntake v-else :summary="visibleSummary" :goals="goals" />
+          <DailyIntake
+            v-else-if="visibleSummary"
+            :summary="visibleSummary"
+            :goals="goalsLoaded ? goals : undefined"
+          />
         </section>
         <JournalContext
           v-if="appUser?.role === 'admin' || appGrants?.journal"
@@ -761,8 +766,11 @@ onActivated(() => {
                   class="nutrition-panel-meta"
                   role="status"
                 >
-                  {{ quickFoods.length }}
-                  {{ quickFoods.length === 1 ? "match" : "matches" }}
+                  {{ matchingQuick.length }}
+                  {{ matchingQuick.length === 1 ? "match" : "matches"
+                  }}<template v-if="matchingQuick.length > quickFoods.length">
+                    · first {{ quickFoods.length }}</template
+                  >
                 </span>
                 <a v-else href="#foods">Food catalog</a>
               </SectionHeading>
@@ -1012,7 +1020,7 @@ onActivated(() => {
         :history="history"
         :loading="loading"
         :history-days="historyDays"
-        :calorie-goal="goals.kcal"
+        :calorie-goal="goalsLoaded ? goals.kcal : undefined"
         @select-day="chooseDate"
         @day-options="optionsDate = $event"
       />
@@ -1119,7 +1127,7 @@ onActivated(() => {
             layout="form"
             label="Loading daily targets…"
           />
-          <form v-else @submit.prevent="saveGoals">
+          <form v-else-if="goalsLoaded" @submit.prevent="saveGoals">
             <label
               >Calories (kcal)<input
                 v-model.number="goalsForm.kcal"

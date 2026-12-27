@@ -20,6 +20,16 @@ export function formatNumber(
   }
   return formatter.format(value);
 }
+/** One duration style everywhere: "1h 38m", "38m", "45s". */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) return "—";
+  if (seconds > 0 && seconds < 60)
+    return seconds < 1 ? "<1s" : Math.floor(seconds) + "s";
+  const minutes = Math.round(Math.max(0, seconds) / 60);
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+    : `${minutes}m`;
+}
 const weights = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 2,

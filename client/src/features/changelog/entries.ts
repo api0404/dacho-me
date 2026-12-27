@@ -27,6 +27,36 @@ export const changelog: readonly Period[] = [
         "Private notes in Notion commands",
         "Results in the Notion Command Inbox leave out private notes for every command except logging food, which repeats the notes you just sent.",
       ],
+      [
+        "Phone layout",
+        "Easier to read and tap on phones",
+        "Long food names, headings and settings fit narrow screens, small links have larger tap areas, and iPhones no longer zoom in when you tap a field. Food and measurement lists scroll with the page.",
+      ],
+      [
+        "Activity",
+        "Newest weeks first in view",
+        "The steps chart opens at the most recent weeks and labels each bar with its date. Gym history shows the quietest hours as a time range.",
+      ],
+      [
+        "Workspace",
+        "Clearer messages when data cannot load",
+        "Nutrition, Journal and Files say when something could not be loaded and offer a retry, instead of showing default targets or an empty page.",
+      ],
+      [
+        "Workspace",
+        "Consistent durations and colors",
+        "Durations read the same everywhere, such as 1h 38m. Red accents in the light theme have more contrast, and each Digital Activity category has its own color.",
+      ],
+      [
+        "Analytics",
+        "Plainer analysis settings",
+        "Analysis fields have more room and simpler names, such as Summarize as, Rolling window and Shift back.",
+      ],
+      [
+        "Settings",
+        "Confirmation before signing out everywhere",
+        "Signing out on every device now asks first. Places, OwnTracks and Data & privacy settings use the same layout as the other settings pages.",
+      ],
     ],
   },
   {

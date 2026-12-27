@@ -215,10 +215,6 @@ const timeLabel = (stamp: number, zone?: string) =>
     minute: "2-digit",
     ...(zone ? { timeZone: zone } : {}),
   }).format(stamp);
-const shortDuration = (ms: number) =>
-  ms > 0 && ms < 60000
-    ? Math.max(1, Math.round(ms / 1000)) + " s"
-    : duration(ms).replace(/ h /, "h ").replace(/ min/, "m");
 // The category totals are device-time; the hero and late usage use the union of active intervals.
 export function lateDesktopTime(report: DigitalReport): number | undefined {
   const { start, end, calendarEnd, timezone } = report;
@@ -300,7 +296,7 @@ export function placeHistory(
         timeLabel(v.start, report.timezone) +
         " – " +
         timeLabel(v.end, report.timezone),
-      secondary: shortDuration(v.end - v.start),
+      secondary: duration(v.end - v.start),
     }));
 }
 export function recentWeightChange(
@@ -791,7 +787,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         value:
           r &&
           (r.sampleCount > 0 || r.totals.known > 0 || r.totals.movement > 0)
-            ? shortDuration(r.totals.known)
+            ? duration(r.totals.known)
             : "—",
         detail: "Time in known zones",
         segments: distribution(items),
@@ -830,7 +826,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           ? undefined
           : (Math.abs(difference) < 30000
               ? "On par with"
-              : shortDuration(Math.abs(difference)) +
+              : duration(Math.abs(difference)) +
                 (difference > 0 ? " above" : " below")) +
             " 7-day avg. (" +
             previous.length +
@@ -838,14 +834,14 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const ranks = combinedRanks(r.categories, r.inferredCategories ?? []);
       const late = lateDesktopTime(r);
       return {
-        value: shortDuration(estimated),
+        value: duration(estimated),
         detail: "Estimated active desktop time",
         context,
         segments: distribution(ranks),
         rows:
           late == null
             ? undefined
-            : [{ label: "After 22:00", value: shortDuration(late) }],
+            : [{ label: "After 22:00", value: duration(late) }],
         note: ranks.length
           ? "Categories: device time"
           : "No classified activity.",
@@ -863,9 +859,9 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           ? leading.name + " · largest category"
           : "No classified activity",
         context: leading
-          ? shortDuration(leading.milliseconds) +
+          ? duration(leading.milliseconds) +
             " of " +
-            shortDuration(total) +
+            duration(total) +
             " classified device time"
           : undefined,
         segments: distribution(ranks),
@@ -880,7 +876,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         ranks = combinedRanks(r?.apps ?? [], r?.inferredApps ?? []);
       return {
         context: r?.hasObservations
-          ? shortDuration(r.estimatedUnique ?? r.unique) + " active"
+          ? duration(r.estimatedUnique ?? r.unique) + " active"
           : undefined,
         rows: timeRows(ranks, true),
         note: ranks.length
@@ -906,7 +902,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           ? [
               {
                 label: "Duration",
-                value: shortDuration(last.end - last.start),
+                value: duration(last.end - last.start),
               },
               { label: "Last seen", value: timeLabel(last.end) },
             ]

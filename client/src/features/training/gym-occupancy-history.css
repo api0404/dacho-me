@@ -127,7 +127,11 @@
   padding-block-start: 0;
 }
 @media (max-width: 480px) {
+  .occupancy-history .page-toolbar-title {
+    flex-basis: 100%;
+  }
   .occupancy-history .page-toolbar-controls {
+    margin-inline-start: 0;
     justify-content: flex-start;
   }
 }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { formatDuration } from "../../shared/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { navigate } from "../../shared/navigation";
 import TimelineEventRow from "./TimelineEventRow.vue";
 import {
-  duration,
   labels,
   organizeDay,
   timeBounds,
@@ -90,7 +90,7 @@ const summary = computed(() => {
       source: "digital",
       label: "Computer activity",
       key: "estimatedSeconds",
-      format: duration,
+      format: formatDuration,
     },
     {
       source: "nutrition",
@@ -102,7 +102,7 @@ const summary = computed(() => {
       source: "activity",
       label: "Timed activity",
       key: "elapsedSeconds",
-      format: duration,
+      format: formatDuration,
     },
   ] as const;
   return fields.flatMap((field) => {
@@ -349,7 +349,7 @@ function restoreScroll(top: number, url: string) {
       <summary>Data coverage</summary>
       <div>
         <p v-if="knownTime != null">
-          {{ duration(knownTime) }} in known places.
+          {{ formatDuration(knownTime) }} in known places.
         </p>
         <p v-if="partialSources.length">
           Partial records:

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { compactDuration } from "./report-format";
+import { duration } from "./report-format";
 import type { Span } from "./types";
 
 defineProps<{
@@ -42,7 +42,7 @@ const emit = defineEmits<{ categorize: [span: Span] }>();
             >
           </div>
         </div>
-        <small>{{ compactDuration(span.end - span.start) }}</small>
+        <small>{{ duration(span.end - span.start) }}</small>
       </li>
     </ul>
     <p v-else class="muted">No recent active intervals.</p>
