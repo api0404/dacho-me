@@ -124,6 +124,12 @@ jobs:
             if [[ -n "$pid" ]]; then wait "$pid" || failed=1; fi
           done
           exit "$failed"
+      - name: Lint applications
+        env:
+          VALIDATION_MODE: ${{ steps.scope.outputs.mode }}
+        run: |
+          if [[ "$VALIDATION_MODE" != frontend ]]; then npm --prefix server run lint; fi
+          if [[ "$VALIDATION_MODE" != provider ]]; then npm --prefix client run lint; fi
       - name: Check npm dependency advisories
         if: steps.scope.outputs.audit == 'true'
         run: |

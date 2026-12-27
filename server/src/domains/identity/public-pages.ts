@@ -909,12 +909,10 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
         undefined,
         request.body.draftOnly === true,
       );
-      return reply
-        .code(201)
-        .send({
-          ...result,
-          page: await ownedPage(request.principal!.id, result.id),
-        });
+      return reply.code(201).send({
+        ...result,
+        page: await ownedPage(request.principal!.id, result.id),
+      });
     },
   );
   app.put<{

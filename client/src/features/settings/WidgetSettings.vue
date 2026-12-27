@@ -429,8 +429,7 @@ onMounted(load);
           <div class="device-name">
             <AppIcon name="account" :size="22" />
             <div>
-              <strong>{{ device.label }}</strong
-              ><small
+              <strong>{{ device.label }}</strong><small
                 >{{ status(device) }} ·
                 {{
                   device.pairedAt
@@ -455,8 +454,7 @@ onMounted(load);
           class="device-grant"
         >
           <div>
-            <strong>{{ nameFor(item.widget) }}</strong
-            ><small
+            <strong>{{ nameFor(item.widget) }}</strong><small
               >{{ item.widget }} ·
               {{ item.development ? "Development" : "Stable"
               }}<span v-if="needsApproval(item)">
@@ -556,8 +554,7 @@ onMounted(load);
           :key="device.id"
           class="device-grant"
         >
-          <strong>{{ device.label }}</strong
-          ><small>{{ status(device) }}</small>
+          <strong>{{ device.label }}</strong><small>{{ status(device) }}</small>
         </div>
       </details>
       <small class="muted"

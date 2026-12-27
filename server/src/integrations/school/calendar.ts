@@ -15,7 +15,6 @@ const escape = (value: string) =>
   value
     .replace(/[\\;,]/g, "\\$&")
     .replace(/\r\n?|\n/g, "\\n")
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, "");
 const stamp = (at: Date) =>
   at.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
@@ -86,17 +85,15 @@ export function renderCalendar(items: FeedItem[], name = "School") {
             "DTSTART;VALUE=DATE:" + item.day.replaceAll("-", ""),
             "DTEND;VALUE=DATE:" + addDays(item.day, 1).replaceAll("-", ""),
           ]
-        : [
-            "DTSTART:" + stamp(item.startsAt),
-            "DTEND:" + stamp(item.endsAt),
-          ]),
+        : ["DTSTART:" + stamp(item.startsAt), "DTEND:" + stamp(item.endsAt)]),
       "SUMMARY:" + escape(item.title),
     );
     if (item.location) lines.push("LOCATION:" + escape(item.location));
     if (item.detail) lines.push("DESCRIPTION:" + escape(item.detail));
     // Lessons and exams block time. Deadlines and cancelled lessons do not.
     lines.push(
-      "TRANSP:" + (["exam", "lesson-exam", "lesson", "change"].includes(item.kind)
+      "TRANSP:" +
+        (["exam", "lesson-exam", "lesson", "change"].includes(item.kind)
           ? "OPAQUE"
           : "TRANSPARENT"),
       "END:VEVENT",

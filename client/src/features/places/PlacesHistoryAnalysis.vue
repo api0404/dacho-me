@@ -124,8 +124,9 @@ function dayLabel(day: string) {
         :key="area.name"
         class="places-entry"
       >
-        <span>{{ area.name }}</span
-        ><strong>{{ duration(area.duration) }}</strong>
+        <span>{{ area.name }}</span><strong>{{
+          duration(area.duration)
+        }}</strong>
       </div>
     </div>
   </section>

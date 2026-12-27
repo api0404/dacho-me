@@ -80,10 +80,15 @@ const untisDay = z
   .transform(String)
   .pipe(z.string().regex(/^\d{8}$/))
   .transform((v) => v.slice(0, 4) + "-" + v.slice(4, 6) + "-" + v.slice(6));
-const untisClock = z.number().int().min(0).max(2359).transform((v) => {
-  const digits = String(v).padStart(4, "0");
-  return digits.slice(0, 2) + ":" + digits.slice(2);
-});
+const untisClock = z
+  .number()
+  .int()
+  .min(0)
+  .max(2359)
+  .transform((v) => {
+    const digits = String(v).padStart(4, "0");
+    return digits.slice(0, 2) + ":" + digits.slice(2);
+  });
 const examsResponse = z.object({
   data: z.object({
     exams: z.array(
@@ -272,8 +277,8 @@ export function readTimetable(value: unknown): Lesson[] {
           fullName === subject ? "" : fullName,
           teacher && "Teacher: " + teacher,
           ...replaced,
-          ...[entry.substitutionText, entry.name, entry.lessonInfo].map((value) =>
-            value === subject ? "" : value,
+          ...[entry.substitutionText, entry.name, entry.lessonInfo].map(
+            (value) => (value === subject ? "" : value),
           ),
         ),
       });
@@ -314,7 +319,10 @@ function parseJson(body: string): unknown {
   try {
     return JSON.parse(body);
   } catch {
-    throw new SchoolError("unreadable", "WebUntis sent an unreadable response.");
+    throw new SchoolError(
+      "unreadable",
+      "WebUntis sent an unreadable response.",
+    );
   }
 }
 
@@ -369,7 +377,10 @@ export async function pullWebuntis(
     .map((cookie) => /^JSESSIONID=([^;\r\n]+)/.exec(cookie)?.[1])
     .find(Boolean);
   if (!account.success || !session)
-    throw new SchoolError("unreadable", "WebUntis sent an unreadable response.");
+    throw new SchoolError(
+      "unreadable",
+      "WebUntis sent an unreadable response.",
+    );
   const { elemId, elemType } = account.data.result.userData;
   if (elemType !== 5 && String(elemType).toUpperCase() !== "STUDENT")
     throw new SchoolError("auth", "Connect a WebUntis student account.");

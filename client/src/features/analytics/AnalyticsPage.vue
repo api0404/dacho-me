@@ -627,8 +627,7 @@ const canRun = computed(() =>
                     : draft.mode === "discover"
                       ? "Discover insights"
                       : "Run analysis"
-                }}</button
-              ><span v-if="dirty" class="muted"
+                }}</button><span v-if="dirty" class="muted"
                 >Settings changed — run again to update.</span
               ><span
                 v-if="
@@ -759,8 +758,9 @@ const canRun = computed(() =>
             <template v-if="correlation">
               <div class="analytics-kpis">
                 <div v-for="(s, key) in correlation.statistics" :key="key">
-                  <span>{{ key }}</span
-                  ><strong>{{ format(s.coefficient, 3) }}</strong
+                  <span>{{ key }}</span><strong>{{
+                    format(s.coefficient, 3)
+                  }}</strong
                   ><small v-if="s.reason">{{ status(s.reason) }}</small>
                 </div>
                 <div>
@@ -912,8 +912,9 @@ const canRun = computed(() =>
                 class="analytics-insight"
               >
                 <div class="analytics-panel-heading">
-                  <strong>{{ item.label }}</strong
-                  ><span class="muted">{{ item.kind }}</span>
+                  <strong>{{ item.label }}</strong><span class="muted">{{
+                    item.kind
+                  }}</span>
                 </div>
                 <p>
                   ρ {{ format(item.spearman, 3) }} · {{ item.pairedSamples }} /

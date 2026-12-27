@@ -582,16 +582,18 @@ onBeforeUnmount(() => {
             if (previewOpen) previewPage();
           "
         >
-          {{ previewOpen ? "Hide preview" : "Preview page" }}</button
-        ><span class="muted">{{
-          dirty
-            ? "Unsaved changes"
-            : saved?.hasUnpublishedChanges
-              ? "Unpublished changes"
-              : saved?.slug != null
-                ? "Published"
-                : "Draft"
-        }}</span>
+          {{ previewOpen ? "Hide preview" : "Preview page" }}</button><span
+          class="muted"
+          >{{
+            dirty
+              ? "Unsaved changes"
+              : saved?.hasUnpublishedChanges
+                ? "Unpublished changes"
+                : saved?.slug != null
+                  ? "Published"
+                  : "Draft"
+          }}</span
+        >
       </div>
       <PublicPagePreview
         v-model:device="previewDevice"

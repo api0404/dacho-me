@@ -552,8 +552,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", beforeUnload));
         }}</span>
       </SectionHeading>
       <div class="studio-context">
-        <span>{{ state.widget }}</span
-        ><span>{{
+        <span>{{ state.widget }}</span><span>{{
           state.developmentId
             ? published?.label || state.developmentId.slice(0, 8)
             : state.builtIn

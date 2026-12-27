@@ -21,8 +21,10 @@ defineProps<{
         'widget-metric-secondary': secondary,
       }"
     >
-      <span class="widget-metric-amount">{{ value ?? "—" }}</span
-      ><small v-if="unit && value && value !== '—'">{{ unit }}</small>
+      <span class="widget-metric-amount">{{ value ?? "—" }}</span><small
+        v-if="unit && value && value !== '—'"
+        >{{ unit }}</small
+      >
     </p>
     <div v-if="delta || context" class="widget-metric-context">
       <strong v-if="delta">{{ delta }}</strong><span v-if="context">{{

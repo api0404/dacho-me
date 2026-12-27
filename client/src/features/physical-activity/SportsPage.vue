@@ -626,8 +626,11 @@ watch(editor, (open) => {
               <template v-else-if="editing?.intervalSource === 'manual'">
                 Manual times retained on sync.
               </template>
-              Skiline duration is unchanged.
-              · {{ editing?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }}
+              Skiline duration is unchanged. ·
+              {{
+                editing?.timezone ??
+                Intl.DateTimeFormat().resolvedOptions().timeZone
+              }}
             </p>
             <label
               >Start<TimePicker

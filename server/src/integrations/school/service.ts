@@ -23,12 +23,7 @@ import {
   type SourceId,
 } from "./model.js";
 import { moodleLink, pullMoodle } from "./moodle.js";
-import {
-  knownNames,
-  preferencesInput,
-  rename,
-  type Aliases,
-} from "./names.js";
+import { knownNames, preferencesInput, rename, type Aliases } from "./names.js";
 import { parseQrLink, pullWebuntis, webuntisSecret } from "./webuntis.js";
 
 const adapters: Record<
@@ -94,13 +89,7 @@ async function save(
     // Past items stay after a source stops listing them.
     await client.query(
       "DELETE FROM school.items WHERE user_id=$1 AND source=$2 AND kind=$3 AND ends_at>now() AND NOT id=ANY($4) AND ($5::timestamptz IS NULL OR starts_at<$5)",
-      [
-        user,
-        source,
-        kind,
-        ids,
-        (timetable && pulled.timetableUntil) || null,
-      ],
+      [user, source, kind, ids, (timetable && pulled.timetableUntil) || null],
     );
     for (const item of items)
       await client.query(
@@ -153,10 +142,10 @@ export async function connectSchool(
   }
   await inTransaction(postgresPool(), async (db) => {
     // A different school account must not inherit saved items.
-    await db.query("DELETE FROM school.sources WHERE user_id=$1 AND source=$2", [
-      user,
-      source,
-    ]);
+    await db.query(
+      "DELETE FROM school.sources WHERE user_id=$1 AND source=$2",
+      [user, source],
+    );
     await db.query(
       `INSERT INTO school.sources(user_id,source,connection_id,secret,last_success,last_error,next_run)
       VALUES($1,$2,$3,$4,now(),$5,now()+interval '2 hours')`,
@@ -176,10 +165,10 @@ export async function connectSchool(
 
 export async function disconnectSchool(user: string, source: SourceId) {
   await inTransaction(postgresPool(), async (db) => {
-    await db.query("DELETE FROM school.sources WHERE user_id=$1 AND source=$2", [
-      user,
-      source,
-    ]);
+    await db.query(
+      "DELETE FROM school.sources WHERE user_id=$1 AND source=$2",
+      [user, source],
+    );
     await db.query(
       "DELETE FROM school.feeds WHERE user_id=$1 AND NOT EXISTS(SELECT 1 FROM school.sources WHERE user_id=$1)",
       [user],
@@ -230,13 +219,7 @@ export async function syncSchool(
     await postgresConnection().query(
       `UPDATE school.sources SET last_error=$4,next_run=CASE WHEN $5 THEN NULL ELSE next_run END
       WHERE user_id=$1 AND source=$2 AND connection_id=$3`,
-      [
-        user,
-        source,
-        claim.connection_id,
-        known.message,
-        known.code === "auth",
-      ],
+      [user, source, claim.connection_id, known.message, known.code === "auth"],
     );
   }
 }
@@ -312,7 +295,9 @@ export async function schoolFeed(token: string, examsOnly = false) {
   );
   const { aliases, separateExams, updatedAt } = await preferences(feed.user_id);
   const items = withoutRepeats(rows)
-    .filter((item) => (examsOnly ? isExam(item) : !separateExams || !isExam(item)))
+    .filter((item) =>
+      examsOnly ? isExam(item) : !separateExams || !isExam(item),
+    )
     .map((item) => ({
       ...rename(item, aliases),
       // A new name counts as an update for calendar services.

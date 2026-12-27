@@ -8,6 +8,7 @@
     "dev": "node scripts/dev.mjs",
     "test": "npm run build && npm run test:built",
     "test:built": "node --import ./test/bootstrap.mjs --test test/*.test.mjs",
+    "lint": "eslint src && prettier --check \"src/**/*.ts\"",
     "check": "tsc -p tsconfig.json --noEmit",
     "migrate:postgres": "node scripts/postgres-migrations.mjs",
     "check:postgres-auth": "node scripts/check-postgres-auth.mjs",
@@ -43,7 +44,10 @@
     "@types/pg": "8.23.1",
     "@types/qrcode": "^1.5.6",
     "auth": "^1.7.30",
-    "typescript": "^5.9.3"
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   },
   "engines": {
     "node": ">=22.14"

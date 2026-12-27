@@ -47,9 +47,7 @@ const historyBarWidth = (kcal: number) =>
           <div class="nutrition-history-meta">
             <small
               >{{ averages.completedCount }}
-              {{
-                averages.completedCount === 1 ? "day" : "days"
-              }}
+              {{ averages.completedCount === 1 ? "day" : "days" }}
               included</small
             >
             <small class="nutrition-history-coverage">

@@ -179,8 +179,7 @@ function profile(g: Graph) {
             )"
             :key="index"
           >
-            <time>{{ point.time ?? "—" }}</time
-            ><span>{{ point.lift }}</span>
+            <time>{{ point.time ?? "—" }}</time><span>{{ point.lift }}</span>
           </li>
         </ol>
       </template>

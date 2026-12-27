@@ -34,7 +34,8 @@ const providers: { id: SourceId; title: string; about: string }[] = [
   {
     id: "webuntis",
     title: "WebUntis",
-    about: "Your full timetable with cancellations and changes, exams and homework.",
+    about:
+      "Your full timetable with cancellations and changes, exams and homework.",
   },
   {
     id: "moodle",
@@ -165,8 +166,7 @@ async function replaceFeed() {
   )
     return;
   await act(
-    () =>
-      apiJson<Status>(base + "/calendar", { method: "POST", body: "{}" }),
+    () => apiJson<Status>(base + "/calendar", { method: "POST", body: "{}" }),
     "New calendar link created.",
   );
 }
@@ -299,8 +299,8 @@ const when = (item: Status["upcoming"][number]) =>
         ><input v-model="separateExams" type="checkbox" /><span
           >Put exams in their own calendar
           <span class="muted"
-            >Google uses one color per calendar. Exams leave the main calendar and
-            get a second link you can color differently.</span
+            >Google uses one color per calendar. Exams leave the main calendar
+            and get a second link you can color differently.</span
           ></span
         ></label
       >
@@ -413,8 +413,8 @@ const when = (item: Status["upcoming"][number]) =>
         </template>
         <template v-else>
           <p class="muted">
-            In Moodle, open Calendar → Import or export calendars → Export. Choose
-            all events, then Get calendar URL.
+            In Moodle, open Calendar → Import or export calendars → Export.
+            Choose all events, then Get calendar URL.
           </p>
           <label
             >Calendar link<input

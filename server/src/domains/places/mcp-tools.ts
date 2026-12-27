@@ -38,14 +38,21 @@ export function registerPlacesTools(
           .min(1)
           .max(historyLimit)
           .optional()
-          .describe("Rolling local calendar days including today; omit from/to."),
+          .describe(
+            "Rolling local calendar days including today; omit from/to.",
+          ),
         zoneNames: z
           .array(z.string().trim().min(1).max(60))
           .min(1)
           .max(20)
-          .refine((names) => new Set(names).size === names.length, "Select distinct zone names.")
+          .refine(
+            (names) => new Set(names).size === names.length,
+            "Select distinct zone names.",
+          )
           .optional()
-          .describe("Exact enabled zone names, in output order. Omit for all visited zones."),
+          .describe(
+            "Exact enabled zone names, in output order. Omit for all visited zones.",
+          ),
       },
       description:
         "Summarize private Places coverage and visit frequency by zone. Use lastDays for a rolling range including today, or from/to for fixed dates. Select zoneNames for ordered recorded durations, including zero recorded visits. Omits coordinates, devices, and individual visit times.",
@@ -55,7 +62,10 @@ export function registerPlacesTools(
         const [data, selection] = await Promise.all([
           readPlaces(user, input),
           input.zoneNames
-            ? zonesFor(user).then((zones) => ({ names: input.zoneNames!, zones }))
+            ? zonesFor(user).then((zones) => ({
+                names: input.zoneNames!,
+                zones,
+              }))
             : undefined,
         ]);
         return {

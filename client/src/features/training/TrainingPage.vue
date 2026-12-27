@@ -1037,8 +1037,7 @@ onMounted(() => {
             @click="follow"
           >
             <div>
-              <strong>{{ item.exercise.name }}</strong
-              ><small>{{
+              <strong>{{ item.exercise.name }}</strong><small>{{
                 comparedSetLabel(item.current, item.exercise)
               }}</small>
             </div>
@@ -1070,8 +1069,9 @@ onMounted(() => {
               @click="follow"
             >
               <div>
-                <strong>{{ sessionLabel(item) }}</strong
-                ><small>{{ dateLabel(sessionDay(item)) }}</small>
+                <strong>{{ sessionLabel(item) }}</strong><small>{{
+                  dateLabel(sessionDay(item))
+                }}</small>
               </div>
               <small
                 >{{ item.adherence!.matched }}/{{

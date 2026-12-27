@@ -100,8 +100,8 @@ async function decide(item: Suggestion, decision: "confirmed" | "dismissed") {
       <div class="activity-session-link">
         <AppIcon name="activity" :size="22" />
         <div class="activity-session-content">
-          <strong>{{ item.sport }}</strong
-          ><small>{{ formatDay(item.day) }} · {{ item.location }}</small
+          <strong>{{ item.sport }}</strong><small
+            >{{ formatDay(item.day) }} · {{ item.location }}</small
           ><small
             >{{ time(item.startedAt, item.timezone) }}–{{
               time(item.completedAt, item.timezone)

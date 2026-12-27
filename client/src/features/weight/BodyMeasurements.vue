@@ -684,9 +684,7 @@ onMounted(() => {
                       "
                       class="muted"
                     >
-                      {{
-                        signed(Number(draft[name]) - reference.get(name)!)
-                      }}
+                      {{ signed(Number(draft[name]) - reference.get(name)!) }}
                       vs. previous
                     </small>
                   </div>

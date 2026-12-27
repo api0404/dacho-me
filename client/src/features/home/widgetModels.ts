@@ -178,14 +178,12 @@ export function combinedRanks(confirmed: Ranked[], inferred: Ranked[] = []) {
 function timeRows(items: Ranked[], names = false) {
   const ranked = combinedRanks(items);
   const total = ranked.reduce((sum, item) => sum + item.milliseconds, 0);
-  return ranked
-    .slice(0, 4)
-    .map((item, i) => ({
-      label: names ? digitalName(item.name) : item.name,
-      value: duration(item.milliseconds),
-      fraction: ratio(item.milliseconds, total),
-      accent: palette[i],
-    }));
+  return ranked.slice(0, 4).map((item, i) => ({
+    label: names ? digitalName(item.name) : item.name,
+    value: duration(item.milliseconds),
+    fraction: ratio(item.milliseconds, total),
+    accent: palette[i],
+  }));
 }
 function distribution(items: Ranked[]) {
   const ranked = combinedRanks(items);
@@ -629,17 +627,12 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         value: target?.name ?? "—",
         detail,
         context: target?.sets != null ? target.sets + " sets" : undefined,
-        rows: (target?.slots ?? [])
-          .slice(0, 6)
-          .map((slot) => ({
-            label: slot.alias || slot.name,
-            value: [
-              slot.sets != null ? slot.sets + " ×" : null,
-              range(slot.reps),
-            ]
-              .filter(Boolean)
-              .join(" "),
-          })),
+        rows: (target?.slots ?? []).slice(0, 6).map((slot) => ({
+          label: slot.alias || slot.name,
+          value: [slot.sets != null ? slot.sets + " ×" : null, range(slot.reps)]
+            .filter(Boolean)
+            .join(" "),
+        })),
         totalRows: target?.slots.length,
         note:
           target &&

@@ -6,6 +6,7 @@
     "dev:sync": "node --disable-warning=ExperimentalWarning --experimental-strip-types server/scripts/sync-dev.mjs",
     "build": "npm --prefix server run build && npm --prefix client run build",
     "check": "npm --prefix server run check && npm --prefix client run check",
+    "lint": "npm --prefix server run lint && npm --prefix client run lint",
     "test": "npm --prefix server test && npm --prefix client test"
   }
 }

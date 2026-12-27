@@ -262,8 +262,13 @@ export function overviewZones(
   visits: readonly OverviewVisitStats[],
   selection?: { names: readonly string[]; zones: readonly OverviewZone[] },
 ) {
-  const summarize = ({ name, category, count, duration, average }: OverviewVisitStats) =>
-    ({ name, category, count, duration, average });
+  const summarize = ({
+    name,
+    category,
+    count,
+    duration,
+    average,
+  }: OverviewVisitStats) => ({ name, category, count, duration, average });
   if (!selection) return visits.map(summarize);
   const { names, zones } = selection;
   if (new Set(names).size !== names.length)
@@ -272,12 +277,21 @@ export function overviewZones(
   return names.map((name) => {
     const matches = zones.filter((zone) => zone.enabled && zone.name === name);
     if (matches.length !== 1)
-      throw new HttpError(400, "Each selected name must match one enabled zone.");
+      throw new HttpError(
+        400,
+        "Each selected name must match one enabled zone.",
+      );
     const zone = matches[0]!;
     const visit = byId.get(zone.id);
     return visit
       ? summarize(visit)
-      : { name: zone.name, category: zone.category, count: 0, duration: 0, average: null };
+      : {
+          name: zone.name,
+          category: zone.category,
+          count: 0,
+          duration: 0,
+          average: null,
+        };
   });
 }
 
