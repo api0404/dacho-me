@@ -101,7 +101,7 @@ export const parseMultipart = async (
         filePromise.catch(() => undefined);
       });
       parser.on("error", fail);
-      parser.on("finish", async () => {
+      const complete = async () => {
         try {
           await filePromise;
           if (!filePromise || truncated || bytes > maxBytes || !bytes)
@@ -127,7 +127,8 @@ export const parseMultipart = async (
         } catch (error) {
           reject(error);
         }
-      });
+      };
+      parser.on("finish", () => void complete());
       request.raw.pipe(parser);
     });
     const passwordHash =
@@ -191,11 +192,16 @@ export const parseMultipart = async (
 };
 
 const activeUploads = new Set<string>();
-export const appendUploadChunk = async (
+// Receives the chunk before calling commit, so a slow client never holds a
+// database connection. commit must call append with the locked upload.
+export const receiveUploadChunk = async <T>(
   request: FastifyRequest,
   pending: Models.PendingUpload,
   offset: number,
-) => {
+  commit: (
+    append: (locked: Models.PendingUpload) => Promise<number>,
+  ) => Promise<T>,
+): Promise<T> => {
   if (activeUploads.has(pending.id))
     throw conflict("Another chunk is already being written for this upload.");
   const contentLength = Number(request.headers["content-length"]);
@@ -206,11 +212,9 @@ export const appendUploadChunk = async (
     throw badRequest("Chunk size exceeds the remaining upload size.");
 
   activeUploads.add(pending.id);
-  const destination = path.join(tempDir, pending.temp_name);
   const chunk = path.join(tempDir, `${pending.id}.${id()}.chunk`);
   let written = 0;
   try {
-    await truncate(destination, pending.received_size);
     const counter = new Transform({
       transform(piece, _encoding, callback) {
         written += piece.length;
@@ -226,22 +230,38 @@ export const appendUploadChunk = async (
     );
     if (written !== contentLength)
       throw badRequest("Chunk length does not match Content-Length.");
+    return await commit((locked) =>
+      appendChunk(locked, offset, chunk, written),
+    );
+  } finally {
+    await rm(chunk, { force: true });
+    activeUploads.delete(pending.id);
+  }
+};
+
+async function appendChunk(
+  pending: Models.PendingUpload,
+  offset: number,
+  chunk: string,
+  size: number,
+) {
+  const destination = path.join(tempDir, pending.temp_name);
+  try {
+    // Drop bytes from an earlier attempt that was not committed.
+    await truncate(destination, pending.received_size);
     await pipeline(
       createReadStream(chunk),
       createWriteStream(destination, { flags: "r+", start: offset }),
     );
-    const received = offset + written;
+    const received = offset + size;
     if ((await stat(destination)).size !== received)
       throw new Error("Upload size verification failed.");
     return received;
   } catch (error) {
     await truncate(destination, pending.received_size).catch(() => undefined);
     throw error;
-  } finally {
-    await rm(chunk, { force: true });
-    activeUploads.delete(pending.id);
   }
-};
+}
 
 interface ParsedUpload {
   originalName: string;

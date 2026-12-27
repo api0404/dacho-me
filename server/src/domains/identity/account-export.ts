@@ -1,3 +1,4 @@
+import { accountOrAddress } from "../../shared/client-address.js";
 import { exportJournal } from "../journal/store.js";
 import {
   devices as digitalDevices,
@@ -206,7 +207,7 @@ export async function registerDataExport(app: FastifyInstance) {
   app.addHook("onRequest", requireBrowser);
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) => request.principal?.id || request.ip,
+    keyGenerator: accountOrAddress,
   });
   app.get<{ Params: { scope: string } }>(
     "/account/export/:scope",

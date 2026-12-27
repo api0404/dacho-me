@@ -21,7 +21,7 @@ import type { ApiRoute } from "../../shared/types.js";
 import { canStartUpload, uploadPolicy } from "./access.js";
 import { epochMillis, fileColumns, publicRecord } from "./records.js";
 import { expiryFrom, finalize, reserveCapacity } from "./storage.js";
-import { appendUploadChunk, parseMultipart } from "./uploads.js";
+import { receiveUploadChunk, parseMultipart } from "./uploads.js";
 
 async function fitnessUpload(user: string, value: string | null | undefined) {
   if (value == null) return null;
@@ -298,25 +298,42 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     async (request, response) => {
       const principal = request.principal!;
       const uploadId = request.params.id;
-      const appended = await inTransaction(postgresPool(), async (db) => {
-        const pending = await pendingFor(uploadId, principal.id, true);
+      const offset = Number(request.headers["upload-offset"]);
+      const usable = async (pending: Models.PendingUpload | undefined) => {
         if (!pending) return { state: "missing" } as const;
         await fitnessUpload(principal.id, pending.fitness_category);
-        const offset = Number(request.headers["upload-offset"]);
-        if (
-          offset !== pending.received_size ||
+        return offset !== pending.received_size ||
           pending.received_size === pending.expected_size
-        )
-          return { state: "conflict", offset: pending.received_size } as const;
-        const received = await appendUploadChunk(request, pending, offset);
-        await db.query(
-          `
-          UPDATE library.pending_uploads SET received_size=$1,created_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3
-        `,
-          [received, uploadId, principal.id],
-        );
-        return { state: "appended", pending, received } as const;
-      });
+          ? ({ state: "conflict", offset: pending.received_size } as const)
+          : ({ state: "ready", pending } as const);
+      };
+      const before = await usable(await pendingFor(uploadId, principal.id));
+      const appended =
+        before.state !== "ready"
+          ? before
+          : await receiveUploadChunk(
+              request,
+              before.pending,
+              offset,
+              (append) =>
+                inTransaction(postgresPool(), async (db) => {
+                  // The upload may have changed while the chunk arrived.
+                  const locked = await usable(
+                    await pendingFor(uploadId, principal.id, true),
+                  );
+                  if (locked.state !== "ready") return locked;
+                  const received = await append(locked.pending);
+                  await db.query(
+                    "UPDATE library.pending_uploads SET received_size=$1,created_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3",
+                    [received, uploadId, principal.id],
+                  );
+                  return {
+                    state: "appended",
+                    pending: locked.pending,
+                    received,
+                  } as const;
+                }),
+            );
       if (appended.state === "missing") {
         const completed = await completedUpload(uploadId, principal.id);
         if (!completed) throw new HttpError(404, "Upload not found.");

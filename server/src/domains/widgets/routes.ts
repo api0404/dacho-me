@@ -1,3 +1,4 @@
+import { accountOrAddress } from "../../shared/client-address.js";
 import { registerWidgetDeviceRoutes } from "./device-routes.js";
 import { registerWidgetStudioRoutes } from "./studio-routes.js";
 import type { FastifyInstance } from "fastify";
@@ -25,7 +26,10 @@ import {
 } from "./bindings.js";
 
 export async function registerWidgetRoutes(app: FastifyInstance) {
-  await app.register(rateLimit, { global: false });
+  await app.register(rateLimit, {
+    global: false,
+    keyGenerator: accountOrAddress,
+  });
   app.addHook("onRequest", async (_request, reply) => {
     reply
       .header("Cache-Control", "private, no-store")

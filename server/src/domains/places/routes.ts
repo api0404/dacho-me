@@ -1,3 +1,7 @@
+import {
+  accountOrAddress,
+  clientAddress,
+} from "../../shared/client-address.js";
 import { appHostname } from "../../shared/origins.js";
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -103,8 +107,7 @@ function loopbackProxy(request: FastifyRequest) {
 export async function registerOwnTracks(app: FastifyInstance) {
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) =>
-      String(request.headers["x-real-ip"] ?? request.ip).slice(0, 64),
+    keyGenerator: clientAddress,
   });
   const units = new Map<string, { until: number; count: number }>();
   app.post(
@@ -116,7 +119,7 @@ export async function registerOwnTracks(app: FastifyInstance) {
       errorHandler(error, _request, reply) {
         const status =
           error instanceof HttpError ? error.status : (error.statusCode ?? 500);
-        return reply.code(status).send({
+        void reply.code(status).send({
           error:
             status === 400
               ? "Invalid OwnTracks payload."
@@ -179,7 +182,7 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
   });
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) => request.principal?.id ?? request.ip,
+    keyGenerator: accountOrAddress,
   });
   app.post(
     "/places/map-tiles",

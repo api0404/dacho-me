@@ -1,3 +1,4 @@
+import { clientAddress } from "../../shared/client-address.js";
 import { browserOrigins } from "../../shared/origins.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -13,8 +14,7 @@ const topics = new Map([
 export async function registerSupportRoutes(app: FastifyInstance) {
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) =>
-      String(request.headers["x-real-ip"] || request.ip),
+    keyGenerator: clientAddress,
   });
   app.post<{ Body: { email: string; topic: string; message: string } }>(
     "/support/request",

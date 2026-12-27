@@ -18,19 +18,27 @@ export function shiftDay(day: string, count: number): string {
   return instant(calendarDate(day) + count * DAY).slice(0, 10);
 }
 
+export function resolvedTimezone(value: string): string | undefined {
+  try {
+    return new Intl.DateTimeFormat("en", {
+      timeZone: value,
+    }).resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
 export function normalizeTimezone(value: unknown): string {
   if (
     typeof value === "string" &&
     value.length <= 80 &&
     /^[A-Za-z][A-Za-z0-9_+/-]*$/.test(value)
   ) {
-    try {
-      return new Intl.DateTimeFormat("en", {
-        timeZone: value,
-      }).resolvedOptions().timeZone;
-    } catch {
-      /* Invalid or unsupported time zone. */
-    }
+    const resolved = resolvedTimezone(value);
+    // Intl may answer with an outdated alias, such as Asia/Calcutta for
+    // Asia/Kolkata, that PostgreSQL does not know. Only take its spelling.
+    if (resolved)
+      return resolved.toLowerCase() === value.toLowerCase() ? resolved : value;
   }
   throw new HttpError(400, "Use an IANA time zone such as Europe/Vienna.");
 }

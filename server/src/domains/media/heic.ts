@@ -66,12 +66,12 @@ export const convertHeicToJpeg = (buffer: Buffer) => {
           },
         );
         const timeout = setTimeout(() => {
-          worker.terminate();
+          void worker.terminate();
           reject(badRequest("HEIC conversion took too long."));
         }, 90_000);
         worker.once("message", (message) => {
           clearTimeout(timeout);
-          worker.terminate();
+          void worker.terminate();
           if (message.error) reject(badRequest(message.error));
           else resolve(Buffer.from(message.jpeg));
         });

@@ -1,3 +1,4 @@
+import { accountOrAddress } from "../../shared/client-address.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
@@ -48,7 +49,7 @@ export async function registerPhysicalActivityRoutes(app: FastifyInstance) {
   app.addHook("onRequest", requireAnyModule("boostcamp"));
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (r) => r.principal?.id ?? r.ip,
+    keyGenerator: accountOrAddress,
   });
   const rate = { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } };
   app.get(base, async (r) => {

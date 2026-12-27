@@ -1,3 +1,4 @@
+import { accountOrAddress } from "../../shared/client-address.js";
 import { ownsHomepage } from "./public-pages.js";
 import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -257,7 +258,7 @@ export const selfDeletePath = "/account/delete";
 export async function registerAccountDeletion(app: FastifyInstance) {
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) => request.principal?.id || request.ip,
+    keyGenerator: accountOrAddress,
   });
   const rate = { rateLimit: { max: 5, timeWindow: "1 minute" } };
   app.delete<{ Body: { password: string } }>(

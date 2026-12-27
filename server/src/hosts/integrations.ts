@@ -1,3 +1,4 @@
+import { clientAddress } from "../shared/client-address.js";
 import rateLimit from "@fastify/rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
@@ -27,8 +28,7 @@ export async function registerIntegrationHost(app: FastifyInstance) {
   await app.register(rateLimit, {
     max: 120,
     timeWindow: "1 minute",
-    keyGenerator: (request) =>
-      String(request.headers["x-real-ip"] || request.ip),
+    keyGenerator: clientAddress,
   });
   await app.register(registerOAuth);
   app.route({

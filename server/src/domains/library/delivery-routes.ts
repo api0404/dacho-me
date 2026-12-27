@@ -1,3 +1,4 @@
+import { clientAddress } from "../../shared/client-address.js";
 import type { FastifyInstance } from "fastify";
 import path from "node:path";
 import { uploadDir } from "../../shared/config.js";
@@ -142,7 +143,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
         return;
       }
       if (request.method === "POST" && record.visibility === "protected") {
-        const key = `file:${record.id}:${request.headers["x-real-ip"] || request.raw.socket.remoteAddress}`;
+        const key = `file:${record.id}:${clientAddress(request)}`;
         if (!canTrySharePassword(key)) {
           response
             .code(429)
@@ -221,7 +222,7 @@ export async function registerDeliveryRoutes(app: FastifyInstance) {
         return;
       }
       if (request.method === "POST" && bundle.visibility === "protected") {
-        const key = `bundle:${bundle.id}:${request.headers["x-real-ip"] || request.raw.socket.remoteAddress}`;
+        const key = `bundle:${bundle.id}:${clientAddress(request)}`;
         if (!canTrySharePassword(key)) {
           response
             .code(429)

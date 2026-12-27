@@ -1,3 +1,4 @@
+import { accountOrAddress } from "../../shared/client-address.js";
 import { browserOrigins } from "../../shared/origins.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -32,7 +33,7 @@ const credential = z.object({
 export async function registerBoostcampRoutes(app: FastifyInstance) {
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) => request.principal?.id || request.ip,
+    keyGenerator: accountOrAddress,
   });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("X-Robots-Tag", "noindex, nofollow");

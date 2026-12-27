@@ -1,3 +1,4 @@
+import { serialize } from "../../shared/serialize.js";
 import { archivedImageBytes } from "../identity/archived-projects.js";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -157,7 +158,6 @@ const processMediaNow = async (
   transcode = false,
   muteAudio = false,
 ) => {
-  if (!record.mime.startsWith("video/")) return record;
   try {
     await assertCapacity(
       record.size,
@@ -323,37 +323,36 @@ const processMediaNow = async (
   return record;
 };
 
-let mediaQueue: Promise<unknown> = Promise.resolve();
-const processMedia = (
+// A conversion can take up to an hour. It has its own queue, so it only delays
+// other conversions, and one conversion plus one short step run at a time.
+const processMedia = async (
   record: Models.FileRecord,
   transcode = false,
   muteAudio = false,
 ) => {
-  const operation = mediaQueue.then(() =>
+  if (!record.mime.startsWith("video/")) return record;
+  const convert = transcode && record.mime !== "video/mp4";
+  return serialize(convert ? "media:convert" : "media:short", () =>
     processMediaNow(record, transcode, muteAudio),
   );
-  mediaQueue = operation.catch(() => undefined);
-  return operation;
 };
 
-const finalizeNow = async ({
-  temporary,
-  originalName,
-  mime,
-  size,
-  visibility,
-  expiresAt,
-  passwordHash,
-  userId,
-  transcode = false,
-  keepLocation = false,
-  muteAudio = false,
-}: Models.FinalizeOptions) => {
-  if (mediaTypes.has(mime) && !(await inspectFile(temporary, mime)))
-    throw badRequest(
-      "The file content does not match its declared media type.",
-    );
-  const sourceHash = await hashFile(temporary);
+const finalizeNow = async (
+  sourceHash: string,
+  {
+    temporary,
+    originalName,
+    mime,
+    size,
+    visibility,
+    expiresAt,
+    passwordHash,
+    userId,
+    transcode = false,
+    keepLocation = false,
+    muteAudio = false,
+  }: Models.FinalizeOptions,
+) => {
   const safeOriginalName = path
     .basename(originalName || "upload")
     .slice(0, 240);
@@ -492,11 +491,17 @@ export const ensureFinalHash = async (record: Models.FileRecord) => {
   return finalHash;
 };
 
-let finalizeQueue: Promise<unknown> = Promise.resolve();
-export const finalize = (options: Models.FinalizeOptions) => {
-  const operation = finalizeQueue.then(() => finalizeNow(options));
-  finalizeQueue = operation.catch(() => undefined);
-  return operation;
+export const finalize = async (options: Models.FinalizeOptions) => {
+  const { temporary, mime, userId } = options;
+  if (mediaTypes.has(mime) && !(await inspectFile(temporary, mime)))
+    throw badRequest(
+      "The file content does not match its declared media type.",
+    );
+  const sourceHash = await hashFile(temporary);
+  // Identical files wait for each other so that a duplicate is recognized.
+  return serialize(`finalize:${userId}:${sourceHash}`, () =>
+    finalizeNow(sourceHash, options),
+  );
 };
 
 export const cleanup = async () => {

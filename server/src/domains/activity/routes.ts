@@ -1,3 +1,4 @@
+import { accountOrAddress } from "../../shared/client-address.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { HttpError } from "../../shared/errors.js";
@@ -41,7 +42,7 @@ export async function registerActivityRoutes(app: FastifyInstance) {
   });
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (request) => request.principal?.id || request.ip,
+    keyGenerator: accountOrAddress,
   });
   app.post(
     activitySyncPath,

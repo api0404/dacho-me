@@ -1,3 +1,7 @@
+import {
+  accountOrAddress,
+  clientAddress,
+} from "../../shared/client-address.js";
 import { appHostname } from "../../shared/origins.js";
 import { windowsReleaseUrl } from "./releases.js";
 import type { FastifyInstance } from "fastify";
@@ -39,7 +43,7 @@ export const digitalStatusPath = "/digital-activity/device-status";
 export async function registerDigitalIntake(app: FastifyInstance) {
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (r) => String(r.headers["x-real-ip"] ?? r.ip).slice(0, 64),
+    keyGenerator: clientAddress,
   });
   const options = {
     bodyLimit: 1024 * 1024,
@@ -120,7 +124,7 @@ export async function registerDigitalActivity(app: FastifyInstance) {
   });
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (r) => r.principal?.id ?? r.ip,
+    keyGenerator: accountOrAddress,
   });
   const limited = {
     config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
