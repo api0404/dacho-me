@@ -69,6 +69,7 @@ try{
     await page.getByText("Synthetic reflection",{exact:true}).waitFor();
     assert.deepEqual(saved.values,[]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole("button",{name:"Entry actions",exact:true}).click();
     await page.getByRole("button",{name:"Edit",exact:true}).click();
     await page.getByRole("button",{name:"Add observation",exact:true}).click();
     await page.getByLabel("Add metric").selectOption(metric.id);

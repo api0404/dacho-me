@@ -442,7 +442,8 @@
   color: var(--muted);
   font-size: var(--home-secondary-size);
 }
-@media (max-width: 739px), (max-width: 1100px) and (hover: none) and (pointer: coarse) {
+@media (max-width: 739px),
+  (max-width: 1100px) and (hover: none) and (pointer: coarse) {
   .widget-workout {
     gap: var(--home-space-sm);
   }

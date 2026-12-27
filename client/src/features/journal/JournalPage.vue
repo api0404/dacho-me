@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMenu from "../../shared/RowMenu.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -7,6 +8,7 @@ import { locationUrl } from "../../shared/navigation";
 import DatePicker from "../../shared/DatePicker.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { apiJson } from "../../shared/api";
+import { formatDate } from "../../shared/format";
 import { appGrants, appUser, loadAccess } from "../../shared/mobile/access";
 import {
   kinds,
@@ -95,10 +97,20 @@ const formattedDay = (day: string) =>
     month: "long",
     timeZone: "UTC",
   }).format(new Date(day + "T12:00:00Z"));
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+/** Linked days read as dates, and the entry's own day needs no date at all. */
+const linkText = (r: Reference, day: string) =>
+  !isDay(r.target)
+    ? r.label || r.target
+    : r.target === day
+      ? names[r.kind]
+      : names[r.kind] + " · " + formatDate(r.target);
 const referenceLabel = (r: Reference) =>
   r.kind === "workout"
     ? (workouts.value.find((w) => w.id === r.target)?.label ?? "Workout")
-    : names[r.kind] + " · " + r.target;
+    : names[r.kind] +
+      " · " +
+      (isDay(r.target) ? formatDate(r.target) : r.target);
 const availableMetrics = computed(() =>
   activeMetrics.value.filter((m) => !(m.id in (draft.value?.values ?? {}))),
 );
@@ -1032,16 +1044,17 @@ onMounted(load);
                         })
                       : "Reflection"
                   }}</small>
-                  <div class="journal-toolbar">
-                    <button type="button" @click="edit(entry)">Edit</button
-                    ><button
+                  <RowMenu label="Entry actions">
+                    <button type="button" @click="edit(entry)">Edit</button>
+                    <button
                       type="button"
+                      class="danger"
                       :disabled="busy"
                       @click="remove(entry)"
                     >
                       Delete
                     </button>
-                  </div>
+                  </RowMenu>
                 </header>
                 <h3 v-if="entry.title">{{ entry.title }}</h3>
                 <p class="journal-body">{{ entry.body }}</p>
@@ -1049,9 +1062,11 @@ onMounted(load);
                   <template
                     v-for="r in entry.references"
                     :key="r.kind + r.target + r.timezone"
-                    ><a v-if="r.url" :href="r.url">{{ r.label }}</a
+                    ><a v-if="r.url" :href="r.url">{{
+                      linkText(r, entry.effectiveDay)
+                    }}</a
                     ><span v-else class="muted">{{
-                      r.label || r.target
+                      linkText(r, entry.effectiveDay)
                     }}</span></template
                   >
                 </div>

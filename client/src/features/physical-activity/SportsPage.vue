@@ -12,6 +12,7 @@ import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { useLocationUrl } from "../../shared/useLocationUrl";
 import { navigate, contextualBack } from "../../shared/navigation";
 import { today, formatDay } from "../nutrition/types";
+import { sessionTitle as title, sessionWeeks } from "./sessions";
 import StepsSummary from "../activity/StepsSummary.vue";
 import { useViewState } from "../../shared/mobile/runtime";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -64,15 +65,9 @@ const visibleSessions = computed(() =>
     ),
   ),
 );
-const groups = computed(() => {
-  const byDay = new Map<string, Session[]>();
-  for (const session of visibleSessions.value) {
-    const group = byDay.get(session.day) ?? [];
-    group.push(session);
-    byDay.set(session.day, group);
-  }
-  return [...byDay];
-});
+const weeks = computed(() =>
+  sessionWeeks(visibleSessions.value, today(), nextOffset.value !== null),
+);
 const originalInterval = ref<{
   startedAt: string;
   completedAt: string;
@@ -92,6 +87,7 @@ const editor = ref(false),
   editError = ref(""),
   editing = ref<Session>();
 const sport = ref(""),
+  name = ref(""),
   day = ref(today()),
   minutes = ref(""),
   rpe = ref(""),
@@ -178,6 +174,13 @@ watch([sportFilter, from, to], () => {
 watch(detailId, (id, previous) => {
   if (!id && previous) void load();
 });
+const dayFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const weekday = (day: string) => dayFormat.format(new Date(day + "T12:00:00Z"));
 const duration = (seconds: number | null) =>
   seconds === null ? "Unknown duration" : formatDuration(seconds);
 const sourceLabel = (s: Session) =>
@@ -202,8 +205,6 @@ const timeLabel = (s: Session) => {
     (s.intervalSource === "skiline_graph" ? " (estimated)" : "")
   );
 };
-const title = (s: Session) =>
-  s.origin === "training" && s.title ? s.title : s.sport;
 const href = (s: Session) =>
   s.origin === "training"
     ? "/training?session=" + encodeURIComponent(s.id) + "#sessions"
@@ -212,6 +213,7 @@ function open(s?: Session) {
   editing.value = s;
   requestId.value = crypto.randomUUID();
   sport.value = s?.sport ?? "";
+  name.value = s?.title ?? "";
   day.value = s?.day ?? today();
   minutes.value =
     s?.durationSeconds == null ? "" : String(s.durationSeconds / 60);
@@ -315,7 +317,7 @@ async function save() {
       requestId: requestId.value,
       sport: sport.value,
       day: day.value,
-      title: editing.value?.title ?? "",
+      title: name.value,
       ...interval,
       ...(minutes.value && !interval.startedAt
         ? { durationSeconds: Math.round(Number(minutes.value) * 60) }
@@ -411,7 +413,9 @@ watch(editor, (open) => {
             </div>
             <p class="muted workout-metadata">
               {{ formatDay(selected.day)
-              }}<template v-if="selected.location">
+              }}<template v-if="selected.sport !== title(selected)">
+                · {{ selected.sport }}</template
+              ><template v-if="selected.location">
                 · {{ selected.location }}</template
               ><template v-if="timeLabel(selected)">
                 · {{ timeLabel(selected) }}</template
@@ -549,13 +553,16 @@ watch(editor, (open) => {
           No matching activities.
         </p>
         <div
-          v-for="[date, items] in groups"
-          :key="date"
-          class="activity-day-group"
+          v-for="week in weeks"
+          :key="week.start"
+          class="activity-week-group"
         >
-          <h3 class="activity-day-heading">{{ formatDay(date) }}</h3>
+          <header class="activity-week-heading">
+            <h3>{{ week.label }}</h3>
+            <span v-if="week.summary">{{ week.summary }}</span>
+          </header>
           <a
-            v-for="s in items"
+            v-for="s in week.sessions"
             :key="s.origin + ':' + s.id"
             class="activity-session-link"
             :href="href(s)"
@@ -567,7 +574,8 @@ watch(editor, (open) => {
             />
             <div class="activity-session-content">
               <strong>{{ title(s) }}</strong><small
-                >{{ s.sport === title(s) ? "" : s.sport + " · "
+                >{{ weekday(s.day) }} ·
+                {{ s.sport === title(s) ? "" : s.sport + " · "
                 }}{{ duration(s.durationSeconds)
                 }}<template v-if="s.location"> · {{ s.location }}</template
                 ><template v-if="timeLabel(s)">
@@ -732,7 +740,7 @@ watch(editor, (open) => {
               :aria-expanded="advanced"
               @click="advanced = !advanced"
             >
-              Time, location and notes
+              Title, time, location and notes
             </button>
             <template v-if="advanced">
               <p v-if="originalInterval" class="muted">
@@ -744,6 +752,9 @@ watch(editor, (open) => {
               /></label>
               <label
                 >End<TimePicker v-model="end" label="Activity end"
+              /></label>
+              <label
+                >Title (optional)<input v-model="name" maxlength="160"
               /></label>
               <label
                 >Location<input v-model="location" maxlength="160"

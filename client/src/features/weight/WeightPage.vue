@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMenu from "../../shared/RowMenu.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import TimePicker from "../../shared/TimePicker.vue";
@@ -767,13 +768,16 @@ onActivated(() => {
                       ></small
                     >
                   </div>
-                  <div class="actions">
+                  <RowMenu
+                    :label="
+                      'Actions for ' +
+                      kgText(entry.kg) +
+                      ' kg on ' +
+                      formatDay(entry.day)
+                    "
+                  >
                     <button
                       type="button"
-                      class="weight-link"
-                      :aria-label="
-                        'Edit measurement ' + kgText(entry.kg) + ' kg'
-                      "
                       :disabled="busy"
                       @click="editing = { ...entry }"
                     >
@@ -781,16 +785,13 @@ onActivated(() => {
                     </button>
                     <button
                       type="button"
-                      class="weight-link danger"
-                      :aria-label="
-                        'Remove measurement ' + kgText(entry.kg) + ' kg'
-                      "
+                      class="danger"
                       :disabled="busy"
                       @click="remove(entry)"
                     >
                       Remove
                     </button>
-                  </div>
+                  </RowMenu>
                 </div>
                 <form
                   v-if="editing?.id === entry.id"

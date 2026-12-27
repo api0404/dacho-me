@@ -67,18 +67,29 @@
   min-width: 0;
 }
 
-.activity-day-heading {
-  margin: 1rem 0 0;
+.activity-week-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   color: var(--muted);
   font-size: 0.8rem;
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
-.dashboard-page .activity-day-group:not(:first-of-type) .activity-day-heading {
-  margin-top: 1.25rem;
+.dashboard-page .activity-week-heading h3 {
+  margin: 0;
+  color: var(--text);
 }
-.activity-day-group .activity-session-content {
+.activity-week-group + .activity-week-group {
+  margin-top: 1.5rem;
+}
+.activity-week-group .activity-session-content > strong::first-letter {
+  text-transform: uppercase;
+}
+.activity-week-group .activity-session-content {
   flex: 1;
 }
-.activity-day-group .activity-session-link > .app-icon {
+.activity-week-group .activity-session-link > .app-icon {
   flex-shrink: 0;
 }

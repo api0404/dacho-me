@@ -174,13 +174,18 @@ try {
   await mobile.getByRole("button", { name: "Add", exact: true }).click();
   await mobile.getByText("2 logged").waitFor();
   const list = mobile.getByRole("region", { name: "Recorded measurements" });
-  await list.getByRole("button", { name: "Edit measurement 76.5 kg" }).click();
+  await list.getByRole("button", { name: /^Actions for 76.5 kg/ }).click();
+  await list.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = list.locator(".weight-edit");
   await editor.getByLabel("Weight (kg)").fill("77");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await mobile.getByText("Measurement updated.").waitFor();
+  await list.getByRole("button", { name: /^Actions for 77.0 kg/ }).click();
+  await mobile.keyboard.press("Escape");
+  assert.equal(await list.getByRole("button", { name: "Remove", exact: true }).count(), 0);
+  await list.getByRole("button", { name: /^Actions for 77.0 kg/ }).click();
   mobile.once("dialog", dialog => dialog.accept());
-  await list.getByRole("button", { name: "Remove measurement 77.0 kg" }).click();
+  await list.getByRole("button", { name: "Remove", exact: true }).click();
   await mobile.getByText("Measurement removed.").waitFor();
   assert.equal(await mobile.getByRole("button", {name:"Edit target weight"}).count(),0);
   assert.equal(await mobile.getByRole("link", {name:"Manage goals",exact:true}).getAttribute("href"),"/goals");
@@ -301,6 +306,7 @@ try {
   await fresh.getByText(/81.25/).waitFor();
   assert.equal(bodyRows[0].day, daysAgo(2));
   assert.deepEqual(bodyRows[0].values, [{ field: "Waist circumference (cm)", value: 81.25 }]);
+  await fresh.getByRole("button", { name: /^Actions for/ }).click();
   await fresh.getByRole("button", { name: "Edit" }).click();
   await unconfigured.getByLabel("Waist circumference (cm)", { exact: true }).fill("82.5");
   await unconfigured.getByRole("button", { name: "Save changes" }).click();
@@ -310,6 +316,7 @@ try {
   await unconfigured.setViewportSize({ width: 320, height: 900 });
   assert.equal(await unconfigured.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   unconfigured.once("dialog", dialog => dialog.accept());
+  await fresh.getByRole("button", { name: /^Actions for/ }).click();
   await fresh.getByRole("button", { name: "Delete" }).click();
   await unconfigured.getByText("Session deleted.").waitFor();
   assert.equal(bodyRows.length, 3);

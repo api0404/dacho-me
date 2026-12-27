@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import RowMenu from "../../shared/RowMenu.vue";
 import { formatDay } from "../nutrition/types";
 import { formatValue, fieldLabel, fieldUnit, type BodyRow } from "./bodyModel";
 defineProps<{ rows: BodyRow[]; fields: string[]; busy: boolean }>();
@@ -46,23 +47,19 @@ function toggle(id: string) {
             {{ expanded.includes(row.id) ? "Hide" : "View" }} details</small
           >
         </button>
-        <div class="actions">
+        <RowMenu :label="'Actions for ' + formatDay(row.day)">
+          <button type="button" :disabled="busy" @click="emit('edit', row)">
+            Edit
+          </button>
           <button
             type="button"
-            class="weight-link"
-            :disabled="busy"
-            @click="emit('edit', row)"
-          >
-            Edit</button
-          ><button
-            type="button"
-            class="weight-link danger"
+            class="danger"
             :disabled="busy"
             @click="emit('remove', row)"
           >
             Delete
           </button>
-        </div>
+        </RowMenu>
       </div>
       <template v-if="expanded.includes(row.id)">
         <dl class="body-session-values">
@@ -92,7 +89,6 @@ function toggle(id: string) {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  flex-wrap: wrap;
 }
 .history-heading h2 {
   margin: 0;

@@ -114,7 +114,7 @@ try {
   assert.equal(await tab("Activity").evaluate(el => getComputedStyle(el).color), "rgb(111, 159, 231)");
   const origin = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await page.locator(".activity-day-group").waitFor();
+  await page.locator(".activity-week-group").waitFor();
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForFunction(() => scrollY >= 395);
   await tab("Nutrition").click();
@@ -141,7 +141,7 @@ try {
   await page.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76,25");
   await tab("Activity").click();
   assert.equal(await page.getByRole("searchbox", { name: "Filter sessions" }).inputValue(), "Session 0");
-  await page.locator(".activity-day-group").getByRole("link", { name: /Session 0/ }).click();
+  await page.locator(".activity-week-group").getByRole("link", { name: /Session 0/ }).click();
   await page.getByRole("link", { name: "Squat", exact: true }).click();
   await page.waitForURL("**/training?exercise=squat#exercises");
   await page.goBack();
