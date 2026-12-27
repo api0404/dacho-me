@@ -105,6 +105,15 @@ const training = [
     { enabled: true },
   ),
   contribution(
+    "sleep",
+    "Sleep",
+    "training",
+    "full",
+    "sleep",
+    "/more?settings=sleep",
+    { enabled: true },
+  ),
+  contribution(
     "training",
     "Training",
     "training",

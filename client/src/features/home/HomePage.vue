@@ -38,6 +38,7 @@ import WidgetState from "./WidgetState.vue";
 import QuickFoodWidget from "./QuickFoodWidget.vue";
 import TimelineHomeWidget from "../timeline/TimelineHomeWidget.vue";
 import QuickJournalWidget from "./QuickJournalWidget.vue";
+import SleepHomeWidget from "../activity/SleepHomeWidget.vue";
 import { widgetDefinition, standardWidgets } from "./widgetRegistry";
 import { widgetView, widgetOptions, type WidgetSources } from "./widgetModels";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -182,7 +183,7 @@ const supportedConditions = computed(() =>
       ? available.value.weight
       : condition === "intake-gap"
         ? available.value.nutrition
-        : condition === "workout-recent"
+        : condition === "workout-recent" || condition === "sleep-check"
           ? available.value.training
           : condition === "desktop-sync-overdue"
             ? available.value.digital
@@ -259,6 +260,10 @@ function matchesData(card: HomeCard) {
     desktopSyncAgeHours:
       available.value.digital && syncAges.length && sourceReady.sync
         ? Math.max(...syncAges)
+        : undefined,
+    sleepCheck:
+      available.value.training && sourceReady.sleep
+        ? extras.value.sleep?.check
         : undefined,
   });
 }
@@ -597,6 +602,7 @@ const sourceLabels: Record<string, string> = {
   weeks: "nutrition history",
   weight: "weight",
   activity: "movement",
+  sleep: "sleep",
   training: "training",
   body: "measurements",
   foods: "favorites",
@@ -1098,6 +1104,16 @@ onUnmounted(() => {
               v-else-if="card.type === 'timeline'"
               :data-width="card.width"
               :day="day"
+            />
+            <SleepHomeWidget
+              v-else-if="card.type === 'sleep'"
+              :data-width="card.width"
+              :day="day"
+              :sleep="extras.sleep"
+              :loading="loading.sleep"
+              :error="widgetError(card)"
+              @saved="load"
+              @retry="retryWidget(card)"
             />
             <QuickJournalWidget
               v-else-if="card.type === 'journal-quick'"

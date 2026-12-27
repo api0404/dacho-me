@@ -1,0 +1,172 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
+import { instant, shiftDay } from "../../shared/calendar.js";
+import { HttpError } from "../../shared/errors.js";
+import {
+  inTransaction,
+  postgresConnection,
+  postgresPool,
+} from "../../shared/postgres.js";
+import {
+  estimateNight,
+  sleepClock,
+  type SleepSignal,
+  type SleepSignalKind,
+} from "./sleep-model.js";
+
+const recentNights = 14;
+const minutesBetween = (from: number, to: number) =>
+  Math.round((to - from) / 60_000);
+
+/** Afternoon signals only update the setup status; they cannot describe a night. */
+export async function recordSleepSignal(
+  user: string,
+  key: string,
+  kind: SleepSignalKind,
+  now = Date.now(),
+) {
+  const clock = sleepClock(await accountTimezone(user));
+  const at = instant(Math.floor(now / 1000) * 1000);
+  const recorded = clock.nightAt(now) !== undefined;
+  await inTransaction(postgresPool(), async (client) => {
+    await client.query(
+      "UPDATE activity.keys SET last_used_at=CURRENT_TIMESTAMP WHERE user_id=$1 AND id=$2",
+      [user, key],
+    );
+    await client.query(
+      `INSERT INTO activity.sleep_status (user_id,last_signal_at,last_signal_kind) VALUES ($1,$2,$3)
+       ON CONFLICT (user_id) DO UPDATE SET last_signal_at=excluded.last_signal_at,last_signal_kind=excluded.last_signal_kind`,
+      [user, at, kind],
+    );
+    if (recorded)
+      await client.query(
+        "INSERT INTO activity.sleep_signals (user_id,at,kind) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+        [user, at, kind],
+      );
+  });
+  return { recorded };
+}
+
+export async function sleepOverview(user: string, now = Date.now()) {
+  const timezone = await accountTimezone(user);
+  const clock = sleepClock(timezone);
+  const day = clock.dayAt(now);
+  const first = shiftDay(day, 1 - recentNights);
+  const db = postgresConnection();
+  const [signals, nights, status] = await Promise.all([
+    db.query<{ at: Date; kind: SleepSignalKind }>(
+      "SELECT at,kind FROM activity.sleep_signals WHERE user_id=$1 AND at>=$2 AND at<=$3 ORDER BY at",
+      [user, instant(clock.windowOf(first).start), instant(now)],
+    ),
+    db.query<{
+      day: string;
+      bedtime: Date;
+      wake: Date;
+      quality: number | null;
+    }>(
+      "SELECT day::text AS day,bedtime,wake,quality FROM activity.sleep_nights WHERE user_id=$1 AND day BETWEEN $2 AND $3",
+      [user, first, day],
+    ),
+    db.query<{ last_signal_at: Date; last_signal_kind: SleepSignalKind }>(
+      "SELECT last_signal_at,last_signal_kind FROM activity.sleep_status WHERE user_id=$1",
+      [user],
+    ),
+  ]);
+  const byNight = new Map<string, SleepSignal[]>();
+  for (const { at, kind } of signals.rows) {
+    const night = clock.nightAt(at.getTime());
+    if (!night) continue;
+    const list = byNight.get(night) ?? [];
+    list.push({ at: at.getTime(), kind });
+    byNight.set(night, list);
+  }
+  const confirmed = new Map(nights.rows.map((row) => [row.day, row]));
+  const items = Array.from({ length: recentNights }, (_, index) => {
+    const date = shiftDay(day, -index);
+    const estimate = estimateNight(byNight.get(date) ?? [], date, clock, now);
+    const saved = confirmed.get(date);
+    return {
+      day: date,
+      estimate: estimate && {
+        bedtime: estimate.bedtime && clock.timeAt(estimate.bedtime),
+        wake: estimate.wake && clock.timeAt(estimate.wake),
+        minutes:
+          estimate.bedtime && estimate.wake
+            ? minutesBetween(estimate.bedtime, estimate.wake)
+            : null,
+      },
+      confirmed: saved
+        ? {
+            bedtime: clock.timeAt(saved.bedtime.getTime()),
+            wake: clock.timeAt(saved.wake.getTime()),
+            minutes: minutesBetween(
+              saved.bedtime.getTime(),
+              saved.wake.getTime(),
+            ),
+            quality: saved.quality,
+          }
+        : null,
+    };
+  }).filter((night) => night.estimate || night.confirmed);
+  const time = clock.timeAt(now);
+  const last = status.rows[0];
+  return {
+    timezone,
+    day,
+    // Ask from the early morning until signals start to describe the next night.
+    check:
+      time >= "05:00" &&
+      time < "18:00" &&
+      items.some((night) => night.day === day && !night.confirmed),
+    lastSignal: last
+      ? { at: last.last_signal_at.toISOString(), kind: last.last_signal_kind }
+      : null,
+    nights: items,
+  };
+}
+
+export async function saveSleepNight(
+  user: string,
+  day: string,
+  input: { bedtime: string; wake: string; quality: number | null },
+  now = Date.now(),
+) {
+  const clock = sleepClock(await accountTimezone(user));
+  const today = clock.dayAt(now);
+  if (day > today || day < shiftDay(today, 1 - recentNights))
+    throw new HttpError(400, "Choose one of the last 14 nights.");
+  const wake = clock.at(day, input.wake);
+  const bedtime = clock.at(
+    input.bedtime < input.wake ? day : shiftDay(day, -1),
+    input.bedtime,
+  );
+  if (wake > now)
+    throw new HttpError(400, "The wake-up time is still in the future.");
+  const minutes = minutesBetween(bedtime, wake);
+  if (minutes < 30 || minutes > 16 * 60)
+    throw new HttpError(
+      400,
+      "Check the times. A night lasts from 30 minutes to 16 hours.",
+    );
+  await postgresConnection().query(
+    `INSERT INTO activity.sleep_nights (user_id,day,bedtime,wake,quality) VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (user_id,day) DO UPDATE SET bedtime=excluded.bedtime,wake=excluded.wake,
+       quality=excluded.quality,updated_at=CURRENT_TIMESTAMP`,
+    [user, day, instant(bedtime), instant(wake), input.quality],
+  );
+  return { day, minutes, quality: input.quality };
+}
+
+export async function exportSleep(user: string) {
+  const db = postgresConnection();
+  const [signals, nights] = await Promise.all([
+    db.query(
+      "SELECT at,kind FROM activity.sleep_signals WHERE user_id=$1 ORDER BY at,kind",
+      [user],
+    ),
+    db.query(
+      "SELECT day::text AS day,bedtime,wake,quality FROM activity.sleep_nights WHERE user_id=$1 ORDER BY day",
+      [user],
+    ),
+  ]);
+  return { signals: signals.rows, nights: nights.rows };
+}

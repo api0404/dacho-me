@@ -14,6 +14,7 @@ export type SettingsId =
   | "integrations"
   | "boostcamp"
   | "apple-health"
+  | "sleep"
   | "skiline"
   | "renpho"
   | "notion"
@@ -128,6 +129,13 @@ export const integrationGroups: SettingsGroup[] = [
         title: "Apple Health",
         description: "Movement data via iPhone Shortcuts",
         icon: "health",
+        grant: "boostcamp",
+      },
+      {
+        key: "sleep",
+        title: "Sleep",
+        description: "Sleep times from iPhone use, without a wearable",
+        icon: "sleep",
         grant: "boostcamp",
       },
       {

@@ -21,6 +21,7 @@ export const dataConditions = [
   "workout-recent",
   "insight-available",
   "desktop-sync-overdue",
+  "sleep-check",
 ] as const;
 export type DataCondition = (typeof dataConditions)[number];
 export type HomeVisibility = {
@@ -37,6 +38,7 @@ export const conditionLabels: Record<DataCondition, string> = {
   "workout-recent": "Workout completed recently",
   "insight-available": "Ranked insight available",
   "desktop-sync-overdue": "Desktop synchronization overdue",
+  "sleep-check": "Last night's sleep not confirmed",
 };
 export function conditionThreshold(rule: HomeVisibility | undefined) {
   return rule?.threshold ?? (rule?.condition === "intake-gap" ? 1000 : 2);
@@ -49,6 +51,7 @@ export function dataConditionMatches(
     workoutAgeHours?: number;
     insightAvailable?: boolean;
     desktopSyncAgeHours?: number;
+    sleepCheck?: boolean;
   },
 ): boolean {
   const threshold = conditionThreshold(rule);
@@ -70,6 +73,8 @@ export function dataConditionMatches(
         values.desktopSyncAgeHours != null &&
         values.desktopSyncAgeHours > threshold
       );
+    case "sleep-check":
+      return values.sleepCheck === true;
     default:
       return true;
   }
@@ -176,6 +181,10 @@ export function createHomeCard(type: WidgetType, id: string = type): HomeCard {
     width: definition.width,
     visible: definition.enabled === true,
     ...(type === "headcount" ? { pinWhenActive: true } : {}),
+    // Asks in the morning and disappears once the night is confirmed.
+    ...(type === "sleep"
+      ? { pinWhenActive: true, context: { condition: "sleep-check" } }
+      : {}),
   };
 }
 export const defaultHomeLayout: HomeCard[] = ordered.map((type) =>
@@ -208,6 +217,8 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
     seen.add(card.id);
     types.add(card.type);
     const context = restoreContext(item.context);
+    // A saved card without rules stays without rules.
+    delete card.context;
     layout.push({
       ...card,
       width:
@@ -306,6 +317,7 @@ export function homeReadNeeds(
         condition("workout-recent")),
     activityHistory:
       available.training && (shown("activity") || weeks || coverage),
+    sleep: available.training && (shown("sleep") || condition("sleep-check")),
     body: available.weight && shown("measurements"),
     foods: available.nutrition && shown("quick-food"),
     places:
@@ -355,6 +367,7 @@ export function homeReadSourceKeys(
     ...(needs.activityHistory ? ["activity"] : []),
     ...(
       [
+        "sleep",
         "body",
         "foods",
         "places",

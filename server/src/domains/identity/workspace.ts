@@ -21,6 +21,7 @@ const widgetType = z.enum([
   "weight-velocity",
   "measurements",
   "activity",
+  "sleep",
   "training",
   "gym",
   "headcount",
@@ -63,6 +64,7 @@ const context = z
         "workout-recent",
         "insight-available",
         "desktop-sync-overdue",
+        "sleep-check",
       ])
       .optional(),
     threshold: z.number().positive().max(20000).optional(),

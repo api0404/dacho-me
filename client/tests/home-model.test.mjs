@@ -349,3 +349,16 @@ test("Movement uses seven previous calendar days, including the oldest day but n
   assert.equal(partial.average, 2800);
   assert.deepEqual(previousStepWindow([], anchor), { dates, values: Array(7).fill(null), count: 0, average: null });
 });
+
+test("the sleep check is a contextual card that stays editable", () => {
+  const available = { nutrition: false, weight: false, training: true };
+  const added = restoreHomeLayout([{ id: "nutrition", type: "nutrition", visible: true }]).find(card => card.id === "sleep");
+  assert.deepEqual([added.visible, added.pinWhenActive, added.context], [true, true, { condition: "sleep-check" }]);
+  assert.equal(homeReadNeeds([], available, [added]).sleep, true);
+  assert.equal(homeReadNeeds([], { ...available, training: false }, [added]).sleep, false);
+  assert.equal(dataConditionMatches(added.context, {}), false);
+  assert.equal(dataConditionMatches(added.context, { sleepCheck: true }), true);
+  // Removing the rule keeps the card on Home all day; hiding it keeps it hidden.
+  const saved = restoreHomeLayout([{ id: "sleep", type: "sleep", visible: false, pinWhenActive: false }])[0];
+  assert.deepEqual([saved.visible, saved.pinWhenActive, saved.context], [false, false, undefined]);
+});

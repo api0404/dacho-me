@@ -47,6 +47,9 @@ const Skiline = defineAsyncComponent(() => import("./SkilineSettings.vue"));
 const Health = defineAsyncComponent(
   () => import("../activity/ActivitySettings.vue"),
 );
+const Sleep = defineAsyncComponent(
+  () => import("../activity/SleepSettings.vue"),
+);
 const Integrations = defineAsyncComponent(
   () => import("../account/AccountIntegrations.vue"),
 );
@@ -291,6 +294,7 @@ watch(area, () => {
         />
         <Boostcamp v-else-if="area === 'boostcamp'" />
         <Health v-else-if="area === 'apple-health'" />
+        <Sleep v-else-if="area === 'sleep'" />
         <Skiline v-else-if="area === 'skiline'" />
         <Renpho v-else-if="area === 'renpho'" />
         <School v-else-if="area === 'school'" />

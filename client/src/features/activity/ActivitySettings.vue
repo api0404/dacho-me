@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { publicOrigin } from "../../shared/hosts";
+import ActivityKeyForm from "./ActivityKeyForm.vue";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import {
   activityShortcutName,
   activityShortcutUrl,
@@ -52,9 +53,7 @@ function saveShortcut() {
       "Could not save the shortcut on this device. Check browser storage permissions.";
   }
 }
-const keyName = ref("iPhone Shortcut");
-const token = ref("");
-const tokenField = ref<HTMLInputElement>();
+const keyForm = ref<InstanceType<typeof ActivityKeyForm>>();
 const busy = ref(false);
 const error = ref("");
 const notice = ref("");
@@ -70,10 +69,6 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 const stamp = (iso: string) => dateTime.format(Date.parse(iso));
-const json = (method: string, payload: unknown) => ({
-  method,
-  body: JSON.stringify(payload),
-});
 
 async function read() {
   settings.value = await apiJson<Settings>("/activity/settings");
@@ -95,17 +90,6 @@ async function run(action: () => Promise<void>) {
   }
 }
 
-const issue = () =>
-  run(async () => {
-    const key = await apiJson<{ token: string }>(
-      "/activity/keys",
-      json("POST", { name: keyName.value }),
-    );
-    token.value = key.token;
-    await read();
-    await nextTick();
-    tokenField.value?.focus();
-  });
 const revoke = (key: Key) => {
   if (
     !confirm("Revoke “" + key.name + "”? Shortcuts using it will stop syncing.")
@@ -115,22 +99,11 @@ const revoke = (key: Key) => {
     await apiJson("/activity/keys/" + encodeURIComponent(key.id), {
       method: "DELETE",
     });
-    token.value = "";
+    keyForm.value?.hide();
     await read();
     notice.value = "Activity key revoked.";
   });
 };
-
-async function copyToken() {
-  try {
-    await navigator.clipboard.writeText(token.value);
-    notice.value = "Activity key copied.";
-  } catch {
-    tokenField.value?.focus();
-    tokenField.value?.select();
-    notice.value = "The key is selected for copying.";
-  }
-}
 
 onMounted(() => {
   void run(read);
@@ -207,35 +180,14 @@ onMounted(() => {
         <div class="activity-settings-group">
           <h3>Shortcut keys</h3>
           <p class="muted">
-            Use a dedicated key for each Shortcut. Keys allow step imports for
-            this account.
+            Use a dedicated key for each Shortcut. Keys allow step imports and
+            sleep signals for this account.
           </p>
-          <form @submit.prevent="issue">
-            <label
-              >Activity key name<input
-                v-model.trim="keyName"
-                maxlength="80"
-                required
-            /></label>
-            <button type="submit" :disabled="busy">Create Activity key</button>
-          </form>
-          <div v-if="token" class="activity-new-key">
-            <label
-              >New Activity key<input
-                ref="tokenField"
-                :value="token"
-                readonly
-                spellcheck="false"
-                autocomplete="off"
-            /></label>
-            <p class="muted">
-              Copy the key now. It is shown only when created.
-            </p>
-            <div class="actions">
-              <button type="button" @click="copyToken">Copy key</button
-              ><button type="button" @click="token = ''">Hide key</button>
-            </div>
-          </div>
+          <ActivityKeyForm
+            ref="keyForm"
+            default-name="iPhone Shortcut"
+            @created="run(read)"
+          />
           <ul v-if="activeKeys.length" class="activity-key-list">
             <li v-for="key in activeKeys" :key="key.id">
               <span
@@ -436,15 +388,6 @@ onMounted(() => {
   gap: 8px;
   padding-block: 8px;
   border-bottom: 1px solid var(--line);
-}
-.activity-new-key {
-  margin-block: 10px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--control-radius);
-}
-.activity-new-key input {
-  width: min(100%, 30rem);
 }
 .activity-diagnostics {
   display: flex;

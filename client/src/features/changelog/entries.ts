@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-27",
     changes: [
       [
+        "Activity",
+        "Sleep times without a wearable",
+        "Your iPhone can note when you last close and first open the apps you choose, and when you stop an alarm. In the morning, Home shows the estimated times so you can confirm or correct them and rate the night. Set it up in Settings → Integrations → Sleep.",
+      ],
+      [
         "Files",
         "Uploads no longer wait for each other",
         "A slow upload no longer holds up the rest of the workspace, and other files can finish while a long video is being converted.",

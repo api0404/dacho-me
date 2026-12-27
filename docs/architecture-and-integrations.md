@@ -9,7 +9,7 @@ dacho.me is a personal site and a set of private tools. The frontend is a Vue an
 | Public profiles and pages | `/` and `/{name}`. Manage your profile and public pages in `/account` and `/pages`. |
 | Home | `/home` provides configurable widget instances, visibility conditions, weekly comparisons and goals. See [Home widgets](home-widgets.md). |
 | Library | `/files` for uploads, collections, short links, sharing, and upload API keys. |
-| Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. |
+| Activity | `/training` combines activity overview, movement, exercise analytics, workout programs and sessions, gym occupancy and fitness media. Sleep times come from iPhone Shortcuts and a morning check on Home. See [Sleep](sleep.md). |
 | Places | `/places` provides private location history, maps, visit timelines, mobility summaries, configurable zones and device settings. |
 | Unified Timeline | `/more?view=timeline` organizes source entries into a chronological day feed. Records with times entirely inside one known visit appear under that visit. The detail row preserves time evidence and links back to the source. |
 | Digital Activity | More → Digital Activity: opt-in desktop interval collection, categories, history and device controls. See [implementation](digital-activity-implementation.md). |

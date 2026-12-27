@@ -33,6 +33,7 @@ import { sessionPrincipal } from "../domains/identity/authorization.js";
 import { registerShortcutDownload } from "../domains/activity/shortcut-download.js";
 import {
   activitySyncPath,
+  sleepSignalPath,
   registerActivityRoutes,
 } from "../domains/activity/routes.js";
 import { registerBoostcampRoutes } from "../domains/boostcamp/routes.js";
@@ -85,6 +86,7 @@ export async function registerMainHost(app: FastifyInstance) {
       request.method === "POST" &&
       [
         activitySyncPath,
+        sleepSignalPath,
         intakePath,
         digitalIntakePath,
         digitalStatusPath,

@@ -13,6 +13,7 @@ Start here rather than treating every Markdown file as a current specification.
 | Area | Reference | Document role |
 | --- | --- | --- |
 | Home | [Widget workspace](home-widgets.md) | Current behavior, layout, visibility and data refresh |
+| Sleep | [Sleep without a wearable](sleep.md) | Current behavior, phone signals, estimate and morning check |
 | Training | [Boostcamp runbook](../infra/boostcamp-runbook.md) · [Program sync audit](boostcamp-program-sync-audit.md) | Operational guide and provider-specific evidence |
 | Movement and gym occupancy | [Architecture and integrations](architecture-and-integrations.md) | Current overview; detailed implementation lives in source |
 | Nutrition | [Food discovery](food-discovery.md) | Current catalog, reference import and licensing |

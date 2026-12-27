@@ -144,6 +144,7 @@ export const icons = {
   session: Timer,
   journalHistory: Notebook,
   gymObservation: CircleGauge,
+  sleep: Moon,
   mealHistory: ClipboardList,
   consistency: CalendarCheck,
   foodCapture: Sandwich,

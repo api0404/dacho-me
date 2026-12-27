@@ -25,6 +25,7 @@ import {
 } from "../nutrition/types";
 import type { Measurement, WeightSettings } from "../weight/model";
 import type { ActivityHistory } from "../activity/model";
+import type { SleepOverview } from "../activity/sleep";
 import type { Analytics } from "../training/model";
 import { dateAt, homeDiscoveryRange } from "./model";
 import { homeReadSourceKeys, type homeReadNeeds } from "./layout";
@@ -251,6 +252,16 @@ export function useHomeWidgetData(
               extras.value.journalCoverage = data.items.map(
                 (e) => e.effectiveDay,
               );
+            };
+          })
+        : Promise.resolve(),
+      needs.sleep
+        ? card("sleep", async () => {
+            const data = await apiJson<SleepOverview>("/activity/sleep", {
+              cache: "no-store",
+            });
+            return () => {
+              extras.value.sleep = data;
             };
           })
         : Promise.resolve(),

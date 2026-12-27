@@ -13,6 +13,7 @@ import {
   fitWeightTrend,
   type Measurement,
 } from "../weight/model";
+import type { SleepOverview } from "../activity/sleep";
 import type { BodyRow } from "../weight/bodyModel";
 import {
   sessionDay,
@@ -72,6 +73,7 @@ export type DigitalReport = {
   }[];
 };
 export type HomeExtraData = {
+  sleep?: SleepOverview;
   body?: { fields: string[]; rows: BodyRow[] };
   foods?: Food[];
   places?: { report: Analysis; zones: Zone[] };

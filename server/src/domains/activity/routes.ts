@@ -1,6 +1,8 @@
 import { accountOrAddress } from "../../shared/client-address.js";
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import rateLimit from "@fastify/rate-limit";
+import { validDay } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { inTransaction, postgresPool } from "../../shared/postgres.js";
 import { requireAnyModule } from "../identity/authorization.js";
@@ -17,8 +19,26 @@ import {
   revokeActivityKey,
   syncActivity,
 } from "./store.js";
+import { sleepSignalKinds } from "./sleep-model.js";
+import {
+  recordSleepSignal,
+  saveSleepNight,
+  sleepOverview,
+} from "./sleep-store.js";
 
 export const activitySyncPath = "/activity/sync";
+export const sleepSignalPath = "/activity/sleep/signals";
+const keyPaths = [activitySyncPath, sleepSignalPath];
+
+const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const sleepSignal = z.object({
+  event: z.string().trim().toLowerCase().pipe(z.enum(sleepSignalKinds)),
+});
+const sleepNight = z.strictObject({
+  bedtime: time,
+  wake: time,
+  quality: z.number().int().min(1).max(5).nullable(),
+});
 
 async function authorizedKey(raw: unknown, lock = false) {
   const key = await activityKey(raw, lock);
@@ -35,7 +55,7 @@ async function authorizedKey(raw: unknown, lock = false) {
 export async function registerActivityRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
     reply.header("X-Robots-Tag", "noindex, nofollow");
-    if (request.routeOptions.url === activitySyncPath) {
+    if (keyPaths.includes(request.routeOptions.url ?? "")) {
       const key = await authorizedKey(request.headers["x-api-key"]);
       request.principal = { id: key.user_id, name: "Apple Health" };
     } else await requireAnyModule("boostcamp")(request);
@@ -73,6 +93,42 @@ export async function registerActivityRoutes(app: FastifyInstance) {
         });
         throw error;
       }
+    },
+  );
+  app.post(
+    sleepSignalPath,
+    {
+      bodyLimit: 1024,
+      // Switching between apps sends several signals in a row.
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+    },
+    async (request) => {
+      const parsed = sleepSignal.safeParse(request.body);
+      if (!parsed.success)
+        throw new HttpError(400, "Set event to closed, opened or alarm.");
+      const key = await authorizedKey(request.headers["x-api-key"]);
+      return {
+        ok: true,
+        ...(await recordSleepSignal(key.user_id, key.id, parsed.data.event)),
+      };
+    },
+  );
+  app.get("/activity/sleep", (request) => sleepOverview(request.principal!.id));
+  app.put<{ Params: { day: string } }>(
+    "/activity/sleep/nights/:day",
+    { bodyLimit: 1024 },
+    async (request) => {
+      const parsed = sleepNight.safeParse(request.body);
+      if (!parsed.success)
+        throw new HttpError(
+          400,
+          "Enter a bedtime, a wake-up time and an optional quality from 1 to 5.",
+        );
+      return saveSleepNight(
+        request.principal!.id,
+        validDay(request.params.day),
+        parsed.data,
+      );
     },
   );
   app.get<{ Querystring: { days?: unknown } }>(

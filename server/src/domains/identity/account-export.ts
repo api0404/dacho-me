@@ -10,6 +10,7 @@ import { exportFitnessMedia } from "../fitness-media/service.js";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { postgresConnection } from "../../shared/postgres.js";
+import { exportSleep } from "../activity/sleep-store.js";
 import { readActivityDays } from "../activity/store.js";
 import { HttpError } from "../../shared/errors.js";
 import { type FileRecord, type LinkRecord } from "../../shared/types.js";
@@ -167,7 +168,10 @@ type Tracker = (typeof trackers)[number]["key"];
 async function trackerData(user: string, tracker: Tracker) {
   if (tracker === "training") return trainingAnalytics(user);
   if (tracker === "activity")
-    return { days: await readActivityDays(user, "1900-01-01", "9999-12-31") };
+    return {
+      days: await readActivityDays(user, "1900-01-01", "9999-12-31"),
+      sleep: await exportSleep(user),
+    };
   if (tracker === "body") return readBodyRows(user);
   if (tracker === "weight") {
     const [target, weights] = await Promise.all([
