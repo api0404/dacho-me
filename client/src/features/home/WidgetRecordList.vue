@@ -4,6 +4,8 @@ import type { WidgetRow } from "./widgetModels";
 defineProps<{
   rows: WidgetRow[];
   kind?: "workout" | "meal" | "journal" | "milestone" | "ranking";
+  /** Rows after this count keep their space but are hidden. */
+  visible?: number;
 }>();
 </script>
 <template>
@@ -15,7 +17,11 @@ defineProps<{
       { 'widget-rank-list': kind === 'ranking' },
     ]"
   >
-    <li v-for="(row, index) in rows" :key="index">
+    <li
+      v-for="(row, index) in rows"
+      :key="index"
+      :class="{ 'widget-record-hidden': visible != null && index >= visible }"
+    >
       <component
         :is="row.href ? 'a' : 'div'"
         :href="row.href"

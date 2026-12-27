@@ -162,7 +162,7 @@
 }
 
 @container (max-width: 480px) {
-  .gym-occupancy .home-card-heading {
+  .gym-occupancy-standalone .home-card-heading {
     flex-wrap: wrap;
   }
   .gym-occupancy-picker {
@@ -187,7 +187,8 @@
   .gym-occupancy-legend {
     flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 4px 8px;
+    gap: 2px 8px;
+    line-height: 1.3;
   }
   .gym-occupancy-footer strong {
     white-space: normal;
@@ -347,6 +348,9 @@
   line-height: 1.3;
 }
 
+.gym-occupancy:not(.gym-occupancy-standalone) .widget-card-body {
+  padding-block-end: 8px;
+}
 .gym-occupancy .widget-footer {
   justify-content: space-between;
   border-top: 1px solid var(--line);

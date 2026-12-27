@@ -15,6 +15,7 @@ import WidgetRecordList from "./WidgetRecordList.vue";
 import WidgetCoverage from "./WidgetCoverage.vue";
 import WidgetState from "./WidgetState.vue";
 import WidgetTimeline from "./WidgetTimeline.vue";
+import WidgetWorkoutList from "./WidgetWorkoutList.vue";
 const props = defineProps<{
   card: HomeCard;
   view: WidgetView;
@@ -189,26 +190,11 @@ const link = computed(() => props.view.href || definition.value.href);
           :context="view.context"
           text-value
         />
-        <WidgetRecordList v-if="rows.length" :rows="rows" kind="workout" />
-        <p
-          v-if="(view.totalRows ?? 0) > 2"
-          class="widget-workout-more widget-workout-more-mobile"
-        >
-          +{{ (view.totalRows ?? 0) - 2 }} more
-          {{ view.totalRows === 3 ? "exercise" : "exercises" }}
-        </p>
-        <p
-          v-if="(view.totalRows ?? 0) > 3"
-          class="widget-workout-more widget-workout-more-narrow"
-        >
-          +{{ (view.totalRows ?? 0) - 3 }} more exercises
-        </p>
-        <p
-          v-if="(view.totalRows ?? 0) > 6"
-          class="widget-workout-more widget-workout-more-wide"
-        >
-          +{{ (view.totalRows ?? 0) - 6 }} more exercises
-        </p>
+        <WidgetWorkoutList
+          v-if="rows.length"
+          :rows="rows"
+          :total="view.totalRows ?? rows.length"
+        />
       </div>
       <div
         v-else-if="card.type === 'adherence'"

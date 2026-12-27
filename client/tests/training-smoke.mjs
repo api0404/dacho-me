@@ -243,12 +243,21 @@ try {
     await page.setViewportSize({width,height:860});
     assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"compact widget fits at "+width);
     assert.ok(await nextWorkoutCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"Next workout fits at "+width);
-    assert.equal(await nextWorkoutCard.locator(".widget-record-list li:visible").count(), width < 740 ? 2 : 5);
-    assert.equal(await nextWorkoutCard.getByText("+3 more exercises", { exact: true }).isVisible(), width < 740);
+    const shown = await nextWorkoutCard.locator(".widget-record-list li:visible").count();
+    assert.ok(width < 740 ? shown >= 2 : shown === 5, shown + " exercises at " + width);
+    assert.equal(await nextWorkoutCard.locator(".widget-workout-more").count(), shown < 5 ? 1 : 0);
+    if (shown < 5) await nextWorkoutCard.getByText(`+${5 - shown} more ${shown === 4 ? "exercise" : "exercises"}`, { exact: true }).waitFor();
     const [strengthBox,nextBox]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
     assert.ok(Math.abs(strengthBox.y-nextBox.y)<1&&Math.abs(strengthBox.height-nextBox.height)<1,"compact cards share row height at "+width);
     await nextWorkoutCard.screenshot({path:`/tmp/dacho-next-workout-${width}.png`});
   }
+  await page.setViewportSize({width:390,height:860});
+  await strengthCard.evaluate(el=>{el.style.minHeight="700px";});
+  await page.waitForFunction(()=>[...document.querySelectorAll("[data-home-card=next-workout] .widget-record-list li")].filter(row=>getComputedStyle(row).visibility==="visible").length===5);
+  assert.equal(await nextWorkoutCard.locator(".widget-workout-more").count(),0,"a taller neighbor reveals every exercise");
+  await strengthCard.evaluate(el=>{el.style.removeProperty("min-height");});
+  await nextWorkoutCard.locator(".widget-workout-more").waitFor();
+  await page.setViewportSize({width:1280,height:860});
   await nextWorkoutCard.evaluate(el=>{el.style.minHeight="400px";});
   const [stretchA,stretchB]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
   assert.ok(Math.abs(stretchA.height-stretchB.height)<1,"compact neighboring widgets stretch");
@@ -399,7 +408,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await headcount.waitFor({ state: "detached" });
   await page.setViewportSize({ width: 320, height: 860 });
-  await gym.getByRole("link", { name: "Details", exact: true }).click();
+  await gym.getByRole("link", { name: "Gym Occupancy", exact: true }).click();
   const liveDetails = page.getByRole("region", { name: "Live occupancy" });
   await liveDetails.getByText("Expected to increase until 15:00", { exact: true }).waitFor();
   await liveDetails.getByText("Experimental model", { exact: true }).click();

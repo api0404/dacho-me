@@ -62,6 +62,11 @@ export const changelog: readonly Period[] = [
         "Confirmation before signing out everywhere",
         "Signing out on every device now asks first. Places, OwnTracks and Data & privacy settings use the same layout as the other settings pages.",
       ],
+      [
+        "Workspace",
+        "Matching Next workout and Gym Occupancy cards",
+        "Both Home cards now share the same header and line up side by side. Next workout shows more exercises when there is room, and tapping the Gym Occupancy title opens its details.",
+      ],
     ],
   },
   {

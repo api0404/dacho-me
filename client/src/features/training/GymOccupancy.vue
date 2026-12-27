@@ -335,6 +335,7 @@ onUnmounted(stopPolling);
     tag="section"
     :title="standalone ? 'Live occupancy' : 'Gym Occupancy'"
     :icon="standalone ? undefined : 'gymOccupancy'"
+    :href="standalone ? undefined : '/training#occupancy'"
     heading-id="gym-occupancy-heading"
     :heading-level="standalone ? 2 : 3"
     v-if="data?.studios.length"
@@ -470,7 +471,7 @@ onUnmounted(stopPolling);
       @action="navigate('/more?settings=preferences#occupancy-display')"
     />
 
-    <template v-if="data.studio" #footer>
+    <template v-if="data.studio && (standalone || gymAdvice)" #footer>
       <p v-if="gymAdvice" class="home-note">
         <strong>{{ gymAdvice }}</strong>
       </p>
@@ -480,7 +481,6 @@ onUnmounted(stopPolling);
         icon="calendar"
         >Bedtime</WidgetAction
       >
-      <WidgetAction v-else href="/training#occupancy">Details</WidgetAction>
     </template>
     <details
       v-if="standalone && experimental && experimental.estimatedPeople !== null"

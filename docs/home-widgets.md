@@ -26,7 +26,7 @@ Home plans context/visibility prerequisites separately from the contents of rend
 
 ## Compact weekly and evidence cards
 
-On mobile, Next workout shows the workout name, scheduling status, set total and up to two exercises with their set and rep targets. A count indicates how many exercises remain, and the card heading opens Activity.
+On mobile, Next workout shows the workout name, scheduling status, set total and at least two exercises with their set and rep targets. More exercises appear when a taller neighboring card leaves room, and a count indicates how many remain, and the card heading opens Activity.
 The [Training browser smoke test](../client/tests/training-smoke.mjs) covers the preview at 320, 390 and 1280 pixels.
 
 Weekly trends use the shared WidgetPlot sparkline mode: no repeated axes or static guides, a theme-colored line and a subtle per-segment fill, with missing weeks left unfilled. ChartInspection retains hover, touch and keyboard point inspection. The selected-week label and previous/next controls are shared across the four metrics; the breakdown table retains exact values, comparisons and coverage. Current place shows reported arrival and last-observed timestamps through WidgetTimeline, with recorded duration and provenance rather than a live extrapolation. Screen-time evidence uses central accent, secondary accent and muted tokens for confirmed, inferred and unresolved device intervals; categorical distributions retain their palette. Home header icons inherit the shared neutral token and shrink at narrow container widths.
