@@ -9,6 +9,8 @@ export const uploadDir = process.env.UPLOAD_DIR || "/var/lib/dacho-me/uploads";
 export const dataDir = path.dirname(uploadDir);
 export const tempDir = path.join(dataDir, "pending");
 export const authSecret = process.env.BETTER_AUTH_SECRET || "";
+// Optional. Once set, it must stay in the environment and in its backup.
+export const credentialKey = process.env.DACHO_CREDENTIAL_KEY || "";
 export const adminEmail = String(process.env.ADMIN_EMAIL || "")
   .trim()
   .toLowerCase();
@@ -90,4 +92,7 @@ export const extensionFor = (mime: string, filename: string) => {
 
 if (!authSecret || authSecret.length < 32) {
   throw new Error("BETTER_AUTH_SECRET must be at least 32 characters.");
+}
+if (credentialKey && credentialKey.length < 32) {
+  throw new Error("DACHO_CREDENTIAL_KEY must be at least 32 characters.");
 }
