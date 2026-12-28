@@ -483,6 +483,21 @@ try {
   await page.getByRole("button", { name: "Alpine skiing", exact: true }).click();
   await page.getByRole("button", { name: "Save activity" }).waitFor();
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The other tabs create the Sessions page with the sheet already requested.
+  const addSheet = page.getByRole("dialog", { name: "Add activity" });
+  for (const tab of ["Training", "Sleep"]) {
+    await nav.getByRole("link", { name: tab, exact: true }).click();
+    await page.waitForURL(url => url.hash === (tab === "Sleep" ? "#sleep" : "#workouts"));
+    if (tab === "Sleep") await page.setViewportSize({ width: 1280, height: 860 });
+    await page.getByRole("link", { name: "Add activity" }).click();
+    await addSheet.getByRole("button", { name: "Close", exact: true }).click();
+    await addSheet.waitFor({ state: "hidden" });
+    await page.getByRole("link", { name: "Add activity" }).click();
+    await addSheet.getByRole("button", { name: "Close", exact: true }).click();
+    await addSheet.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).searchParams.has("action"), false);
+    await page.setViewportSize({ width: 320, height: 860 });
+  }
   await nav.getByRole("link", { name: "Training", exact: true }).click();
   await page.getByRole("link", { name: "All exercises" }).click();
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);

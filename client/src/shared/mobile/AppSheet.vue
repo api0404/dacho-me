@@ -50,6 +50,8 @@ watch(
       opener?.focus({ preventScroll: true });
     }
   },
+  // A link such as "Add activity" can create the page with its sheet already open.
+  { immediate: true },
 );
 onBeforeUnmount(() => {
   window.removeEventListener("popstate", onBack);

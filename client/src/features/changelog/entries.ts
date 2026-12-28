@@ -27,6 +27,11 @@ export const changelog: readonly Period[] = [
         "More honest travel times",
         "When a trip took far longer than its distance explains, the time in between is shown as unclear instead of counting as travel.",
       ],
+      [
+        "Activity",
+        "The plus button works everywhere",
+        "Add activity opens its form from Training, Sleep and Home too, not only when Sessions was already on screen.",
+      ],
     ],
   },
   {
