@@ -2,6 +2,7 @@ import { appOrigin } from "../../shared/origins.js";
 import { z } from "zod";
 import { activityCalendar, calendarDate, shiftDay } from "../activity/model.js";
 import { HttpError } from "../../shared/errors.js";
+import { wallClock } from "../../shared/calendar.js";
 
 export const minute = 60_000;
 export const dayMs = 1440 * minute;
@@ -252,6 +253,39 @@ export function placesDateRange(
   );
 }
 
+const nightStart = "00:00";
+const nightEnd = "06:00";
+/**
+ * Counts nights per zone. A night belongs to the date of its morning and to the
+ * zone that holds more than half of 00:00-06:00 local time. Nights without such
+ * a zone, and a night that is still running, are not counted.
+ */
+export function nightsByZone(
+  visits: readonly { zoneId: string; start: number; end: number }[],
+  timezone: string,
+  from: string,
+  to: string,
+  now = Date.now(),
+) {
+  const clock = wallClock(timezone);
+  const nights = new Map<string, number>();
+  for (let date = from; date <= to; date = shiftDay(date, 1)) {
+    const start = clock.at(date, nightStart);
+    const end = clock.at(date, nightEnd);
+    if (end > now) break;
+    const time = new Map<string, number>();
+    for (const visit of visits) {
+      const shared = Math.min(end, visit.end) - Math.max(start, visit.start);
+      if (shared > 0)
+        time.set(visit.zoneId, (time.get(visit.zoneId) ?? 0) + shared);
+    }
+    for (const [zone, duration] of time)
+      if (duration > (end - start) / 2)
+        nights.set(zone, (nights.get(zone) ?? 0) + 1);
+  }
+  return nights;
+}
+
 type OverviewZone = Pick<Zone, "id" | "name" | "category" | "enabled">;
 type OverviewVisitStats = Pick<Zone, "id" | "name" | "category"> & {
   count: number;
@@ -262,14 +296,23 @@ type OverviewVisitStats = Pick<Zone, "id" | "name" | "category"> & {
 export function overviewZones(
   visits: readonly OverviewVisitStats[],
   selection?: { names: readonly string[]; zones: readonly OverviewZone[] },
+  nights: ReadonlyMap<string, number> = new Map(),
 ) {
   const summarize = ({
+    id,
     name,
     category,
     count,
     duration,
     average,
-  }: OverviewVisitStats) => ({ name, category, count, duration, average });
+  }: OverviewVisitStats) => ({
+    name,
+    category,
+    count,
+    duration,
+    average,
+    nights: nights.get(id) ?? 0,
+  });
   if (!selection) return visits.map(summarize);
   const { names, zones } = selection;
   if (new Set(names).size !== names.length)
@@ -292,6 +335,7 @@ export function overviewZones(
           count: 0,
           duration: 0,
           average: null,
+          nights: 0,
         };
   });
 }

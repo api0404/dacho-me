@@ -19,6 +19,11 @@ export const changelog: readonly Period[] = [
       ],
       [
         "Places",
+        "Nights by place",
+        "Connected assistants and iOS widgets can see how many nights you spent at each place. A night counts for the place where you were for most of the time between midnight and 6:00.",
+      ],
+      [
+        "Places",
         "More honest travel times",
         "When a trip took far longer than its distance explains, the time in between is shown as unclear instead of counting as travel.",
       ],

@@ -6,7 +6,7 @@ import {
   type RunTool,
 } from "../integrations/tool-contract.js";
 import { readPlaces } from "./analytics.js";
-import { day, historyLimit, overviewZones } from "./model.js";
+import { day, historyLimit, nightsByZone, overviewZones } from "./model.js";
 import { zonesFor } from "./store.js";
 
 export function registerPlacesTools(
@@ -55,7 +55,7 @@ export function registerPlacesTools(
           ),
       },
       description:
-        "Summarize private Places coverage and visit frequency by zone. Use lastDays for a rolling range including today, or from/to for fixed dates. Select zoneNames for ordered recorded durations, including zero recorded visits. Omits coordinates, devices, and individual visit times.",
+        "Summarize private Places coverage and visit frequency by zone. Use lastDays for a rolling range including today, or from/to for fixed dates. Select zoneNames for ordered recorded durations, including zero recorded visits. nights counts nights spent in a zone: more than half of 00:00-06:00 local time, dated by the morning. Nights without a clear zone are not counted. Omits coordinates, devices, and individual visit times.",
     },
     (input) =>
       run(scope, async () => {
@@ -76,7 +76,11 @@ export function registerPlacesTools(
           totalsMilliseconds: data.totals,
           unassignedMunicipalities: data.byMunicipality,
           reconstructedMilliseconds: data.reconstructedDuration,
-          zones: overviewZones(data.byZone, selection),
+          zones: overviewZones(
+            data.byZone,
+            selection,
+            nightsByZone(data.visits, data.timezone, data.from, data.to),
+          ),
         };
       }),
   );

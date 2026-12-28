@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const build = process.env.DACHO_TEST_BUILD_DIR || "../dist";
-const { placesDateRange, historyLimit, overviewZones } = await import(
+const { placesDateRange, historyLimit, overviewZones, nightsByZone } = await import(
   build + "/src/domains/places/model.js"
 );
 
@@ -45,9 +45,9 @@ test("selected overview zones preserve parameter order and zero recorded visits"
     { id: "c", name: "Other", category: "Other", count: 1, duration: 999, average: 999 },
     { id: "b", name: "Second", category: "Work", count: 2, duration: 40, average: 20 },
   ];
-  assert.deepEqual(overviewZones(visits, { names: ["First", "Second"], zones }), [
-    { name: "First", category: "Home", count: 0, duration: 0, average: null },
-    { name: "Second", category: "Work", count: 2, duration: 40, average: 20 },
+  assert.deepEqual(overviewZones(visits, { names: ["First", "Second"], zones }, new Map([["b", 3]])), [
+    { name: "First", category: "Home", count: 0, duration: 0, average: null, nights: 0 },
+    { name: "Second", category: "Work", count: 2, duration: 40, average: 20, nights: 3 },
   ]);
   assert.deepEqual(overviewZones(visits, { names: ["Second", "First"], zones }).map(z => z.name), ["Second", "First"]);
   assert.deepEqual(overviewZones(visits).map(z => z.name), ["Other", "Second"]);
@@ -55,4 +55,36 @@ test("selected overview zones preserve parameter order and zero recorded visits"
   assert.throws(() => overviewZones(visits, { names: ["First", "First"], zones }));
   assert.throws(() => overviewZones(visits, { names: ["First"], zones: [...zones, { ...zones[0], id: "duplicate" }] }));
   assert.throws(() => overviewZones(visits, { names: ["First"], zones: [{ ...zones[0], enabled: false }] }));
+});
+
+test("nights belong to the zone holding most of 00:00 to 06:00", () => {
+  const visit = (zoneId, start, end) => ({ zoneId, start: Date.parse(start), end: Date.parse(end) });
+  const visits = [
+    visit("a", "2026-12-20T17:00:00+01:00", "2026-12-21T07:00:00+01:00"),
+    // Out late, then home: the later place wins.
+    visit("b", "2026-12-21T20:00:00+01:00", "2026-12-22T01:30:00+01:00"),
+    visit("a", "2026-12-22T01:45:00+01:00", "2026-12-22T09:00:00+01:00"),
+    // An interrupted stay adds up.
+    visit("b", "2026-12-23T00:00:00+01:00", "2026-12-23T02:00:00+01:00"),
+    visit("b", "2026-12-23T03:00:00+01:00", "2026-12-23T05:00:00+01:00"),
+    // Too little evidence for either place.
+    visit("a", "2026-12-24T00:00:00+01:00", "2026-12-24T03:00:00+01:00"),
+    visit("b", "2026-12-24T03:00:00+01:00", "2026-12-24T06:00:00+01:00"),
+    visit("a", "2026-12-24T22:00:00+01:00", "2026-12-25T05:00:00+01:00"),
+  ];
+  const count = (now) => Object.fromEntries(
+    nightsByZone(visits, "Europe/Vienna", "2026-12-20", "2026-12-25", Date.parse(now)));
+  assert.deepEqual(count("2026-12-25T06:00:00+01:00"), { a: 3, b: 1 });
+  assert.deepEqual(count("2026-12-25T05:59:00+01:00"), { a: 2, b: 1 }, "a running night is not counted");
+});
+
+test("nights use local clock time when the clocks change", () => {
+  const now = Date.parse("2026-11-01T00:00:00Z");
+  const night = (day, start, end) => nightsByZone(
+    [{ zoneId: "a", start: Date.parse(start), end: Date.parse(end) }], "Europe/Vienna", day, day, now).get("a") ?? 0;
+  // 00:00 to 06:00 lasts five hours in March and seven in October.
+  assert.equal(night("2026-03-29", "2026-03-29T00:00:00+01:00", "2026-03-29T04:00:00+02:00"), 1);
+  assert.equal(night("2026-03-29", "2026-03-29T00:00:00+01:00", "2026-03-29T03:15:00+02:00"), 0);
+  assert.equal(night("2026-10-25", "2026-10-25T00:00:00+02:00", "2026-10-25T02:15:00+01:00"), 0);
+  assert.equal(night("2026-10-25", "2026-10-25T00:00:00+02:00", "2026-10-25T03:00:00+01:00"), 1);
 });
