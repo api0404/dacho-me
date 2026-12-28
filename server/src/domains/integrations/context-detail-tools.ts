@@ -209,7 +209,7 @@ export function registerContextDetailTools(
         ...read,
         inputSchema: { ...range, ...pageInput },
         description:
-          "List reconstructed journeys between named zones, with departure, arrival, duration and commute flag. Up to 31 days; times may be inferred.",
+          "List reconstructed journeys between named zones, with departure, arrival, duration and commute flag. Up to 31 days; times may be inferred. mayIncludeStop marks a journey much slower than its distance explains: do not treat its duration as travel time.",
       },
       (input) =>
         run(scope, async () => {
@@ -224,6 +224,8 @@ export function registerContextDetailTools(
             to: names.get(t.to) ?? null,
             commute: t.commute,
             reconstructed: true,
+            // Departure and arrival are known, but not that all of it was travel.
+            mayIncludeStop: !!t.doubtful,
           }));
           return {
             from: data.from,

@@ -19,6 +19,7 @@ import AppSheet from "../../shared/mobile/AppSheet.vue";
 import PageTabs from "../../shared/PageTabs.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+import PlacesDays from "./PlacesDays.vue";
 import PlacesDistribution from "./PlacesDistribution.vue";
 import PlacesHistoryAnalysis from "./PlacesHistoryAnalysis.vue";
 import PlacesDiagnostics from "./PlacesDiagnostics.vue";
@@ -40,17 +41,10 @@ import {
   type Geometry,
   type Overview,
   type Point,
-  type TimelineItem,
   type Visit,
 } from "./model";
-import {
-  ongoingVisit,
-  isTrailingUnknown,
-  locationSegmentLabel,
-  segmentEvidence,
-  canCreateZoneAt,
-  reconstructedTime,
-} from "./model";
+import { ongoingVisit, canCreateZoneAt, reconstructedTime } from "./model";
+import type { PlaceDays } from "./day-history";
 import "../../shared/tracker-layout.css";
 import "./places.css";
 
@@ -64,8 +58,7 @@ const config = ref<Config>(),
   overview = ref<Overview>(),
   analysis = ref<Analysis>();
 const geometry = ref<Geometry>(emptyGeometry);
-const timeline = ref<TimelineItem[]>([]),
-  nextTimeline = ref<number | null>(null);
+const placeDays = ref<PlaceDays>();
 const mobilityPeriod = ref<"Today" | "Week">("Today");
 const selectedPoint = ref<Point>(),
   seed = ref<Coordinate | null>(null);
@@ -80,7 +73,6 @@ const historyFilters = ref(false),
   mapLoaded = ref(false),
   mapBusy = ref(false),
   mapError = ref("");
-const expandedVisit = ref<string>();
 const filterSheet = ref<InstanceType<typeof AppSheet>>();
 const pendingFilters = ref({
   from: "",
@@ -102,7 +94,7 @@ const anchor = ref(linkedDay());
 const loading = ref(true),
   error = ref(""),
   historyError = ref(""),
-  timelineBusy = ref(false);
+  daysBusy = ref(false);
 const filterVersion = ref(0);
 let read: AbortController | undefined, mapRequest: AbortController | undefined;
 let active = false;
@@ -167,73 +159,20 @@ const place = computed(
 const heading = computed(() =>
   place.value ? zoneName(place.value.zoneId) : "Unknown place",
 );
-function visitDetail(visit: Visit) {
-  if (visit.open && visit.end === visit.start)
-    return "Recent arrival · Awaiting another fix";
-  const reconstructed = reconstructedTime(visit);
-  return (
-    duration(visit.end - visit.start) +
-    (reconstructed
-      ? " · " + duration(reconstructed) + " reconstructed"
-      : visit.open
-        ? " observed"
-        : visit.method === "confirmed"
-          ? " · Confirmed"
-          : " · Inferred") +
-    (visit.open ? " · Last seen " + time(visit.end) : "")
-  );
-}
-// The independently requested timeline can end a few milliseconds later than
-// the summary. Match its trailing unknown span by evidence boundary and tolerance.
 const pendingVisit = computed(() => {
-  const data = analysis.value;
-  const visit = ongoingVisit(data);
-  if (
-    !data ||
-    !visit ||
-    !zoneFor(visit.zoneId)?.enabled ||
-    !timeline.value.some(
-      (item) =>
-        item.type === "visit" &&
-        item.open &&
-        item.deviceId === visit.deviceId &&
-        item.zoneId === visit.zoneId &&
-        item.end === visit.end,
-    ) ||
-    !timeline.value.some((item) => isTrailingUnknown(item, visit, data.end)) ||
-    timeline.value.some(
-      (item) => item.type !== "unknown" && item.start >= visit.end,
-    )
-  )
-    return undefined;
-  return visit;
+  const visit = ongoingVisit(analysis.value);
+  return visit && zoneFor(visit.zoneId)?.enabled ? visit : undefined;
 });
-const visibleTimeline = computed(() =>
-  timeline.value.filter(
-    (item) =>
-      !(
-        pendingVisit.value &&
-        analysis.value &&
-        isTrailingUnknown(item, pendingVisit.value, analysis.value.end)
-      ),
+/** Without a filter there is always something to say about a day with data. */
+const hasHistory = computed(() =>
+  placeDays.value?.days.some(
+    (day) => day.items.length || (day.carry && day.carry.kind !== "unclear"),
   ),
 );
 const overviewPending = computed(() => ongoingVisit(overview.value?.today));
 function overviewVisitDuration(visit: Visit) {
   const estimated = reconstructedTime(visit) > 0 || visit.method === "inferred";
   return (estimated ? "≈ " : "") + duration(visit.end - visit.start);
-}
-const visitKey = (visit: Visit) =>
-  [visit.deviceId, visit.zoneId, visit.start, visit.end].join(":");
-const isPending = (visit: Visit) =>
-  !!pendingVisit.value &&
-  visit.open &&
-  visit.deviceId === pendingVisit.value.deviceId &&
-  visit.zoneId === pendingVisit.value.zoneId &&
-  visit.end === pendingVisit.value.end;
-function toggleVisit(visit: Visit) {
-  const key = visitKey(visit);
-  expandedVisit.value = expandedVisit.value === key ? undefined : key;
 }
 function historyPath(path: string) {
   return path + "?" + query.value.toString();
@@ -375,25 +314,19 @@ async function history() {
   mapBusy.value = false;
   mapError.value = "";
   selectedPoint.value = undefined;
-  expandedVisit.value = undefined;
   historyError.value = "";
   analysis.value = undefined;
-  timelineBusy.value = false;
-  timeline.value = [];
-  nextTimeline.value = null;
+  daysBusy.value = false;
+  placeDays.value = undefined;
   geometry.value = emptyGeometry;
   try {
-    const [stats, events] = await Promise.all([
+    const [stats, days] = await Promise.all([
       apiJson<Analysis>(historyPath("/places/history"), { cache: "no-store" }),
-      apiJson<{ items: TimelineItem[]; next: number | null }>(
-        historyPath("/places/timeline"),
-        { cache: "no-store" },
-      ),
+      apiJson<PlaceDays>(historyPath("/places/days"), { cache: "no-store" }),
     ]);
     if (version !== filterVersion.value) return;
     analysis.value = stats;
-    timeline.value = events.items;
-    nextTimeline.value = events.next;
+    placeDays.value = days;
     if (historyMap.value) void viewport();
   } catch (cause) {
     if (version === filterVersion.value)
@@ -453,27 +386,29 @@ function toggleHistoryMap() {
     mapLoaded.value = false;
   }
 }
-async function moreTimeline() {
+async function earlierDays() {
+  const shown = placeDays.value;
+  if (!shown || shown.next === null) return;
   const version = filterVersion.value;
-  timelineBusy.value = true;
+  daysBusy.value = true;
   historyError.value = "";
   try {
-    const result = await apiJson<{
-      items: TimelineItem[];
-      next: number | null;
-    }>(historyPath("/places/timeline") + "&offset=" + nextTimeline.value, {
-      cache: "no-store",
-    });
-    if (version === filterVersion.value) {
-      timeline.value.push(...result.items);
-      nextTimeline.value = result.next;
-    }
+    const page = await apiJson<PlaceDays>(
+      historyPath("/places/days") + "&offset=" + shown.next,
+      { cache: "no-store" },
+    );
+    if (version === filterVersion.value)
+      placeDays.value = {
+        ...shown,
+        days: [...shown.days, ...page.days],
+        next: page.next,
+      };
   } catch (cause) {
     if (version === filterVersion.value)
       historyError.value =
-        cause instanceof Error ? cause.message : "Could not load the timeline.";
+        cause instanceof Error ? cause.message : "Could not load earlier days.";
   } finally {
-    if (version === filterVersion.value) timelineBusy.value = false;
+    if (version === filterVersion.value) daysBusy.value = false;
   }
 }
 const canCreateZone = (point: { lat: number | null; lon: number | null }) =>
@@ -832,7 +767,7 @@ watch(tab, () => {
               </div>
               <div>
                 <dt>Est. travel</dt>
-                <dd>{{ duration(analysis.mobility.travelDuration) }}</dd>
+                <dd>{{ duration(analysis.totals.movement) }}</dd>
               </div>
               <div>
                 <dt>Visits</dt>
@@ -860,220 +795,95 @@ watch(tab, () => {
             :class="{ 'places-period-layout': from !== to }"
           >
             <section
-              class="places-section places-panel dashboard-panel dashboard-inset places-history-list"
+              class="dashboard-stack places-column places-history-list"
               aria-label="Timeline"
             >
-              <div class="places-entry places-history-heading">
-                <h2>Timeline</h2>
-                <button
-                  type="button"
-                  class="places-row places-history-map-toggle"
-                  :aria-expanded="historyMap"
-                  aria-controls="places-history-map"
-                  @click="toggleHistoryMap"
-                >
-                  <AppIcon name="pin" :size="18" />{{
-                    historyMap ? "Hide map" : "Map"
-                  }}
-                </button>
-              </div>
               <div
-                v-if="historyMap"
-                id="places-history-map"
-                class="places-history-map"
+                class="places-section places-panel dashboard-panel dashboard-inset"
               >
-                <PlacesMap
-                  v-if="mapLoaded"
-                  :street-map="config.settings.streetMap"
-                  :geometry="geometry"
-                  :zones="mapZones"
-                  :active-point="selectedPoint?.id"
-                  @select="selectedPoint = $event"
-                  @viewport="viewport"
-                  @reset="viewport()"
-                />
-                <p v-if="selectedPoint" class="places-entry">
-                  <span
-                    >{{ stamp(selectedPoint.stamp) }} ·
-                    {{ coordinate(selectedPoint) }}</span
-                  ><button
-                    v-if="canCreateZone(selectedPoint)"
+                <div class="places-entry places-history-heading">
+                  <h2>Timeline</h2>
+                  <button
                     type="button"
-                    @click="newZone(selectedPoint)"
+                    class="places-row places-history-map-toggle"
+                    :aria-expanded="historyMap"
+                    aria-controls="places-history-map"
+                    @click="toggleHistoryMap"
                   >
-                    Create zone
+                    <AppIcon name="pin" :size="18" />{{
+                      historyMap ? "Hide map" : "Map"
+                    }}
                   </button>
-                </p>
-                <small v-if="mapBusy" role="status">Loading map…</small>
-                <InlineNotice v-if="mapError" tone="error" role="alert"
-                  >{{ mapError }}
-                  <button type="button" @click="viewport()">
-                    Retry map
-                  </button></InlineNotice
+                </div>
+                <div
+                  v-if="historyMap"
+                  id="places-history-map"
+                  class="places-history-map"
                 >
-                <small v-if="mapLoaded"
-                  >Dashed lines estimate connections between recorded
-                  locations.</small
-                >
-              </div>
-              <p v-if="!visibleTimeline.length" class="muted">
-                No timeline in this range.
-              </p>
-              <ol v-else class="places-history-timeline">
-                <li
-                  v-for="(item, index) in visibleTimeline"
-                  :key="`${item.start}-${index}`"
-                >
-                  <small class="places-history-time">{{
-                    from === to ? time(item.start) : stamp(item.start)
-                  }}</small>
-                  <span
-                    class="places-history-icon"
-                    :style="{
-                      color:
-                        item.type === 'visit'
-                          ? zoneFor(item.zoneId)?.color
-                          : undefined,
-                    }"
-                  >
-                    <AppIcon
-                      :name="
-                        item.type === 'visit'
-                          ? (zoneFor(item.zoneId)?.icon ?? 'pin')
-                          : item.type === 'trip' || item.type === 'movement'
-                            ? 'travel'
-                            : item.type === 'unclassified'
-                              ? 'pin'
-                              : 'history'
-                      "
-                      :size="19"
-                    />
-                  </span>
-                  <div class="places-history-event">
-                    <template v-if="item.type === 'visit'">
-                      <button
-                        type="button"
-                        class="places-history-visit"
-                        :aria-expanded="expandedVisit === visitKey(item)"
-                        @click="toggleVisit(item)"
-                      >
-                        <span class="places-row-label">
-                          <strong>{{ zoneName(item.zoneId) }}</strong>
-                          <small
-                            >{{ zoneFor(item.zoneId)?.category ?? "Other" }} ·
-                            {{ overviewVisitDuration(item) }}</small
-                          >
-                          <small v-if="isPending(item)" class="places-ongoing"
-                            >Last seen {{ time(item.end) }}</small
-                          >
-                          <small v-else-if="item.open"
-                            >Last seen {{ time(item.end) }}</small
-                          >
-                        </span>
-                        <AppIcon
-                          name="right"
-                          :size="16"
-                          class="places-chevron"
-                        />
-                      </button>
-                      <div
-                        v-if="expandedVisit === visitKey(item)"
-                        class="places-history-detail"
-                      >
-                        <small
-                          >{{ stamp(item.start) }} –
-                          {{ stamp(item.end) }}</small
-                        >
-                        <small
-                          >{{ visitDetail(item) }} ·
-                          {{
-                            config.devices.find(
-                              (entry) => entry.id === item.deviceId,
-                            )?.name ?? "Device"
-                          }}</small
-                        >
-                        <small v-if="isPending(item)"
-                          >{{ duration(analysis.end - item.end) }} unconfirmed
-                          since last update; not included in time at
-                          places.</small
-                        >
-                      </div>
-                    </template>
-                    <template v-else-if="item.type === 'trip'"
-                      ><strong>{{ item.commute ? "Commute" : "Travel" }}</strong
-                      ><small
-                        >{{ zoneName(item.from) }} → {{ zoneName(item.to) }} ·
-                        {{ duration(item.end - item.start) }} estimated</small
-                      ></template
+                  <PlacesMap
+                    v-if="mapLoaded"
+                    :street-map="config.settings.streetMap"
+                    :geometry="geometry"
+                    :zones="mapZones"
+                    :active-point="selectedPoint?.id"
+                    @select="selectedPoint = $event"
+                    @viewport="viewport"
+                    @reset="viewport()"
+                  />
+                  <p v-if="selectedPoint" class="places-entry">
+                    <span
+                      >{{ stamp(selectedPoint.stamp) }} ·
+                      {{ coordinate(selectedPoint) }}</span
+                    ><button
+                      v-if="canCreateZone(selectedPoint)"
+                      type="button"
+                      @click="newZone(selectedPoint)"
                     >
-                    <template v-else>
-                      <details
-                        v-if="
-                          item.parts &&
-                          (item.parts.length > 1 ||
-                            item.reconstructedMilliseconds)
-                        "
-                        class="places-segment-details"
-                      >
-                        <summary>
-                          <span class="places-row-label">
-                            <strong>{{
-                              locationSegmentLabel(item, !!(zone || category))
-                            }}</strong>
-                            <small
-                              >{{ duration(item.end - item.start)
-                              }}<template v-if="segmentEvidence(item)">
-                                · {{ segmentEvidence(item) }}</template
-                              ></small
-                            >
-                          </span>
-                          <AppIcon
-                            name="right"
-                            :size="16"
-                            class="places-chevron"
-                          />
-                        </summary>
-                        <div class="places-history-detail">
-                          <small v-for="part in item.parts" :key="part.start">
-                            {{ time(part.start) }}–{{ time(part.end) }} ·
-                            {{ locationSegmentLabel(part) }} ·
-                            {{ duration(part.end - part.start)
-                            }}<template v-if="part.reconstructed">
-                              · Reconstructed</template
-                            >
-                          </small>
-                        </div>
-                      </details>
-                      <template v-else>
-                        <span class="muted">{{
-                          locationSegmentLabel(item, !!(zone || category))
-                        }}</span>
-                        <small
-                          >{{ duration(item.end - item.start)
-                          }}{{
-                            item.sampleCount
-                              ? " · " +
-                                item.sampleCount +
-                                (item.sampleCount === 1
-                                  ? " recorded fix"
-                                  : " recorded fixes")
-                              : ""
-                          }}<template v-if="segmentEvidence(item)">
-                            · {{ segmentEvidence(item) }}</template
-                          ></small
-                        >
-                      </template>
-                    </template>
-                  </div>
-                </li>
-              </ol>
+                      Create zone
+                    </button>
+                  </p>
+                  <small v-if="mapBusy" role="status">Loading map…</small>
+                  <InlineNotice v-if="mapError" tone="error" role="alert"
+                    >{{ mapError }}
+                    <button type="button" @click="viewport()">
+                      Retry map
+                    </button></InlineNotice
+                  >
+                  <small v-if="mapLoaded"
+                    >Dashed lines estimate connections between recorded
+                    locations.</small
+                  >
+                </div>
+                <p v-if="!hasHistory" class="muted">
+                  {{
+                    zone || category
+                      ? "No matching visits in this range."
+                      : "No location data in this range."
+                  }}
+                </p>
+                <PlacesDays
+                  v-else-if="placeDays && from === to"
+                  :history="placeDays"
+                  :zones="config.zones"
+                  :devices="config.devices"
+                  :end="analysis.end"
+                  single
+                />
+              </div>
+              <PlacesDays
+                v-if="placeDays && hasHistory && from !== to"
+                :history="placeDays"
+                :zones="config.zones"
+                :devices="config.devices"
+                :end="analysis.end"
+              />
               <button
-                v-if="nextTimeline !== null"
+                v-if="placeDays && placeDays.next !== null"
                 type="button"
-                :disabled="timelineBusy"
-                @click="moreTimeline"
+                :disabled="daysBusy"
+                @click="earlierDays"
               >
-                Load more timeline entries
+                {{ daysBusy ? "Loading…" : "Load earlier days" }}
               </button>
             </section>
             <div class="dashboard-stack places-column places-history-analysis">

@@ -54,6 +54,8 @@ export type Trip = {
   from: string;
   to: string;
   commute: boolean;
+  /** Too slow for the distance: probably includes a stop nobody recorded. */
+  doubtful?: true;
 };
 type Position = { lat: number; lon: number };
 
@@ -503,6 +505,18 @@ export function observedLeg(a: Event, b: Event) {
   return meters <= Math.max(20, first.accuracy! + last.accuracy!) ? 0 : meters;
 }
 
+const walkingMeters = 5000 / (60 * minute);
+const travelSlack = 15 * minute;
+/**
+ * Leaving one zone and entering another only proves when the journey began and
+ * ended. If even walking would have been much faster, the time in between was
+ * not all travel.
+ */
+function slowerThanWalking(elapsed: number, from: Zone, to: Zone) {
+  const meters = distance(from, to) - from.radius - to.radius;
+  return elapsed > meters / walkingMeters + travelSlack;
+}
+
 export function tripsFrom(
   visits: Visit[],
   byDevice: Map<string, Event[]>,
@@ -610,6 +624,8 @@ export function tripsFrom(
         commute:
           (home.has(from.zoneId) && commuting.has(to.zoneId)) ||
           (home.has(to.zoneId) && commuting.has(from.zoneId)),
+        ...(bounded &&
+          slowerThanWalking(elapsed, a, b) && { doubtful: true as const }),
       });
   }
   return trips;

@@ -11,6 +11,10 @@ const props = defineProps<{
   trainingAvailable: boolean;
   query: string;
 }>();
+const filtered = computed(() => {
+  const query = new URLSearchParams(props.query);
+  return query.has("zone") || query.has("category");
+});
 type Match = {
   id: string;
   name: string;
@@ -184,10 +188,12 @@ function dayLabel(day: string) {
     </div>
     <div v-if="days.length <= 31" class="places-coverage">
       <small><i class="period-known" /> In zones</small
-      ><small><i class="places-time-movement" /> Est. movement</small
+      ><small><i class="places-time-movement" /> Est. travel</small
       ><small><i class="places-time-unclassified" /> Unclassified</small
-      ><small><i class="places-time-uncertain" /> Insufficient evidence</small
-      ><small><i class="places-time-unknown" /> Unknown / filtered</small>
+      ><small
+        ><i class="places-time-unknown" />
+        {{ filtered ? "Unclear or filtered" : "Unclear" }}</small
+      >
     </div>
     <dl
       v-if="

@@ -21,7 +21,7 @@ defineProps<{ data: Mobility; compact?: boolean }>();
       <dd>{{ compact && data.tripCount ? "≈ " : "" }}{{ data.tripCount }}</dd>
     </div>
     <div>
-      <dt>{{ compact ? "Travel time" : "Estimated travel time" }}</dt>
+      <dt>{{ compact ? "Travel time" : "Travel between places" }}</dt>
       <dd>
         {{ compact && data.travelDuration ? "≈ " : ""
         }}{{ duration(data.travelDuration) }}

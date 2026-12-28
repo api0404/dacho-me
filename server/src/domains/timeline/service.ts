@@ -154,7 +154,9 @@ async function places(user: string, days: Day[]): Promise<SourceRead> {
                 : "observed";
         const trip =
           s.type === "movement"
-            ? data.trips.find((t) => t.start <= s.start && t.end >= s.end)
+            ? data.trips.find(
+                (t) => !t.doubtful && t.start <= s.start && t.end >= s.end,
+              )
             : undefined;
         const route = trip
           ? [names.get(trip.from), names.get(trip.to)]

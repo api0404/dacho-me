@@ -1,5 +1,6 @@
 import { locationSegments } from "./location-segments.js";
 import { timeline, type Span, type Coverage } from "./timeline.js";
+import { placeDays, type PlaceDay } from "./day-history.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
@@ -263,7 +264,10 @@ function mobility(
       departure: number[];
     }
   >();
-  for (const trip of trips) {
+  // A journey that probably includes an unrecorded stop still counts as one
+  // trip, but its length says nothing about travel time.
+  const clear = trips.filter((trip) => !trip.doubtful);
+  for (const trip of clear) {
     const key = trip.from + ":" + trip.to;
     const previous = pairs.get(key) ?? {
       from: names.get(trip.from)!.name,
@@ -288,8 +292,8 @@ function mobility(
     legCount,
     distanceDevice: points[0]?.device_id ?? null,
     tripCount: trips.length,
-    travelDuration: trips.reduce((sum, trip) => sum + ms(trip), 0),
-    commuteDuration: trips.reduce(
+    travelDuration: clear.reduce((sum, trip) => sum + ms(trip), 0),
+    commuteDuration: clear.reduce(
       (sum, trip) => sum + (trip.commute ? ms(trip) : 0),
       0,
     ),
@@ -545,7 +549,7 @@ export async function readPlaces(
     range.start,
     end,
     clipped,
-    trips,
+    trips.filter((trip) => !trip.doubtful),
     filtered ? [] : locationSegments(byDevice, deleted),
     filtered ? [] : events,
   );
@@ -609,6 +613,89 @@ export async function readPlaces(
         event.stamp < end &&
         (!filtered || eligibleEvent(event, selected)),
     ).length,
+  };
+}
+
+const daysPerPage = 7;
+/**
+ * History as calendar days, newest first. Each page reads one more day on both
+ * sides, so nights and journeys across midnight keep their real start and end.
+ */
+export async function readPlaceDays(
+  user: string,
+  input: Filters,
+  offset = 0,
+  now = Date.now(),
+) {
+  const { range, selected, zones, timezone, reconstruction, filtered } =
+    await filtersFor(user, input, now);
+  const matching = new Set(selected.map((zone) => zone.id));
+  const included = (zoneId: string) => !filtered || matching.has(zoneId);
+  const newest = range.to < range.today ? range.to : range.today;
+  let to = shiftDay(newest, -offset);
+  let days: PlaceDay[] = [];
+  let next = offset;
+  // A place filter leaves most days empty. Look further back for the next match.
+  while (to >= range.from && !days.length) {
+    const earliest = shiftDay(to, 1 - daysPerPage);
+    const from = earliest > range.from ? earliest : range.from;
+    const context = dateRange(
+      timezone,
+      shiftDay(from, -1),
+      to < range.today ? shiftDay(to, 1) : to,
+      undefined,
+      now,
+    );
+    const end = Math.min(context.end, now);
+    const { events, byDevice, enabled, deleted, candidates, best } =
+      await visitStreams(user, input, now, context, zones, reconstruction);
+    const trips = tripsFrom(best, byDevice, enabled).filter(
+      (trip) =>
+        !trip.doubtful &&
+        !crossesDeletion(deleted, trip.start, trip.end) &&
+        (!filtered || included(trip.from) || included(trip.to)),
+    );
+    const visits = best.filter((visit) => included(visit.zoneId));
+    const segments = filtered ? [] : locationSegments(byDevice, deleted);
+    days = placeDays({
+      from,
+      to,
+      calendar: context.calendar,
+      start: context.start,
+      end,
+      visits,
+      trips,
+      segments,
+      spans: timeline(
+        context.start,
+        end,
+        visits,
+        trips,
+        segments,
+        filtered ? [] : events,
+      ),
+      current: selectCurrentVisit(
+        candidates,
+        best,
+        new Map(zones.map((zone) => [zone.id, zone])),
+        end,
+        included,
+      ),
+      // Evidence after this point was not read, unless it is the present.
+      evidenceEnd:
+        context.end + explicitGap < now ? (events.at(-1)?.stamp ?? null) : null,
+      present: end === now,
+      filtered,
+    });
+    next += Math.round((calendarDate(to) - calendarDate(from)) / dayMs) + 1;
+    to = shiftDay(from, -1);
+  }
+  return {
+    timezone,
+    today: range.today,
+    filtered,
+    days,
+    next: to >= range.from ? next : null,
   };
 }
 

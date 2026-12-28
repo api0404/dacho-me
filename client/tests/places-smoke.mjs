@@ -86,7 +86,11 @@ await page.route("**/api/places/**", route => {
       return body.query === "unavailable" ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { items: [publicPlace] } });
     }
     case "map": mapRequests++; lastBounds = request.postDataJSON().bounds; return route.fulfill({ json: geometry });
-    case "timeline": return route.fulfill({ json: { items: [...(openVisit ? [{ type: "unknown", start: visit.end, end: openEnd + 750 }] : []), { ...(openVisit ? currentVisit : visit), type: "visit" }, { type: "unknown", start, end: visit.start }], next: null } });
+    case "days": return route.fulfill({ json: { timezone: "Europe/Vienna", today: day, filtered: false, next: null, days: [{
+      day, start, end: start + 23*h, totals: { places: 2*h, stops: 0, travel: 0, unclear: 10*h }, bar: [],
+      carry: { kind: "unclear", start: start - h, end: visit.start, samples: 0 },
+      items: [{ kind: "visit", start: visit.start, end: visit.end, zoneId: zone.id, deviceId: device.id, reconstructed: 0,
+        method: openVisit ? "inferred" : "confirmed", ...(openVisit && { open: true }) }] }] } });
     case "measurements": return route.fulfill({ json: { items: measurements, next: null } });
     case "zones": saved = request.postDataJSON(); return route.fulfill({ status: 201, json: zone });
     case "devices/phone/sync": {
@@ -138,9 +142,9 @@ try {
   assert.equal(await page.getByRole("link", { name: "Places settings" }).count(), 0);
   openVisit = true;
   await page.getByRole("button", { name: "Day", exact: true }).click();
-  await page.locator(".places-history-timeline .places-ongoing").filter({ hasText: /Last seen/ }).waitFor();
+  await page.locator(".places-day-list").getByText(/last seen/).waitFor();
   assert.equal(await page.getByText(/Striped segment:/).count(), 0);
-  assert.equal(await page.locator(".places-history-timeline li").count(), 2);
+  assert.equal(await page.locator(".places-day-list > li").count(), 2);
   assert.equal(await page.locator(".places-time-pending").count(), 1);
   await page.getByRole("group", { name: "Day timeline" }).getByRole("button", { name: /Training Studio/ }).click();
   await page.locator(".places-time-selection").getByText("Training Studio", { exact: true }).waitFor();
@@ -178,7 +182,7 @@ try {
   openVisit = false;
   await page.getByRole("button", { name: "Day", exact: true }).click();
   await page.getByRole("region", { name: "Timeline", exact: true }).getByText(zone.name, { exact: true }).waitFor();
-  assert.equal(await page.locator(".places-history-timeline .places-ongoing").count(), 0);
+  assert.equal(await page.locator(".places-day-list").getByText(/last seen/).count(), 0);
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
   assert.equal(await timeline.getByRole("button", { name: "Use location" }).count(), 0);
   assert.equal(await timeline.getByRole("button", { name: "Create zone" }).count(), 0);

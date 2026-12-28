@@ -1,4 +1,4 @@
-import { formatDuration } from "../../shared/format";
+import { formatDuration } from "../../shared/format.ts";
 export type Coordinate = { lat: number; lon: number };
 export type Device = {
   id: string;
@@ -96,8 +96,6 @@ export type Span = {
   method?: Visit["method"];
   reconstructed?: boolean;
 };
-export type TimelineItem =
-  (Visit & { type: "visit" }) | (Trip & { type: "trip" }) | Span;
 export type Distribution = { name: string; duration: number };
 type Totals = {
   known: number;
@@ -232,18 +230,6 @@ export function ongoingVisit(analysis?: Analysis): Visit | undefined {
   )
     return undefined;
   return visit;
-}
-export function isTrailingUnknown(
-  item: TimelineItem,
-  visit: Visit,
-  end: number,
-) {
-  return (
-    item.type === "unknown" &&
-    item.start === visit.end &&
-    item.end > item.start &&
-    Math.abs(item.end - end) <= 60_000
-  );
 }
 export function canCreateZoneAt(
   point: { lat: number | null; lon: number | null },

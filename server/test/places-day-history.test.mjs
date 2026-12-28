@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { activityCalendar } from "../dist/src/domains/activity/model.js";
+import { placeDays } from "../dist/src/domains/places/day-history.js";
+import { timeline } from "../dist/src/domains/places/timeline.js";
+import { tripsFrom } from "../dist/src/domains/places/visits.js";
+
+const minute = 60_000;
+const calendar = activityCalendar("Europe/Vienna");
+const first = "2026-02-02", second = "2026-02-03";
+const midnight = calendar.startOfDay(first);
+/** "1 08:30" is half past eight on the first day; day 0 is the day before. */
+const at = (value) => {
+  const [day, clock] = value.split(" "), [hour, min] = clock.split(":").map(Number);
+  return midnight + ((Number(day) - 1) * 1440 + hour * 60 + min) * minute;
+};
+const visit = (zoneId, start, end, extra = {}) => ({
+  zoneId, start: at(start), end: at(end), deviceId: "phone", method: "confirmed", open: false, reconstructed: [], ...extra });
+const trip = (from, to, start, end) => ({ from, to, start: at(start), end: at(end), commute: false });
+const part = (type, start, end, area, destination, extra = {}) => ({ type, start: at(start), end: at(end),
+  ...(area && { area: { id: area, name: area, country: "AT" } }),
+  ...(destination && { destination: { id: destination, name: destination, country: "AT" } }), ...extra });
+const segment = (type, ...parts) => ({ standalone: true, type, start: parts[0].start, end: parts.at(-1).end, parts,
+  ...(type === "unclassified" && { area: parts[0].area }),
+  reconstructedMilliseconds: parts.reduce((sum, p) => sum + (p.reconstructed ? p.end - p.start : 0), 0) });
+function build({ visits = [], trips = [], segments = [], events = [], from = first, to = first, end = "3 00:00", ...rest }) {
+  const start = at("0 00:00");
+  return placeDays({ from, to, calendar, start, end: at(end), visits, trips, segments,
+    spans: timeline(start, at(end), visits, trips, segments, events),
+    current: null, evidenceEnd: null, present: true, filtered: false, ...rest });
+}
+const short = (item) => [item.kind, item.zoneId ?? item.area ?? [item.from ?? item.before, item.to ?? item.after].join(">"),
+  Math.round((item.end - item.start) / minute)];
+
+test("a day lists places newest first with the travel between them", () => {
+  const [day] = build({
+    visits: [visit("home", "0 18:00", "1 08:00"), visit("work", "1 08:20", "1 12:00"), visit("home", "1 12:20", "2 07:00")],
+    trips: [trip("home", "work", "1 08:00", "1 08:20"), trip("work", "home", "1 12:00", "1 12:20")],
+  });
+  assert.equal(day.day, first);
+  assert.deepEqual(day.items.map(short), [
+    ["visit", "home", 18 * 60 + 40], ["travel", "work>home", 20], ["visit", "work", 220], ["travel", "home>work", 20]]);
+  assert.equal(day.carry.zoneId, "home");
+  assert.equal(day.carry.end, at("1 08:00"));
+  assert.deepEqual(day.totals, { places: (1440 - 40) * minute, stops: 0, travel: 40 * minute, unclear: 0 });
+  assert.equal(day.bar.reduce((sum, x) => sum + x.end - x.start, 0), 1440 * minute);
+});
+
+test("a night belongs to the evening it began, also when both days are listed", () => {
+  const days = build({ to: second, visits: [visit("home", "1 20:00", "2 09:00")] });
+  assert.deepEqual(days.map((day) => day.day), [second, first]);
+  assert.equal(days[1].items[0].end, at("2 09:00"));
+  assert.ok(days[0].items.every((item) => item.kind !== "visit"));
+  assert.equal(days[0].carry.zoneId, "home");
+  assert.equal(days[0].totals.places, 9 * 60 * minute);
+});
+
+test("noise is folded and nothing is claimed about long gaps", () => {
+  const [day] = build({ visits: [
+    visit("home", "0 18:00", "1 08:00"), visit("home", "1 08:03", "1 10:00"),
+    visit("home", "1 12:00", "1 13:00"), visit("cafe", "1 13:04", "1 14:00"),
+    visit("home", "1 14:40", "2 08:00")] });
+  assert.deepEqual(day.items.map(short), [
+    ["visit", "home", 17 * 60 + 20], ["unclear", "cafe>home", 40], ["visit", "cafe", 56],
+    ["visit", "home", 60], ["unclear", "home>home", 120]]);
+  assert.equal(day.items[1].whole, true);
+  assert.equal(day.carry.end, at("1 10:00"), "A three-minute dropout does not split a stay");
+});
+
+test("time without evidence is separated from the drive around it", () => {
+  const [day] = build({
+    visits: [visit("home", "0 18:00", "1 08:00"), visit("lake", "1 12:00", "2 08:00")],
+    segments: [
+      segment("movement", part("movement", "1 08:03", "1 08:40", "Northtown", "Middletown")),
+      segment("movement", part("movement", "1 08:47", "1 09:00", "Middletown", "Riverside")),
+      segment("movement", part("movement", "1 11:30", "1 12:00", "Riverside", "Lakeside"))],
+  });
+  assert.deepEqual(day.items.map(short), [
+    ["visit", "lake", 1200], ["travel", ">lake", 30], ["unclear", "home>lake", 150], ["travel", "home>", 60]]);
+  const drive = day.items.at(-1);
+  assert.deepEqual(drive.areas, ["Northtown", "Middletown", "Riverside"]);
+  assert.equal(drive.approximate, true);
+  assert.equal(drive.legs.length, 2);
+  assert.equal(day.items[2].whole, undefined);
+});
+
+test("a named journey keeps the towns it passed", () => {
+  const [day] = build({
+    visits: [visit("home", "0 18:00", "1 08:00"), visit("lake", "1 09:00", "2 08:00")],
+    trips: [trip("home", "lake", "1 08:00", "1 09:00")],
+    segments: [segment("movement", part("movement", "1 08:05", "1 08:50", "Northtown", "Riverside"))],
+  });
+  assert.deepEqual(day.items.map(short), [["visit", "lake", 1380], ["travel", "home>lake", 60]]);
+  assert.deepEqual(day.items[1].areas, ["Northtown", "Riverside"]);
+  assert.equal(day.items[1].approximate, undefined);
+});
+
+test("a stop outside the saved places is listed, a traffic light is not", () => {
+  const [day] = build({
+    visits: [visit("home", "0 18:00", "1 08:00"), visit("home", "1 09:00", "2 08:00")],
+    segments: [
+      segment("movement", part("movement", "1 08:00", "1 08:10", "Northtown")),
+      segment("unclassified", part("unclassified", "1 08:10", "1 08:14", "Northtown")),
+      segment("movement", part("movement", "1 08:14", "1 08:20", "Northtown")),
+      segment("unclassified", part("unclassified", "1 08:20", "1 08:45", "Northtown")),
+      segment("movement", part("movement", "1 08:45", "1 09:00", "Northtown"))],
+  });
+  assert.deepEqual(day.items.map(short), [
+    ["visit", "home", 1380], ["travel", ">home", 15], ["stop", "Northtown", 25], ["travel", "home>", 20]]);
+  assert.equal(day.totals.stops, 29 * minute);
+});
+
+test("brief drift does not explain a long gap", () => {
+  const [day] = build({
+    visits: [visit("home", "0 18:00", "1 08:00"), visit("home", "1 11:00", "2 08:00")],
+    segments: [segment("movement", part("movement", "1 09:00", "1 09:03", "Northtown"))],
+  });
+  assert.deepEqual(day.items.map(short), [["visit", "home", 1260], ["unclear", "home>home", 180]]);
+  assert.equal(day.totals.travel, 3 * minute);
+});
+
+test("the current place is last seen, not left, and later time is not unclear", () => {
+  const current = visit("home", "1 08:00", "1 12:00", { open: true });
+  const [day] = build({ visits: [current], current, end: "1 12:30" });
+  assert.equal(day.items[0].open, true);
+  assert.equal(day.items[0].kind, "visit");
+  assert.equal(day.bar.at(-1).type, "pending");
+  assert.equal(day.bar.at(-1).zoneId, "home");
+  assert.equal(day.totals.unclear, 8 * 60 * minute);
+  const [left] = build({ visits: [{ ...current, open: false }], end: "1 14:00" });
+  assert.deepEqual(left.items.map(short)[0], ["unclear", "home>", 120]);
+  assert.equal(left.items[0].latest, true);
+  const [past] = build({ visits: [{ ...current, open: false }], present: false });
+  assert.equal(past.items[0].latest, undefined);
+  assert.equal(past.items[0].continues, true);
+});
+
+test("an arrival without a second fix is the latest place", () => {
+  const current = visit("cafe", "1 12:10", "1 12:10", { open: true });
+  const [day] = build({ visits: [visit("home", "1 08:00", "1 12:00")], current, end: "1 12:20" });
+  assert.deepEqual(day.items.map(short).slice(0, 2), [["visit", "cafe", 0], ["unclear", "home>cafe", 10]]);
+  assert.equal(day.items[0].open, true);
+});
+
+test("a stay that outlasts the evidence read is not given an end", () => {
+  const [day] = build({ visits: [visit("home", "1 08:00", "2 23:00")], evidenceEnd: at("2 23:00") });
+  assert.equal(day.items[0].continues, true);
+});
+
+test("filters show matching places without calling the rest unclear", () => {
+  const days = build({ to: second, filtered: true, visits: [visit("work", "1 08:20", "1 12:00")],
+    trips: [trip("home", "work", "1 08:00", "1 08:20")] });
+  assert.equal(days.length, 1, "Days without a match are left out");
+  assert.deepEqual(days[0].items.map(short), [["visit", "work", 220], ["travel", "home>work", 20]]);
+  assert.deepEqual(days[0].bar, []);
+  assert.equal(days[0].totals.unclear, 0);
+});
+
+test("days with a clock change keep their real length", () => {
+  const day = "2026-03-29", start = calendar.startOfDay("2026-03-28"), end = calendar.startOfDay("2026-03-31");
+  const [change] = placeDays({ from: day, to: day, calendar, start, end, visits: [], trips: [], segments: [],
+    spans: timeline(start, end, [], []), current: null, evidenceEnd: null, filtered: false });
+  assert.equal(change.end - change.start, 23 * 60 * minute);
+  assert.equal(change.totals.unclear, 23 * 60 * minute);
+});
+
+test("a journey far slower than walking is marked as doubtful", () => {
+  const zone = (id, lat, stamp) => ({ id, name: id, category: "Other", lat, lon: 14, radius: 100, enabled: true,
+    commute: false, waypoint_stamp: stamp, waypoint_name: id });
+  const zones = [zone("a", 48, 1), zone("b", 48.02, 2)]; // About 2.2 km apart.
+  const travel = (minutes) => {
+    const cross = (transition, stamp, target) => ({ id: stamp, device_id: "phone", kind: "transition", transition,
+      stamp: stamp * minute, lat: null, lon: null, accuracy: null, region: target.id, waypoint_stamp: target.waypoint_stamp });
+    const visits = [{ zoneId: "a", deviceId: "phone", start: 0, end: 10 * minute },
+      { zoneId: "b", deviceId: "phone", start: (10 + minutes) * minute, end: (60 + minutes) * minute }];
+    return tripsFrom(visits, new Map([["phone", [cross("leave", 10, zones[0]), cross("enter", 10 + minutes, zones[1])]]]), zones)[0];
+  };
+  assert.equal("doubtful" in travel(6), false);
+  assert.equal("doubtful" in travel(35), false, "Walking there is plausible");
+  assert.equal(travel(66).doubtful, true);
+});

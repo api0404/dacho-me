@@ -311,16 +311,13 @@
   font-size: 1.4rem;
   font-weight: 650;
 }
-:is(.places-page, .digital-page)
-  :is(.places-history-timeline, .tracker-history-timeline) {
+:is(.places-page, .digital-page) .tracker-history-timeline {
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-:is(.places-page, .digital-page)
-  :is(.places-history-timeline, .tracker-history-timeline)
-  li {
+:is(.places-page, .digital-page) .tracker-history-timeline li {
   position: relative;
   display: grid;
   grid-template-columns: minmax(42px, max-content) 34px minmax(0, 1fr);
@@ -328,20 +325,15 @@
   gap: 8px;
   padding: 9px 0;
 }
-:is(.places-page, .digital-page)
-  :is(.places-history-timeline, .tracker-history-timeline)
-  li
-  + li {
+:is(.places-page, .digital-page) .tracker-history-timeline li + li {
   border-top: 1px solid var(--line);
 }
-:is(.places-page, .digital-page)
-  :is(.places-history-time, .tracker-history-time) {
+:is(.places-page, .digital-page) .tracker-history-time {
   padding-top: 9px;
   font-variant-numeric: tabular-nums;
   max-width: 88px;
 }
-:is(.places-page, .digital-page)
-  :is(.places-history-icon, .tracker-history-icon) {
+:is(.places-page, .digital-page) .tracker-history-icon {
   display: grid;
   place-items: center;
   width: 34px;
@@ -350,48 +342,15 @@
   background: var(--panel);
   color: var(--muted);
 }
-:is(.places-page, .digital-page)
-  :is(.places-history-event, .tracker-history-event) {
+:is(.places-page, .digital-page) .tracker-history-event {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 :is(.places-page, .digital-page)
-  :is(.places-history-event, .tracker-history-event)
+  .tracker-history-event
   > :first-child:not(button) {
   margin-top: 2px;
-}
-:is(.places-page, .digital-page)
-  :is(.places-history-visit, .tracker-history-visit) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 44px;
-  width: 100%;
-  padding: 0;
-  text-align: start;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-}
-:is(.places-page, .digital-page)
-  :is(.places-history-visit, .tracker-history-visit)
-  small {
-  display: block;
-  line-height: 1.4;
-}
-:is(.places-page, .digital-page)
-  :is(.places-history-visit, .tracker-history-visit)[aria-expanded="true"]
-  :is(.places-chevron, .tracker-chevron) {
-  transform: rotate(90deg);
-}
-:is(.places-page, .digital-page)
-  :is(.places-history-detail, .tracker-history-detail) {
-  display: grid;
-  gap: 3px;
-  padding: 6px 0;
 }
 :is(.places-page, .digital-page)
   :is(.places-history-heading, .tracker-history-heading) {
@@ -403,14 +362,11 @@
     dd {
     font-size: 1.15rem;
   }
-  :is(.places-page, .digital-page)
-    :is(.places-history-timeline, .tracker-history-timeline)
-    li {
+  :is(.places-page, .digital-page) .tracker-history-timeline li {
     grid-template-columns: minmax(38px, max-content) 28px minmax(0, 1fr);
     gap: 6px;
   }
-  :is(.places-page, .digital-page)
-    :is(.places-history-icon, .tracker-history-icon) {
+  :is(.places-page, .digital-page) .tracker-history-icon {
     width: 28px;
     height: 28px;
   }

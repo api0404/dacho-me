@@ -15,6 +15,7 @@ import { trainingAnalytics } from "../training/service.js";
 import {
   geometry,
   measurements,
+  readPlaceDays,
   readPlaces,
   readCurrentPlace,
   suggestions,
@@ -298,34 +299,14 @@ export async function registerPlacesRoutes(app: FastifyInstance) {
     const data = await readPlaces(user, input);
     return { ...data, visits: undefined, trips: undefined };
   });
-  app.get("/places/timeline", async (request) => {
-    const user = userFor(request),
-      input = parse(
-        filters.extend({
-          offset: z.coerce.number().int().min(0).max(150000).default(0),
-        }),
-        request.query,
-      );
-    const history = await readPlaces(user, input);
-    const items = [
-      ...history.visits.map((item) => ({ ...item, type: "visit" as const })),
-      ...history.trips.map((item) => ({ ...item, type: "trip" as const })),
-      ...history.spans.filter(
-        (item) =>
-          item.type === "unknown" ||
-          item.type === "unclassified" ||
-          item.type === "uncertain" ||
-          item.standalone,
-      ),
-    ].sort((a, b) => b.start - a.start);
-    const page = items.slice(input.offset, input.offset + 60);
-    return {
-      items: page,
-      next:
-        input.offset + page.length < items.length
-          ? input.offset + page.length
-          : null,
-    };
+  app.get("/places/days", (request) => {
+    const { offset, ...input } = parse(
+      filters.extend({
+        offset: z.coerce.number().int().min(0).max(100_000).default(0),
+      }),
+      request.query,
+    );
+    return readPlaceDays(userFor(request), input, offset);
   });
   app.post("/places/map", (request) => {
     const { bounds, ...input } = parse(map, request.body);

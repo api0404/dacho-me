@@ -223,6 +223,7 @@ export function dateRange(
   };
 }
 
+export type PlacesCalendar = ReturnType<typeof dateRange>["calendar"];
 export type PlacesDateInput = {
   from?: string;
   to?: string;

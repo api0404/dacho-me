@@ -110,11 +110,11 @@ test("R5 handles linked sources and out-of-order backfill without allowing delet
   const history = await ok("GET", "/places/history?from=2026-01-02&to=2026-01-05&device=" + primary.device.id, owner);
   assert.equal(history.sampleCount, 3);
   const day = "?from=2026-01-04&to=2026-01-04&zone=" + zone.id;
-  const combined = (await ok("GET", "/places/timeline" + day, owner)).items.filter(x => x.type === "visit");
+  const combined = (await ok("GET", "/places/days" + day, owner)).days.flatMap(x => x.items);
   assert.deepEqual(combined.map(({ zoneId, start, end, deviceId }) => [zoneId, start, end, deviceId]),
     [[zone.id, deleted * 1000, (deleted + 600) * 1000, primary.device.id]]);
-  const primaryOnly = await ok("GET", "/places/timeline" + day + "&device=" + primary.device.id, owner);
-  assert.ok(!primaryOnly.items.some(x => x.type === "visit"));
+  const primaryOnly = await ok("GET", "/places/days" + day + "&device=" + primary.device.id, owner);
+  assert.deepEqual(primaryOnly.days, []);
   const raw = await ok("GET", "/places/measurements?from=2026-01-04&to=2026-01-04", owner);
   assert.deepEqual(raw.items.map(x => x.device_id), [shortcut.device.id, primary.device.id]);
   await ok("DELETE", "/places/zones/" + zone.id, owner, undefined, 204);
@@ -135,6 +135,52 @@ test("R5 handles linked sources and out-of-order backfill without allowing delet
   assert.equal((await fixture.pool.query("SELECT 1 FROM places.deleted_ranges WHERE user_id='owner'")).rowCount, 1);
   const midnight = Date.parse("2026-01-04T00:00:00Z") / 1000;
   assert.ok(!(await events("owner")).some(x => x.stamp >= midnight && x.stamp < midnight + 86400));
+});
+
+test("History days keep nights whole, page backwards and do not count an implausible journey as travel", async () => {
+  await seedAccount(fixture.pool, "days", { places: true });
+  await fixture.pool.query(`UPDATE identity."user" SET calendar_timezone='UTC' WHERE id='days'`);
+  const { headers } = await signIn(app, "days@example.test");
+  const { configuration } = await device(headers);
+  const zone = (name, lat) => ok("POST", "/places/zones", headers, { name, category: "Home", lat, lon: 12, radius: 100,
+    color: "#123456", icon: "home", notes: "", enabled: true, sync: false, commute: false }, 201);
+  const [flat, office] = [await zone("Garden Flat", 42), await zone("Example Office", 42.02)];
+  const cross = (event, stamp, target) => ({ _type: "transition", event, tst: stamp, wtst: target.waypoint_stamp, desc: target.waypoint_name });
+  const at = (day, hour, minute = 0) => Date.UTC(2026, 1, day, hour, minute) / 1000;
+  await report(configuration, [
+    cross("enter", at(2, 20), flat), cross("leave", at(3, 7), flat),
+    // About two kilometres in 70 minutes, then back in six.
+    cross("enter", at(3, 8, 10), office), cross("leave", at(3, 12), office),
+    cross("enter", at(3, 12, 6), flat), cross("leave", at(3, 18), flat)]);
+
+  const single = await ok("GET", "/places/days?from=2026-02-03&to=2026-02-03", headers);
+  assert.equal(single.next, null);
+  const [tuesday] = single.days;
+  assert.deepEqual(tuesday.items.map(x => [x.kind, x.zoneId ?? null, (x.end - x.start) / 60_000]), [
+    ["unclear", null, 30 * 60], ["visit", flat.id, 354], ["travel", null, 6], ["visit", office.id, 230], ["unclear", null, 70]]);
+  assert.deepEqual([tuesday.items[4].before, tuesday.items[4].after, tuesday.items[4].whole], [flat.id, office.id, true]);
+  assert.equal(tuesday.items[0].continues, true, "The next evidence is outside the days read");
+  assert.equal(tuesday.carry.start, at(2, 20) * 1000, "The night is known from the day before");
+  assert.equal(tuesday.totals.travel, 6 * 60_000);
+
+  const history = await ok("GET", "/places/history?from=2026-02-03&to=2026-02-03", headers);
+  assert.equal(history.mobility.tripCount, 2);
+  assert.equal(history.mobility.travelDuration, 6 * 60_000);
+  assert.equal(history.totals.movement, 6 * 60_000);
+  assert.deepEqual(history.mobility.pairs.map(x => [x.from, x.count]), [["Example Office", 1]]);
+
+  const range = "/places/days?from=2026-01-25&to=2026-02-05";
+  const first = await ok("GET", range, headers), second = await ok("GET", range + "&offset=" + first.next, headers);
+  assert.equal(first.next, 7);
+  assert.equal(second.next, null);
+  assert.deepEqual([...first.days, ...second.days].map(x => x.day),
+    Array.from({ length: 12 }, (_, index) => new Date(Date.UTC(2026, 1, 5 - index)).toISOString().slice(0, 10)));
+  const monday = first.days.find(x => x.day === "2026-02-02");
+  assert.equal(monday.items[0].end, at(3, 7) * 1000);
+  // With a filter, empty days are skipped, also when the match is on a later page.
+  const filtered = await ok("GET", "/places/days?from=2026-01-25&to=2026-02-20&zone=" + office.id, headers);
+  assert.deepEqual(filtered.days.map(x => [x.day, x.items.map(item => item.kind)]), [["2026-02-03", ["travel", "visit"]]]);
+  assert.equal((await send("GET", range + "&offset=-1", headers)).statusCode, 400);
 });
 
 test("R5 sends and confirms only an account’s geofences, including removal after device acknowledgement", async () => {

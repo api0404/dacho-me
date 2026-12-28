@@ -12,6 +12,16 @@ export const changelog: readonly Period[] = [
         "A guide for your AI assistants",
         "Write once how assistants should answer and log for you, and every connected assistant can read it. Insert live values such as {{weight.week}} or {{targets}} and they show your current data. An assistant only sees values it has permission to read. Set it up in Settings → Integrations → Assistant guide.",
       ],
+      [
+        "Places",
+        "A clearer History",
+        "Each day has its own block with a 24-hour overview, and the newest entry comes first. Places stand out, short trips are the line between them, and nights stay together instead of being cut at midnight. Tap an entry for the route and details.",
+      ],
+      [
+        "Places",
+        "More honest travel times",
+        "When a trip took far longer than its distance explains, the time in between is shown as unclear instead of counting as travel.",
+      ],
     ],
   },
   {

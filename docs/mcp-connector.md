@@ -94,7 +94,7 @@ Detailed history is opt-in. Existing summary grants and legacy Notion environmen
 | --- | --- | --- |
 | `get_places_timeline` | `places:detail` | Chronological known zones, municipalities, movement, uncertainty and reconstruction; up to 7 days |
 | `list_place_visits` | `places:detail` | Named visits with timestamps, duration and evidence, optional zone/category filter; up to 31 days |
-| `list_place_journeys` | `places:detail` | Reconstructed journeys between named zones, commute flag and common routes; up to 31 days |
+| `list_place_journeys` | `places:detail` | Reconstructed journeys between named zones, commute flag and common routes; `mayIncludeStop` marks journeys much slower than their distance explains; up to 31 days |
 | `get_place_routines` | `places:detail` | Typical confirmed arrival/departure and frequent routes; up to 31 days |
 | `get_digital_activity_timeline` | `digital:detail` | AFK-aware app/hostname intervals, optionally filtered by state; up to 7 days |
 | `get_digital_focus_blocks` | `digital:detail` | Active blocks, configurable short gaps (0–15 minutes), top apps/domains/categories, switches; one day |
