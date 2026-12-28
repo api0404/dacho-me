@@ -1,4 +1,5 @@
 import { accountOrAddress } from "../../shared/client-address.js";
+import { readGuide } from "../assistant-guide/service.js";
 import { exportJournal } from "../journal/store.js";
 import {
   devices as digitalDevices,
@@ -85,6 +86,7 @@ async function accountData(user: string) {
   return {
     profile,
     notion,
+    assistantGuide: await readGuide(user),
     journal: await exportJournal(user),
     physicalActivity: {
       sessions: (

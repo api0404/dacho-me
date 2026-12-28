@@ -4,6 +4,17 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-28",
+    to: "2026-12-28",
+    changes: [
+      [
+        "Integrations",
+        "A guide for your AI assistants",
+        "Write once how assistants should answer and log for you, and every connected assistant can read it. Insert live values such as {{weight.week}} or {{targets}} and they show your current data. An assistant only sees values it has permission to read. Set it up in Settings → Integrations → Assistant guide.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-27",
     to: "2026-12-27",
     changes: [

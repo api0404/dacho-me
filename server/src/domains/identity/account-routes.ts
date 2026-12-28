@@ -18,6 +18,13 @@ import { postgresConnection } from "../../shared/postgres.js";
 import { imageType } from "../../shared/image-type.js";
 import { HttpError } from "../../shared/errors.js";
 import { streamParser } from "../../shared/streams.js";
+import {
+  guideLimit,
+  guideValues,
+  readGuide,
+  saveGuide,
+} from "../assistant-guide/service.js";
+import { scopeEnabled } from "../integrations/scopes.js";
 import { requireBrowser } from "./authorization.js";
 import { avatarFileName, isProtectedAccount } from "./account-deletion.js";
 import { modulesFor } from "./modules.js";
@@ -105,6 +112,32 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     },
     (request) =>
       setAccountTimezone(request.principal!.id, request.body.timezone),
+  );
+  app.get("/account/assistant-guide", async (request) => {
+    const user = request.principal!.id;
+    const grants = await modulesFor(user);
+    const [guide, values] = await Promise.all([
+      readGuide(user),
+      guideValues(user, (scope) => scopeEnabled(grants, scope)),
+    ]);
+    return { ...guide, limit: guideLimit, values };
+  });
+  app.put<{ Body: { content: string; revision: number } }>(
+    "/account/assistant-guide",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["content", "revision"],
+          additionalProperties: false,
+          properties: {
+            content: { type: "string", maxLength: 2 * guideLimit },
+            revision: { type: "integer", minimum: 0, maximum: 2147483647 },
+          },
+        },
+      },
+    },
+    (request) => saveGuide(request.principal!.id, request.body),
   );
   app.addContentTypeParser(/^image\/(jpeg|png|webp)$/, streamParser);
 

@@ -54,6 +54,9 @@ const Integrations = defineAsyncComponent(
   () => import("../account/AccountIntegrations.vue"),
 );
 const Notion = defineAsyncComponent(() => import("./NotionSettings.vue"));
+const AssistantGuide = defineAsyncComponent(
+  () => import("./AssistantGuideSettings.vue"),
+);
 const Tracking = defineAsyncComponent(() => import("./TrackingSettings.vue"));
 const area = computed(
   () => locationUrl.value.searchParams.get("settings") || "all",
@@ -299,6 +302,7 @@ watch(area, () => {
         <Renpho v-else-if="area === 'renpho'" />
         <School v-else-if="area === 'school'" />
         <Widgets v-else-if="area === 'widgets'" />
+        <AssistantGuide v-else-if="area === 'assistant-guide'" />
         <Notion v-else-if="area === 'notion'" />
         <Integrations
           v-else-if="area === 'api-access'"

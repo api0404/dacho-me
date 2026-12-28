@@ -38,7 +38,7 @@ test("Production release tools require explicit owner consent, verify exact main
   assert.match(denied.headers.location ?? denied.body, /access_denied/);
   const { access_token: token } = await oauth(app).connect(ownerSession, permissions.join(" "));
   const native = await rpc(app, token, "tools/list");
-  assert.deepEqual(native.json().result.tools.map(tool => tool.name).sort(), ["deploy_release", "get_deployment_status", "get_release_status"]);
+  assert.deepEqual(native.json().result.tools.map(tool => tool.name).sort(), ["deploy_release", "get_assistant_guide", "get_deployment_status", "get_release_status"]);
   const discovery = await execute(owner, command("describe_tools"));
   assert.deepEqual(discovery.data.tools.map(tool => tool.name).sort(), ["deploy_release", "get_deployment_status", "get_release_status"]);
   await assert.rejects(execute(other, command("get_release_status")), /Unsupported/);

@@ -322,7 +322,7 @@ test("settings registry groups integrations and respects module grants", async (
     const result = canonicalSettings(new URL(legacy, "https://app.dacho.me"));
     assert.equal(result.pathname + result.search, "/more?settings=account");
   }
-  assert.deepEqual(keys(visibleSettingsGroups(integrationGroups, () => false)), ["notion", "mcp"]);
+  assert.deepEqual(keys(visibleSettingsGroups(integrationGroups, () => false)), ["assistant-guide", "notion", "mcp"]);
   assert.equal(settingsHref(settingsEntry("owntracks")), "/more?settings=owntracks");
   assert.equal(canonicalSettings(new URL("https://app.dacho.me/more?settings=journal")).search, "?settings=journal");
   assert.deepEqual(settingsGroups.flatMap(group=>group.rows.map(row=>row.key)), ["account","appearance","workspace","preferences","places","activity-rules","journal","integrations","data"]);

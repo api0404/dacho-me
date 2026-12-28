@@ -26,6 +26,7 @@ export type SettingsId =
   | "owntracks"
   | "activitywatch"
   | "mcp"
+  | "assistant-guide"
   | "widgets"
   | "school";
 // "admin" entries are only visible to administrators.
@@ -188,9 +189,15 @@ export const integrationGroups: SettingsGroup[] = [
     label: "AI & Automation",
     rows: [
       {
+        key: "assistant-guide",
+        title: "Assistant guide",
+        description: "How assistants should answer and log for you",
+        icon: "journal",
+      },
+      {
         key: "notion",
         title: "Notion",
-        description: "Command inbox and assistant guide",
+        description: "Command inbox",
         icon: "notion",
       },
       {

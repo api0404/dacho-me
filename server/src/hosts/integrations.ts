@@ -7,7 +7,11 @@ import {
   issuer,
   registerOAuth,
 } from "../domains/integrations/oauth.js";
-import { createMcpServer } from "../domains/integrations/tools.js";
+import { guideInstructions } from "../domains/assistant-guide/mcp.js";
+import {
+  connectionAllows,
+  createMcpServer,
+} from "../domains/integrations/tools.js";
 import { HttpError } from "../shared/errors.js";
 import { hostConstraint } from "../shared/origins.js";
 
@@ -44,7 +48,22 @@ export async function registerIntegrationHost(app: FastifyInstance) {
           .header("Allow", "POST")
           .code(405)
           .send({ error: "Method not allowed." });
-      const server = createMcpServer(authorization);
+      // Only the first request of a connection carries server instructions.
+      const connecting = [request.body]
+        .flat()
+        .some(
+          (message) =>
+            (message as { method?: unknown } | null)?.method === "initialize",
+        );
+      const server = createMcpServer(
+        authorization,
+        connecting
+          ? await guideInstructions(
+              authorization.principal.id,
+              connectionAllows(authorization),
+            )
+          : null,
+      );
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

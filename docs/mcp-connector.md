@@ -8,6 +8,7 @@ OpenCode kann den MCP-Endpunkt mit seiner [offiziellen OAuth-Client-ID](https://
 | --- | --- |
 | Ein oder mehrere Tracker-Leserechte | `get_daily_brief`, `get_tracker_status`; mit Ernährung, Body, Activity oder Training auch `get_timeseries` und `compare_periods` |
 | Ein oder mehrere Tracker-Leserechte, einschließlich Places, Gym, Digital Activity und Journal | `get_data_inventory` |
+| Jede Verbindung | `get_assistant_guide`, siehe [Assistant guide](assistant-guide.md) |
 | `nutrition:read` | `search_nutrition_foods`, `get_nutrition` |
 | `nutrition:write` | `log_nutrition`, `correct_nutrition_entries`, `save_nutrition_food`, `set_nutrition_day_status`, `set_nutrition_targets` |
 | `body:read` | `get_body` |

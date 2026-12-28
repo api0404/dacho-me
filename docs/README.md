@@ -29,6 +29,7 @@ Start here rather than treating every Markdown file as a current specification.
 | Reference | Use |
 | --- | --- |
 | [MCP connector](mcp-connector.md) | Native OAuth, scopes, tool catalog and data limits |
+| [Assistant guide](assistant-guide.md) | Owner-written guide for connected assistants, live values and their limits |
 | [Notion command reference](notion-command-reference.md) | Command envelope, receipts, tool discovery and permissions |
 | [Notion assistant guide](notion-llm-guide.md) | Practical assistant workflows |
 | [Notion adapter design](notion-adapter-design.md) | Command-only architecture and boundaries |

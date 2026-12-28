@@ -12,6 +12,10 @@ Places device, preference and privacy views and Digital Activity device, categor
 
 Home dashboards are stored by account and browser installation. Settings → Workspace devices lists and renames registered profiles. The first Home visit imports that installation's previous local layout. Mobile and desktop profiles are independent; resizing a window does not create another device. Layout writes require the exact revision and preserve other installations. Offline drafts remain local; conflicting server revisions require an explicit reload. Account data, calendar and tracker preferences remain shared. Appearance remains device-local. See [MCP configuration tools](mcp-connector.md#account-device-workspace-and-configuration-tools).
 
+## Assistant guide
+
+Settings → Integrations → Assistant guide holds one text per account for every connected assistant, with live values and a preview. See [Assistant guide](assistant-guide.md).
+
 ## Activity rules
 
 Each place rule reads as one sentence, such as “At Gym, suggest climbing”, with its visit length. Edit, pause or remove a rule from its menu. App and website rules are grouped by category; renaming a category changes every rule in it. A rule for a more specific domain is checked before a rule for its parent domain.

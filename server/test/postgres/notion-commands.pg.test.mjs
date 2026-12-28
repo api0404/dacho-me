@@ -33,7 +33,7 @@ test("Notion and native MCP share tracker registrations, canonical writes and tr
   const discovery=await invoke("describe_tools",{});
   const listed=await rpc(app,token,"tools/list");
   assert.equal(listed.statusCode,200,listed.body);
-  assert.deepEqual(discovery.data.tools.map(tool=>tool.name).sort(),listed.json().result.tools.map(tool=>tool.name).sort());
+  assert.deepEqual(discovery.data.tools.map(tool=>tool.name).sort(),listed.json().result.tools.map(tool=>tool.name).filter(name=>name!=="get_assistant_guide").sort());
   assert.ok(discovery.data.tools.some(tool=>tool.name==="log_nutrition"&&!tool.readOnly));
   assert.ok(!discovery.data.tools.some(tool=>tool.name==="get_places_overview"));
   const schemas=await invoke("describe_tools",{names:["log_nutrition","get_nutrition"]});

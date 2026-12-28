@@ -209,7 +209,7 @@ test("R3 negotiates the real MCP SDK lifecycle and enforces host, origin, module
   const client = await sdkClient(app, reader);
   t.after(() => client.close());
   assert.equal(client.getServerVersion().name, "dacho-me");
-  assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), ["get_file", "search_files"]);
+  assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), ["get_assistant_guide", "get_file", "search_files"]);
   assert.deepEqual((await client.callTool({ name: "search_files", arguments: {} })).structuredContent.items, []);
   assert.equal((await client.callTool({ name: "get_file", arguments: { file_id: "owner-file" } })).isError, true);
   assert.equal((await client.callTool({ name: "search_files", arguments: { query: "x".repeat(101) } })).isError, true);
@@ -226,6 +226,6 @@ test("R3 negotiates the real MCP SDK lifecycle and enforces host, origin, module
   await pool.query("UPDATE identity.user_modules SET weight=false WHERE user_id='owner'");
   const tools = await rpc(app, mixed, "tools/list");
   assert.equal(tools.statusCode, 200, tools.body);
-  assert.deepEqual(tools.json().result.tools.map(tool => tool.name).sort(), ["get_file", "search_files"]);
+  assert.deepEqual(tools.json().result.tools.map(tool => tool.name).sort(), ["get_assistant_guide", "get_file", "search_files"]);
   await pool.query("UPDATE identity.user_modules SET weight=true WHERE user_id='owner'");
 });
