@@ -20,6 +20,6 @@ export function toast(
       () => {
         currentToast.value = undefined;
       },
-      tone === "error" ? 10000 : 5000,
+      tone === "error" || action ? 10_000 : 5000,
     );
 }

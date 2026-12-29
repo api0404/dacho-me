@@ -271,6 +271,28 @@ export async function range(user: string, start: string, end: string) {
   return rows.map(presentEntry);
 }
 
+/** The amounts each food was logged with, most frequent first. */
+export async function loggedPortions(user: string, start: string, end: string) {
+  return (
+    await postgresConnection().query<{
+      foodId: string;
+      unit: string;
+      pieces: number | null;
+      quantity: number;
+    }>(
+      `
+    SELECT food_id AS "foodId",unit,CASE WHEN logged_unit='piece' THEN logged_value END AS pieces,
+      (array_agg(quantity ORDER BY day DESC,created_at DESC))[1] AS quantity
+    FROM nutrition.entries WHERE user_id=$1 AND day BETWEEN $2 AND $3 AND food_id IS NOT NULL AND quantity>0
+    GROUP BY food_id,unit,CASE WHEN logged_unit='piece' THEN logged_value END,
+      CASE WHEN logged_unit='piece' THEN NULL ELSE quantity END
+    ORDER BY count(*) DESC,max(day) DESC,4
+  `,
+      [user, start, end],
+    )
+  ).rows;
+}
+
 export async function dayStates(user: string, start: string, end: string) {
   return (
     await postgresConnection().query<Day>(
@@ -444,6 +466,13 @@ export function createEntry(
         randomUUID(),
       ],
     );
+    // Asked for once: a food without a piece size keeps the one from its first count.
+    if (logged?.unit === "piece" && input.amountPerPiece !== undefined)
+      await db.query(
+        `UPDATE nutrition.foods SET amount_per_piece=$3,revision=$4
+         WHERE user_id=$1 AND id=$2 AND amount_per_piece IS NULL`,
+        [user, foodId, logged.baseAmountPerUnit, randomUUID()],
+      );
     return presentEntry(entry!);
   });
 }
@@ -587,11 +616,25 @@ export async function measuredInput(user: string, input: Json, id?: string) {
   const foodId =
     input.foodId ??
     (id === undefined ? null : (await findEntry(user, id)).foodId);
-  const { value, recorded } = baseQuantity(await findFood(user, foodId), {
-    value: amount(input.pieces, 1000, 0.01),
-    unit: "piece",
-    estimated: input.estimated === true,
-  });
+  const food = await findFood(user, foodId);
+  // The size someone saw or entered when they logged; it never replaces a saved one.
+  const stated =
+    id !== undefined || input.amountPerPiece === undefined
+      ? null
+      : amount(input.amountPerPiece, 100_000, 0.01);
+  if (stated !== null && (food.amountPerPiece ?? stated) !== stated)
+    throw new HttpError(
+      409,
+      "The amount per piece of this food changed. Check the total and try again.",
+    );
+  const { value, recorded } = baseQuantity(
+    { unit: food.unit, amountPerPiece: food.amountPerPiece ?? stated },
+    {
+      value: amount(input.pieces, 1000, 0.01),
+      unit: "piece",
+      estimated: input.estimated === true,
+    },
+  );
   return { input: { ...input, quantity: value }, recorded };
 }
 

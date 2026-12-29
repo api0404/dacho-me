@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  entryForUrl, noVisits, paletteEntries, paletteRank, parseDay, recentPalette, recordVisit, restoreVisits, searchPalette,
+  entryForUrl, frequentFoods, newFoodHref, noVisits, paletteEntries, paletteRank, parseDay, recentPalette, recordVisit, restoreVisits, searchPalette,
 } from "../src/shared/palette.ts";
 import { paletteRegister } from "../src/features/palette/register.ts";
 import { routeForPath } from "../src/shared/page.ts";
@@ -11,7 +11,7 @@ const today = "2026-12-29"; // a Tuesday
 const day = query => parseDay(query, today)?.day;
 const options = { today, counts: {}, dayLabel: value => value };
 const search = (query, counts = {}, entries = paletteRegister) =>
-  searchPalette(entries, query, { ...options, counts }).map(row => [...row.parents, row.title].join(" › "));
+  searchPalette(entries, query, { ...options, counts }).rows.map(row => [...row.parents, row.title].join(" › "));
 const entry = (title, keywords = [], parents = []) =>
   ({ id: title, title, parents, keywords, href: "/" + title, icon: "home", visible: () => true });
 
@@ -84,7 +84,7 @@ test("words for days work in both languages and while typing", () => {
   assert.equal(parseDay("gestern", "2026-03-30").day, "2026-03-29", "clock changes do not shift the day");
 });
 test("a day leads to Nutrition, Activity and Places", () => {
-  assert.deepEqual(searchPalette(paletteRegister, "21.12", options).map(row => row.href), [
+  assert.deepEqual(searchPalette(paletteRegister, "21.12", options).rows.map(row => row.href), [
     "/nutrition?date=2026-12-21#today", "/training?date=2026-12-21#all-sessions", "/places?day=2026-12-21#history",
   ]);
   assert.deepEqual(search("gestern", { "/places": 4 }), ["Places › 2026-12-28", "Nutrition › 2026-12-28", "Activity › 2026-12-28"]);
@@ -143,4 +143,48 @@ test("stored visits are checked and old habits fade", () => {
     { recent: ["/b"], counts: { "/a": 3 } });
   for (const broken of [null, 4, "x", [], { recent: {}, counts: 1 }]) assert.deepEqual(restoreVisits(broken, known), noVisits());
   assert.deepEqual(recordVisit({ recent: [], counts: { "/a": 200, "/b": 50 } }, "/a").counts, { "/a": 100, "/b": 25 });
+});
+
+const food = (name, more = {}) => ({ id: name, name, brand: "", category: "", uses: 0, ...more });
+const foods = [food("Reis gekocht", { uses: 1 }), food("Reis trocken", { uses: 9 }), food("Milchreis"), food("Skyr", { brand: "Fixture dairy", category: "Dairy" }),
+  food("Apfel", { category: "Obst", uses: 3 })];
+const find = (query, list = foods, entries = paletteRegister) => searchPalette(entries, query, { ...options, foods: list });
+const titles = result => result.rows.map(row => row.title);
+test("foods need an amount and carry no address", () => {
+  const { rows, selected } = find("skyr");
+  assert.deepEqual(rows, [{ key: "food:Skyr", parents: [], title: "Skyr", icon: "foodCapture", foodId: "Skyr", detail: "Fixture dairy" }]);
+  assert.equal(selected, 0);
+  assert.deepEqual(titles(find("fixture dairy")), ["Skyr"]);
+  assert.deepEqual(titles(find("obst")), ["Apfel"], "a category finds its foods");
+});
+test("equally good foods are never preselected", () => {
+  const rice = find("reis");
+  assert.deepEqual(titles(rice).slice(0, 3), ["Reis trocken", "Reis gekocht", "Milchreis"]);
+  assert.equal(rice.selected, -1);
+  assert.equal(find("reis trocken").selected, 0, "the full name is clear");
+  assert.equal(find("milchr").selected, 0);
+  assert.equal(find("skyr", [food("Skyr", { brand: "A" }), food("Skyr", { id: "b", brand: "B" })]).selected, -1, "two brands of the same name");
+  assert.equal(find("nutrition", [food("Nutrition bar"), food("Nutrition drink")]).selected, 0, "a page may stay selected, opening it is harmless");
+});
+test("pages and foods both stay visible", () => {
+  const many = Array.from({ length: 20 }, (_, index) => food("Sample " + index, { uses: 99 }));
+  const rows = find("s", many).rows;
+  assert.equal(rows.length, 10);
+  assert.equal(rows.filter(row => row.foodId).length, 6);
+});
+test("an unknown food only leads to the form", () => {
+  const { rows, selected } = find("quinoa");
+  assert.deepEqual(rows.map(row => [row.title, row.href]), [["New food “quinoa”", "/nutrition?action=new-food&name=quinoa#foods"]]);
+  assert.equal(selected, 0);
+  assert.equal(newFoodHref(" Käse & Brot "), "/nutrition?action=new-food&name=K%C3%A4se+%26+Brot#foods");
+  const offers = (query, list) => find(query, list).rows.some(row => row.key === "new-food");
+  assert.equal(offers("reis"), false, "not next to foods that match");
+  assert.equal(offers("sleep"), false, "not for the exact name of a page");
+  assert.equal(offers("21.12"), false);
+  assert.equal(offers("quinoa", undefined), true);
+  assert.deepEqual(searchPalette(paletteRegister, "quinoa", options), { rows: [], selected: -1 }, "not without the food list");
+});
+test("frequent foods are the four most used ones", () => {
+  assert.deepEqual(frequentFoods(foods).map(row => row.title), ["Reis trocken", "Apfel", "Reis gekocht"]);
+  assert.equal(frequentFoods(Array.from({ length: 9 }, (_, index) => food("F" + index, { uses: 1 }))).length, 4);
 });

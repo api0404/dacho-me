@@ -38,8 +38,18 @@ export interface PaletteRow {
   key: string;
   parents: readonly string[];
   title: string;
-  href: string;
   icon: IconName;
+  /** Opens at once. A row without an address is a food, which still needs an amount. */
+  href?: string;
+  foodId?: string;
+  detail?: string;
+}
+export interface PaletteFood {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  uses?: number;
 }
 export interface PaletteVisits {
   recent: string[];
@@ -129,8 +139,21 @@ const row = (entry: PaletteEntry): PaletteRow => ({
   href: entry.href,
   icon: entry.icon,
 });
-const RESULTS = 8,
-  RECENT = 6;
+const foodRow = (food: PaletteFood): PaletteRow => ({
+  key: "food:" + food.id,
+  parents: [],
+  title: food.name,
+  icon: "foodCapture",
+  foodId: food.id,
+  detail: food.brand,
+});
+// Neither pages nor foods can push the other out of the list completely.
+const PAGES = 6,
+  FOODS = 6,
+  PAGES_ALONE = 8,
+  RESULTS = 10,
+  RECENT = 6,
+  FREQUENT = 4;
 
 /**
  * Matching pages and days: best match first, then what is opened most often,
@@ -143,8 +166,10 @@ export function searchPalette(
     today: string;
     counts: PaletteVisits["counts"];
     dayLabel: (day: string) => string;
+    /** Undefined without access to Nutrition or before the foods are loaded. */
+    foods?: readonly PaletteFood[];
   },
-): PaletteRow[] {
+): { rows: PaletteRow[]; selected: number } {
   const found: {
     row: PaletteRow;
     rank: number;
@@ -178,30 +203,80 @@ export function searchPalette(
       });
   }
   // Array sorting is stable, so equal matches keep the order of the register.
-  return found
-    .sort(
-      (a, b) => a.rank - b.rank || b.count - a.count || a.synonym - b.synonym,
-    )
-    .slice(0, RESULTS)
-    .map((item) => item.row);
+  const order = (a: (typeof found)[number], b: (typeof found)[number]) =>
+    a.rank - b.rank || b.count - a.count || a.synonym - b.synonym;
+  const foods: typeof found = [];
+  for (const food of options.foods ?? []) {
+    const rank = paletteRank(
+      {
+        title: food.name,
+        keywords: food.brand ? [food.brand] : [],
+        parents: food.category ? [food.category] : [],
+      },
+      query,
+    );
+    if (rank !== undefined)
+      foods.push({
+        row: foodRow(food),
+        rank,
+        count: food.uses ?? 0,
+        synonym: 0,
+      });
+  }
+  const best = [
+    ...found.sort(order).slice(0, foods.length ? PAGES : PAGES_ALONE),
+    ...foods.sort(order).slice(0, FOODS),
+  ]
+    .sort(order)
+    .slice(0, RESULTS);
+  const rows = best.map((item) => item.row);
+  const wanted = normalizeSearch(query);
+  // A new food is only offered when none matches, and it opens the empty form.
+  if (options.foods && !foods.length && !day && /\p{Letter}{2}/u.test(wanted))
+    if (best[0]?.rank !== EXACT)
+      rows.push({
+        key: "new-food",
+        parents: [],
+        title: "New food “" + query.trim() + "”",
+        href: newFoodHref(query),
+        icon: "add",
+      });
+  // Rice, cooked or dry: equally good foods are for the person to tell apart.
+  const ambiguous =
+    !!best[0]?.row.foodId &&
+    foods.filter((food) => food.rank === best[0].rank).length > 1;
+  return { rows, selected: ambiguous || !rows.length ? -1 : 0 };
 }
+/** Opens the form for a new food with its name filled in. Saving stays a separate step. */
+export const newFoodHref = (name: string) =>
+  "/nutrition?" +
+  new URLSearchParams({ action: "new-food", name: name.trim().slice(0, 100) }) +
+  "#foods";
+/** What someone logs most, shown before they type. */
+export const frequentFoods = (foods: readonly PaletteFood[]): PaletteRow[] =>
+  foods
+    .filter((food) => food.uses)
+    .sort((a, b) => b.uses! - a.uses!)
+    .slice(0, FREQUENT)
+    .map(foodRow);
 
 /** Recently visited pages without the current one, or the main pages at first. */
 export function recentPalette(
   entries: readonly PaletteEntry[],
   visits: PaletteVisits,
   current?: string,
+  limit = RECENT,
 ): { rows: PaletteRow[]; recent: boolean } {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const recent = visits.recent
     .filter((id) => id !== current)
     .flatMap((id) => byId.get(id) ?? [])
-    .slice(0, RECENT);
+    .slice(0, limit);
   if (recent.length) return { rows: recent.map(row), recent: true };
   return {
     rows: entries
       .filter((entry) => !entry.parents.length && entry.id !== current)
-      .slice(0, RECENT)
+      .slice(0, limit)
       .map(row),
     recent: false,
   };

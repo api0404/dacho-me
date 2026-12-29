@@ -14,6 +14,7 @@ import {
   shift,
   summarize,
   targetHistory,
+  type loggedPortions,
   validDay,
   type Entry,
   type Food,
@@ -93,6 +94,29 @@ export function rankFoods(foods: Food[], usage: ReturnType<typeof foodUsage>) {
           use?.unit === food.unit && use.quantity ? use.quantity : food.typical,
       };
     });
+}
+
+/** Recent use and up to four usual amounts, counted in pieces where that is how a food was logged. */
+export function withUsualPortions<T extends Food>(
+  foods: T[],
+  usage: ReturnType<typeof foodUsage>,
+  portions: Awaited<ReturnType<typeof loggedPortions>>,
+) {
+  const byFood = groupBy(portions, (portion) => portion.foodId);
+  return foods.map((food) => ({
+    ...food,
+    uses: usage.get(food.id)?.count ?? 0,
+    portions: (byFood.get(food.id) ?? [])
+      .filter((portion) =>
+        portion.pieces === null
+          ? portion.unit === food.unit
+          : food.amountPerPiece !== null,
+      )
+      .slice(0, 4)
+      .map(({ pieces, quantity }) =>
+        pieces === null ? { quantity } : { pieces },
+      ),
+  }));
 }
 
 export async function nutritionDays(

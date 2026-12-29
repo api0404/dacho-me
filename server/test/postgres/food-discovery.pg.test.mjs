@@ -93,6 +93,33 @@ test("web logging records pieces, meal times and estimates, and corrects them la
   assert.equal((await call("DELETE","/nutrition/entries/"+entry.id+"?revision="+moved.revision)).statusCode,204);
 });
 
+test("foods offer their usual amounts, and an unknown piece size is asked for once",async()=>{
+  const call=(method,url,payload,headers=owner)=>app.inject({method,url,headers,payload});
+  const read=async id=>(await call("GET","/nutrition/foods")).json().foods.find(food=>food.id===id);
+  const {rows:[{today}]}=await fixture.pool.query("SELECT (now() AT TIME ZONE 'Europe/Vienna')::date::text AS today");
+  const food=(await call("POST","/nutrition/foods",{name:"Fixture dates",brand:"",category:"",unit:"g",source:"Etikett",notes:"",
+    macros:{kcal:300,protein:2,carbs:70,fat:0}})).json();
+  assert.deepEqual([(await read(food.id)).uses,(await read(food.id)).portions],[0,[]]);
+  const log=(values,bookingId=randomUUID())=>call("POST","/nutrition/entries",{day:today,foodId:food.id,bookingId,...values});
+  for (const quantity of [150,40,150]) assert.equal((await log({quantity})).statusCode,200);
+  assert.equal((await log({pieces:3,estimated:true})).statusCode,422,"a missing piece size is never guessed");
+  assert.equal((await log({pieces:3,amountPerPiece:0})).statusCode,400);
+  const booking=randomUUID(),counted={pieces:3,amountPerPiece:8,estimated:true};
+  const entry=(await log(counted,booking)).json();
+  assert.equal(entry.quantity,24);
+  assert.deepEqual(entry.loggedQuantity,{value:3,unit:"piece",baseAmountPerUnit:8,estimated:true});
+  assert.equal((await log(counted,booking)).json().id,entry.id,"a repeated request books once");
+  const after=await read(food.id);
+  assert.equal(after.amountPerPiece,8);
+  assert.notEqual(after.revision,food.revision);
+  assert.equal(after.uses,4);
+  assert.deepEqual(after.portions,[{quantity:150},{pieces:3},{quantity:40}],"the most frequent amount comes first");
+  const conflict=await log({pieces:3,amountPerPiece:9});
+  assert.equal(conflict.statusCode,409,"a saved piece size is not replaced");
+  assert.equal((await read(food.id)).amountPerPiece,8);
+  await fixture.pool.query("DELETE FROM nutrition.entries WHERE user_id='food-owner' AND food_id=$1",[food.id]);
+});
+
 test("past days keep the calorie target that applied then",async()=>{
   const {rows:[{today}]}=await fixture.pool.query("SELECT (now() AT TIME ZONE 'Europe/Vienna')::date::text AS today");
   await fixture.pool.query(`INSERT INTO nutrition.target_history (user_id,effective_day,kcal,protein,carbs,fat)

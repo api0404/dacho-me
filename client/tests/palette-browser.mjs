@@ -64,12 +64,7 @@ async function desktop() {
 
   // Enter runs the selected row. Without a row it does nothing.
   await input.fill("zzzz");
-  await palette.getByText(/Nothing found/).waitFor();
-  await input.press("Enter");
-  assert.equal(await palette.isVisible(), true);
-  assert.equal(await at(page), "/goals");
-  assert.equal(await input.getAttribute("aria-expanded"), "false");
-  assert.equal(await input.getAttribute("aria-activedescendant"), null);
+  assert.deepEqual(await names(options), ["New food “zzzz”"], "without a match, only the form for a new food is offered");
 
   await input.fill("schlaf");
   await palette.getByRole("status").getByText("3 results").waitFor();
@@ -218,7 +213,7 @@ async function phone(width) {
   const field = await input.boundingBox();
   assert.ok(rects[0].bottom <= field.y && field.y - rects[0].bottom < 20, "the best match is right above the input");
   assert.ok(rects[1].bottom <= rects[0].top + 1, "worse matches are further away");
-  const panel = await page.locator(".palette-panel").boundingBox();
+  const panel = await page.locator(".palette-search").boundingBox();
   assert.ok(panel.y >= 40, "nothing is hidden above the visible area");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   await shot(page, `phone-${width}-results`);
@@ -249,7 +244,7 @@ async function permissions() {
   await member.page.getByRole("button", { name: "Search", exact: true }).click();
   for (const query of ["admin", "sleep", "places", "files", "boostcamp"]) {
     await member.input.fill(query);
-    assert.deepEqual(await names(member.options), [], query + " is not offered without permission");
+    assert.deepEqual(await names(member.options), [`New food “${query}”`], query + " is not offered without permission");
   }
   await member.input.fill("gestern");
   assert.equal((await names(member.options)).length, 1);

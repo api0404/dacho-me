@@ -673,6 +673,29 @@ async function focusQuickAction() {
   });
 }
 watch([() => nutritionUrl.value.href, loading], focusQuickAction);
+/** A link that brings the name of a food to add. The form still has to be saved. */
+async function openNewFood() {
+  const target = new URL(nutritionUrl.value.href);
+  if (
+    target.searchParams.get("action") !== "new-food" ||
+    location.pathname !== target.pathname
+  )
+    return;
+  const name = target.searchParams.get("name") ?? "";
+  target.searchParams.delete("action");
+  target.searchParams.delete("name");
+  navigate(target.href, { replace: true, restore: true });
+  foodDraft.value = undefined;
+  await nextTick();
+  await createCustomFood(name);
+  await nextTick();
+  document
+    .querySelector(".nutrition-tracker .food-edit")
+    ?.scrollIntoView({ block: "center" });
+}
+watch(() => nutritionUrl.value.href, openNewFood, { flush: "post" });
+onMounted(openNewFood);
+onActivated(openNewFood);
 onActivated(() => {
   void focusQuickAction();
 });

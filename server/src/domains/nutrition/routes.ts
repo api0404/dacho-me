@@ -6,6 +6,7 @@ import {
   foodUsage,
   nutritionDays,
   rankFoods,
+  withUsualPortions,
   withDayTargets,
 } from "./queries.js";
 import { importReference, searchBls, searchOff } from "./discovery.js";
@@ -14,6 +15,7 @@ import {
   createEntry,
   deleteEntry,
   editEntry,
+  loggedPortions,
   measuredInput,
   object,
   range,
@@ -37,11 +39,18 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
 
   app.get("/nutrition/foods", async (request) => {
     const end = await accountToday(user(request));
-    const [foods, recent] = await Promise.all([
+    const [foods, recent, portions] = await Promise.all([
       catalog(user(request)),
       range(user(request), shift(end, -29), end),
+      loggedPortions(user(request), shift(end, -89), end),
     ]);
-    return { foods: rankFoods(foods, foodUsage(recent)) };
+    return {
+      foods: withUsualPortions(
+        rankFoods(foods, foodUsage(recent)),
+        foodUsage(recent, true),
+        portions,
+      ),
+    };
   });
   app.get<{ Querystring: { q?: string; provider?: string } }>(
     "/nutrition/foods/discovery",

@@ -19,6 +19,9 @@ export interface Food {
   typical: number | null;
   suggested: number | null;
   amountPerPiece?: number | null;
+  /** Times logged in the last 30 days, and the amounts used most often. */
+  uses?: number;
+  portions?: ({ quantity: number } | { pieces: number })[];
 }
 export interface Entry {
   id: string;

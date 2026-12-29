@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-29",
     changes: [
       [
+        "Nutrition",
+        "Log a food from the search",
+        "The search now finds your foods as well, and the ones you eat most often are there before you type. Pick a food, tap one of your usual amounts or enter your own, check the calories and log it. You can enter pieces or grams. If the weight of a piece is missing, you are asked for it once. Undo is available for ten seconds, and unusually large amounts need an extra confirmation. A food you do not have yet opens the form with its name filled in.",
+      ],
+      [
         "App",
         "Search pages and days",
         "Press Ctrl or ⌘ + K, or tap the search button above the tab bar, to jump to any page or section. German and English words both work, and a date such as 21.12 or yesterday opens that day in Nutrition, Activity or Places. An empty search shows the pages you visited last, which are remembered only on this device.",

@@ -57,7 +57,7 @@
   color: var(--muted);
   opacity: 1;
 }
-.palette-field button {
+:is(.palette-field, .palette-log-heading) button {
   display: grid;
   flex: none;
   place-items: center;
@@ -70,10 +70,10 @@
   color: var(--muted);
   cursor: pointer;
 }
-.palette-field button:is(:hover, :focus-visible) {
+:is(.palette-field, .palette-log-heading) button:is(:hover, :focus-visible) {
   color: var(--text);
 }
-.palette-field button:focus-visible {
+:is(.palette-field, .palette-log-heading) button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -4px;
 }
@@ -100,7 +100,7 @@
   overscroll-behavior: contain;
   list-style: none;
 }
-.palette-list li {
+.palette-list :is(li, .palette-row) {
   display: flex;
   flex: none;
   align-items: center;
@@ -109,25 +109,32 @@
   padding: 4px 12px;
   border-radius: 9px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
 }
-.palette-list li > svg {
+.palette-list :is(li, .palette-row) > svg {
   flex: none;
   color: var(--muted);
 }
-.palette-list li > span {
+.palette-label {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.palette-list li[aria-selected="true"] {
+.palette-list :is(li, .palette-row)[aria-selected="true"] {
   background: var(--accent-surface);
 }
-.palette-list li[aria-selected="true"] > svg {
+.palette-list :is(li, .palette-row)[aria-selected="true"] > svg {
   color: var(--accent);
+}
+.palette-detail {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 .palette-parent {
   color: var(--muted);
@@ -137,6 +144,160 @@
   padding: 12px;
   color: var(--muted);
   font-size: 0.9rem;
+}
+.palette-empty button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Both steps exist from the start: the amount field can only take the focus
+   within a tap when it is not created by that tap. */
+.palette-log,
+.is-logging .palette-search {
+  display: none;
+}
+.is-logging .palette-log {
+  display: flex;
+}
+.palette-log-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+}
+.palette-log-heading h2 {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.palette-log-heading :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-log-heading small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.palette-log .palette-field {
+  border-top: 1px solid var(--line);
+}
+.palette-log .palette-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.palette-log .palette-list {
+  flex: none;
+  overflow: visible;
+}
+.palette-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.palette-chips button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--app-control);
+  border-radius: 22px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.palette-chips button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+.palette-review {
+  display: grid;
+  gap: 12px;
+  padding: 10px;
+}
+.palette-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  margin: 0;
+}
+.palette-summary > :nth-child(even) {
+  text-align: end;
+}
+.palette-summary strong {
+  font-weight: 600;
+}
+.palette-summary span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.palette-size {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.palette-size small {
+  display: block;
+  color: var(--muted);
+}
+.palette-size-input {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.palette-size-input input {
+  width: 5.5rem;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--app-control);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.palette-warning {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--warning);
+}
+.palette-warning input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.palette-error {
+  margin: 0;
+  color: var(--danger);
+}
+.palette-review > button {
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: var(--accent);
+  color: var(--accent-on);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.palette-review > button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* On the phone the panel stands on the keyboard: the input is lowest and the
@@ -173,11 +334,22 @@
   border-top: 1px solid var(--line);
   border-bottom: 0;
 }
-.is-mobile .palette-list {
+.is-mobile .palette-search .palette-list,
+.is-mobile .palette-search .palette-rows {
+  display: flex;
   flex-direction: column-reverse;
 }
+.is-mobile .palette-log {
+  flex-direction: column;
+}
+.is-mobile .palette-log .palette-field {
+  order: 1;
+}
+.is-mobile .palette-log .palette-heading {
+  padding-top: 0;
+}
 @media (forced-colors: active) {
-  .palette-list li[aria-selected="true"] {
+  .palette-list :is(li, .palette-row)[aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

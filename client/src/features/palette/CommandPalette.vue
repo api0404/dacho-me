@@ -5,9 +5,11 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowRef,
   useId,
   watch,
 } from "vue";
+import { apiJson } from "../../shared/api";
 import { calendarDay } from "../../shared/calendar";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { appGrants, appUser } from "../../shared/mobile/access";
@@ -16,6 +18,7 @@ import { mobile } from "../../shared/mobile/runtime";
 import { isWorkspace, locationUrl, navigate } from "../../shared/navigation";
 import {
   entryForUrl,
+  frequentFoods,
   noVisits,
   recentPalette,
   recordVisit,
@@ -23,7 +26,10 @@ import {
   searchPalette,
   type PaletteRow,
 } from "../../shared/palette";
+import { affectedDomains } from "../../shared/records";
+import { loggable, type Food } from "../nutrition/types";
 import { paletteOpen, registerPalette } from "./control";
+import LogFood from "./LogFood.vue";
 import { paletteRegister } from "./register";
 import "./palette.css";
 
@@ -33,6 +39,9 @@ const input = ref<HTMLInputElement>();
 const list = ref<HTMLElement>();
 const query = ref("");
 const active = ref(0);
+const logFood = ref<InstanceType<typeof LogFood>>();
+// Set while the amount of one food is chosen.
+const food = shallowRef<Food>();
 const today = ref(calendarDay());
 // Until the keyboard reports its height, keep the input clear of where it will be.
 const awaitingKeyboard = ref(false);
@@ -78,34 +87,95 @@ const dayFormat = new Intl.DateTimeFormat(undefined, {
 const dayLabel = (day: string) =>
   dayFormat.format(new Date(day + "T12:00:00Z"));
 const searching = computed(() => !!query.value.trim());
-const recent = computed(() =>
-  recentPalette(entries.value, visits.value, current.value),
+
+// The catalog is read once and kept in memory until a nutrition record changes.
+const foods = shallowRef<Food[]>();
+const foodsFailed = ref(false);
+let foodsStale = true;
+let foodsRequest: Promise<void> | undefined;
+const foodsAllowed = computed(
+  () => appUser.value?.role === "admin" || appGrants.value?.nutrition === true,
 );
-const rows = computed(() =>
-  searching.value
-    ? searchPalette(entries.value, query.value, {
-        today: today.value,
-        counts: visits.value.counts,
-        dayLabel,
-      })
-    : recent.value.rows,
-);
-const heading = computed(() =>
-  searching.value
-    ? "Results"
-    : recent.value.recent
-      ? "Recently visited"
-      : "Pages",
-);
+function loadFoods() {
+  if (!foodsAllowed.value || !foodsStale || foodsRequest) return;
+  const owner = appUser.value?.id;
+  foodsStale = false;
+  foodsFailed.value = false;
+  foodsRequest = apiJson<{ foods: Food[] }>("/nutrition/foods")
+    .then((result) => {
+      if (appUser.value?.id === owner)
+        foods.value = result.foods.filter(loggable);
+    })
+    .catch(() => {
+      foodsStale = true;
+      foodsFailed.value = !foods.value;
+    })
+    .finally(() => {
+      foodsRequest = undefined;
+    });
+}
+function recordsChanged(event: Event) {
+  const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+  if (affectedDomains(path).includes("nutrition")) foodsStale = true;
+}
+watch([() => appUser.value?.id, foodsAllowed], () => {
+  foods.value = undefined;
+  foodsStale = true;
+});
+
+const groups = computed(() => {
+  if (searching.value) {
+    const { rows, selected } = searchPalette(entries.value, query.value, {
+      today: today.value,
+      counts: visits.value.counts,
+      dayLabel,
+      foods: foodsAllowed.value ? foods.value : undefined,
+    });
+    return {
+      selected,
+      items: rows.length
+        ? [{ label: selected < 0 ? "Choose one" : "Results", rows }]
+        : [],
+    };
+  }
+  const frequent =
+    foodsAllowed.value && foods.value ? frequentFoods(foods.value) : [];
+  const pages = recentPalette(
+    entries.value,
+    visits.value,
+    current.value,
+    frequent.length ? 4 : undefined,
+  );
+  return {
+    selected: 0,
+    items: [
+      { label: pages.recent ? "Recently visited" : "Pages", rows: pages.rows },
+      { label: "Log again", rows: frequent },
+    ].filter((group) => group.rows.length),
+  };
+});
+const rows = computed(() => groups.value.items.flatMap((group) => group.rows));
+const indexOf = (row: PaletteRow) => rows.value.indexOf(row);
 const status = computed(() =>
   !searching.value
     ? ""
-    : rows.value.length === 1
-      ? "1 result"
-      : rows.value.length + " results",
+    : (rows.value.length === 1 ? "1 result" : rows.value.length + " results") +
+      (rows.value.length && groups.value.selected < 0
+        ? ". Several foods match, choose one."
+        : ""),
+);
+watch(
+  () => [query.value, rows.value] as const,
+  ([text, next], [previousText, previous]) => {
+    const key = previous[active.value]?.key;
+    const kept =
+      text === previousText ? next.findIndex((row) => row.key === key) : -1;
+    // Foods can arrive while someone is choosing. Keep the row they are on.
+    active.value = kept >= 0 ? kept : groups.value.selected;
+  },
+  { flush: "sync" },
 );
 watch(query, () => {
-  active.value = 0;
   void nextTick(() => {
     if (list.value) list.value.scrollTop = 0;
   });
@@ -124,7 +194,9 @@ function open() {
   )
     return;
   query.value = "";
+  leaveFood();
   active.value = 0;
+  loadFoods();
   today.value = calendarDay();
   overflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
@@ -170,8 +242,25 @@ function onBack() {
     finish();
   }
 }
+function leaveFood() {
+  food.value = undefined;
+  dialog.value?.classList.remove("is-logging");
+}
+function backToSearch() {
+  leaveFood();
+  input.value?.focus({ preventScroll: true });
+}
+function chooseFood(id: string) {
+  food.value = foods.value?.find((item) => item.id === id);
+  if (!food.value) return;
+  // Shown before the next render, because focus has to move within this tap.
+  dialog.value?.classList.add("is-logging");
+  logFood.value?.focus();
+}
 function run(row?: PaletteRow) {
   if (!row || !paletteOpen.value) return;
+  if (row.foodId) chooseFood(row.foodId);
+  if (!row.href) return;
   ownsHistory = false;
   finish();
   const target = new URL(row.href, location.href);
@@ -186,7 +275,12 @@ function run(row?: PaletteRow) {
 function move(step: number) {
   const count = rows.value.length;
   if (!count) return;
-  active.value = (active.value + step + count) % count;
+  active.value =
+    active.value < 0
+      ? step > 0
+        ? 0
+        : count - 1
+      : (active.value + step + count) % count;
   void nextTick(() =>
     list.value
       ?.querySelector('[aria-selected="true"]')
@@ -226,12 +320,14 @@ onMounted(() => {
   registerPalette(open);
   window.addEventListener("keydown", shortcut);
   window.addEventListener("popstate", onBack);
+  window.addEventListener("dacho:data-changed", recordsChanged);
 });
 onBeforeUnmount(() => {
   registerPalette();
   finish();
   window.removeEventListener("keydown", shortcut);
   window.removeEventListener("popstate", onBack);
+  window.removeEventListener("dacho:data-changed", recordsChanged);
 });
 </script>
 <template>
@@ -239,9 +335,13 @@ onBeforeUnmount(() => {
   <dialog
     ref="dialog"
     class="command-palette"
-    :class="{ 'is-mobile': mobile, 'awaiting-keyboard': awaitingKeyboard }"
+    :class="{
+      'is-mobile': mobile,
+      'awaiting-keyboard': awaitingKeyboard,
+      'is-logging': food,
+    }"
     aria-label="Search"
-    @cancel.prevent="dismiss"
+    @cancel.prevent="food ? backToSearch() : dismiss()"
     @close="!dialog?.open && dismiss()"
     @click="
       (event) => {
@@ -249,7 +349,7 @@ onBeforeUnmount(() => {
       }
     "
   >
-    <div class="palette-panel">
+    <div class="palette-panel palette-search">
       <div class="palette-field">
         <AppIcon name="search" :size="20" />
         <input
@@ -257,14 +357,20 @@ onBeforeUnmount(() => {
           v-model="query"
           type="text"
           role="combobox"
-          aria-label="Search pages and days"
+          :aria-label="
+            foodsAllowed
+              ? 'Search pages, days and foods'
+              : 'Search pages and days'
+          "
           aria-autocomplete="list"
           :aria-expanded="paletteOpen && rows.length > 0"
           :aria-controls="listId"
           :aria-activedescendant="
-            rows.length ? listId + '-' + active : undefined
+            active >= 0 && rows.length ? listId + '-' + active : undefined
           "
-          placeholder="Search pages or a date"
+          :placeholder="
+            foodsAllowed ? 'Pages, dates or foods' : 'Search pages or a date'
+          "
           autocomplete="off"
           autocorrect="off"
           autocapitalize="none"
@@ -278,46 +384,82 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="palette-results">
-        <p v-if="rows.length" class="palette-heading" aria-hidden="true">
-          {{ heading }}
-        </p>
-        <ul
+        <div
           v-show="rows.length"
           :id="listId"
           ref="list"
           class="palette-list"
           role="listbox"
-          :aria-label="heading"
+          :aria-label="searching ? 'Results' : 'Suggestions'"
         >
-          <li
-            v-for="(row, index) in paletteOpen ? rows : []"
-            :id="listId + '-' + index"
-            :key="row.key"
-            role="option"
-            :aria-selected="active === index"
-            :aria-label="[...row.parents, row.title].join(', ')"
-            @mousedown.prevent
-            @pointermove="
-              (event) => {
-                if (event.pointerType === 'mouse') active = index;
-              }
-            "
-            @click="run(row)"
+          <div
+            v-for="group in paletteOpen ? groups.items : []"
+            :key="group.label"
+            class="palette-group"
+            role="group"
+            :aria-label="group.label"
           >
-            <AppIcon :name="row.icon" :size="20" />
-            <span
-              ><template v-for="parent in row.parents" :key="parent"
-                ><span class="palette-parent">{{ parent }} › </span></template
-              >{{ row.title }}</span
-            >
-          </li>
-        </ul>
+            <p class="palette-heading" aria-hidden="true">{{ group.label }}</p>
+            <div class="palette-rows" role="presentation">
+              <div
+                v-for="row in group.rows"
+                :id="listId + '-' + indexOf(row)"
+                :key="row.key"
+                class="palette-row"
+                role="option"
+                :aria-selected="active === indexOf(row)"
+                :aria-label="
+                  (row.foodId ? 'Log ' : '') +
+                  [...row.parents, row.title, row.detail]
+                    .filter(Boolean)
+                    .join(', ')
+                "
+                @mousedown.prevent
+                @pointermove="
+                  (event) => {
+                    if (event.pointerType === 'mouse') active = indexOf(row);
+                  }
+                "
+                @click="run(row)"
+              >
+                <AppIcon :name="row.icon" :size="20" />
+                <span class="palette-label"
+                  ><template v-for="parent in row.parents" :key="parent"
+                    ><span class="palette-parent"
+                      >{{ parent }} ›&nbsp;</span
+                    ></template
+                  >{{ row.title
+                  }}<span v-if="row.detail" class="palette-parent">
+                    · {{ row.detail }}</span
+                  ></span
+                >
+                <span v-if="row.foodId" class="palette-detail">Log</span>
+              </div>
+            </div>
+          </div>
+        </div>
         <p v-if="searching && !rows.length" class="palette-empty">
-          Nothing found. Try a page such as Sleep, or a past day such as
-          yesterday or 21.12.
+          <template v-if="foodsAllowed && !foods && !foodsFailed"
+            >Loading foods…</template
+          >
+          <template v-else
+            >Nothing found. Try a page such as Sleep, or a past day such as
+            yesterday or 21.12.</template
+          >
+        </p>
+        <p v-if="foodsFailed" class="palette-empty">
+          Your foods could not be loaded.
+          <button type="button" @click="loadFoods">Retry</button>
         </p>
       </div>
       <p class="visually-hidden" role="status">{{ status }}</p>
     </div>
+    <LogFood
+      ref="logFood"
+      :food="food"
+      @back="backToSearch"
+      @close="dismiss"
+      @logged="dismiss"
+    />
   </dialog>
 </template>
