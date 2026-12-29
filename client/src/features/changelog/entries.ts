@@ -17,6 +17,11 @@ export const changelog: readonly Period[] = [
         "Weights get a time by themselves",
         "A weight or body measurement for today is saved with the current time unless you enter another one. Earlier manual entries made on the day itself now show when you added them. Entries added for a past day stay without a time.",
       ],
+      [
+        "Timeline",
+        "Newest entries first",
+        "Timeline now runs from newest to oldest like Places and the other histories, in the day and the week view.",
+      ],
     ],
   },
   {

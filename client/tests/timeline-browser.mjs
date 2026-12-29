@@ -27,7 +27,7 @@ try {
       case "/api/account/access":return route.fulfill({json:{modules:{boostcamp:true,nutrition:true},timezone:"UTC"}});
       case "/api/timeline":{
         const from=url.searchParams.get("from"),to=url.searchParams.get("to"),days=[];
-        for(let at=Date.parse(from);at<=Date.parse(to);at+=86400000){const d=new Date(at).toISOString().slice(0,10);days.push({day:d,start:at,end:at+86400000,future:false,events:d===day?items:[],summaries:{activity:{elapsedSeconds:d===day?3600:null},nutrition:{kcal:d===day?500:null}}});}
+        for(let at=Date.parse(from);at<=Date.parse(to);at+=86400000){const d=new Date(at).toISOString().slice(0,10);days.push({day:d,start:at,end:at+86400000,future:d>"2026-12-18",events:d===day?items:[],summaries:{activity:{elapsedSeconds:d===day?3600:null},nutrition:{kcal:d===day?500:null}}});}
         return route.fulfill({json:{timezone:"UTC",availableSources:["places","digital","activity","sleep","nutrition","body","journal"],sources:[{source:"places",status:"ok"},{source:"digital",status:"ok"},{source:"activity",status:"ok"},{source:"nutrition",status:"ok"},{source:"journal",status:"ok"}],days}});
       }
       default:return route.continue();
@@ -40,7 +40,13 @@ try {
   const history=page.getByRole("region",{name:"Day history"});
   const placesFilter=page.getByRole("group",{name:"Timeline sources"}).getByRole("button",{name:"Places"});
   const dates=history.getByRole("button",{name:/07:15.*Logged.*Dates.*145 g/});
+  const loggedHistory=history.getByRole("button",{name:/15:00.*Logged.*Logged meal/});
+  await loggedHistory.waitFor();
+  assert.match(await history.locator(".timeline-feed > li").first().innerText(),/Logged meal/,"the newest entry comes first");
+  assert.equal(await dates.count(),0,"entries beyond the initial batch stay out of the DOM");
+  await page.getByRole("navigation",{name:"Jump to time"}).getByRole("button",{name:/Overnight/}).click();
   await dates.waitFor();
+  assert.ok(await history.getByRole("button",{name:/00:00.*Home/}).first().evaluate((el)=>el===document.activeElement));
   assert.equal(await history.locator(".timeline-visit .timeline-related").getByText("Dates",{exact:true}).count(),1);
   await placesFilter.click();
   assert.equal(await history.locator(".timeline-visit").count(),0);
@@ -48,8 +54,6 @@ try {
   await placesFilter.click();
   assert.equal(await history.locator(".timeline-trip").getByText("Home → School",{exact:true}).count(),1);
   assert.equal(await history.getByText("Untimed food",{exact:true}).count(),1);
-  const loggedHistory=history.getByRole("button",{name:/15:00.*Logged.*Logged meal/});
-  assert.equal(await loggedHistory.count(),0,"entries beyond the initial batch stay out of the DOM");
   await page.getByRole("navigation",{name:"Jump to time"}).getByRole("button",{name:/Afternoon/}).click();
   await loggedHistory.waitFor();
   assert.ok(await loggedHistory.evaluate((el)=>el===document.activeElement));
@@ -79,12 +83,13 @@ try {
   }
   await page.getByRole("button",{name:"Week",exact:true}).click();
   await page.getByRole("heading",{name:"Week overview"}).waitFor();
-  assert.equal(await page.locator(".timeline-week-row").count(),7);
+  assert.equal(await page.locator(".timeline-week-row").count(),5,"days to come are left out");
+  assert.match(await page.locator(".timeline-week-row").first().innerText(),/18/);
   assert.equal(await page.locator(".timeline-week").getByText("Time in known zones",{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.locator(".timeline-week-row").nth(2).click();
   await page.waitForURL((url)=>url.searchParams.get("day")===day&&!url.searchParams.has("mode"));
-  await dates.waitFor();
+  await loggedHistory.waitFor();
   await page.close();
  }
 } finally { await browser.close(); }

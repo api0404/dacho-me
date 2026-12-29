@@ -92,6 +92,7 @@ function isVisit(event: TimelineEvent) {
   );
 }
 
+/** Newest first, like the other histories. Records inside a visit follow it. */
 export function organizeDay(events: TimelineEvent[]) {
   const timed = events
     .flatMap((event) => {
@@ -103,7 +104,7 @@ export function organizeDay(events: TimelineEvent[]) {
         return [];
       return [{ event, ...bounds, visit: isVisit(event) }];
     })
-    .sort((a, b) => a.start - b.start || Number(b.visit) - Number(a.visit));
+    .sort((a, b) => b.start - a.start || Number(b.visit) - Number(a.visit));
   const visits = timed
     .filter((item) => item.visit)
     .map((item) => ({
@@ -136,7 +137,8 @@ export function organizeDay(events: TimelineEvent[]) {
   }
   return {
     sections,
-    timed: timed.map(({ event }) => event),
+    /** In display order, so a long day can be cut off anywhere. */
+    timed: sections.flatMap(({ event, related }) => [event, ...related]),
     untimed: events.filter((event) => event.time.kind === "date"),
   };
 }

@@ -9,6 +9,7 @@ import {
   timeBounds,
   type Day,
   type Source,
+  type TimelineEvent,
 } from "./model";
 
 const props = defineProps<{
@@ -72,12 +73,18 @@ const periods = [
 ];
 const jumps = computed(() => {
   const firstInPeriod = new Map<number, string>();
-  for (const event of model.value.timed) {
-    const bounds = timeBounds(event);
-    if (!bounds) continue;
-    const hour = Number(hourFormat.value.format(bounds.start));
-    const period = Math.floor(hour / 6) * 6;
-    if (!firstInPeriod.has(period)) firstInPeriod.set(period, event.id);
+  const periodOf = (event: TimelineEvent) =>
+    Math.floor(Number(hourFormat.value.format(timeBounds(event)!.start)) / 6) *
+    6;
+  for (const { event, related } of model.value.sections) {
+    // A visit that began in an earlier period than its newest record is not where that period starts.
+    const rows =
+      related[0] && periodOf(related[0]) !== periodOf(event)
+        ? [...related, event]
+        : [event, ...related];
+    for (const row of rows)
+      if (!firstInPeriod.has(periodOf(row)))
+        firstInPeriod.set(periodOf(row), row.id);
   }
   return periods.map((period) => ({
     ...period,
@@ -139,7 +146,10 @@ const eventId = (id: string) => "timeline-event-" + id;
 async function jumpTo(id: string) {
   const index = timedPositions.value.get(id);
   if (index !== undefined)
-    timedLimit.value = Math.max(timedLimit.value, index + 1);
+    timedLimit.value = Math.max(
+      timedLimit.value,
+      Math.ceil((index + 1) / batch) * batch,
+    );
   else
     untimedLimit.value = Math.max(
       untimedLimit.value,

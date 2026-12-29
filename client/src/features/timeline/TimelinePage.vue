@@ -108,6 +108,9 @@ watch(
   { immediate: true },
 );
 
+const pastDays = computed(
+  () => report.value?.days.filter((date) => !date.future).reverse() ?? [],
+);
 const current = computed(() => report.value?.days[0]);
 const sources = computed(
   () =>
@@ -284,7 +287,7 @@ const weeklySummaryFields = computed(() =>
         >
           <h2>Week overview</h2>
           <button
-            v-for="date in report.days"
+            v-for="date in pastDays"
             :key="date.day"
             type="button"
             class="timeline-week-row"
@@ -296,9 +299,11 @@ const weeklySummaryFields = computed(() =>
                 field.format(value(date, field.source, field.key))
               }}
             </span>
-            <small v-if="date.future" class="muted">Future</small
-            ><span aria-hidden="true">›</span>
+            <span aria-hidden="true">›</span>
           </button>
+          <p v-if="!pastDays.length" class="muted">
+            This week is in the future.
+          </p>
         </section>
       </template>
     </div>

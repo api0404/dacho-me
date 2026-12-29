@@ -28,10 +28,17 @@ test("visits group only contained records and preserve logged and date-only time
     untimed,
   ]);
   assert.deepEqual(result.sections.map(({ event, related }) => [event.id, related.map((item) => item.id)]), [
-    ["home", ["logged"]], ["workout", []], ["travel", []], ["boundary", []], ["work", ["at-arrival"]],
+    ["work", ["at-arrival"]], ["travel", []], ["boundary", []], ["workout", []], ["home", ["logged"]],
   ]);
-  assert.equal(result.sections[0].related[0].time.basis, "created");
+  assert.deepEqual(result.timed.map(item => item.id), ["work", "at-arrival", "travel", "boundary", "workout", "home", "logged"],
+    "a visit is always listed before its records");
+  assert.equal(result.sections.at(-1).related[0].time.basis, "created");
   assert.deepEqual(result.untimed, [untimed]);
+});
+
+test("records inside a visit are newest first too", () => {
+  const result = organizeDay([instant("early", "09:00"), instant("late", "11:00"), interval("work", "places", "known", "08:00", "12:00")]);
+  assert.deepEqual(result.sections[0].related.map(item => item.id), ["late", "early"]);
 });
 
 test("records with more than one possible visit remain in the main sequence", () => {
@@ -41,6 +48,6 @@ test("records with more than one possible visit remain in the main sequence", ()
     instant("logged", "08:10", "created"),
   ]);
   assert.deepEqual(result.sections.map(({ event, related }) => [event.id, related.length]), [
-    ["a", 0], ["b", 0], ["logged", 0],
+    ["logged", 0], ["b", 0], ["a", 0],
   ]);
 });
