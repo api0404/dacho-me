@@ -35,7 +35,7 @@ Omit names to list the currently available tools and descriptions. Specify names
 | Body writes | log_body_measurements, correct_body_measurements |
 | Goal writes | save_goal, save_milestone, remove_goal_or_milestone |
 | Places | get_places_overview, get_time_distribution, get_mobility_summary, list_zones |
-| Gym | get_gym_forecast, get_gym_occupancy_history, get_gym_model_evaluation |
+| Gym | get_gym_forecast, get_gym_occupancy_history, get_gym_readings, get_gym_model_evaluation |
 | Digital Activity | get_digital_activity, get_digital_activity_breakdown |
 
 Corrections require current canonical IDs and revisions. Use correct_nutrition_entries or correct_body_measurements for targeted deletion, only with explicit user intent. Milestone deletion requires the native preview and confirmation. No arbitrary SQL, file sharing, raw GPS or raw device event tools are available through this tracker inbox.

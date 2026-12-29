@@ -94,3 +94,42 @@ test("metric discovery states required filters and range limits", async t => {
   assert.equal(metric("places.dwell_minutes").maxRangeDays, 90);
   assert.deepEqual(metric("places.dwell_minutes").requiredFilters, []);
 });
+
+test("gym readings keep their five-minute slots, gaps and local days", async t => {
+  await pool.query("INSERT INTO integrations.connections(provider,retry_at) VALUES('mysports',to_timestamp(0)) ON CONFLICT DO NOTHING");
+  const studio = async (external, shared) => (await pool.query(`
+    INSERT INTO occupancy.studios(connection_id,tenant,external_id,name,time_zone,enabled,shared,next_run)
+    VALUES('mysports','fixture',$1,'Fixture gym','Europe/Vienna',true,$2,now()+interval '1 day') RETURNING id::float8 AS id`, [external, shared])).rows[0].id;
+  const [open, hidden] = [await studio("open", true), await studio("hidden", false)];
+  const add = (id, slot, percentage, delay = 20) => pool.query(`
+    INSERT INTO occupancy.observations(studio_id,poll_slot,sampled_at,hour_start,hour_end,percentage)
+    VALUES($1,$2::timestamptz,$2::timestamptz+make_interval(secs=>$4),date_trunc('hour',$2::timestamptz),date_trunc('hour',$2::timestamptz)+interval '1 hour',$3)`, [id, slot, percentage, delay]);
+  // Clocks go forward in Vienna on 29 March, so that local day has 23 hours.
+  await add(open, "2026-03-28T22:55:00Z", 5);
+  await add(open, "2026-03-28T23:00:00Z", 4);
+  await add(open, "2026-03-28T23:10:00Z", 8, 95);
+  await add(open, "2026-03-29T21:55:00Z", 12);
+  await add(hidden, "2026-03-28T23:00:00Z", 50);
+
+  const call = await connect(t, "occupancy:read");
+  const result = await call("get_gym_readings", { studioId: open, from: "2026-03-28", to: "2026-03-30" });
+  assert.equal(result.studio.timeZone, "Europe/Vienna");
+  assert.equal(result.slotMinutes, 5);
+  assert.deepEqual(result.days.map(({ day, start, readings, maxDelaySeconds, percentages }) => [day, start, readings, maxDelaySeconds, percentages.length]), [
+    ["2026-03-28", "2026-03-27T23:00:00.000Z", 1, 20, 288], ["2026-03-29", "2026-03-28T23:00:00.000Z", 3, 95, 276]], "days without readings are left out");
+  assert.equal(result.days[0].percentages.at(-1), 5);
+  assert.deepEqual(result.days[1].percentages.slice(0, 4), [4, null, 8, null]);
+  assert.equal(result.days[1].percentages.at(-1), 12);
+
+  const fails = async (args, pattern) => assert.rejects(call("get_gym_readings", args), pattern);
+  await fails({ studioId: hidden, from: "2026-03-29", to: "2026-03-29" }, /Gym is unavailable/);
+  await fails({ studioId: open, from: "2026-03-01", to: "2026-03-15" }, /up to 14 days/);
+  await fails({ studioId: open, from: "2026-03-02", to: "2026-03-01" }, /up to 14 days/);
+});
+
+test("gym readings of today stop at the current time", async () => {
+  const { occupancyReadings } = await import("../../dist/src/domains/occupancy/storage.js");
+  const { rows: [{ id }] } = await pool.query("SELECT id::float8 AS id FROM occupancy.studios WHERE external_id='open'");
+  const { days: [day] } = await occupancyReadings(id, false, "2026-03-29", "2026-03-29", Date.parse("2026-03-28T23:12:00Z"));
+  assert.deepEqual(day.percentages, [4, null, 8]);
+});

@@ -22,6 +22,11 @@ export const changelog: readonly Period[] = [
         "Newest entries first",
         "Timeline now runs from newest to oldest like Places and the other histories, in the day and the week view.",
       ],
+      [
+        "Training",
+        "Single gym readings for assistants",
+        "Connected assistants that may read gym occupancy can now get every five-minute reading, not only hourly averages.",
+      ],
     ],
   },
   {

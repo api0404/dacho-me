@@ -3,6 +3,7 @@ import {
   postgresConnection,
   postgresPool,
 } from "../../shared/postgres.js";
+import { calendarFor, shiftDay } from "../../shared/calendar.js";
 import {
   localHour,
   nextLocalHour,
@@ -282,6 +283,63 @@ export async function occupancyRawExport(
     ),
   ]);
   return { observations: observed.rows, providerForecasts: forecasts.rows };
+}
+
+/** Every stored reading per local day, on a grid of five-minute slots so that gaps stay visible. */
+export async function occupancyReadings(
+  studioId: number,
+  admin: boolean,
+  from: string,
+  to: string,
+  now: number,
+) {
+  const studio = (await studios()).find(
+    (row) => row.id === studioId && row.enabled && (admin || row.shared),
+  );
+  if (!studio) return null;
+  const calendar = calendarFor(studio.time_zone);
+  const { rows } = await postgresConnection().query<{
+    slot: number;
+    sampledAt: number;
+    percentage: number;
+  }>(
+    `
+    SELECT ${epoch("poll_slot", "slot")},${epoch("sampled_at", "sampledAt")},percentage
+    FROM occupancy.observations WHERE studio_id=$1 AND poll_slot >= $2 AND poll_slot < $3 AND sampled_at <= $4
+    ORDER BY poll_slot
+  `,
+    [
+      studioId,
+      at(calendar.startOfDay(from)),
+      at(calendar.startOfDay(shiftDay(to, 1))),
+      at(now),
+    ],
+  );
+  const bySlot = new Map(rows.map((row) => [row.slot, row]));
+  const days = [];
+  for (let day = from; day <= to; day = shiftDay(day, 1)) {
+    const start = calendar.startOfDay(day),
+      end = Math.min(calendar.startOfDay(shiftDay(day, 1)), now + 1);
+    const slots = [];
+    for (let slot = start; slot < end; slot += pollInterval)
+      slots.push(bySlot.get(slot));
+    const read = slots.filter((row) => row !== undefined);
+    if (!read.length) continue;
+    days.push({
+      day,
+      start: at(start).toISOString(),
+      readings: read.length,
+      maxDelaySeconds: Math.round(
+        Math.max(...read.map((row) => row.sampledAt - row.slot)) / 1000,
+      ),
+      percentages: slots.map((row) => row?.percentage ?? null),
+    });
+  }
+  return {
+    studio: { id: studio.id, name: studio.name, timeZone: studio.time_zone },
+    slotMinutes: pollInterval / 60_000,
+    days,
+  };
 }
 
 async function latestReading(studioId: number, now: number) {

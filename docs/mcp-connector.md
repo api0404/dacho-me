@@ -19,7 +19,7 @@ OpenCode kann den MCP-Endpunkt mit seiner [offiziellen OAuth-Client-ID](https://
 | `sleep:write` | `confirm_sleep` |
 | `places:summary` | `get_places_overview`, `get_time_distribution`, `get_mobility_summary`, `list_zones` |
 | `places:detail` | `get_places_timeline`, `list_place_visits`, `list_place_journeys`, `get_place_routines` |
-| `occupancy:read` | `get_gym_forecast`, `get_gym_occupancy_history`, `get_gym_model_evaluation` |
+| `occupancy:read` | `get_gym_forecast`, `get_gym_occupancy_history`, `get_gym_readings` (einzelne 5-Minuten-Messungen, bis zu 14 Tage pro Aufruf), `get_gym_model_evaluation` |
 | `digital:summary` | `get_digital_activity`, `get_digital_activity_breakdown` |
 | `digital:detail` | `get_digital_activity_timeline`, `get_digital_focus_blocks` |
 | Both detail scopes | `get_digital_activity_by_visit` |

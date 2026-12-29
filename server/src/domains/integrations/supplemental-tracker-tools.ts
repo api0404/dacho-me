@@ -13,6 +13,7 @@ import type { Scope } from "./oauth.js";
 import {
   overview as gymOverview,
   occupancyRange,
+  occupancyReadings,
 } from "../occupancy/storage.js";
 import { overview as digitalOverview } from "../digital-activity/analytics.js";
 import { settings as digitalSettings } from "../digital-activity/store.js";
@@ -105,6 +106,40 @@ export function registerSupplementalTrackerTools(
             modelSource: "reconstructed",
             ...pageOf(result.slots, input),
           };
+        }),
+    );
+    server.registerTool(
+      "get_gym_readings",
+      {
+        ...read,
+        description:
+          "Individual gym occupancy readings in percent, about every five minutes, for up to 14 days per call. percentages[i] of a day belongs to start + i * slotMinutes (start is UTC, days are local to the gym); null means no reading. A reading was taken at most maxDelaySeconds after its slot began. Days without readings are left out. Use get_gym_occupancy_history for hourly averages.",
+        inputSchema: {
+          studioId,
+          from: z.iso
+            .date()
+            .describe("Inclusive local date. A call covers at most 14 days."),
+          to: z.iso.date(),
+        },
+      },
+      (input) =>
+        run(scope, async () => {
+          const days =
+            (Date.parse(input.to) - Date.parse(input.from)) / 86_400_000;
+          if (days < 0 || days >= 14)
+            throw new HttpError(
+              400,
+              "Choose an inclusive date range of up to 14 days.",
+            );
+          const result = await occupancyReadings(
+            input.studioId,
+            await admin(),
+            input.from,
+            input.to,
+            Date.now(),
+          );
+          if (!result) throw new HttpError(404, "Gym is unavailable.");
+          return { from: input.from, to: input.to, ...result };
         }),
     );
     server.registerTool(
