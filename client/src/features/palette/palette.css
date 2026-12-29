@@ -158,10 +158,11 @@
 /* Both steps exist from the start: the amount field can only take the focus
    within a tap when it is not created by that tap. */
 .palette-log,
-.is-logging .palette-search {
+:is(.is-logging, .is-weighing) .palette-search {
   display: none;
 }
-.is-logging .palette-log {
+.is-logging .palette-log,
+.palette-weight {
   display: flex;
 }
 .palette-log-heading {
@@ -224,6 +225,9 @@
   display: grid;
   gap: 12px;
   padding: 10px;
+}
+.palette-weight .palette-review {
+  padding: 10px 16px 16px;
 }
 .palette-summary {
   display: grid;
@@ -295,7 +299,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.palette-review > button:disabled {
+.palette-review > button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.5;
   cursor: default;
 }

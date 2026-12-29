@@ -20,6 +20,7 @@ import {
   type Amount,
 } from "../nutrition/log-amount";
 import type { Entry, Food } from "../nutrition/types";
+import { undoEntry } from "./undo";
 
 const props = defineProps<{ food?: Food }>();
 const emit = defineEmits<{ back: []; close: []; logged: [] }>();
@@ -140,30 +141,6 @@ async function key(event: KeyboardEvent) {
   }
 }
 
-async function undo(entry: Entry, name: string) {
-  try {
-    await apiJson(
-      "/nutrition/entries/" +
-        entry.id +
-        "?revision=" +
-        encodeURIComponent(entry.revision),
-      { method: "DELETE" },
-    );
-  } catch (cause) {
-    // It is already gone when only the answer of an earlier attempt got lost.
-    if (!(cause instanceof ApiError && cause.status === 404)) {
-      toast(
-        cause instanceof ApiError
-          ? cause.message
-          : "Could not remove " + name + ". Check your connection.",
-        "error",
-        { label: "Retry", run: () => undo(entry, name) },
-      );
-      return;
-    }
-  }
-  toast("Removed " + name + ".");
-}
 async function log() {
   const { food } = props,
     amount = choice.value,
@@ -187,7 +164,7 @@ async function log() {
     if (appUser.value?.id !== owner) return;
     toast("Logged " + food.name + " · " + label + ".", "neutral", {
       label: "Undo",
-      run: () => undo(entry, food.name),
+      run: () => undoEntry("/nutrition/entries", entry, food.name),
     });
     if (current === session) emit("logged");
   } catch (cause) {
@@ -208,6 +185,7 @@ async function log() {
     :aria-label="food ? 'Log ' + food.name : undefined"
     :aria-busy="busy || undefined"
     @submit.prevent="log"
+    @keydown.enter="(event) => event.repeat && event.preventDefault()"
   >
     <header class="palette-log-heading">
       <button type="button" aria-label="Back to search" @click="emit('back')">

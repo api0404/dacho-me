@@ -84,6 +84,8 @@ Home loads widget data and handles record refreshes in `client/src/features/home
 
 Foods in the palette come from `GET /nutrition/foods`, which adds `uses` (30 days) and `portions` (usual amounts from 90 days). `client/src/features/nutrition/log-amount.ts` reads amounts and decides what needs a confirmation. Keep three rules: never preselect between equally good foods or between pieces and grams, never log from a text field, and never assume a piece size. `POST /nutrition/entries` accepts `amountPerPiece` only for a food that has none, and saves it with that food. Retries reuse the `bookingId`.
 
+A typed weight is read by `parseWeight` in `client/src/shared/palette.ts`. It needs a word or a unit, because a bare number could be a date. `client/src/features/weight/log-weight.ts` compares it with the newest entry before it can be saved.
+
 Render with Vue templates, which escape text. ESLint rejects `innerHTML` assignments and new `v-html` uses.
 
 ## Choose tests by change
@@ -99,7 +101,7 @@ Commands below run from the repository root. Browser tests use the production cl
 | Client calculations | `npm --prefix client test` |
 | Feature UI | `npm --prefix client run build`, then `npm --prefix client run test:browser -- nutrition-smoke.mjs` or the matching script in `client/tests/` |
 | Shared layout or PWA | `npm --prefix client run test:browser -- grid-smoke.mjs pwa-smoke.mjs`. With WebKit and host libraries installed, also run `PWA_ENGINE=webkit npm --prefix client run test:browser -- pwa-smoke.mjs`. Set `PWA_STANDALONE=false` for the regular mobile browser variant. |
-| Search palette | `npm --prefix client test`, then `npm --prefix client run test:browser -- palette-browser.mjs palette-food-browser.mjs`. `PWA_ENGINE=webkit` works here too. |
+| Search palette | `npm --prefix client test`, then `npm --prefix client run test:browser -- palette-browser.mjs palette-food-browser.mjs palette-weight-browser.mjs`. `PWA_ENGINE=webkit` works here too. |
 | Public profile, routing, or SEO | `npm --prefix client run test:browser -- public-site-browser.mjs hosts-smoke.mjs`. Build both packages for tests that exercise Fastify and the client together. |
 | Auth, MCP, or Boostcamp set identity | Build the server, set `DACHO_TEST_POSTGRES_URL` to a disposable PostgreSQL cluster using a role with `CREATEDB`, then run `npm --prefix server run test:postgres`. Run `npm --prefix server run check:postgres-auth` for the migration smoke test. |
 | Account deletion, Library privacy, Places or recovery | Use the same disposable PostgreSQL setup. Run `npm --prefix server run test:postgres` for the release suite. The media fixture uses FFmpeg and ExifTool, and the recovery fixture uses PostgreSQL client tools, tar and sha256sum. See [the recovery runbook](../infra/release/recovery.md). |

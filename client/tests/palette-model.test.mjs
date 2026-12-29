@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  entryForUrl, frequentFoods, newFoodHref, noVisits, paletteEntries, paletteRank, parseDay, recentPalette, recordVisit, restoreVisits, searchPalette,
+  entryForUrl, frequentFoods, newFoodHref, noVisits, paletteEntries, paletteRank, parseDay, parseWeight, recentPalette, recordVisit, restoreVisits, searchPalette,
 } from "../src/shared/palette.ts";
 import { paletteRegister } from "../src/features/palette/register.ts";
 import { routeForPath } from "../src/shared/page.ts";
@@ -187,4 +187,14 @@ test("an unknown food only leads to the form", () => {
 test("frequent foods are the four most used ones", () => {
   assert.deepEqual(frequentFoods(foods).map(row => row.title), ["Reis trocken", "Apfel", "Reis gekocht"]);
   assert.equal(frequentFoods(Array.from({ length: 9 }, (_, index) => food("F" + index, { uses: 1 }))).length, 4);
+});
+test("a typed weight needs a word or a unit", () => {
+  for (const query of ["weight 77.65kg", "gewicht 77,65", "Gewicht: 77.65 kg", "77.65 kg", "77,65kg gewicht", "77.65 weight", "Körpergewicht 77.65"])
+    assert.equal(parseWeight(query), 77.65, query);
+  for (const query of ["77.65", "21.12", "weight", "weight 0", "weight 1.000", "weight 77.655", "weight 170 lb", "reis 80 g", "1 kg reis"])
+    assert.equal(parseWeight(query), undefined, query);
+  const { rows, selected } = searchPalette(paletteRegister, "gewicht 77,65", { ...options, foods, weight: true });
+  assert.deepEqual(rows.map(row => [row.title, row.weight, row.href]), [["77.65 kg", 77.65, undefined]]);
+  assert.equal(selected, 0);
+  assert.deepEqual(searchPalette(paletteRegister, "gewicht 77,65", options).rows, [], "not without access to Body");
 });

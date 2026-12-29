@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-29",
     changes: [
       [
+        "Body",
+        "Log your weight from the search",
+        "Type weight 77.65kg, gewicht 77,65 or only 77.65 kg into the search. You see the change since your last entry before you save it, a value more than 3 kg away needs an extra confirmation, and you can undo it for ten seconds.",
+      ],
+      [
         "Nutrition",
         "Log a food from the search",
         "The search now finds your foods as well, and the ones you eat most often are there before you type. Pick a food, tap one of your usual amounts or enter your own, check the calories and log it. You can enter pieces or grams. If the weight of a piece is missing, you are asked for it once. Undo is available for ten seconds, and unusually large amounts need an extra confirmation. A food you do not have yet opens the form with its name filled in.",

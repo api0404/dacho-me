@@ -24,12 +24,14 @@ import {
   recordVisit,
   restoreVisits,
   searchPalette,
+  type PaletteAccess,
   type PaletteRow,
 } from "../../shared/palette";
 import { affectedDomains } from "../../shared/records";
 import { loggable, type Food } from "../nutrition/types";
 import { paletteOpen, registerPalette } from "./control";
 import LogFood from "./LogFood.vue";
+import LogWeight from "./LogWeight.vue";
 import { paletteRegister } from "./register";
 import "./palette.css";
 
@@ -42,6 +44,8 @@ const active = ref(0);
 const logFood = ref<InstanceType<typeof LogFood>>();
 // Set while the amount of one food is chosen.
 const food = shallowRef<Food>();
+// Set while a typed weight is reviewed.
+const weight = ref<number>();
 const today = ref(calendarDay());
 // Until the keyboard reports its height, keep the input clear of where it will be.
 const awaitingKeyboard = ref(false);
@@ -52,15 +56,12 @@ const known = new Set(paletteRegister.map((entry) => entry.id));
 const visits = useAccountPreference("palette:visits", noVisits(), (value) =>
   restoreVisits(value, known),
 );
+const allowed: PaletteAccess = (grant) =>
+  appUser.value?.role === "admin" ||
+  (grant !== "admin" && appGrants.value?.[grant] === true);
 const entries = computed(() =>
   appUser.value
-    ? paletteRegister.filter((entry) =>
-        entry.visible((grant) =>
-          appUser.value?.role === "admin"
-            ? true
-            : grant !== "admin" && appGrants.value?.[grant] === true,
-        ),
-      )
+    ? paletteRegister.filter((entry) => entry.visible(allowed))
     : [],
 );
 const current = computed(() =>
@@ -93,9 +94,7 @@ const foods = shallowRef<Food[]>();
 const foodsFailed = ref(false);
 let foodsStale = true;
 let foodsRequest: Promise<void> | undefined;
-const foodsAllowed = computed(
-  () => appUser.value?.role === "admin" || appGrants.value?.nutrition === true,
-);
+const foodsAllowed = computed(() => allowed("nutrition"));
 function loadFoods() {
   if (!foodsAllowed.value || !foodsStale || foodsRequest) return;
   const owner = appUser.value?.id;
@@ -130,6 +129,7 @@ const groups = computed(() => {
       counts: visits.value.counts,
       dayLabel,
       foods: foodsAllowed.value ? foods.value : undefined,
+      weight: allowed("weight"),
     });
     return {
       selected,
@@ -194,7 +194,7 @@ function open() {
   )
     return;
   query.value = "";
-  leaveFood();
+  leaveStep();
   active.value = 0;
   loadFoods();
   today.value = calendarDay();
@@ -242,12 +242,14 @@ function onBack() {
     finish();
   }
 }
-function leaveFood() {
+function leaveStep() {
   food.value = undefined;
-  dialog.value?.classList.remove("is-logging");
+  weight.value = undefined;
+  // Shown before the next render, so the search can take the focus at once.
+  dialog.value?.classList.remove("is-logging", "is-weighing");
 }
 function backToSearch() {
-  leaveFood();
+  leaveStep();
   input.value?.focus({ preventScroll: true });
 }
 function chooseFood(id: string) {
@@ -260,6 +262,7 @@ function chooseFood(id: string) {
 function run(row?: PaletteRow) {
   if (!row || !paletteOpen.value) return;
   if (row.foodId) chooseFood(row.foodId);
+  weight.value = row.weight;
   if (!row.href) return;
   ownsHistory = false;
   finish();
@@ -339,9 +342,10 @@ onBeforeUnmount(() => {
       'is-mobile': mobile,
       'awaiting-keyboard': awaitingKeyboard,
       'is-logging': food,
+      'is-weighing': weight !== undefined,
     }"
     aria-label="Search"
-    @cancel.prevent="food ? backToSearch() : dismiss()"
+    @cancel.prevent="food || weight !== undefined ? backToSearch() : dismiss()"
     @close="!dialog?.open && dismiss()"
     @click="
       (event) => {
@@ -409,7 +413,7 @@ onBeforeUnmount(() => {
                 role="option"
                 :aria-selected="active === indexOf(row)"
                 :aria-label="
-                  (row.foodId ? 'Log ' : '') +
+                  (row.href ? '' : 'Log ') +
                   [...row.parents, row.title, row.detail]
                     .filter(Boolean)
                     .join(', ')
@@ -433,7 +437,7 @@ onBeforeUnmount(() => {
                     · {{ row.detail }}</span
                   ></span
                 >
-                <span v-if="row.foodId" class="palette-detail">Log</span>
+                <span v-if="!row.href" class="palette-detail">Log</span>
               </div>
             </div>
           </div>
@@ -457,6 +461,13 @@ onBeforeUnmount(() => {
     <LogFood
       ref="logFood"
       :food="food"
+      @back="backToSearch"
+      @close="dismiss"
+      @logged="dismiss"
+    />
+    <LogWeight
+      v-if="weight !== undefined"
+      :kg="weight"
       @back="backToSearch"
       @close="dismiss"
       @logged="dismiss"

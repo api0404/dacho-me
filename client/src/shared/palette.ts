@@ -1,4 +1,5 @@
 import type { IconName } from "./icons";
+import { formatWeight } from "./format.ts";
 import { normalizePath, routeForPath } from "./page.ts";
 import { normalizeSearch } from "./searchText.ts";
 import type { ModuleGrants } from "./types";
@@ -39,9 +40,10 @@ export interface PaletteRow {
   parents: readonly string[];
   title: string;
   icon: IconName;
-  /** Opens at once. A row without an address is a food, which still needs an amount. */
+  /** Opens at once. A row without an address logs something, after a review. */
   href?: string;
   foodId?: string;
+  weight?: number;
   detail?: string;
 }
 export interface PaletteFood {
@@ -147,6 +149,27 @@ const foodRow = (food: PaletteFood): PaletteRow => ({
   foodId: food.id,
   detail: food.brand,
 });
+const weightWords =
+  "body ?weight|weight|weigh|korpergewicht|koerpergewicht|gewicht|wiege";
+const weightPattern = new RegExp(
+  `^(?:(?:${weightWords}) ?:? ?(\\d{1,3}(?:[.,]\\d{1,2})?) ?(?:kg|kilo)?` +
+    `|(\\d{1,3}(?:[.,]\\d{1,2})?) ?(?:kg|kilo)(?: (?:${weightWords}))?` +
+    `|(\\d{1,3}(?:[.,]\\d{1,2})?) (?:${weightWords}))$`,
+);
+/** "weight 77.65kg", "gewicht 77,65" or "77.65 kg". A bare number is not a weight. */
+export function parseWeight(query: string): number | undefined {
+  const text = query
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+  const match = weightPattern.exec(text);
+  const value = Number(
+    (match?.[1] ?? match?.[2] ?? match?.[3])?.replace(",", "."),
+  );
+  return value >= 1 ? value : undefined;
+}
 // Neither pages nor foods can push the other out of the list completely.
 const PAGES = 6,
   FOODS = 6,
@@ -168,6 +191,8 @@ export function searchPalette(
     dayLabel: (day: string) => string;
     /** Undefined without access to Nutrition or before the foods are loaded. */
     foods?: readonly PaletteFood[];
+    /** Whether a typed weight may be logged. */
+    weight?: boolean;
   },
 ): { rows: PaletteRow[]; selected: number } {
   const found: {
@@ -230,6 +255,22 @@ export function searchPalette(
     .sort(order)
     .slice(0, RESULTS);
   const rows = best.map((item) => item.row);
+  const weight = options.weight ? parseWeight(query) : undefined;
+  if (weight !== undefined)
+    return {
+      rows: [
+        {
+          key: "weight:" + weight,
+          parents: [],
+          title: formatWeight(weight) + " kg",
+          icon: "weight",
+          weight,
+          detail: "Body weight",
+        },
+        ...rows,
+      ],
+      selected: 0,
+    };
   const wanted = normalizeSearch(query);
   // A new food is only offered when none matches, and it opens the empty form.
   if (options.foods && !foods.length && !day && /\p{Letter}{2}/u.test(wanted))
