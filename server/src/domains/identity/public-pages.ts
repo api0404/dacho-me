@@ -9,6 +9,11 @@ import {
 import { imageType } from "../../shared/image-type.js";
 import { fingerprint } from "../../shared/intent.js";
 import { HttpError } from "../../shared/errors.js";
+import {
+  maxPageImageBytes,
+  pageImageChoices,
+  readPageImageFile,
+} from "../library/page-images.js";
 import { requireBrowser } from "./authorization.js";
 import { normalizeProfileSlug } from "./profile-slugs.js";
 import {
@@ -444,7 +449,7 @@ function decodePageImage(value: string) {
   if (!match) throw new HttpError(400, "Upload a JPEG, PNG, or WebP image.");
   const encoded = value.slice(match[0].length);
   const bytes = Buffer.from(encoded, "base64");
-  if (bytes.length > 2 * 1024 * 1024)
+  if (bytes.length > maxPageImageBytes)
     throw new HttpError(413, "Page images must be at most 2 MB.");
   const mime = imageType(bytes);
   if (mime !== match[1] || encoded !== bytes.toString("base64"))
@@ -812,6 +817,28 @@ export async function editOwnedPage(
   return ownedPage(user, id);
 }
 
+/** Store a private copy of an image on a page. Call it inside a page write. */
+export async function addPageAsset(
+  user: string,
+  pageId: string,
+  { mime, bytes }: { mime: string; bytes: Buffer },
+) {
+  await ownedPage(user, pageId);
+  const db = postgresConnection();
+  const count = await db.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM identity.public_page_assets WHERE page_id=$1",
+    [pageId],
+  );
+  if (count.rows[0].count >= 24)
+    throw new HttpError(409, "This page already has 24 images.");
+  const id = randomUUID();
+  await db.query(
+    "INSERT INTO identity.public_page_assets(id,page_id,mime,bytes) VALUES($1,$2,$3,$4)",
+    [id, pageId, mime, bytes],
+  );
+  return id;
+}
+
 export async function setPagePublication(
   user: string,
   id: string,
@@ -1055,22 +1082,46 @@ export async function registerPublicPageEditor(app: FastifyInstance) {
       const user = request.principal!.id;
       const asset = decodePageImage(request.body.image);
       if (!asset.bytes.length) throw new HttpError(400, "Image is empty.");
-      return inTransaction(postgresPool(), async (db) => {
+      const id = await inTransaction(postgresPool(), async () => {
         await lockPageAccount(user);
-        await ownedPage(user, request.params.id);
-        const count = await db.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM identity.public_page_assets WHERE page_id=$1",
-          [request.params.id],
-        );
-        if (count.rows[0].count >= 24)
-          throw new HttpError(409, "This page already has 24 images.");
-        const id = randomUUID();
-        await db.query(
-          "INSERT INTO identity.public_page_assets(id,page_id,mime,bytes) VALUES($1,$2,$3,$4)",
-          [id, request.params.id, asset.mime, asset.bytes],
-        );
-        return reply.code(201).send({ id });
+        return addPageAsset(user, request.params.id, asset);
       });
+      return reply.code(201).send({ id });
+    },
+  );
+  app.get<{ Querystring: { offset?: string } }>(
+    "/account/public-pages/library",
+    async (request, reply) => {
+      const name = request.headers["x-library-filename"];
+      let search = "";
+      try {
+        if (typeof name === "string") search = decodeURIComponent(name);
+      } catch {
+        throw new HttpError(400, "Invalid filename search.");
+      }
+      const offset = Number(request.query.offset || 0);
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000)
+        throw new HttpError(400, "Invalid offset.");
+      reply.header("Cache-Control", "private, no-store");
+      return pageImageChoices(
+        request.principal!.id,
+        search.trim().slice(0, 100),
+        offset,
+      );
+    },
+  );
+  app.get<{ Params: { fileId: string } }>(
+    "/account/public-pages/library/:fileId",
+    async (request, reply) => {
+      const image = await readPageImageFile(
+        request.principal!.id,
+        request.params.fileId,
+      );
+      return reply
+        .type(image.mime)
+        .header("Cache-Control", "private, no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .send(image.bytes);
     },
   );
   app.get<{ Params: { id: string; assetId: string } }>(

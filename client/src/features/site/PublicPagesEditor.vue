@@ -4,6 +4,10 @@ import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import { appGrants } from "../../shared/mobile/access";
+import LibraryFilePicker from "../library/LibraryFilePicker.vue";
+import type { LibraryChoice } from "../library/presentation";
+import { libraryEndpoint, readDataUrl, readLibraryImage } from "./pageImages";
 import { usePageItemOrder } from "./usePageItemOrder";
 import LivePageLink from "./LivePageLink.vue";
 import CopyProfileLink from "../../shared/CopyProfileLink.vue";
@@ -75,6 +79,7 @@ const imageError = ref("");
 const message = ref("");
 const imageChange = ref<string | null>();
 const imageReading = ref(false);
+const pickingImage = ref(false);
 const previewHtml = ref("");
 const previewDevice = ref<"desktop" | "mobile">("desktop");
 const previewOpen = ref(false);
@@ -166,6 +171,7 @@ function edit(page?: Page) {
   previewOpen.value = false;
   original = JSON.stringify(draft.value);
   imageChange.value = undefined;
+  pickingImage.value = false;
   imageError.value = error.value = message.value = "";
   void focusHeading();
 }
@@ -210,30 +216,39 @@ async function chooseImage(event: Event) {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  const selection = ++imageSelection;
-  imageError.value = "";
-  imageReading.value = false;
   if (
     !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
     file.size > 2 * 1024 * 1024 ||
     !file.size
   ) {
+    imageSelection++;
+    imageReading.value = false;
     imageError.value = "Choose a JPEG, PNG, or WebP image up to 2 MB.";
     return;
   }
+  await readImage(() => readDataUrl(file));
+}
+async function pickImage(file: LibraryChoice) {
+  if (await readImage(() => readLibraryImage(file))) pickingImage.value = false;
+}
+async function readImage(read: () => Promise<string>) {
+  const selection = ++imageSelection;
+  imageError.value = "";
   imageReading.value = true;
-  const reader = new FileReader();
-  reader.onload = () => {
+  try {
+    const data = await read();
     if (selection !== imageSelection) return;
-    imageChange.value = String(reader.result);
-    imageReading.value = false;
-  };
-  reader.onerror = () => {
-    if (selection !== imageSelection) return;
-    imageError.value = "That image could not be opened.";
-    imageReading.value = false;
-  };
-  reader.readAsDataURL(file);
+    imageChange.value = data;
+    return true;
+  } catch (cause) {
+    if (selection === imageSelection)
+      imageError.value =
+        cause instanceof Error
+          ? cause.message
+          : "That image could not be opened.";
+  } finally {
+    if (selection === imageSelection) imageReading.value = false;
+  }
 }
 
 async function previewPage() {
@@ -749,6 +764,15 @@ onBeforeUnmount(() => {
                   />
                 </label>
                 <button
+                  v-if="appGrants?.files"
+                  type="button"
+                  :disabled="busy"
+                  :aria-expanded="pickingImage"
+                  @click="pickingImage = !pickingImage"
+                >
+                  Choose from Files
+                </button>
+                <button
                   v-if="imagePreview"
                   type="button"
                   :disabled="busy"
@@ -762,6 +786,11 @@ onBeforeUnmount(() => {
                   Remove image
                 </button>
               </div>
+              <LibraryFilePicker
+                v-if="pickingImage"
+                :endpoint="libraryEndpoint"
+                @select="pickImage"
+              />
               <small>JPEG, PNG, or WebP up to 2 MB</small>
               <InlineNotice
                 v-if="imageError"

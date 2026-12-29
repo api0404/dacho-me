@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
+import { appGrants } from "../../shared/mobile/access";
+import LibraryFilePicker from "../library/LibraryFilePicker.vue";
+import type { LibraryChoice } from "../library/presentation";
+import { libraryEndpoint, readDataUrl, readLibraryImage } from "./pageImages";
 import {
   blockTypes,
   newBlock,
@@ -18,6 +22,7 @@ const chooseBlock = ref(false);
 const assets = ref<string[]>([]);
 const busy = ref(false);
 const error = ref("");
+const picking = ref<PageImage>();
 const active = computed(() =>
   props.blocks.find((b) => b.id === selected.value),
 );
@@ -81,21 +86,25 @@ async function upload(event: Event, image: PageImage) {
     error.value = "Choose a JPEG, PNG or WebP up to 2 MB.";
     return;
   }
+  await store(image, () => readDataUrl(file));
+}
+async function pick(file: LibraryChoice, image: PageImage) {
+  if (busy.value || !props.pageId) return;
+  if (await store(image, () => readLibraryImage(file)))
+    picking.value = undefined;
+}
+async function store(image: PageImage, read: () => Promise<string>) {
   busy.value = true;
   error.value = "";
   try {
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
+    const data = await read();
     const asset = await apiJson<{ id: string }>(path(), {
       method: "POST",
       body: JSON.stringify({ image: data }),
     });
     assets.value.push(asset.id);
     image.assetId = asset.id;
+    return true;
   } catch (cause) {
     error.value =
       cause instanceof Error ? cause.message : "Image upload failed.";
@@ -326,6 +335,21 @@ watch(
                     :disabled="!pageId"
                     @change="upload($event, image)"
                 /></label>
+                <template v-if="appGrants?.files">
+                  <button
+                    type="button"
+                    :disabled="!pageId || busy"
+                    :aria-expanded="picking === image"
+                    @click="picking = picking === image ? undefined : image"
+                  >
+                    Choose from Files
+                  </button>
+                  <LibraryFilePicker
+                    v-if="picking === image"
+                    :endpoint="libraryEndpoint"
+                    @select="pick($event, image)"
+                  />
+                </template>
                 <label
                   >Alternative text<input v-model="image.alt" maxlength="300"
                 /></label>

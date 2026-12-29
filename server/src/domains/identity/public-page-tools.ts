@@ -8,7 +8,9 @@ import {
   pageBlockSchema,
 } from "./public-page-blocks.js";
 import { withAccountWrite } from "./account-deletion.js";
+import { readPageImageFile } from "../library/page-images.js";
 import {
+  addPageAsset,
   checkedPage,
   createPageDraft,
   editOwnedPage,
@@ -102,7 +104,7 @@ export function registerPublicPageTools(
   run: RunTool,
   has: (scope: Scope) => boolean,
 ) {
-  function write<T extends Record<string, unknown>>(
+  function record<T extends Record<string, unknown>>(
     action: string,
     id: string,
     input: unknown,
@@ -111,12 +113,16 @@ export function registerPublicPageTools(
     return withAccountWrite(user, () =>
       inTransaction(postgresPool(), async () => {
         await lockPageAccount(user);
-        return postgresWriteReceipt(user, action, id, input, async () => ({
-          page: await apply(),
-        }));
+        return postgresWriteReceipt(user, action, id, input, apply);
       }),
     );
   }
+  const write = (
+    action: string,
+    id: string,
+    input: unknown,
+    apply: () => Promise<Record<string, unknown>>,
+  ) => record(action, id, input, async () => ({ page: await apply() }));
   if (has("pages:read")) {
     server.registerTool(
       "list_public_pages",
@@ -335,6 +341,57 @@ export function registerPublicPageTools(
         ),
     );
   }
+  if (has("pages:write") && has("files:read"))
+    server.registerTool(
+      "add_page_image",
+      {
+        description:
+          "Copy a JPEG, PNG or WebP image of up to 2 MiB from the user's Files to an owned page. The file stays private, and the page keeps its own copy. By default this returns an asset ID for image and gallery blocks. With cover=true and the current revision it replaces the image at the top of the working draft and returns the page. The live page does not change until it is published.",
+        inputSchema: {
+          requestId,
+          pageId,
+          fileId: z
+            .string()
+            .regex(/^[A-Za-z0-9_-]+$/)
+            .max(100)
+            .describe("File ID from search_files or upload_file."),
+          cover: z.boolean().default(false),
+          expectedRevision: revision
+            .optional()
+            .describe("Required with cover=true."),
+        },
+        annotations: draftHints,
+        _meta: security("pages:write"),
+      },
+      ({ requestId, ...input }) =>
+        run("pages:write", () =>
+          record("public-page-image", requestId, input, async () => {
+            const image = await readPageImageFile(user, input.fileId);
+            if (!input.cover)
+              return {
+                asset: {
+                  id: await addPageAsset(user, input.pageId, image),
+                  mime: image.mime,
+                  size: image.bytes.length,
+                },
+              };
+            if (!input.expectedRevision)
+              throw new HttpError(400, "Send the current page revision.");
+            return {
+              page: await editOwnedPage(
+                user,
+                input.pageId,
+                input.expectedRevision,
+                {
+                  image: `data:${image.mime};base64,${image.bytes.toString("base64")}`,
+                },
+                false,
+                true,
+              ),
+            };
+          }),
+        ),
+    );
   if (has("pages:publish")) {
     server.registerTool(
       "publish_public_page",

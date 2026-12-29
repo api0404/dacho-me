@@ -28,6 +28,7 @@ const additionalScopes = [
   "goals:read",
   "goals:write",
   "files:content",
+  "files:write",
   "collections:write",
   "links:read",
   "sharing:write",
@@ -114,6 +115,7 @@ export const scopeLabels: Record<Scope, string> = {
     "Create, change or remove goals and milestones using supporting performance data",
   "files:content":
     "Read the contents of supported files you own, including private files",
+  "files:write": "Upload private files to your account",
   "collections:write": "Create and organize your collections",
   "links:read": "List your short links and their destinations",
   "sharing:write": "Change file and collection sharing and disable short links",
@@ -171,6 +173,7 @@ const connectionScopeGroups: { name: string; scopes: Scope[] }[] = [
     scopes: [
       "files:read",
       "files:content",
+      "files:write",
       "collections:read",
       "collections:write",
     ],
@@ -208,6 +211,7 @@ const widgetAdministration: ScopeRule = ({ widgetAdmin }) => widgetAdmin;
 const scopeRules: Record<Scope, ScopeRule> = {
   "files:read": module("files"),
   "files:content": module("files"),
+  "files:write": module("files"),
   "collections:read": module("files"),
   "collections:write": module("files"),
   "links:read": module("files"),

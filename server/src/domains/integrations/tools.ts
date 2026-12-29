@@ -11,6 +11,7 @@ import {
 } from "../library/integration-service.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import { fileShares, registerLibraryTools } from "../library/mcp-tools.js";
+import { registerUploadTool } from "../library/upload-tools.js";
 import { postgresWriteReceipt } from "./postgres-receipt.js";
 import { createLink } from "../library/link-service.js";
 import { security, toolFailure } from "./tool-contract.js";
@@ -377,5 +378,6 @@ export function createMcpServer(
     has("sharing:write")
   )
     registerLibraryTools(server, authorization.principal, run, has);
+  registerUploadTool(server, authorization.principal, run, has);
   return server;
 }

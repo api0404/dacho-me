@@ -3,7 +3,7 @@ import type { FastifyRequest } from "fastify";
 import { createReadStream, createWriteStream } from "node:fs";
 import { readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Transform } from "node:stream";
+import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { chunkSize, resolveMime, tempDir } from "../../shared/config.js";
 import { postgresConnection } from "../../shared/postgres.js";
@@ -195,7 +195,8 @@ const activeUploads = new Set<string>();
 // Receives the chunk before calling commit, so a slow client never holds a
 // database connection. commit must call append with the locked upload.
 export const receiveUploadChunk = async <T>(
-  request: FastifyRequest,
+  source: Readable,
+  contentLength: number,
   pending: Models.PendingUpload,
   offset: number,
   commit: (
@@ -204,7 +205,6 @@ export const receiveUploadChunk = async <T>(
 ): Promise<T> => {
   if (activeUploads.has(pending.id))
     throw conflict("Another chunk is already being written for this upload.");
-  const contentLength = Number(request.headers["content-length"]);
   const remaining = pending.expected_size - offset;
   if (!Number.isSafeInteger(contentLength) || contentLength <= 0)
     throw new HttpError(411, "A valid Content-Length header is required.");
@@ -224,7 +224,7 @@ export const receiveUploadChunk = async <T>(
       },
     });
     await pipeline(
-      request.raw,
+      source,
       counter,
       createWriteStream(chunk, { flags: "wx", mode: 0o600 }),
     );

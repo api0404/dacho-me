@@ -19,13 +19,17 @@ The browser sends the current revision for updates and deletes; stale changes re
 
 ## Images and permissions
 
-Page-owned image uploads are limited to JPEG, PNG or WebP, 2 MiB each, at most 24 block images per page (plus the existing hero image). Uploads are private; only images referenced by visible published blocks are served by the public asset endpoint. Deleting assets referenced in either working or published content is blocked. Draft images require browser authentication and owner authorization. Review screenshots and embedded image metadata before publication. The image bytes are stored as supplied; there is no image metadata scrubber in this implementation.
+Page-owned image uploads are limited to JPEG, PNG or WebP, 2 MiB each, at most 24 block images per page (plus the existing hero image). Uploads are private; only images referenced by visible published blocks are served by the public asset endpoint. Deleting assets referenced in either working or published content is blocked. Draft images require browser authentication and owner authorization. Review screenshots and embedded image metadata before publication. Images uploaded directly to a page are stored as supplied; there is no image metadata scrubber for them.
+
+An image can also be copied from Files, in the editor with Choose from Files or with the MCP tool `add_page_image`. The page keeps its own copy, so the file can stay private or be deleted later. Only JPEG, PNG and WebP files up to 2 MiB qualify, and files that still contain their location are refused.
 
 ## MCP and Notion
 
 The shared tool catalog exposes pageType, layoutWidth and blocks in create/update/get. Use update_public_page with saveAsDraft=true to edit a published page privately. Direct live edits retain their explicit confirmation and publication permission requirement. Publish the exact reviewed working revision at its current address (or a new address for an unpublished page); unpublish with explicit confirmation.
 
 edit_page_blocks accepts an atomic list of add/replace/move/remove operations with zero-based indices, stable block IDs and expectedRevision. It always edits the working draft privately. list_page_assets returns the metadata and IDs of page-owned image assets, not bytes. Discovery exposes the JSON schema. The same operations work through native MCP and Notion; use the outer inbox requestId for writes. No change to scopes is needed.
+
+`add_page_image` needs `pages:write` and `files:read` and is available through native MCP only. It returns an asset ID for blocks, or replaces the image at the top of the working draft with `cover=true`. To send a new image from an assistant, upload it with `upload_file` first.
 
 ## Further work
 

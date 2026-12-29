@@ -8,6 +8,16 @@ export const changelog: readonly Period[] = [
     to: "2026-12-29",
     changes: [
       [
+        "Files",
+        "Upload files from an assistant",
+        "Connected assistants can now add files of up to 10 MB to your Files. They stay private, and location data is removed from photos and videos. Reconnect and allow the new upload permission to use it.",
+      ],
+      [
+        "Pages",
+        "Use images from Files",
+        "Pick an image that is already in Files for the top of a page or for its image blocks. Connected assistants can do the same. The page keeps its own copy, so the file can stay private or be deleted.",
+      ],
+      [
         "Body",
         "Log your weight from the search",
         "Type weight 77.65kg, gewicht 77,65 or only 77.65 kg into the search. You see the change since your last entry before you save it, a value more than 3 kg away needs an extra confirmation, and you can undo it for ten seconds.",
