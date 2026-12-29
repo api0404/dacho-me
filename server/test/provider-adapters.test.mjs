@@ -31,10 +31,18 @@ test("Boostcamp retains Python JSON-based identifiers and ordered normalized set
   assert.equal(boostcampDigest("p","1","2"),createHash("sha256").update('["p", "1", "2"]').digest("hex").slice(0,32));
   assert.deepEqual(w.sets.map(s=>[s.exercise_order,s.number,s.weight,s.reps,s.rir]),[[1,1,100,8,1],[2,1,100,8,1],[3,1,100,8,1]]);
   assert.equal(w.fully_mapped,true);
-  assert.equal(w.completed,"2026-11-29T12:00:00.000Z");
+  assert.equal(w.started,"2026-11-29T12:00:00.000Z");
   const duplicate={...history(),[day]:[workout(),workout()]};
   const reports=[];assert.deepEqual(prepareWorkouts(duplicate,day,[],code=>reports.push(code),now),[]);
   assert.equal(reports.filter(code=>code==="workout_identity_collision").length,2);
+});
+test("A per-side note only splits exercises that can be done one side at a time",()=>{
+  const noted=(name,notes)=>({...exercise(name),notes});
+  const [w]=prepareWorkouts({[day]:[{...workout(),records:[
+    noted("Seated Row (Machine)","Per side"),noted("Single Arm Row (Cable)","Per side"),
+    noted("Seated Row (Machine)","Per side, slow on the way back"),
+  ]}]},day,[],()=>{},now);
+  assert.deepEqual(w.sets.map(s=>s.note.split("\n").slice(1).join("|")),["","Per side","slow on the way back"]);
 });
 test("Boostcamp validates history, durations and rejects partial or duplicate results",()=>{
   assert.deepEqual(validateHistory({data:history()}),history());

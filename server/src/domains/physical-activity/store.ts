@@ -57,7 +57,7 @@ const sessionQuery = `
         EXISTS(SELECT 1 FROM skiline.days d JOIN skiline.days other ON other.user_id=d.user_id AND other.account_id=d.account_id AND other.local_day=d.local_day AND other.resort_id=d.resort_id AND other.session_id<>d.session_id WHERE d.user_id=s.user_id AND d.session_id=s.id) AS "reviewRequired"
       FROM physical_activity.sessions s WHERE s.user_id=$1
       UNION ALL
-      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN started_at<completed_at THEN started_at ELSE NULL END,completed_at,duration_seconds,'provider',NULL::text,coalesce(nullif(split,''),title),'','',NULL,'training','training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
+      SELECT id,'Strength training',day::text,NULL::text, CASE WHEN completed_at IS NULL OR started_at<completed_at THEN started_at END,completed_at,duration_seconds,'provider',NULL::text,coalesce(nullif(split,''),title),'','',NULL,'training','training',1,false FROM training.sessions WHERE user_id=$1 AND day IS NOT NULL
     ) AS sessions`;
 export async function listSessions(
   user: string,

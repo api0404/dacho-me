@@ -37,6 +37,11 @@ export const changelog: readonly Period[] = [
         "Single gym readings for assistants",
         "Connected assistants that may read gym occupancy can now get every five-minute reading, not only hourly averages.",
       ],
+      [
+        "Training",
+        "Workouts at the right time",
+        "Boostcamp workouts were shown as ending when they had just started. They now begin at that time and end after the recorded duration, including past workouts. The seated row is one exercise again, so its records compare with your earlier sessions.",
+      ],
     ],
   },
   {

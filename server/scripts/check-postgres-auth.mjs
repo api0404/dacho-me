@@ -321,7 +321,7 @@ CREATE TABLE IF NOT EXISTS occupancy_connections (
 
     const { saveWorkouts } = await import("../dist/src/domains/training/ingest.js");
     const workout = {
-      key: "fixture-anchor", source_id: "fixture-workout", completed: new Date(now).toISOString(),
+      key: "fixture-anchor", source_id: "fixture-workout", started: new Date(now).toISOString(),
       day: "Upper", title: "Fixture workout", program: "Fixture split", fully_mapped: true, duration_seconds: 600,
       sets: [{ exercise: "Fixture Dumbbell Press", exercise_id: "fixture-press", source_name: "Dumbbell Press",
         set_id: "fixture-set", number: 1, weight: 20.25, reps: 6, rir: 2, note: "", seconds: null, exercise_order: 1 },

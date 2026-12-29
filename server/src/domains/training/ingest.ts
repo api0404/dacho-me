@@ -162,22 +162,26 @@ export async function saveWorkouts(
       [user, proposed, workout.key],
     );
     const id = prior?.id ?? proposed,
-      completed = new Date(workout.completed);
-    await client.query(
+      started = new Date(workout.started);
+    const {
+      rows: [saved],
+    } = await client.query<{ completed_at: Date | null }>(
       `
       INSERT INTO training.sessions AS previous (user_id,id,provider_anchor,day,started_at,completed_at,duration_seconds,split,title,program,program_context)
-      VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10)
-      ON CONFLICT (user_id,id) DO UPDATE SET completed_at=excluded.completed_at,
+      VALUES ($1,$2,$3,$4,$5,$5::timestamptz+make_interval(secs=>$6::int),$6,$7,$8,$9,$10)
+      ON CONFLICT (user_id,id) DO UPDATE SET started_at=excluded.started_at,
+        completed_at=excluded.started_at+make_interval(secs=>coalesce(excluded.duration_seconds,previous.duration_seconds)),
         duration_seconds=coalesce(excluded.duration_seconds,previous.duration_seconds),
         split=coalesce(nullif(excluded.split,''),previous.split),title=excluded.title,program=excluded.program,
         program_context=coalesce(excluded.program_context,previous.program_context)
+      RETURNING completed_at
     `,
       [
         user,
         id,
         workout.key,
-        calendar.dayAt(completed.getTime()),
-        completed,
+        calendar.dayAt(started.getTime()),
+        started,
         workout.duration_seconds,
         workout.day ?? "",
         workout.title,
@@ -185,6 +189,8 @@ export async function saveWorkouts(
         workout.program_context ?? null,
       ],
     );
+    // Without a recorded duration only the start is known.
+    const finished = saved.completed_at ?? started;
     if (!prior) createdSessionIds.push(id);
     let modified = false,
       verified = workout.fully_mapped;
@@ -262,11 +268,11 @@ export async function saveWorkouts(
         user,
         "workout",
         id,
-        calendar.dayAt(completed.getTime()),
-        completed,
+        calendar.dayAt(started.getTime()),
+        finished,
       );
     if (prior && modified) changedSessionIds.push(id);
-    const stamp = completed.toISOString();
+    const stamp = finished.toISOString();
     if (verified && stamp > latest) {
       latest = stamp;
       latestVerifiedSessionId = id;

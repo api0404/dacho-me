@@ -173,7 +173,7 @@ test("R4 requires fresh lift share consent, snapshots opted-in stats, and revoke
   const { saveWorkouts } = await import("../../dist/src/domains/training/ingest.js");
   const { inTransaction, postgresPool } = await import("../../dist/src/shared/postgres.js");
   const ingest = loads => inTransaction(postgresPool(), client => saveWorkouts(client, "owner", loads.map(([day, weight]) => ({
-    key: day, source_id: day, completed: day + "T11:00:00Z", day: "Upper", title: "Test", program: "Fixture",
+    key: day, source_id: day, started: day + "T11:00:00Z", day: "Upper", title: "Test", program: "Fixture",
     fully_mapped: true, duration_seconds: 600, sets: [{ exercise: "Barbell Press", exercise_id: "press", source_name: "Barbell Press",
       set_id: "working-set", number: 1, weight, reps: 8, rir: 0, note: "", seconds: null, exercise_order: 1 }],
   }))));

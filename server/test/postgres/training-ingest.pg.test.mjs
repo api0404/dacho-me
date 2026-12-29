@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { seedAccount } from "./accounts.mjs";
@@ -11,14 +12,14 @@ before(async () => {
 });
 after(() => fixture?.close());
 
-const completed = "2026-01-03T11:00:00Z";
+const started = "2026-01-03T11:00:00Z";
 const series = '["historical press","exercise-1","dumbbell",false]';
 const providerSet = (number, setId, weight = 20) => ({
   exercise: "Renamed Dumbbell Press", exercise_id: "exercise-1", source_name: "Dumbbell Press",
   set_id: setId, number, weight, reps: 6, rir: 2, note: "", seconds: null, exercise_order: 1,
 });
 const workout = sets => ({
-  key: "shared-anchor", source_id: "provider-workout", completed, day: "Upper", title: "Test session",
+  key: "shared-anchor", source_id: "provider-workout", started, day: "Upper", title: "Test session",
   program: "Fixture", fully_mapped: true, duration_seconds: 600, sets,
 });
 const ingest = (user, payload) => inTransaction(postgresPool(), client => saveWorkouts(client, user, [payload]));
@@ -73,7 +74,7 @@ async function historical(user, sets) {
   await seedAccount(pool, user, { files: true, boostcamp: true });
   await pool.query(`
     INSERT INTO training.sessions (user_id,id,provider_anchor,day,completed_at) VALUES ($1,'legacy-session','shared-anchor','2026-01-03',$2)
-  `, [user, completed]);
+  `, [user, started]);
   await pool.query(`
     INSERT INTO training.exercise_variants (user_id,series,provider_id,name,aliases,mode)
     VALUES ($1,$2,'exercise-1','Historical Press',ARRAY['historical press'],'dumbbell')
@@ -242,7 +243,7 @@ test("historical sessions share snapshot recognition, adherence and comparisons 
     exercise: exercise_id, source_name: exercise_id, reps: 8, note: "Barbell",
   });
   const log = (id, date, title, sets, programContext) => ({
-    ...workout(sets), key: id, source_id: id, completed: `2026-01-${date}T11:00:00Z`,
+    ...workout(sets), key: id, source_id: id, started: `2026-01-${date}T11:00:00Z`,
     title, day: "Incorrect legacy split", program: "Test plan", program_context: programContext,
   });
   const context = { programId: "main", enrollmentId: "run", week: 5, day: 0 };
@@ -295,4 +296,88 @@ test("historical sessions share snapshot recognition, adherence and comparisons 
   assert.deepEqual(output.sessions[1].comparisons, []);
   const listed = await tools.get("list_training_sessions")({ split: "Limbs B", limit: 20, offset: 0, includeSets: false });
   assert.deepEqual(listed.items.map(session => session.id), ["workout:history"]);
+});
+
+const times = async (user, id) => {
+  const { rows: [row] } = await fixture.pool.query(
+    "SELECT day::text,started_at,completed_at,duration_seconds FROM training.sessions WHERE user_id=$1 AND id=$2", [user, id]);
+  return [row.day, row.started_at?.toISOString() ?? null, row.completed_at?.toISOString() ?? null, row.duration_seconds];
+};
+
+test("Boostcamp's time is the start and the recorded duration gives the end", async () => {
+  const user = "workout-times";
+  await seedAccount(fixture.pool, user, { boostcamp: true });
+  const late = { ...workout([providerSet(1, "a")]), started: "2026-01-03T22:30:00Z", duration_seconds: null };
+  const id = "workout:provider-workout";
+  const first = await ingest(user, late);
+  assert.equal(first.latestWorkoutFinishedAt, "2026-01-03T22:30:00.000Z");
+  assert.deepEqual(await times(user, id), ["2026-01-03", "2026-01-03T22:30:00.000Z", null, null]);
+  const { listSessions } = await import("../../dist/src/domains/physical-activity/store.js");
+  const { trainingAnalytics } = await import("../../dist/src/domains/training/service.js");
+  const listed = async () => (await listSessions(user)).items[0];
+  assert.equal((await listed()).startedAt.toISOString(), "2026-01-03T22:30:00.000Z");
+  assert.equal((await trainingAnalytics(user)).sessions[0].completedAt, null);
+
+  const result = await ingest(user, { ...late, duration_seconds: 6000 });
+  assert.equal(result.latestWorkoutFinishedAt, "2026-01-04T00:10:00.000Z");
+  const complete = ["2026-01-03", "2026-01-03T22:30:00.000Z", "2026-01-04T00:10:00.000Z", 6000];
+  assert.deepEqual(await times(user, id), complete);
+  // A later sync without the duration keeps the known end.
+  await ingest(user, late);
+  assert.deepEqual(await times(user, id), complete);
+  const { sessions: [session] } = await trainingAnalytics(user);
+  assert.deepEqual([session.startedAt, session.completedAt], complete.slice(1, 3));
+  assert.equal((await listed()).completedAt.toISOString(), complete[2]);
+});
+
+test("Migration 0051 repairs stored times and the split seated row, and the next sync changes nothing", async () => {
+  const { pool } = fixture;
+  const user = "split-row", row = "Seated Row (Machine)";
+  const series = side => `["seated row machine","row-1","equipment",${side}]`;
+  await seedAccount(pool, user, { files: true, boostcamp: true });
+  const add = async (id, hour, start, duration, side) => {
+    const at = `2026-01-0${hour}T17:18:36Z`;
+    await pool.query("INSERT INTO training.sessions (user_id,id,provider_anchor,day,started_at,completed_at,duration_seconds) VALUES ($1,$2,$2,($3::timestamptz)::date,$4,$3,$5)",
+      [user, id, at, start === "same" ? at : start, duration]);
+    await pool.query("INSERT INTO training.exercise_variants (user_id,series,provider_id,name,aliases,mode,per_side) VALUES ($1,$2,'row-1',$3,ARRAY['seated row machine'],'equipment',$4) ON CONFLICT DO NOTHING",
+      [user, series(side), row, side]);
+    for (const n of [1, 2]) await pool.query(`INSERT INTO training.sets (user_id,id,source_page_id,session_id,series,provider_set_id,signature,exercise_position,set_position,load,reps,set_type,note)
+      VALUES ($1,$2,$2,$3,$4,'shared','[69,12,null,null]',1,$5,69,12,'working',$6)`,
+      [user, id + n, id, series(side), n, "Gerätewert gemäß Boostcamp" + (side ? "\nPer side" : "")]);
+  };
+  await add("workout:old", 1, "same", 6000, false);
+  await add("workout:minute", 2, "2026-01-02T17:18:00Z", 6000, true);
+  await add("workout:open", 3, null, null, true);
+  await add("workout:right", 4, "2026-01-04T15:38:36Z", 6000, true);
+  await recording(user, "workout:open1", "workout:open1", "[]");
+  await pool.query("UPDATE library.fitness_media SET exercise_id=$2 WHERE user_id=$1", [user, 'source:["row-1","equipment",true]']);
+  await pool.query("INSERT INTO goals.goals (user_id,id,name,type,exercise,target,repetitions,sets,created_day,revision) VALUES ($1,'row-goal','Row','weight_reps',$2,80,8,1,'2026-01-01','one')",
+    [user, series(true)]);
+
+  const migration = await readFile(new URL("../../migrations/0051-boostcamp-times-and-sides.sql", import.meta.url), "utf8");
+  const snapshot = async () => (await pool.query("SELECT id,series,note,load,reps FROM training.sets WHERE user_id=$1 ORDER BY id", [user])).rows;
+  await pool.query(migration);
+  const end = day => `2026-01-0${day}T18:58:36.000Z`, start = day => `2026-01-0${day}T17:18:36.000Z`;
+  assert.deepEqual((await times(user, "workout:old")).slice(1), [start(1), end(1), 6000]);
+  assert.deepEqual((await times(user, "workout:minute")).slice(1), [start(2), end(2), 6000]);
+  assert.deepEqual((await times(user, "workout:open")).slice(1), [start(3), null, null]);
+  assert.deepEqual((await times(user, "workout:right")).slice(1), ["2026-01-04T15:38:36.000Z", start(4), 6000]);
+  const sets = await snapshot();
+  assert.equal(sets.length, 8);
+  assert.ok(sets.every(set => set.series === series(false) && set.note === "Gerätewert gemäß Boostcamp"));
+  const { rows: variants } = await pool.query("SELECT series FROM training.exercise_variants WHERE user_id=$1", [user]);
+  assert.deepEqual(variants, [{ series: series(false) }]);
+  assert.equal((await pool.query("SELECT exercise FROM goals.goals WHERE user_id=$1", [user])).rows[0].exercise, series(false));
+  assert.equal((await pool.query("SELECT exercise_id FROM library.fitness_media WHERE user_id=$1", [user])).rows[0].exercise_id, 'source:["row-1","equipment",false]');
+
+  // Boostcamp still sends the old note. It must not add the sets a second time.
+  const { prepareWorkouts } = await import("../../dist/src/integrations/providers/boostcamp-normalize.js");
+  const kg = 69 / 0.45359237;
+  const payload = prepareWorkouts({ "2026-01-02": [{ id: "minute", finished_at: "2026-01-02T17:18:36Z", duration_seconds: 6000, title: "Row",
+    records: [{ name: row, exercise_id: "row-1", notes: "Per side", sets: [1, 2].map(() => ({ id: "shared", archived_reps: 12, archived_weight: kg, archived_weight_unit: "lb" })) }] }] },
+  "2026-01-01", [], () => {}, Date.parse("2026-01-05T00:00:00Z"));
+  const result = await ingest(user, payload[0]);
+  assert.deepEqual([result.createdSets, result.updatedSets, result.unchangedSets, result.ambiguousSets], [0, 0, 2, 0]);
+  assert.deepEqual(await snapshot(), sets);
+  assert.deepEqual((await times(user, "workout:minute")).slice(1), [start(2), end(2), 6000]);
 });

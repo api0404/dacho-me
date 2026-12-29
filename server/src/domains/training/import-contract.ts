@@ -16,7 +16,7 @@ const set = z.object({
 export const workoutSchema = z.object({
   key: z.string().min(1),
   source_id: z.string(),
-  completed: z.iso.datetime({ offset: true }),
+  started: z.iso.datetime({ offset: true }),
   day: z.string().nullable(),
   title: z.string(),
   program: z.string(),

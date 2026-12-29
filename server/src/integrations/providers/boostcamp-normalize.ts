@@ -54,6 +54,11 @@ const unilateral = new Set([
   "Reverse Lunge (Dumbbell)",
   "Single Leg Calf Raise (Weighted)",
 ]);
+// Both arms work together here. An exercise note that says "Per side" would split
+// the history into two exercises.
+const bilateral = new Set(["Seated Row (Machine)"]);
+const withoutSide = (note: string) =>
+  note.replace(/\bper (?:side|leg)\b[.,;:]?[ \t]*/gi, "").trim();
 const names = new Map(
   Object.entries({
     "High Bar Barbell Squat": "High-Bar Squat (Barbell)",
@@ -198,7 +203,12 @@ function workSet(
   if (rir === null && rpe !== null && rpe > 0 && rpe <= 10)
     notes.push("RPE " + g(rpe));
   if (seconds !== null) notes.push("Dauer " + g(seconds) + " s");
-  notes.push(...[exerciseNote, text(raw.notes || raw.note)].filter(Boolean));
+  const written = [exerciseNote, text(raw.notes || raw.note)];
+  notes.push(
+    ...(bilateral.has(exercise) ? written.map(withoutSide) : written).filter(
+      Boolean,
+    ),
+  );
   return [
     {
       exercise,
@@ -254,6 +264,8 @@ export function prepareWorkouts(
   for (const [bucket, rawRows] of Object.entries(history)) {
     if (Date.parse(cutoff) - Date.parse(bucket) > 86400000) continue;
     for (const raw of rows(rawRows)) {
+      // Despite the name, Boostcamp stores the start here. The end is this time
+      // plus the recorded duration.
       let stamp = text(raw.finished_v2_at || raw.finished_at);
       if (
         !stamp ||
@@ -276,9 +288,9 @@ export function prepareWorkouts(
         report("invalid_completion_time");
         continue;
       }
-      const end = new Date(ms),
-        completed = end.toISOString();
-      if (dayAt(end) < cutoff) continue;
+      const start = new Date(ms),
+        started = start.toISOString();
+      if (dayAt(start) < cutoff) continue;
       if (ms > now) {
         report("future_completion_time");
         continue;
@@ -323,7 +335,7 @@ export function prepareWorkouts(
           fullyMapped = false;
           report("exercise_mapping_conflict", {
             workout: title,
-            date: completed,
+            date: started,
             exercise: name,
           });
           continue;
@@ -333,7 +345,7 @@ export function prepareWorkouts(
           fullyMapped = false;
           report("exercise_unmapped", {
             workout: title,
-            date: completed,
+            date: started,
             exercise: name,
           });
           continue;
@@ -359,7 +371,7 @@ export function prepareWorkouts(
               fullyMapped = false;
             report(reason, {
               workout: title,
-              date: completed,
+              date: started,
               exercise: option,
               number: sourcePosition,
             });
@@ -374,7 +386,7 @@ export function prepareWorkouts(
         key: sourceId ? "id-" + boostcampDigest(sourceId) : "slot-" + slot,
         source_id: sourceId,
         slot,
-        completed,
+        started,
         day: null,
         title,
         program,
