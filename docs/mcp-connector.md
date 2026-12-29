@@ -12,7 +12,7 @@ OpenCode kann den MCP-Endpunkt mit seiner [offiziellen OAuth-Client-ID](https://
 | `nutrition:read` | `search_nutrition_foods`, `get_nutrition` |
 | `nutrition:write` | `log_nutrition`, `correct_nutrition_entries`, `save_nutrition_food`, `set_nutrition_day_status`, `set_nutrition_targets` |
 | `body:read` | `get_body` |
-| `body:write` | `log_body_measurements`, `correct_body_measurements` (weights accept an optional note) |
+| `body:write` | `log_body_measurements`, `correct_body_measurements` (weights accept an optional note; an entry for today without a time gets the current time) |
 | `training:read` | `get_training_overview`, `list_training_sessions`, `get_training_session`, `search_training_exercises`, `get_exercise_progress`, `get_training_program`, `get_boostcamp_sync` |
 | `training:sync` | `start_boostcamp_sync`, `get_boostcamp_sync` |
 | `activity:read` | `get_movement`, `get_sleep` |

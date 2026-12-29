@@ -110,7 +110,7 @@ async function assertAlignedAddButton(page, withTime) {
   const date = await form.getByLabel("Date", { exact: true }).boundingBox();
   const weight = await form.getByLabel("Weight (kg)", { exact: true }).boundingBox();
   const formBounds = await form.boundingBox();
-  const lastField = withTime ? await form.getByLabel("Time (optional)").boundingBox() : date;
+  const lastField = withTime ? await form.getByLabel("Time (or now)").boundingBox() : date;
   assert.ok(add && date && weight && lastField && formBounds);
   assert.ok(Math.abs(date.y - weight.y) < 1, "Weight and Date should share a top edge");
   for (const field of [weight, date, lastField]) {
@@ -172,7 +172,7 @@ try {
   assert.equal(await mobile.locator(".weight-tooltip").count(), 0);
   await mobile.getByRole("button", { name: "Add time or note" }).click();
   await assertAlignedAddButton(mobile, true);
-  await mobile.getByLabel("Time (optional)").fill("07:30");
+  await mobile.getByLabel("Time (or now)").fill("07:30");
   await mobile.getByLabel("Note (optional)").fill("After a run");
   await mobile.getByRole("spinbutton", { name: "Weight (kg)", exact: true }).fill("76.5");
   await mobile.getByRole("button", { name: "Add", exact: true }).click();
@@ -344,11 +344,11 @@ try {
   await unconfigured.getByLabel("Systolic blood pressure (mmHg)", { exact: true }).fill("142");
   await unconfigured.getByLabel("Diastolic blood pressure (mmHg)", { exact: true }).fill("67");
   await unconfigured.getByText("Optional details", { exact: true }).click();
-  await unconfigured.getByLabel("Time", { exact: true }).fill("08:00");
+  await unconfigured.getByLabel("Time (or now)", { exact: true }).fill("08:00");
   await unconfigured.getByRole("button", { name: "Save session" }).click();
   await unconfigured.getByText("142/67 mmHg", { exact: true }).first().waitFor();
   await unconfigured.getByRole("button", { name: "Guided session", exact: true }).click();
-  await unconfigured.getByLabel("Time (optional)", { exact: true }).fill("09:00");
+  await unconfigured.getByLabel("Time (or now)", { exact: true }).fill("09:00");
   await unconfigured.getByRole("button", { name: "Start measurements" }).click();
   await unconfigured.getByLabel("Systolic blood pressure (mmHg)", { exact: true }).fill("130");
   await unconfigured.getByLabel("Diastolic blood pressure (mmHg)", { exact: true }).fill("70");

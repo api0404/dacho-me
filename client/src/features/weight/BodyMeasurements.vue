@@ -35,6 +35,7 @@ import {
   reading,
   type BodyRow,
 } from "./bodyModel";
+import { timeLabel } from "./model";
 
 const fields = ref<string[]>([]);
 const hasNotes = ref(false);
@@ -551,7 +552,9 @@ onMounted(() => {
                 <label
                   >Date<DatePicker v-model="day" :max="today()" required
                 /></label>
-                <label>Time (optional)<TimePicker v-model="time" /></label>
+                <label
+                  >{{ timeLabel(day, today()) }}<TimePicker v-model="time"
+                /></label>
                 <div class="measurement-mode" aria-label="Measurement presets">
                   <button type="button" @click="selectGroup(labels)">
                     All
@@ -788,7 +791,10 @@ onMounted(() => {
               "
             >
               <summary>Optional details</summary>
-              <label>Time<TimePicker v-model="time" /></label>
+              <label
+                >{{ editing ? "Time" : timeLabel(day, today())
+                }}<TimePicker v-model="time"
+              /></label>
               <label v-if="hasNotes"
                 >Notes<textarea v-model="notes" maxlength="1800" rows="2" />
               </label>

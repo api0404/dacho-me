@@ -39,6 +39,7 @@ import {
   rollingTrend,
   startOfRange,
   summary,
+  timeLabel,
   DAY_MS,
   weightTargetGap,
   weightGoalLabel,
@@ -616,7 +617,8 @@ onActivated(() => {
                 >Date<DatePicker v-model="day" :max="currentDay" required
               /></label>
               <label v-show="details" id="weight-manual-time"
-                >Time (optional)<TimePicker v-model="time" :disabled="!details"
+                >{{ timeLabel(day, currentDay)
+                }}<TimePicker v-model="time" :disabled="!details"
               /></label>
               <label v-show="details" id="weight-manual-note"
                 >Note (optional)<input

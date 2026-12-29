@@ -38,7 +38,9 @@ import { dailyValues, dayNumber, rollingTrend, summary } from "./trend.js";
 const time = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
-  .describe("Local measurement time in the account timezone, HH:mm.");
+  .describe(
+    "Local measurement time in the account timezone, HH:mm. A new entry for today without a time gets the current time.",
+  );
 const kg = z.number().min(1).max(1000);
 const values = z
   .record(

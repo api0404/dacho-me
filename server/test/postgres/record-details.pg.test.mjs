@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.mjs";
 import { seedAccount, signIn } from "./accounts.mjs";
@@ -33,6 +34,43 @@ test("a weight keeps its note until the note is changed", async () => {
   assert.equal(corrected.notes, "After a run");
   assert.equal((await edit({ kg: 79.5, notes: "", revision: corrected.revision })).notes, "");
   assert.equal((await ok("GET", "/weight/measurements")).measurements[0].notes, "");
+});
+
+test("entries for today get the current time unless another one is given", async () => {
+  await seedAccount(fixture.pool, "clock", { weight: true });
+  await fixture.pool.query(`UPDATE identity."user" SET calendar_timezone='Pacific/Auckland' WHERE id='clock'`);
+  const { headers } = await signIn(app, "clock@example.test");
+  const call = async (method, path, body) => {
+    const response = await send(method, path, headers, body);
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json();
+  };
+  const clock = new Intl.DateTimeFormat("sv-SE", { timeZone: "Pacific/Auckland", dateStyle: "short", timeStyle: "short" });
+  const add = (path, body) => call("POST", path, { booking: randomUUID(), ...body });
+  for (const [path, values] of [["/weight/measurements", { kg: 81 }], ["/weight/body/readings", { values: { "Waist (cm)": 80 } }]]) {
+    const before = Date.now(), [day] = clock.format(before).split(" "), booking = randomUUID();
+    const created = await add(path, { ...values, day, time: "", booking });
+    const stamp = created.stamp ?? created.measuredAt;
+    assert.ok(Date.parse(stamp) >= before && Date.parse(stamp) <= Date.now(), stamp);
+    assert.equal([created.day, created.time].join(" "), clock.format(Date.parse(stamp)), "the time is local to the account");
+    assert.equal((await add(path, { ...values, day, time: "", booking })).id, created.id, "a retry is not a second entry");
+    assert.equal((await add(path, { ...values, day, time: "00:00" })).time, "00:00");
+    assert.equal((await add(path, { ...values, day: "2026-01-04" })).time, "", "a past day has no known time");
+    const cleared = await call("PATCH", `${path}/${created.id}`, { ...values, day, time: "", revision: created.revision });
+    assert.equal(cleared.time, "", "a removed time stays removed");
+  }
+});
+
+test("existing entries get their creation time only on the day they describe", async () => {
+  const add = (id, day, recorded, source = "Manuell") => fixture.pool.query(`INSERT INTO body.weight_entries
+    (user_id,id,day,recorded_at,updated_at,kg,source,revision,timezone) VALUES ('other',$1,$2,$3,$3,70,$4,'r','Europe/Vienna')`, [id, day, recorded, source]);
+  await add("same", "2026-01-06", "2026-01-05T23:30:00Z");
+  await add("later", "2026-01-05", "2026-01-05T23:30:00Z");
+  await add("import", "2026-01-06", "2026-01-06T08:00:00Z", "Import");
+  await fixture.pool.query(await readFile(new URL("../../migrations/0050-body-entry-times.sql", import.meta.url), "utf8"));
+  const { rows } = await fixture.pool.query("SELECT id,measured_at,revision<>'r' changed FROM body.weight_entries WHERE user_id='other' ORDER BY id");
+  assert.deepEqual(rows.map(row => [row.id, row.measured_at?.toISOString() ?? null, row.changed]),
+    [["import", null, false], ["later", null, false], ["same", "2026-01-05T23:30:00.000Z", true]]);
 });
 
 test("own place categories are renamed and deleted together with their zones", async () => {

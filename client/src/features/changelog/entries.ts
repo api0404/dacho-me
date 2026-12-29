@@ -12,6 +12,11 @@ export const changelog: readonly Period[] = [
         "Rough locations count for something",
         "When your phone only sends a few inaccurate locations, History now shows where you probably were instead of an empty day. If they do not fit a saved place, you still see your last known place. Probable time is marked and stays out of your visits and totals.",
       ],
+      [
+        "Body",
+        "Weights get a time by themselves",
+        "A weight or body measurement for today is saved with the current time unless you enter another one. Earlier manual entries made on the day itself now show when you added them. Entries added for a past day stay without a time.",
+      ],
     ],
   },
   {

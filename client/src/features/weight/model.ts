@@ -48,6 +48,9 @@ const order = (a: Measurement, b: Measurement) =>
 export const byDate = (measurements: Measurement[]) =>
   [...measurements].sort(order);
 export const kgText = formatWeight;
+/** The server fills in the current time for new entries of today. */
+export const timeLabel = (day: string, today: string) =>
+  day === today ? "Time (or now)" : "Time (optional)";
 
 const median = (numbers: number[]) => {
   const values = [...numbers].sort((a, b) => a - b);

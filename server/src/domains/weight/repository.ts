@@ -1,6 +1,7 @@
 import { accountTimezone } from "../../shared/account-calendar.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { calendarFor } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { inTransaction, postgresConnection } from "../../shared/postgres.js";
 import { dateValue, localTime } from "./date.js";
@@ -106,6 +107,12 @@ const inputStamp = (input: Stamp, timezone: string) => {
   const raw = dateValue(input.day, input.time, timezone);
   return { raw, instant: raw.length > 10 ? raw : null };
 };
+/** An entry made today without a time was measured now. An earlier day says nothing about its time. */
+const entryInstant = (day: string, instant: string | null, timezone: string) =>
+  instant ??
+  (day === calendarFor(timezone).dayAt(Date.now())
+    ? new Date().toISOString()
+    : null);
 
 function weight(row: WeightRow): FormWeight {
   return {
@@ -309,7 +316,7 @@ export function bodyRepository(pool: Pool) {
                 user,
                 randomUUID(),
                 input.day,
-                stamp.instant,
+                entryInstant(input.day, stamp.instant, timezone),
                 input.kg,
                 randomUUID(),
                 timezone,
@@ -433,7 +440,7 @@ export function bodyRepository(pool: Pool) {
                 user,
                 id,
                 input.day,
-                stamp.instant,
+                entryInstant(input.day, stamp.instant, timezone),
                 input.notes ?? "",
                 randomUUID(),
                 timezone,
