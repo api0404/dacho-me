@@ -23,6 +23,7 @@ import AppSheet from "./AppSheet.vue";
 import AccountButton from "./AccountButton.vue";
 import JsonExportButton from "../JsonExportButton.vue";
 import FitnessUploadProgress from "../../features/fitness-media/FitnessUploadProgress.vue";
+import { openPalette } from "../../features/palette/control";
 import { fitnessTransfers } from "../../features/fitness-media/transfers";
 
 const sheet = ref(false);
@@ -277,6 +278,7 @@ function viewport() {
     Math.max(innerHeight, relaxedHeight) - visual.height > 120
   );
   if (!editing && !keyboard.value) relaxedHeight = innerHeight;
+  document.documentElement.toggleAttribute("data-app-keyboard", keyboard.value);
   document.documentElement.style.setProperty(
     "--app-keyboard-inset",
     (keyboard.value && visual
@@ -424,6 +426,16 @@ async function runToastAction() {
         class="mobile-tab-dock"
         :class="{ 'is-standalone': standalone }"
       >
+        <button
+          type="button"
+          class="mobile-search-button"
+          :class="{ 'keyboard-hidden': keyboard }"
+          aria-label="Search"
+          aria-haspopup="dialog"
+          @click="openPalette"
+        >
+          <AppIcon name="search" />
+        </button>
         <nav
           class="mobile-tab-bar"
           :class="{ 'keyboard-hidden': keyboard }"

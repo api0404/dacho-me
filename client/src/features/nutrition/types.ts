@@ -1,5 +1,6 @@
 import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
 import { formatNumber, formatDate } from "../../shared/format";
+import { normalizeSearch } from "../../shared/searchText.ts";
 export type Macros = Record<
   "kcal" | "protein" | "carbs" | "fat",
   number | null
@@ -110,19 +111,11 @@ export function intakeAverages(days: Summary[]) {
   };
 }
 
-const normalizeFoodSearch = (value: string) =>
-  value
-    .normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/ß/g, "ss")
-    .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
-    .trim();
 export function searchMatches(food: Food, query: string) {
-  const haystack = normalizeFoodSearch(
+  const haystack = normalizeSearch(
     [food.name, food.brand, food.category].join(" "),
   );
-  return normalizeFoodSearch(query)
+  return normalizeSearch(query)
     .split(" ")
     .every((term) => haystack.includes(term));
 }

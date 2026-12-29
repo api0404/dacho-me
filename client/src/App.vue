@@ -17,6 +17,7 @@ import { isWorkspace, locationUrl } from "./shared/navigation";
 import { appUser, appGrants, accessReady } from "./shared/mobile/access";
 import { appReady, mobile } from "./shared/mobile/runtime";
 import MobileAppShell from "./shared/mobile/MobileAppShell.vue";
+import CommandPalette from "./features/palette/CommandPalette.vue";
 const pathname = computed(() => locationUrl.value.pathname);
 const pages = {
   home: defineAsyncComponent(() => import("./features/home/HomePage.vue")),
@@ -128,6 +129,7 @@ watchEffect(() => {
   <div class="site-layout" :class="{ 'site-layout-app': wideApp }">
     <SiteHeader :pathname="pathname" />
     <MobileAppShell v-if="!publicSite" />
+    <CommandPalette v-if="!publicSite" />
     <main v-if="mobile && wideApp && !appReady" class="page-grid site-frame">
       <LoadingSkeleton layout="cards" label="Opening your workspace…" />
     </main>

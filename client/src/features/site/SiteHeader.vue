@@ -14,6 +14,7 @@ import {
   appGrants as grants,
   loadAccess,
 } from "../../shared/mobile/access";
+import { openPalette } from "../palette/control";
 import { lightMode, toggleLightMode } from "../../shared/theme";
 const props = defineProps<{ pathname: string }>();
 const publicFacing = computed(
@@ -24,6 +25,7 @@ const publicFacing = computed(
         props.pathname,
       )),
 );
+const searchKeys = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 const open = ref(false);
 const menuButton = ref<HTMLButtonElement>();
 function closeMenu() {
@@ -141,6 +143,17 @@ onMounted(() => {
           >
           <a v-else href="/sign-in">Sign in</a>
         </div>
+        <button
+          v-if="user"
+          class="palette-trigger"
+          type="button"
+          aria-label="Search"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+K Meta+K"
+          @click="openPalette"
+        >
+          <AppIcon name="search" :size="18" /><kbd>{{ searchKeys }}</kbd>
+        </button>
       </nav>
     </div>
   </header>

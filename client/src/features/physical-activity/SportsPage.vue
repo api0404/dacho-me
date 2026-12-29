@@ -56,17 +56,53 @@ const sportFilter = useViewState("sport-filter", ""),
   from = useViewState("sport-from", ""),
   to = useViewState("sport-to", "");
 const search = useViewState("sport-search", "");
+/** A linked day shows on its own and leaves the saved filters alone. */
+const linkedDay = computed(() => {
+  const value = url.value.searchParams.get("date");
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Date.parse(value)
+    ? value
+    : "";
+});
 const visibleSessions = computed(() =>
-  sessions.value.filter((s) =>
-    [s.title, s.sport, s.location, s.day].some((value) =>
-      value
-        ?.toLocaleLowerCase()
-        .includes(search.value.trim().toLocaleLowerCase()),
-    ),
+  sessions.value.filter(
+    (s) =>
+      linkedDay.value ||
+      [s.title, s.sport, s.location, s.day].some((value) =>
+        value
+          ?.toLocaleLowerCase()
+          .includes(search.value.trim().toLocaleLowerCase()),
+      ),
   ),
 );
+const dayHeading = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const linkedDayLabel = computed(() =>
+  linkedDay.value
+    ? dayHeading.format(new Date(linkedDay.value + "T12:00:00Z"))
+    : "",
+);
 const weeks = computed(() =>
-  sessionWeeks(visibleSessions.value, today(), nextOffset.value !== null),
+  linkedDay.value
+    ? visibleSessions.value.length
+      ? [
+          {
+            start: linkedDay.value,
+            label:
+              visibleSessions.value.length +
+              (visibleSessions.value.length === 1
+                ? " activity"
+                : " activities"),
+            summary: "",
+            sessions: visibleSessions.value,
+          },
+        ]
+      : []
+    : sessionWeeks(visibleSessions.value, today(), nextOffset.value !== null),
 );
 const originalInterval = ref<{
   startedAt: string;
@@ -124,9 +160,14 @@ async function load(offset = 0) {
   error.value = "";
   try {
     const query = new URLSearchParams({ offset: String(offset) });
-    if (sportFilter.value) query.set("sport", sportFilter.value);
-    if (from.value) query.set("from", from.value);
-    if (to.value) query.set("to", to.value);
+    if (linkedDay.value) {
+      query.set("from", linkedDay.value);
+      query.set("to", linkedDay.value);
+    } else {
+      if (sportFilter.value) query.set("sport", sportFilter.value);
+      if (from.value) query.set("from", from.value);
+      if (to.value) query.set("to", to.value);
+    }
     const result = await apiJson<Page>(base + "?" + query, {
       cache: "no-store",
     });
@@ -168,6 +209,11 @@ watch(
   },
   { immediate: true, flush: "post" },
 );
+watch(linkedDay, () => {
+  loaded.value = false;
+  sessions.value = [];
+  if (!detailId.value) void load();
+});
 watch([sportFilter, from, to], () => {
   void load();
 });
@@ -483,9 +529,14 @@ watch(editor, (open) => {
       </article>
     </template>
     <template v-else>
-      <PlaceActivitySuggestions v-if="placesAllowed" />
-      <StepsSummary />
-      <PageToolbar title="History"
+      <template v-if="!linkedDay">
+        <PlaceActivitySuggestions v-if="placesAllowed" />
+        <StepsSummary />
+      </template>
+      <PageToolbar v-if="linkedDay" :title="linkedDayLabel">
+        <a class="module-link" href="/training#all-sessions">All sessions</a>
+      </PageToolbar>
+      <PageToolbar v-else title="History"
         ><button
           v-if="placesAllowed"
           type="button"
@@ -497,6 +548,7 @@ watch(editor, (open) => {
         </button></PageToolbar
       >
       <input
+        v-if="!linkedDay"
         v-model="search"
         type="search"
         aria-label="Filter sessions"
@@ -550,7 +602,9 @@ watch(editor, (open) => {
       />
       <section v-else class="dashboard-panel dashboard-inset">
         <p v-if="loaded && !visibleSessions.length" class="muted">
-          No matching activities.
+          {{
+            linkedDay ? "No activities on this day." : "No matching activities."
+          }}
         </p>
         <div
           v-for="week in weeks"

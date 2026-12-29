@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-29",
     changes: [
       [
+        "App",
+        "Search pages and days",
+        "Press Ctrl or ⌘ + K, or tap the search button above the tab bar, to jump to any page or section. German and English words both work, and a date such as 21.12 or yesterday opens that day in Nutrition, Activity or Places. An empty search shows the pages you visited last, which are remembered only on this device.",
+      ],
+      [
         "Places",
         "Rough locations count for something",
         "When your phone only sends a few inaccurate locations, History now shows where you probably were instead of an empty day. If they do not fit a saved place, you still see your last known place. Probable time is marked and stays out of your visits and totals.",

@@ -12,6 +12,7 @@
 }
 .mobile-app-header,
 .mobile-tab-bar,
+.mobile-search-button,
 .mobile-tab-dock {
   display: none;
 }
@@ -182,8 +183,9 @@
   }
   .has-mobile-shell body {
     min-height: 100svh;
+    /* Room to scroll the last row clear of the search button. */
     padding-bottom: calc(
-      var(--app-tabs-height) + var(--app-safe-bottom) + 24px
+      var(--app-tabs-height) + var(--app-safe-bottom) + 76px
     );
   }
   .has-mobile-shell .site-frame {
@@ -321,13 +323,37 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .mobile-search-button {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(
+      max(8px, var(--app-safe-bottom)) + var(--app-tabs-height) + 10px
+    );
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--app-nav-surface);
+    color: var(--text);
+    box-shadow: 0 3px 18px #0002;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .mobile-search-button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .mobile-search-button.keyboard-hidden,
   .mobile-tab-bar.keyboard-hidden {
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
   }
   .app-feedback.with-tabs {
-    bottom: calc(var(--app-tabs-height) + var(--app-safe-bottom) + 20px);
+    bottom: calc(var(--app-tabs-height) + var(--app-safe-bottom) + 76px);
   }
   .has-mobile-shell :is(main, .library-page) > :is(.page-title, .page-heading) {
     display: none;

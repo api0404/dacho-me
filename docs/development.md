@@ -80,6 +80,8 @@ Home loads widget data and handles record refreshes in `client/src/features/home
 
 ## Client conventions
 
+**Search palette:** Each module registers its page, sections and German and English synonyms in its own `palette.ts`, and `client/src/features/palette/register.ts` lists the modules. When you add or rename a page or tab, update that file. Permissions come from `page.ts` and `settings.ts`. `client/src/shared/palette.ts` holds ranking, dates and recent pages without any UI. Only page ids and visit counts are stored, per account on the device. `openPalette()` has to run directly in the tap handler, because iPhone Safari opens the keyboard only for a synchronous `focus()`.
+
 Render with Vue templates, which escape text. ESLint rejects `innerHTML` assignments and new `v-html` uses.
 
 ## Choose tests by change
@@ -95,6 +97,7 @@ Commands below run from the repository root. Browser tests use the production cl
 | Client calculations | `npm --prefix client test` |
 | Feature UI | `npm --prefix client run build`, then `npm --prefix client run test:browser -- nutrition-smoke.mjs` or the matching script in `client/tests/` |
 | Shared layout or PWA | `npm --prefix client run test:browser -- grid-smoke.mjs pwa-smoke.mjs`. With WebKit and host libraries installed, also run `PWA_ENGINE=webkit npm --prefix client run test:browser -- pwa-smoke.mjs`. Set `PWA_STANDALONE=false` for the regular mobile browser variant. |
+| Search palette | `npm --prefix client test`, then `npm --prefix client run test:browser -- palette-browser.mjs`. `PWA_ENGINE=webkit` works here too. |
 | Public profile, routing, or SEO | `npm --prefix client run test:browser -- public-site-browser.mjs hosts-smoke.mjs`. Build both packages for tests that exercise Fastify and the client together. |
 | Auth, MCP, or Boostcamp set identity | Build the server, set `DACHO_TEST_POSTGRES_URL` to a disposable PostgreSQL cluster using a role with `CREATEDB`, then run `npm --prefix server run test:postgres`. Run `npm --prefix server run check:postgres-auth` for the migration smoke test. |
 | Account deletion, Library privacy, Places or recovery | Use the same disposable PostgreSQL setup. Run `npm --prefix server run test:postgres` for the release suite. The media fixture uses FFmpeg and ExifTool, and the recovery fixture uses PostgreSQL client tools, tar and sha256sum. See [the recovery runbook](../infra/release/recovery.md). |

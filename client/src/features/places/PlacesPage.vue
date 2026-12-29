@@ -433,18 +433,20 @@ onMounted(start);
 onActivated(start);
 onDeactivated(stop);
 onUnmounted(stop);
-watch(
-  () => locationUrl.value.searchParams.get("day"),
-  () => {
-    if (tab.value === "History" && linkedDay() && config.value) {
-      anchor.value =
-        linkedDay() > config.value.today ? config.value.today : linkedDay();
-      preset.value = "day";
-      range();
-      void history();
-    }
-  },
-);
+watch(locationUrl, (next, previous) => {
+  if (
+    next.href !== previous.href &&
+    next.searchParams.get("day") === previous.searchParams.get("day")
+  )
+    return;
+  if (tab.value === "History" && linkedDay() && config.value) {
+    anchor.value =
+      linkedDay() > config.value.today ? config.value.today : linkedDay();
+    preset.value = "day";
+    range();
+    void history();
+  }
+});
 watch(tab, () => {
   mapRequest?.abort();
   mapBusy.value = false;

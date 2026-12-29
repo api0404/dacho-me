@@ -32,8 +32,8 @@ function canonicalNavigation(url: URL) {
 }
 function storedRoute(url: URL) {
   const safe = canonicalSettings(new URL(url.href));
-  // A saved workspace route is not an intentional link to a historical food log.
-  if (safe.pathname.replace(/\/$/, "") === "/nutrition")
+  // A saved workspace route is not an intentional link to a historical day.
+  if (["/nutrition", "/training"].includes(safe.pathname.replace(/\/$/, "")))
     safe.searchParams.delete("date");
   for (const key of [...safe.searchParams.keys()])
     if (
@@ -197,7 +197,7 @@ export function rememberUser(userId: string) {
 }
 export function tabHref(root: string) {
   const path = tabPaths.get(sectionFor(root)) || root;
-  if (sectionFor(root) !== "nutrition") return path;
+  if (!["nutrition", "boostcamp"].includes(sectionFor(root))) return path;
   const target = new URL(path, location.origin);
   target.searchParams.delete("date");
   return relative(target);
@@ -213,6 +213,8 @@ export function navigate(
   }
   remember();
   if (target.href === location.href) {
+    // Lets a page return to the day in its address after someone moved on from it.
+    locationUrl.value = new URL(location.href);
     window.scrollTo({
       top: 0,
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
