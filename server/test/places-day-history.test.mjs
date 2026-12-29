@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityCalendar } from "../dist/src/domains/activity/model.js";
+import { likelyStays, markLikely } from "../dist/src/domains/places/likely-stays.js";
 import { placeDays } from "../dist/src/domains/places/day-history.js";
 import { timeline } from "../dist/src/domains/places/timeline.js";
 import { tripsFrom } from "../dist/src/domains/places/visits.js";
@@ -23,11 +24,11 @@ const part = (type, start, end, area, destination, extra = {}) => ({ type, start
 const segment = (type, ...parts) => ({ standalone: true, type, start: parts[0].start, end: parts.at(-1).end, parts,
   ...(type === "unclassified" && { area: parts[0].area }),
   reconstructedMilliseconds: parts.reduce((sum, p) => sum + (p.reconstructed ? p.end - p.start : 0), 0) });
-function build({ visits = [], trips = [], segments = [], events = [], from = first, to = first, end = "3 00:00", ...rest }) {
+function build({ visits = [], trips = [], segments = [], events = [], likely = [], from = first, to = first, end = "3 00:00", ...rest }) {
   const start = at("0 00:00");
-  return placeDays({ from, to, calendar, start, end: at(end), visits, trips, segments,
-    spans: timeline(start, at(end), visits, trips, segments, events),
-    current: null, evidenceEnd: null, present: true, filtered: false, ...rest });
+  return placeDays({ from, to, calendar, start, end: at(end), visits, trips, segments, likely,
+    spans: markLikely(timeline(start, at(end), visits, trips, segments, events), likely),
+    current: null, evidenceEnd: null, present: true, freshSince: at(end) - 360 * minute, filtered: false, ...rest });
 }
 const short = (item) => [item.kind, item.zoneId ?? item.area ?? [item.from ?? item.before, item.to ?? item.after].join(">"),
   Math.round((item.end - item.start) / minute)];
@@ -42,7 +43,7 @@ test("a day lists places newest first with the travel between them", () => {
     ["visit", "home", 18 * 60 + 40], ["travel", "work>home", 20], ["visit", "work", 220], ["travel", "home>work", 20]]);
   assert.equal(day.carry.zoneId, "home");
   assert.equal(day.carry.end, at("1 08:00"));
-  assert.deepEqual(day.totals, { places: (1440 - 40) * minute, stops: 0, travel: 40 * minute, unclear: 0 });
+  assert.deepEqual(day.totals, { places: (1440 - 40) * minute, likely: 0, stops: 0, travel: 40 * minute, unclear: 0 });
   assert.equal(day.bar.reduce((sum, x) => sum + x.end - x.start, 0), 1440 * minute);
 });
 
@@ -158,7 +159,7 @@ test("filters show matching places without calling the rest unclear", () => {
 
 test("days with a clock change keep their real length", () => {
   const day = "2026-03-29", start = calendar.startOfDay("2026-03-28"), end = calendar.startOfDay("2026-03-31");
-  const [change] = placeDays({ from: day, to: day, calendar, start, end, visits: [], trips: [], segments: [],
+  const [change] = placeDays({ from: day, to: day, calendar, start, end, visits: [], trips: [], segments: [], likely: [],
     spans: timeline(start, end, [], []), current: null, evidenceEnd: null, filtered: false });
   assert.equal(change.end - change.start, 23 * 60 * minute);
   assert.equal(change.totals.unclear, 23 * 60 * minute);
@@ -178,4 +179,68 @@ test("a journey far slower than walking is marked as doubtful", () => {
   assert.equal("doubtful" in travel(6), false);
   assert.equal("doubtful" in travel(35), false, "Walking there is plausible");
   assert.equal(travel(66).doubtful, true);
+});
+
+const flat = { id: "home", lat: 48, lon: 14, radius: 100 }, cafe = { id: "cafe", lat: 48.02, lon: 14, radius: 100 };
+const fix = (when, lat = 48, extra = {}) => ({ id: at(when), device_id: "phone", kind: "location", stamp: at(when), lat, lon: 14, accuracy: 120, ...extra });
+const crossing = (when, transition = "leave") => ({ ...fix(when), kind: "transition", transition, lat: null, lon: null, accuracy: null });
+const stays = (events, { visits = [], travel = [], deleted = [], zones = [flat, cafe], bridge = 1440 * minute } = {}) =>
+  likelyStays({ streams: new Map([["phone", events]]), visits, travel, deleted, zones, bridge })
+    .map((x) => [x.zoneId, x.start, x.end, x.samples, ...(x.latest ? ["latest"] : [])]);
+const evening = visit("home", "1 16:00", "1 16:40", { method: "inferred" });
+
+test("weak locations that all fit one place make a likely stay after a visit", () => {
+  assert.deepEqual(stays([fix("1 16:40"), fix("1 20:00", 48.001), fix("2 02:00", 48, { accuracy: null }), fix("2 08:00", 48.0015)], { visits: [evening] }),
+    [["home", at("1 16:40"), at("2 08:00"), 3, "latest"]]);
+  // 48.0015 is about 170 m away: too far for a precise fix, plausible for a weak one.
+  assert.deepEqual(stays([fix("1 16:40"), fix("1 20:00", 48.0015, { accuracy: 20 })], { visits: [evening] }), []);
+});
+
+test("a likely stay ends with contradicting evidence", () => {
+  const events = [fix("1 16:40"), fix("1 18:00"), fix("1 19:00", 48.02), fix("1 21:00", 48.02), fix("2 07:00", 48.5), fix("2 08:00")];
+  assert.deepEqual(stays(events, { visits: [evening] }), [["home", at("1 16:40"), at("1 18:00"), 1], ["cafe", at("1 19:00"), at("1 21:00"), 2]]);
+  assert.deepEqual(stays([fix("1 16:40"), fix("1 18:00"), fix("1 20:00")], { visits: [evening], deleted: [{ start: at("1 17:00"), end: at("1 17:10") }] }),
+    [["home", at("1 18:00"), at("1 20:00"), 2, "latest"]]);
+  assert.deepEqual(stays([fix("1 18:00"), fix("1 20:00")], { travel: [{ start: at("1 19:00"), end: at("1 19:30") }] }), []);
+});
+
+test("a recorded exit is not talked away by an old position or later fixes", () => {
+  assert.deepEqual(stays([crossing("1 16:40"), { ...fix("1 16:40"), stamp: at("1 16:40") + 2000 }, fix("1 20:00")], { visits: [evening] }), []);
+  assert.deepEqual(stays([fix("1 17:00"), crossing("1 17:30"), fix("1 19:00")], { visits: [evening] }), [["home", at("1 16:40"), at("1 17:00"), 1]]);
+});
+
+test("coarse, ambiguous or single locations claim nothing", () => {
+  assert.deepEqual(stays([fix("1 18:00", 48, { accuracy: 900 }), fix("1 20:00", 48, { accuracy: 900 })], { visits: [evening] }), []);
+  assert.deepEqual(stays([fix("1 18:00"), fix("1 20:00")], { zones: [flat, { ...flat, id: "neighbour" }] }), []);
+  assert.deepEqual(stays([fix("1 18:00")]), []);
+  assert.deepEqual(stays([]), []);
+});
+
+test("the gap between two stays at one place is likely only with a location in between", () => {
+  const visits = [evening, visit("home", "1 20:00", "1 22:00")];
+  assert.deepEqual(stays([fix("1 18:00")], { visits }), [["home", at("1 16:40"), at("1 20:00"), 1]]);
+  assert.deepEqual(stays([fix("1 16:30"), fix("1 21:00")], { visits }), []);
+});
+
+test("a day with only weak locations still says where the night was", () => {
+  const events = [fix("1 20:00"), fix("2 02:00"), fix("2 08:00")];
+  const likely = likelyStays({ streams: new Map([["phone", events]]), visits: [evening], travel: [], deleted: [], zones: [flat], bridge: 1440 * minute });
+  const [day] = build({ from: second, to: second, end: "2 09:00", visits: [evening], likely, events });
+  assert.deepEqual(day.items, []);
+  assert.equal(day.carry.kind, "likely");
+  assert.equal(day.carry.open, true);
+  assert.equal(day.carry.end, at("2 08:00"));
+  assert.deepEqual(day.totals, { places: 0, likely: 480 * minute, stops: 0, travel: 0, unclear: 0 });
+  assert.deepEqual(day.bar.map((x) => [x.type, x.zoneId]), [["likely", "home"], ["pending", "home"]]);
+  const [stale] = build({ from: second, to: second, end: "2 20:00", visits: [evening], likely, events });
+  assert.equal(stale.carry.open, undefined);
+  assert.deepEqual(stale.items.map(short), [["unclear", "home>", 720]]);
+});
+
+test("marking likely time keeps every span's type and the total length", () => {
+  const spans = [{ start: 0, end: 10, type: "known", zoneId: "a" }, { start: 10, end: 40, type: "uncertain", sampleCount: 2 },
+    { start: 40, end: 50, type: "unknown" }, { start: 50, end: 60, type: "movement" }];
+  const marked = markLikely(spans, [{ start: 20, end: 45, zoneId: "a", samples: 1 }]);
+  assert.deepEqual(marked.map((x) => [x.start, x.end, x.type, x.likelyZoneId]), [[0, 10, "known", undefined], [10, 20, "uncertain", undefined],
+    [20, 40, "uncertain", "a"], [40, 45, "uncertain", "a"], [45, 50, "unknown", undefined], [50, 60, "movement", undefined]]);
 });

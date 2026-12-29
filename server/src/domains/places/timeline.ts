@@ -17,6 +17,8 @@ export type Coverage = Span & {
   parts?: LocationPart[];
   reconstructedMilliseconds?: number;
   zoneId?: string;
+  /** Weak locations fit this place, without being enough for a visit. */
+  likelyZoneId?: string;
   method?: Visit["method"];
   reconstructed?: boolean;
 };

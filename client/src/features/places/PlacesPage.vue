@@ -44,7 +44,7 @@ import {
   type Visit,
 } from "./model";
 import { ongoingVisit, canCreateZoneAt, reconstructedTime } from "./model";
-import type { PlaceDays } from "./day-history";
+import { hasContent, type PlaceDays } from "./day-history";
 import "../../shared/tracker-layout.css";
 import "./places.css";
 
@@ -163,12 +163,11 @@ const pendingVisit = computed(() => {
   const visit = ongoingVisit(analysis.value);
   return visit && zoneFor(visit.zoneId)?.enabled ? visit : undefined;
 });
-/** Without a filter there is always something to say about a day with data. */
-const hasHistory = computed(() =>
-  placeDays.value?.days.some(
-    (day) => day.items.length || (day.carry && day.carry.kind !== "unclear"),
-  ),
-);
+const hasHistory = computed(() => placeDays.value?.days.some(hasContent));
+const likelyTime = computed(() => {
+  const value = analysis.value?.likelyDuration ?? 0;
+  return value >= 60_000 ? value : 0;
+});
 const overviewPending = computed(() => ongoingVisit(overview.value?.today));
 function overviewVisitDuration(visit: Visit) {
   const estimated = reconstructedTime(visit) > 0 || visit.method === "inferred";
@@ -764,6 +763,9 @@ watch(tab, () => {
               <div>
                 <dt>At places</dt>
                 <dd>{{ duration(analysis.totals.known) }}</dd>
+                <dd v-if="likelyTime" class="places-likely">
+                  + {{ duration(likelyTime) }} probably
+                </dd>
               </div>
               <div>
                 <dt>Est. travel</dt>

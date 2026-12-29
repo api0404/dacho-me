@@ -4,6 +4,17 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-29",
+    to: "2026-12-29",
+    changes: [
+      [
+        "Places",
+        "Rough locations count for something",
+        "When your phone only sends a few inaccurate locations, History now shows where you probably were instead of an empty day. If they do not fit a saved place, you still see your last known place. Probable time is marked and stays out of your visits and totals.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-28",
     to: "2026-12-28",
     changes: [

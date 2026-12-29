@@ -92,7 +92,7 @@ Detailed history is opt-in. Existing summary grants and legacy Notion environmen
 
 | Tool | Scope | Result |
 | --- | --- | --- |
-| `get_places_timeline` | `places:detail` | Chronological known zones, municipalities, movement, uncertainty and reconstruction; up to 7 days |
+| `get_places_timeline` | `places:detail` | Chronological known zones, municipalities, movement, uncertainty, probable places and reconstruction; up to 7 days |
 | `list_place_visits` | `places:detail` | Named visits with timestamps, duration and evidence, optional zone/category filter; up to 31 days |
 | `list_place_journeys` | `places:detail` | Reconstructed journeys between named zones, commute flag and common routes; `mayIncludeStop` marks journeys much slower than their distance explains; up to 31 days |
 | `get_place_routines` | `places:detail` | Typical confirmed arrival/departure and frequent routes; up to 31 days |

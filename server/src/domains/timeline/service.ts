@@ -169,6 +169,9 @@ async function places(user: string, days: Day[]): Promise<SourceRead> {
               : "Travel";
         const title =
           (s.zoneId ? names.get(s.zoneId) : undefined) ??
+          (s.likelyZoneId
+            ? "Probably at " + names.get(s.likelyZoneId)
+            : undefined) ??
           (s.type === "movement"
             ? route
             : s.type === "unknown"

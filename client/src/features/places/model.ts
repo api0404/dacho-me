@@ -93,6 +93,7 @@ export type Span = {
   parts?: Span[];
   reconstructedMilliseconds?: number;
   zoneId?: string;
+  likelyZoneId?: string;
   method?: Visit["method"];
   reconstructed?: boolean;
 };
@@ -133,6 +134,8 @@ export type Analysis = Summary & {
   start: number;
   end: number;
   calendarEnd: number;
+  /** Weak locations that fit a saved place; not part of the totals at places. */
+  likelyDuration?: number;
   last?: Coordinate & { stamp: number; accuracy: number | null };
   current: Visit | null;
   lastPlace: Visit | null;

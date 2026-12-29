@@ -16,6 +16,12 @@ export type VisitItem = Range & {
   open?: boolean;
   continues?: boolean;
 };
+export type LikelyItem = Range & {
+  kind: "likely";
+  zoneId: string;
+  samples: number;
+  open?: boolean;
+};
 export type StopItem = Range & { kind: "stop"; area?: string };
 export type TravelItem = Range & {
   kind: "travel";
@@ -34,12 +40,19 @@ export type UnclearItem = Range & {
   continues?: boolean;
   samples: number;
 };
-export type DayItem = VisitItem | StopItem | TravelItem | UnclearItem;
+export type DayItem =
+  VisitItem | LikelyItem | StopItem | TravelItem | UnclearItem;
 export type PlaceDay = Range & {
   day: string;
-  totals: { places: number; stops: number; travel: number; unclear: number };
+  totals: {
+    places: number;
+    likely: number;
+    stops: number;
+    travel: number;
+    unclear: number;
+  };
   bar: (Range & {
-    type: "place" | "stop" | "travel" | "unclear" | "pending";
+    type: "place" | "likely" | "stop" | "travel" | "unclear" | "pending";
     zoneId?: string;
   })[];
   carry: DayItem | null;
@@ -87,6 +100,7 @@ export function dayTitle(day: string, today: string, locale?: string) {
 export function daySummary({ totals }: PlaceDay) {
   return [
     ["At places", totals.places],
+    ["Probably", totals.likely],
     ["Elsewhere", totals.stops],
     ["Travel", totals.travel],
     ["Unclear", totals.unclear],
@@ -99,6 +113,20 @@ export function daySummary({ totals }: PlaceDay) {
 export const stopName = (item: StopItem) =>
   item.area ? "Unnamed place in " + item.area : "Unnamed place";
 
+function endText(
+  item: VisitItem | LikelyItem,
+  day: PlaceDay,
+  wording: Wording,
+) {
+  if (item.open)
+    return (
+      (item.kind === "visit" ? ", last seen " : ", last location ") +
+      clock(item.end, wording)
+    );
+  return item.end > day.end
+    ? `, until ${dayName(item.end, wording)} ${clock(item.end, wording)}`
+    : "";
+}
 function visitText(item: VisitItem, day: PlaceDay, wording: Wording) {
   if (item.open && item.end === item.start)
     return "Just arrived, waiting for another location";
@@ -108,12 +136,7 @@ function visitText(item: VisitItem, day: PlaceDay, wording: Wording) {
   const estimated =
     item.reconstructed >= 15 * minute &&
     item.reconstructed >= length(item) / 10;
-  const until = item.open
-    ? ", last seen " + clock(item.end, wording)
-    : item.end > day.end
-      ? `, until ${dayName(item.end, wording)} ${clock(item.end, wording)}`
-      : "";
-  return (estimated ? "about " : "") + time + until;
+  return (estimated ? "about " : "") + time + endText(item, day, wording);
 }
 
 function travelText(item: TravelItem, wording: Wording) {
@@ -189,6 +212,15 @@ export function entryFor(
         visitText(item, day, wording),
     };
   const time = duration(length(item));
+  if (item.kind === "likely") {
+    if (!item.open && length(item) < connection)
+      return { layout: "connection", text: time + " probably here" };
+    return {
+      layout: "row",
+      title: "Probably at " + wording.zone(item.zoneId).name,
+      text: time + endText(item, day, wording),
+    };
+  }
   if (item.kind === "stop")
     return { layout: "row", title: stopName(item), text: time };
   if (item.kind === "travel") {
@@ -213,18 +245,41 @@ export function entryFor(
       };
 }
 
+const locations = (count: number) =>
+  count + (count === 1 ? " location" : " locations");
+/** What is known although nothing says where someone was. */
+export const evidenceText = ({ samples }: UnclearItem) =>
+  samples
+    ? locations(samples) + " received, not enough to tell where you were"
+    : "No location data";
+export const likelyEvidence = ({ samples }: LikelyItem) =>
+  `${locations(samples)} ${samples === 1 ? "fits" : "fit"} this place, but not clearly enough for a visit. Not included in time at places.`;
+
+/** Whether a day has anything to show, even if it is only the last known place. */
+export const hasContent = ({ items, carry }: PlaceDay) =>
+  !!items.length ||
+  (!!carry &&
+    (carry.kind !== "unclear" || !!carry.before || carry.samples > 0));
+
 /** What was already going on when the day began. */
 export function carryText(day: PlaceDay, wording: Wording) {
   const item = day.carry;
   if (!item) return "";
   const allDay = item.end >= day.end;
   const until = clock(item.end, wording);
-  if (item.kind === "unclear")
-    return allDay || item.latest
-      ? "No location data" + (allDay ? "" : " yet")
-      : "Unclear until " + until;
+  if (item.kind === "unclear") {
+    if (!allDay && !item.latest) return "Unclear until " + until;
+    return item.before && item.whole
+      ? `Last at ${wording.zone(item.before).name} until ${dayName(item.start, wording)} ${clock(item.start, wording)}. Since then: ${evidenceText(item).toLowerCase()}`
+      : evidenceText(item);
+  }
   if (item.kind === "travel")
     return allDay ? "Travelling all day" : "On the way until " + until;
+  if (item.kind === "likely") {
+    const at = "at " + wording.zone(item.zoneId).name;
+    if (item.open) return `Probably still ${at}, last location ${until}`;
+    return allDay ? `Probably ${at} all day` : `Probably ${at} until ${until}`;
+  }
   const place =
     item.kind === "visit"
       ? "at " + wording.zone(item.zoneId).name

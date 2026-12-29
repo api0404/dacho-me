@@ -43,7 +43,10 @@ function pendingBlock(block: Span) {
 function label(block: Span) {
   return pendingBlock(block)
     ? "Unconfirmed continuation"
-    : (zone(block.zoneId)?.name ?? locationSegmentLabel(block, props.filtered));
+    : block.likelyZoneId
+      ? "Probably at " + (zone(block.likelyZoneId)?.name ?? "Unknown zone")
+      : (zone(block.zoneId)?.name ??
+        locationSegmentLabel(block, props.filtered));
 }
 function time(value: number) {
   if (value === props.analysis.calendarEnd && day.value) return "24:00";
@@ -99,11 +102,7 @@ const positions = computed(() => {
           block.method,
           {
             'places-time-reconstructed': block.reconstructed,
-            'places-time-pending':
-              pending &&
-              block.type === 'unknown' &&
-              block.start === pending.end &&
-              block.end === analysis.end,
+            'places-time-pending': block.likelyZoneId || pendingBlock(block),
           },
         ]"
         :title="describe(block)"
@@ -111,12 +110,8 @@ const positions = computed(() => {
           width: ((block.end - block.start) * 100) / span + '%',
           '--places-zone': zone(
             block.zoneId ??
-              (pending &&
-              block.type === 'unknown' &&
-              block.start === pending.end &&
-              block.end === analysis.end
-                ? pending.zoneId
-                : undefined),
+              block.likelyZoneId ??
+              (pendingBlock(block) ? pending?.zoneId : undefined),
           )?.color,
         }"
       ></button>

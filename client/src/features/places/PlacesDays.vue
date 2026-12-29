@@ -7,6 +7,8 @@ import {
   daySummary,
   dayTitle,
   entryFor,
+  evidenceText,
+  likelyEvidence,
   legLabel,
   type DayItem,
   type PlaceDay,
@@ -83,15 +85,14 @@ function details(item: DayItem) {
     ].filter(Boolean);
   }
   const range = time(item.start) + " – " + time(item.end);
+  if (item.kind === "likely")
+    return [
+      sameDay(item) ? range : stamp(item.start) + " – " + stamp(item.end),
+      likelyEvidence(item),
+    ];
   if (item.kind === "stop")
     return [range, "You stayed near one spot outside your saved places."];
-  if (item.kind === "unclear")
-    return [
-      range,
-      item.samples
-        ? `${item.samples} ${item.samples === 1 ? "location" : "locations"} received, too few or too inaccurate to tell`
-        : "No location data",
-    ];
+  if (item.kind === "unclear") return [range, evidenceText(item)];
   return [
     range,
     ...(item.legs.length
@@ -118,12 +119,14 @@ const barLabel = {
   travel: "Travel",
   unclear: "Unclear",
   pending: "Not confirmed yet",
+  likely: "",
 };
 function segments(day: PlaceDay) {
   const span = day.end - day.start;
   return day.bar.map((segment) => ({
     ...segment,
     title:
+      (segment.type === "likely" ? "Probably at " : "") +
       (barLabel[segment.type] || zoneFor(segment.zoneId)?.name) +
       ` · ${time(segment.start)} – ${time(segment.end)}`,
     style: {
@@ -179,6 +182,7 @@ function segments(day: PlaceDay) {
         :class="[
           'places-day-' + entry.layout,
           { 'places-day-gap': entry.item.kind === 'unclear' },
+          { 'places-day-weak': entry.item.kind === 'likely' },
         ]"
       >
         <template v-if="entry.layout === 'connection'">
@@ -204,7 +208,7 @@ function segments(day: PlaceDay) {
             <AppIcon
               v-else
               :name="
-                entry.item.kind === 'visit'
+                entry.item.kind === 'visit' || entry.item.kind === 'likely'
                   ? (zoneFor(entry.item.zoneId)?.icon ?? 'pin')
                   : entry.item.kind === 'stop'
                     ? 'pin'
@@ -213,7 +217,7 @@ function segments(day: PlaceDay) {
               :size="19"
               :style="{
                 color:
-                  entry.item.kind === 'visit'
+                  entry.item.kind === 'visit' || entry.item.kind === 'likely'
                     ? zoneFor(entry.item.zoneId)?.color
                     : undefined,
               }"
@@ -240,7 +244,10 @@ function segments(day: PlaceDay) {
           </div>
         </template>
       </li>
-      <li v-if="carry" class="places-day-connection places-day-carry">
+      <li v-if="carry && !entries.length" class="places-day-only">
+        <span>{{ carry }}</span>
+      </li>
+      <li v-else-if="carry" class="places-day-connection places-day-carry">
         <span class="places-day-line" />
         <small>{{ carry }}</small>
       </li>

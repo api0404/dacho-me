@@ -87,7 +87,7 @@ await page.route("**/api/places/**", route => {
     }
     case "map": mapRequests++; lastBounds = request.postDataJSON().bounds; return route.fulfill({ json: geometry });
     case "days": return route.fulfill({ json: { timezone: "Europe/Vienna", today: day, filtered: false, next: null, days: [{
-      day, start, end: start + 23*h, totals: { places: 2*h, stops: 0, travel: 0, unclear: 10*h }, bar: [],
+      day, start, end: start + 23*h, totals: { places: 2*h, likely: 0, stops: 0, travel: 0, unclear: 10*h }, bar: [],
       carry: { kind: "unclear", start: start - h, end: visit.start, samples: 0 },
       items: [{ kind: "visit", start: visit.start, end: visit.end, zoneId: zone.id, deviceId: device.id, reconstructed: 0,
         method: openVisit ? "inferred" : "confirmed", ...(openVisit && { open: true }) }] }] } });

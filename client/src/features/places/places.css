@@ -441,7 +441,8 @@
 .places-page .places-day-travel {
   background: var(--places-travel);
 }
-.places-page .places-day-pending {
+.places-page .places-day-pending,
+.places-page .places-day-likely {
   background: repeating-linear-gradient(
     135deg,
     color-mix(in srgb, var(--places-zone, #769bc9) 60%, var(--bg)) 0 2px,
@@ -554,6 +555,19 @@
 .places-page .places-day-connection small {
   color: var(--muted);
   font-size: 0.8rem;
+}
+.places-page .places-day-weak strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+.places-page .places-day-only > span {
+  grid-column: 1 / -1;
+  padding-block: 4px;
+}
+.places-page dl.places-history-stats dd.places-likely {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 400;
 }
 .places-page .places-day-details {
   display: grid;

@@ -183,6 +183,30 @@ test("History days keep nights whole, page backwards and do not count an implaus
   assert.equal((await send("GET", range + "&offset=-1", headers)).statusCode, 400);
 });
 
+test("Rough locations say where someone probably was without becoming visits", async () => {
+  await seedAccount(fixture.pool, "rough", { places: true });
+  await fixture.pool.query(`UPDATE identity."user" SET calendar_timezone='UTC' WHERE id='rough'`);
+  const { headers } = await signIn(app, "rough@example.test");
+  const { configuration } = await device(headers);
+  const flat = await ok("POST", "/places/zones", headers, { name: "Garden Flat", category: "Home", lat: 42, lon: 12, radius: 100,
+    color: "#123456", icon: "home", notes: "", enabled: true, sync: false, commute: false }, 201);
+  const at = (day, hour, minute = 0) => Date.UTC(2026, 1, day, hour, minute) / 1000;
+  const fix = (tst, lat, acc) => ({ _type: "location", tst, lat, lon: 12, acc });
+  // 42.0015 is about 170 metres from the centre: outside the zone, but within reach of the reported accuracy.
+  await report(configuration, [fix(at(2, 16), 42, 10), fix(at(2, 16, 10), 42, 10), fix(at(2, 16, 20), 42, 10),
+    fix(at(2, 22), 42.0015, 150), fix(at(3, 3), 42.0015, 150), fix(at(3, 8), 42.0015, 150), fix(at(3, 12), 42.3, 150)]);
+
+  const [day] = (await ok("GET", "/places/days?from=2026-02-03&to=2026-02-03", headers)).days;
+  assert.deepEqual([day.carry.kind, day.carry.zoneId, day.carry.start, day.carry.end, day.carry.samples],
+    ["likely", flat.id, at(2, 16, 20) * 1000, at(3, 8) * 1000, 3]);
+  assert.deepEqual([day.totals.places, day.totals.likely], [0, 8 * 3_600_000]);
+  const history = await ok("GET", "/places/history?from=2026-02-03&to=2026-02-03", headers);
+  assert.equal(history.likelyDuration, 8 * 3_600_000);
+  assert.equal(history.totals.known, 0);
+  assert.equal(history.spans.filter(x => x.likelyZoneId).every(x => x.likelyZoneId === flat.id && x.type === "uncertain"), true);
+  assert.equal(history.periods.count, 0, "Probable time is not a visit");
+});
+
 test("R5 sends and confirms only an account’s geofences, including removal after device acknowledgement", async () => {
   const tracker = await device(owner, { sync: true });
   const foreign = await device(other, { sync: true });

@@ -1,5 +1,6 @@
 import type { LocationSegment } from "./location-segments.js";
 import { minute, type PlacesCalendar } from "./model.js";
+import type { LikelyStay } from "./likely-stays.js";
 import type { Coverage, Span } from "./timeline.js";
 import type { Trip, Visit } from "./visits.js";
 import { shiftDay } from "../activity/model.js";
@@ -29,6 +30,14 @@ export type VisitItem = Span & {
   /** `end` is where the read stopped, not a departure. */
   continues?: true;
 };
+/** Weak locations that all fit one place. Not part of the time at places. */
+export type LikelyItem = Span & {
+  kind: "likely";
+  zoneId: string;
+  samples: number;
+  /** The most recent place; `end` is the last location. */
+  open?: true;
+};
 export type StopItem = Span & { kind: "stop"; area?: string };
 export type TravelItem = Span & {
   kind: "travel";
@@ -50,9 +59,10 @@ export type UnclearItem = Span & {
   continues?: true;
   samples: number;
 };
-export type DayItem = VisitItem | StopItem | TravelItem | UnclearItem;
+export type DayItem =
+  VisitItem | LikelyItem | StopItem | TravelItem | UnclearItem;
 export type BarSegment = Span & {
-  type: "place" | "stop" | "travel" | "unclear" | "pending";
+  type: "place" | "likely" | "stop" | "travel" | "unclear" | "pending";
   zoneId?: string;
 };
 export type PlaceDay = {
@@ -60,7 +70,13 @@ export type PlaceDay = {
   start: number;
   /** The end of the calendar day, also while it is still running. */
   end: number;
-  totals: { places: number; stops: number; travel: number; unclear: number };
+  totals: {
+    places: number;
+    likely: number;
+    stops: number;
+    travel: number;
+    unclear: number;
+  };
   bar: BarSegment[];
   /** What was already going on when the day began. */
   carry: DayItem | null;
@@ -75,11 +91,14 @@ type Input = Span & {
   visits: Visit[];
   trips: Trip[];
   segments: LocationSegment[];
+  likely: LikelyStay[];
   spans: Coverage[];
   current: Visit | null;
   evidenceEnd: number | null;
   /** `end` is now, so nothing later exists yet. */
   present: boolean;
+  /** Older locations no longer say where someone is now. */
+  freshSince: number;
   filtered: boolean;
 };
 
@@ -95,7 +114,7 @@ const within = <T extends Span>(items: T[], start: number, end: number): T[] =>
       end: Math.min(end, item.end),
     }));
 
-type Stop = VisitItem | StopItem;
+type Stop = VisitItem | LikelyItem | StopItem;
 
 function visitStops({ visits, current, evidenceEnd }: Input): VisitItem[] {
   const stops: VisitItem[] = [];
@@ -136,7 +155,7 @@ function visitStops({ visits, current, evidenceEnd }: Input): VisitItem[] {
 function unnamedStops(spans: Coverage[]): StopItem[] {
   const stops: StopItem[] = [];
   for (const span of spans) {
-    if (span.type !== "unclassified") continue;
+    if (span.type !== "unclassified" || span.likelyZoneId) continue;
     const last = stops.at(-1);
     const area = span.area?.name;
     if (last?.end === span.start && last.area === area) last.end = span.end;
@@ -231,8 +250,11 @@ function legsBetween(segments: LocationSegment[], start: number, end: number) {
   return legs;
 }
 
+/** Only a recorded visit proves where a journey began or ended. */
 const placeOf = (stop?: Stop) =>
   stop?.kind === "visit" ? stop.zoneId : undefined;
+const probablePlaceOf = (stop?: Stop) =>
+  stop?.kind === "likely" ? stop.zoneId : placeOf(stop);
 
 function itemsBetween(
   input: Input,
@@ -246,8 +268,8 @@ function itemsBetween(
   return runs.map((run) => {
     const inside = within(spans, run.start, run.end);
     if (!run.travel) {
-      const from = placeOf(before),
-        to = placeOf(after);
+      const from = probablePlaceOf(before),
+        to = probablePlaceOf(after);
       return {
         kind: "unclear" as const,
         start: run.start,
@@ -303,9 +325,16 @@ function sequence(input: Input): DayItem[] {
         legs: [],
       })),
     ].sort((a, b) => a.start - b.start);
-  const stops: Stop[] = [...visits, ...unnamedStops(input.spans)].sort(
-    (a, b) => a.start - b.start,
-  );
+  const likely = input.likely.map(({ latest: open, ...stay }): LikelyItem => ({
+    kind: "likely",
+    ...stay,
+    ...(open && input.present && stay.end >= input.freshSince && { open }),
+  }));
+  const stops: Stop[] = [
+    ...visits,
+    ...likely,
+    ...unnamedStops(input.spans),
+  ].sort((a, b) => a.start - b.start || a.end - b.end);
   const items: DayItem[] = [];
   let at = input.start;
   let before: Stop | undefined;
@@ -317,7 +346,7 @@ function sequence(input: Input): DayItem[] {
     at = Math.max(at, stop.end);
     before = stop;
   }
-  if (!latest?.open && input.end > at)
+  if (!latest?.open && !likely.at(-1)?.open && input.end > at)
     items.push(...itemsBetween(input, at, input.end, before));
   return items;
 }
@@ -338,7 +367,7 @@ function barFor(
   spans: Coverage[],
   start: number,
   end: number,
-  pending?: VisitItem,
+  pending?: VisitItem | LikelyItem,
 ) {
   const bar: BarSegment[] = [];
   for (const span of within(spans, start, end)) {
@@ -347,12 +376,16 @@ function barFor(
       ? "pending"
       : span.type === "known"
         ? "place"
-        : span.type === "movement"
-          ? "travel"
-          : span.type === "unclassified"
-            ? "stop"
-            : "unclear";
-    const zoneId = waiting ? pending.zoneId : span.zoneId;
+        : span.likelyZoneId
+          ? "likely"
+          : span.type === "movement"
+            ? "travel"
+            : span.type === "unclassified"
+              ? "stop"
+              : "unclear";
+    const zoneId = waiting
+      ? pending.zoneId
+      : (span.zoneId ?? span.likelyZoneId);
     const last = bar.at(-1);
     if (last && last.type === type && last.zoneId === zoneId)
       last.end = span.end;
@@ -372,7 +405,8 @@ export function placeDays(input: Input): PlaceDay[] {
   const { calendar, spans, filtered } = input;
   const items = sequence(input);
   const pending = items.findLast(
-    (item): item is VisitItem => item.kind === "visit" && !!item.open,
+    (item): item is VisitItem | LikelyItem =>
+      (item.kind === "visit" || item.kind === "likely") && !!item.open,
   );
   const days: PlaceDay[] = [];
   for (let day = input.to; day >= input.from; day = shiftDay(day, -1)) {
@@ -397,6 +431,7 @@ export function placeDays(input: Input): PlaceDay[] {
       end,
       totals: {
         places: total("place"),
+        likely: total("likely"),
         stops: total("stop"),
         travel: total("travel"),
         unclear: filtered ? 0 : total("unclear"),

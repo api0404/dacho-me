@@ -1,6 +1,7 @@
 import { locationSegments } from "./location-segments.js";
 import { timeline, type Span, type Coverage } from "./timeline.js";
 import { placeDays, type PlaceDay } from "./day-history.js";
+import { likelyDuration, likelyStays, markLikely } from "./likely-stays.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
 import { calendarDate, shiftDay } from "../activity/model.js";
@@ -545,13 +546,30 @@ export async function readPlaces(
       start: Math.max(trip.start, range.start),
       end: Math.min(trip.end, end),
     }));
-  const spans = timeline(
-    range.start,
-    end,
-    clipped,
-    trips.filter((trip) => !trip.doubtful),
-    filtered ? [] : locationSegments(byDevice, deleted),
-    filtered ? [] : events,
+  const segments = filtered ? [] : locationSegments(byDevice, deleted);
+  const clear = trips.filter((trip) => !trip.doubtful);
+  const spans = markLikely(
+    timeline(
+      range.start,
+      end,
+      clipped,
+      clear,
+      segments,
+      filtered ? [] : events,
+    ),
+    filtered
+      ? []
+      : likelyStays({
+          streams: byDevice,
+          visits: best,
+          travel: [
+            ...clear,
+            ...segments.filter((segment) => segment.type === "movement"),
+          ],
+          deleted,
+          zones: enabled,
+          bridge: reconstruction.bridgeMinutes * minute,
+        }),
   );
   const byZone = visitStats(clipped, map, timezone);
   const totals = {
@@ -600,6 +618,7 @@ export async function readPlaces(
     ),
     byZone,
     totals,
+    likelyDuration: likelyDuration(spans),
     reconstructedDuration,
     byCategory: sumBy(
       byZone.map((zone) => ({ name: zone.category, duration: zone.duration })),
@@ -657,6 +676,19 @@ export async function readPlaceDays(
     );
     const visits = best.filter((visit) => included(visit.zoneId));
     const segments = filtered ? [] : locationSegments(byDevice, deleted);
+    const likely = filtered
+      ? []
+      : likelyStays({
+          streams: byDevice,
+          visits,
+          travel: [
+            ...trips,
+            ...segments.filter((segment) => segment.type === "movement"),
+          ],
+          deleted,
+          zones: enabled,
+          bridge: reconstruction.bridgeMinutes * minute,
+        });
     days = placeDays({
       from,
       to,
@@ -666,13 +698,17 @@ export async function readPlaceDays(
       visits,
       trips,
       segments,
-      spans: timeline(
-        context.start,
-        end,
-        visits,
-        trips,
-        segments,
-        filtered ? [] : events,
+      likely,
+      spans: markLikely(
+        timeline(
+          context.start,
+          end,
+          visits,
+          trips,
+          segments,
+          filtered ? [] : events,
+        ),
+        likely,
       ),
       current: selectCurrentVisit(
         candidates,
@@ -685,6 +721,7 @@ export async function readPlaceDays(
       evidenceEnd:
         context.end + explicitGap < now ? (events.at(-1)?.stamp ?? null) : null,
       present: end === now,
+      freshSince: now - reconstruction.ongoingMinutes * minute,
       filtered,
     });
     next += Math.round((calendarDate(to) - calendarDate(from)) / dayMs) + 1;

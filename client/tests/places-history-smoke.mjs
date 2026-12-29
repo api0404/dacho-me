@@ -19,7 +19,7 @@ const visit = (zoneId, start, end, extra) => ({ kind: "visit", zoneId, start, en
 const travel = (from, to, start, end, extra) => ({ kind: "travel", from, to, start, end, areas: [], legs: [], ...extra });
 const bar = (day, ...parts) => parts.map(([from, to, type, zoneId]) => ({ start: at(day, from),
   end: to === "24:00" ? at(day, "00:00") + 1440 * minute : at(day, to), type, zoneId }));
-const totals = (segments) => Object.fromEntries([["places", "place"], ["stops", "stop"], ["travel", "travel"], ["unclear", "unclear"]]
+const totals = (segments) => Object.fromEntries([["places", "place"], ["likely", "likely"], ["stops", "stop"], ["travel", "travel"], ["unclear", "unclear"]]
   .map(([key, type]) => [key, segments.filter(x => x.type === type).reduce((sum, x) => sum + x.end - x.start, 0)]));
 const makeDay = (day, segments, carry, items) => ({ day, start: at(day, "00:00"), end: at(day, "00:00") + 1440 * minute,
   totals: totals(segments), bar: segments, carry, items });
@@ -58,9 +58,23 @@ const analysis = (from) => {
     mobility: { observedMeters: 900, legCount: 4, tripCount: 4, travelDuration: sum("travel"), commuteDuration: 0, pairs: [] },
     spans: [...shown].reverse().flatMap(x => x.bar).map(x => ({ start: x.start, end: x.end, zoneId: x.type === "place" ? x.zoneId : undefined,
       type: { place: "known", travel: "movement", stop: "unclassified", unclear: "unknown", pending: "unknown" }[x.type] })),
-    periods: { count: 9, weeks: [], months: [], weekdayAverage: null, weekendAverage: null,
+    periods: { count: weak ? 0 : 9, weeks: [], months: [], weekdayAverage: null, weekendAverage: null,
       daily: shown.map(x => ({ day: x.day, known: x.totals.places, movement: x.totals.travel, unknown: x.totals.unclear, unclassified: 0, uncertain: 0 })) } };
 };
+/** Today when the phone only sent rough locations since the evening before. */
+const evening = visit("home", at(yesterday, "15:00"), at(yesterday, "16:40"));
+const weakDays = {
+  fits: makeDay(today, bar(today, ["00:00", "13:20", "likely", "home"], ["13:20", "13:30", "pending", "home"]),
+    { kind: "likely", zoneId: "home", start: evening.end, end: lastSeen, samples: 11, open: true }, []),
+  elsewhere: makeDay(today, bar(today, ["00:00", "13:30", "unclear"]),
+    { kind: "unclear", start: evening.end, end: now, before: "home", whole: true, latest: true, samples: 11 }, []),
+};
+const weakAnalysis = (likely) => ({ ...analysis(today), current: null, lastPlace: evening, sampleCount: 11, byCategory: [],
+  likelyDuration: likely ? lastSeen - at(today, "00:00") : 0,
+  totals: { known: 0, movement: 0, unknown: 10 * minute, unclassified: 0, uncertain: lastSeen - at(today, "00:00") },
+  spans: [{ start: at(today, "00:00"), end: lastSeen, type: "uncertain", sampleCount: 11, ...(likely && { likelyZoneId: "home" }) },
+    { start: lastSeen, end: now, type: "unknown" }] });
+let weak = null;
 const requests = [];
 await page.route("**/auth/get-session", route => route.fulfill({ json: { user: { id: "mock", name: "Synthetic user", role: "user" } } }));
 await page.route("**/api/account/access", route => route.fulfill({ json: { modules: { places: true } } }));
@@ -70,10 +84,11 @@ await page.route("**/api/places/**", route => {
   if (pathname.endsWith("/config")) return reply({ settings: { timezone: "Europe/Vienna", retentionDays: 180, streetMap: false }, today, zones,
     categories: ["Home", "Work", "Shopping", "Leisure"], trainingAvailable: false,
     devices: [{ id: "phone", name: "Example phone", tracker: "EP", sourceKind: "owntracks", linkedDeviceId: null, status: "Reporting", lastLocation: null }] });
-  if (pathname.endsWith("/history")) return reply(analysis(searchParams.get("from")));
+  if (pathname.endsWith("/history")) return reply(weak ? weakAnalysis(weak === "fits") : analysis(searchParams.get("from")));
   if (pathname.endsWith("/days")) {
     requests.push(searchParams);
     const offset = Number(searchParams.get("offset") ?? 0);
+    if (weak) return reply({ timezone: "Europe/Vienna", today, filtered: false, days: [weakDays[weak]], next: null });
     if (searchParams.get("zone")) return reply({ timezone: "Europe/Vienna", today, filtered: true, days: [], next: null });
     const shown = days.filter(x => x.day >= searchParams.get("from")).slice(offset, offset + 2);
     return reply({ timezone: "Europe/Vienna", today, filtered: false, days: shown, next: searchParams.get("from") === monday && !offset ? 2 : null });
@@ -147,5 +162,22 @@ try {
   await page.locator("#places-history-filters").getByRole("combobox", { name: /^Zone/ }).selectOption("lake");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await page.getByText("No matching visits in this range.").waitFor();
+
+  // Rough locations still say something: where someone probably is, or the last known place.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [kind, line] of [["fits", "Probably still at Garden Flat, last location 13:20"],
+    ["elsewhere", /^Last at Garden Flat until Tue 16:40\. Since then: 11 locations received, not enough to tell/]]) {
+    weak = kind;
+    await page.goto("about:blank");
+    await page.goto(base + "/places#history");
+    await list.getByText(line).waitFor();
+    assert.equal(await page.getByText("No location data", { exact: false }).count(), 0);
+    assert.equal(await page.getByText("13h 20m probably").count(), kind === "fits" ? 1 : 0);
+    assert.equal(await page.getByRole("button", { name: /^Probably at Garden Flat/ }).count(), kind === "fits" ? 1 : 0);
+    assert.ok(await noOverflow());
+    await shot("weak-" + kind);
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  assert.ok(await noOverflow());
   assert.deepEqual(unexpected, []);
 } finally { await browser.close(); }

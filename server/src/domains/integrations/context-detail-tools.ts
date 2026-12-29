@@ -117,7 +117,7 @@ export function registerContextDetailTools(
         ...read,
         inputSchema: { ...range, ...pageInput },
         description:
-          "Chronological private Places timeline with named zones, municipalities, timestamps, movement, unknown periods and reconstruction evidence. Up to 7 days; no GPS or device IDs.",
+          "Chronological private Places timeline with named zones, municipalities, timestamps, movement, unknown periods and reconstruction evidence. likelyZone names the place that weak locations fit: say probably, and do not count it as a visit. Up to 7 days; no GPS or device IDs.",
       },
       (input) =>
         run(scope, async () => {
@@ -129,6 +129,9 @@ export function registerContextDetailTools(
             type: s.type,
             zone: s.zoneId ? (names.get(s.zoneId)?.name ?? null) : null,
             category: s.zoneId ? (names.get(s.zoneId)?.category ?? null) : null,
+            likelyZone: s.likelyZoneId
+              ? (names.get(s.likelyZoneId)?.name ?? null)
+              : null,
             municipality: s.area?.name ?? null,
             destination: s.destination?.name ?? null,
             method: s.method ?? null,
