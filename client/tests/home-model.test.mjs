@@ -3,7 +3,7 @@ import test from "node:test";
 import { build } from "esbuild";
 import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeReadSourceKeys, homeContextMatches, homeCardMatches, dataConditionMatches } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay, homeDiscoveryRange } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay, homeDiscoveryRange, rankedInsight } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
   const layout = restoreHomeLayout([
     { id: "activity", width: "full", visible: false },
@@ -361,4 +361,11 @@ test("the sleep check is a contextual card that stays editable", () => {
   // Removing the rule keeps the card on Home all day; hiding it keeps it hidden.
   const saved = restoreHomeLayout([{ id: "sleep", type: "sleep", visible: false, pinWhenActive: false }])[0];
   assert.deepEqual([saved.visible, saved.pinWhenActive, saved.context], [false, false, undefined]);
+});
+test("an association without a score is not a ranked insight", () => {
+  const unranked = { id: "curated", score: null }, ranked = { id: "ranked", score: 0.4 };
+  assert.equal(rankedInsight(undefined), undefined);
+  assert.equal(rankedInsight({ insights: [] }), undefined);
+  assert.equal(rankedInsight({ insights: [unranked] }), undefined);
+  assert.equal(rankedInsight({ insights: [unranked, ranked] }), ranked);
 });

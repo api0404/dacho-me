@@ -24,6 +24,10 @@ export function homeDiscoveryRange(
     ? { lastDays: 60 }
     : { start: dateAt(day, -59), end: day };
 }
+/** Discovery also returns associations it could not rank. Those have no score. */
+export const rankedInsight = <T extends { score: number | null }>(
+  result: { insights: readonly T[] } | undefined,
+): T | undefined => result?.insights.find((insight) => insight.score !== null);
 export function weightOverview(
   measurements: Measurement[],
   day: string,

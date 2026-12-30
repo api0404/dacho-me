@@ -1,14 +1,27 @@
 <script setup lang="ts">
-import { useId } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetStatGrid from "./WidgetStatGrid.vue";
 import WidgetAction from "./WidgetAction.vue";
 import WidgetState from "./WidgetState.vue";
-import { computed, ref, watch } from "vue";
-import { apiJson } from "../../shared/api";
+import { ApiError, apiJson } from "../../shared/api";
+import { decimalValue } from "../../shared/decimal";
+import { formatNumber } from "../../shared/format";
 import { appUser } from "../../shared/mobile/access";
+import { toast } from "../../shared/mobile/toast";
 import { pendingBooking, confirmBooking } from "../../shared/pendingBooking";
+import {
+  amountText,
+  baseAmount,
+  entryRequest,
+  fullAmount,
+  unusualAmount,
+  usualAmounts,
+  type Amount,
+} from "../nutrition/log-amount";
 import type { Food, Entry } from "../nutrition/types";
+import { undoEntry } from "../palette/undo";
+import { firstAmount, quickFoods, shortFoodName } from "./quickFood";
 const props = defineProps<{
   day: string;
   foods?: Food[];
@@ -17,98 +30,119 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ saved: []; retry: [] }>();
 const formId = useId();
-const favorite = computed(() =>
-  (props.foods ?? [])
-    .filter((f) => f.favorite && f.unit)
-    .sort((a, b) => a.name.localeCompare(b.name)),
+const shortcuts = computed(() =>
+  quickFoods(props.foods ?? []).map((food) => ({
+    food,
+    name: shortFoodName(food.name, props.foods ?? []),
+    amount: firstAmount(food),
+  })),
 );
 const selection = ref(""),
-  quantity = ref<number | string>(""),
+  choice = ref<Amount>(),
+  text = ref(""),
+  accepted = ref(false),
   busy = ref(false),
-  message = ref(""),
   failure = ref("");
-const food = computed(() =>
-  favorite.value.find((f) => f.id === selection.value),
+const food = computed(
+  () => shortcuts.value.find((item) => item.food.id === selection.value)?.food,
 );
-const preview = computed(() => {
-  const f = food.value,
-    amount = quantity.value;
-  if (
-    !f ||
-    typeof amount !== "number" ||
-    !Number.isFinite(amount) ||
-    amount <= 0
-  )
-    return [];
-  return (["kcal", "protein", "carbs", "fat"] as const).map((key) => ({
-    label: { kcal: "Energy", protein: "Protein", carbs: "Carbs", fat: "Fat" }[
-      key
-    ],
-    value:
-      f.macros[key] == null
-        ? "—"
-        : new Intl.NumberFormat(undefined, {
-            maximumFractionDigits: key === "kcal" ? 0 : 1,
-          }).format((f.macros[key]! * amount) / 100) +
-          " " +
-          (key === "kcal" ? "kcal" : "g"),
-  }));
+const usual = computed(() => (food.value ? usualAmounts(food.value) : []));
+const quantity = computed(() => {
+  if (!food.value || !choice.value) return null;
+  const value = baseAmount(food.value, choice.value);
+  return value !== null && value >= 0.01 && value <= 100_000 ? value : null;
 });
-const valid = computed(
-  () =>
-    !!food.value &&
-    typeof quantity.value === "number" &&
-    Number.isFinite(quantity.value) &&
-    quantity.value > 0,
+const warning = computed(() =>
+  food.value && quantity.value !== null
+    ? unusualAmount(food.value, quantity.value)
+    : undefined,
 );
-watch(
-  favorite,
-  (items) => {
-    if (!items.some((f) => f.id === selection.value))
-      selection.value = items[0]?.id ?? "";
-  },
-  { immediate: true },
+const ready = computed(
+  () => quantity.value !== null && (!warning.value || accepted.value),
 );
-watch(
-  selection,
-  () => {
-    quantity.value = food.value?.suggested ?? food.value?.typical ?? "";
-    message.value = "";
-    failure.value = "";
-  },
-  { immediate: true },
+watch(quantity, () => {
+  accepted.value = false;
+});
+const preview = computed(() =>
+  (["kcal", "protein", "carbs", "fat"] as const).map((key) => {
+    const per100 = food.value?.macros[key];
+    return {
+      label: { kcal: "Energy", protein: "Protein", carbs: "Carbs", fat: "Fat" }[
+        key
+      ],
+      value:
+        per100 == null || quantity.value === null
+          ? "—"
+          : formatNumber(
+              (per100 * quantity.value) / 100,
+              key === "kcal" ? 0 : 1,
+            ) + (key === "kcal" ? " kcal" : " g"),
+    };
+  }),
 );
-watch([() => appUser.value?.id, () => props.day], () => {
-  message.value = "";
+const same = (a?: Amount, b?: Amount) =>
+  !!a && !!b && a.unit === b.unit && a.value === b.value;
+function choose(amount?: Amount) {
+  const base = food.value && amount ? baseAmount(food.value, amount) : null;
+  choice.value = amount;
+  text.value = base === null ? "" : String(base);
   failure.value = "";
-});
+}
+function typed() {
+  const value = decimalValue(text.value);
+  choice.value = value === null ? undefined : { unit: "base", value };
+  failure.value = "";
+}
+function close() {
+  selection.value = "";
+  choose();
+}
+/** Opens the amount below the shortcuts. A second tap closes it again. */
+function toggle(id: string, amount?: Amount) {
+  if (selection.value === id) return close();
+  selection.value = id;
+  choose(amount);
+}
+watch([() => appUser.value?.id, () => props.day], close);
 async function save() {
-  if (!valid.value || busy.value || !food.value || !appUser.value) return;
-  const owner = appUser.value.id,
-    day = props.day,
-    selected = food.value,
-    amount = Number(quantity.value);
-  const values = { day, foodId: selected.id, quantity: amount };
+  const selected = food.value,
+    amount = choice.value,
+    owner = appUser.value?.id,
+    day = props.day;
+  if (!selected || !amount || !ready.value || busy.value || !owner) return;
+  const values = entryRequest(selected, amount, day);
+  const current = () => appUser.value?.id === owner && props.day === day;
   busy.value = true;
   failure.value = "";
-  message.value = "";
   try {
+    // The same booking ID for every retry, so a lost answer cannot log twice.
     const booking = await pendingBooking("nutrition", values, owner);
     if (appUser.value?.id !== owner) return;
-    const result = await apiJson<Entry>("/nutrition/entries", {
+    const entry = await apiJson<Entry>("/nutrition/entries", {
       method: "POST",
       body: JSON.stringify({ ...values, bookingId: booking.id }),
     });
-    if (!result?.id || !result.macros)
+    if (!entry?.id || !entry.macros)
       throw new Error("The save could not be confirmed.");
     await confirmBooking(booking);
-    if (appUser.value?.id === owner) {
-      if (props.day === day) message.value = "Added " + selected.name + ".";
-      emit("saved");
-    }
-  } catch {
-    if (appUser.value?.id === owner && props.day === day)
-      failure.value = "Could not confirm save. Retry uses the same booking.";
+    if (appUser.value?.id !== owner) return;
+    toast(
+      "Logged " + selected.name + " · " + fullAmount(amount, selected) + ".",
+      "neutral",
+      {
+        label: "Undo",
+        run: () => undoEntry("/nutrition/entries", entry, selected.name),
+      },
+    );
+    if (current()) close();
+    emit("saved");
+  } catch (cause) {
+    if (current())
+      failure.value =
+        (cause instanceof ApiError
+          ? cause.message
+          : "Could not confirm the save.") +
+        " Trying again will not log it twice.";
   } finally {
     busy.value = false;
   }
@@ -122,92 +156,121 @@ async function save() {
     class="home-quick-widget"
     :aria-busy="busy || loading || undefined"
     :refresh-error="
-      favorite.length && error
-        ? error + ' Showing loaded favorites.'
-        : undefined
+      shortcuts.length && error ? error + ' Showing loaded foods.' : undefined
     "
     :refresh-busy="loading"
     @retry="emit('retry')"
   >
     <form
-      v-if="favorite.length"
+      v-if="shortcuts.length"
       :id="formId"
       class="home-quick-form"
       @submit.prevent="save"
     >
-      <div
-        v-if="favorite.length > 1"
-        class="home-quick-favorites"
-        aria-label="Favorite food shortcuts"
-      >
+      <div class="home-quick-foods" role="group" aria-label="Most used foods">
         <button
-          v-for="f in favorite.slice(0, 3)"
-          :key="f.id"
+          v-for="item in shortcuts"
+          :key="item.food.id"
           type="button"
-          :aria-pressed="selection === f.id"
+          :aria-expanded="selection === item.food.id"
+          :aria-label="
+            item.food.name +
+            (item.amount ? ', ' + amountText(item.amount, item.food) : '')
+          "
+          :title="item.food.name"
           :disabled="busy"
-          @click="selection = f.id"
+          @click="toggle(item.food.id, item.amount)"
         >
-          {{ f.name }}
+          <span>{{ item.name }}</span><small v-if="item.amount">{{
+            amountText(item.amount, item.food)
+          }}</small>
         </button>
-      </div>
-      <div class="home-quick-fields">
-        <label
-          >Favorite food<select v-model="selection" :disabled="busy">
-            <option v-for="f in favorite" :key="f.id" :value="f.id">
-              {{ f.name }}
-            </option>
-          </select></label
+        <a :href="'/nutrition?date=' + day + '&action=quick-add#today'"
+          >All foods</a
         >
-        <label
-          >Amount ({{ food?.unit ?? "g" }})<input
-            v-model.number="quantity"
-            type="number"
-            min="0.01"
-            step="any"
-            inputmode="decimal"
-            :disabled="busy"
-            required
-        /></label>
       </div>
-      <WidgetStatGrid
-        v-if="preview.length"
-        :rows="preview"
-        variant="preview"
-        aria-label="Estimated portion macros"
-      />
+      <section
+        v-if="food"
+        class="home-quick-review"
+        :aria-label="'Log ' + food.name"
+      >
+        <p class="home-quick-name">{{ food.name }}</p>
+        <div class="home-quick-amounts">
+          <label
+            ><input
+              v-model="text"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              maxlength="10"
+              :aria-label="'Amount (' + food.unit + ')'"
+              :disabled="busy"
+              @input="typed"
+            /><span aria-hidden="true">{{ food.unit }}</span></label
+          >
+          <div
+            v-if="usual.length > 1"
+            class="home-quick-foods"
+            role="group"
+            aria-label="Usual amounts"
+          >
+            <button
+              v-for="amount in usual"
+              :key="amount.unit + amount.value"
+              type="button"
+              :aria-pressed="same(choice, amount)"
+              :disabled="busy"
+              @click="choose(amount)"
+            >
+              {{ amountText(amount, food) }}
+            </button>
+          </div>
+        </div>
+        <WidgetStatGrid
+          :rows="preview"
+          variant="preview"
+          aria-label="Estimated portion macros"
+        />
+        <label v-if="warning" class="home-quick-warning"
+          ><input v-model="accepted" type="checkbox" :disabled="busy" /><span
+            >{{ warning }} Yes, {{ formatNumber(quantity!, 2) }}
+            {{ food.unit }} is right.</span
+          ></label
+        >
+      </section>
     </form>
     <WidgetState
       v-else
       :title="
         loading
-          ? 'Loading favorites…'
+          ? 'Loading foods…'
           : error
-            ? 'Unable to load favorites'
-            : 'No favorites yet'
+            ? 'Unable to load foods'
+            : 'No foods yet'
       "
       :description="
-        error ||
-        (!loading ? 'Mark foods as favorites in Nutrition.' : undefined)
+        error || (!loading ? 'Foods you log often show up here.' : undefined)
       "
       :icon="error ? 'warning' : 'foodCapture'"
       :action="error ? 'Retry' : undefined"
       @action="emit('retry')"
     />
     <p v-if="failure" class="home-note" role="alert">{{ failure }}</p>
-    <p v-if="message" class="home-note" role="status">{{ message }}</p>
-    <template #footer>
-      <WidgetAction :href="'/nutrition?date=' + day + '&action=quick-add#today'"
-        >All foods</WidgetAction
-      >
+    <template v-if="food" #footer>
+      <WidgetAction :disabled="busy" quiet @click="close">Cancel</WidgetAction>
       <WidgetAction
-        v-if="favorite.length"
         type="submit"
         :form="formId"
-        :disabled="!valid || busy"
+        :disabled="!ready || busy"
         primary
         icon="add"
-        >Add food</WidgetAction
+        >{{
+          busy
+            ? "Logging…"
+            : choice && quantity !== null
+              ? "Log " + amountText(choice, food)
+              : "Log"
+        }}</WidgetAction
       >
     </template>
   </WidgetCard>

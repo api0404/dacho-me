@@ -356,32 +356,81 @@
   max-width: 100%;
   font-size: 0.92rem;
 }
-.home-quick-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: end;
-  gap: var(--home-space-sm);
-}
-.home-quick-favorites {
+.home-quick-foods {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--home-space-sm);
+  min-width: 0;
 }
-.home-quick-favorites button {
+.home-quick-foods > :is(button, a) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
   font-size: var(--home-secondary-size);
-  padding: 6px 9px;
-  text-align: start;
-  min-height: 32px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-quick-favorites button[aria-pressed="true"] {
+.home-quick-foods > a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.home-quick-foods > button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-quick-foods > button > small {
+  flex: none;
+  font-size: inherit;
+  color: var(--muted);
+}
+.home-quick-foods
+  > button:is([aria-expanded="true"], [aria-pressed="true"]) {
   border-color: var(--accent-border);
   background: var(--accent-surface);
   color: var(--accent);
+}
+.home-quick-review {
+  display: grid;
+  gap: var(--home-space-md);
+  min-width: 0;
+  padding-top: var(--home-space-md);
+  border-top: 1px solid var(--line);
+}
+.home-quick-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.home-quick-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--home-space-sm);
+}
+.home-quick-form .home-quick-amounts > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.home-quick-form .home-quick-amounts input {
+  width: 6rem;
+  min-height: 40px;
+}
+.home-quick-form .home-quick-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--home-space-md);
+  color: var(--warning);
+}
+.home-quick-form .home-quick-warning input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
 }
 .home-quick-form textarea {
   resize: vertical;
@@ -389,9 +438,6 @@
   min-height: 4.5rem;
 }
 @container (max-width:240px) {
-  .home-quick-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .widget-stat-preview {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

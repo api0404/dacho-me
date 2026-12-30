@@ -4,6 +4,22 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-30",
+    to: "2026-12-30",
+    changes: [
+      [
+        "Home",
+        "Quick add shows what you eat most",
+        "The card now lists the foods you logged most in the last 30 days, each with your most common amount. Favorites fill places that are left. Tap a food to change the amount and check calories and macros, then log it. Undo is available for ten seconds, and unusually large amounts need an extra confirmation.",
+      ],
+      [
+        "Home",
+        "No empty Insight card",
+        "Insight only counts as available when an association could be ranked. Before, the card could appear without a value and with 0 paired observations.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-29",
     to: "2026-12-29",
     changes: [
