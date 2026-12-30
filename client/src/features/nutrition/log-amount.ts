@@ -181,6 +181,9 @@ export function unusualAmount(food: Portioned, quantity: number) {
   return undefined;
 }
 
+/** What can be said about one entry besides its amount. */
+export type AddDetails = { time?: string; estimated?: boolean };
+
 /** The booking request. Pieces are an estimate, because their size is an average. */
 export function entryRequest(
   food: Pick<Food, "id" | "amountPerPiece">,

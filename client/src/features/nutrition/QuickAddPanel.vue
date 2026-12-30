@@ -1,25 +1,23 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import TimePicker from "../../shared/TimePicker.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import { formatNumber } from "../../shared/format";
 import { mobile } from "../../shared/mobile/runtime";
-import FoodAmount from "./FoodAmount.vue";
 import FoodDiscovery from "./FoodDiscovery.vue";
+import QuickAddForm from "./QuickAddForm.vue";
 import { firstAmount } from "./amount-scale";
 import {
   amountText,
   baseAmount,
   caloriesOf,
   loggedQuantity,
-  unusualAmount,
+  type AddDetails,
   type Amount,
 } from "./log-amount";
-import { kcal, loggable, searchMatches, today, type Food } from "./types";
+import { kcal, loggable, searchMatches, type Food } from "./types";
 
-export type AddDetails = { time?: string; estimated?: boolean };
 const props = defineProps<{
   foods: Food[];
   catalogLoaded: boolean;
@@ -39,8 +37,8 @@ const emit = defineEmits<{
   custom: [];
 }>();
 const search = defineModel<string>("search", { required: true });
-/** The food whose amount is being set. */
-const open = defineModel<string>("open");
+/** The foods whose amount is being set. */
+const open = defineModel<string[]>("open", { required: true });
 
 const matching = computed(() =>
   props.foods.filter(
@@ -75,69 +73,40 @@ const dayText = computed(() =>
     : "",
 );
 
-const amount = ref<Amount>(),
-  time = ref(""),
-  estimated = ref(false);
-const opened = computed(() =>
-  rows.value.find((row) => row.food.id === open.value),
-);
-/* The size of a piece is an average, so counting pieces is an estimate too. */
-const uncertain = computed(
-  () => estimated.value || amount.value?.unit === "piece",
-);
-const quantity = computed(() =>
-  opened.value ? loggedQuantity(opened.value.food, amount.value) : null,
-);
-const unusual = computed(
-  () =>
-    !!opened.value &&
-    quantity.value !== null &&
-    !!unusualAmount(opened.value.food, quantity.value),
-);
 const list = ref<HTMLElement>();
 watch(search, () => {
   if (list.value) list.value.scrollTop = 0;
 });
+const isOpen = (food: Food) => open.value.includes(food.id);
+/** The list has room for its rows, so it does not scroll and can grow in place. */
+const grows = ref(false);
 watch(
-  () => opened.value?.food.id,
-  async (id) => {
-    amount.value = opened.value?.usual;
-    time.value = "";
-    estimated.value = false;
-    if (!id) return;
-    await nextTick();
-    list.value
-      ?.querySelector(".quick-food.is-open")
-      ?.scrollIntoView({ block: "nearest" });
+  open,
+  (now, before) => {
+    const box = list.value;
+    if (now.length && !before?.length)
+      grows.value = !box || box.scrollHeight <= box.clientHeight + 1;
   },
-  { immediate: true },
+  { flush: "pre" },
 );
+/**
+ * Other foods stay open: closing one above would pull the tapped row away from
+ * the finger.
+ */
+function toggle(food: Food) {
+  if (isOpen(food)) close(food);
+  else open.value = [...open.value, food.id];
+}
+const close = (food: Food) =>
+  (open.value = open.value.filter((id) => id !== food.id));
 watch(
   () => props.day,
-  () => (open.value = undefined),
+  () => (open.value = []),
 );
-const toggle = (food: Food) =>
-  (open.value = open.value === food.id ? undefined : food.id);
 /** One tap logs the usual amount. Without one, the amount has to be set first. */
 function quick(food: Food, usual?: Amount) {
   if (usual) void props.add(food, usual);
-  else open.value = food.id;
-}
-async function submit(food: Food) {
-  if (!amount.value || quantity.value === null) return;
-  const done = await props.add(food, amount.value, {
-    ...(time.value && { time: time.value }),
-    ...(estimated.value && { estimated: true }),
-  });
-  if (done && open.value === food.id) open.value = undefined;
-}
-/** Without this, a mouse has to hit the small icon the browser draws. */
-function pickTime(event: Event) {
-  try {
-    (event.currentTarget as HTMLInputElement).showPicker();
-  } catch {
-    // The browser opens its own picker, or the time is typed.
-  }
+  else toggle(food);
 }
 </script>
 <template>
@@ -184,7 +153,7 @@ function pickTime(event: Event) {
       v-if="rows.length"
       ref="list"
       class="nutrition-scroll quick-foods"
-      :class="{ 'has-open': opened }"
+      :class="{ 'has-open': grows && open.length }"
       role="region"
       aria-label="Foods to add"
       tabindex="0"
@@ -194,20 +163,20 @@ function pickTime(event: Event) {
           v-for="{ food, usual, summary } in rows"
           :key="food.id"
           class="quick-food"
-          :class="{ 'is-open': open === food.id }"
+          :class="{ 'is-open': isOpen(food) }"
         >
           <div class="quick-food-row">
             <button
               type="button"
               class="quick-food-name"
-              :aria-expanded="open === food.id"
+              :aria-expanded="isOpen(food)"
               @click="toggle(food)"
             >
               <strong>{{ food.name }}</strong>
-              <small>{{ open === food.id ? per100(food) : summary }}</small>
+              <small>{{ isOpen(food) ? per100(food) : summary }}</small>
             </button>
             <button
-              v-if="open === food.id"
+              v-if="isOpen(food)"
               type="button"
               class="quick-food-close"
               :aria-label="'Close ' + food.name"
@@ -234,74 +203,18 @@ function pickTime(event: Event) {
               />
             </button>
           </div>
-          <form
-            v-if="open === food.id"
-            class="quick-food-form"
-            :aria-label="'Log ' + food.name"
-            @submit.prevent="submit(food)"
-          >
-            <FoodAmount
-              v-model="amount"
-              :food="food"
-              :eaten="eaten"
-              :goal="goal"
-              :estimated="uncertain"
-              :disabled="pending.has(food.id)"
-            />
-            <div class="quick-food-options">
-              <div class="quick-food-time" :class="{ 'is-set': time }">
-                <AppIcon name="clock" :size="18" />
-                <span aria-hidden="true">{{
-                  time
-                    ? "Eaten " + time
-                    : day === today()
-                      ? "Eaten now"
-                      : "Eaten at"
-                }}</span>
-                <TimePicker
-                  v-model="time"
-                  label="Eaten at (optional)"
-                  :disabled="pending.has(food.id)"
-                  @click="pickTime"
-                />
-                <button
-                  v-if="time"
-                  type="button"
-                  aria-label="Clear time"
-                  @click="time = ''"
-                >
-                  <AppIcon name="close" :size="15" />
-                </button>
-              </div>
-              <button
-                type="button"
-                :aria-pressed="uncertain"
-                :disabled="pending.has(food.id) || amount?.unit === 'piece'"
-                @click="estimated = !estimated"
-              >
-                <AppIcon name="approximate" :size="18" />Estimated
-              </button>
-            </div>
-            <button
-              type="submit"
-              class="quick-food-log dashboard-primary"
-              :aria-label="
-                (unusual ? 'Log anyway' : 'Log') +
-                (amount ? ', ' + amountText(amount, food) : '') +
-                ' ' +
-                food.name
-              "
-              :disabled="quantity === null || pending.has(food.id) || !ready"
-            >
-              {{
-                pending.has(food.id)
-                  ? "Logging…"
-                  : unusual
-                    ? "Log anyway"
-                    : "Log"
-              }}
-            </button>
-          </form>
+          <QuickAddForm
+            v-if="isOpen(food)"
+            :food="food"
+            :usual="usual"
+            :day="day"
+            :eaten="eaten"
+            :goal="goal"
+            :pending="pending.has(food.id)"
+            :ready="ready"
+            :add="add"
+            @logged="close(food)"
+          />
           <p
             v-if="failure?.foodId === food.id"
             class="quick-food-failure"
@@ -396,88 +309,6 @@ function pickTime(event: Event) {
 .quick-add .quick-food-close {
   border: 0;
   color: var(--muted);
-}
-.quick-add .quick-food-form {
-  --amount-inset: var(--dashboard-panel-padding);
-  display: block;
-  max-width: none;
-  padding: 0 var(--dashboard-panel-padding) 16px;
-}
-.quick-food-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 16px;
-}
-.quick-add .quick-food-options > :is(div, button) {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 6%, var(--panel));
-  color: var(--text);
-  font-size: 0.94rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.quick-add
-  .quick-food-options
-  > :is(.quick-food-time.is-set, [aria-pressed="true"]) {
-  border-color: var(--accent-border);
-  background: var(--accent-surface);
-  color: var(--accent-secondary);
-}
-.quick-add .quick-food-options > .quick-food-time.is-set {
-  padding-inline-end: 34px;
-  white-space: nowrap;
-}
-@media (max-width: 380px) {
-  .quick-food-time.is-set > .app-icon {
-    display: none;
-  }
-}
-.quick-add .quick-food-options > [aria-pressed="true"]:disabled {
-  opacity: 1;
-}
-/* The native field lies invisibly on top, so one tap opens the picker. */
-.quick-food-time > .date-filter {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-.quick-food-time :deep(input) {
-  height: 100%;
-  cursor: pointer;
-}
-.quick-food-time:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.quick-add .quick-food-time > button {
-  position: absolute;
-  inset: 0 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  color: inherit;
-}
-.quick-add .quick-food-log {
-  width: 100%;
-  min-height: 50px;
-  margin-top: 8px;
-  border-radius: 12px;
-  font-size: 1rem;
-  font-weight: 600;
 }
 .quick-food-failure {
   margin: 0;

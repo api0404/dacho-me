@@ -25,7 +25,7 @@ export const changelog: readonly Period[] = [
       [
         "Nutrition",
         "Quick add with the amount scale",
-        "Every food shows the amount you usually log. The plus logs exactly that with one tap, and Undo is available for ten seconds. Tap the name to slide the scale or type another amount, count pieces, and set the time or mark it as estimated. Time and estimate now belong to the food you are adding, not to all foods after it.",
+        "Every food shows the amount you usually log. The plus logs exactly that with one tap, and Undo is available for ten seconds. Tap the name to open the food in place, then slide the scale or type another amount, count pieces, and set the time or mark it as estimated. Time and estimate now belong to the food you are adding, not to all foods after it.",
       ],
       [
         "Home",

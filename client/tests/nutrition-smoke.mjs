@@ -159,6 +159,21 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await quick.getByRole("button", { name: "Close Greek Yogurt 2%" }).click();
     await editor.waitFor({ state: "detached" });
+    // The tapped food stays under the finger, low on the screen and with another food open above it.
+    const tapped = async name => {
+      const row = quick.getByRole("button", { name });
+      const place = async bottom => row.evaluate((el, bottom) => { if (bottom) scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + bottom); return el.getBoundingClientRect().top; }, bottom);
+      const before = await place(90), forms = await page.locator(".quick-food-form").count();
+      await row.evaluate(el => el.click());
+      await page.locator(".quick-food-form").nth(forms).waitFor();
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.equal(await place(), before, "opening a food does not move it at " + width + "px");
+    };
+    await tapped(/^Greek Yogurt 2%/);
+    await tapped(/^Whole Milk/);
+    await quick.getByRole("button", { name: "Close Whole Milk" }).click();
+    await quick.getByRole("button", { name: "Close Greek Yogurt 2%" }).click();
+    assert.equal(await page.locator(".quick-food-form").count(), 0);
 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const layout = await page.locator(".nutrition-columns").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);

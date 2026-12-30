@@ -36,11 +36,12 @@ import JsonExportButton from "../../shared/JsonExportButton.vue";
 import EntryEditor from "./EntryEditor.vue";
 import FoodEditor from "./FoodEditor.vue";
 import FoodDiscovery from "./FoodDiscovery.vue";
-import QuickAddPanel, { type AddDetails } from "./QuickAddPanel.vue";
+import QuickAddPanel from "./QuickAddPanel.vue";
 import {
   entryRequest,
   fullAmount,
   loggedQuantity,
+  type AddDetails,
   type Amount,
 } from "./log-amount";
 import { undoEntry } from "../palette/undo";
@@ -125,7 +126,7 @@ const foodDraft = ref<Food | "new">();
 const customFoodName = ref("");
 const editing = ref<string>();
 /** The food in Quick add whose amount is being set. */
-const openFood = ref<string>();
+const openFoods = ref<string[]>([]);
 const addFailure = ref<{ foodId: string; text: string }>();
 const pendingFoods = reactive(new Set<string>());
 const pendingEntries = reactive(
@@ -433,7 +434,7 @@ async function handleDiscovered(
       await quickAdd(food, { unit: "base", value: amount });
       return;
     }
-    openFood.value = food.id;
+    openFoods.value = [food.id];
   } else if (tab.value === "Foods") {
     foodSearch.value = food.name;
     category.value = "";
@@ -745,7 +746,7 @@ onActivated(() => {
         <div class="nutrition-columns dashboard-panels">
           <QuickAddPanel
             v-model:search="quickSearch"
-            v-model:open="openFood"
+            v-model:open="openFoods"
             :foods="foods"
             :catalog-loaded="catalogLoaded"
             :loading="loading"
