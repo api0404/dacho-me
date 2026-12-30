@@ -86,8 +86,7 @@
   margin-top: 8px;
   border-top: 1px solid var(--line);
 }
-.training-split,
-.training-program-grid {
+.training-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--dashboard-gap);
@@ -109,9 +108,6 @@
 .training-page h3 {
   margin: 0;
   font-size: 1rem;
-}
-.training-program-grid article > .muted {
-  margin-top: 2px;
 }
 .training-plan-slots,
 .training-recent-list {
@@ -210,11 +206,6 @@
 @media (min-width: 740px) {
   .training-split {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@media (max-width: 680px) {
-  .training-program-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 .training-preview-meta {
@@ -665,33 +656,29 @@
   font-size: clamp(0.95rem, 4vw, 1.45rem);
 }
 
-/* Training overview: section headings are not sticky page filter toolbars. */
-.training-program-heading,
-.training-overview-section > .training-section-title {
-  padding-block: 0.35rem 0.65rem;
-  border-bottom: 1px solid var(--line);
+/* Training overview: the next workout leads, the rest are rows in cards. */
+.training-columns {
+  display: grid;
+  gap: var(--dashboard-gap);
 }
-.training-program-heading h2,
-.training-overview-section .training-section-title h2 {
-  font-size: 1rem;
-  font-weight: 550;
+@media (min-width: 860px) {
+  .training-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .training-next .training-plan-slots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+  }
 }
-.training-program-meta {
+.training-page .training-program-meta {
   display: flex;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-block: 0.55rem;
-  font-size: 0.85rem;
-}
-.training-program-grid {
-  align-items: start;
-}
-.training-program-grid.training-program-detail {
-  grid-template-columns: minmax(0, 1fr);
-}
-.training-plan-day {
-  min-width: 0;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 0 0 4px;
+  font-size: 0.82rem;
 }
 .training-plan-day-heading {
   display: flex;
@@ -700,13 +687,20 @@
   gap: 0.5rem;
   color: inherit;
   text-decoration: none;
-  padding-block-end: 0.6rem;
+  padding-block-end: 0.7rem;
 }
-.training-plan-day-heading h3,
-.training-plan-day-heading small {
+.training-plan-day-heading > div {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-a.training-plan-day-heading:hover h3,
+.training-page .training-plan-day-heading h2 {
+  margin: 0;
+}
+.training-page .training-next h2 {
+  margin-block: 2px 4px;
+  font-size: 1.8rem;
+}
+a.training-plan-day-heading:hover h2,
 .training-slot-link:hover {
   text-decoration: underline;
 }
@@ -714,17 +708,16 @@ a.training-plan-day-heading:hover h3,
   flex-shrink: 0;
   color: var(--muted);
 }
-.training-next-workout {
-  margin-block: -0.2rem 0.55rem;
-}
 .training-plan-slots li {
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto);
   align-items: baseline;
-  padding-block: 0.45rem;
+  padding-block: 0.6rem;
+}
+.training-plan-slots strong {
+  font-weight: 550;
 }
 .training-plan-slots li > :first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .training-plan-slots li > span {
   max-width: min(24ch, 100%);
@@ -733,18 +726,58 @@ a.training-plan-day-heading:hover h3,
   overflow-wrap: anywhere;
 }
 .training-slot-link {
+  padding-block: 10px;
+  margin-block: -10px;
   color: inherit;
   text-decoration: none;
 }
-.training-overview-section .activity-session-link {
+.training-rows .activity-session-link {
   min-width: 0;
-  padding-block: 0.55rem;
+  min-height: 44px;
+  padding-block: 0.6rem;
 }
-.training-performance-change {
+.training-rows > .activity-session-link:last-child {
+  border-bottom: 0;
+  padding-block-end: 0;
+}
+.training-rows > .activity-session-link:first-child {
+  padding-block-start: 0;
+}
+.training-rows .app-icon {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.training-rows > p {
+  margin-block-end: 0;
+}
+.training-rows > details {
+  margin-block-start: 0.55rem;
+  font-size: 0.85rem;
+}
+.training-rows > details > summary {
+  min-height: 44px;
+  align-content: center;
+}
+.training-row-value {
   text-align: end;
-  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.training-program > details {
-  margin-block-start: 0.55rem;
+.training-row-value strong {
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.training-rows .dashboard-heading > a {
+  padding-block: 12px;
+  margin-block: -12px;
+}
+.training-rows .dashboard-heading > span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.dashboard-page .training-links {
+  padding-block: 0;
+}
+.training-page .training-links > .activity-session-link {
+  min-height: 56px;
+  padding-block: 0;
 }

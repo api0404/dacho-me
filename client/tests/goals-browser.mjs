@@ -75,6 +75,16 @@ try{
  assert.equal(await page.locator('.goal-group.dashboard-panel').count(),2);
  assert.ok(await page.locator('.goal-group').first().evaluate(el=>parseFloat(getComputedStyle(el).paddingTop)>=14));
  assert.ok(await page.locator('.goal-row progress').first().evaluate(el=>el.getBoundingClientRect().height)>=12);
+ // The page leads with the same progress as Home, not with the share of the target.
+ const weightRow=page.locator('.goal-row').filter({has:page.getByRole('heading',{name:'Body weight',exact:true})});
+ assert.equal(await weightRow.locator('.goal-progress-line > strong').textContent(),'6%');
+ assert.match(await weightRow.getByRole('progressbar').getAttribute('aria-label'),/^Body weight progress since the start, \d+% expected today$/);
+ assert.equal(await weightRow.getByText('5 kg to go',{exact:true}).isVisible(),true);
+ assert.equal(await weightRow.getByText('94%').count(),0);
+ assert.equal(await weightRow.evaluate(el=>{
+  const mark=el.querySelector('.goal-progress-expected').getBoundingClientRect(),bar=el.querySelector('progress').getBoundingClientRect();
+  return Math.round((mark.left+mark.width/2-bar.left)/bar.width*100)+'% expected today';
+ }),(await weightRow.getByText(/expected today/).textContent()).match(/\d+% expected today/)[0],'the mark stands where the text says');
  assert.equal(imports,0);
  const origin=await page.evaluate(()=>performance.timeOrigin);
  for(const width of [320,375,390,430,1280]){
@@ -133,6 +143,10 @@ try{
  await editor.getByRole('button',{name:'Save goal',exact:true}).click();
  await editor.waitFor({state:'hidden'});
  assert.equal(requests.at(-1).baseline,null);
+ const lead=page.locator('.goal-detail-lead');
+ await lead.getByText('No starting point recorded, so progress cannot be measured yet.',{exact:true}).waitFor();
+ assert.equal(await lead.getByRole('progressbar').count(),0,'no 0% without a starting point');
+ assert.match(await lead.locator('.goal-schedule').textContent(),/kg estimated strength to go/);
  await page.getByRole('link',{name:'All goals',exact:true}).click();
  await page.getByRole('button',{name:'New goal',exact:true}).click();
  const create=page.getByRole('dialog',{name:'New goal',exact:true});

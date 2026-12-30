@@ -349,6 +349,9 @@ try {
   await page.locator(".nutrition-history-primary").getByText("2,800 kcal", { exact: true }).waitFor();
   await coverage.getByText("2 / 30",{exact:true}).waitFor();
   assert.equal(await page.locator(".nutrition-history-over").count(), 0);
+  assert.match(await untracked.first().innerText(), /Untracked/);
+  assert.doesNotMatch(await untracked.first().innerText(), /\b0\b|kcal/, "a missing day is not zero");
+  assert.ok((await untracked.first().boundingBox()).height <= 48, "untracked days take one line");
   const goalInReach = await page.locator(".nutrition-history-bar").first().evaluate(track => {
     const marker = track.querySelector(".nutrition-history-goal").getBoundingClientRect();
     return Math.abs(marker.left + marker.width / 2 - track.getBoundingClientRect().right) < 1;
@@ -369,7 +372,13 @@ try {
   await dailyIntake.getByText(/^Target [\d,]+ kcal$/).waitFor();
   await tabs.getByRole("link", { name: "Foods" }).click();
   await page.getByRole("heading", { name: "Food catalog" }).waitFor();
-  await page.getByText(/Verified label/).first().waitFor();
+  // On a phone the list leaves out where the values come from; the editor shows it.
+  await page.getByRole("button", { name: /^Edit Greek Yogurt 2%/ }).click();
+  const source = page.locator(".food-edit").getByRole("combobox", { name: "Nutrition data source" });
+  await source.waitFor();
+  assert.equal(await source.evaluate(select => select.selectedOptions[0].text), "Verified label");
+  await page.locator(".food-sheet").getByRole("button", { name: "Close", exact: true }).click();
+  await source.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Test oats");
   const form = page.locator(".food-edit");

@@ -222,7 +222,10 @@ async function desktop() {
   assert.equal(await page.evaluate(() => location.search + location.hash), "#foods");
   assert.equal(state.created, 0);
   assert.equal(await palette.isVisible(), false);
-  // The same from the page itself, with a form already open.
+  // Closing the form stays on Foods, and the same works from the page itself.
+  await page.keyboard.press("Escape");
+  await form.waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => location.pathname + location.search + location.hash), "/nutrition#foods");
   await page.waitForFunction(() => !history.state?.dachoSheet);
   await page.keyboard.press("Control+k");
   await input.fill("amaranth");

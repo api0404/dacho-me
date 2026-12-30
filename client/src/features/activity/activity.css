@@ -4,8 +4,24 @@
 }
 
 .steps-summary-link {
-  border-block-end: 1px solid var(--line);
-  padding-block: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: start;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.steps-summary-link .home-number {
+  line-height: 2.1rem;
+}
+.steps-summary-link > .app-icon {
+  align-self: center;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .dashboard-page .steps-summary-link:hover {
+    background: var(--panel-hover);
+  }
 }
 .steps-period-chart {
   display: grid;
@@ -59,14 +75,6 @@
     overflow-x: auto;
   }
 }
-.training-program-summary .activity-session-link {
-  border-bottom: 0;
-  padding-block: 0;
-}
-.training-program-summary article {
-  min-width: 0;
-}
-
 .activity-week-heading {
   display: flex;
   align-items: baseline;

@@ -26,11 +26,6 @@
 .home-weight-details {
   flex: 1;
 }
-.home-weight-summary {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-}
 .home-weight-chart {
   display: flex;
   flex: 1 1 auto;

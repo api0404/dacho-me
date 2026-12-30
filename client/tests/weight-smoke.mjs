@@ -160,7 +160,7 @@ try {
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("30");
   await mobile.getByText("Not enough recent trend data for a projection.").waitFor();
   assert.equal(await mobile.locator(".key-projection").count(), 0);
-  await mobile.locator(".weight-target-projection").getByText("Not enough recent measurements for a reliable estimate.").waitFor();
+  await mobile.locator(".weight-goal").getByText("Not enough recent measurements for a reliable estimate.").waitFor();
   await mobile.getByRole("combobox", { name: "Projection", exact: true }).selectOption("0");
 
   await mobile.getByRole("img", { name: /Weight in kilograms/ }).focus();
@@ -211,7 +211,7 @@ try {
   const desktop = await open(1280);
   const chart = desktop.getByRole("img", { name: /Weight in kilograms/ });
   const key = desktop.locator(".weight-chart-key");
-  await key.getByText("7-day trend").waitFor();
+  await key.getByText("7-day average").waitFor();
   await assertAlignedAddButton(desktop, false);
   await desktop.getByRole("button", { name: "Add time or note" }).click();
   await assertAlignedAddButton(desktop, true);
@@ -245,20 +245,21 @@ try {
   records = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(offset =>
     create({ day: daysAgo(offset), kg: 77 - 0.06 * offset }));
   const targetPage = await open(320);
-  const targetCard = targetPage.locator(".weight-target-projection");
+  const targetCard = targetPage.locator(".weight-goal");
   const chartHorizon = targetPage.getByRole("combobox", { name: "Projection", exact: true });
-  await targetCard.getByRole("heading", { name: "Projected target date" }).waitFor();
+  await targetCard.getByText("7.4 kg to 84.2 kg", { exact: true }).waitFor();
   assert.equal(await chartHorizon.inputValue(), "0");
   const estimatedDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/Vienna" })
     .format(new Date(daysAgo(-120) + "T12:00:00Z"));
-  await targetCard.getByText(estimatedDate, { exact: true }).waitFor();
-  await targetCard.getByText(/84\.2 kg.*\+0\.42 kg\/week/).waitFor();
+  await targetCard.getByText("At this rate on " + estimatedDate, { exact: true }).waitFor();
+  await targetPage.locator(".weight-current").getByText("+0.42 kg per week").waitFor();
+  assert.equal(await targetPage.getByText(/per week|\/week/).count(), 1, "One rate on the page");
   assert.equal(await targetPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await chartHorizon.selectOption("90");
   await targetPage.locator(".key-projection").waitFor();
-  await targetCard.getByText(estimatedDate, { exact: true }).waitFor();
+  await targetCard.getByText("At this rate on " + estimatedDate, { exact: true }).waitFor();
   await chartHorizon.selectOption("0");
-  await targetCard.getByText(estimatedDate, { exact: true }).waitFor();
+  await targetCard.getByText("At this rate on " + estimatedDate, { exact: true }).waitFor();
   settings = { ...settings, target:75, direction:"loss" };
   await targetPage.reload();
   await targetCard.getByText("The recent trend is moving away from your goal.").waitFor();
@@ -276,6 +277,11 @@ try {
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist.*1.45/ }).waitFor();
   await assertHeaderExport(unconfigured, "body");
+  const shown = await unconfigured.locator(".overview-metric > span").allTextContents();
+  const listed = await unconfigured.locator(".latest-row > span:first-child").allTextContents();
+  assert.ok(shown.length && shown.every(name => !listed.some(row => row.startsWith(name))), "each value appears once");
+  assert.equal(await unconfigured.locator(".overview-metric strong, .latest-row strong").filter({ hasText: "—" }).count(), 0, "missing values take no tile or row");
+  await unconfigured.getByText(/Not measured yet: Height/).waitFor();
   await assertPanelSpacing(unconfigured);
   assert.equal(await unconfigured.getByLabel("Date", { exact: true }).count(), 0, "Overview has no open session");
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist.*1.45/ }).click();
@@ -363,15 +369,32 @@ try {
   const linked=await open(390);
   await linked.locator('.weight-goal-context').getByText('Winter milestone',{exact:true}).waitFor();
   assert.equal(await linked.getByRole('button',{name:'Edit target weight'}).count(),0);
-  assert.equal(await linked.getByRole('link',{name:'View goal',exact:true}).getAttribute('href'),'/goals?goal=weight-goal');
-  const distance=linked.locator('.weight-stats > div').filter({has:linked.getByText('7-day average below target',{exact:true})});
-  await distance.getByText('0.67 kg',{exact:true}).waitFor();
+  assert.equal(await linked.getByRole('link',{name:'Winter milestone',exact:true}).getAttribute('href'),'/goals?goal=weight-goal');
+  await linked.locator('.weight-current').getByText('81.3',{exact:true}).waitFor();
+  await linked.locator('.weight-goal').getByText('0.7 kg to 82 kg',{exact:true}).waitFor();
+  await linked.locator('.weight-goal').getByText(/due 13 Feb 2027/).waitFor();
   for(const width of [320,375,390,430,1280]){
     await linked.setViewportSize({width,height:900});
     await assertAlignedAddButton(linked,false);
     assert.ok(await linked.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await linked.screenshot({path:`/tmp/dacho-refinement/body-${width}.png`,fullPage:true});
   }
+  // The page and the card on Home show the same weight, rate and distance.
+  records=Array.from({length:18},(_,i)=>create({day:daysAgo(i),kg:80-i*.05+(i%3)*.2}));
+  await linked.reload();
+  await linked.locator('.weight-current').getByText(/per week/).waitFor();
+  const lines=async root=>(await root.innerText()).split('\n').map(line=>line.trim()).filter(line=>line&&!line.startsWith('Latest'));
+  const onPage=[...await lines(linked.locator('.weight-current')),await linked.locator('.weight-goal > strong').innerText()];
+  await linked.goto(base+'/home');
+  await linked.locator('.home-weight .weight-summary').waitFor();
+  assert.deepEqual(await lines(linked.locator('.home-weight .weight-summary')),onPage);
+  // The plus on both leads straight to the input.
+  await linked.getByRole('link',{name:'Log weight',exact:true}).click();
+  await linked.waitForFunction(()=>document.activeElement?.matches('.weight-add-form input[role="spinbutton"]'));
+  await linked.getByRole('heading',{name:'Overview'}).scrollIntoViewIfNeeded();
+  await linked.getByRole('spinbutton',{name:'Weight (kg)',exact:true}).blur();
+  await linked.getByRole('link',{name:'Log weight',exact:true}).click();
+  await linked.waitForFunction(()=>document.activeElement?.matches('.weight-add-form input[role="spinbutton"]'));
   await linked.close();
   console.log("Weight smoke passed: empty state, mobile logging, same-day entries, editing, removal, target, chart tooltips and ranges");
 } finally {

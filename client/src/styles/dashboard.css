@@ -340,14 +340,14 @@ body.app-surface {
 }
 .dashboard-page:not(.home-page)
   :is(.dashboard-heading, .training-section-title, .pages-heading)
-  > a {
+  > a:not(.widget-header-action) {
   color: var(--muted);
   font-size: 0.82rem;
   text-decoration: none;
 }
 .dashboard-page:not(.home-page)
   :is(.dashboard-heading, .training-section-title, .pages-heading)
-  > a:hover {
+  > a:not(.widget-header-action):hover {
   color: var(--text);
   text-decoration: underline;
 }
@@ -445,7 +445,7 @@ body.app-surface {
 /* Text links keep their size but get a comfortable tap area. */
 .dashboard-page
   :is(
-    .dashboard-heading > a,
+    .dashboard-heading > a:not(.widget-header-action),
     .training-section-title > a,
     .training-preview-meta > a,
     .training-session h3 > a,

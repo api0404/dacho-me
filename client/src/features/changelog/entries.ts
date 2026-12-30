@@ -9,6 +9,36 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Nutrition",
+        "See what a food is made of",
+        "Open a food in Foods to see its components: the BLS name and code, the grams per 100 g or ml, and whether they were estimated or verified. The vitamins, minerals and fatty acids under Nutrients come from these. You also see when a food is not counted yet, when its unit changed, and when the components do not match its calories or macros.",
+      ],
+      [
+        "Body",
+        "Weight starts with your average and trend",
+        "The Weight page leads with your 7-day average, the change per week and the trend. All three are the same as on the Weight card on Home; there is no second rate any more. What is left to your goal, the expected date and the deadline stand together below the chart. A projection is dashed and starts at a line marked Today. The plus at the top takes you straight to the input.",
+      ],
+      [
+        "Nutrition",
+        "A compact list of your foods",
+        "Every row under Foods now shows calories, protein, carbs and fat per 100 g or ml. Search and filters take less room. Tap a row to open the food on top of the list; when you close it, you are where you were.",
+      ],
+      [
+        "Goals",
+        "Goals show the same progress as Home",
+        "The Goals page now leads with your progress since the start, like Home, instead of how close your current value is to the target. A mark on the same bar shows where you would be today on a straight line to the deadline. What is left is given in kilograms or repetitions. A goal without a starting point says so instead of showing a percentage. The share of the target is still in the details of each goal.",
+      ],
+      [
+        "Activity",
+        "Training starts with your next workout",
+        "The next workout and its exercises lead the Training page. The other days of your program, your recent strength gains, how closely you followed the plan, and Gym occupancy stand below it as cards. Tap a day for its exercises and targets. Your steps on the Sessions page now have a card as well.",
+      ],
+      [
+        "Workspace",
+        "Less to scroll in measurements, history and analytics",
+        "Under Body, Measurements, each value appears once, and what you have not measured yet is one line. In the nutrition history, days without entries take one short line. In Analytics, results come right after the settings, with your saved queries below.",
+      ],
+      [
+        "Nutrition",
         "See your vitamins and minerals",
         "The new Nutrients tab shows what you get on an average complete day over 7, 30 or 90 days, compared with the values of DGE/ÖGE, EFSA or NASEM for your age and sex. What is low or close to an upper limit comes first, with the foods behind it. Tap a nutrient for the last five weeks, its biggest sources and where the target comes from. For vitamin D and omega-3 you can try out what more fish or eggs would change. Enter your date of birth and sex in Settings under Account, and choose the source under Tracking preferences. Without date of birth and sex you see the amounts without a rating. A connected assistant gets the same ratings, but not your date of birth.",
       ],

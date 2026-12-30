@@ -9,6 +9,7 @@ import {
   withUsualPortions,
   withDayTargets,
 } from "./queries.js";
+import { readFoodComponents } from "./components.js";
 import { importReference, searchBls, searchOff } from "./discovery.js";
 import { readProfile, saveSource } from "./nutrient-assessment.js";
 import { nutrientPeriods, readNutrientView } from "./nutrient-view.js";
@@ -84,6 +85,10 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       typeof input.revision === "string" ? input.revision : undefined,
     );
   });
+  app.get<{ Params: { id: string } }>(
+    "/nutrition/foods/:id/components",
+    (request) => readFoodComponents(user(request), request.params.id),
+  );
 
   app.get<{ Querystring: { date?: string } }>(
     "/nutrition/day",

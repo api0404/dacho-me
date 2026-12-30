@@ -23,6 +23,17 @@ export interface Food {
   uses?: number;
   portions?: ({ quantity: number } | { pieces: number })[];
 }
+/** The reference foods whose nutrients count for a food, null without a link. */
+export interface FoodComponents {
+  mapping: {
+    unit: "g" | "ml";
+    status: "estimated" | "verified";
+    /** Grams per 100 g or ml. The name is null if the release lacks the code. */
+    components: { code: string; grams: number; name: string | null }[];
+  } | null;
+  /** Per 100 g or ml: the food's own value and what its components add up to. */
+  macroWarnings: { macro: keyof Macros; food: number; components: number }[];
+}
 export interface Entry {
   id: string;
   foodId: string | null;

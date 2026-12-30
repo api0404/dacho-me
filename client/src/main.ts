@@ -7,6 +7,7 @@ import "./styles/dashboard.css";
 import "./styles/skeleton.css";
 import { navigate, installNavigation } from "./shared/navigation";
 import "./styles/mobile.css";
+import "./styles/widgets.css";
 import { registerPwa } from "./shared/mobile/pwa";
 import { installDialogLifecycle } from "./shared/mobile/dialogs";
 import { appSite, publicSite } from "./shared/hosts";

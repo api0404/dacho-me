@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import FoodComposition from "./FoodComposition.vue";
 import type { Food } from "./types";
 const props = defineProps<{
   food?: Food;
@@ -57,7 +58,7 @@ async function save() {
 
 <template>
   <form class="food-edit" @submit.prevent="save">
-    <h3>{{ food.name || (props.food ? "Edit food" : "New food") }}</h3>
+    <FoodComposition v-if="props.food" :food="props.food" />
     <label
       >Name<input v-model.trim="food.name" maxlength="150" required
     /></label>

@@ -1,0 +1,156 @@
+/* Building blocks shared by the cards on Home and the pages behind them.
+   Home sets the --home-* and --widget-* tokens; pages use the fallbacks. */
+.widget-header-action {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  font-size: var(--home-label-size, 0.82rem);
+  font-weight: 550;
+  text-decoration: none;
+}
+/* The tap area reaches past the button that is drawn. */
+.widget-header-action::before {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+.home-card-heading .widget-header-action .app-icon {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+.widget-header-action-text {
+  padding: 0 13px 0 10px;
+}
+@media (hover: hover) {
+  .widget-header-action:hover {
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+  }
+}
+.widget-header-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+.home-number {
+  margin: 4px 0;
+  font-weight: 600;
+  font-size: var(--home-hero-size, 1.8rem);
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.home-number small {
+  font: inherit;
+  font-size: 0.86rem;
+  color: var(--muted);
+  font-weight: 450;
+  letter-spacing: 0;
+}
+.home-number.widget-metric-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.35rem;
+}
+/* Paragraphs on account pages are muted; the leading number is not. */
+.account-page .home-number.widget-metric-value {
+  color: var(--text);
+}
+.home-number.widget-metric-large {
+  font-size: 2.5rem;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+.home-number.widget-metric-compact {
+  font-size: var(--home-compact-metric-size, 1.2rem);
+}
+.home-number.widget-metric-secondary {
+  font-size: var(--home-secondary-metric-size, 1.5rem);
+}
+.widget-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--home-space-xs, 4px);
+  min-width: 0;
+}
+.widget-metric-label {
+  font-size: var(--widget-label, 0.82rem);
+  color: var(--muted);
+  line-height: 1.35;
+  margin: 0;
+}
+.widget-metric-value {
+  margin: 0;
+}
+.widget-text-value {
+  font-size: var(--home-text-hero-size, 1.3rem);
+  letter-spacing: -0.02em;
+}
+.widget-metric-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: var(--widget-label, 0.82rem);
+  line-height: 1.35;
+}
+:is(.widget-metric-context, .widget-metric-label) strong {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.widget-progress {
+  display: block;
+  appearance: none;
+  border: 0;
+  width: 100%;
+  min-width: 0;
+  height: var(--home-track-size, 6px);
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+  accent-color: var(--widget-progress-ink, var(--accent));
+}
+.widget-progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.widget-progress::-webkit-progress-value {
+  background: var(--widget-progress-ink, var(--accent));
+  border-radius: 4px;
+}
+.widget-progress::-moz-progress-bar {
+  background: var(--widget-progress-ink, var(--accent));
+  border-radius: 4px;
+}
+@container (max-width:240px) {
+  .home-number.widget-metric-large {
+    font-size: 2.1rem;
+  }
+  .widget-text-value {
+    font-size: 1.15rem;
+  }
+  .home-number.widget-metric-secondary {
+    font-size: 1.25rem;
+  }
+}
+@container (max-width:155px) {
+  .home-number:not(
+    .widget-metric-compact,
+    .widget-metric-secondary,
+    .widget-text-value
+  ) {
+    font-size: 1.65rem;
+  }
+}

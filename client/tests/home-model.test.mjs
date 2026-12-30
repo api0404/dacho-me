@@ -456,3 +456,21 @@ test("the foods of quick add survive a reload, and damaged settings do not", () 
   assert.equal(restore(undefined), undefined);
   assert.equal(restoreHomeLayout([{ id: "weight", visible: true, quickFood: saved }])[0].quickFood, undefined);
 });
+
+test("the Weight card and page describe an average, a single weight, a range and a reached goal alike", async () => {
+  const summaryBuild = await build({ entryPoints: [new URL("../src/features/weight/summary.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+  const { weightSummary } = await import("data:text/javascript;base64," + Buffer.from(summaryBuild.outputFiles[0].text).toString("base64"));
+  const entry = (day, kg) => ({ id: day, day, kg, time: "", stamp: day, recordedAt: day, revision: "", source: "" });
+  const describe = (entries, settings) => weightSummary(weightOverview(entries, "2026-12-10", settings?.target), "2026-12-10", "2026-12-10", settings);
+  const week = ["2026-12-08", "2026-12-09", "2026-12-10"].map(day => entry(day, 80));
+  assert.deepEqual([describe([]).value, describe([]).rate, describe([]).gap, describe([]).goal], [undefined, "", null, ""]);
+  const single = describe([entry("2026-12-10", 80)], { target: 82 });
+  assert.deepEqual([single.context, single.rate, single.gap], ["Today", "", 2]);
+  const range = { target: 75, activeGoal: { targetMax: 78 } };
+  assert.equal(describe(week, range).gap, -2, "the nearer end of the range counts");
+  assert.equal(describe(week, { target: 78, direction: "gain" }).goal, "At target");
+  // Two full weeks without a long enough trend fall back to the difference of the averages.
+  const fallback = describe([...["2026-12-01", "2026-12-02", "2026-12-03"].map(day => entry(day, 80.5)), ...week]);
+  assert.match(fallback.rate, /^−0[.,]5 kg$/);
+  assert.match(describe([...["2026-12-01", "2026-12-02", "2026-12-03"].map(day => entry(day, 80)), ...week]).rate, /^±0 kg$/);
+});

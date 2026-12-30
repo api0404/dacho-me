@@ -168,7 +168,7 @@ function quick(food: Food, usual?: Amount) {
           <div class="quick-food-row">
             <button
               type="button"
-              class="quick-food-name"
+              class="food-row-name"
               :aria-expanded="isOpen(food)"
               @click="toggle(food)"
             >
@@ -258,44 +258,14 @@ function quick(food: Food, usual?: Amount) {
   gap: 8px;
   padding-inline-end: var(--dashboard-panel-padding);
 }
-.quick-add .quick-food-name {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  width: auto;
-  min-width: 0;
-  min-height: 60px;
-  padding: 8px 0 8px var(--dashboard-panel-padding);
-  border: 0;
-  text-align: start;
-}
-.quick-add .quick-food-name:hover {
-  background: transparent;
-}
 @media (hover: hover) {
   .quick-food:not(.is-open) .quick-food-row:hover {
     background: var(--panel-hover);
   }
 }
-.quick-food-name > strong {
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: 600;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.is-open .quick-food-name > strong {
+.is-open .food-row-name > strong {
   overflow-wrap: anywhere;
   white-space: normal;
-}
-.quick-food-name > small {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.87rem;
-  font-variant-numeric: tabular-nums;
 }
 .quick-add :is(.quick-food-add, .quick-food-close) {
   display: grid;
