@@ -31,7 +31,7 @@ import {
 import { journalHref, type Entry } from "../journal/model";
 import { daysLabel, type Overview } from "../goals/model";
 import type { DiscoveryResult, QueryResult, Saved } from "../analytics/model";
-import { dateAt, trainingOverview } from "./model";
+import { dateAt, rankedInsight, trainingOverview } from "./model";
 import type { HomeCard } from "./layout";
 import { widgetDefinition } from "./widgetRegistry";
 export type Ranked = { name: string; milliseconds: number };
@@ -936,7 +936,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         action: "Open journal",
       };
     case "insight": {
-      const item = s.insight?.insights[0];
+      const item = rankedInsight(s.insight);
       return {
         value: item?.spearman != null ? num(item.spearman, 2) : "—",
         detail: item?.label ?? "No ranked insight available",

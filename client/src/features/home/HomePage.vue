@@ -55,6 +55,7 @@ import {
   trainingOverview,
   weightOverview,
   movementForDay,
+  rankedInsight,
 } from "./model";
 import {
   defaultHomeLayout,
@@ -255,7 +256,7 @@ function matchesData(card: HomeCard) {
         : undefined,
     insightAvailable:
       extras.value.insight && sourceReady.insight
-        ? extras.value.insight.insights.length > 0
+        ? rankedInsight(extras.value.insight) !== undefined
         : undefined,
     desktopSyncAgeHours:
       available.value.digital && syncAges.length && sourceReady.sync
