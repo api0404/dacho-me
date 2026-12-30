@@ -625,7 +625,10 @@ try {
     await page.setViewportSize({ width, height: 860 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "training plan fits " + width + "px");
   }
-  await program.getByRole("link", { name: /Limbs B.*sets/ }).click();
+  assert.equal(await program.locator(".training-next").getByRole("heading", { level: 2 }).count(), 1, "the next workout leads");
+  assert.ok(await page.evaluate(() => document.querySelector(".training-next").getBoundingClientRect().top < document.querySelector("#program-heading").getBoundingClientRect().top));
+  assert.deepEqual(await page.locator(".training-rows").getByRole("heading", { level: 2 }).allTextContents(), ["Current program", "Performance", "Plan adherence"]);
+  await program.locator(".training-next").getByRole("link", { name: /Limbs B.*sets/ }).click();
   await page.getByText("Quadrizeps", { exact: true }).waitFor();
   assert.equal(await page.getByText(/^Updated /).count(), 1);
   await page.getByText(/Technique focus/).waitFor();

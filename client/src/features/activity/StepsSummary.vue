@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
+import AppIcon from "../../shared/mobile/AppIcon.vue";
+import WidgetMetric from "../home/WidgetMetric.vue";
 import {
   extendedNumber,
   observedHours,
@@ -24,14 +26,16 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <a href="/training#movement" class="activity-session-link steps-summary-link">
-    <div>
-      <small>Steps today</small><strong>{{ fmt(today?.steps) }}</strong>
-    </div>
-    <div>
-      <small>7-day average</small
-      ><strong>{{ fmt(history && recentStepAverage(history)) }}</strong>
-    </div>
-    <small>Steps ›</small>
+  <a
+    href="/training#movement"
+    class="dashboard-panel dashboard-inset steps-summary-link"
+  >
+    <WidgetMetric label="Steps today" :value="fmt(today?.steps)" />
+    <WidgetMetric
+      secondary
+      label="7-day average"
+      :value="fmt(history && recentStepAverage(history))"
+    />
+    <AppIcon name="right" :size="18" />
   </a>
 </template>

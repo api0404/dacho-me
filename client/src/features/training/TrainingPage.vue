@@ -8,6 +8,7 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
+import SectionHeading from "../../shared/SectionHeading.vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import {
   computed,
@@ -196,6 +197,29 @@ const nextWorkout = computed(() => {
   return overview.planned.length && !overview.logged.length
     ? { name: overview.planned[0].name, day }
     : overview.next;
+});
+const nextDay = computed(() =>
+  data.value?.program.days.find((day) => day.name === nextWorkout.value?.name),
+);
+const nextWorkoutLabel = computed(() =>
+  nextWorkout.value?.day === today()
+    ? "Next workout · Today"
+    : "Next workout · " + dateLabel(nextWorkout.value?.day ?? null),
+);
+const otherDays = computed(
+  () => data.value?.program.days.filter((day) => day !== nextDay.value) ?? [],
+);
+const daySummary = (day: Analytics["program"]["days"][number]) =>
+  [day.weekday, number(day.sets) + " sets"].filter(Boolean).join(" · ");
+const programMeta = computed(() => {
+  const program = data.value?.program;
+  return [
+    program?.title,
+    program?.currentWeek ? "Week " + program.currentWeek : "",
+    program?.version,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 });
 const recentAdherence = computed(() =>
   sessions.value
@@ -903,207 +927,247 @@ onMounted(() => {
           </p>
         </section>
 
-        <section v-if="active === 'Workouts'" class="training-program">
-          <div class="training-section-title training-program-heading">
-            <h2>Current program</h2>
-            <span v-if="updatedPlan" class="muted"
-              >Updated {{ dateLabel(updatedPlan) }}</span
-            >
-          </div>
-          <div class="training-program-meta muted">
-            <span>{{
-              [
-                data.program.title,
-                data.program.currentWeek
-                  ? "Week " + data.program.currentWeek
-                  : "",
-                data.program.version,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            }}</span>
-            <span v-if="!programDay && data.program.days.length"
-              >{{ data.program.days.length }} days ·
-              {{ number(data.program.sets) }} sets</span
-            >
-          </div>
-          <div
-            v-if="data.program.days.length"
-            class="training-program-grid"
-            :class="{ 'training-program-detail': programDay }"
-          >
-            <article
-              v-for="day in data.program.days.filter(
-                (item) => !programDay || item.name === programDay,
-              )"
-              :key="day.providerWorkoutId ?? day.name"
-              :id="day.name"
-              class="dashboard-panel dashboard-inset training-plan-day"
-            >
-              <a
-                v-if="!programDay"
-                :href="programHref(day.name)"
-                class="training-plan-day-heading"
-                @click="follow"
-              >
-                <div>
-                  <h3>{{ day.name }}</h3>
-                  <small>{{
-                    [day.weekday, number(day.sets) + " sets"]
-                      .filter(Boolean)
-                      .join(" · ")
-                  }}</small>
-                </div>
-                <AppIcon name="right" :size="18" />
-              </a>
-              <div v-else class="training-plan-day-heading">
-                <div>
-                  <h3>{{ day.name }}</h3>
-                  <small>{{
-                    [day.weekday, number(day.sets) + " sets"]
-                      .filter(Boolean)
-                      .join(" · ")
-                  }}</small>
-                </div>
-              </div>
-              <small
-                v-if="nextWorkout?.name === day.name"
-                class="training-next-workout"
-                >{{
-                  nextWorkout.day === today()
-                    ? "Next workout · Today"
-                    : "Next workout · " + dateLabel(nextWorkout.day)
-                }}</small
-              >
-              <ol class="training-plan-slots">
-                <li v-for="slot in day.slots" :key="slot.id">
-                  <a
-                    v-if="slotHref(slot)"
-                    :href="slotHref(slot)"
-                    class="training-slot-link"
-                    @click="follow"
-                    ><strong>{{ slot.name }}</strong></a
-                  >
-                  <strong v-else>{{ slot.name }}</strong>
-                  <span>{{ programTargetLabel(slot) }}</span>
-                  <small
-                    v-if="programDay && (slot.muscle || programNote(slot))"
-                    >{{
-                      [slot.muscle, programNote(slot)]
-                        .filter(Boolean)
-                        .join(" · ")
-                    }}</small
-                  >
-                </li>
-              </ol>
-            </article>
-          </div>
-          <p v-else class="muted">No active program slots are available.</p>
+        <section
+          v-if="active === 'Workouts' && programDay"
+          class="training-program dashboard-stack"
+        >
           <p
-            v-if="
-              programDay &&
-              !data.program.days.some((day) => day.name === programDay)
-            "
+            v-if="programMeta || updatedPlan"
+            class="training-program-meta muted"
+          >
+            <span v-if="programMeta">{{ programMeta }}</span>
+            <span v-if="updatedPlan">Updated {{ dateLabel(updatedPlan) }}</span>
+          </p>
+          <article
+            v-for="day in data.program.days.filter(
+              (item) => item.name === programDay,
+            )"
+            :id="day.name"
+            :key="day.providerWorkoutId ?? day.name"
+            class="dashboard-panel dashboard-inset"
+          >
+            <div class="training-plan-day-heading">
+              <div>
+                <h2>{{ day.name }}</h2>
+                <small>{{ daySummary(day) }}</small>
+                <small v-if="nextDay === day">{{ nextWorkoutLabel }}</small>
+              </div>
+            </div>
+            <ol class="training-plan-slots">
+              <li v-for="slot in day.slots" :key="slot.id">
+                <a
+                  v-if="slotHref(slot)"
+                  :href="slotHref(slot)"
+                  class="training-slot-link"
+                  @click="follow"
+                  ><strong>{{ slot.name }}</strong></a
+                >
+                <strong v-else>{{ slot.name }}</strong>
+                <span>{{ programTargetLabel(slot) }}</span>
+                <small v-if="slot.muscle || programNote(slot)">{{
+                  [slot.muscle, programNote(slot)].filter(Boolean).join(" · ")
+                }}</small>
+              </li>
+            </ol>
+          </article>
+          <p
+            v-if="!data.program.days.some((day) => day.name === programDay)"
             class="muted"
           >
             Workout no longer in the active program.
           </p>
-          <details
-            v-if="!programDay && data.program.versions.length"
-            class="muted"
-          >
-            <summary>
-              Program versions<template v-if="data.program.versionCount">
-                · {{ data.program.versionCount }}</template
-              >
-            </summary>
-            <ul>
-              <li v-for="version in data.program.versions" :key="version">
-                {{ version }}
-              </li>
-            </ul>
-          </details>
         </section>
-        <section
-          v-if="active === 'Workouts' && !programDay"
-          class="training-overview-section"
+
+        <div
+          v-else-if="active === 'Workouts'"
+          class="training-program dashboard-stack"
         >
-          <div class="training-section-title">
-            <h2>Performance</h2>
-            <a :href="href('Exercises')" @click="follow">All exercises</a>
-          </div>
-          <a
-            v-for="item in strengthComparison"
-            :key="item.exercise.series + ':' + item.order"
-            :href="exerciseHref(item.exercise.series)"
-            class="activity-session-link"
-            @click="follow"
+          <section
+            v-if="nextDay"
+            :id="nextDay.name"
+            class="dashboard-panel dashboard-inset training-next"
+            aria-labelledby="next-workout-heading"
           >
-            <div>
-              <strong>{{ item.exercise.name }}</strong><small>{{
-                comparedSetLabel(item.current, item.exercise)
-              }}</small>
-            </div>
-            <small class="training-performance-change"
-              >{{ improvementPercent.format(item.change) }}
-              {{ item.metric }}</small
-            >
-          </a>
-          <p v-if="!strengthComparison.length" class="muted">
-            No recent comparable strength improvements.
-          </p>
-        </section>
-        <section
-          v-if="active === 'Workouts' && !programDay"
-          class="training-overview-section"
-        >
-          <div class="training-section-title">
-            <h2>Plan adherence</h2>
-            <span v-if="recentAdherence.length" class="muted"
-              >Recent sessions</span
-            >
-          </div>
-          <template v-if="recentAdherence.length">
             <a
-              v-for="item in recentAdherence"
-              :key="item.id"
-              :href="sessionHref(item.id)"
-              class="activity-session-link"
+              :href="programHref(nextDay.name)"
+              class="training-plan-day-heading"
               @click="follow"
             >
               <div>
-                <strong>{{ sessionLabel(item) }}</strong><small>{{
-                  dateLabel(sessionDay(item))
-                }}</small>
+                <p class="widget-metric-label">{{ nextWorkoutLabel }}</p>
+                <h2 id="next-workout-heading" class="home-number">
+                  {{ nextDay.name }}
+                </h2>
+                <small>{{ daySummary(nextDay) }}</small>
               </div>
-              <small
-                >{{ item.adherence!.matched }}/{{
-                  item.adherence!.prescribed
-                }}
-                sets</small
-              >
+              <AppIcon name="right" :size="18" />
             </a>
-          </template>
-          <p v-else class="muted">No comparable plan sessions yet.</p>
-        </section>
-        <section
-          v-if="active === 'Workouts' && !programDay"
-          class="dashboard-panel dashboard-inset"
-        >
-          <a
-            :href="href('Gym occupancy')"
-            class="activity-session-link"
-            @click="follow"
-            ><strong>Gym occupancy</strong><AppIcon name="right" :size="18"
-          /></a>
-          <a
-            v-if="canUseMedia"
-            :href="href('Media')"
-            class="activity-session-link"
-            @click="follow"
-            ><strong>Training media</strong><AppIcon name="right" :size="18"
-          /></a>
-        </section>
+            <ol class="training-plan-slots">
+              <li v-for="slot in nextDay.slots" :key="slot.id">
+                <a
+                  v-if="slotHref(slot)"
+                  :href="slotHref(slot)"
+                  class="training-slot-link"
+                  @click="follow"
+                  ><strong>{{ slot.name }}</strong></a
+                >
+                <strong v-else>{{ slot.name }}</strong>
+                <span>{{ programTargetLabel(slot) }}</span>
+              </li>
+            </ol>
+          </section>
+          <div class="training-columns">
+            <div class="dashboard-stack">
+              <section
+                class="dashboard-panel dashboard-inset training-rows"
+                aria-labelledby="program-heading"
+              >
+                <SectionHeading
+                  heading-id="program-heading"
+                  title="Current program"
+                  ><span v-if="data.program.days.length"
+                    >{{ data.program.days.length }} days ·
+                    {{ number(data.program.sets) }} sets</span
+                  ></SectionHeading
+                >
+                <p
+                  v-if="programMeta || updatedPlan"
+                  class="training-program-meta muted"
+                >
+                  <span v-if="programMeta">{{ programMeta }}</span>
+                  <span v-if="updatedPlan"
+                    >Updated {{ dateLabel(updatedPlan) }}</span
+                  >
+                </p>
+                <a
+                  v-for="day in otherDays"
+                  :id="day.name"
+                  :key="day.providerWorkoutId ?? day.name"
+                  :href="programHref(day.name)"
+                  class="activity-session-link"
+                  @click="follow"
+                >
+                  <div>
+                    <strong>{{ day.name }}</strong><small>{{
+                      daySummary(day)
+                    }}</small
+                    ><small v-if="day.slots.length">{{
+                      day.slots.map((slot) => slot.name).join(", ")
+                    }}</small>
+                  </div>
+                  <AppIcon name="right" :size="18" />
+                </a>
+                <p v-if="!data.program.days.length" class="muted">
+                  No active program slots are available.
+                </p>
+                <details v-if="data.program.versions.length" class="muted">
+                  <summary>
+                    Program versions<template v-if="data.program.versionCount">
+                      · {{ data.program.versionCount }}</template
+                    >
+                  </summary>
+                  <ul>
+                    <li v-for="version in data.program.versions" :key="version">
+                      {{ version }}
+                    </li>
+                  </ul>
+                </details>
+              </section>
+            </div>
+            <div class="dashboard-stack">
+              <section
+                class="dashboard-panel dashboard-inset training-rows"
+                aria-labelledby="performance-heading"
+              >
+                <SectionHeading
+                  heading-id="performance-heading"
+                  title="Performance"
+                  ><a :href="href('Exercises')" @click="follow"
+                    >All exercises</a
+                  ></SectionHeading
+                >
+                <a
+                  v-for="item in strengthComparison"
+                  :key="item.exercise.series + ':' + item.order"
+                  :href="exerciseHref(item.exercise.series)"
+                  class="activity-session-link"
+                  @click="follow"
+                >
+                  <div>
+                    <strong>{{ item.exercise.name }}</strong><small>{{
+                      comparedSetLabel(item.current, item.exercise)
+                    }}</small>
+                  </div>
+                  <small class="training-row-value"
+                    ><strong>{{
+                      improvementPercent.format(item.change)
+                    }}</strong>
+                    {{ item.metric }}</small
+                  >
+                </a>
+                <p v-if="!strengthComparison.length" class="muted">
+                  No recent comparable strength improvements.
+                </p>
+              </section>
+              <section
+                class="dashboard-panel dashboard-inset training-rows"
+                aria-labelledby="adherence-heading"
+              >
+                <SectionHeading
+                  heading-id="adherence-heading"
+                  title="Plan adherence"
+                  ><span v-if="recentAdherence.length"
+                    >Recent sessions</span
+                  ></SectionHeading
+                >
+                <a
+                  v-for="item in recentAdherence"
+                  :key="item.id"
+                  :href="sessionHref(item.id)"
+                  class="activity-session-link"
+                  @click="follow"
+                >
+                  <div>
+                    <strong>{{ sessionLabel(item) }}</strong><small>{{
+                      dateLabel(sessionDay(item))
+                    }}</small>
+                  </div>
+                  <small class="training-row-value"
+                    ><strong
+                      >{{ item.adherence!.matched }}/{{
+                        item.adherence!.prescribed
+                      }}</strong
+                    >
+                    sets</small
+                  >
+                </a>
+                <p v-if="!recentAdherence.length" class="muted">
+                  No comparable plan sessions yet.
+                </p>
+              </section>
+              <section
+                class="dashboard-panel dashboard-inset training-rows training-links"
+                aria-label="More training pages"
+              >
+                <a
+                  :href="href('Gym occupancy')"
+                  class="activity-session-link"
+                  @click="follow"
+                  ><strong>Gym occupancy</strong
+                  ><AppIcon name="right" :size="18"
+                /></a>
+                <a
+                  v-if="canUseMedia"
+                  :href="href('Media')"
+                  class="activity-session-link"
+                  @click="follow"
+                  ><strong>Training media</strong
+                  ><AppIcon name="right" :size="18"
+                /></a>
+              </section>
+            </div>
+          </div>
+        </div>
 
         <section v-if="active === 'Exercises' && filteredHistory">
           <div class="training-section-title">
