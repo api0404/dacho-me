@@ -5,19 +5,33 @@ The GitHub **Checks and release** workflow runs on pull requests and pushes to
 `docs/**`, root README.md / AGENTS.md, or Markdown under `infra/` do not start
 automatic checks or builds. Mixed code and documentation changes still run checks.
 A qualifying push to main runs the complete release gate (both builds, npm audits,
-backend, PostgreSQL, Chromium/WebKit, infrastructure tests) before publishing
-the package. PR checks use the conservative impact classifier: known isolated
+backend, PostgreSQL, Chromium/WebKit, infrastructure tests) before the
+package can be deployed. PR checks use the conservative impact classifier: known isolated
 frontend features run the client build, all model tests and relevant Chromium
 smokes; provider-only changes run the backend and PostgreSQL suite without
 browser jobs. Shared, mixed, sensitive, unknown and infrastructure changes use
 the full suite. Superseded PR and main check jobs are cancelled; production
 promotion is never cancelled in progress by CI concurrency.
 
+The applications are built once. Separate runners install their tools during the
+build, fetch it with `await-build.sh` and check it at the same time through
+`check.sh`: `static` (lint, model tests), `backend`
+(server, PostgreSQL, infrastructure) and `browser`, split into WebKit and two
+Chromium shards of similar duration. The `check` job requires every planned group to succeed.
+
+A full run of a pull request or a dispatched branch records the content of the
+files it checked (the Git tree) as a `dacho-verified-<tree>` artifact for seven
+days. If a push leaves main with exactly the same content, main skips the
+repeated tests and only builds, audits and packages. The recorded run must have
+succeeded, in this workflow and from this repository; forks never count. If main
+moved in between, or the lookup fails, everything runs again. The package is
+always built on main and never taken from a pull request.
+
 The owner-authorized MCP adapter persists an exact-SHA approval on the server.
 The release scheduler checks queued approvals every 15 seconds and dispatches
 only after successful main CI. A changed main SHA, failed check, revoked
-authorization or expired approval blocks dispatch. No GitHub runner polls for
-an artifact. If a docs-only commit has no push check after a 60-second
+authorization or expired approval blocks dispatch. No GitHub runner waits for
+another run. If a docs-only commit has no push check after a 60-second
 registration grace period, or a successful package expires, the dispatched
 workflow runs full validation. Manual dispatch while known checks are pending
 fails fast; use MCP or dispatch after CI succeeds. A dispatch with an ambiguous

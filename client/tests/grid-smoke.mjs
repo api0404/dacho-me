@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
+// The browser runner can split this script. Without a part it checks everything.
+const part = process.env.GRID_PART;
 const web = fileURLToPath(new URL("../dist", import.meta.url));
 const data = {
   "/api/account/public-pages": { pages: [], collections: [], canCreateMultiple: false },
@@ -74,7 +76,7 @@ try {
     const bottom = Math.max(...content.map(rect => rect.bottom));
     return Math.abs((top + bottom) / 2 - (body.getBoundingClientRect().top + bounds.bottom) / 2) <= 1;
   }
-  for (const width of [320, 390, 768, 999, 1024, 1280, 1600]) {
+  for (const width of part === "phones" ? [] : [320, 390, 768, 999, 1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 844 });
     const measures = {};
     for (const route of ["files", "nutrition", "weight", "training", "account", "admin"]) {
@@ -256,7 +258,7 @@ try {
     ["/landmarking/old-project", "nothing here.", ".missing-page"],
   ];
   const admin = data["/auth/get-session"];
-  for (const width of [320, 375, 390, 430, 1280]) {
+  for (const width of [320, 375, 390, 430, 1280].filter(width => !part || (part === "phones") === (width < 430))) {
     await page.setViewportSize({ width, height: 860 });
     for (const [session, views] of [[admin, privateViews], [{ user: null }, publicViews]]) {
       data["/auth/get-session"] = session;

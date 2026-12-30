@@ -1,4 +1,4 @@
-"""Conservative PR-only validation plan. Main always runs full release checks."""
+"""Conservative PR-only validation plan. Main always plans full release checks."""
 import json
 import os
 from pathlib import Path
@@ -70,5 +70,7 @@ if __name__ == "__main__":
                       os.environ["GITHUB_SHA"])
     print("Validation plan:", result)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        # Three runners share the browser tests; a scoped selection fits on one.
+        result["shards"] = json.dumps(["webkit", "1/2", "2/2"] if result["mode"] == "full" else ["1/1"])
         for key, value in result.items():
             print(f"{key}={value}", file=out)

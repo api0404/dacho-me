@@ -68,10 +68,44 @@ def find_package(repo, head):
     return package
 
 
+def verified_run(repo, tree):
+    """The run that already passed the full checks with exactly these files, or None.
+
+    The marker is only a hint. The run behind it has to be a successful run of
+    this workflow from this repository, because anyone can open a pull request.
+    """
+    name = f"dacho-verified-{tree}"
+    for artifact in gh_api(f"repos/{repo}/actions/artifacts", name=name, per_page=20)["artifacts"]:
+        if artifact["name"] != name or artifact["expired"]:
+            continue
+        run = gh_api(f"repos/{repo}/actions/runs/{artifact['workflow_run']['id']}")
+        if (run["path"].split("@")[0] == ".github/workflows/release.yml"
+                and run["event"] in {"pull_request", "workflow_dispatch"}
+                and (run.get("head_repository") or {}).get("full_name") == repo
+                and run["status"] == "completed" and run["conclusion"] == "success"):
+            return run["id"]
+    return None
+
+
+def report_verified(repo):
+    """Never blocks a release: without a certain answer the full checks run."""
+    try:
+        tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True, timeout=30).strip()
+        run = verified_run(repo, tree)
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Could not look for earlier checks: {error}")
+        run = None
+    print(f"These files already passed the full checks in run {run}." if run else "The full checks are needed.")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+        output.write(f"run_id={run or ''}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["find"])
-    parser.parse_args()
+    parser.add_argument("operation", choices=["find", "verified"])
+    if parser.parse_args().operation == "verified":
+        report_verified(os.environ["GITHUB_REPOSITORY"])
+        return
     repo, head = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     outputs = find_package(repo, head)
     if outputs is None:

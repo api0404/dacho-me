@@ -4,16 +4,17 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { performance } from "node:perf_hooks";
 import { preview } from "vite";
-import { browserJobs, runJobs, workerCount } from "./browser-jobs.mjs";
+import { browserJobs, runJobs, shardJobs, workerCount } from "./browser-jobs.mjs";
 
 const directory = new URL("./", import.meta.url);
 const available = readdirSync(directory).filter(name => /-(?:smoke|browser)\.mjs$/.test(name));
 const allEngines = process.argv.includes("--all-engines");
-const selected = process.argv.slice(2).filter(arg => arg !== "--all-engines");
+const shard = process.argv.find(arg => arg.startsWith("--shard="))?.slice("--shard=".length);
+const selected = process.argv.slice(2).filter(arg => arg !== "--all-engines" && !arg.startsWith("--shard="));
 const unknown = selected.filter(name => !available.includes(name));
 if (unknown.length) throw new Error("Unknown browser tests: " + unknown.join(", "));
 const scripts = selected.length ? [...new Set(selected)] : available;
-const jobs = browserJobs(scripts, allEngines);
+const jobs = shardJobs(browserJobs(scripts, allEngines), shard);
 const workers = workerCount(process.env.BROWSER_WORKERS ?? (process.env.CI ? "auto" : "1"));
 const server = process.env.FRONTEND_TEST_URL ? undefined : await preview({
   preview: { host: "127.0.0.1", port: 0, proxy: {} },
@@ -29,6 +30,7 @@ async function run(job) {
     // All-engine mode has explicit engine/mode choices, independent of the shell.
     delete env.PWA_ENGINE;
     delete env.PWA_STANDALONE;
+    delete env.GRID_PART;
   }
   Object.assign(env, job.env);
   if (allEngines && job.script === "pwa-smoke.mjs" && env.PWA_SCREENSHOT) {

@@ -243,6 +243,16 @@ try {
     await page.setViewportSize({width,height:860});
     assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"compact widget fits at "+width);
     assert.ok(await nextWorkoutCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"Next workout fits at "+width);
+    // The card measures itself after a resize. Count once the list has stopped changing.
+    await nextWorkoutCard.evaluate(async card => {
+      const count = () => [...card.querySelectorAll(".widget-record-list li")].filter(row => getComputedStyle(row).visibility === "visible").length;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      for (let same = 0, last = -1; same < 5; await frame()) {
+        const now = count();
+        same = now === last ? same + 1 : 0;
+        last = now;
+      }
+    });
     const shown = await nextWorkoutCard.locator(".widget-record-list li:visible").count();
     assert.ok(width < 740 ? shown >= 2 : shown === 5, shown + " exercises at " + width);
     assert.equal(await nextWorkoutCard.locator(".widget-workout-more").count(), shown < 5 ? 1 : 0);

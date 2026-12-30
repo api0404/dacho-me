@@ -30,5 +30,9 @@ Acquire::http::Timeout "30";
 Acquire::https::Timeout "30";
 Acquire::Retries "3";
 EOF
+# The runner is thrown away afterwards: skip syncing every file to disk and
+# rebuilding the manual page index.
+echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/99-dacho-ci >/dev/null
+sudo rm -f /var/lib/man-db/auto-update
 echo "Ubuntu package mirror: $mirror"
 du -sh "$cache"

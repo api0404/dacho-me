@@ -30,6 +30,11 @@ permissions:
   contents: read
   actions: read
 
+# A newer push or pull request commit replaces older checks. Dispatches never cancel.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('dacho-pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'dacho-main-check' || format('dacho-check-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   find-package:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -58,16 +63,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 infra/release/candidate.py find
 
-  check:
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('dacho-pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'dacho-main-check' || format('dacho-check-{0}', github.run_id) }}
-      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  # Decides what has to be checked. A merge that leaves main with exactly the files
+  # that passed the full checks before is only built and packaged again.
+  plan:
     needs: find-package
     if: |
       ${{ !cancelled() && (needs.find-package.result == 'skipped' ||
         (needs.find-package.result == 'success' && needs.find-package.outputs.run_id == '')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      browser: ${{ steps.scope.outputs.browser }}
+      audit: ${{ steps.scope.outputs.audit }}
+      shards: ${{ steps.scope.outputs.shards }}
+      verified: ${{ steps.verified.outputs.run_id }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -76,6 +86,26 @@ jobs:
       - name: Classify validation scope
         id: scope
         run: python3 infra/release/impact.py
+      - name: Look for full checks of the same files
+        if: github.event_name == 'push'
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 infra/release/candidate.py verified | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Builds once. The tests run against this archive, and main releases the same one.
+  build:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      package: ${{ steps.package.outputs.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.14.0'
@@ -83,38 +113,20 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
-      - name: Restore Ubuntu package downloads
-        if: steps.scope.outputs.mode != 'frontend'
-        id: apt-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/dacho-apt/*.deb
-          key: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('infra/release/install-system.sh', 'infra/release/prepare-apt.sh', 'client/package-lock.json') }}
-          restore-keys: apt-${{ runner.os }}-${{ runner.arch }}-ubuntu24-
-      - name: Configure CI package downloads
-        if: steps.scope.outputs.mode != 'frontend'
+      - name: Build applications
         env:
+          VALIDATION_MODE: ${{ needs.plan.outputs.mode }}
           DACHO_APT_MIRROR: ${{ vars.DACHO_APT_MIRROR }}
-        run: bash infra/release/prepare-apt.sh
-      - name: Restore Playwright browser binaries
-        if: steps.scope.outputs.mode != 'provider'
-        id: playwright-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
-      - name: Build applications and prepare system packages
-        env:
-          VALIDATION_MODE: ${{ steps.scope.outputs.mode }}
         run: |
-          system="" server="" client=""
+          system="" client=""
           if [[ "$VALIDATION_MODE" != frontend ]]; then
-            bash infra/release/install-system.sh &
+            (bash infra/release/prepare-apt.sh && bash infra/release/install-system.sh poppler-utils) &
             system=$!
-            export DACHO_SKIP_BUILD_POPPLER=true
-            (npm --prefix server ci --prefer-offline --no-fund --no-audit && npm --prefix server run build) &
-            server=$!
           fi
+          # Always needed: some browser tests render pages with the built server.
+          (npm --prefix server ci --prefer-offline --no-fund --no-audit &&
+            DACHO_SKIP_BUILD_POPPLER=true npm --prefix server run build) &
+          server=$!
           if [[ "$VALIDATION_MODE" != provider ]]; then
             (npm --prefix client ci --prefer-offline --no-fund --no-audit && npm --prefix client run build) &
             client=$!
@@ -123,60 +135,98 @@ jobs:
           for pid in "$server" "$client" "$system"; do
             if [[ -n "$pid" ]]; then wait "$pid" || failed=1; fi
           done
-          exit "$failed"
-      - name: Lint applications
-        env:
-          VALIDATION_MODE: ${{ steps.scope.outputs.mode }}
-        run: |
-          if [[ "$VALIDATION_MODE" != frontend ]]; then npm --prefix server run lint; fi
-          if [[ "$VALIDATION_MODE" != provider ]]; then npm --prefix client run lint; fi
+          [[ "$failed" == 0 ]]
+          if [[ "$VALIDATION_MODE" != frontend ]]; then
+            bash infra/release/package-poppler.sh server/dist/poppler
+          fi
       - name: Check npm dependency advisories
-        if: steps.scope.outputs.audit == 'true'
+        if: needs.plan.outputs.audit == 'true'
         run: |
           npm --prefix server audit --audit-level=high
           npm --prefix client audit --audit-level=high
-      - name: Validate scoped frontend changes
-        if: steps.scope.outputs.mode == 'frontend'
-        working-directory: client
+      - name: Package the build
+        id: package
         env:
-          SELECTED_BROWSER: ${{ steps.scope.outputs.browser }}
-          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
+          # Only packages with the release name can be deployed.
+          NAME: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'dacho-release' || 'dacho-build' }}-${{ github.run_attempt }}
         run: |
-          npm test
-          npx playwright install --with-deps --only-shell chromium
-          read -r -a scripts <<< "$SELECTED_BROWSER"
-          test "${#scripts[@]}" -gt 0
-          npm run test:browser -- "${scripts[@]}"
-      - name: Validate backend provider changes
-        if: steps.scope.outputs.mode == 'provider'
-        env:
-          DACHO_SYSTEM_READY: 'true'
-          DACHO_CHECK_MODE: provider
-        run: bash infra/release/check.sh
-      - name: Run full validation before packaging
-        if: steps.scope.outputs.mode == 'full'
-        env:
-          DACHO_SYSTEM_READY: 'true'
-          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
-        run: bash infra/release/check.sh
-      - name: Package the tested release
-        if: steps.scope.outputs.mode == 'full' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: |
-          bundle="$RUNNER_TEMP/dacho-release"
-          mkdir -p "$bundle/server" "$bundle/web"
-          cp -r server/dist server/package.json server/package-lock.json "$bundle/server/"
-          cp -r client/dist/. "$bundle/web/"
-          printf '%s\n' "$GITHUB_SHA" > "$bundle/server/dist/release-id"
-          printf '%s\n' "$GITHUB_SHA" > "$bundle/web/assets/release-$GITHUB_SHA.txt"
-          tar -czf "$RUNNER_TEMP/dacho-release.tar.gz" -C "$bundle" server web
+          bash infra/release/package.sh pack "$RUNNER_TEMP/dacho-release.tar.gz" "$GITHUB_SHA"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: steps.scope.outputs.mode == 'full' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          name: dacho-release-${{ github.run_attempt }}
+          name: ${{ steps.package.outputs.name }}
           path: ${{ runner.temp }}/dacho-release.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  static:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.verified == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install packages
+        run: |
+          npm --prefix server ci --prefer-offline --no-fund --no-audit &
+          server=$!
+          npm --prefix client ci --prefer-offline --no-fund --no-audit
+          wait "$server"
+      - name: Lint and test models
+        run: bash infra/release/check.sh static
+
+  backend:
+    needs: plan
+    if: |
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.verified == '' &&
+      needs.plan.outputs.mode != 'frontend' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Restore Ubuntu package downloads
+        id: apt-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/dacho-apt/*.deb
+          key: apt-backend-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('infra/release/install-system.sh', 'infra/release/prepare-apt.sh') }}
+          restore-keys: apt-backend-${{ runner.os }}-${{ runner.arch }}-ubuntu24-
+      - name: Install packages
+        env:
+          DACHO_APT_MIRROR: ${{ vars.DACHO_APT_MIRROR }}
+        run: |
+          npm --prefix server ci --prefer-offline --no-fund --no-audit &
+          server=$!
+          bash infra/release/prepare-apt.sh
+          bash infra/release/install-system.sh
+          wait "$server"
+      - name: Fetch the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash infra/release/await-build.sh "$RUNNER_TEMP"
+          bash infra/release/package.sh unpack "$RUNNER_TEMP/dacho-release.tar.gz"
+      - name: Test the server, database and infrastructure
+        run: bash infra/release/check.sh backend
       # Dependency downloads are independent of test outcomes. Keep useful
       # downloads even when a test fails; subsequent installs still verify them.
       - name: Save Ubuntu package downloads
@@ -185,12 +235,162 @@ jobs:
         with:
           path: ~/.cache/dacho-apt/*.deb
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+
+  browser:
+    needs: plan
+    if: |
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.verified == '' &&
+      needs.plan.outputs.mode != 'provider' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      ENGINE: ${{ matrix.shard == 'webkit' && 'webkit' || 'chromium' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Restore Ubuntu package downloads
+        id: apt-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/dacho-apt/*.deb
+          key: apt-${{ env.ENGINE }}-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: apt-${{ env.ENGINE }}-${{ runner.os }}-${{ runner.arch }}-ubuntu24-
+      - name: Restore Playwright browser binaries
+        id: playwright-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ env.ENGINE }}-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('client/package-lock.json') }}
+      - name: Install packages and browsers
+        env:
+          DACHO_APT_MIRROR: ${{ vars.DACHO_APT_MIRROR }}
+        run: |
+          # Some browser tests render pages with the built server.
+          npm --prefix server ci --prefer-offline --no-fund --no-audit &
+          server=$!
+          npm --prefix client ci --prefer-offline --no-fund --no-audit
+          bash infra/release/prepare-apt.sh
+          cd client
+          npx playwright install-deps "$ENGINE"
+          if [[ "$ENGINE" == webkit ]]; then
+            npx playwright install webkit
+          else
+            # The media tests generate their sample pictures and videos.
+            sudo apt-get install -y --no-install-recommends ffmpeg
+            npx playwright install --only-shell chromium
+          fi
+          wait "$server"
+      - name: Fetch the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash infra/release/await-build.sh "$RUNNER_TEMP"
+          bash infra/release/package.sh unpack "$RUNNER_TEMP/dacho-release.tar.gz"
+      - name: Run the browser tests
+        env:
+          VALIDATION_MODE: ${{ needs.plan.outputs.mode }}
+          SELECTED_BROWSER: ${{ needs.plan.outputs.browser }}
+          SHARD: ${{ matrix.shard }}
+          BROWSER_WORKERS: ${{ vars.DACHO_BROWSER_WORKERS }}
+        run: |
+          if [[ "$VALIDATION_MODE" == full ]]; then
+            bash infra/release/check.sh browser "$SHARD"
+          else
+            read -r -a scripts <<< "$SELECTED_BROWSER"
+            test "${#scripts[@]}" -gt 0
+            npm --prefix client run test:browser -- "${scripts[@]}"
+          fi
+      - name: Save Ubuntu package downloads
+        if: ${{ !cancelled() && matrix.shard != '2/2' && steps.apt-cache.outcome == 'success' && steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/dacho-apt/*.deb
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
       - name: Save Playwright browser binaries
-        if: ${{ !cancelled() && steps.playwright-cache.outcome == 'success' && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && matrix.shard != '2/2' && steps.playwright-cache.outcome == 'success' && steps.playwright-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
+  # The one result that counts. A skipped group is only fine when the plan says so.
+  check:
+    needs: [plan, build, static, backend, browser]
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every planned group
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          VERIFIED: ${{ needs.plan.outputs.verified }}
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.build.result }}
+          STATIC: ${{ needs.static.result }}
+          BACKEND: ${{ needs.backend.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          failed=0
+          require() {
+            if [[ "$2" == "$3" ]]; then echo "$1: $2"; else echo "$1: $2, expected $3" >&2; failed=1; fi
+          }
+          tests=success backend=success browser=success
+          if [[ "$MODE" == frontend ]]; then backend=skipped; fi
+          if [[ "$MODE" == provider ]]; then browser=skipped; fi
+          if [[ -n "$VERIFIED" ]]; then tests=skipped backend=skipped browser=skipped; fi
+          require plan "$PLAN" success
+          require build "$BUILD" success
+          require static "$STATIC" "$tests"
+          require backend "$BACKEND" "$backend"
+          require browser "$BROWSER" "$browser"
+          [[ "$failed" == 0 ]]
+      # Repeating only failed jobs keeps the first build. Deployment looks for the
+      # package of the successful attempt, so publish the same archive under its name.
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        if: startsWith(needs.build.outputs.package, 'dacho-release-') && needs.build.outputs.package != format('dacho-release-{0}', github.run_attempt)
+        id: earlier
+        with:
+          name: ${{ needs.build.outputs.package }}
+          path: ${{ runner.temp }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.earlier.outcome == 'success'
+        with:
+          name: dacho-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dacho-release.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: needs.plan.outputs.mode == 'full' && github.ref != 'refs/heads/main'
+        with:
+          persist-credentials: false
+      - name: Record which files passed the full checks
+        if: needs.plan.outputs.mode == 'full' && github.ref != 'refs/heads/main'
+        id: tree
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/verified.txt"
+          echo "name=dacho-verified-$tree" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.tree.outcome == 'success'
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: ${{ runner.temp }}/verified.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   deploy:
     needs: [find-package, check]
