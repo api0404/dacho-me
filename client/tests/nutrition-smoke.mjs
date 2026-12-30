@@ -369,7 +369,13 @@ try {
   await dailyIntake.getByText(/^Target [\d,]+ kcal$/).waitFor();
   await tabs.getByRole("link", { name: "Foods" }).click();
   await page.getByRole("heading", { name: "Food catalog" }).waitFor();
-  await page.getByText(/Verified label/).first().waitFor();
+  // On a phone the list leaves out where the values come from; the editor shows it.
+  await page.getByRole("button", { name: /^Edit Greek Yogurt 2%/ }).click();
+  const source = page.locator(".food-edit").getByRole("combobox", { name: "Nutrition data source" });
+  await source.waitFor();
+  assert.equal(await source.evaluate(select => select.selectedOptions[0].text), "Verified label");
+  await page.locator(".food-sheet").getByRole("button", { name: "Close", exact: true }).click();
+  await source.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Test oats");
   const form = page.locator(".food-edit");

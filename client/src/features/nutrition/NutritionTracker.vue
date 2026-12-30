@@ -35,7 +35,7 @@ import { apiJson } from "../../shared/api";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import EntryEditor from "./EntryEditor.vue";
 import FoodEditor from "./FoodEditor.vue";
-import FoodDiscovery from "./FoodDiscovery.vue";
+import FoodCatalog from "./FoodCatalog.vue";
 import QuickAddPanel from "./QuickAddPanel.vue";
 import {
   entryRequest,
@@ -126,6 +126,7 @@ const favoritesOnly = useViewPreference("nutrition:favorites-only", false, [
   true,
 ]);
 const foodDraft = ref<Food | "new">();
+const foodSheet = ref<InstanceType<typeof AppSheet>>();
 const customFoodName = ref("");
 const editing = ref<string>();
 /** The food in Quick add whose amount is being set. */
@@ -638,13 +639,7 @@ async function openNewFood() {
   target.searchParams.delete("action");
   target.searchParams.delete("name");
   navigate(target.href, { replace: true, restore: true });
-  foodDraft.value = undefined;
-  await nextTick();
   await createCustomFood(name);
-  await nextTick();
-  document
-    .querySelector(".nutrition-tracker .food-edit")
-    ?.scrollIntoView({ block: "center" });
 }
 watch(() => nutritionUrl.value.href, openNewFood, { flush: "post" });
 onMounted(openNewFood);
@@ -919,99 +914,44 @@ onActivated(() => {
 
       <NutrientsView v-if="tab === 'Nutrients'" />
 
-      <section
-        class="page-section-flush"
+      <FoodCatalog
         v-if="tab === 'Foods'"
-        aria-labelledby="foods-heading"
+        v-model:search="foodSearch"
+        v-model:category="category"
+        v-model:favorites="favoritesOnly"
+        :foods="filteredFoods"
+        :categories="categories"
+        :total="foods.length"
+        :loading="loading"
+        :loaded="catalogLoaded"
+        @select="foodDraft = $event"
+        @create="createCustomFood"
+        @discovered="handleDiscovered"
+      />
+      <AppSheet
+        ref="foodSheet"
+        class="food-sheet"
+        close-text="Close"
+        :open="!!foodDraft"
+        :title="foodDraft && foodDraft !== 'new' ? foodDraft.name : 'New food'"
+        @close="foodDraft = undefined"
       >
-        <div class="page-toolbar nutrition-catalog-toolbar">
-          <SectionHeading heading-id="foods-heading" title="Food catalog"
-            ><button type="button" @click="createCustomFood()">
-              Add food
-            </button></SectionHeading
-          >
-          <div class="nutrition-food-filters">
-            <label
-              >Search foods<input
-                v-model="foodSearch"
-                type="search"
-                placeholder="Food, brand, category, or barcode"
-                maxlength="120"
-            /></label>
-            <label
-              >Category<select v-model="category">
-                <option value="">All categories</option>
-                <option v-for="item in categories" :key="item">
-                  {{ item }}
-                </option>
-              </select></label
-            >
-            <label class="check"
-              ><input v-model="favoritesOnly" type="checkbox" />Favorites</label
-            >
-          </div>
-        </div>
         <FoodEditor
           v-if="foodDraft"
-          :key="foodDraft === 'new' ? 'new' : foodDraft.id"
+          :key="foodDraft === 'new' ? 'new:' + customFoodName : foodDraft.id"
           :food="foodDraft === 'new' ? undefined : foodDraft"
           :initial-name="customFoodName"
           :categories="categories"
-          @cancel="foodDraft = undefined"
+          @cancel="foodSheet?.dismiss()"
           @saved="
-            foodDraft = undefined;
-            feedback = 'Food saved.';
+            // An edited food is right there in the list. A message above it
+            // would only move the list.
+            if (foodDraft === 'new') feedback = 'Food saved.';
+            foodSheet?.dismiss();
             load(false, true);
           "
         />
-        <LoadingSkeleton
-          v-if="loading && !catalogLoaded"
-          label="Loading foods…"
-        />
-        <p v-else-if="!filteredFoods.length">No foods match these filters.</p>
-        <ul class="nutrition-list">
-          <li
-            v-for="food in filteredFoods"
-            :key="food.id"
-            class="nutrition-catalog-row"
-          >
-            <div class="nutrition-food-label">
-              <strong>{{ food.name }}</strong>
-              <small>{{
-                [
-                  food.brand,
-                  food.category,
-                  food.favorite ? "Favorite" : "",
-                  {
-                    Etikett: "Verified label",
-                    Standardwert: "Standard reference",
-                    Schätzung: "Estimate",
-                  }[food.source] || "Source unspecified",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              }}</small>
-              <small
-                >{{ kcal(food.macros.kcal) }} kcal / 100
-                {{ food.unit ?? "—" }}</small
-              >
-            </div>
-            <button
-              type="button"
-              :aria-label="'Edit ' + food.name"
-              @click="foodDraft = food"
-            >
-              Edit
-            </button>
-          </li>
-        </ul>
-        <FoodDiscovery
-          v-if="!foodDraft"
-          :query="foodSearch"
-          @imported="handleDiscovered"
-          @custom="createCustomFood(foodSearch)"
-        />
-      </section>
+      </AppSheet>
 
       <template v-if="tab === 'Settings'">
         <section class="page-section-flush">

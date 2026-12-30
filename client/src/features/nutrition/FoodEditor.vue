@@ -58,7 +58,6 @@ async function save() {
 
 <template>
   <form class="food-edit" @submit.prevent="save">
-    <h3>{{ food.name || (props.food ? "Edit food" : "New food") }}</h3>
     <FoodComposition v-if="props.food" :food="props.food" />
     <label
       >Name<input v-model.trim="food.name" maxlength="150" required

@@ -18,6 +18,11 @@ export const changelog: readonly Period[] = [
         "The Weight page leads with your 7-day average, the change per week and the trend. All three are the same as on the Weight card on Home; there is no second rate any more. What is left to your goal, the expected date and the deadline stand together below the chart. A projection is dashed and starts at a line marked Today. The plus at the top takes you straight to the input.",
       ],
       [
+        "Nutrition",
+        "A compact list of your foods",
+        "Every row under Foods now shows calories, protein, carbs and fat per 100 g or ml. Search and filters take less room. Tap a row to open the food on top of the list; when you close it, you are where you were.",
+      ],
+      [
         "Goals",
         "Goals show the same progress as Home",
         "The Goals page now leads with your progress since the start, like Home, instead of how close your current value is to the target. A mark on the same bar shows where you would be today on a straight line to the deadline. What is left is given in kilograms or repetitions. A goal without a starting point says so instead of showing a percentage. The share of the target is still in the details of each goal.",

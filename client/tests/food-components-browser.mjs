@@ -6,7 +6,9 @@ const browser = await chromium.launch();
 const food = (id, name, unit = "g") => ({ id, name, brand: "", category: "Fixture", unit, macros: { kcal: 118, protein: 6, carbs: 13, fat: 4 },
   source: "Etikett", notes: "", favorite: false, typical: null, suggested: null });
 const foods = [food("stew", "Linseneintopf mit Räucherspeck, Karotten und Kartoffelwürfeln"), food("oats", "Oats"), food("creatine", "Creatine"),
-  food("falafel", "Falafel"), food("milk", "Milk", "ml"), food("bread", "Bread"), food("cake", "Cake")];
+  food("falafel", "Falafel"), food("milk", "Milk", "ml"), food("bread", "Bread"), food("cake", "Cake"),
+  { ...food("market", "Market falafel"), brand: "Stand 7", source: "", macros: { kcal: null, protein: null, carbs: null, fat: null } },
+  ...Array.from({ length: 30 }, (_, index) => food("extra-" + index, "Sample food " + index))];
 const part = (code, grams, name) => ({ code, grams, name });
 const link = (status, components, unit = "g") => ({ mapping: { unit, status, revision: "r", components }, macroWarnings: [] });
 const answers = {
@@ -40,14 +42,50 @@ try {
     });
     await page.goto(base + "/nutrition#foods");
     const composition = page.getByRole("region", { name: "Components", exact: true });
+    const sheet = page.locator(".food-sheet");
+    const row = name => page.getByRole("button", { name: new RegExp("^Edit " + name + "\\b") });
+    const close = async () => {
+      if (await sheet.isVisible()) await sheet.getByRole("button", { name: "Close", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
+    };
     const open = async name => {
-      await page.getByRole("button", { name: "Edit " + name, exact: true }).click();
+      await close();
+      await row(name).click();
       await composition.waitFor();
       await composition.getByRole("status").waitFor({ state: "detached" });
       return composition.innerText();
     };
-    await page.getByRole("button", { name: "Edit Oats", exact: true }).waitFor();
+    await row("Oats").waitFor();
     assert.deepEqual(requested, [], "Components are not loaded with the list");
+
+    // Every row shows calories and macros on one line; missing values are not zero.
+    assert.match(await row("Oats").innerText(), /118 kcal · P 6 · C 13 · F 4 \/ 100 g/);
+    assert.match(await row("Milk").innerText(), /\/ 100 ml/);
+    assert.match(await row("Market falafel").innerText(), /Market falafel Stand 7\s+— kcal · P — · C — · F —/);
+    assert.ok((await row("Oats").boundingBox()).height <= 66, "rows stay compact");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    // The editor opens in view and leaves the list where it was.
+    await row("Sample food 25").scrollIntoViewIfNeeded();
+    const scrolled = await page.evaluate(() => scrollY);
+    assert.ok(scrolled > 200);
+    await row("Sample food 25").focus();
+    await page.keyboard.press("Enter");
+    await composition.waitFor();
+    assert.ok((await composition.boundingBox()).y < 844);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => scrollY), scrolled, "closing keeps the scroll position");
+    assert.equal(await row("Sample food 25").evaluate(element => element === document.activeElement), true, "focus returns to the row");
+    await row("Sample food 25").click();
+    await sheet.getByRole("button", { name: "Save food" }).click();
+    await sheet.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => scrollY), scrolled, "saving keeps the scroll position");
+    requested.length = saved.length = 0;
+
+    await page.getByRole("searchbox", { name: "Search foods", exact: true }).fill("zzz");
+    await page.getByText("No foods match these filters.", { exact: true }).waitFor();
+    await page.getByRole("searchbox", { name: "Search foods", exact: true }).fill("");
 
     const stew = await open(foods[0].name);
     assert.deepEqual(requested, ["stew"]);
@@ -82,6 +120,7 @@ try {
     await composition.waitFor({ state: "detached" });
     assert.deepEqual(saved, ["cake"], "A failed load does not block saving");
 
+    await close();
     const before = requested.length;
     await page.getByRole("button", { name: "Add food", exact: true }).click();
     await page.getByRole("textbox", { name: "Name", exact: true }).waitFor();
