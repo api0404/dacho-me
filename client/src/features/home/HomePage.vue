@@ -1097,6 +1097,10 @@ onUnmounted(() => {
               :data-width="card.width"
               :day="day"
               :foods="extras.foods"
+              :eaten="
+                sourceReady.nutrition ? nutrition?.totals.kcal : undefined
+              "
+              :goal="sourceReady.nutrition ? goals?.kcal : undefined"
               :loading="loading.foods"
               :error="widgetError(card)"
               @saved="load"

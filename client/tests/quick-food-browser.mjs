@@ -16,7 +16,7 @@ const catalog = [
   make("butter", "Butter", { macros: macros(740), favorite: true, uses: 13, portions: [{ quantity: 20 }] }),
 ];
 const state = { bookings: [], entries: new Map(), deleted: 0, lose: 0, insights: [] };
-const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Europe/Vienna", locale: "en-GB", viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1 });
+const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Europe/Vienna", locale: "en-GB", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: shots ? 2 : 1 });
 await context.route("**/*", async route => {
   const request = route.request(), method = request.method(), url = new URL(request.url()), path = url.pathname;
   const json = value => route.fulfill({ json: value });
@@ -38,7 +38,7 @@ await context.route("**/*", async route => {
   }
   if (path === "/api/nutrition/goals") return json({ kcal: 2000, protein: 150, carbs: 200, fat: 70 });
   if (path === "/api/nutrition/history") return json({ days: [] });
-  if (path === "/api/nutrition/day") return json({ day: url.searchParams.get("date"), entries: [], count: 0, partial: false, completeness: "", confidence: "", totals: { kcal: null, protein: null, carbs: null, fat: null } });
+  if (path === "/api/nutrition/day") return json({ day: url.searchParams.get("date"), entries: [], count: 1, partial: false, completeness: "", confidence: "", totals: { kcal: 500, protein: 20, carbs: 50, fat: 10 } });
   if (path === "/api/analytics/discover") return json({ insights: state.insights });
   // Without a saved device profile, Home uses the layout stored in this browser.
   if (path.startsWith("/api/account/workspace-devices")) return route.fulfill({ status: 503, json: { error: "Unavailable" } });
@@ -69,38 +69,80 @@ const submit = card.getByRole("button", { name: /^Log/ });
 const undo = page.getByRole("button", { name: "Undo", exact: true });
 const shot = name => shots && page.screenshot({ path: `${shots}/${name}.png` });
 
+const closedAgain = () => review.waitFor({ state: "detached" });
+const log = async name => { assert.equal(await submit.getAttribute("aria-label"), name); };
+const view = card.locator(".amount-scale-view");
+// What a finger does: touch, then the browser scrolls by itself.
+const swipe = pixels => view.evaluate(async (el, by) => {
+  el.dispatchEvent(new Event("touchstart"));
+  for (let step = 0; step < 8; step++) {
+    el.scrollLeft += by / 8;
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }
+}, pixels);
+const needle = () => view.evaluate(el => Math.round(el.scrollLeft));
+
 try {
   await show("full", false);
   await foods.first().waitFor();
   // Use decides the order. Banana is no favorite, and the unused favorite stays out.
   assert.deepEqual(await foods.evaluateAll(items => items.map(item => item.getAttribute("aria-label"))),
-    ["Dates (Fixture), 140 g", "Orange juice (fresh), 1,000 ml", "Banana, 1 piece", "Greek yogurt 2 % – Fixture, 500 g", "Butter, 20 g"]);
-  assert.equal((await foods.first().innerText()).replace(/\s+/g, " "), "Dates 140 g");
+    ["Dates (Fixture)", "Orange juice (fresh)", "Banana", "Greek yogurt 2 % – Fixture", "Butter"]);
+  assert.deepEqual(await foods.allInnerTexts(), ["Dates", "Orange juice", "Banana", "Greek yogurt 2 %", "Butter"]);
   assert.equal(await review.count(), 0);
   assert.equal(await submit.count(), 0, "nothing to submit before a food is picked");
   const closed = (await card.boundingBox()).height;
   await shot("closed-390");
+  assert.ok(closed < 140, "closed it is one row of foods, not " + closed);
+  const tops = await foods.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().top)).size);
+  assert.equal(tops, 1, "touch swipes the foods instead of wrapping them");
 
   await foods.nth(0).click();
   await review.waitFor();
   assert.equal(await amount.inputValue(), "140");
+  await review.getByText("Dates (Fixture)", { exact: true }).waitFor();
   await review.getByText("392 kcal", { exact: true }).waitFor();
-  assert.equal(await submit.innerText(), "Log 140 g");
+  await review.getByText("20% of daily goal", { exact: true }).waitFor();
+  await review.getByRole("img", { name: "892 of 2,000 kcal with this food" }).waitFor();
+  await log("Log, 140 g Dates (Fixture)");
+  assert.equal(await needle(), 280, "the scale starts at the amount");
+  await page.waitForTimeout(350);
   await shot("open-390");
+  assert.ok(parseFloat(await amount.evaluate(el => getComputedStyle(el).fontSize)) > 50, "the amount is the largest thing in the card");
   assert.ok((await card.boundingBox()).height > closed);
+
+  // Sliding sets the amount, and the amount moves the scale.
+  await swipe(80);
+  await page.waitForFunction(() => document.querySelector(".home-quick-amount input").value === "180");
+  await review.getByText("504 kcal", { exact: true }).waitFor();
+  assert.equal(await needle(), 360, "the scale stays where the finger left it");
+  await amount.fill("100");
+  await page.waitForFunction(() => document.querySelector(".amount-scale-view").scrollLeft === 200);
+  assert.equal(await amount.inputValue(), "100", "moving the scale does not change a typed amount");
+  await amount.press("ArrowUp");
+  assert.equal(await amount.inputValue(), "105");
+  await amount.press("ArrowDown");
+  const box = await view.boundingBox();
+  await page.mouse.click(box.x + box.width / 2 - 21, box.y + 16);
+  assert.equal(await amount.inputValue(), "90", "a tap beside a mark takes the mark");
+  await page.mouse.move(box.x + box.width / 2, box.y + 16);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 60, box.y + 16, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector(".home-quick-amount input").value === "120"); // A mouse can drag.
   await foods.nth(0).click();
-  assert.equal(await review.count(), 0, "a second tap closes it");
+  await closedAgain();
 
   // A lost answer is retried with the same booking.
   await foods.nth(0).click();
   await amount.fill("87,5");
-  assert.equal(await submit.innerText(), "Log 87.5 g");
+  await log("Log, 87.5 g Dates (Fixture)");
   state.lose = 1;
   await submit.click();
   await card.getByRole("alert").getByText("Trying again will not log it twice.").waitFor();
   await submit.click();
   await undo.waitFor();
-  assert.equal(await review.count(), 0);
+  await closedAgain();
   assert.equal(state.bookings.length, 2);
   assert.equal(state.bookings[0].bookingId, state.bookings[1].bookingId);
   assert.equal(state.bookings[1].quantity, 87.5);
@@ -109,28 +151,44 @@ try {
   await page.getByText("Removed Dates (Fixture).").waitFor();
   assert.equal(state.deleted, 1);
 
-  // Pieces keep their size, and typing switches to grams.
+  // Pieces keep their size. The other unit shows the same amount.
   await foods.nth(2).click();
-  assert.equal(await submit.innerText(), "Log 1 piece");
+  await log("Log, 1 piece Banana");
+  assert.equal(await amount.inputValue(), "1");
+  await card.getByRole("button", { name: "Use g" }).click();
   assert.equal(await amount.inputValue(), "120");
+  await amount.fill("185");
+  await card.getByRole("button", { name: "Use pieces" }).click();
+  assert.equal(await amount.inputValue(), "1.5");
+  await review.getByText("160 kcal", { exact: true }).waitFor();
   await submit.click();
   await undo.waitFor();
   const { bookingId, day, ...values } = state.bookings.at(-1);
   assert.ok(bookingId);
   assert.equal(day, "2026-12-30");
-  assert.deepEqual(values, { foodId: "banana", pieces: 1, amountPerPiece: 120, estimated: true });
+  assert.deepEqual(values, { foodId: "banana", pieces: 1.5, amountPerPiece: 120, estimated: true });
+  await closedAgain();
 
-  // An unusual amount needs a second look, and no amount cannot be logged.
+  // An amount in the thousands stays one, because the field has no separators.
+  await foods.nth(1).click();
+  assert.equal(await amount.inputValue(), "1000");
+  await foods.nth(1).click();
+  await closedAgain();
+
+  // An unusual amount says so, and Enter does not skip the warning.
   await foods.nth(4).click();
   await amount.fill("200");
-  const confirm = card.getByRole("checkbox");
-  await confirm.waitFor();
-  assert.equal(await submit.isDisabled(), true);
-  await confirm.check();
-  assert.equal(await submit.isDisabled(), false);
+  await review.getByRole("status").getByText("You usually log up to 20 g.").waitFor();
+  assert.equal(await submit.innerText(), "Log anyway");
+  const before = state.bookings.length;
+  await amount.press("Enter");
+  await page.waitForTimeout(200);
+  assert.equal(state.bookings.length, before);
+  await shot("unusual-390");
   await amount.fill("abc");
   assert.equal(await submit.isDisabled(), true);
-  await card.getByRole("button", { name: "Cancel" }).click();
+  await foods.nth(4).click();
+  await closedAgain();
 
   for (const mode of ["full", "half"]) {
     await show(mode, false);
@@ -141,8 +199,10 @@ try {
       await review.waitFor();
       const fits = await card.locator(".home-card").evaluate(el => el.scrollWidth <= el.clientWidth + 1);
       assert.ok(fits, mode + " card fits at " + width);
+      await page.waitForTimeout(350);
       await shot(mode + "-" + width);
       await foods.nth(3).click();
+      await closedAgain();
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });

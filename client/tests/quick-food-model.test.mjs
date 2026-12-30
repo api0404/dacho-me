@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstAmount, quickFoods, shortFoodName } from "../src/features/home/quickFood.ts";
+import { amountScale, firstAmount, otherUnit, quickFoods, scaleOffset, scaleValue, shortFoodName } from "../src/features/home/quickFood.ts";
 
 const make = (name, more) => ({ id: name, name, unit: "g", favorite: false, uses: 0, portions: [], typical: null, suggested: null, amountPerPiece: null,
   macros: { kcal: 100, protein: 1, carbs: 1, fat: 1 }, ...more });
@@ -30,4 +30,32 @@ test("the first amount is the one logged most often, never an invented one", () 
   assert.deepEqual(firstAmount(make("b", { amountPerPiece: 60, portions: [{ pieces: 2 }] })), { unit: "piece", value: 2 });
   assert.deepEqual(firstAmount(make("c", { portions: [{ pieces: 2 }], suggested: 50 })), { unit: "base", value: 50 }, "a piece without a weight cannot be logged");
   assert.equal(firstAmount(make("d")), undefined);
+});
+test("the scale is fine for small amounts, coarse for large ones, and marks what was logged", () => {
+  const dates = amountScale(make("dates", { amountPerPiece: 9, portions: [{ quantity: 81 }, { quantity: 200 }, { pieces: 20 }] }), "base");
+  assert.deepEqual([dates.step, dates.max, dates.marks], [5, 400, [81, 200]]);
+  assert.equal(amountScale(make("butter", { portions: [{ quantity: 20 }] }), "base").step, 1);
+  assert.equal(amountScale(make("juice", { unit: "ml", portions: [{ quantity: 1000 }] }), "base").step, 50);
+  assert.equal(amountScale(make("yogurt", { portions: [{ quantity: 1000 }] }), "base").step, 10);
+  assert.deepEqual(amountScale(make("new"), "base").marks, []);
+  const pieces = amountScale(make("banana", { amountPerPiece: 120, portions: [{ pieces: 1 }, { quantity: 185 }] }), "piece");
+  assert.deepEqual([pieces.step, pieces.marks], [0.5, [1]]);
+  for (const scale of [dates, pieces]) assert.equal(scale.max % (scale.step * scale.major), 0, "it ends on a label");
+});
+test("a position gives the nearest tick, a mark beside it wins, and nothing is ever zero", () => {
+  const scale = { step: 5, gap: 10, major: 10, max: 400, marks: [81] };
+  assert.equal(scaleValue(scale, scaleOffset(scale, 140)), 140);
+  assert.equal(scaleValue(scale, scaleOffset(scale, 141)), 140);
+  assert.equal(scaleValue(scale, scaleOffset(scale, 80)), 81);
+  assert.equal(scaleValue(scale, 0), 5);
+  assert.equal(scaleValue(scale, 99_999), 400);
+  assert.equal(scaleOffset(scale, 900), scaleOffset(scale, 400));
+});
+test("changing the unit keeps the amount and shows exactly what is logged", () => {
+  const banana = make("banana", { amountPerPiece: 120 }), date = make("date", { amountPerPiece: 9 });
+  assert.deepEqual(otherUnit(banana, { unit: "base", value: 185 }), { unit: "piece", value: 1.5 });
+  assert.deepEqual(otherUnit(banana, { unit: "piece", value: 1.5 }), { unit: "base", value: 180 });
+  assert.deepEqual(otherUnit(date, { unit: "base", value: 140 }), { unit: "piece", value: 16 });
+  assert.deepEqual(otherUnit(date, { unit: "base", value: 1 }), { unit: "piece", value: 1 });
+  assert.equal(otherUnit(make("butter"), { unit: "base", value: 20 }), undefined);
 });

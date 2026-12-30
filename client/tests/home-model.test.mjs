@@ -369,3 +369,8 @@ test("an association without a score is not a ranked insight", () => {
   assert.equal(rankedInsight({ insights: [unranked] }), undefined);
   assert.equal(rankedInsight({ insights: [unranked, ranked] }), ranked);
 });
+test("quick add loads the day and the goal it compares an amount with", () => {
+  const needs = homeReadNeeds([{ id: "quick-food", type: "quick-food", label: "", width: "full", visible: true }], { nutrition: true, weight: false, training: false });
+  assert.equal(needs.foods, true);
+  assert.equal(needs.nutritionDay, true);
+});
