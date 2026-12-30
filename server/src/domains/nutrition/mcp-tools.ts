@@ -11,7 +11,9 @@ import { dayOf, today, validDay } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import {
+  dates,
   failureFields,
+  itemResults,
   toolFailure,
   withInboxPolicy,
 } from "../integrations/tool-contract.js";
@@ -33,6 +35,9 @@ import {
   type Entry,
   type Food,
 } from "./data.js";
+import { mappingStatuses, readMapping, saveComponents } from "./components.js";
+import { searchReferenceFoods } from "./discovery.js";
+import { readNutrients } from "./nutrients.js";
 import {
   findNutritionFoods,
   readNutritionDayBalance,
@@ -107,11 +112,50 @@ const quantity = z.object({
     .optional()
     .describe("Set true when the amount or conversion is estimated."),
 });
+const components = z
+  .array(
+    z.object({
+      code: z
+        .string()
+        .trim()
+        .min(2)
+        .max(40)
+        .describe("BLS code from search_reference_foods."),
+      grams: z
+        .number()
+        .positive()
+        .max(1000)
+        .describe(
+          "Grams of this reference food per 100 g or 100 ml of the food.",
+        ),
+    }),
+  )
+  .max(40)
+  .describe(
+    "Reference foods that stand for 100 g or 100 ml of the food, regardless of referenceQuantity. Use one for a plain food and several for a dish. Include density for ml: 100 ml of milk are about 103 g. The grams can add up to less or more than 100, for example with added or evaporated water. An empty list states that the food adds no nutrients and needs the status verified.",
+  );
+const mappingStatus = z
+  .enum(mappingStatuses)
+  .describe(
+    "Use estimated unless the user or a reliable source confirmed the components and amounts.",
+  );
+const newFood = profile
+  .extend({
+    components: components.optional(),
+    // No default: it would change the fingerprint of retried requests.
+    componentsStatus: mappingStatus
+      .optional()
+      .describe("Status of components; estimated when omitted."),
+  })
+  .refine(
+    (food) => !food.componentsStatus || food.components,
+    "Supply components together with componentsStatus.",
+  );
 const logItem = z
   .object({
     requestId,
     foodId: id.optional(),
-    newFood: profile.optional(),
+    newFood: newFood.optional(),
     quantity,
     day: day.optional(),
     consumedAt: consumedAt.optional(),
@@ -245,6 +289,58 @@ const balancesOutput = z.array(
     z.object({ day, error: z.string() }),
   ]),
 );
+const macroWarningsOutput = z
+  .array(
+    z.object({
+      macro: z.enum(["kcal", "protein", "carbs", "fat"]),
+      food: z.number(),
+      components: z.number(),
+    }),
+  )
+  .describe(
+    "Macros per 100 g or ml where the components differ a lot from the food profile. The mapping was still saved.",
+  );
+const mappingOutput = {
+  mapping: z.object({
+    unit: z.enum(["g", "ml"]),
+    status: z.enum(mappingStatuses),
+    revision: z.string(),
+    components: z.array(
+      z.object({
+        code: z.string(),
+        grams: z.number(),
+        name: z.string().nullable(),
+      }),
+    ),
+  }),
+  macroWarnings: macroWarningsOutput,
+};
+const share = z.number().nullable();
+const nutrientOutput = z.object({
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  total: z.number().nullable(),
+  coveragePercent: share,
+  completeDays: z.object({
+    average: z.number().nullable(),
+    days: z.number().int(),
+    coveragePercent: share,
+  }),
+  estimatedPercent: share,
+  partialEntries: z.number().int(),
+  unknownEntries: z.number().int(),
+  traceEntries: z.number().int(),
+  topSources: z.array(
+    z.object({
+      foodId: z.string(),
+      name: z.string(),
+      amount: z.number(),
+      percent: share,
+      estimated: z.boolean(),
+    }),
+  ),
+});
 const batchIndex = { index: z.number().int() };
 const averageOutput = z.record(
   z.string(),
@@ -305,7 +401,7 @@ export function registerNutritionTools(
       {
         title: "Search foods and consumption history",
         description:
-          "Search the catalog for several foods in one call or retrieve known food IDs. Results include per-100 g/ml values, source, typical amount, known piece conversion, and recent logged use. Search by product name, brand, or category; try catalog-language spellings for translated names. An empty query lists popular foods.",
+          "Search the catalog for several foods in one call or retrieve known food IDs. Results include per-100 g/ml values, source, typical amount, known piece conversion, and recent logged use. Search by product name, brand, or category; try catalog-language spellings for translated names. nutrientMapping holds the reference components with their revision, or null when none are set. An empty query lists popular foods.",
         inputSchema: {
           queries: z.array(z.string().trim().max(120)).max(8).default([]),
           foodIds: z.array(id).max(20).default([]),
@@ -485,13 +581,140 @@ export function registerNutritionTools(
         }),
     );
 
+  if (permitted("nutrition:read"))
+    server.registerTool(
+      "search_reference_foods",
+      {
+        title: "Search BLS reference foods",
+        description:
+          "Search the public German BLS reference by several terms in one call, in German or English, or by BLS code. Every word of a term must occur in the name, and BLS often separates words, so prefer short base words such as hafer flocken over haferflocken. Use the codes in set_food_components. Values are per 100 g. foodId is the personal food a reference was imported as, or null. available is false when the reference data is not installed.",
+        inputSchema: {
+          queries: z.array(z.string().trim().min(2).max(120)).min(1).max(10),
+          limitPerQuery: z.number().int().min(1).max(24).default(8),
+        },
+        outputSchema: {
+          available: z.boolean(),
+          searches: z.array(
+            z.object({
+              query: z.string(),
+              items: z.array(
+                z.object({
+                  code: z.string(),
+                  name: z.string(),
+                  englishName: z.string(),
+                  macros: macroTotals,
+                  foodId: z.string().nullable(),
+                }),
+              ),
+            }),
+          ),
+        },
+        annotations: readHints,
+        _meta: metadata("nutrition:read"),
+      },
+      ({ queries, limitPerQuery }) =>
+        read(async () => {
+          const searches = [];
+          let available = true;
+          for (const query of queries) {
+            const found = await searchReferenceFoods(
+              userId,
+              query,
+              limitPerQuery,
+            );
+            available = found.available;
+            searches.push({
+              query,
+              items: found.foods.map((food) => ({
+                code: food.id,
+                name: food.name,
+                englishName: food.englishName,
+                macros: food.macros,
+                foodId: food.foodId,
+              })),
+            });
+          }
+          return { available, searches };
+        }),
+    );
+
+  if (permitted("nutrition:read"))
+    server.registerTool(
+      "get_nutrients",
+      {
+        title: "Get vitamins, minerals and other nutrients",
+        description:
+          "Calculate nutrients from logged amounts and the reference components of each food, for up to 366 days (default: the last 7 days including today). Null means unknown, never zero. total is the known amount and therefore a minimum while coveragePercent is below 100. coveragePercent is the share of logged calories from entries whose value is fully known; entries without calories do not affect it. completeDays averages days marked complete. estimatedPercent is the share of the amount that comes from estimated mappings. partialEntries and unknownEntries are mapped entries with some or all values missing in the reference. traceEntries contain traces too small to quantify, counted as 0. unmapped lists foods that are not counted, highest calories first; map them with set_food_components. Values are not a medical assessment.",
+        inputSchema: {
+          start: day.optional(),
+          end: day.optional(),
+          nutrients: z
+            .array(z.string().trim().min(1).max(20))
+            .min(1)
+            .max(40)
+            .optional()
+            .describe(
+              "BLS component codes such as FE, MG, VITB12 or FASAT. Defaults to fiber, vitamins, minerals and omega-3.",
+            ),
+          sourceLimit: z.number().int().min(0).max(10).default(3),
+          unmappedLimit: z.number().int().min(0).max(100).default(20),
+        },
+        outputSchema: {
+          start: day,
+          end: day,
+          referenceRelease: z.string().nullable(),
+          entries: z.object({
+            total: z.number().int(),
+            mapped: z.number().int(),
+            withoutKcal: z.number().int(),
+          }),
+          kcal: z.number(),
+          mappedKcalPercent: share,
+          estimatedKcalPercent: share,
+          trackedDays: z.number().int(),
+          completeDays: z.number().int(),
+          nutrients: z.array(nutrientOutput),
+          unmapped: z.array(
+            z.object({
+              ...foodIdentity,
+              unit: z.string(),
+              reason: z.enum([
+                "no_food",
+                "not_mapped",
+                "unit_mismatch",
+                "no_quantity",
+              ]),
+              entries: z.number().int(),
+              kcal: z.number().nullable(),
+            }),
+          ),
+          unmappedCount: z.number().int(),
+          warnings: z.array(
+            z.object({
+              foodId: z.string(),
+              name: z.string(),
+              macros: macroWarningsOutput,
+              missingCodes: z.array(z.string()),
+            }),
+          ),
+        },
+        annotations: readHints,
+        _meta: metadata("nutrition:read"),
+      },
+      ({ start, end, ...options }) =>
+        read(async () => {
+          const range = dates({ start, end }, 7, await accountToday(userId));
+          return readNutrients(userId, range.start, range.end, options);
+        }),
+    );
+
   if (!permitted("nutrition:write")) return;
   server.registerTool(
     "log_nutrition",
     {
       title: "Log foods in a batch",
       description:
-        "Log up to eight foods. Use a catalog food ID or create a new food profile. Each item reports its own outcome. To check an unconfirmed write, keep the same request ID and details. The same request ID returns the outcome of an already saved item.",
+        "Log up to eight foods. Use a catalog food ID or create a new food profile, optionally with its reference components for vitamins and minerals. Each item reports its own outcome. To check an unconfirmed write, keep the same request ID and details. The same request ID returns the outcome of an already saved item.",
       inputSchema: {
         day: day
           .optional()
@@ -508,6 +731,7 @@ export function registerNutritionTools(
               requestId,
               ok: z.literal(true),
               entry: entryOutput,
+              nutrientMapping: z.object(mappingOutput).optional(),
             }),
             z.object({
               ...batchIndex,
@@ -549,9 +773,9 @@ export function registerNutritionTools(
             date = selectedDay;
             // The inbox retains the nutrition lock across the batch. Take it before
             // per-item receipts in both transports to avoid reversing lock order.
-            const entry = await inSavepoint(() =>
-              changeNutrition(userId, () =>
-                postgresWriteReceipt(
+            const { entry, nutrientMapping } = await inSavepoint(() =>
+              changeNutrition(userId, async () => {
+                const entry = await postgresWriteReceipt(
                   userId,
                   "nutrition-log",
                   key,
@@ -574,6 +798,13 @@ export function registerNutritionTools(
                         userId,
                         profileFields(item.newFood),
                       );
+                    if (item.newFood?.components)
+                      await saveComponents(userId, {
+                        foodId: food!.id,
+                        unit: item.newFood.unit,
+                        status: item.newFood.componentsStatus ?? "estimated",
+                        components: item.newFood.components,
+                      });
                     return createEntry(
                       userId,
                       {
@@ -588,8 +819,14 @@ export function registerNutritionTools(
                       recorded,
                     );
                   },
-                ),
-              ),
+                );
+                return {
+                  entry,
+                  nutrientMapping:
+                    item.newFood?.components &&
+                    (await readMapping(userId, entry.foodId!)),
+                };
+              }),
             );
             dates.add(entry.day);
             results.push({
@@ -597,18 +834,96 @@ export function registerNutritionTools(
               requestId: key,
               ok: true,
               entry: entryResult(entry),
+              ...(nutrientMapping && { nutrientMapping }),
             });
           } catch (error) {
             results.push({
               index,
               requestId: key,
-              ...(food && { foodId: food.id }),
+              // A new food is rolled back together with its entry.
+              ...(food && !item.newFood && { foodId: food.id }),
               ...(date && { day: date }),
               ...itemError(error),
             });
           }
         }
         return { results, balances: await balances(userId, dates) };
+      }),
+  );
+
+  server.registerTool(
+    "set_food_components",
+    {
+      title: "Set the reference components of foods",
+      description:
+        "Map up to 20 foods to BLS reference foods, so that get_nutrients can calculate vitamins and minerals for past and future entries. Each item replaces the whole mapping of its food. Omit revision for a food without a mapping; otherwise read nutrientMapping with search_nutrition_foods and pass its revision. Food macros and logged entries never change. Check macroWarnings: a large difference often means a wrong reference, raw instead of cooked, or a missing density. Results are per item. Reuse the request ID with the same details on retry.",
+      inputSchema: {
+        items: z
+          .array(
+            z.object({
+              requestId,
+              foodId: id,
+              revision: z.string().min(1).max(100).optional(),
+              unit: z
+                .enum(["g", "ml"])
+                .describe("Must match the unit of the food profile."),
+              status: mappingStatus,
+              components,
+            }),
+          )
+          .min(1)
+          .max(20),
+      },
+      outputSchema: {
+        results: z.array(
+          z.discriminatedUnion("ok", [
+            z.object({
+              ...batchIndex,
+              foodId: id,
+              ok: z.literal(true),
+              ...mappingOutput,
+            }),
+            z.object({
+              ...batchIndex,
+              foodId: id,
+              ok: z.literal(false),
+              ...failureFields,
+            }),
+          ]),
+        ),
+      },
+      annotations: { ...writeHints, destructiveHint: true },
+      _meta: metadata("nutrition:write"),
+    },
+    ({ items }) =>
+      write(async () => {
+        const ids = items.map((item) => item.requestId.toLowerCase());
+        if (new Set(ids).size !== ids.length)
+          throw new HttpError(
+            400,
+            "Use a distinct request ID for each item in the batch.",
+          );
+        const results = await itemResults(items, (item, index) =>
+          changeNutrition(userId, () =>
+            postgresWriteReceipt(
+              userId,
+              "nutrition-components",
+              ids[index],
+              item,
+              () =>
+                saveComponents(userId, {
+                  ...item,
+                  foodId: item.foodId.toLowerCase(),
+                }),
+            ),
+          ),
+        );
+        return {
+          results: results.map((result, index) => ({
+            ...result,
+            foodId: items[index].foodId.toLowerCase(),
+          })),
+        };
       }),
   );
 

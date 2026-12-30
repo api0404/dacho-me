@@ -19,6 +19,7 @@ import {
   type Entry,
   type Food,
 } from "./data.js";
+import { presentMapping, readMappings } from "./components.js";
 
 function groupBy<T>(items: T[], keyFor: (item: T) => string) {
   const groups = new Map<string, T[]>();
@@ -165,19 +166,36 @@ export async function findNutritionFoods(
     recentCount: usage.get(food.id)?.count ?? 0,
     lastConsumedDay: usage.get(food.id)?.latest.slice(0, 10) ?? null,
   }));
+  const retrieved = ids.flatMap((id) => foods.filter((food) => food.id === id));
+  const searches = queries.map((query) => {
+    const terms = normalize(query).split(/\s+/).filter(Boolean);
+    const matches = foods.filter((food) => {
+      const name = normalize([food.name, food.brand, food.category].join(" "));
+      return terms.every((term) => name.includes(term));
+    });
+    return { query, total: matches.length, items: matches.slice(0, limit) };
+  });
+  const mappings = await readMappings(user, [
+    ...new Set(
+      [...retrieved, ...searches.flatMap((search) => search.items)].map(
+        (food) => food.id,
+      ),
+    ),
+  ]);
+  const withMapping = (food: (typeof foods)[number]) => {
+    const mapping = mappings.get(food.id);
+    return {
+      ...food,
+      nutrientMapping: mapping ? presentMapping(mapping) : null,
+    };
+  };
   return {
-    retrieved: ids.flatMap((id) => foods.filter((food) => food.id === id)),
+    retrieved: retrieved.map(withMapping),
     missingIds: ids.filter((id) => !foods.some((food) => food.id === id)),
-    searches: queries.map((query) => {
-      const terms = normalize(query).split(/\s+/).filter(Boolean);
-      const matches = foods.filter((food) => {
-        const name = normalize(
-          [food.name, food.brand, food.category].join(" "),
-        );
-        return terms.every((term) => name.includes(term));
-      });
-      return { query, total: matches.length, items: matches.slice(0, limit) };
-    }),
+    searches: searches.map((search) => ({
+      ...search,
+      items: search.items.map(withMapping),
+    })),
   };
 }
 

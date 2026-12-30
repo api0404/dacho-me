@@ -28,7 +28,7 @@ Omit names to list the currently available tools and descriptions. Specify names
 
 | Family | Native tool names |
 | --- | --- |
-| Nutrition | search_nutrition_foods, get_nutrition, log_nutrition, save_nutrition_food, correct_nutrition_entries, set_nutrition_day_status, set_nutrition_targets |
+| Nutrition | search_nutrition_foods, search_reference_foods, get_nutrition, get_nutrients, log_nutrition, save_nutrition_food, set_food_components, correct_nutrition_entries, set_nutrition_day_status, set_nutrition_targets |
 | Training | get_exercise_progress, get_training_overview, list_training_sessions, get_training_session, search_training_exercises, get_training_program, start_boostcamp_sync, get_boostcamp_sync |
 | Analytics | get_data_inventory, get_daily_brief, get_body, get_timeseries, compare_periods, get_goals, get_tracker_status, get_movement, get_sleep; describe_metrics, explain_metric, query_metrics, correlate_metrics, discover_insights |
 | Sleep | confirm_sleep (separate permission, not granted by default) |
