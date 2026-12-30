@@ -9,6 +9,7 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Menu,
   X,
   Copy,
@@ -72,6 +73,7 @@ import {
   ClipboardList,
   CalendarCheck,
   Sandwich,
+  EqualApproximately,
 } from "@lucide/vue";
 
 // One Lucide set for Vue views and the existing imperative Files controller.
@@ -89,6 +91,8 @@ export const icons = {
   clock: Clock,
   back: ChevronLeft,
   right: ChevronRight,
+  collapse: ChevronUp,
+  approximate: EqualApproximately,
   menu: Menu,
   close: X,
   copy: Copy,

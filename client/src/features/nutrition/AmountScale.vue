@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { formatNumber } from "../../shared/format";
-import { scaleOffset, scaleValue, type Scale } from "./quickFood";
+import { scaleOffset, scaleValue, type Scale } from "./amount-scale";
 /** Slide or tap to set an amount. The text field beside it is the accessible control. */
 const props = defineProps<{
   value: number | null;
@@ -110,7 +110,7 @@ function tap(event: MouseEvent) {
 <style>
 .amount-scale {
   position: relative;
-  margin-inline: calc(-1 * var(--home-card-padding, 16px));
+  margin-inline: calc(-1 * var(--amount-inset, 0px));
   mask-image: linear-gradient(90deg, #0000, #000 30% 70%, #0000);
 }
 .amount-scale::after {

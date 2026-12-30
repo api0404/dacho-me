@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DatePicker from "../../shared/DatePicker.vue";
-import TimePicker from "../../shared/TimePicker.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -15,7 +14,6 @@ import {
   pendingBooking,
   type PendingBooking,
 } from "../../shared/pendingBooking";
-import DecimalField from "../../shared/DecimalField.vue";
 import { mobile, useViewState } from "../../shared/mobile/runtime";
 import { toast } from "../../shared/mobile/toast";
 import SectionHeading from "../../shared/SectionHeading.vue";
@@ -38,6 +36,14 @@ import JsonExportButton from "../../shared/JsonExportButton.vue";
 import EntryEditor from "./EntryEditor.vue";
 import FoodEditor from "./FoodEditor.vue";
 import FoodDiscovery from "./FoodDiscovery.vue";
+import QuickAddPanel, { type AddDetails } from "./QuickAddPanel.vue";
+import {
+  entryRequest,
+  fullAmount,
+  loggedQuantity,
+  type Amount,
+} from "./log-amount";
+import { undoEntry } from "../palette/undo";
 import DailyIntake from "./DailyIntake.vue";
 import NutritionHistory from "./NutritionHistory.vue";
 import {
@@ -46,7 +52,6 @@ import {
   kcal,
   isCompleted,
   formatDay,
-  loggable,
   mealTime,
   searchMatches,
   targets,
@@ -105,7 +110,6 @@ const draftCarbs = computed(() =>
   ),
 );
 const quickSearch = useViewState<string>("quick-search", "");
-const quickList = ref<HTMLElement>();
 const entryList = ref<HTMLElement>();
 
 const expandedEntry = ref<string>();
@@ -118,12 +122,9 @@ const favoritesOnly = useViewPreference("nutrition:favorites-only", false, [
 const foodDraft = ref<Food | "new">();
 const customFoodName = ref("");
 const editing = ref<string>();
-const quantities = reactive<Record<string, number | null>>({});
-// Foods that are being counted in pieces instead of grams or milliliters.
-const counted = reactive(new Set<string>());
-// Apply to every food added until the day changes, so one meal needs one time.
-const mealAt = ref("");
-const mealEstimated = ref(false);
+/** The food in Quick add whose amount is being set. */
+const openFood = ref<string>();
+const addFailure = ref<{ foodId: string; text: string }>();
 const pendingFoods = reactive(new Set<string>());
 const pendingEntries = reactive(
   new Map<string, { day: string; entry: Entry }>(),
@@ -161,25 +162,13 @@ let lastCatalog = 0;
 const categories = computed(() =>
   [...new Set(foods.value.map((food) => food.category).filter(Boolean))].sort(),
 );
-const matchingQuick = computed(() =>
-  foods.value.filter(
-    (food) => loggable(food) && searchMatches(food, quickSearch.value),
-  ),
-);
-const quickFoods = computed(() =>
-  quickSearch.value.trim()
-    ? matchingQuick.value.slice(0, mobile.value ? 20 : undefined)
-    : matchingQuick.value.slice(0, 6),
-);
-const quickQuantitySize = computed(() => ({
-  "--quick-number-width":
-    Math.max(
-      4,
-      ...quickFoods.value.map(
-        (food) => String(quantities[food.id] ?? "").length,
-      ),
-    ) + "ch",
-}));
+/** The goal that applied on the shown day. */
+const dayGoals = computed(() => {
+  const current = goalsLoaded.value ? goals.value : undefined;
+  return !visibleSummary.value || visibleSummary.value.day === today()
+    ? current
+    : (visibleSummary.value.targets ?? current);
+});
 const filteredFoods = computed(() =>
   foods.value.filter(
     (food) =>
@@ -295,10 +284,6 @@ async function load(quiet = false, refreshCatalog = false) {
       foods.value = catalog.foods;
       lastCatalog = Date.now();
       catalogLoaded.value = true;
-      for (const food of foods.value) {
-        if (!(food.id in quantities))
-          quantities[food.id] = food.suggested ?? food.typical ?? 100;
-      }
     }
     if (dailyGoals) {
       goals.value = dailyGoals;
@@ -375,13 +360,9 @@ onActivated(() => {
     applyRouteDay();
   }
 });
-watch(quickSearch, () => {
-  if (quickList.value) quickList.value.scrollTop = 0;
-});
 watch(day, () => {
   expandedEntry.value = undefined;
-  mealAt.value = "";
-  mealEstimated.value = false;
+  addFailure.value = undefined;
   if (entryList.value) entryList.value.scrollTop = 0;
 });
 
@@ -424,36 +405,6 @@ function entryName(entry: Entry) {
     "Food entry"
   );
 }
-/** The amount in the food's own unit, or null while the field is not usable. */
-function previewQuantity(food: Food) {
-  const value = quantities[food.id];
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  const base = counted.has(food.id)
-    ? value * (food.amountPerPiece ?? NaN)
-    : value;
-  return base >= 0.01 && base <= 100000 ? base : null;
-}
-function toggleCounting(food: Food) {
-  const size = food.amountPerPiece;
-  if (!size) return;
-  const base = previewQuantity(food) ?? food.typical ?? size;
-  if (counted.delete(food.id))
-    quantities[food.id] = Math.round(base * 100) / 100;
-  else {
-    counted.add(food.id);
-    // Start from whole pieces; people rarely count in fractions.
-    quantities[food.id] = Math.max(1, Math.round(base / size));
-  }
-}
-function previewMacro(food: Food, key: keyof Food["macros"]) {
-  const quantity = previewQuantity(food),
-    value = food.macros[key];
-  return quantity === null || value === null ? null : (value * quantity) / 100;
-}
-function preview(food: Food) {
-  const energy = previewMacro(food, "kcal");
-  return energy === null ? "Enter a quantity" : kcal(energy) + " kcal";
-}
 async function createCustomFood(query = "") {
   if (tab.value !== "Foods") {
     const target = new URL(nutritionUrl.value.href);
@@ -474,14 +425,13 @@ async function handleDiscovered(
   // Retain the canonical personal ID and existing booking/retry flow.
   ++readVersion;
   foods.value = [food, ...foods.value.filter((item) => item.id !== food.id)];
-  counted.delete(food.id);
-  quantities[food.id] = amount ?? food.typical ?? 100;
   if (date && tab.value === "Today" && day.value === date) {
     quickSearch.value = food.name;
     if (amount !== null) {
-      await quickAdd(food);
+      await quickAdd(food, { unit: "base", value: amount });
       return;
     }
+    openFood.value = food.id;
   } else if (tab.value === "Foods") {
     foodSearch.value = food.name;
     category.value = "";
@@ -492,25 +442,16 @@ async function handleDiscovered(
   await load(true, true);
 }
 
-async function quickAdd(food: Food) {
-  const quantity = previewQuantity(food);
-  const pieces = counted.has(food.id) ? quantities[food.id] : null;
-  if (pendingFoods.has(food.id) || quantity === null) return;
+async function quickAdd(food: Food, amount: Amount, details?: AddDetails) {
+  const quantity = loggedQuantity(food, amount);
+  if (pendingFoods.has(food.id) || quantity === null) return false;
   const date = day.value;
-  const details = {
-    ...(pieces === null ? { quantity } : { pieces }),
-    ...(mealAt.value && { time: mealAt.value }),
-    ...(mealEstimated.value && { estimated: true }),
-  };
-  const key = [date, food.id, JSON.stringify(details)].join("/");
+  const values = { ...entryRequest(food, amount, date), ...details };
+  const key = JSON.stringify(values);
   pendingFoods.add(food.id);
   const booking =
     bookingIds.get(key) ??
-    (await pendingBooking(
-      "nutrition",
-      { day: date, foodId: food.id, ...details },
-      appUser.value?.id,
-    ));
+    (await pendingBooking("nutrition", values, appUser.value?.id));
   const bookingId = booking.id;
   bookingIds.set(key, booking);
   ++readVersion;
@@ -528,23 +469,18 @@ async function quickAdd(food: Food) {
           value == null ? null : (value * quantity) / 100,
         ]),
       ) as Food["macros"],
-      quantityStatus: mealEstimated.value ? "Geschätzt" : "Genau",
+      quantityStatus: "estimated" in values ? "Geschätzt" : "Genau",
       source: "Manuell",
       notes: "",
       revision: "",
     },
   });
   feedback.value = "";
-  error.value = "";
+  addFailure.value = undefined;
   try {
     const created = await apiJson<Entry>("/nutrition/entries", {
       method: "POST",
-      body: JSON.stringify({
-        day: date,
-        foodId: food.id,
-        ...details,
-        bookingId,
-      }),
+      body: JSON.stringify({ ...values, bookingId }),
     });
     if (!created?.id || !created.macros)
       throw new Error(
@@ -562,12 +498,23 @@ async function quickAdd(food: Food) {
     pendingEntries.delete(bookingId);
     await confirmBooking(booking);
     bookingIds.delete(key);
-    feedback.value = "Added " + food.name + " · " + entryAmount(created) + ".";
-    if (pendingFoods.size === 1) await load(true);
+    toast(
+      "Logged " + food.name + " · " + fullAmount(amount, food) + ".",
+      "neutral",
+      {
+        label: "Undo",
+        run: () => undoEntry("/nutrition/entries", created, food.name),
+      },
+    );
+    if (pendingFoods.size === 1) void load(true);
+    return true;
   } catch (cause) {
     pendingEntries.delete(bookingId);
-    error.value =
-      errorText(cause) + " Retry uses the same booking to avoid duplicates.";
+    addFailure.value = {
+      foodId: food.id,
+      text: errorText(cause) + " Trying again will not log it twice.",
+    };
+    return false;
   } finally {
     pendingFoods.delete(food.id);
   }
@@ -775,13 +722,7 @@ onActivated(() => {
           <DailyIntake
             v-else-if="visibleSummary"
             :summary="visibleSummary"
-            :goals="
-              visibleSummary.day === today()
-                ? goalsLoaded
-                  ? goals
-                  : undefined
-                : (visibleSummary.targets ?? (goalsLoaded ? goals : undefined))
-            "
+            :goals="dayGoals"
           />
         </section>
         <JournalContext
@@ -791,152 +732,22 @@ onActivated(() => {
           :day="day"
         />
         <div class="nutrition-columns dashboard-panels">
-          <section
-            class="nutrition-panel dashboard-panel"
-            aria-labelledby="quick-heading"
-          >
-            <header class="dashboard-panel-header">
-              <SectionHeading heading-id="quick-heading" title="Quick add">
-                <span
-                  v-if="quickSearch.trim() && catalogLoaded"
-                  class="nutrition-panel-meta"
-                  role="status"
-                >
-                  {{ matchingQuick.length }}
-                  {{ matchingQuick.length === 1 ? "match" : "matches"
-                  }}<template v-if="matchingQuick.length > quickFoods.length">
-                    · first {{ quickFoods.length }}</template
-                  >
-                </span>
-                <a v-else href="#foods">Food catalog</a>
-              </SectionHeading>
-              <label
-                ><span class="visually-hidden">Search foods to add</span
-                ><input
-                  v-model="quickSearch"
-                  class="nutrition-search"
-                  type="search"
-                  placeholder="Food, brand, or barcode"
-                  maxlength="120"
-              /></label>
-              <div class="quick-meal">
-                <label
-                  ><span>Eaten at</span
-                  ><TimePicker v-model="mealAt" label="Eaten at (optional)"
-                /></label>
-                <label class="check"
-                  ><input
-                    v-model="mealEstimated"
-                    type="checkbox"
-                  />Estimated</label
-                >
-              </div>
-            </header>
-            <LoadingSkeleton
-              v-if="loading && !catalogLoaded"
-              class="dashboard-inset"
-              label="Loading foods to add…"
-            />
-            <p
-              v-else-if="catalogLoaded && !quickFoods.length"
-              class="nutrition-panel-empty"
-            >
-              No matching personal foods.
-            </p>
-            <div
-              v-if="quickFoods.length"
-              ref="quickList"
-              class="nutrition-scroll"
-              :style="quickQuantitySize"
-              role="region"
-              aria-label="Foods to add"
-              tabindex="0"
-            >
-              <ul class="nutrition-list">
-                <li v-for="food in quickFoods" :key="food.id">
-                  <form class="quick-add-row" @submit.prevent="quickAdd(food)">
-                    <div class="nutrition-food-label">
-                      <strong>{{ food.name }}</strong>
-                      <small
-                        ><template v-if="food.brand"
-                          >{{ food.brand }} · </template
-                        >{{ preview(food) }}</small
-                      >
-                      <small
-                        v-if="previewQuantity(food) !== null"
-                        class="quick-macros"
-                        aria-label="Macronutrients for selected quantity"
-                      >
-                        <span
-                          >P {{ fmt(previewMacro(food, "protein")) }} g</span
-                        >
-                        <span>C {{ fmt(previewMacro(food, "carbs")) }} g</span>
-                        <span>F {{ fmt(previewMacro(food, "fat")) }} g</span>
-                      </small>
-                    </div>
-                    <label class="quick-quantity">
-                      <span class="visually-hidden"
-                        >Quantity for {{ food.name }} in
-                        {{
-                          counted.has(food.id)
-                            ? "pieces"
-                            : food.unit === "ml"
-                              ? "milliliters"
-                              : "grams"
-                        }}</span
-                      >
-                      <DecimalField
-                        v-model="quantities[food.id]"
-                        min="0.01"
-                        max="100000"
-                        required
-                        :disabled="pendingFoods.has(food.id)"
-                      />
-                      <button
-                        v-if="food.amountPerPiece"
-                        type="button"
-                        class="quick-unit quick-unit-switch"
-                        :aria-label="
-                          'Count ' +
-                          food.name +
-                          (counted.has(food.id)
-                            ? food.unit === 'ml'
-                              ? ' in milliliters'
-                              : ' in grams'
-                            : ' in pieces')
-                        "
-                        @click="toggleCounting(food)"
-                      >
-                        {{ counted.has(food.id) ? "pcs" : food.unit }}
-                      </button>
-                      <span v-else class="quick-unit" aria-hidden="true">{{
-                        food.unit
-                      }}</span>
-                    </label>
-                    <button
-                      type="submit"
-                      class="quick-add-button dashboard-primary"
-                      :aria-label="'Add ' + food.name"
-                      :disabled="pendingFoods.has(food.id) || !visibleSummary"
-                    >
-                      <AppIcon
-                        :name="pendingFoods.has(food.id) ? 'loading' : 'add'"
-                        :class="{ 'icon-spinning': pendingFoods.has(food.id) }"
-                        :size="18"
-                      />
-                    </button>
-                  </form>
-                </li>
-              </ul>
-            </div>
-            <FoodDiscovery
-              :query="quickSearch"
-              :day="day"
-              :disabled="!visibleSummary || loading"
-              @imported="handleDiscovered"
-              @custom="createCustomFood(quickSearch)"
-            />
-          </section>
+          <QuickAddPanel
+            v-model:search="quickSearch"
+            v-model:open="openFood"
+            :foods="foods"
+            :catalog-loaded="catalogLoaded"
+            :loading="loading"
+            :ready="!!visibleSummary"
+            :day="day"
+            :eaten="visibleSummary?.totals.kcal"
+            :goal="dayGoals?.kcal"
+            :pending="pendingFoods"
+            :failure="addFailure"
+            :add="quickAdd"
+            @discovered="handleDiscovered"
+            @custom="createCustomFood(quickSearch)"
+          />
           <section
             class="nutrition-panel dashboard-panel"
             aria-labelledby="entries-heading"

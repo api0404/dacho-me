@@ -113,7 +113,7 @@ try {
 
   // Sliding sets the amount, and the amount moves the scale.
   await swipe(80);
-  await page.waitForFunction(() => document.querySelector(".home-quick-amount input").value === "180");
+  await page.waitForFunction(() => document.querySelector(".food-amount-number input").value === "180");
   await review.getByText("504 kcal", { exact: true }).waitFor();
   assert.equal(await needle(), 360, "the scale stays where the finger left it");
   await amount.fill("100");
@@ -129,7 +129,7 @@ try {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 - 60, box.y + 16, { steps: 4 });
   await page.mouse.up();
-  await page.waitForFunction(() => document.querySelector(".home-quick-amount input").value === "120"); // A mouse can drag.
+  await page.waitForFunction(() => document.querySelector(".food-amount-number input").value === "120"); // A mouse can drag.
   await foods.nth(0).click();
   await closedAgain();
 

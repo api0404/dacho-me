@@ -117,43 +117,42 @@ try {
   for (const width of [320, 375, 390, 430, 1280]) {
     const page = await open(width);
     await page.getByRole("heading", { name: "Daily intake" }).waitFor();
-    await page.getByRole("button", { name: "Add Greek Yogurt 2%" }).waitFor();
-    const grams = page.getByRole("spinbutton", { name: "Quantity for Greek Yogurt 2% in grams" });
-    const milliliters = page.getByRole("spinbutton", { name: "Quantity for Whole Milk in milliliters" });
-    const gramBox = await grams.boundingBox();
-    const mlBox = await milliliters.boundingBox();
-    assert.equal(gramBox.width, mlBox.width);
-    assert.equal(gramBox.x, mlBox.x);
-    for (const value of ['1000','1500','100000','125,5']) {
+    const quick = page.getByRole("region", { name: "Foods to add" });
+    await quick.getByRole("button", { name: "Log 800 g Greek Yogurt 2%" }).waitFor();
+    await quick.getByText("800 g · 600 kcal", { exact: true }).waitFor();
+    await quick.getByText("1,000 ml · 750 kcal", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("textbox", { name: /^Amount/ }).count(), 0, "the list stays short until a food is opened");
+    await quick.getByRole("button", { name: /^Greek Yogurt 2%/ }).click();
+    const grams = page.getByRole("textbox", { name: "Amount (g)" });
+    const editor = page.getByRole("form", { name: "Log Greek Yogurt 2%" });
+    assert.equal(await grams.inputValue(), "800");
+    await quick.getByText("75 kcal per 100 g", { exact: true }).waitFor();
+    assert.equal(await page.locator(".amount-scale-view").evaluate(el => Math.round(el.scrollLeft)), 800, "the scale starts at the usual amount");
+    for (const value of ["1000", "100000", "125,5"]) {
       await grams.fill(value);
-      assert.equal(await grams.inputValue(),value);
-      for (const field of [grams,milliliters]) {
-        const fit = await field.evaluate(input=>{
-          const box=input.getBoundingClientRect(),unit=input.parentElement.querySelector('.quick-unit').getBoundingClientRect();
-          const wrapper=input.parentElement.getBoundingClientRect();
-          const add=input.closest('form').querySelector('.quick-add-button').getBoundingClientRect();
-          const css=getComputedStyle(input),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
-          context.font=css.font;
-          const available=input.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
-          return {unitGap:unit.left-box.right,unitInset:wrapper.right-unit.right,addGap:add.left-wrapper.right,textWidth:context.measureText(input.value).width,available,fontSize:parseFloat(css.fontSize)};
-        });
-        assert.ok(fit.unitGap >= -0.5 && fit.unitInset >= 0 && fit.addGap <= 8 && fit.textWidth <= fit.available + 1 && fit.fontSize >= 16, 'number and unit fit at '+width+'px: '+JSON.stringify(fit));
-      }
+      assert.equal(await grams.inputValue(), value);
+      const fit = await grams.evaluate(input => ({ text: input.scrollWidth, room: input.clientWidth, right: input.getBoundingClientRect().right,
+        unit: input.nextElementSibling.getBoundingClientRect(), form: input.closest("form").getBoundingClientRect().right, size: parseFloat(getComputedStyle(input).fontSize) }));
+      assert.ok(fit.text <= fit.room + 1 && fit.unit.left >= fit.right && fit.unit.right <= fit.form && fit.size >= 16, "number and unit fit at " + width + "px: " + JSON.stringify(fit));
     }
-    const macros = page.locator(".quick-add-row").filter({ has: grams }).locator(".quick-macros");
     await grams.fill("400");
-    await macros.getByText("P 38 g", { exact: true }).waitFor();
-    await macros.getByText("C 18 g", { exact: true }).waitFor();
-    await macros.getByText("F 8 g", { exact: true }).waitFor();
+    await editor.getByText("Protein 38 g", { exact: true }).waitFor();
+    await editor.getByText("Carbs 18 g", { exact: true }).waitFor();
+    await editor.getByText("Fat 8 g", { exact: true }).waitFor();
     await grams.fill("125,5");
-    await macros.getByText("P 11.9 g", { exact: true }).waitFor();
-    await macros.getByText("C 5.6 g", { exact: true }).waitFor();
-    await macros.getByText("F 2.5 g", { exact: true }).waitFor();
+    await editor.getByText("Protein 11.9 g", { exact: true }).waitFor();
     await grams.fill("");
-    await macros.waitFor({ state: "hidden" });
-    await grams.fill('1500');
+    await editor.getByText("Protein —", { exact: true }).waitFor();
+    assert.equal(await editor.getByRole("button", { name: /^Log/ }).isDisabled(), true);
+    await grams.fill("100000");
+    await editor.getByRole("button", { name: /^Log anyway/ }).waitFor();
+    await page.getByLabel("Eaten at (optional)").fill("08:15");
+    const time = await page.locator(".quick-food-time").evaluate(el => ({ text: el.querySelector("span").getBoundingClientRect().right, clear: el.querySelector("button svg").getBoundingClientRect().left }));
+    assert.ok(time.text <= time.clear, "the time and its clear button do not touch at " + width + "px");
     await page.screenshot({path:`/tmp/dacho-refinement/nutrition-${width}.png`,fullPage:true});
-    await grams.fill('800');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await quick.getByRole("button", { name: "Close Greek Yogurt 2%" }).click();
+    await editor.waitFor({ state: "detached" });
 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const layout = await page.locator(".nutrition-columns").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
@@ -178,7 +177,7 @@ try {
     const search = crowded.getByRole("searchbox", { name: "Search foods to add" });
     await search.fill("Fixture");
     await crowded.getByText(phone ? "36 matches · first 20" : "36 matches", { exact: true }).waitFor();
-    assert.equal(await quick.getByRole("button", { name: /^Add Fixture Food/ }).count(), phone ? 20 : 36);
+    assert.equal(await quick.getByRole("button", { name: /^Log 800 g Fixture Food/ }).count(), phone ? 20 : 36);
     const list = async region => region.evaluate(el => ({
       size: el.clientHeight, content: el.scrollHeight, top: el.scrollTop,
     }));
@@ -224,12 +223,22 @@ try {
   const tabs = page.getByRole("navigation", { name: "Nutrition", exact: true });
   await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
   await page.getByRole("searchbox", { name: "Search foods to add" }).fill("Greek");
-  assert.equal(await page.getByRole("button", { name: "Add Whole Milk" }).count(), 0);
-  const quantity = page.getByRole("spinbutton", { name: "Quantity for Greek Yogurt 2%" });
+  assert.equal(await page.getByRole("button", { name: /Whole Milk/ }).count(), 0);
+  // One tap logs the usual amount, and Undo takes it back.
+  await page.getByRole("button", { name: "Log 800 g Greek Yogurt 2%" }).click();
+  await page.getByText("Logged Greek Yogurt 2% · 800 g.").waitFor();
+  assert.equal(entries.at(-1).quantity, 800);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByText("Removed Greek Yogurt 2%.").waitFor();
+  assert.equal(entries.length, 0);
+  count = 0;
+  await page.getByRole("button", { name: /^Greek Yogurt 2%/ }).click();
+  const quantity = page.getByRole("textbox", { name: "Amount (g)" });
   await quantity.fill("400");
-  await page.getByText(/Kri Kri · 300 kcal/).waitFor();
+  await page.getByText("300 kcal", { exact: true }).waitFor();
   await quantity.press("Enter");
-  await page.getByText("Added Greek Yogurt 2% · 400 g.").waitFor();
+  await page.getByText("Logged Greek Yogurt 2% · 400 g.").waitFor();
+  await quantity.waitFor({ state: "detached" });
   const list = page.getByRole("region", { name: "Today’s food" });
   await list.getByText("300 kcal", { exact: true }).waitFor();
   assert.equal(count, 1);
@@ -345,7 +354,7 @@ try {
   await review.getByRole("spinbutton").fill("200");
   assert.equal(brandSearches, 0, "Typing never triggers remote brand lookup");
   await review.getByRole("button", { name: "Add to day" }).click();
-  await page.getByText("Added Rice raw · 200 g.").waitFor();
+  await page.getByText("Logged Rice raw · 200 g.").waitFor();
   assert.equal(entries.at(-1).foodId, "imported-" + rice.id);
   assert.equal(entries.at(-1).macros.kcal, 700);
   assert.ok(referenceSearches > 0);
@@ -356,23 +365,30 @@ try {
   await review.getByRole("combobox").selectOption("ml");
   await review.getByRole("spinbutton").fill("500");
   await review.getByRole("button", { name: "Add to day" }).click();
-  await page.getByText("Added Fixture milk · 500 ml.").waitFor();
+  await page.getByText("Logged Fixture milk · 500 ml.").waitFor();
   assert.equal(entries.at(-1).unit, "ml");
   assert.equal(entries.at(-1).macros.kcal, 300);
   assert.equal(brandSearches, 1);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  // One meal: a time and an estimate apply to each food, counted in pieces where the food allows it.
+  // A time and an estimate belong to the food that is open. Pieces are always an estimate.
   foods = [...foods, { ...yogurt, id: "egg", name: "Fixture egg", brand: "", amountPerPiece: 60, typical: 60, suggested: 60 }];
   await page.goto(base + "/nutrition", { waitUntil: "networkidle" });
   await page.getByRole("searchbox", { name: "Search foods to add" }).fill("egg");
+  await page.getByRole("button", { name: /^Fixture egg/ }).click();
   await page.getByLabel("Eaten at (optional)").fill("08:15");
-  await page.getByRole("checkbox", { name: "Estimated", exact: true }).check();
-  await page.getByRole("button", { name: "Count Fixture egg in pieces" }).click();
-  await page.getByRole("spinbutton", { name: "Quantity for Fixture egg in pieces" }).fill("2");
-  await page.getByText("90 kcal", { exact: true }).waitFor();
+  const estimate = page.getByRole("button", { name: "Estimated", exact: true });
+  assert.equal(await estimate.getAttribute("aria-pressed"), "false");
+  await page.getByText("45 kcal", { exact: true }).waitFor();
+  await estimate.click();
+  await page.getByText("~45 kcal", { exact: true }).waitFor();
+  await estimate.click();
+  await page.getByRole("button", { name: "Use pieces" }).click();
+  await page.getByRole("textbox", { name: "Amount (pieces)" }).fill("2");
+  await page.getByText("~90 kcal", { exact: true }).waitFor();
+  assert.equal(await estimate.getAttribute("aria-pressed"), "true");
   await page.screenshot({ path: "/tmp/dacho-refinement/nutrition-meal-390.png", fullPage: true });
-  await page.getByRole("button", { name: "Add Fixture egg" }).click();
-  await page.getByText("Added Fixture egg · 2 pieces · 120 g.").waitFor();
+  await page.getByRole("button", { name: "Log, 2 pieces Fixture egg" }).click();
+  await page.getByText("Logged Fixture egg · 2 pieces ≈ 120 g.").waitFor();
   const egg = page.getByRole("region", { name: "Logged food entries" }).getByRole("listitem").filter({ hasText: "Fixture egg" });
   await egg.getByText(/08:15 · 2 pieces · 120 g\s+·\s+Estimated/).waitFor();
   await egg.getByRole("button", { name: "Details for Fixture egg" }).click();

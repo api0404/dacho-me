@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amountScale, chosenFoods, firstAmount, otherUnit, quickFoods, scaleOffset, scaleValue, shortFoodName } from "../src/features/home/quickFood.ts";
+import { chosenFoods, quickFoods, shortFoodName } from "../src/features/home/quickFood.ts";
+import { amountScale, firstAmount, otherUnit, scaleOffset, scaleValue } from "../src/features/nutrition/amount-scale.ts";
 
 const make = (name, more) => ({ id: name, name, unit: "g", favorite: false, uses: 0, portions: [], typical: null, suggested: null, amountPerPiece: null,
   macros: { kcal: 100, protein: 1, carbs: 1, fat: 1 }, ...more });

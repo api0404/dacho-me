@@ -99,6 +99,15 @@ export function baseAmount(
 export const caloriesOf = (food: Pick<Food, "macros">, quantity: number) =>
   ((food.macros.kcal ?? 0) * quantity) / 100;
 
+/** The amount in grams or milliliters if it can be logged, otherwise null. */
+export function loggedQuantity(
+  food: Pick<Food, "amountPerPiece">,
+  amount: Amount | undefined,
+) {
+  const value = amount ? baseAmount(food, amount) : null;
+  return value !== null && value >= 0.01 && value <= 100_000 ? value : null;
+}
+
 const sameAmount = (a: Amount, b: Amount) =>
   a.unit === b.unit && a.value === b.value;
 /** Amounts this food was logged with, then its own profile. Nothing is made up. */

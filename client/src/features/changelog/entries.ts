@@ -13,6 +13,11 @@ export const changelog: readonly Period[] = [
         "Connected assistants can now link each of your foods once to the German BLS food database, with several ingredients for a dish. From then on they can read vitamins, minerals, fiber and omega-3 for any period, including food you logged earlier, with the biggest sources and the foods that still need a link. You see how much of your calories the numbers cover and how much rests on estimates. Unknown values stay unknown and do not count as zero. Your calories, macros and entries do not change.",
       ],
       [
+        "Nutrition",
+        "Quick add with the amount scale",
+        "Every food shows the amount you usually log. The plus logs exactly that with one tap, and Undo is available for ten seconds. Tap the name to slide the scale or type another amount, count pieces, and set the time or mark it as estimated. Time and estimate now belong to the food you are adding, not to all foods after it.",
+      ],
+      [
         "Home",
         "Shorter cards that say more",
         "Every card has a one-line header with its button at the top right. Nutrition starts with the calories you have left. Next workout lists all exercises, Plan adherence names what you skipped or swapped, and Goals show your progress since the start instead of how close the number is. Movement shows the last seven days as bars, Strength the change over the whole chart, and Current place your day so far.",

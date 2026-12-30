@@ -574,6 +574,7 @@
   color: var(--accent-secondary);
 }
 .home-quick-review {
+  --amount-inset: var(--home-card-padding, 16px);
   display: grid;
   grid-template-rows: 1fr;
   min-width: 0;
@@ -606,92 +607,6 @@
   font-size: 0.92rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
-}
-/* The number sits on the axis of the scale. The unit hangs beside it. */
-.home-quick-amount {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 4px;
-}
-/* Never below 16px, so it may skip the rule that keeps iOS from zooming in. */
-.home-page .home-quick-form .home-quick-amount > input[type="text"] {
-  grid-column: 2;
-  box-sizing: content-box;
-  width: calc(var(--digits) * 0.62em);
-  max-width: none;
-  min-height: 0;
-  padding: 2px 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font-size: clamp(2.2rem, 17cqi, 4rem);
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.home-quick-amount > :is(button, span) {
-  grid-column: 3;
-  justify-self: start;
-  padding: 0 4px;
-  color: var(--muted);
-  font-size: clamp(0.92rem, 5.4cqi, 1.25rem);
-  font-weight: 500;
-}
-.home-quick-amount > button {
-  min-width: 44px;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--accent-secondary);
-  text-align: left;
-}
-.home-quick-energy {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px 10px;
-  margin: var(--home-space-xs) 0 var(--home-space-lg);
-  font-size: 1rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.home-quick-energy > span + span {
-  color: var(--accent-secondary);
-}
-.home-quick-day {
-  display: flex;
-  gap: 2px;
-  height: 4px;
-  margin-top: var(--home-space-md);
-  overflow: hidden;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--text) 10%, var(--panel));
-}
-.home-quick-day > i {
-  flex: none;
-  background: var(--control);
-}
-.home-quick-day > i + i {
-  background: var(--accent-secondary);
-}
-.home-quick-note {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px 14px;
-  min-height: 1.4em;
-  margin: var(--home-space-md) 0 0;
-  color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-.home-quick-note[role="status"] {
-  color: var(--warning);
 }
 .home-quick-form .home-quick-log {
   align-self: stretch;

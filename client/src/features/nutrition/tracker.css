@@ -126,14 +126,6 @@
 .nutrition-list li + li {
   border-top: 1px solid var(--line);
 }
-.nutrition-tracker.dashboard-page .quick-add-row {
-  max-width: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 6px;
-  align-items: center;
-  padding-block: 8px;
-}
 .nutrition-food-label {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -145,96 +137,9 @@
   color: var(--muted);
   font-size: 0.79rem;
 }
-.nutrition-food-label .quick-macros {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 8px;
-  row-gap: 0;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
-}
-.quick-macros span {
-  white-space: nowrap;
-}
-.nutrition-tracker.dashboard-page .quick-quantity {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  inline-size: calc(max(4ch, var(--quick-number-width)) + 2.875rem);
-  border: 1px solid var(--control);
-  border-radius: var(--control-radius);
-  background: var(--bg);
-  padding-inline: 8px;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.nutrition-tracker .quick-quantity:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.nutrition-tracker .quick-quantity input {
-  appearance: textfield;
-  flex: 1;
-  inline-size: 0;
-  min-inline-size: 0;
-  min-height: 42px;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  text-align: end;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.nutrition-tracker .quick-unit {
-  flex: none;
-  inline-size: 1.25rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.nutrition-tracker.dashboard-page .quick-unit-switch {
-  /* Extends to the field border so the small label stays easy to tap. */
-  inline-size: 2rem;
-  min-height: 42px;
-  margin-inline: -4px -8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-}
-.quick-meal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  margin-top: 8px;
-}
-.nutrition-tracker .quick-meal > label:first-child {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
 .nutrition-tracker .food-edit .check input {
   flex: none;
   width: 17px;
-}
-.quick-meal .date-filter {
-  inline-size: 8.25rem;
-}
-.nutrition-tracker .quick-quantity input::-webkit-inner-spin-button,
-.nutrition-tracker .quick-quantity input::-webkit-outer-spin-button {
-  appearance: none;
-  margin: 0;
-}
-.nutrition-tracker .quick-add-button {
-  width: 44px;
-  min-height: 44px;
-  font-size: 1.32rem;
-  line-height: 1;
-  padding: 0;
-  border-radius: 12px;
 }
 .nutrition-entry {
   display: grid;
