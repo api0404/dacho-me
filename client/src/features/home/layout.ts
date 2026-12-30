@@ -14,7 +14,16 @@ export type HomeCard = {
   pinWhenActive?: boolean;
   studioId?: number;
   selection?: string;
+  quickFood?: QuickFoodChoice;
 };
+/** Both settings are kept, so switching the source does not lose a list. */
+export type QuickFoodChoice = {
+  source: "most-logged" | "fixed";
+  count?: number;
+  foodIds?: string[];
+};
+export const MAX_QUICK_FOODS = 12;
+export const DEFAULT_QUICK_FOODS = 5;
 export const dataConditions = [
   "weight-missing",
   "intake-gap",
@@ -155,6 +164,34 @@ function restoreContext(value: unknown): HomeVisibility | undefined {
     : undefined;
 }
 
+function restoreQuickFood(value: unknown): QuickFoodChoice | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const saved = value as Record<string, unknown>;
+  if (saved.source !== "most-logged" && saved.source !== "fixed")
+    return undefined;
+  const count =
+    Number.isInteger(saved.count) &&
+    (saved.count as number) >= 1 &&
+    (saved.count as number) <= MAX_QUICK_FOODS
+      ? (saved.count as number)
+      : undefined;
+  const foodIds = Array.isArray(saved.foodIds)
+    ? [
+        ...new Set(
+          saved.foodIds.filter(
+            (id): id is string =>
+              typeof id === "string" && !!id && id.length <= 100,
+          ),
+        ),
+      ].slice(0, MAX_QUICK_FOODS)
+    : [];
+  return {
+    source: saved.source,
+    ...(count ? { count } : {}),
+    ...(foodIds.length ? { foodIds } : {}),
+  };
+}
+
 export function homeCardMatches(
   card: HomeCard,
   currentZoneId: string | null,
@@ -217,6 +254,8 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
     seen.add(card.id);
     types.add(card.type);
     const context = restoreContext(item.context);
+    const quickFood =
+      card.type === "quick-food" ? restoreQuickFood(item.quickFood) : undefined;
     // A saved card without rules stays without rules.
     delete card.context;
     layout.push({
@@ -240,6 +279,7 @@ export function restoreHomeLayout(value: unknown): HomeCard[] {
       item.selection.length <= 512
         ? { selection: item.selection }
         : {}),
+      ...(quickFood ? { quickFood } : {}),
     });
   }
   return [

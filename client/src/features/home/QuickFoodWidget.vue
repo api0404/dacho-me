@@ -19,18 +19,20 @@ import {
   unusualAmount,
   type Amount,
 } from "../nutrition/log-amount";
+import type { QuickFoodChoice } from "./layout";
 import type { Food, Entry } from "../nutrition/types";
 import { undoEntry } from "../palette/undo";
 import {
   amountScale,
+  chosenFoods,
   firstAmount,
   otherUnit,
-  quickFoods,
   shortFoodName,
 } from "./quickFood";
 const props = defineProps<{
   day: string;
   foods?: Food[];
+  choice?: QuickFoodChoice;
   /** Calories already logged on this day, and the daily goal. */
   eaten?: number | null;
   goal?: number | null;
@@ -39,11 +41,14 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ saved: []; retry: [] }>();
 const shortcuts = computed(() =>
-  quickFoods(props.foods ?? []).map((food) => ({
+  chosenFoods(props.foods ?? [], props.choice).map((food) => ({
     food,
     name: shortFoodName(food.name, props.foods ?? []),
     amount: firstAmount(food),
   })),
+);
+const fixed = computed(
+  () => props.choice?.source === "fixed" && !!props.choice.foodIds?.length,
 );
 const selection = ref(""),
   choice = ref<Amount>(),
@@ -214,7 +219,11 @@ async function save() {
       class="home-quick-form"
       @submit.prevent="save"
     >
-      <div class="home-quick-foods" role="group" aria-label="Most used foods">
+      <div
+        class="home-quick-foods"
+        role="group"
+        :aria-label="fixed ? 'Your foods' : 'Most used foods'"
+      >
         <button
           v-for="item in shortcuts"
           :key="item.food.id"
@@ -331,10 +340,17 @@ async function save() {
           ? 'Loading foods…'
           : error
             ? 'Unable to load foods'
-            : 'No foods yet'
+            : fixed
+              ? 'Foods not found'
+              : 'No foods yet'
       "
       :description="
-        error || (!loading ? 'Foods you log often show up here.' : undefined)
+        error ||
+        (loading
+          ? undefined
+          : fixed
+            ? 'The foods in your list were deleted. Choose others in the widget settings.'
+            : 'Foods you log often show up here.')
       "
       :icon="error ? 'warning' : 'foodCapture'"
       :action="error ? 'Retry' : undefined"

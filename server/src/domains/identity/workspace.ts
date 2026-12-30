@@ -77,6 +77,17 @@ const context = z
           value.threshold <= (value.condition === "intake-gap" ? 20000 : 168))),
     "Invalid visibility window or threshold.",
   );
+/** Foods in Quick add: the most logged ones, or a fixed list in its order. */
+const quickFood = z
+  .strictObject({
+    source: z.enum(["most-logged", "fixed"]),
+    count: z.number().int().min(1).max(12).optional(),
+    foodIds: z.array(z.uuid()).max(12).optional(),
+  })
+  .refine(
+    ({ foodIds }) => !foodIds || new Set(foodIds).size === foodIds.length,
+    "Each food can be listed once.",
+  );
 export const homeLayout = z
   .array(
     z.strictObject({
@@ -94,6 +105,7 @@ export const homeLayout = z
         .max(Number.MAX_SAFE_INTEGER)
         .optional(),
       selection: z.string().max(512).optional(),
+      quickFood: quickFood.optional(),
     }),
   )
   .max(80)

@@ -36,6 +36,7 @@ import JournalPrompts from "../journal/JournalPrompts.vue";
 import CompactHomeWidget from "./CompactHomeWidget.vue";
 import WidgetState from "./WidgetState.vue";
 import QuickFoodWidget from "./QuickFoodWidget.vue";
+import QuickFoodSettings from "./QuickFoodSettings.vue";
 import TimelineHomeWidget from "../timeline/TimelineHomeWidget.vue";
 import QuickJournalWidget from "./QuickJournalWidget.vue";
 import SleepHomeWidget from "../activity/SleepHomeWidget.vue";
@@ -71,6 +72,7 @@ import {
   type DataCondition,
   type HomeContext,
   type HomeCard,
+  type QuickFoodChoice,
 } from "./layout";
 import "./home.css";
 
@@ -174,6 +176,7 @@ const contextEnd = ref("22:00");
 const contextPin = ref(false);
 const contextStudio = ref("");
 const contextSelection = ref("");
+const contextQuickFood = ref<QuickFoodChoice>();
 const contextWeekdays = ref<number[]>([]);
 const contextCondition = ref<DataCondition | "">("");
 const contextThreshold = ref<number | string>(2);
@@ -382,6 +385,7 @@ function editContext(card: HomeCard) {
   contextPin.value = card.pinWhenActive ?? false;
   contextStudio.value = card.studioId ? String(card.studioId) : "";
   contextSelection.value = card.selection ?? "";
+  contextQuickFood.value = card.quickFood;
   contextWeekdays.value = [...(card.context?.weekdays ?? [])];
   contextCondition.value = card.context?.condition ?? "";
   contextThreshold.value = conditionThreshold(card.context);
@@ -423,6 +427,9 @@ function saveContext() {
       : {}),
     ...(widgetDefinition(card.type)?.selection
       ? { selection: contextSelection.value || undefined }
+      : {}),
+    ...(card.type === "quick-food"
+      ? { quickFood: contextQuickFood.value }
       : {}),
   });
 }
@@ -606,7 +613,7 @@ const sourceLabels: Record<string, string> = {
   sleep: "sleep",
   training: "training",
   body: "measurements",
-  foods: "favorites",
+  foods: "foods",
   places: "Places",
   digital: "digital activity",
   journal: "journal",
@@ -1097,6 +1104,7 @@ onUnmounted(() => {
               :data-width="card.width"
               :day="day"
               :foods="extras.foods"
+              :choice="card.quickFood"
               :eaten="
                 sourceReady.nutrition ? nutrition?.totals.kcal : undefined
               "
@@ -1214,7 +1222,8 @@ onUnmounted(() => {
       :title="
         contextCard
           ? contextCard.label +
-            (widgetDefinition(contextCard.type)?.selection
+            (widgetDefinition(contextCard.type)?.selection ||
+            contextCard.type === 'quick-food'
               ? ' · Settings'
               : ' · Visibility')
           : 'Widget visibility'
@@ -1222,6 +1231,11 @@ onUnmounted(() => {
       @close="saveContext"
     >
       <div v-if="contextCard" class="home-context-settings">
+        <QuickFoodSettings
+          v-if="contextCard.type === 'quick-food'"
+          v-model="contextQuickFood"
+          :foods="extras.foods"
+        />
         <label v-if="widgetDefinition(contextCard.type)?.selection">
           {{ widgetDefinition(contextCard.type)?.selection }}
           <select
