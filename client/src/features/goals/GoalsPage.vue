@@ -338,20 +338,25 @@ onMounted(() => {
           >
           <section class="goal-detail" :aria-label="selected.name">
             <h2 class="goal-detail-name">{{ selected.name }}</h2>
-            <div class="goal-detail-target">
-              <strong>{{ targetLabel(selected) }}</strong><span>{{
-                selected.achievedAt
-                  ? "Achieved " + dateLabel(selected.achievedAt)
-                  : selected.status === "invalid"
-                    ? "Needs configuration"
-                    : selected.status === "missing"
-                      ? "No compatible records"
-                      : selected.status === "outdated"
-                        ? "Outdated records"
-                        : daysLabel(selected.remainingDays)
-              }}</span>
+            <div class="dashboard-panel dashboard-inset goal-detail-lead">
+              <div class="goal-detail-target">
+                <strong>{{ targetLabel(selected) }}</strong><span>{{
+                  selected.achievedAt
+                    ? "Achieved " + dateLabel(selected.achievedAt)
+                    : selected.status === "invalid"
+                      ? "Needs configuration"
+                      : selected.status === "missing"
+                        ? "No compatible records"
+                        : selected.status === "outdated"
+                          ? "Outdated records"
+                          : daysLabel(selected.remainingDays)
+                }}</span>
+              </div>
+              <GoalProgress :goal="selected" />
+              <p v-if="!selected.baseline" class="muted">
+                Choose Edit goal to set a starting point.
+              </p>
             </div>
-            <GoalProgress :goal="selected" />
             <dl class="goal-metrics">
               <div>
                 <dt>
@@ -425,6 +430,10 @@ onMounted(() => {
                 </dd>
               </div>
               <div>
+                <dt>Current value as a share of the target</dt>
+                <dd>{{ percent(selected.proximity) }}</dd>
+              </div>
+              <div>
                 <dt>
                   Required each week until {{ dateLabel(selected.deadline) }}
                 </dt>
@@ -438,12 +447,14 @@ onMounted(() => {
             <details class="goal-method muted">
               <summary>Calculation details</summary>
               <p>
-                Schedule compares progress with a straight-line reference (±5
-                percentage points), not a forecast.
+                Progress counts from the starting point to the target. The mark
+                on the bar and the schedule compare it with a straight line from
+                the start to the deadline (±5 percentage points), not with a
+                forecast.
               </p>
               <p v-if="selected.type !== 'body_weight'">
-                Target proximity and progress use the best session since goal
-                creation (or the latest earlier session if none exists).
+                Progress and the share of the target use the best session since
+                goal creation (or the latest earlier session if none exists).
                 Schedule and required weekly improvement use the best session in
                 the last 30 calendar days. Records become outdated after 21 days
                 without a compatible session. The chart and underlying sessions
@@ -453,7 +464,8 @@ onMounted(() => {
                 v-if="selected.type === 'weight_reps'"
                 class="muted goal-method"
               >
-                Epley estimates show strength proximity. Achievement requires
+                Epley estimates compare sets with different repetitions.
+                Achievement requires
                 {{ targetLabel(selected) }} in a recorded set.
               </p>
               <p v-if="selected.type === 'sets_reps'" class="muted goal-method">
@@ -799,7 +811,6 @@ onMounted(() => {
   }
 }
 .goals-group-heading,
-.goal-row-title,
 .goal-detail-target {
   display: flex;
   justify-content: space-between;
@@ -873,15 +884,24 @@ onMounted(() => {
 .goal-row:active {
   opacity: 0.65;
 }
-.goal-row p {
-  margin: 4px 0 8px;
+.goal-row > p {
+  margin: 4px 0 0;
 }
-.goal-row .goal-weekly {
-  margin: 5px 0 0;
-  font-size: 0.75rem;
+.goal-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-bottom: 8px;
 }
-.goals-page .goal-progress {
-  max-width: none;
+.goal-row-title > span {
+  font-variant-numeric: tabular-nums;
+}
+.goal-row-title > span strong {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 .goals-achieved {
   border-top: 1px solid var(--line);
@@ -896,34 +916,9 @@ onMounted(() => {
   font-size: 0.875rem;
   cursor: pointer;
 }
-.goal-row .goal-progress progress {
-  margin-block: 8px;
-}
-.goal-row .goal-progress small {
-  line-height: 1.35;
-}
 @media (max-width: 600px) {
   .goal-row {
     padding: 12px 0;
-  }
-  .goal-row-title {
-    gap: 4px 10px;
-  }
-  .goal-row-title h3 {
-    font-size: 0.9375rem;
-  }
-  .goal-row-title > span {
-    font-size: 0.75rem;
-  }
-  .goal-row p {
-    margin-block: 3px 6px;
-    font-size: 0.75rem;
-  }
-  .goal-row .goal-progress progress {
-    margin-block: 7px;
-  }
-  .goal-row .goal-weekly {
-    margin-top: 4px;
   }
   .goal-list > li:last-child .goal-row {
     padding-bottom: 2px;
@@ -933,11 +928,19 @@ onMounted(() => {
   min-width: 0;
 }
 .goal-detail-target {
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 .goal-detail-target > strong {
   font-size: 1.4rem;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.goal-detail-lead > .muted {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+}
+.goal-detail .goal-progress-line > strong {
+  font-size: 1.9rem;
 }
 .goal-metrics {
   display: grid;
@@ -1006,6 +1009,9 @@ onMounted(() => {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 32px;
+  }
+  .goal-list > li:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
   }
 }
 @media (max-width: 360px) {

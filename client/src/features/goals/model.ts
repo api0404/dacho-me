@@ -1,4 +1,5 @@
 import { formatNumber, formatDate, formatWeight } from "../../shared/format.ts";
+import { weightTargetGap } from "../weight/model.ts";
 import { epley } from "../../../../server/src/domains/training/strength.ts";
 import type {
   EvaluatedGoal,
@@ -80,6 +81,41 @@ export function performanceLabel(
   return point.label.replace(/\d+(?:\.\d+)?/g, (value) =>
     number(Number(value), 2),
   );
+}
+
+/** Progress since the start as a whole percentage, null without a start. */
+export const shownProgress = (goal: Pick<EvaluatedGoal, "progress">) =>
+  goal.progress == null
+    ? null
+    : Math.round(Math.max(0, Math.min(100, goal.progress)));
+
+export function currentValue(goal: EvaluatedGoal) {
+  if (!goal.current) return "—";
+  return goal.type === "body_weight"
+    ? goal.current.value.toLocaleString(undefined, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })
+    : performanceLabel(goal, goal.current);
+}
+
+/** What is left to the target in kilograms or repetitions. */
+export function remainingLabel(goal: EvaluatedGoal) {
+  if (!goal.current) return "";
+  if (goal.type === "body_weight") {
+    const gap = weightTargetGap(
+      goal.current.value,
+      goal.target,
+      goal.targetMax,
+      goal.weightDirection ?? undefined,
+    );
+    return gap ? `${number(Math.abs(gap))} kg to go` : "At target";
+  }
+  const gap = goal.targetValue - goal.current.value;
+  // Estimated strength can be there before the target set was performed.
+  return gap > 0
+    ? `${number(gap)} ${goalUnit(goal)} to go`
+    : `${targetLabel(goal)} still to be performed`;
 }
 
 export const currentLabel = (goal: EvaluatedGoal) =>

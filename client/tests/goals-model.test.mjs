@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { enteredStart, goalsByProximity, targetLabel } from '../src/features/goals/model.ts';
+import { enteredStart, goalsByProximity, remainingLabel, shownProgress, targetLabel } from '../src/features/goals/model.ts';
 
 test('sort goals by lowest target percentage first, before limiting the Home summary',()=>{
  const goals=[{id:'complete',proximity:100},{id:'missing',proximity:null},{id:'near',proximity:94},
@@ -29,4 +29,23 @@ test('a start entered by hand uses the measure of its goal type',()=>{
  const sets={...goal,type:'sets_reps'};
  assert.deepEqual(enteredStart({...start,reps:'9, 7, 6, 5'},sets),{value:21,day:'2026-11-01',label:'9/7/6 reps'},'repetitions above the target and extra sets do not count');
  assert.equal(enteredStart({...start,reps:'none'},sets),undefined);
+});
+
+test('progress counts from the start and is missing without one',()=>{
+ assert.equal(shownProgress({progress:6.4}),6);
+ assert.equal(shownProgress({progress:-12}),0);
+ assert.equal(shownProgress({progress:130}),100);
+ assert.equal(shownProgress({progress:null}),null);
+});
+
+test('the remaining distance uses the unit of the goal',()=>{
+ const weight={type:'body_weight',target:82,targetMax:null,targetValue:82,current:{value:79.3,day:'2026-12-10',label:''}};
+ assert.match(remainingLabel(weight),/^2[.,]7 kg to go$/);
+ assert.equal(remainingLabel({...weight,weightDirection:'gain',current:{...weight.current,value:82.4}}),'At target');
+ assert.equal(remainingLabel({...weight,targetMax:84,current:{...weight.current,value:83}}),'At target','inside a target range nothing is left');
+ const pullUps={type:'sets_reps',unit:'reps',target:0,targetMax:null,sets:1,reps:12,targetValue:12,current:{value:9,day:'2026-12-10',label:''}};
+ assert.match(remainingLabel(pullUps),/^3 .*reps.* to go$/);
+ const bench={type:'weight_reps',unit:'kg e1RM',exercise:'',target:80,targetMax:null,sets:1,reps:8,targetValue:100,current:{value:101,day:'2026-12-10',label:''}};
+ assert.match(remainingLabel(bench),/still to be performed$/,'estimated strength alone does not reach the goal');
+ assert.equal(remainingLabel({...weight,current:null}),'');
 });

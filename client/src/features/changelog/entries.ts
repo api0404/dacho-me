@@ -18,6 +18,11 @@ export const changelog: readonly Period[] = [
         "The Weight page leads with your 7-day average, the change per week and the trend. All three are the same as on the Weight card on Home; there is no second rate any more. What is left to your goal, the expected date and the deadline stand together below the chart. A projection is dashed and starts at a line marked Today. The plus at the top takes you straight to the input.",
       ],
       [
+        "Goals",
+        "Goals show the same progress as Home",
+        "The Goals page now leads with your progress since the start, like Home, instead of how close your current value is to the target. A mark on the same bar shows where you would be today on a straight line to the deadline. What is left is given in kilograms or repetitions. A goal without a starting point says so instead of showing a percentage. The share of the target is still in the details of each goal.",
+      ],
+      [
         "Nutrition",
         "See your vitamins and minerals",
         "The new Nutrients tab shows what you get on an average complete day over 7, 30 or 90 days, compared with the values of DGE/ÖGE, EFSA or NASEM for your age and sex. What is low or close to an upper limit comes first, with the foods behind it. Tap a nutrient for the last five weeks, its biggest sources and where the target comes from. For vitamin D and omega-3 you can try out what more fish or eggs would change. Enter your date of birth and sex in Settings under Account, and choose the source under Tracking preferences. Without date of birth and sex you see the amounts without a rating. A connected assistant gets the same ratings, but not your date of birth.",

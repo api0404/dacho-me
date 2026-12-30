@@ -2,16 +2,17 @@
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetProgress from "../home/WidgetProgress.vue";
 import WidgetState from "../home/WidgetState.vue";
-import { percent, targetLabel } from "./model";
 import { computed, onMounted, ref } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { apiJson } from "../../shared/api";
 import { appUser, loadAccess } from "../../shared/mobile/access";
 import {
+  currentValue,
   daysLabel,
   goalsByProximity,
-  number,
-  performanceLabel,
+  percent,
+  shownProgress,
+  targetLabel,
   type EvaluatedGoal,
   type Overview,
 } from "./model";
@@ -36,19 +37,6 @@ const goals = computed(() =>
     ) ?? [],
   ).slice(0, 4),
 );
-const progress = (goal: EvaluatedGoal) =>
-  goal.progress == null
-    ? null
-    : Math.round(Math.max(0, Math.min(100, goal.progress)));
-function currentValue(goal: EvaluatedGoal) {
-  if (!goal.current) return "—";
-  return goal.type === "body_weight"
-    ? goal.current.value.toLocaleString(undefined, {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      })
-    : performanceLabel(goal, goal.current);
-}
 const refresh = useRecordRefresh({
   domains: ["goals"],
   isActive: () => location.pathname.replace(/\/$/, "") === "/home",
@@ -97,12 +85,12 @@ onMounted(() => {
             ><strong>{{ currentValue(goal) }}</strong> /
             {{ targetLabel(goal) }}</span
           >
-          <span v-if="progress(goal) != null" class="home-goal-progress">
+          <span v-if="shownProgress(goal) != null" class="home-goal-progress">
             <WidgetProgress
-              :value="progress(goal)! / 100"
+              :value="shownProgress(goal)! / 100"
               :label="goal.name + ' progress since the start'"
             />
-            <span>{{ percent(progress(goal)) }}</span>
+            <span>{{ percent(shownProgress(goal)) }}</span>
           </span>
         </a>
       </li>
