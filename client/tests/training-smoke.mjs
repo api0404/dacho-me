@@ -271,13 +271,13 @@ try {
   const appsCard=page.locator("[data-home-card=top-apps] .home-card");
   await remainingCard.locator(".widget-macro-grid").waitFor();
   const nutritionCard=page.locator("[data-home-card=nutrition] .home-card");
-  await nutritionCard.locator(".widget-macro-grid").waitFor();
+  await nutritionCard.locator(".daily-intake-macros").waitFor();
   for(const card of [nutritionCard,remainingCard]){
     assert.equal(await card.getAttribute("data-widget-shell"),"");
     assert.equal(await card.locator("[data-widget-region=header]").count(),1);
     assert.equal(await card.locator("[data-widget-region=body] .widget-intake").count(),1);
     assert.equal(await card.locator("[data-widget-region=header]").getByRole("link",{name:"Add food",exact:true}).count(),1);
-    assert.equal(await card.locator(".widget-macro-grid .widget-progress").count(),3);
+    assert.equal(await card.locator("dl").getByRole("progressbar").count(),3);
   }
   await customize.click();
   await page.getByRole("button",{name:"Nutrition · Make half width",exact:true}).click();
@@ -722,14 +722,14 @@ try {
   const hiddenResponse=page.waitForResponse(r=>r.url().endsWith("/api/analytics/discover")&&r.status()===503);
   await page.reload();
   await (await hiddenResponse).finished();
-  await page.locator(".home-nutrition .widget-macro-grid").waitFor();
+  await page.locator(".home-nutrition .daily-intake-macros").waitFor();
   assert.equal(await page.locator("[data-home-card=insight]").count(),0);
   assert.equal(await page.locator(".widget-refresh-notice").count(),0);
   assert.equal(await page.getByRole("button",{name:"Retry summaries",exact:true}).count(),0);
   await setInsightLayout(false,false);
   const beforeHidden=discoveryRequests;
   await page.reload();
-  await page.locator(".home-nutrition .widget-macro-grid").waitFor();
+  await page.locator(".home-nutrition .daily-intake-macros").waitFor();
   assert.equal(discoveryRequests,beforeHidden,"disabled Insight is not queried");
   await setInsightLayout(true,false);
   await page.reload();

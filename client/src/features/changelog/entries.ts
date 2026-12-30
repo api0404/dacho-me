@@ -14,6 +14,11 @@ export const changelog: readonly Period[] = [
       ],
       [
         "Nutrition",
+        "The same daily intake on Home and Nutrition",
+        "The top of the Nutrition page now looks like the Nutrition card on Home: the calories you have left come first, then what you ate, your goal and the macros. Today is no longer marked as incomplete, because the day is still running.",
+      ],
+      [
+        "Nutrition",
         "Quick add with the amount scale",
         "Every food shows the amount you usually log. The plus logs exactly that with one tap, and Undo is available for ten seconds. Tap the name to slide the scale or type another amount, count pieces, and set the time or mark it as estimated. Time and estimate now belong to the food you are adding, not to all foods after it.",
       ],

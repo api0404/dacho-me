@@ -1,226 +1,178 @@
 <script setup lang="ts">
-import {
-  completenessLabel,
-  isCompleted,
-  kcal,
-  macroLabels,
-  type Goals,
-  type Summary,
-} from "./types";
-
-defineProps<{ summary?: Summary; goals?: Goals }>();
+import type { DailyIntakeView } from "./daily-intake";
+/** The day at a glance: what is left, how far along, and the macros. */
+defineProps<{ view: DailyIntakeView }>();
 </script>
-
 <template>
   <div class="daily-intake">
-    <div class="intake-total">
-      <div class="intake-energy">
-        <p class="intake-calories">
-          <strong>{{ kcal(summary?.totals.kcal) }}</strong>
-          <span>{{ goals ? "/ " + kcal(goals.kcal) + " kcal" : "kcal" }}</span>
-        </p>
-        <p
-          v-if="goals && summary?.totals.kcal != null"
-          class="intake-remaining"
-        >
-          <strong>{{
-            kcal(Math.abs(goals.kcal - summary.totals.kcal))
-          }}</strong>
-          <span
-            >kcal
-            {{
-              summary.totals.kcal > goals.kcal ? "over target" : "remaining"
-            }}</span
-          >
-        </p>
-      </div>
+    <p class="daily-intake-left">
+      <strong>{{ view.value }}</strong><span v-if="view.value !== '—'">{{
+        view.unit
+      }}</span>
+    </p>
+    <div v-if="view.context" class="daily-intake-total">
+      <span>{{ view.context }}</span><span
+        v-if="view.delta"
+        class="daily-intake-share"
+        >{{ view.delta }}</span
+      >
       <progress
-        v-if="goals && goals.kcal > 0 && summary?.totals.kcal != null"
-        :value="Math.min(summary.totals.kcal, goals.kcal)"
-        :max="goals.kcal"
-        aria-label="Calories against daily target"
-      ></progress>
+        v-if="view.progress != null"
+        :value="view.progress"
+        max="1"
+        aria-label="Energy target progress"
+      />
     </div>
-    <dl class="intake-macros">
-      <div v-for="(label, key) in macroLabels" :key="key">
-        <dt>{{ label }}</dt>
+    <dl class="daily-intake-macros">
+      <div v-for="row in view.rows" :key="row.label">
+        <dt>{{ row.label }}</dt>
         <dd>
-          {{ kcal(summary?.totals[key])
-          }}<small>{{ goals ? " / " + kcal(goals[key]) + " g" : " g" }}</small>
+          <strong>{{ row.amount }}</strong>{{
+            row.secondary ? " " + row.secondary : ""
+          }}
         </dd>
         <progress
-          v-if="goals && goals[key] > 0 && summary?.totals[key] != null"
-          :value="Math.min(summary.totals[key]!, goals[key])"
-          :max="goals[key]"
-          :aria-label="label + ' against target'"
-        ></progress>
+          v-if="row.fraction != null"
+          :value="row.fraction"
+          max="1"
+          :aria-label="row.label + ' progress'"
+        />
       </div>
     </dl>
-    <p
-      v-if="summary && (!summary.count || !isCompleted(summary))"
-      class="intake-status"
-    >
-      {{ completenessLabel(summary) }}
-    </p>
   </div>
 </template>
-
 <style scoped>
 .daily-intake {
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.daily-intake-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.35rem;
+  margin: 0 0 8px;
+  line-height: 1.1;
+}
+.daily-intake-left > strong {
+  color: var(--text);
+  font-size: 2.5rem;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.daily-intake-left > span {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 450;
+}
+.daily-intake-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px 12px;
+  font-size: 0.88rem;
+}
+.daily-intake-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 18px 0 0;
+}
+.daily-intake-macros > div {
   min-width: 0;
 }
-.intake-energy {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.intake-calories {
-  margin: 8px 0 10px;
+.daily-intake :is(dt, dd) {
   color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
 }
-.intake-calories strong {
+.daily-intake dd {
+  margin: 0 0 6px;
+}
+.daily-intake dd strong {
   color: var(--text);
-  font-size: var(--home-hero-size, clamp(1.45rem, 5vw, 2rem));
+  font-size: 1.15rem;
   font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-.intake-calories span {
-  display: inline-block;
-  margin-inline-start: 0.25em;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-.intake-remaining {
-  margin: 0;
-  text-align: end;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.intake-remaining strong,
-.intake-remaining span {
-  display: block;
-}
-.intake-remaining span {
-  white-space: nowrap;
-}
-.intake-remaining strong {
-  font-size: 1rem;
-  font-weight: 550;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 .daily-intake progress {
   display: block;
+  appearance: none;
   width: 100%;
-  height: 6px;
+  min-width: 0;
+  height: 5px;
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  appearance: none;
   background: var(--line);
   accent-color: var(--accent);
+}
+.daily-intake-total > progress {
+  grid-column: 1 / -1;
+  height: 7px;
 }
 .daily-intake progress::-webkit-progress-bar {
   background: var(--line);
 }
 .daily-intake progress::-webkit-progress-value {
+  border-radius: 4px;
   background: var(--accent);
 }
 .daily-intake progress::-moz-progress-bar {
+  border-radius: 4px;
   background: var(--accent);
-}
-.intake-macros {
-  display: flex;
-  justify-content: space-between;
-  margin: var(--intake-macro-margin, 10px 0);
-  gap: var(--home-space-sm, 8px);
-}
-.intake-macros > div {
-  min-width: 0;
-}
-.intake-macros dt,
-.intake-status {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-.intake-macros dd {
-  margin: 2px 0 0;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.intake-macros small {
-  font-weight: 400;
-  font-size: 0.7rem;
-  color: var(--muted);
-}
-.intake-macros progress {
-  height: 3px;
-  margin-top: 5px;
-}
-.intake-status {
-  margin: 8px 0 0;
-  line-height: 1.5;
-}
-@container (max-width: 220px) {
-  .intake-energy {
-    flex-wrap: wrap;
-    gap: 0 8px;
-    margin-bottom: 8px;
-  }
-  .intake-calories {
-    margin-bottom: 4px;
-  }
-  .intake-remaining {
-    text-align: start;
-  }
-  .intake-macros {
-    gap: 4px;
-  }
-  .intake-macros small {
-    display: block;
-  }
-}
-@container (max-width: 155px) {
-  .intake-macros {
-    display: grid;
-    gap: 6px;
-  }
-  .intake-macros > div {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: baseline;
-    gap: 0 4px;
-  }
-  .intake-macros dd {
-    text-align: end;
-  }
-  .intake-macros progress {
-    grid-column: 1 / -1;
-    margin: 3px 0 0;
-  }
 }
 @media (max-width: 739px),
   (max-width: 1100px) and (hover: none) and (pointer: coarse) {
-  .intake-calories strong {
-    font-size: var(--home-hero-size, 1.8rem);
-    line-height: 1.15;
-  }
-  .intake-macros {
-    margin-block: 8px;
-  }
-  .intake-macros dt,
-  .intake-status {
+  .daily-intake :is(dt, dd) {
     font-size: 0.8rem;
   }
-  .intake-macros dd {
-    font-size: 0.95rem;
+}
+@container (max-width: 300px) {
+  .daily-intake-share {
+    display: none;
   }
-  .intake-status {
-    margin-top: 6px;
-    line-height: 1.4;
+  .daily-intake-macros {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .daily-intake-macros > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4px 6px;
+  }
+  .daily-intake dd {
+    margin: 0;
+    text-align: end;
+  }
+  .daily-intake dd strong {
+    font-size: 0.92rem;
+  }
+  .daily-intake-macros progress {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 240px) {
+  .daily-intake-left > strong {
+    font-size: 2.1rem;
+  }
+}
+@container (max-width: 155px) {
+  .daily-intake-left > strong {
+    font-size: 1.65rem;
+  }
+}
+/* Side by side, the label would break in the middle of the word. */
+@container (max-width: 130px) {
+  .daily-intake-macros > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .daily-intake dd {
+    margin-bottom: 4px;
+    text-align: start;
   }
 }
 </style>

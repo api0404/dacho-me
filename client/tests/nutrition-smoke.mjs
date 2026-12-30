@@ -117,6 +117,9 @@ try {
   for (const width of [320, 375, 390, 430, 1280]) {
     const page = await open(width);
     await page.getByRole("heading", { name: "Daily intake" }).waitFor();
+    const intake = page.getByRole("region", { name: "Daily nutrition" });
+    await intake.getByText(/^Target [\d,]+ kcal$/).waitFor();
+    assert.equal(await intake.getByText("Incomplete", { exact: true }).count(), 0, "a day that is still running is not called incomplete");
     const quick = page.getByRole("region", { name: "Foods to add" });
     await quick.getByRole("button", { name: "Log 800 g Greek Yogurt 2%" }).waitFor();
     await quick.getByText("800 g · 600 kcal", { exact: true }).waitFor();
@@ -221,12 +224,22 @@ try {
   entries = [];
   const page = await open(390);
   const tabs = page.getByRole("navigation", { name: "Nutrition", exact: true });
-  await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
+  const dailyIntake = page.getByRole("region", { name: "Daily nutrition" });
+  await dailyIntake.getByText(/^Target [\d,]+ kcal$/).waitFor();
+  assert.equal(await dailyIntake.getByText("Untracked", { exact: true }).count(), 0, "today is still running");
+  const logDate = page.getByLabel("Log date"), todayValue = await logDate.inputValue();
+  await logDate.fill("2026-01-02");
+  await dailyIntake.getByText("Untracked", { exact: true }).waitFor();
+  await logDate.fill(todayValue);
+  await dailyIntake.getByText("Untracked", { exact: true }).waitFor({ state: "detached" });
   await page.getByRole("searchbox", { name: "Search foods to add" }).fill("Greek");
   assert.equal(await page.getByRole("button", { name: /Whole Milk/ }).count(), 0);
   // One tap logs the usual amount, and Undo takes it back.
   await page.getByRole("button", { name: "Log 800 g Greek Yogurt 2%" }).click();
   await page.getByText("Logged Greek Yogurt 2% · 800 g.").waitFor();
+  await dailyIntake.getByText("kcal remaining", { exact: true }).waitFor();
+  await dailyIntake.getByText(/^600 \/ /).waitFor();
+  assert.equal(await dailyIntake.getByRole("progressbar").count(), 4, "calories and three macros, as on Home");
   assert.equal(entries.at(-1).quantity, 800);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByText("Removed Greek Yogurt 2%.").waitFor();
@@ -333,9 +346,9 @@ try {
   const remove = page.getByRole("button", { name: "Remove Greek Yogurt 2%" });
   page.once("dialog", dialog => dialog.accept());
   await remove.click();
-  await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
+  await dailyIntake.getByText(/^Target [\d,]+ kcal$/).waitFor();
   await page.reload();
-  await page.getByRole("region", { name: "Daily nutrition" }).getByText("Untracked", { exact: true }).waitFor();
+  await dailyIntake.getByText(/^Target [\d,]+ kcal$/).waitFor();
   await tabs.getByRole("link", { name: "Foods" }).click();
   await page.getByRole("heading", { name: "Food catalog" }).waitFor();
   await page.getByText(/Verified label/).first().waitFor();

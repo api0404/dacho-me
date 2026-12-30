@@ -2,6 +2,8 @@
 import { computed } from "vue";
 import type { HomeCard } from "./layout";
 import type { Day, Goals } from "../nutrition/types";
+import { dailyIntake } from "../nutrition/daily-intake";
+import DailyIntake from "../nutrition/DailyIntake.vue";
 import { nutritionWidgetView } from "./widgetModels";
 import { widgetDefinition } from "./widgetRegistry";
 import WidgetCard from "./WidgetCard.vue";
@@ -31,6 +33,11 @@ const view = computed(() =>
       targets: props.targets,
     },
   ),
+);
+const intake = computed(() =>
+  props.card.type === "nutrition" && props.summary
+    ? dailyIntake(props.summary.totals, props.targets)
+    : undefined,
 );
 const definition = computed(() => widgetDefinition(props.card.type)!);
 </script>
@@ -74,39 +81,7 @@ const definition = computed(() => widgetDefinition(props.card.type)!);
       description="Record food to see the daily intake."
       icon="nutrition"
     />
-    <div
-      v-else-if="card.type === 'nutrition'"
-      class="widget-body widget-intake widget-intake-day"
-    >
-      <WidgetMetric :value="view.value" :unit="view.unit" large />
-      <div v-if="view.context" class="widget-intake-total">
-        <span>{{ view.context }}</span><span
-          v-if="view.delta"
-          class="widget-intake-share"
-          >{{ view.delta }}</span
-        >
-        <WidgetProgress
-          v-if="view.progress != null"
-          :value="view.progress"
-          label="Energy target progress"
-        />
-      </div>
-      <dl class="widget-macro-grid">
-        <div v-for="row in view.rows" :key="row.label">
-          <dt>{{ row.label }}</dt>
-          <dd>
-            <strong>{{ row.amount }}</strong>{{
-              row.secondary ? " " + row.secondary : ""
-            }}
-          </dd>
-          <WidgetProgress
-            v-if="row.fraction != null"
-            :value="row.fraction"
-            :label="row.label + ' progress'"
-          />
-        </div>
-      </dl>
-    </div>
+    <DailyIntake v-else-if="intake" :view="intake" class="widget-intake" />
     <div v-else class="widget-body widget-intake">
       <WidgetMetricPair>
         <WidgetMetric

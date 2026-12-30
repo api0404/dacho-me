@@ -7,6 +7,7 @@ import {
   type Goals,
   type Summary,
 } from "../nutrition/types";
+import { dailyIntake } from "../nutrition/daily-intake";
 import type { Measurement } from "../weight/model";
 import type { SleepOverview } from "../activity/sleep";
 import type { BodyRow } from "../weight/bodyModel";
@@ -439,38 +440,7 @@ export function nutritionWidgetView(
         };
       }),
     };
-  return {
-    ...shared,
-    value: num(gap == null ? kcal : Math.abs(gap)),
-    unit:
-      gap == null
-        ? "kcal eaten"
-        : gap < 0
-          ? "kcal over target"
-          : "kcal remaining",
-    context:
-      target == null
-        ? undefined
-        : (kcal == null ? "Target " : num(kcal) + " / ") +
-          num(target) +
-          " kcal",
-    delta: gap == null ? undefined : num((kcal! / target!) * 100) + "%",
-    rows: macros.map(({ label, used, goal }) => {
-      const amount = num(used),
-        secondary = goal
-          ? "/ " + num(goal) + " g"
-          : used == null
-            ? undefined
-            : "g";
-      return {
-        label,
-        amount,
-        secondary,
-        value: secondary ? amount + " " + secondary : amount,
-        fraction: fraction(used, goal),
-      };
-    }),
-  };
+  return { ...dailyIntake(totals, targets), ...shared };
 }
 export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
   const day = s.day;

@@ -45,8 +45,10 @@ import {
 } from "./log-amount";
 import { undoEntry } from "../palette/undo";
 import DailyIntake from "./DailyIntake.vue";
+import { dailyIntake } from "./daily-intake";
 import NutritionHistory from "./NutritionHistory.vue";
 import {
+  completenessLabel,
   entryAmount,
   fmt,
   kcal,
@@ -721,9 +723,18 @@ onActivated(() => {
           />
           <DailyIntake
             v-else-if="visibleSummary"
-            :summary="visibleSummary"
-            :goals="dayGoals"
+            :view="dailyIntake(visibleSummary.totals, dayGoals)"
           />
+          <p
+            v-if="
+              visibleSummary &&
+              day !== today() &&
+              (!visibleSummary.count || !isCompleted(visibleSummary))
+            "
+            class="nutrition-intake-status"
+          >
+            {{ completenessLabel(visibleSummary) }}
+          </p>
         </section>
         <JournalContext
           v-if="appUser?.role === 'admin' || appGrants?.journal"

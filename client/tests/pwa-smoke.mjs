@@ -125,7 +125,7 @@ try {
   await quantity.fill("125,5");
   await quantity.press("Enter");
   await page.getByText("Saving…", { exact: true }).waitFor();
-  await page.locator(".nutrition-intake .intake-calories strong").filter({ hasText: "502" }).waitFor();
+  await page.locator(".nutrition-intake .daily-intake-total").getByText(/^502 \//).waitFor();
   releaseFirst();
   await page.getByText(/Trying again will not log it twice/).waitFor();
   assert.equal(await page.getByText("Saving…", { exact: true }).count(), 0);
@@ -317,7 +317,7 @@ try {
     await page.getByRole("heading", { name: "Daily intake" }).waitFor();
   }
   await tab("Home").click();
-  await page.locator(".home-nutrition .widget-intake-total").getByText(/^502 \//).waitFor();
+  await page.locator(".home-nutrition .daily-intake-total").getByText(/^502 \//).waitFor();
   await page.locator(".home-activity .widget-metric-amount").getByText("8,420", { exact: true }).waitFor();
   await page.locator(".home-activity").getByText("Average 9,000", { exact: true }).waitFor();
   assert.equal(await page.locator(".home-movement-bars li").count(), 8, "seven days and the selected one");
@@ -428,14 +428,14 @@ try {
   assert.equal(records.size, 2, "reopening after an ambiguous save does not create a duplicate");
   assert.equal(bookings[2], bookings[3]);
   await tab("Home").click();
-  await page.locator(".home-nutrition .widget-intake-total").getByText(/^902 \//).waitFor();
+  await page.locator(".home-nutrition .daily-intake-total").getByText(/^902 \//).waitFor();
   await tab("Nutrition").click();
   await oats.click();
   await quantity.fill("200");
   await logOats.click();
   await page.getByText("Logged Test oats · 200 g.", { exact: true }).waitFor();
   await tab("Home").click();
-  await page.locator(".home-nutrition .widget-intake-total").getByText(/^1,702 \//).waitFor();
+  await page.locator(".home-nutrition .daily-intake-total").getByText(/^1,702 \//).waitFor();
   await page.getByLabel("Overview date", { exact: true }).fill("2026-11-29");
   await page.locator(".home-nutrition .home-card-heading").click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Log date"]')?.value === "2026-11-29" || [...document.querySelectorAll('input[type="date"]')].some(input => input.value === "2026-11-29"));

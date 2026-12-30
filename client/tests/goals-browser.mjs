@@ -154,7 +154,7 @@ try{
  goals.push({...goals[0],id:'88888888-8888-4888-8888-888888888888',name:'Achieved goal',achievedAt:'2026-12-01'});
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
- await page.locator('.home-nutrition .widget-metric-amount').getByText('750',{exact:true}).waitFor();
+ await page.locator('.home-nutrition .daily-intake-left').getByText('750',{exact:true}).waitFor();
  assert.match(await page.locator('.home-weight .home-number').textContent(),/77/);
  assert.equal(await page.locator('.home-weight').getByText('7-day average',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('.home-weight').getByText('5.0 kg to 82 kg',{exact:true}).isVisible(),true);
@@ -324,11 +324,11 @@ try{
   assert.equal(matchingEdges,true,'half-width cards align at '+width+'px');
   if(width===390)await page.screenshot({path:screenshots+'/home-mobile-aligned.png',fullPage:true});
  }
- await page.locator('.home-nutrition .widget-macro-grid').waitFor();
+ await page.locator('.home-nutrition .daily-intake-macros').waitFor();
  const wideMacros=await page.evaluate(()=>{
   const rect=selector=>document.querySelector(selector).getBoundingClientRect();
-  const nutrition=rect('.home-nutrition .widget-intake'), totals=rect('.home-nutrition .widget-intake-total'), macros=rect('.home-nutrition .widget-macro-grid');
-  const columns=[...document.querySelectorAll('.home-nutrition .widget-macro-grid > div')].map(el=>el.getBoundingClientRect());
+  const nutrition=rect('.home-nutrition .widget-intake'), totals=rect('.home-nutrition .daily-intake-total'), macros=rect('.home-nutrition .daily-intake-macros');
+  const columns=[...document.querySelectorAll('.home-nutrition .daily-intake-macros > div')].map(el=>el.getBoundingClientRect());
   return macros.top>=totals.bottom&&macros.width>=nutrition.width*.95&&columns.length===3&&
     columns.every(c=>Math.abs(c.width-columns[0].width)<1&&Math.abs(c.top-columns[0].top)<1)&&
     Math.abs(columns[0].left-macros.left)<1&&Math.abs(columns[2].right-macros.right)<1;
