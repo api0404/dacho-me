@@ -33,6 +33,11 @@ export const changelog: readonly Period[] = [
         "The next workout and its exercises lead the Training page. The other days of your program, your recent strength gains, how closely you followed the plan, and Gym occupancy stand below it as cards. Tap a day for its exercises and targets. Your steps on the Sessions page now have a card as well.",
       ],
       [
+        "Workspace",
+        "Less to scroll in measurements, history and analytics",
+        "Under Body, Measurements, each value appears once, and what you have not measured yet is one line. In the nutrition history, days without entries take one short line. In Analytics, results come right after the settings, with your saved queries below.",
+      ],
+      [
         "Nutrition",
         "See your vitamins and minerals",
         "The new Nutrients tab shows what you get on an average complete day over 7, 30 or 90 days, compared with the values of DGE/ÖGE, EFSA or NASEM for your age and sex. What is low or close to an upper limit comes first, with the foods behind it. Tap a nutrient for the last five weeks, its biggest sources and where the target comes from. For vitamin D and omega-3 you can try out what more fish or eggs would change. Enter your date of birth and sex in Settings under Account, and choose the source under Tracking preferences. Without date of birth and sex you see the amounts without a rating. A connected assistant gets the same ratings, but not your date of birth.",

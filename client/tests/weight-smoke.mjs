@@ -277,6 +277,11 @@ try {
   assert.equal(await unconfigured.getByLabel("Body measurements data source ID").count(), 0);
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist.*1.45/ }).waitFor();
   await assertHeaderExport(unconfigured, "body");
+  const shown = await unconfigured.locator(".overview-metric > span").allTextContents();
+  const listed = await unconfigured.locator(".latest-row > span:first-child").allTextContents();
+  assert.ok(shown.length && shown.every(name => !listed.some(row => row.startsWith(name))), "each value appears once");
+  assert.equal(await unconfigured.locator(".overview-metric strong, .latest-row strong").filter({ hasText: "—" }).count(), 0, "missing values take no tile or row");
+  await unconfigured.getByText(/Not measured yet: Height/).waitFor();
   await assertPanelSpacing(unconfigured);
   assert.equal(await unconfigured.getByLabel("Date", { exact: true }).count(), 0, "Overview has no open session");
   await unconfigured.getByRole("button", { name: /Shoulder-to-waist.*1.45/ }).click();

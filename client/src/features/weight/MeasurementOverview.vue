@@ -48,6 +48,19 @@ const featured = computed(() => {
     matched.length ? matched : fallback.length ? fallback : available.value
   ).slice(0, 3);
 });
+/** What the overview already shows is not repeated below it. */
+const others = computed(() =>
+  available.value.filter((item) => !featured.value.includes(item)),
+);
+const unmeasured = computed(() =>
+  props.values
+    .filter((item) => !item.latest)
+    .map((item) => fieldLabel(item.field)),
+);
+const readyRatios = computed(() => props.ratios.filter((item) => item.reading));
+const missingRatios = computed(() =>
+  props.ratios.filter((item) => !item.reading).map((item) => item.label),
+);
 function toggle(field: string) {
   const current = pinned.value.length
     ? pinned.value
@@ -102,27 +115,30 @@ const signed = (value: number) =>
         <small
           >{{ formatDay(item.latest!.day)
           }}<template v-if="item.delta !== null">
-            · {{ signed(item.delta) }}</template
+            · {{ signed(item.delta) }} {{ fieldUnit(item.field) }}</template
           ></small
         >
       </button>
     </div>
-    <div class="overview-metrics overview-ratios">
+    <div v-if="readyRatios.length" class="overview-metrics overview-ratios">
       <button
-        v-for="item in ratios"
+        v-for="item in readyRatios"
         :key="item.label"
         class="overview-metric"
         type="button"
         @click="emit('select', 'ratio:' + item.label)"
       >
         <span>{{ item.label }}</span><strong>{{
-          item.reading ? formatValue(item.reading.value, 3) : "—"
+          formatValue(item.reading!.value, 3)
         }}</strong>
-        <small v-if="item.reading" :title="item.reading.detail">{{
-          formatDay(item.reading.date)
+        <small :title="item.reading!.detail">{{
+          formatDay(item.reading!.date)
         }}</small>
       </button>
     </div>
+    <p v-if="lastSession && missingRatios.length" class="measurement-missing">
+      Not enough measurements for {{ missingRatios.join(", ") }}
+    </p>
     <div class="actions overview-actions">
       <button
         type="button"
@@ -134,13 +150,16 @@ const signed = (value: number) =>
       <button type="button" @click="emit('start', 'quick')">Quick entry</button>
     </div>
   </section>
-  <section class="dashboard-panel dashboard-inset">
-    <h2>Latest measurements</h2>
-    <div class="latest-header">
+  <section
+    v-if="others.length || unmeasured.length"
+    class="dashboard-panel dashboard-inset"
+  >
+    <h2>{{ featured.length ? "Other measurements" : "Measurements" }}</h2>
+    <div v-if="others.length" class="latest-header">
       <span>Measurement</span><span>Latest</span><span>Δ Previous</span>
     </div>
     <button
-      v-for="item in values"
+      v-for="item in others"
       :key="item.field"
       type="button"
       class="latest-row"
@@ -149,14 +168,10 @@ const signed = (value: number) =>
     >
       <span
         >{{ fieldLabel(item.field)
-        }}<small v-if="item.latest">{{
-          formatDay(item.latest.day)
-        }}</small></span
+        }}<small>{{ formatDay(item.latest!.day) }}</small></span
       >
       <strong>{{
-        item.latest
-          ? formatValue(item.latest.value) + " " + fieldUnit(item.field)
-          : "—"
+        formatValue(item.latest!.value) + " " + fieldUnit(item.field)
       }}</strong>
       <span>{{
         item.delta === null
@@ -164,6 +179,9 @@ const signed = (value: number) =>
           : signed(item.delta) + " " + fieldUnit(item.field)
       }}</span>
     </button>
+    <p v-if="unmeasured.length" class="measurement-missing">
+      Not measured yet: {{ unmeasured.join(", ") }}
+    </p>
   </section>
 </template>
 <style scoped>
@@ -172,6 +190,9 @@ const signed = (value: number) =>
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+}
+.overview-heading button {
+  min-height: 44px;
 }
 .overview-heading h2 {
   margin: 0;
@@ -205,6 +226,11 @@ const signed = (value: number) =>
 }
 .overview-ratios strong {
   font-size: 1.15rem;
+}
+.account-page .measurement-missing {
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 .overview-actions {
   border-top: 1px solid var(--line);

@@ -475,3 +475,8 @@
     align-content: start;
   }
 }
+@media (max-width: 359px) {
+  .body-measurements .page-toolbar-title {
+    font-size: 0.875rem;
+  }
+}

@@ -644,52 +644,6 @@ const canRun = computed(() =>
               </div>
             </div>
           </details>
-          <details
-            :open="view === 'saved'"
-            class="dashboard-panel dashboard-inset analytics-saved"
-          >
-            <summary>
-              Saved queries
-              <span class="muted">{{ saved.length }} · This browser</span>
-            </summary>
-            <div class="analytics-fields">
-              <div class="analytics-actions">
-                <input
-                  v-model="name"
-                  maxlength="80"
-                  placeholder="Query name"
-                  aria-label="Query name"
-                /><button type="button" :disabled="!name.trim()" @click="save">
-                  Save query
-                </button>
-              </div>
-              <div v-if="saved.length" class="analytics-actions">
-                <select v-model="selectedSaved" aria-label="Saved query">
-                  <option value="">Choose saved query</option>
-                  <option v-for="s in saved" :key="s.id" :value="s.id">
-                    {{ s.name }}
-                  </option></select
-                ><button
-                  type="button"
-                  :disabled="!selectedSaved"
-                  @click="restore"
-                >
-                  Load</button
-                ><button
-                  type="button"
-                  :disabled="!selectedSaved"
-                  @click="remove"
-                >
-                  Remove
-                </button>
-              </div>
-              <p v-if="saveError" role="alert">{{ saveError }}</p>
-              <p class="muted">
-                Only query definitions are saved. Results are recomputed from
-                current records.
-              </p>
-            </div>
-          </details>
           <section
             v-if="results && view !== 'saved'"
             class="dashboard-panel dashboard-inset analytics-result"
@@ -1042,6 +996,52 @@ const canRun = computed(() =>
               </p>
             </template>
           </section>
+          <details
+            :open="view === 'saved'"
+            class="dashboard-panel dashboard-inset analytics-saved"
+          >
+            <summary>
+              Saved queries
+              <span class="muted">{{ saved.length }} · This browser</span>
+            </summary>
+            <div class="analytics-fields">
+              <div class="analytics-actions">
+                <input
+                  v-model="name"
+                  maxlength="80"
+                  placeholder="Query name"
+                  aria-label="Query name"
+                /><button type="button" :disabled="!name.trim()" @click="save">
+                  Save query
+                </button>
+              </div>
+              <div v-if="saved.length" class="analytics-actions">
+                <select v-model="selectedSaved" aria-label="Saved query">
+                  <option value="">Choose saved query</option>
+                  <option v-for="s in saved" :key="s.id" :value="s.id">
+                    {{ s.name }}
+                  </option></select
+                ><button
+                  type="button"
+                  :disabled="!selectedSaved"
+                  @click="restore"
+                >
+                  Load</button
+                ><button
+                  type="button"
+                  :disabled="!selectedSaved"
+                  @click="remove"
+                >
+                  Remove
+                </button>
+              </div>
+              <p v-if="saveError" role="alert">{{ saveError }}</p>
+              <p class="muted">
+                Only query definitions are saved. Results are recomputed from
+                current records.
+              </p>
+            </div>
+          </details>
         </template>
       </template>
       <p v-else-if="!loading && !error" class="muted">
@@ -1052,6 +1052,10 @@ const canRun = computed(() =>
 </template>
 
 <style scoped>
+.analytics-page details > summary {
+  padding-block: 10px;
+  margin-block: -10px;
+}
 .analytics-overview-section {
   display: grid;
   gap: 12px;

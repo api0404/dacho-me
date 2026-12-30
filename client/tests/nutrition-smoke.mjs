@@ -349,6 +349,9 @@ try {
   await page.locator(".nutrition-history-primary").getByText("2,800 kcal", { exact: true }).waitFor();
   await coverage.getByText("2 / 30",{exact:true}).waitFor();
   assert.equal(await page.locator(".nutrition-history-over").count(), 0);
+  assert.match(await untracked.first().innerText(), /Untracked/);
+  assert.doesNotMatch(await untracked.first().innerText(), /\b0\b|kcal/, "a missing day is not zero");
+  assert.ok((await untracked.first().boundingBox()).height <= 48, "untracked days take one line");
   const goalInReach = await page.locator(".nutrition-history-bar").first().evaluate(track => {
     const marker = track.querySelector(".nutrition-history-goal").getBoundingClientRect();
     return Math.abs(marker.left + marker.width / 2 - track.getBoundingClientRect().right) < 1;

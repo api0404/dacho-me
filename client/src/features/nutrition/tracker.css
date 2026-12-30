@@ -262,7 +262,28 @@
   top: -3px;
   bottom: -3px;
   transform: translateX(-50%);
-  box-shadow: 0 0 0 1px var(--bg);
+  box-shadow: 0 0 0 1px var(--panel);
+}
+.dashboard-page .nutrition-history-days {
+  margin-block-start: var(--dashboard-gap);
+}
+.nutrition-tracker .nutrition-history-days .nutrition-history-key {
+  margin: 0;
+}
+.nutrition-history-days .nutrition-list {
+  margin-block: 4px calc(-1 * var(--dashboard-panel-padding) + 4px);
+}
+/* A day without entries needs one line, not the room of a bar. */
+.nutrition-tracker .is-untracked .nutrition-history-row {
+  min-height: 44px;
+  padding-block: 0;
+  color: var(--muted);
+}
+.is-untracked strong {
+  font-weight: 450;
+}
+.is-untracked .nutrition-history-row > span:last-child {
+  font-size: 0.82rem;
 }
 .nutrition-history-key {
   font-size: 0.85rem;
@@ -366,6 +387,9 @@
 @media (max-width: 550px) {
   .nutrition-tracker .nutrition-history-row {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .is-untracked .nutrition-history-row > span:empty {
+    display: none;
   }
   .nutrition-history-row > span:nth-child(2) {
     grid-column: 1 / -1;

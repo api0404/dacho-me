@@ -29,6 +29,8 @@ try{
   await page.getByRole("button",{name:"Run analysis",exact:true}).click();
   await page.getByRole("img",{name:"Weight time series"}).waitFor();
   assert.equal(sent.metrics[0].metric,"body.weight");
+  assert.deepEqual(await page.locator(".page-body > .dashboard-panel").evaluateAll(cards=>cards.map(card=>["analytics-builder","analytics-result","analytics-saved"].find(name=>card.classList.contains(name)))),
+    ["analytics-builder","analytics-result","analytics-saved"],"results come right after the settings");
   await page.getByText("Saved queries",{exact:false}).first().click();
   await page.getByLabel("Query name",{exact:true}).fill("Weight query");
   await page.getByRole("button",{name:"Save query",exact:true}).click();
