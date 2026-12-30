@@ -28,6 +28,18 @@ export function homeDiscoveryRange(
 export const rankedInsight = <T extends { score: number | null }>(
   result: { insights: readonly T[] } | undefined,
 ): T | undefined => result?.insights.find((insight) => insight.score !== null);
+export function recentWeightChange(
+  points: { x: number; kg: number }[],
+  end: number,
+) {
+  const average = (items: { kg: number }[]) =>
+    items.reduce((sum, p) => sum + p.kg, 0) / items.length;
+  const current = points.filter((p) => p.x > end - 7 && p.x <= end),
+    previous = points.filter((p) => p.x > end - 14 && p.x <= end - 7);
+  return current.length >= 3 && previous.length >= 3
+    ? average(current) - average(previous)
+    : null;
+}
 export function weightOverview(
   measurements: Measurement[],
   day: string,
@@ -43,29 +55,16 @@ export function weightOverview(
         a.recordedAt.localeCompare(b.recordedAt),
     )
     .at(-1);
-  const recent = points.slice(-14);
-  const low = Math.min(...recent.map((point) => point.kg)),
-    high = Math.max(...recent.map((point) => point.kg));
-  const sparklinePoints = recent.map((point) => ({
-    day: new Date(point.x * DAY).toISOString().slice(0, 10),
-    kg: point.kg,
-    x:
-      recent.length === 1
-        ? 110
-        : 4 +
-          ((point.x - recent[0].x) /
-            Math.max(1, recent.at(-1)!.x - recent[0].x)) *
-            212,
-    y:
-      recent.length === 1
-        ? 30
-        : 52 - ((point.kg - low) / Math.max(high - low, 0.2)) * 42,
-  }));
-  const sparkline =
-    sparklinePoints.length > 1
-      ? sparklinePoints.map((point) => `${point.x},${point.y}`).join(" ")
-      : "";
-  const trend = fitWeightTrend(points, dayNumber(day));
+  const end = dayNumber(day);
+  // Measured days of the last five weeks, each with the average of its last 7 days.
+  const series = points
+    .filter((point) => point.x > end - 35)
+    .map((point) => ({
+      day: new Date(point.x * DAY).toISOString().slice(0, 10),
+      kg: point.kg,
+      average: summary(points, point.x).average ?? point.kg,
+    }));
+  const trend = fitWeightTrend(points, end);
   const projected =
     trend && target != null
       ? projectTarget(trend, dayNumber(day), target)
@@ -76,8 +75,8 @@ export function weightOverview(
   ).length;
   return {
     latest,
-    sparkline,
-    sparklinePoints,
+    series,
+    weeklyRate: trend?.weeklyRate ?? recentWeightChange(points, end),
     average,
     averageDays,
     gap: average != null && target != null ? target - average : null,

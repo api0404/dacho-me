@@ -228,13 +228,35 @@ export const defaultHomeLayout: HomeCard[] = ordered.map((type) =>
   createHomeCard(type),
 );
 export const MAX_HOME_CARDS = 80;
+/** Weight velocity is part of the Weight card. Saved layouts keep its place and room. */
+function mergeWeightVelocity(items: unknown[]): unknown[] {
+  type Saved = { id?: unknown; visible?: unknown; width?: unknown } | null;
+  const cards = items as Saved[];
+  const velocity = cards.find((item) => item?.id === "weight-velocity");
+  if (!velocity) return items;
+  const weight = cards.find((item) => item?.id === "weight");
+  const rest = cards.filter((item) => item !== velocity);
+  if (velocity.visible === false) return rest;
+  if (!weight || weight.visible === false)
+    return cards
+      .filter((item) => item !== weight)
+      .map((item) =>
+        item === velocity ? { ...item, id: "weight", type: "weight" } : item,
+      );
+  return rest.map((item) =>
+    item === weight ? { ...item, width: "full" } : item,
+  );
+}
 export function restoreHomeLayout(value: unknown): HomeCard[] {
   if (!Array.isArray(value))
     return defaultHomeLayout.map((card) => ({ ...card }));
   const layout: HomeCard[] = [];
   const seen = new Set<string>();
   const types = new Set<WidgetType>();
-  for (const item of value.slice(0, MAX_HOME_CARDS)) {
+  for (const item of mergeWeightVelocity(value).slice(
+    0,
+    MAX_HOME_CARDS,
+  ) as any[]) {
     if (
       !item ||
       typeof item.id !== "string" ||
@@ -339,10 +361,7 @@ export function homeReadNeeds(
     condition("intake-gap");
   const nutritionHistory = weeks || coverage || shown("consistency");
   const weight =
-    weeks ||
-    coverage ||
-    shown("weight", "weight-velocity") ||
-    condition("weight-missing");
+    weeks || coverage || shown("weight") || condition("weight-missing");
   return {
     nutritionSettings:
       available.nutrition && (nutritionDay || shown("consistency")),

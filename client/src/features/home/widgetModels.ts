@@ -7,12 +7,7 @@ import {
   type Goals,
   type Summary,
 } from "../nutrition/types";
-import {
-  dailyValues,
-  dayNumber,
-  fitWeightTrend,
-  type Measurement,
-} from "../weight/model";
+import type { Measurement } from "../weight/model";
 import type { SleepOverview } from "../activity/sleep";
 import type { BodyRow } from "../weight/bodyModel";
 import {
@@ -116,7 +111,17 @@ export type WidgetSegment = {
   fraction: number;
   accent: string;
 };
+/** One stretch of the day in the place strip, in percent of the day. */
+export type DaySegment = {
+  kind: "current" | "place" | "travel";
+  label: string;
+  start: number;
+  width: number;
+};
 export type WidgetView = {
+  /** Replaces the card label, for example with the exercise it shows. */
+  title?: string;
+  daySegments?: DaySegment[];
   value?: string;
   unit?: string;
   detail?: string;
@@ -148,6 +153,15 @@ const num = (v: number | null | undefined, digits = 0) =>
 const signed = (v: number, digits = 1) => (v > 0 ? "+" : "") + num(v, digits);
 const ratio = (a: number, b: number) =>
   b > 0 ? Math.max(0, Math.min(1, a / b)) : 0;
+/** Exercise names without the equipment in parentheses, unless it tells two apart. */
+export function exerciseNames(names: string[]) {
+  const short = names.map((name) => name.replace(/\s*\([^()]*\)$/, "") || name);
+  return names.map((name, i) =>
+    short.some((other, j) => other === short[i] && names[j] !== name)
+      ? name
+      : short[i],
+  );
+}
 const sorted = <T extends { day: string }>(items: T[]) =>
   [...items].sort((a, b) => a.day.localeCompare(b.day));
 const limited = <T>(items: T[]) => items.slice(0, 3);
@@ -301,17 +315,38 @@ export function placeHistory(
       secondary: duration(v.end - v.start),
     }));
 }
-export function recentWeightChange(
-  points: { x: number; kg: number }[],
-  end: number,
-) {
-  const average = (items: { kg: number }[]) =>
-    items.reduce((sum, p) => sum + p.kg, 0) / items.length;
-  const current = points.filter((p) => p.x > end - 7 && p.x <= end),
-    previous = points.filter((p) => p.x > end - 14 && p.x <= end - 7);
-  return current.length >= 3 && previous.length >= 3
-    ? average(current) - average(previous)
-    : null;
+export function placeDay(report: Analysis, zones: Zone[]): DaySegment[] {
+  const names = new Map(zones.map((zone) => [zone.id, zone.name]));
+  const total = report.calendarEnd - report.start;
+  if (!(total > 0)) return [];
+  const current = report.current;
+  return (report.spans ?? []).flatMap((span) => {
+    const start = Math.max(report.start, span.start),
+      end = Math.min(report.end, span.end);
+    const name = span.zoneId ? names.get(span.zoneId) : undefined;
+    const place = span.type === "known" && name;
+    if (end <= start || (!place && span.type !== "movement")) return [];
+    return [
+      {
+        kind: !place
+          ? ("travel" as const)
+          : current &&
+              span.zoneId === current.zoneId &&
+              end > current.start &&
+              start < current.end
+            ? ("current" as const)
+            : ("place" as const),
+        label:
+          (place ? name : "Travel") +
+          " · " +
+          timeLabel(start, report.timezone) +
+          " – " +
+          timeLabel(end, report.timezone),
+        start: ((start - report.start) / total) * 100,
+        width: ((end - start) / total) * 100,
+      },
+    ];
+  });
 }
 export function widgetOptions(
   card: HomeCard,
@@ -355,76 +390,85 @@ export function nutritionWidgetView(
     targets = s.targets,
     remaining = mode === "remaining";
   if (!summary || (remaining && !targets))
-    return { note: "No intake summary available.", href, action: "Add food" };
+    return { note: "No intake summary available.", href };
   const totals = summary.totals,
     kcal = totals.kcal,
-    target = targets?.kcal;
+    target = targets?.kcal || undefined;
   const gap = kcal == null || target == null ? null : target - kcal;
-  return {
-    value: num(remaining ? (gap == null ? null : Math.abs(gap)) : kcal),
-    unit: "kcal",
-    detail: remaining
-      ? gap == null
-        ? "Intake unknown"
-        : gap < 0
-          ? "Over target"
-          : "Remaining"
-      : "Consumed",
-    companion:
-      remaining && kcal != null
-        ? { label: "Consumed", value: num(kcal), unit: "kcal" }
-        : !remaining && gap != null
-          ? {
-              label: gap < 0 ? "Over target" : "Remaining",
-              value: num(Math.abs(gap)),
-              unit: "kcal",
-            }
+  const macros = Object.entries(macroLabels).map(([key, label]) => {
+    const k = key as keyof Goals;
+    return { label, used: totals[k], goal: targets?.[k] };
+  });
+  const shared = {
+    progress: gap == null ? undefined : ratio(kcal!, target!),
+    note: summary.partial ? "Partial food log" : undefined,
+    href,
+  };
+  const fraction = (used: number | null | undefined, goal?: number) =>
+    used != null && goal ? ratio(used, goal) : undefined;
+  if (remaining)
+    return {
+      ...shared,
+      value: num(gap == null ? null : Math.abs(gap)),
+      unit: "kcal",
+      detail:
+        gap == null ? "Intake unknown" : gap < 0 ? "Over target" : "Remaining",
+      companion:
+        kcal != null
+          ? { label: "Consumed", value: num(kcal), unit: "kcal" }
           : undefined,
+      context:
+        target != null ? "Daily target · " + num(target) + " kcal" : undefined,
+      rows: macros.map(({ label, used, goal }) => {
+        const amount = used == null || goal == null ? null : goal - used;
+        return {
+          label,
+          value: amount == null ? "—" : num(Math.abs(amount)) + " g",
+          amount: num(amount == null ? null : Math.abs(amount)),
+          unit: amount == null ? undefined : "g",
+          secondary:
+            used == null
+              ? "Not recorded"
+              : amount == null
+                ? undefined
+                : amount < 0
+                  ? "over"
+                  : "left",
+          fraction: fraction(used, goal),
+        };
+      }),
+    };
+  return {
+    ...shared,
+    value: num(gap == null ? kcal : Math.abs(gap)),
+    unit:
+      gap == null
+        ? "kcal eaten"
+        : gap < 0
+          ? "kcal over target"
+          : "kcal remaining",
     context:
-      target != null ? "Daily target · " + num(target) + " kcal" : undefined,
-    progress:
-      kcal != null && target != null && target > 0
-        ? ratio(kcal, target)
-        : undefined,
-    rows: Object.entries(macroLabels).map(([key, label]) => {
-      const k = key as keyof Goals,
-        used = totals[k],
-        goal = targets?.[k];
-      const amount =
-        used == null || (remaining && goal == null)
-          ? null
-          : remaining
-            ? Math.abs(goal! - used)
-            : used;
+      target == null
+        ? undefined
+        : (kcal == null ? "Target " : num(kcal) + " / ") +
+          num(target) +
+          " kcal",
+    delta: gap == null ? undefined : num((kcal! / target!) * 100) + "%",
+    rows: macros.map(({ label, used, goal }) => {
+      const amount = num(used),
+        secondary = goal
+          ? "/ " + num(goal) + " g"
+          : used == null
+            ? undefined
+            : "g";
       return {
         label,
-        value: amount == null ? "—" : num(amount) + " g",
-        amount: num(amount),
-        unit: amount == null ? undefined : "g",
-        secondary:
-          used == null
-            ? "Not recorded"
-            : remaining && goal != null
-              ? used > goal
-                ? "over"
-                : "left"
-              : goal != null
-                ? "of " + num(goal) + " g"
-                : undefined,
-        fraction:
-          used != null && goal != null && goal > 0
-            ? ratio(used, goal)
-            : undefined,
+        amount,
+        secondary,
+        value: secondary ? amount + " " + secondary : amount,
+        fraction: fraction(used, goal),
       };
     }),
-    note:
-      !summary.count || !isCompleted(summary)
-        ? completenessLabel(summary)
-        : summary.partial
-          ? "Partial food log"
-          : undefined,
-    href,
-    action: "Add food",
   };
 }
 export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
@@ -522,38 +566,6 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         href: addFoodHref,
         action: "Open quick add",
       };
-    case "weight-velocity": {
-      const points = dailyValues(s.measurements ?? []).filter(
-        (p) => p.x <= dayNumber(day),
-      );
-      const trend = fitWeightTrend(points, dayNumber(day));
-      const observed = recentWeightChange(points, dayNumber(day));
-      return {
-        value: trend
-          ? signed(trend.weeklyRate, 2)
-          : observed == null
-            ? "—"
-            : signed(observed, 2),
-        unit: trend ? "kg/wk" : "kg",
-        detail: trend ? "Weekly weight trend" : "7-day average change",
-        chartUnit: "kg",
-        chart: points
-          .filter((p) => p.x >= dayNumber(day) - 34)
-          .map((p) => p.kg),
-        chartLabels: points
-          .filter((p) => p.x >= dayNumber(day) - 34)
-          .map((p) =>
-            shortDay(new Date(p.x * 86400000).toISOString().slice(0, 10)),
-          ),
-        context: "Last 35 days",
-        note: trend
-          ? "Robust daily median trend"
-          : observed == null
-            ? "Not enough measurements for a weekly comparison"
-            : "Compared with previous 7 days · not a projected trend",
-        href,
-      };
-    }
     case "measurements": {
       const field = card.selection;
       const rows = sorted(s.body?.rows ?? [])
@@ -621,24 +633,20 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
             ? shortDay(workout.next.day)
             : undefined
         : "No upcoming workout confirmed";
+      const slots = target?.slots ?? [];
+      const names = exerciseNames(slots.map((slot) => slot.alias || slot.name));
       return {
         value: target?.name ?? "—",
-        detail,
-        context: target?.sets != null ? target.sets + " sets" : undefined,
-        rows: (target?.slots ?? []).slice(0, 6).map((slot) => ({
-          label: slot.alias || slot.name,
-          value: [slot.sets != null ? slot.sets + " ×" : null, range(slot.reps)]
+        detail:
+          [detail, target?.sets != null ? target.sets + " sets" : undefined]
             .filter(Boolean)
-            .join(" "),
+            .join(" · ") || undefined,
+        rows: slots.slice(0, 6).map((slot, i) => ({
+          label: names[i],
+          value: range(slot.reps),
+          amount: slot.sets != null ? slot.sets + " ×" : undefined,
         })),
-        totalRows: target?.slots.length,
-        note:
-          target &&
-          target === indexed &&
-          target !== planned &&
-          target !== scheduledNext
-            ? "Calendar date not provided by Boostcamp."
-            : undefined,
+        totalRows: slots.length,
         href,
       };
     }
@@ -665,46 +673,58 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         )
         .filter((e) => e.value != null);
       const latest = data.at(-1);
-      const comparable = data.filter((e) => e.metric === latest?.metric);
+      const shown = data.filter((e) => e.metric === latest?.metric).slice(-14);
       const best = latest?.exercise.performance?.bestSet;
+      const estimate = latest?.metric === "estimate";
       return {
+        title: latest ? exerciseNames([latest.exercise.name])[0] : undefined,
         value: num(latest?.value, 1),
-        unit:
-          latest?.metric === "estimate"
-            ? "kg e1RM"
-            : latest?.metric === "reps"
-              ? "reps"
-              : undefined,
-        detail:
-          latest?.exercise.name ?? "Choose an exercise in widget settings.",
-        chart: comparable.slice(-14).map((e) => e.value),
-        chartLabels: comparable
-          .slice(-14)
-          .map((e) => (e.day ? shortDay(e.day) : "")),
+        unit: latest ? (estimate ? "kg e1RM" : "reps") : undefined,
+        detail: latest
+          ? undefined
+          : (series && "No recorded sets with a comparable result.") ||
+            "Choose an exercise in widget settings.",
+        chart: shown.map((e) => e.value),
+        chartLabels: shown.map((e) => (e.day ? shortDay(e.day) : "")),
         delta:
-          latest && comparable.length > 1
-            ? signed(latest.value! - comparable.at(-2)!.value!, 1) +
-              (latest.metric === "estimate" ? " kg" : " reps")
+          shown.length > 1
+            ? signed(latest!.value! - shown[0].value!, 1) +
+              (estimate ? " kg" : " reps")
             : undefined,
-        context: latest?.day ? shortDay(latest.day) : undefined,
-        note:
-          latest && best
-            ? "Latest best set · " +
-              (best.load != null ? num(best.load, 1) + " kg × " : "") +
-              num(best.reps)
-            : undefined,
+        context:
+          shown.length > 1 && shown[0].day
+            ? "since " + shortDay(shown[0].day)
+            : latest?.day
+              ? shortDay(latest.day)
+              : undefined,
+        note: best
+          ? "Best set " +
+            (best.load != null ? num(best.load, 1) + " kg × " : "") +
+            num(best.reps)
+          : undefined,
         href,
       };
     }
     case "adherence": {
       const latest = sessions.filter((session) => !!session.adherence).at(-1);
       const a = latest?.adherence;
+      const names = (label: string, items: string[] | undefined) =>
+        items?.length
+          ? [
+              {
+                label,
+                value: items.map((n) => exerciseNames([n])[0]).join(", "),
+              },
+            ]
+          : [];
       return {
-        value:
+        title: latest ? sessionLabel(latest) : undefined,
+        value: a && a.prescribed > 0 ? num(a.matched) : "—",
+        unit:
           a && a.prescribed > 0
-            ? num((100 * a.matched) / a.prescribed) + "%"
-            : "—",
-        detail: latest ? sessionLabel(latest) : "No comparable workout",
+            ? "of " + num(a.prescribed) + " planned sets"
+            : undefined,
+        detail: latest ? undefined : "No comparable workout",
         context:
           latest && sessionDay(latest)
             ? shortDay(sessionDay(latest)!)
@@ -713,13 +733,23 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           a && a.prescribed > 0 ? ratio(a.matched, a.prescribed) : undefined,
         rows: a
           ? [
-              { label: "Matched sets", value: a.matched + "/" + a.prescribed },
-              { label: "Incomplete", value: String(a.incomplete.length) },
-              { label: "Skipped", value: String(a.skipped.length) },
-              {
-                label: "Added / swapped",
-                value: a.additional.length + " / " + a.substitutions.length,
-              },
+              ...names("Skipped", a.skipped),
+              ...names("Unfinished", a.incomplete),
+              ...(a.substitutions.length
+                ? [
+                    {
+                      label: "Swapped",
+                      value: a.substitutions
+                        .map((swap) =>
+                          exerciseNames([swap.planned, swap.recorded]).join(
+                            " → ",
+                          ),
+                        )
+                        .join(", "),
+                    },
+                  ]
+                : []),
+              ...names("Added", a.additional),
             ]
           : undefined,
         note:
@@ -753,6 +783,9 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         value: zone?.name ?? "—",
         detail: zone ? "Current visit" : "No current zone confirmed",
         context: arrival ? "Since " + arrival : undefined,
+        daySegments: report
+          ? placeDay(report, s.places?.zones ?? [])
+          : undefined,
         timeline: report
           ? placeHistory(report, s.places?.zones ?? [])
           : undefined,
@@ -805,7 +838,6 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       if (!r?.hasObservations)
         return {
           value: "—",
-          detail: "Estimated active desktop time",
           note: "No observed activity for this day.",
           href,
         };
@@ -826,27 +858,21 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const context =
         difference == null
           ? undefined
-          : (Math.abs(difference) < 30000
-              ? "On par with"
-              : duration(Math.abs(difference)) +
-                (difference > 0 ? " above" : " below")) +
-            " 7-day avg. (" +
-            previous.length +
-            "/7 days)";
+          : Math.abs(difference) < 30000
+            ? "About average"
+            : duration(Math.abs(difference)) +
+              (difference > 0 ? " above" : " below") +
+              " average";
       const ranks = combinedRanks(r.categories, r.inferredCategories ?? []);
       const late = lateDesktopTime(r);
       return {
         value: duration(estimated),
-        detail: "Estimated active desktop time",
         context,
         segments: distribution(ranks),
-        rows:
-          late == null
-            ? undefined
-            : [{ label: "After 22:00", value: duration(late) }],
-        note: ranks.length
-          ? "Categories: device time"
-          : "No classified activity.",
+        rows: late
+          ? [{ label: "After 22:00", value: duration(late) }]
+          : undefined,
+        note: ranks.length ? undefined : "No classified activity.",
         href,
       };
     }
@@ -937,18 +963,27 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       };
     case "insight": {
       const item = rankedInsight(s.insight);
+      const rho = item?.spearman;
+      if (!item || rho == null) return { href };
+      const size = Math.abs(rho);
       return {
-        value: item?.spearman != null ? num(item.spearman, 2) : "—",
-        detail: item?.label ?? "No ranked insight available",
-        context: "Spearman ρ",
-        rows: item
-          ? [
-              { label: "Paired observations", value: num(item.pairedSamples) },
-              { label: "Coverage", value: num(item.coverage * 100) + "%" },
-            ]
-          : undefined,
-        progress: item?.coverage,
-        note: "Exploratory association · not causation",
+        value:
+          item.label +
+          (size < 0.1
+            ? " barely move together."
+            : rho > 0
+              ? " tend to rise together."
+              : " tend to move in opposite directions."),
+        context:
+          (size < 0.3 ? "Weak" : size < 0.5 ? "Moderate" : "Strong") +
+          " link over " +
+          num(item.pairedSamples) +
+          (item.grain === "day"
+            ? " days"
+            : item.grain === "week"
+              ? " weeks"
+              : " sessions") +
+          ". This shows a pattern, not a cause.",
         href,
       };
     }

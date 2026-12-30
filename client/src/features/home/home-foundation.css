@@ -15,10 +15,9 @@
   --home-compact-metric-size: 1.2rem;
   --home-secondary-metric-size: clamp(1.25rem, 3.8vw, 1.65rem);
   --home-body-gap: var(--space-md);
-  --home-hero-size: clamp(1.45rem, 5vw, 2rem);
+  --home-hero-size: 1.9rem;
   --home-text-hero-size: 1.3rem;
   --home-track-size: 6px;
-  --home-card-min-height: calc(13.25rem + var(--density-delta) * 4);
   --home-control-min-height: var(--control-height);
   --home-icon-ink: var(--muted);
   --home-trend-ink: var(--accent);
@@ -79,7 +78,6 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-block-size: var(--home-card-min-height);
 }
 .home-card-heading {
   display: flex;
@@ -87,38 +85,96 @@
   justify-content: space-between;
   flex: none;
   gap: var(--home-space-sm, 8px);
+  min-height: 32px;
+  margin: 0 0 6px;
   color: var(--text);
-  text-decoration: none;
-  min-height: var(--home-control-min-height, 40px);
-  margin: 0 0 var(--home-space-md, 12px);
 }
-.home-card-heading h3,
-.home-card-heading h2 {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--home-space-sm, 8px);
+.home-card-heading :is(h2, h3) {
+  flex: 1;
   min-width: 0;
   margin: 0;
   font-size: var(--home-title-size, 1rem);
-  font-weight: 550;
-  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.widget-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  color: inherit;
+  text-decoration: none;
+}
+.widget-title > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .home-card-heading .app-icon {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   color: var(--home-icon-ink);
   flex: none;
 }
-.home-card-heading > span {
-  color: var(--muted);
-  font-size: var(--home-secondary-size, 0.76rem);
-  line-height: 1.35;
+.home-card-heading .widget-title-chevron {
+  width: 15px;
+  height: 15px;
+  margin-inline-start: -3px;
 }
-.home-card-heading:is(a):focus-visible,
-.home-widget-action:focus-visible {
-  outline: 1px solid var(--focus-ring);
-  outline-offset: 3px;
-  border-radius: 3px;
+.widget-heading-context {
+  flex: none;
+  max-width: 60%;
+  color: var(--muted);
+  font-size: var(--home-label-size, 0.82rem);
+  line-height: 1.35;
+  text-align: end;
+}
+.widget-header-action {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  font-size: var(--home-label-size, 0.82rem);
+  font-weight: 550;
+  text-decoration: none;
+}
+/* The tap area reaches past the button that is drawn. */
+.widget-header-action::before {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+.home-card-heading .widget-header-action .app-icon {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+.widget-header-action-text {
+  padding: 0 13px 0 10px;
+}
+@media (hover: hover) {
+  .widget-header-action:hover {
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+  }
+}
+:is(.widget-title, .home-widget-action, .widget-header-action):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.widget-header-action:focus-visible {
+  border-radius: 16px;
 }
 .home-number {
   margin: 4px 0;
@@ -131,11 +187,10 @@
 }
 .home-number small {
   font: inherit;
-  font-size: 0.65em;
+  font-size: 0.86rem;
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 450;
   letter-spacing: 0;
-  margin-inline-start: 0.22em;
 }
 .home-note {
   color: var(--muted);
@@ -188,6 +243,17 @@
 .widget-action-primary:disabled {
   opacity: 0.5;
 }
+.home-number.widget-metric-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.35rem;
+}
+.home-number.widget-metric-large {
+  font-size: 2.5rem;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
 .home-number.widget-metric-compact {
   font-size: var(--home-compact-metric-size, 1.2rem);
 }
@@ -210,10 +276,6 @@
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
-.widget-heading-context {
-  margin-inline-start: auto;
-  text-align: end;
-}
 .widget-header-controls {
   display: flex;
   flex: 0 1 auto;
@@ -223,7 +285,7 @@
   max-width: 100%;
   gap: var(--home-space-sm, 8px);
 }
-.widget-header-controls > * {
+.widget-header-controls > :not(.widget-header-action) {
   min-width: 0;
   max-width: 100%;
 }
@@ -273,6 +335,29 @@
     gap: var(--home-space-xs, 4px);
   }
 }
+.widget-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  font-size: var(--widget-label);
+  line-height: 1.4;
+}
+.widget-facts > div {
+  display: contents;
+}
+.widget-facts dt {
+  color: var(--muted);
+}
+.widget-facts dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.widget-facts-end dd {
+  text-align: end;
+}
 .widget-metric-label {
   font-size: var(--widget-label);
   color: var(--muted);
@@ -292,12 +377,12 @@
   align-items: baseline;
   gap: 4px 8px;
   color: var(--muted);
-  font-size: var(--home-secondary-size, 0.76rem);
+  font-size: var(--widget-label);
   line-height: 1.35;
 }
-.widget-metric-context strong {
-  font-weight: 550;
-  color: var(--widget-ink);
+:is(.widget-metric-context, .widget-metric-label) strong {
+  font-weight: 600;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .widget-footer {
@@ -473,30 +558,32 @@
     --home-card-padding: calc(12px + var(--density-delta));
   }
 }
+@container (max-width:300px) {
+  .widget-title-chevron,
+  .widget-header-action-text > span {
+    display: none;
+  }
+  .widget-header-action-text {
+    padding: 0;
+  }
+}
 @container (max-width:240px) {
-  .home-card-heading {
-    gap: 5px;
-  }
-  .home-card-heading h3 {
-    gap: 5px;
-  }
-  .home-card-heading:has(.widget-heading-context),
-  .home-card-heading:has(.widget-header-controls) {
+  .home-card-heading:has(.widget-heading-context) {
     flex-wrap: wrap;
+    gap: 0 5px;
+  }
+  .home-card-heading:has(.widget-heading-context) > :is(h2, h3) {
+    flex-basis: 100%;
   }
   .widget-heading-context {
-    order: 3;
-    flex-basis: 100%;
+    max-width: none;
     text-align: start;
-    margin-inline-start: 0;
   }
   .widget-body {
     gap: 9px;
   }
-  .home-number:not(.widget-metric-compact):not(.widget-metric-secondary):not(
-      .widget-text-value
-    ) {
-    font-size: 1.45rem;
+  .home-number.widget-metric-large {
+    font-size: 2.1rem;
   }
   .widget-text-value {
     font-size: 1.15rem;
@@ -505,45 +592,24 @@
     font-size: 1.25rem;
   }
 }
+@container (max-width:142px) {
+  .home-card-heading:has(.widget-header-action) {
+    gap: 2px;
+  }
+  .home-card-heading:has(.widget-header-action) .widget-title {
+    font-size: 0.92rem;
+  }
+  .home-card-heading:has(.widget-header-action) .widget-title > .app-icon {
+    display: none;
+  }
+}
 @container (max-width:155px) {
-  .home-card-heading :is(h2, h3) {
-    font-size: 0.9rem;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .home-card-heading :is(h2, h3) > .app-icon,
-  .home-card-heading > .app-icon {
-    width: 14px;
-    height: 14px;
-  }
-  /* A linked header on very narrow cards has one shared icon row and a
-     two-line title slot. Keep the title's entire width available, so longer
-     names do not shift otherwise identical widget bodies vertically. */
-  .home-card-heading:is(a):has(> :is(h2, h3) > .app-icon) {
-    position: relative;
-    align-items: flex-start;
-    min-height: calc(14px + 4px + 2 * 0.9rem * 1.35);
-  }
-  .home-card-heading:is(a):has(> :is(h2, h3) > .app-icon) > :is(h2, h3) {
-    flex: 1;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    min-height: calc(14px + 4px + 2 * 0.9rem * 1.35);
-  }
-  .home-card-heading:is(a):has(> :is(h2, h3) > .app-icon) > .app-icon {
-    position: absolute;
-    inset-inline-end: 0;
-    inset-block-start: 0;
-  }
-  .home-card-heading:is(a):has(> :is(h2, h3) > .app-icon):has(
-      > .widget-heading-context
-    ) {
-    padding-block-end: 0;
-  }
-  .home-card-heading:is(a):has(> :is(h2, h3) > .app-icon)
-    > .widget-heading-context {
-    flex-basis: 100%;
+  .home-number:not(
+    .widget-metric-compact,
+    .widget-metric-secondary,
+    .widget-text-value
+  ) {
+    font-size: 1.65rem;
   }
   .widget-stat-grid {
     grid-template-columns: minmax(0, 1fr);

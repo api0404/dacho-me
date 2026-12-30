@@ -70,7 +70,7 @@ try {
   assert.equal(await page.locator("[data-home-card]").first().getAttribute("data-home-card"), "sleep", "the morning check comes first");
   assert.equal(await card.getByLabel("Asleep").inputValue(), "23:41");
   assert.equal(await card.getByLabel("Awake").inputValue(), "07:15");
-  assert.match(await card.innerText(), /7h 34m · Estimated/);
+  assert.match(await card.innerText(), /estimated[\s\S]*7h 34m/);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     await fits("Sleep card at " + width);

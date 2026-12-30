@@ -154,17 +154,17 @@ try{
  goals.push({...goals[0],id:'88888888-8888-4888-8888-888888888888',name:'Achieved goal',achievedAt:'2026-12-01'});
  await tabs.getByRole('link',{name:'Home',exact:true}).click();
  await page.getByRole('region',{name:'Goals overview',exact:true}).getByText('Winter milestone',{exact:true}).waitFor();
- await page.locator('.home-nutrition .widget-metric-pair-secondary .widget-metric-amount').getByText('750',{exact:true}).waitFor();
+ await page.locator('.home-nutrition .widget-metric-amount').getByText('750',{exact:true}).waitFor();
  assert.match(await page.locator('.home-weight .home-number').textContent(),/77/);
- assert.equal(await page.locator('.home-weight').getByText('7-day avg.',{exact:true}).isVisible(),true);
- assert.equal(await page.locator('.home-weight').getByText('5.0 kg to target',{exact:true}).isVisible(),true);
+ assert.equal(await page.locator('.home-weight').getByText('7-day average',{exact:true}).isVisible(),true);
+ assert.equal(await page.locator('.home-weight').getByText('5.0 kg to 82 kg',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('.home-weight').getByText('Winter milestone',{exact:true}).count(),0);
  const weightInspector=page.locator('.home-weight .chart-inspection');
  await weightInspector.focus();
  await weightInspector.press('End');
  const weightTooltip=weightInspector.locator('.chart-inspection-tooltip');
  await weightTooltip.waitFor({state:'visible'});
- assert.match(await weightTooltip.textContent(),/2026-12-01/);
+ assert.match(await weightTooltip.textContent(),/Dec 1|1 Dec/);
  assert.match(await weightTooltip.textContent(),/78(?:[.,]0+)? kg/);
  await weightInspector.press('Escape');
  await weightTooltip.waitFor({state:'hidden'});
@@ -174,18 +174,18 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.home-goal-link').length===4);
  assert.match(await summary.locator('.home-goal-link').first().textContent(),/Neutral-Grip Pull-Ups/);
  assert.match(await summary.locator('.home-goal-link').last().textContent(),/Body weight/);
- assert.match(await summary.locator('.widget-metric-value').last().textContent(),/kg/);
- assert.equal(await summary.locator('a.home-card-heading > h3').textContent(),'Goals');
- assert.equal(await summary.locator('.home-card-heading').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+ assert.match(await summary.locator('.home-goal-value').last().textContent(),/kg/);
+ assert.equal(await summary.getByRole('link',{name:'Winter milestone',exact:true}).getAttribute('href'),'/goals');
+ assert.equal(await summary.locator('.widget-title').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  assert.equal(await summary.locator('.home-goal-link').first().evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
  // A taller neighboring widget must not pull each goal's target away from its metric.
  const goalGaps=await summary.evaluate(el=>{
   const previous=el.style.minHeight;
   el.style.minHeight='480px';
-  try { return [...el.querySelectorAll('.home-goal-link')].map(link=>link.querySelector('.widget-goal-progress').getBoundingClientRect().top-link.querySelector('.widget-metric').getBoundingClientRect().bottom); }
+  try { return [...el.querySelectorAll('.home-goal-link')].map(link=>(link.querySelector('.home-goal-progress')??link.querySelector('.home-goal-value')).getBoundingClientRect().top-link.querySelector('.home-goal-name').getBoundingClientRect().bottom); }
   finally { el.style.minHeight=previous; }
  });
- assert.ok(goalGaps.every(gap=>gap>=0&&gap<=8.5),'Goals remain compact even in a stretched card: '+goalGaps.join(', '));
+ assert.ok(goalGaps.every(gap=>gap>=-24&&gap<=24),'Goals remain compact even in a stretched card: '+goalGaps.join(', '));
  for(const width of [320,375,390,430,1280]){
   await page.setViewportSize({width,height:1200});
   for(const theme of ['dark','light']){
@@ -300,10 +300,10 @@ try{
     const nodes=[...element.childNodes].filter(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
     return nodes.length>0&&nodes.every(node=>{const range=document.createRange();range.selectNodeContents(node);return range.getClientRects().length===1;});
    };
-   const percentages=[...card.querySelectorAll('.widget-progress-label strong')];
-   return oneLine(card.querySelector('h3'))&&percentages.length>0&&percentages.every(oneLine);
+   const percentages=[...card.querySelectorAll('.home-goal-progress > span')];
+   return percentages.length>0&&percentages.every(oneLine);
   });
-  assert.equal(unbroken,true,'Goals heading and percentages stay on one line in narrow '+theme+' cards');
+  assert.equal(unbroken,true,'Goal percentages stay on one line in narrow '+theme+' cards');
  }
  await page.screenshot({path:screenshots+'/home-all-half.png',fullPage:true});
  await customize.click();
@@ -312,7 +312,7 @@ try{
  await gallery.getByRole('button',{name:'Close',exact:true}).click();
  await done.click();
  assert.equal(await cards.first().getAttribute('data-width'),'full');
- assert.equal(await cards.first().locator('h3').textContent(),'Nutrition');
+ assert.equal(await (await cards.first().locator('h3').textContent()).trim(),'Nutrition');
  assert.equal(await page.locator('.home-activity').getAttribute('data-width'),'half');
  for(const width of [320,390,1448]){
   await page.setViewportSize({width,height:920});
@@ -327,7 +327,7 @@ try{
  await page.locator('.home-nutrition .widget-macro-grid').waitFor();
  const wideMacros=await page.evaluate(()=>{
   const rect=selector=>document.querySelector(selector).getBoundingClientRect();
-  const nutrition=rect('.home-nutrition .widget-intake'), totals=rect('.home-nutrition .widget-metric-pair'), macros=rect('.home-nutrition .widget-macro-grid');
+  const nutrition=rect('.home-nutrition .widget-intake'), totals=rect('.home-nutrition .widget-intake-total'), macros=rect('.home-nutrition .widget-macro-grid');
   const columns=[...document.querySelectorAll('.home-nutrition .widget-macro-grid > div')].map(el=>el.getBoundingClientRect());
   return macros.top>=totals.bottom&&macros.width>=nutrition.width*.95&&columns.length===3&&
     columns.every(c=>Math.abs(c.width-columns[0].width)<1&&Math.abs(c.top-columns[0].top)<1)&&

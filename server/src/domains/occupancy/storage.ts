@@ -724,16 +724,16 @@ export async function overview(
     display,
     recommendation,
     accuracy: await forecastAccuracy(studio, history, now, start, profile),
-    experimental: live
-      ? await readAdaptiveOccupancy(
-          userId,
-          studio.id,
-          display.capacity,
-          now,
-        ).catch(() => {
-          console.error("Experimental gym occupancy estimate unavailable.");
-          return null;
-        })
-      : null,
+    // Without a live reading there is no estimate, but the learned scale still
+    // applies to the forecasts.
+    experimental: await readAdaptiveOccupancy(
+      userId,
+      studio.id,
+      display.capacity,
+      now,
+    ).catch(() => {
+      console.error("Experimental gym occupancy estimate unavailable.");
+      return null;
+    }),
   };
 }

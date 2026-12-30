@@ -3,7 +3,7 @@ import test from "node:test";
 import { build } from "esbuild";
 import { defaultHomeLayout, restoreHomeLayout, homeReadNeeds, homeReadSourceKeys, homeContextMatches, homeCardMatches, dataConditionMatches } from "../src/features/home/layout.ts";
 const compiled = await build({ entryPoints: [new URL("../src/features/home/model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
-const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay, homeDiscoveryRange, rankedInsight } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+const { trainingOverview, weightOverview, recordedDuration, weeklyOverview, movementForDay, homeDiscoveryRange, rankedInsight, recentWeightChange } = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
 test("Home keeps saved card order and appends cards missing from an older layout", () => {
   const layout = restoreHomeLayout([
     { id: "activity", width: "full", visible: false },
@@ -76,8 +76,8 @@ test("legacy settings destinations resolve before mounting workspace modules", a
 test('Home weight uses actual measurement dates, a guarded seven-day average, and historical movement labels',()=>{
  const rows=[['2026-11-01',75],['2026-11-02',76],['2026-11-30',77]].map(([day,kg])=>({day,kg,time:'',recordedAt:day,id:day}));
  const view=weightOverview(rows,'2026-11-30',82);
- const x=view.sparkline.split(' ').map(point=>Number(point.split(',')[0]));
- assert.ok(x[1]-x[0] < (x[2]-x[1])/20,'one day does not occupy the same space as twenty-eight days');
+ assert.deepEqual(view.series.map(point=>point.day),['2026-11-01','2026-11-02','2026-11-30'],'measurements keep their real dates');
+ assert.equal(view.weeklyRate,null,'three scattered measurements are no weekly change');
  assert.equal(view.average,null,'one recent measurement does not become a seven-day average');
  const dense=weightOverview(['2026-11-28','2026-11-29','2026-11-30'].map(day=>({...rows[0],day,kg:77})),'2026-11-30',82);
  assert.equal(dense.average,77);assert.equal(dense.gap,5);assert.equal(dense.averageDays,3);
@@ -107,12 +107,64 @@ test("Home reads only visible-card dependencies and preserves shared sources", (
   assert.ok(Object.values(homeReadNeeds(only("weeks"), { nutrition: false, weight: false, training: false })).every(value => Array.isArray(value) ? !value.length : !value));
 });
 
- test("Home exposes the plotted daily medians, including a single observation", () => {
+test("The Weight card plots daily medians with their trailing seven-day average", () => {
   const rows = [75, 79, 81].map((kg, i) => ({ day: i === 2 ? "2026-12-03" : "2026-12-01", kg, time: "", recordedAt: "" }));
   const view = weightOverview(rows, "2026-12-03");
-  assert.deepEqual(view.sparklinePoints.map(({ day, kg }) => ({ day, kg })), [{ day: "2026-12-01", kg: 77 }, { day: "2026-12-03", kg: 81 }]);
-  assert.equal(view.sparkline, view.sparklinePoints.map(point => point.x + "," + point.y).join(" "));
-  assert.equal(weightOverview(rows.slice(0,1), "2026-12-03").sparklinePoints[0].x, 110);
+  assert.deepEqual(view.series.map(({ day, kg }) => ({ day, kg })), [{ day: "2026-12-01", kg: 77 }, { day: "2026-12-03", kg: 81 }]);
+  const daily = Array.from({ length: 50 }, (_, i) => ({ day: new Date(Date.UTC(2026, 9, 15 + i)).toISOString().slice(0, 10), kg: 70 + i * .1, time: "", recordedAt: "" }));
+  const long = weightOverview(daily, "2026-12-03");
+  assert.equal(long.series.length, 35, "five weeks");
+  assert.ok(Math.abs(long.series.at(-1).average - 74.6) < 1e-9);
+  assert.ok(Math.abs(long.series[0].average - 71.2) < 1e-9, "the first average already uses the days before the chart");
+  assert.ok(Math.abs(long.weeklyRate - .7) < .01);
+});
+
+test("Weight velocity folds into the Weight card without losing its place or room", () => {
+  const card = (id, width = "half", more = {}) => ({ id, type: id, width, visible: true, ...more });
+  const shown = cards => restoreHomeLayout(cards).filter(c => c.visible && ["weight", "gym", "weight-velocity"].includes(c.type)).map(c => [c.id, c.width]);
+  assert.deepEqual(shown([card("gym"), card("weight"), card("weight-velocity")]).slice(0, 2), [["gym", "half"], ["weight", "full"]]);
+  assert.deepEqual(shown([card("weight"), card("gym"), card("weight-velocity", "half", { visible: false })]), [["weight", "half"], ["gym", "half"]]);
+  const only = restoreHomeLayout([card("weight-velocity", "half", { context: { weekdays: [1] } }), card("gym"), card("weight", "full", { visible: false })]);
+  assert.deepEqual([only[0].id, only[0].width, only[0].visible, only[0].context], ["weight", "half", true, { weekdays: [1] }]);
+  assert.equal(only.filter(c => c.type === "weight").length, 1);
+  assert.equal(only.some(c => c.id === "weight-velocity"), false);
+  assert.deepEqual(restoreHomeLayout(only), only, "saving and restoring again changes nothing");
+});
+
+test("Workout cards name exercises briefly and say what differed from the plan", async () => {
+  const built = await build({ entryPoints: [new URL("../src/features/home/widgetModels.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+  const { widgetView, exerciseNames } = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
+  assert.deepEqual(exerciseNames(["Leg Press (Machine)", "Row (Cable)", "Row (Barbell)", "(Warm-up)"]), ["Leg Press", "Row (Cable)", "Row (Barbell)", "(Warm-up)"]);
+  const day = "2026-12-14", base = { day, today: day, saved: [] };
+  const session = (date, estimate, extra = {}) => ({ id: date, day: date, split: "Torso A", exercises: [{ series: "bench", name: "Bench Press (Barbell)", performance: { metric: "estimate", estimate, bestSet: { load: 80, reps: 8 } } }], ...extra });
+  const adherence = { prescribed: 18, matched: 16, skipped: ["Cable Fly (Cable)"], incomplete: [], additional: ["Dips"], substitutions: [{ planned: "Row (Cable)", recorded: "Pull-Up" }], ambiguous: 0 };
+  const training = { program: { days: [] }, sessions: [session("2026-12-01", 90), session("2026-12-08", 97), session("2026-12-13", 95.5, { adherence })] };
+  const strength = widgetView({ type: "strength", id: "strength", selection: "bench" }, { ...base, training });
+  assert.deepEqual([strength.title, strength.value, strength.delta, strength.note], ["Bench Press", "95.5", "+5.5 kg", "Best set 80 kg × 8"]);
+  assert.match(strength.context, /^since .*1/);
+  const plan = widgetView({ type: "adherence", id: "adherence" }, { ...base, training });
+  assert.deepEqual([plan.title, plan.value, plan.unit, plan.progress], ["Torso A", "16", "of 18 planned sets", 16 / 18]);
+  assert.deepEqual(plan.rows, [{ label: "Skipped", value: "Cable Fly" }, { label: "Swapped", value: "Row → Pull-Up" }, { label: "Added", value: "Dips" }]);
+  const insight = (spearman, score = .4) => widgetView({ type: "insight", id: "insight" }, { ...base, insight: { insights: [{ label: "Steps and sleep", spearman, score, pairedSamples: 46, coverage: .9, grain: "day" }] } });
+  assert.equal(insight(.42).value, "Steps and sleep tend to rise together.");
+  assert.match(insight(-.6).value, /opposite directions/);
+  assert.match(insight(.42).context, /^Moderate link over 46 days/);
+  assert.equal(insight(.42, null).value, undefined);
+});
+
+test("Gym shows the people learned from headcounts, on one scale with the forecast", async () => {
+  const built = await build({ entryPoints: [new URL("../src/features/training/occupancy-model.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+  const { countedOccupancy, peopleLabel } = await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
+  const counted = countedOccupancy({ estimatedPeople: 4.2, observations: 3, peopleScale: .6 }, 25);
+  assert.equal(counted.now(24), 4.2);
+  assert.equal(counted.people(40), 6);
+  assert.equal(counted.fill(counted.people(40)), 40, "a forecast bar keeps its share of a full gym");
+  assert.equal(counted.fill(99), 100);
+  assert.equal(countedOccupancy({ estimatedPeople: null, observations: 3, peopleScale: .6 }, 25).now(40), 6);
+  assert.equal(countedOccupancy({ estimatedPeople: 9, observations: 0, peopleScale: .8 }, 25), undefined, "without a headcount nothing was corrected");
+  assert.equal(countedOccupancy({ estimatedPeople: 9, observations: 3 }, 25), undefined);
+  assert.equal(countedOccupancy(null, 25), undefined);
+  assert.deepEqual([4.2, 1.2, .3].map(peopleLabel), ["~4 people", "~1 person", "0–1 people"]);
 });
 
 test("Home context matches zones and local time windows including overnight", () => {
@@ -169,7 +221,7 @@ test("Data-driven visibility fails closed when data is missing and loads require
 
 test("Home widget models preserve estimated activity evidence and use different visual payloads",async()=>{
  const built=await build({entryPoints:[new URL("../src/features/home/widgetModels.ts",import.meta.url).pathname],bundle:true,write:false,format:"esm",platform:"node"});
- const {widgetView,combinedRanks,recentWeightChange,nutritionWidgetView}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const {widgetView,combinedRanks,nutritionWidgetView}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
  const day="2026-12-14";
  const base={day,today:day,saved:[]};
  const card=(type)=>({type,id:type,width:"half",label:type,visible:true});
@@ -194,7 +246,7 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(screen.context,undefined);
  assert.deepEqual(screen.segments.map(item=>[item.label,item.value,item.fraction]),[["Browsing","56m",1]]);
  assert.equal(screen.rows,undefined);
- assert.equal(screen.note,"Categories: device time");
+ assert.equal(screen.note,undefined);
  const missing=widgetView(card("screen-time"),base);
  assert.equal(missing.value,"—");
  const remaining=widgetView(card("remaining"),{...base,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});
@@ -202,11 +254,17 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.equal(remaining.rows[0].secondary,"left");
  assert.equal(remaining.progress,450/4250);
  const intake=nutritionWidgetView("nutrition",{day,nutrition:{totals:{kcal:450,protein:7,carbs:103,fat:1},entries:[]},targets:{kcal:4250,protein:180,carbs:579,fat:135}});
- assert.equal(intake.value,"450");
- assert.equal(intake.companion.value,"3,800");
+ assert.deepEqual([intake.value,intake.unit,intake.context,intake.delta],["3,800","kcal remaining","450 / 4,250 kcal","11%"]);
+ assert.equal(intake.rows[0].value,"7 / 180 g");
  assert.equal(remaining.companion.value,"450");
  assert.deepEqual(intake.rows.map(r=>r.fraction),remaining.rows.map(r=>r.fraction));
- assert.equal(intake.context,remaining.context);
+ const day2=(kcal,targets)=>nutritionWidgetView("nutrition",{day,nutrition:{totals:{kcal,protein:7,carbs:null,fat:1},entries:[]},targets});
+ const goal={kcal:2000,protein:180,carbs:579,fat:135};
+ assert.deepEqual([day2(2300,goal).value,day2(2300,goal).unit,day2(2300,goal).delta,day2(2300,goal).progress],["300","kcal over target","115%",1]);
+ assert.deepEqual([day2(450).value,day2(450).unit,day2(450).context,day2(450).progress],["450","kcal eaten",undefined,undefined],"no target, nothing remaining");
+ assert.deepEqual([day2(null,goal).value,day2(null,goal).context],["—","Target 2,000 kcal"]);
+ assert.equal(day2(450,goal).rows[1].value,"— / 579 g","a missing macro is not zero");
+ assert.equal(day2(450).rows[0].value,"7 g");
  assert.equal(intake.rows[0].amount,"7");
  const coverage=widgetView(card("coverage"),base);
  assert.equal(coverage.dates.length,7);
@@ -242,14 +300,14 @@ test("Next Workout resolves raw Boostcamp position instead of indexing sorted na
  assert.equal(get(0).value,"Limbs A");
  assert.equal(get(0).rows[0].label,"Squat");
  assert.equal(get(2).rows[0].label,"Leg curl");
- assert.equal(get(2).detail,undefined,"the card title is not repeated above the workout");
+ assert.equal(get(2).detail,"3 sets","the card title is not repeated above the workout");
  assert.equal(get(5).value,"Torso A");
  assert.equal(get(1).value,"—","missing raw position never falls back to array offset");
  assert.equal(get(0,{day:"2026-12-13"}).value,"—","today's pointer is not projected into history");
  const schedule=[workout("Limbs A",0,"Squat","Montag"),workout("Torso A",5,"Bench Press","Mittwoch")];
  const scheduled=(sessions=[])=>get(5,{training:{sessions,program:{source:"boostcamp",nextDay:5,days:schedule}}});
  assert.equal(scheduled().value,"Limbs A");
- assert.equal(scheduled().detail,"Scheduled today");
+ assert.equal(scheduled().detail,"Scheduled today · 3 sets");
  assert.equal(scheduled([{day:today,split:"Unrelated",exercises:[]}]).value,"Limbs A");
  assert.equal(scheduled([{day:today,split:"Limbs A",exercises:[]}]).value,"Torso A");
 });
@@ -280,7 +338,7 @@ test("Screen time compares recorded prior days and unions late activity in the a
  const card={type:"screen-time",id:"screen-time",width:"half",label:"Screen time",visible:true};
  const base={day,today:day,saved:[]};
  const view=widgetView(card,{...base,digital});
- assert.equal(view.context,"40m above 7-day avg. (2/7 days)");
+ assert.equal(view.context,"40m above average");
  assert.deepEqual(view.rows,[{label:"After 22:00",value:"30m"}]);
  assert.deepEqual(view.segments.map(x=>x.label),["School","Gaming"]);
  assert.equal(view.segments[0].fraction,70/90);
@@ -303,6 +361,8 @@ test("Current place shows reverse chronological recorded visits without duplicat
  assert.match(view.context,/^Since /);
  assert.equal(view.note,undefined);
  assert.equal(view.timeline.length,2);
+ const strip=widgetView(card,{...base,places:{report:{...report,calendarEnd:report.start+86400000},zones}}).daySegments;
+ assert.deepEqual(strip.map(x=>[x.kind,Math.round(x.start*10)/10,Math.round(x.width*10)/10]).sort((a,b)=>a[1]-b[1]),[["place",25,4.2],["place",33.3,8.3],["place",41.7,8.3],["current",75,8.3]],"only known places, on a 24-hour scale");
  assert.equal(widgetView(card,{...base,places:{report:{...report,current:null},zones}}).timeline.length,3);
  assert.equal(widgetView(card,{...base,day:"2026-12-13"}).timeline,undefined);
 });

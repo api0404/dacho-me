@@ -230,6 +230,12 @@ export function adaptiveOccupancy(frame: Frame, labels: Label[]) {
             low: Math.max(0, Math.floor(estimate - radius)),
             high: Math.ceil(estimate + radius),
           },
+    // Steady-state share of the provider's figure that is actually present. It
+    // puts forecasts on the scale of the estimate, without its recent anchor.
+    peopleScale: weighted(
+      candidates.map((c) => c.scale),
+      weights,
+    ),
     sampledAt: current?.sampledAt ?? null,
     observations: errors.length,
     visits: visits.size,

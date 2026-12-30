@@ -20,8 +20,11 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import "./gym-occupancy.css";
 import {
+  countedOccupancy,
   legacyOccupancyDisplay,
   occupancyLabel,
+  peopleCount,
+  peopleLabel,
   type ForecastAccuracy,
   type OccupancyDisplay,
 } from "./occupancy-model";
@@ -67,6 +70,7 @@ type Occupancy = {
     plausibleRange: { low: number; high: number } | null;
     observations: number;
     visits: number;
+    peopleScale?: number;
     evaluation: {
       model: { count: number; mae: number; bias: number } | null;
       provider: { count: number; mae: number; bias: number } | null;
@@ -109,18 +113,31 @@ const live = computed(() => {
 const experimental = computed(() =>
   live.value ? (data.value?.experimental ?? null) : null,
 );
+/* Home shows one number: the people estimated from the person's headcounts.
+   Without any headcount it is the provider's figure in the chosen unit. */
+const counted = computed(() =>
+  props.standalone
+    ? undefined
+    : countedOccupancy(data.value?.experimental, display.value.capacity),
+);
+const livePeople = computed(() =>
+  live.value ? counted.value?.now(live.value.percentage) : undefined,
+);
+/** How full the gym is, on the scale of the number that is shown. */
+const fill = (percentage: number, isLive = false) => {
+  const scale = counted.value;
+  return scale
+    ? scale.fill(isLive ? scale.now(percentage) : scale.people(percentage))
+    : percentage;
+};
 const level = computed(() => {
-  const percentage = live.value?.percentage;
-  if (percentage === undefined) return null;
+  if (!live.value) return null;
+  const percentage = fill(live.value.percentage, true);
   if (percentage < 40) return "low";
   if (percentage < 70) return "moderate";
   return "high";
 });
-const levelLabels = {
-  low: "Low occupancy",
-  moderate: "Moderate occupancy",
-  high: "High occupancy",
-};
+const levelLabels = { low: "Low", moderate: "Moderate", high: "High" };
 const freshness = computed(() => {
   if (!latest.value) return "";
   const minutes = Math.max(
@@ -206,6 +223,23 @@ const trend = computed(() => {
   }
   return `Expected to ${direction > 0 ? "increase" : "decrease"} until ${localTime(last.start)}`;
 });
+const quieterStart = computed(() => {
+  const advice = data.value?.recommendation;
+  if (
+    error.value ||
+    (advice?.kind !== "wait" && advice?.kind !== "forecast") ||
+    advice.start <= clock.value ||
+    (advice.kind === "wait" && !live.value)
+  )
+    return undefined;
+  // The estimate can already be below the forecast the advice compares with.
+  if (
+    livePeople.value !== undefined &&
+    counted.value!.people(advice.percentage) >= livePeople.value
+  )
+    return undefined;
+  return advice.start;
+});
 const gymAdvice = computed(() => {
   const advice = data.value?.recommendation;
   if (!advice || error.value) return "";
@@ -213,26 +247,48 @@ const gymAdvice = computed(() => {
     case "now":
       return live.value ? "Go now" : "";
     case "busy":
-      return live.value
-        ? "No meaningfully quieter slot in the next 3 hours"
-        : "";
+      return !live.value
+        ? ""
+        : props.standalone
+          ? "No meaningfully quieter slot in the next 3 hours"
+          : "Not quieter in the next 3 hours";
     case "bedtime":
       return `Too close to bedtime · ${data.value?.bedtime}`;
     case "wait":
     case "forecast": {
-      if (
-        advice.start <= clock.value ||
-        (advice.kind === "wait" && !live.value)
-      )
-        return "";
+      if (quieterStart.value === undefined) return "";
       const tomorrow =
         dayFormatter.value.format(advice.start) !==
         dayFormatter.value.format(clock.value);
-      return `${advice.kind === "wait" ? "Quieter at" : "Quiet forecast at"} ${localTime(advice.start)}${tomorrow ? " tomorrow" : ""} · ~${formatOccupancy(advice.percentage)}`;
+      return `${advice.kind === "wait" ? "Quieter at" : "Quiet forecast at"} ${localTime(advice.start)}${tomorrow ? " tomorrow" : ""}${props.standalone ? ` · ~${formatOccupancy(advice.percentage)}` : ""}`;
     }
   }
 });
 
+/* Home marks the ends of the day and now, unless they would touch. */
+const homeTicks = computed(() => {
+  const last = bars.value.length - 1;
+  const now = bars.value.findIndex((bar) => bar.kind === "live");
+  const near = Math.max(1, Math.ceil(bars.value.length / 5));
+  return new Map(
+    [
+      [0, now < 0 || now > near],
+      [last, now < 0 || last - now > near],
+      [now, now >= 0],
+    ].flatMap(([index, shown]) =>
+      shown
+        ? [
+            [
+              index as number,
+              index === now
+                ? "now"
+                : localTime(bars.value[index as number].start),
+            ],
+          ]
+        : [],
+    ) as [number, string][],
+  );
+});
 function showTick(index: number) {
   const last = bars.value.length - 1;
   const stride = Math.max(2, Math.ceil(last / 4));
@@ -240,24 +296,32 @@ function showTick(index: number) {
     index === 0 || index === last || (index < last - 1 && index % stride === 0)
   );
 }
-function barLabel(bar: Bar) {
-  return `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${formatOccupancy(bar.percentage)}`}`;
+const tickLabel = (bar: Bar, index: number) =>
+  props.standalone
+    ? showTick(index) && localTime(bar.start)
+    : homeTicks.value.get(index);
+function barValue(bar: Bar) {
+  if (bar.percentage === null) return "";
+  const isLive = bar.kind === "live";
+  if (!counted.value)
+    return formatOccupancy(bar.percentage, isLive ? "live" : "aggregate");
+  return peopleLabel(
+    isLive
+      ? counted.value.now(bar.percentage)
+      : counted.value.people(bar.percentage),
+  );
 }
+const barHeight = (bar: Bar) => fill(bar.percentage!, bar.kind === "live");
+const barLabel = (bar: Bar) =>
+  `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${barValue(bar)}`}`;
 
 const chartPoints = computed(() =>
   bars.value.map((bar, index) => ({
     x: (index + 0.5) / bars.value.length,
-    y: bar.percentage === null ? undefined : 1 - bar.percentage / 100,
+    y: bar.percentage === null ? undefined : 1 - barHeight(bar) / 100,
     label: localTime(bar.start),
     values: [
-      bar.percentage === null
-        ? "No data"
-        : bar.label +
-          " · " +
-          formatOccupancy(
-            bar.percentage,
-            bar.kind === "live" ? "live" : "aggregate",
-          ),
+      bar.percentage === null ? "No data" : bar.label + " · " + barValue(bar),
     ],
   })),
 );
@@ -333,7 +397,7 @@ onUnmounted(stopPolling);
 <template>
   <WidgetCard
     tag="section"
-    :title="standalone ? 'Live occupancy' : 'Gym Occupancy'"
+    :title="standalone ? 'Live occupancy' : 'Gym'"
     :icon="standalone ? undefined : 'gymOccupancy'"
     :href="standalone ? undefined : '/training#occupancy'"
     heading-id="gym-occupancy-heading"
@@ -341,9 +405,11 @@ onUnmounted(stopPolling);
     v-if="data?.studios.length"
     v-bind="$attrs"
     class="gym-occupancy"
-    :class="{
-      'dashboard-panel dashboard-inset gym-occupancy-standalone': standalone,
-    }"
+    :class="
+      standalone
+        ? 'dashboard-panel dashboard-inset gym-occupancy-standalone'
+        : 'gym-occupancy-home'
+    "
     aria-labelledby="gym-occupancy-heading"
     :data-level="level"
     :refresh-error="!standalone && error ? error : undefined"
@@ -369,7 +435,22 @@ onUnmounted(stopPolling);
       class="gym-occupancy-summary"
       :class="{ 'has-chart': bars.length }"
     >
-      <div class="gym-occupancy-stat">
+      <div v-if="!standalone" class="gym-occupancy-now">
+        <template v-if="live && level">
+          <WidgetMetric
+            v-if="livePeople !== undefined"
+            :value="peopleCount(livePeople)"
+            :unit="Math.round(livePeople) === 1 ? 'person' : 'people'"
+          />
+          <WidgetMetric v-else :value="formatOccupancy(live.percentage)" />
+          <p class="gym-occupancy-level">{{ levelLabels[level] }}</p>
+        </template>
+        <template v-else>
+          <p class="gym-occupancy-none">No live reading</p>
+          <p v-if="latest" class="widget-metric-label">{{ freshness }}</p>
+        </template>
+      </div>
+      <div v-else class="gym-occupancy-stat">
         <template v-if="live && level">
           <div class="gym-occupancy-reading">
             <WidgetMetric
@@ -380,7 +461,7 @@ onUnmounted(stopPolling);
                   : 'Provider occupancy'
               "
             />
-            <span class="home-note">{{ levelLabels[level] }}</span>
+            <span class="home-note">{{ levelLabels[level] }} occupancy</span>
             <span v-if="display.unit === 'people'" class="gym-occupancy-source"
               >Provider estimate</span
             >
@@ -412,11 +493,8 @@ onUnmounted(stopPolling);
           >
           <span>Model estimate</span>
         </p>
-        <div
-          v-if="latest || (standalone && trend)"
-          class="gym-occupancy-details"
-        >
-          <p v-if="standalone && trend" class="home-note">{{ trend }}</p>
+        <div v-if="latest || trend" class="gym-occupancy-details">
+          <p v-if="trend" class="home-note">{{ trend }}</p>
           <time
             v-if="latest"
             class="home-note gym-occupancy-freshness"
@@ -439,25 +517,25 @@ onUnmounted(stopPolling);
             <li
               v-for="(bar, index) in bars"
               :key="bar.start"
-              :class="bar.kind"
+              :class="[bar.kind, { quieter: bar.start === quieterStart }]"
               :data-chart-position="index"
               :aria-label="barLabel(bar)"
             >
               <span
                 v-if="bar.percentage !== null"
                 class="gym-occupancy-meter"
-                :style="{ height: `${bar.percentage}%` }"
+                :style="{ height: `${barHeight(bar)}%` }"
               ></span>
               <span
-                v-if="showTick(index)"
+                v-if="tickLabel(bar, index)"
                 class="gym-occupancy-tick"
                 aria-hidden="true"
-                >{{ localTime(bar.start) }}</span
+                >{{ tickLabel(bar, index) }}</span
               >
             </li>
           </ul>
         </ChartInspection>
-        <figcaption class="gym-occupancy-legend">
+        <figcaption v-if="standalone" class="gym-occupancy-legend">
           <span class="observed-key">Observed</span
           ><span class="forecast-key">Forecast</span>
         </figcaption>
@@ -472,7 +550,11 @@ onUnmounted(stopPolling);
     />
 
     <template v-if="data.studio && (standalone || gymAdvice)" #footer>
-      <p v-if="gymAdvice" class="home-note">
+      <p
+        v-if="gymAdvice"
+        class="home-note"
+        :class="{ 'gym-occupancy-quieter': quieterStart !== undefined }"
+      >
         <strong>{{ gymAdvice }}</strong>
       </p>
       <WidgetAction
@@ -532,10 +614,10 @@ onUnmounted(stopPolling);
   <WidgetCard
     v-else-if="!standalone && error"
     tag="section"
-    title="Gym Occupancy"
+    title="Gym"
     icon="gymOccupancy"
     v-bind="$attrs"
-    aria-label="Gym Occupancy"
+    aria-label="Gym"
   >
     <WidgetState
       title="Unable to refresh gym occupancy"

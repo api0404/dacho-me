@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { formatDuration } from "../../shared/format";
-import WidgetPlot from "./WidgetPlot.vue";
 import PlaceActivitySuggestions from "../physical-activity/PlaceActivitySuggestions.vue";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetMetric from "./WidgetMetric.vue";
-import WidgetMetricPair from "./WidgetMetricPair.vue";
+import WidgetHeaderAction from "./WidgetHeaderAction.vue";
+import WeightHomeWidget from "./WeightHomeWidget.vue";
+import MovementHomeWidget from "./MovementHomeWidget.vue";
 import WidgetAction from "./WidgetAction.vue";
 import WidgetCoverage from "./WidgetCoverage.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
-import WidgetSparkline from "./WidgetSparkline.vue";
 import { useHomeWidgetData } from "./useHomeWidgetData";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import {
@@ -22,7 +22,6 @@ import {
   ref,
   watch,
 } from "vue";
-import { activityShortcutUrl } from "../activity/shortcut";
 import GoalsSummary from "../goals/GoalsSummary.vue";
 import GymOccupancy from "../training/GymOccupancy.vue";
 import GymHeadcount from "../training/GymHeadcount.vue";
@@ -48,16 +47,8 @@ import { apiJson } from "../../shared/api";
 import { appGrants, appUser } from "../../shared/mobile/access";
 import { useDeviceHomeLayout } from "./deviceLayout";
 import { today, formatDay } from "../nutrition/types";
-import { kgText, weightTargetGap, weightGoalLabel } from "../weight/model";
-import { previousStepWindow } from "../activity/model";
 import { sessionLabel } from "../training/model";
-import {
-  recordedDuration,
-  trainingOverview,
-  weightOverview,
-  movementForDay,
-  rankedInsight,
-} from "./model";
+import { recordedDuration, trainingOverview, rankedInsight } from "./model";
 import {
   defaultHomeLayout,
   homeReadNeeds,
@@ -511,51 +502,6 @@ watch(
   () => appUser.value?.id,
   () => setEditing(false, false),
 );
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
-const count = (value: number | null | undefined) =>
-  value == null ? "—" : number.format(value);
-const shortDate = (value: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value + "T12:00:00Z"));
-
-const weight = computed(() =>
-  measurements.value
-    ? weightOverview(
-        measurements.value,
-        day.value,
-        weightSettings.value?.target,
-      )
-    : null,
-);
-const weightChartPoints = computed(() =>
-  (weight.value?.sparklinePoints ?? []).map((point) => ({
-    x: point.x / 220,
-    y: point.y / 60,
-    label: point.day,
-    values: [kgText(point.kg) + " kg", "Daily median"],
-  })),
-);
-const movement = computed(() =>
-  movementForDay(activity.value?.days ?? [], day.value),
-);
-const activityDay = computed(() => movement.value.day);
-const weightGap = computed(() =>
-  weightSettings.value
-    ? weightTargetGap(
-        weight.value?.average,
-        weightSettings.value.target,
-        weightSettings.value.activeGoal?.targetMax,
-        weightSettings.value.direction ??
-          weightSettings.value.activeGoal?.direction,
-      )
-    : null,
-);
-const movementWindow = computed(() =>
-  previousStepWindow(activity.value?.days ?? [], day.value),
-);
 const workout = computed(() =>
   training.value ? trainingOverview(training.value, day.value) : null,
 );
@@ -810,158 +756,27 @@ onUnmounted(() => {
               :error="widgetError(card)"
               @retry="retryWidget(card)"
             />
-            <WidgetCard
+            <WeightHomeWidget
               v-else-if="card.type === 'weight' && card.visible"
-              title="Weight"
-              icon="weight"
-              href="/weight"
-              class="home-weight"
               :data-width="card.width"
-              :aria-busy="loading.weight"
-              :refresh-error="
-                weight?.latest && errors.weight
-                  ? 'Could not refresh weight. Showing saved data.'
-                  : undefined
-              "
-              :refresh-busy="loading.weight"
+              :day="day"
+              :today="today()"
+              :measurements="measurements ?? undefined"
+              :settings="weightSettings ?? undefined"
+              :loading="loading.weight"
+              :error="widgetError(card)"
               @retry="retryWidget(card)"
-            >
-              <LoadingSkeleton
-                v-if="loading.weight && !weight"
-                :count="2"
-                label="Loading weight…"
-              />
-              <div v-else-if="weight?.latest" class="home-weight-details">
-                <div class="home-card-summary">
-                  <WidgetMetric
-                    :value="
-                      weight.average == null ? '—' : kgText(weight.average)
-                    "
-                    unit="kg"
-                    label="7-day avg."
-                  />
-                  <p v-if="weightGap != null" class="home-note home-goal">
-                    {{
-                      weightGap === 0
-                        ? "At target"
-                        : kgText(Math.abs(weightGap)) + " kg to target"
-                    }}<template
-                      v-if="
-                        weightGoalLabel(
-                          weightSettings?.direction ??
-                            weightSettings?.activeGoal?.direction,
-                        )
-                      "
-                    >
-                      ·
-                      {{
-                        weightGoalLabel(
-                          weightSettings?.direction ??
-                            weightSettings?.activeGoal?.direction,
-                        )
-                      }}</template
-                    >
-                  </p>
-                </div>
-                <WidgetPlot
-                  v-if="weightChartPoints.length >= 2"
-                  :points="weightChartPoints"
-                  label="Daily median weight"
-                />
-              </div>
-              <WidgetState
-                v-else-if="errors.weight"
-                title="Unable to refresh weight"
-                :description="widgetError(card)"
-                icon="warning"
-                action="Retry"
-                @action="retryWidget(card)"
-              />
-              <p v-else class="home-note">No weight recorded yet.</p>
-              <template #footer
-                ><WidgetAction href="/weight?action=log#weight" icon="add"
-                  >Log weight</WidgetAction
-                ></template
-              >
-            </WidgetCard>
-            <WidgetCard
+            />
+            <MovementHomeWidget
               v-else-if="card.type === 'activity' && card.visible"
-              title="Movement"
-              icon="activity"
-              href="/training#movement"
-              class="home-activity"
               :data-width="card.width"
-              :aria-busy="loading.activity"
-              :refresh-error="
-                activity && errors.activity
-                  ? widgetError(card) + ' Showing loaded data.'
-                  : undefined
-              "
-              :refresh-busy="loading.activity"
+              :day="day"
+              :days="activity?.days"
+              :loading="loading.activity"
+              :error="widgetError(card)"
+              @sync="awaitingActivityShortcut = true"
               @retry="retryWidget(card)"
-            >
-              <LoadingSkeleton
-                v-if="loading.activity && !activity"
-                :count="2"
-                label="Loading activity…"
-              />
-              <template v-else-if="activity">
-                <WidgetMetricPair>
-                  <WidgetMetric
-                    :value="count(activityDay?.steps)"
-                    label="Steps"
-                    :context="
-                      movement.historical
-                        ? 'Latest · ' + formatDay(activityDay!.day)
-                        : undefined
-                    "
-                  />
-                  <template #secondary
-                    ><WidgetMetric
-                      :value="count(movementWindow.average)"
-                      label="7-day avg."
-                      secondary
-                  /></template>
-                </WidgetMetricPair>
-                <div class="home-movement-trend">
-                  <p
-                    v-if="movementWindow.count < 7"
-                    class="widget-metric-label"
-                  >
-                    {{ movementWindow.count }}/7 complete days
-                  </p>
-                  <WidgetSparkline
-                    v-if="movementWindow.count"
-                    :values="movementWindow.values"
-                    :labels="movementWindow.dates"
-                    label="Completed daily steps"
-                    unit="steps"
-                  />
-                </div>
-              </template>
-              <WidgetState
-                v-else-if="errors.activity"
-                title="Unable to refresh movement"
-                :description="widgetError(card)"
-                icon="warning"
-                action="Retry"
-                @action="retryWidget(card)"
-              />
-              <p v-else class="home-note">No activity recorded yet.</p>
-              <template #footer>
-                <WidgetAction
-                  v-if="activityShortcutUrl"
-                  :href="activityShortcutUrl"
-                  trailing-icon="external"
-                  rel="external"
-                  @click="awaitingActivityShortcut = true"
-                  >Sync activity</WidgetAction
-                >
-                <WidgetAction v-else href="/training#activity-settings"
-                  >Set up shortcut</WidgetAction
-                >
-              </template>
-            </WidgetCard>
+            />
             <WidgetCard
               v-else-if="card.type === 'training' && card.visible"
               title="Training"
@@ -984,6 +799,13 @@ onUnmounted(() => {
               :refresh-busy="loading.training"
               @retry="retryWidget(card)"
             >
+              <template #controls>
+                <WidgetHeaderAction
+                  href="/training?action=log#all-sessions"
+                  icon="add"
+                  label="Add activity"
+                />
+              </template>
               <LoadingSkeleton
                 v-if="loading.training && !training"
                 :count="2"
@@ -1038,13 +860,6 @@ onUnmounted(() => {
                 @action="retryWidget(card)"
               />
               <p v-else class="home-note">No training history recorded.</p>
-              <template #footer
-                ><WidgetAction
-                  href="/training?action=log#all-sessions"
-                  icon="add"
-                  >Add activity</WidgetAction
-                ></template
-              >
             </WidgetCard>
             <GymOccupancy
               v-else-if="card.type === 'gym' && card.visible"

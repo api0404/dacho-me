@@ -9,6 +9,21 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Home",
+        "Shorter cards that say more",
+        "Every card has a one-line header with its button at the top right. Nutrition starts with the calories you have left. Next workout lists all exercises, Plan adherence names what you skipped or swapped, and Goals show your progress since the start instead of how close the number is. Movement shows the last seven days as bars, Strength the change over the whole chart, and Current place your day so far.",
+      ],
+      [
+        "Home",
+        "One Weight card",
+        "Weight velocity is now part of Weight: your 7-day average, the change per week, the distance to your goal and the last five weeks. If you had both cards, Weight takes the full width.",
+      ],
+      [
+        "Home",
+        "One number for the gym",
+        "The Gym card shows how many people are there, corrected by your own headcounts, and the bars of the day use the same scale. Until you have counted once, it shows the occupancy your gym reports.",
+      ],
+      [
+        "Home",
         "Quick add shows what you eat most",
         "The card lists the foods you logged most in the last 30 days. Favorites fill places that are left. Tap a food, then slide a scale to the amount or type it. The amounts you log most often are marked on the scale. You see the calories, macros and share of your daily goal before you log. In the widget settings you choose how many foods are shown, or set up a fixed list of up to twelve in your own order. Undo is available for ten seconds, and unusually large amounts show a warning.",
       ],

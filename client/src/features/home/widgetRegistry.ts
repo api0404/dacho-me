@@ -77,14 +77,6 @@ const body = [
     enabled: true,
   }),
   contribution(
-    "weight-velocity",
-    "Weight velocity",
-    "weight",
-    "half",
-    "trend",
-    "/weight",
-  ),
-  contribution(
     "measurements",
     "Measurements",
     "weight",

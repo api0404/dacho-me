@@ -12,7 +12,10 @@ const {widgetRegistry}=await import("data:text/javascript;base64,"+Buffer.from(o
 const card=(widget,id=widget.type)=>({id,type:widget.type,label:widget.label,width:widget.width,visible:widget.enabled===true});
 
 test("client Home registry and shared server/MCP layout contract accept the same widget identities",()=>{
-  assert.deepEqual([...homeLayout.element.shape.type.options].sort(),widgetRegistry.map(w=>w.type).sort());
+  // Merged into another card by the client; saved layouts and open older apps still send it.
+  const retired=["weight-velocity"];
+  assert.deepEqual([...homeLayout.element.shape.type.options].sort(),[...widgetRegistry.map(w=>w.type),...retired].sort());
+  for(const type of retired)assert.equal(homeLayout.safeParse([card({type,label:type,width:"half"})]).success,true,type);
   assert.equal(homeLayout.safeParse(widgetRegistry.map(w=>card(w))).success,true);
   for(const widget of widgetRegistry){
     const original=card(widget);

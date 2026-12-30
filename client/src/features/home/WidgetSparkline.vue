@@ -7,6 +7,8 @@ const props = defineProps<{
   label: string;
   labels?: string[];
   unit?: string;
+  /** A filled line without guides or dots. */
+  area?: boolean;
 }>();
 const chart = computed(() => lineSegments(props.values, 200, 48));
 const points = computed(() =>
@@ -19,6 +21,7 @@ const points = computed(() =>
             y: 1 - (v - chart.value.lo) / (chart.value.hi - chart.value.lo),
             label: props.labels?.[i] || props.label,
             startsSegment: i === 0 || all[i - 1] == null,
+            selected: props.area && i === all.length - 1,
             values: [
               new Intl.NumberFormat(undefined, {
                 maximumFractionDigits: 2,
@@ -30,5 +33,10 @@ const points = computed(() =>
 );
 </script>
 <template>
-  <WidgetPlot v-if="points.length >= 2" :points="points" :label="label" />
+  <WidgetPlot
+    v-if="points.length >= 2"
+    :points="points"
+    :label="label"
+    :sparkline="area"
+  />
 </template>

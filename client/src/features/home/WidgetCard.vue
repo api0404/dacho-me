@@ -20,21 +20,23 @@ defineEmits<{ retry: [] }>();
 </script>
 <template>
   <component :is="tag" :class="{ 'home-card': surface }" data-widget-shell>
-    <component
-      :is="href && !$slots.controls ? 'a' : 'header'"
-      :href="href && !$slots.controls ? href : undefined"
-      class="home-card-heading"
-      data-widget-region="header"
-    >
-      <component :is="'h' + headingLevel" :id="headingId"
-        ><AppIcon v-if="icon" :name="icon" />{{ title }}</component
-      >
+    <header class="home-card-heading" data-widget-region="header">
+      <component :is="'h' + headingLevel" :id="headingId">
+        <component
+          :is="href ? 'a' : 'span'"
+          :href="href"
+          class="widget-title"
+          :title="title"
+        >
+          <AppIcon v-if="icon" :name="icon" /><span>{{ title }}</span
+          ><AppIcon v-if="href" name="right" class="widget-title-chevron" />
+        </component>
+      </component>
       <span v-if="context" class="widget-heading-context">{{ context }}</span>
       <div v-if="$slots.controls" class="widget-header-controls">
         <slot name="controls" />
       </div>
-      <AppIcon v-if="href && !$slots.controls" name="right" :size="18" />
-    </component>
+    </header>
     <div class="widget-card-body" data-widget-region="body">
       <slot /><WidgetRefreshNotice
         v-if="refreshError"

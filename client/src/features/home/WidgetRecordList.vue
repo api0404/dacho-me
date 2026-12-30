@@ -3,9 +3,7 @@ import WidgetProgress from "./WidgetProgress.vue";
 import type { WidgetRow } from "./widgetModels";
 defineProps<{
   rows: WidgetRow[];
-  kind?: "workout" | "meal" | "journal" | "milestone" | "ranking";
-  /** Rows after this count keep their space but are hidden. */
-  visible?: number;
+  kind?: "meal" | "journal" | "milestone" | "ranking";
 }>();
 </script>
 <template>
@@ -17,21 +15,15 @@ defineProps<{
       { 'widget-rank-list': kind === 'ranking' },
     ]"
   >
-    <li
-      v-for="(row, index) in rows"
-      :key="index"
-      :class="{ 'widget-record-hidden': visible != null && index >= visible }"
-    >
+    <li v-for="(row, index) in rows" :key="index">
       <component
         :is="row.href ? 'a' : 'div'"
         :href="row.href"
         class="widget-record-line"
       >
-        <span
-          v-if="kind === 'workout' || kind === 'ranking'"
-          class="widget-record-index"
-          >{{ index + 1 }}</span
-        >
+        <span v-if="kind === 'ranking'" class="widget-record-index">{{
+          index + 1
+        }}</span>
         <div class="widget-record-copy">
           <strong>{{ row.label }}</strong>
           <small v-if="row.secondary">{{ row.secondary }}</small>

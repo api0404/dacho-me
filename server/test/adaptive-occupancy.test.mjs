@@ -55,3 +55,16 @@ test("a future provider sample cannot leak into a prediction", () => {
     ...f,samples:[...f.samples,{sampledAt:t+1,percentage:100}],
   },[]));
 });
+
+test("headcounts teach how many people a provider percentage stands for", () => {
+  const f = frame(t, 60);
+  const prior = adaptiveOccupancy(f, []).peopleScale;
+  const low = adaptiveOccupancy(f, [label(t-90*m, 80, 5), label(t-60*m, 60, 4, t-400*m), label(t-20*m, 40, 3, t-800*m)]);
+  const high = adaptiveOccupancy(f, [label(t-90*m, 80, 20), label(t-60*m, 60, 15, t-400*m), label(t-20*m, 40, 10, t-800*m)]);
+  assert.ok(low.peopleScale < prior && high.peopleScale > prior);
+  assert.ok(low.peopleScale >= 0.4 && high.peopleScale <= 1);
+  // It stays available for the forecasts when there is no current reading.
+  const stale = adaptiveOccupancy({ at: t, capacity: 25, samples: [] }, [label(t-90*m, 80, 5)]);
+  assert.equal(stale.estimatedPeople, null);
+  assert.ok(stale.peopleScale > 0);
+});

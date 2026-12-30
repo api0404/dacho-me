@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { useId } from "vue";
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetAction from "../home/WidgetAction.vue";
-const formId = useId();
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -82,43 +80,44 @@ async function save() {
 
 <template>
   <WidgetCard
-    title="Gym Observation"
+    title="How many people are here?"
     icon="gymObservation"
     class="gym-headcount"
   >
-    <p class="home-note">How many people are here? Include yourself.</p>
-    <form :id="formId" class="headcount-form" @submit.prevent="save">
-      <div class="headcount-stepper">
-        <button
-          type="button"
-          aria-label="One fewer person"
-          :disabled="busy || !valid || count <= 1"
-          @click="step(-1)"
-        >
-          <AppIcon name="minus" />
-        </button>
-        <input
-          v-model="people"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          max="10000"
-          step="1"
-          placeholder="—"
-          aria-label="Observed people"
-          required
-          :disabled="busy"
-        />
-        <button
-          type="button"
-          aria-label="One more person"
-          :disabled="busy || count >= 10000"
-          @click="step(1)"
-        >
-          <AppIcon name="add" />
-        </button>
-      </div>
+    <form class="headcount-form" @submit.prevent="save">
+      <button
+        type="button"
+        aria-label="One fewer person"
+        :disabled="busy || !valid || count <= 1"
+        @click="step(-1)"
+      >
+        <AppIcon name="minus" />
+      </button>
+      <input
+        v-model="people"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        max="10000"
+        step="1"
+        placeholder="—"
+        aria-label="Observed people"
+        required
+        :disabled="busy"
+      />
+      <button
+        type="button"
+        aria-label="One more person"
+        :disabled="busy || count >= 10000"
+        @click="step(1)"
+      >
+        <AppIcon name="add" />
+      </button>
+      <WidgetAction primary type="submit" :disabled="busy || !valid">{{
+        busy ? "Saving…" : "Save"
+      }}</WidgetAction>
     </form>
+    <p class="widget-metric-label">Include yourself.</p>
     <p v-if="saved" class="home-note" role="status">
       Saved {{ saved.people }} people ·
       {{
@@ -129,40 +128,42 @@ async function save() {
       }}
     </p>
     <p v-if="error" class="home-note" role="alert">{{ error }}</p>
-    <template #footer
-      ><WidgetAction
-        primary
-        type="submit"
-        :form="formId"
-        :disabled="busy || !valid"
-        >{{ busy ? "Saving…" : "Save observation" }}</WidgetAction
-      ></template
-    >
   </WidgetCard>
 </template>
 
 <style scoped>
 .headcount-form {
   display: grid;
-  gap: 10px;
-}
-.headcount-stepper {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 44px minmax(3rem, 1fr) 44px auto;
   gap: 8px;
   align-items: center;
 }
-.headcount-stepper button {
+.headcount-form > button {
   min-height: 44px;
+  margin: 0;
   display: grid;
   place-items: center;
 }
-.headcount-stepper input {
+.headcount-form > .home-widget-action {
+  align-self: stretch;
+  padding-inline: 20px;
+  font-weight: 600;
+}
+.headcount-form input {
   width: 100%;
   min-width: 0;
   min-height: 44px;
   text-align: center;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
+}
+@container (max-width: 260px) {
+  .headcount-form {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .headcount-form > .home-widget-action {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
 }
 </style>

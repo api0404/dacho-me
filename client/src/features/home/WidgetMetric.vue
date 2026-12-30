@@ -6,6 +6,7 @@ defineProps<{
   delta?: string;
   context?: string;
   textValue?: boolean;
+  large?: boolean;
   compact?: boolean;
   secondary?: boolean;
 }>();
@@ -17,14 +18,13 @@ defineProps<{
       class="home-number widget-metric-value"
       :class="{
         'widget-text-value': textValue,
+        'widget-metric-large': large,
         'widget-metric-compact': compact,
         'widget-metric-secondary': secondary,
       }"
     >
-      <span class="widget-metric-amount">{{ value ?? "—" }}</span><small
-        v-if="unit && value && value !== '—'"
-        >{{ unit }}</small
-      >
+      <span class="widget-metric-amount">{{ value ?? "—" }}</span>
+      <small v-if="unit && value && value !== '—'">{{ unit }}</small>
     </p>
     <div v-if="delta || context" class="widget-metric-context">
       <strong v-if="delta">{{ delta }}</strong><span v-if="context">{{

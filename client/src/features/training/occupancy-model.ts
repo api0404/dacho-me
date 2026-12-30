@@ -62,3 +62,38 @@ export function occupancyLabel(
     kind === "live" ? Math.round(estimate) : Number(estimate.toFixed(1));
   return `${count} ${count === 1 ? "person" : "people"}`;
 }
+
+export type PeopleEstimate = {
+  estimatedPeople: number | null;
+  observations: number;
+  peopleScale?: number;
+};
+/** 5% also stands for an almost empty room, as in the server's model. */
+const reportedPeople = (percentage: number, capacity: number) =>
+  percentage === 5 ? capacity * 0.02 : (percentage * capacity) / 100;
+/**
+ * The person's own headcounts teach how many people a provider percentage
+ * stands for. Undefined until there is at least one headcount.
+ */
+export function countedOccupancy(
+  estimate: PeopleEstimate | null | undefined,
+  capacity: number,
+) {
+  const scale = estimate?.peopleScale;
+  if (!estimate?.observations || !scale || capacity <= 0) return undefined;
+  const people = (percentage: number) =>
+    reportedPeople(percentage, capacity) * scale;
+  return {
+    people,
+    now: (percentage: number) => estimate.estimatedPeople ?? people(percentage),
+    /** Percentage of the most people this gym usually holds. */
+    fill: (count: number) =>
+      Math.max(0, Math.min(100, (count / (capacity * scale)) * 100)),
+  };
+}
+export function peopleCount(value: number) {
+  const count = Math.round(value);
+  return count ? "~" + count : "0–1";
+}
+export const peopleLabel = (value: number) =>
+  peopleCount(value) + (Math.round(value) === 1 ? " person" : " people");

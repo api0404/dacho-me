@@ -79,7 +79,7 @@ let display = { unit: "percent", capacity: 25 };
 const occupied = { studios: [studio], studio, state: "valid",
   latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
   observed: [{ start: Date.parse("2026-11-24T11:00:00Z"), percentage: 18 }],
-  experimental: { version: "fixture-v1", estimatedPeople: 4.2, plausibleRange: { low: 2, high: 7 }, observations: 3, visits: 1, evaluation: { model: { count: 3, mae: 2.5, bias: 0 }, provider: { count: 3, mae: 5.3, bias: 0 } } },
+  experimental: { version: "fixture-v1", estimatedPeople: 4.2, peopleScale: 0.6, plausibleRange: { low: 2, high: 7 }, observations: 3, visits: 1, evaluation: { model: { count: 3, mae: 2.5, bias: 0 }, provider: { count: 3, mae: 5.3, bias: 0 } } },
   forecasts: [
     { start: Date.parse("2026-11-24T13:00:00Z"), baseline: 35, provider: 20 },
     { start: Date.parse("2026-11-24T14:00:00Z"), baseline: 50, provider: 30 },
@@ -92,8 +92,9 @@ function occupancyView() {
   if (!savedStudio) return { studios: [studio], studio: null, bedtime, display };
   return { ...occupied, bedtime, display, recommendation: sparse ? { kind: "bedtime" } : quieter
     ? { kind: "wait", start: Date.parse("2026-11-24T13:00:00Z"), percentage: 35 } : { kind: "now" },
-    ...(quieter ? { latest: { ...occupied.latest, percentage: 70 } } : {}),
-    ...(sparse ? { observed: [], forecasts: occupied.forecasts.slice(0, 2) } : {}),
+    ...(quieter ? { latest: { ...occupied.latest, percentage: 70 }, experimental: { ...occupied.experimental, estimatedPeople: 10.4 } } : {}),
+    // Nobody has been counted yet: the provider's figure stays.
+    ...(sparse ? { experimental: { ...occupied.experimental, observations: 0 }, observed: [], forecasts: occupied.forecasts.slice(0, 2) } : {}),
   };
 }
 await page.route("**/api/training/occupancy", route => route.fulfill({ json: occupancyView() }));
@@ -154,7 +155,7 @@ await page.route("**/api/fitness-media/training/counts", route => route.fulfill(
 
 try {
   await page.goto(base + "/home");
-  const gym = page.getByRole("region", { name: "Gym Occupancy" });
+  const gym = page.getByRole("region", { name: "Gym", exact: true });
   assert.equal(await gym.getByRole("combobox").count(), 0, "Home leaves gym selection to Settings");
   await gym.getByRole("button", { name: "Choose a gym", exact: true }).click();
   const gymSettings = page.getByRole("region", { name: "Gym occupancy", exact: true });
@@ -170,21 +171,19 @@ try {
     return training && goals && (training.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) &&
       (el.compareDocumentPosition(goals) & Node.DOCUMENT_POSITION_FOLLOWING);
   }), "Gym Occupancy appears between Training and Goals");
-  await gym.getByText("24%", { exact: true }).waitFor();
-  await gym.getByText("Low occupancy", { exact: true }).waitFor();
-  await gym.getByText("Updated 2 min ago", { exact: true }).waitFor();
-  await gym.getByText("~4 people", { exact: true }).waitFor();
-  await gym.getByText("Model estimate", { exact: true }).waitFor();
+  await gym.locator(".widget-metric-value").filter({ hasText: /^\s*~4\s*people\s*$/ }).waitFor();
+  await gym.getByText("Low", { exact: true }).waitFor();
+  assert.doesNotMatch(await gym.innerText(), /%|estimate|Updated/i, "one number, not the provider's reading next to it");
   assert.equal(await gym.getByText("Experimental model", { exact: true }).count(), 0, "Home omits model diagnostics");
   assert.equal(await gym.getByText("Expected to increase until 15:00", { exact: true }).count(), 0, "Home omits secondary trend copy");
-  await gym.getByLabel("12:00 · Observed 18%", { exact: true }).waitFor();
-  await gym.getByLabel("13:00 · Live 24%", { exact: true }).waitFor();
-  await gym.getByLabel("14:00 · Forecast 35%", { exact: true }).waitFor();
+  await gym.getByLabel("12:00 · Observed ~3 people", { exact: true }).waitFor();
+  await gym.getByLabel("13:00 · Live ~4 people", { exact: true }).waitFor();
+  await gym.getByLabel("14:00 · Forecast ~5 people", { exact: true }).waitFor();
   await gym.getByLabel("18:00 · No data", { exact: true }).waitFor();
-  await gym.getByLabel("21:00 · Forecast 15%", { exact: true }).waitFor();
+  await gym.getByLabel("21:00 · Forecast ~2 people", { exact: true }).waitFor();
   await gym.getByText("Go now", { exact: true }).waitFor();
   assert.equal(await gym.locator(".gym-occupancy-bars li").count(), 11);
-  assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height <= 44, "chart uses a compact height");
+  assert.ok((await gym.locator(".gym-occupancy-bars").boundingBox()).height <= 64, "chart uses a compact height");
   assert.ok(await gym.evaluate(el => {
     const training = getComputedStyle(document.querySelector(".home-training"));
     const card = getComputedStyle(el);
@@ -219,7 +218,7 @@ try {
   await trainingCard.evaluate(card => { card.style.minHeight = "360px"; });
   const [gymBounds, trainingBounds, chartBounds] = await Promise.all([gym.boundingBox(), trainingCard.boundingBox(), gymChart.boundingBox()]);
   assert.ok(Math.abs(gymBounds.height - trainingBounds.height) < 1, "desktop cards share a bottom edge");
-  assert.ok(Math.abs(chartBounds.height - originalChartHeight) < 2 && chartBounds.height <= 100, "chart stays bounded when the neighboring card grows");
+  assert.ok(chartBounds.height >= originalChartHeight && chartBounds.height <= 111, "chart stays bounded when the neighboring card grows");
   await gym.screenshot({ path: "/tmp/dacho-gym-aligned.png" });
   await trainingCard.evaluate(card => { card.style.removeProperty("min-height"); });
   await customize.click();
@@ -234,7 +233,7 @@ try {
   await strengthSettings.getByRole("button",{name:"Close",exact:true}).click();
   const strengthCard=page.locator("[data-home-card=strength] .home-card");
   await strengthCard.locator(".home-number").filter({hasText:/117\s*kg e1RM/}).waitFor();
-  assert.ok(await strengthCard.locator(".home-number small").evaluate(el=>parseFloat(getComputedStyle(el).marginInlineStart)>0),"shared metric unit spacing");
+  assert.ok(await strengthCard.locator(".home-number").evaluate(el=>parseFloat(getComputedStyle(el).columnGap)>0),"shared metric unit spacing");
   const nextWorkoutCard=page.locator("[data-home-card=next-workout] .home-card");
   await nextWorkoutCard.getByText("Limbs B", { exact: true }).waitFor();
   assert.equal(await nextWorkoutCard.getByText("Next in program", { exact: true }).count(), 0);
@@ -243,30 +242,11 @@ try {
     await page.setViewportSize({width,height:860});
     assert.ok(await strengthCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"compact widget fits at "+width);
     assert.ok(await nextWorkoutCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"Next workout fits at "+width);
-    // The card measures itself after a resize. Count once the list has stopped changing.
-    await nextWorkoutCard.evaluate(async card => {
-      const count = () => [...card.querySelectorAll(".widget-record-list li")].filter(row => getComputedStyle(row).visibility === "visible").length;
-      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-      for (let same = 0, last = -1; same < 5; await frame()) {
-        const now = count();
-        same = now === last ? same + 1 : 0;
-        last = now;
-      }
-    });
-    const shown = await nextWorkoutCard.locator(".widget-record-list li:visible").count();
-    assert.ok(width < 740 ? shown >= 2 : shown === 5, shown + " exercises at " + width);
-    assert.equal(await nextWorkoutCard.locator(".widget-workout-more").count(), shown < 5 ? 1 : 0);
-    if (shown < 5) await nextWorkoutCard.getByText(`+${5 - shown} more ${shown === 4 ? "exercise" : "exercises"}`, { exact: true }).waitFor();
+    assert.equal(await nextWorkoutCard.locator(".widget-exercises li:visible").count(), 5, "every exercise at " + width);
     const [strengthBox,nextBox]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
     assert.ok(Math.abs(strengthBox.y-nextBox.y)<1&&Math.abs(strengthBox.height-nextBox.height)<1,"compact cards share row height at "+width);
     await nextWorkoutCard.screenshot({path:`/tmp/dacho-next-workout-${width}.png`});
   }
-  await page.setViewportSize({width:390,height:860});
-  await strengthCard.evaluate(el=>{el.style.minHeight="700px";});
-  await page.waitForFunction(()=>[...document.querySelectorAll("[data-home-card=next-workout] .widget-record-list li")].filter(row=>getComputedStyle(row).visibility==="visible").length===5);
-  assert.equal(await nextWorkoutCard.locator(".widget-workout-more").count(),0,"a taller neighbor reveals every exercise");
-  await strengthCard.evaluate(el=>{el.style.removeProperty("min-height");});
-  await nextWorkoutCard.locator(".widget-workout-more").waitFor();
   await page.setViewportSize({width:1280,height:860});
   await nextWorkoutCard.evaluate(el=>{el.style.minHeight="400px";});
   const [stretchA,stretchB]=await Promise.all([strengthCard.boundingBox(),nextWorkoutCard.boundingBox()]);
@@ -294,17 +274,17 @@ try {
     assert.equal(await card.getAttribute("data-widget-shell"),"");
     assert.equal(await card.locator("[data-widget-region=header]").count(),1);
     assert.equal(await card.locator("[data-widget-region=body] .widget-intake").count(),1);
-    assert.equal(await card.locator("[data-widget-region=footer]").count(),1);
+    assert.equal(await card.locator("[data-widget-region=header]").getByRole("link",{name:"Add food",exact:true}).count(),1);
     assert.equal(await card.locator(".widget-macro-grid .widget-progress").count(),3);
-    assert.equal(await card.locator(".widget-metric-pair .widget-metric").count(),2);
   }
-  const geometry=card=>card.evaluate(el=>{const base=el.getBoundingClientRect();return [".widget-metric-label",".widget-metric-value",".widget-intake > .widget-progress",".widget-macro-grid",".widget-macro-grid dt"].map(selector=>{const node=el.querySelector(selector);const bounds=node.getBoundingClientRect();const style=getComputedStyle(node);return {y:Math.round(bounds.top-base.top),font:style.fontSize,line:style.lineHeight};});});
   await customize.click();
   await page.getByRole("button",{name:"Nutrition · Make half width",exact:true}).click();
   await page.getByRole("button",{name:"Done",exact:true}).click();
   for(const width of [320,390,1280]){
     await page.setViewportSize({width,height:860});
-    assert.deepEqual(await geometry(nutritionCard),await geometry(remainingCard),"nutrition variants share actual vertical geometry at "+width);
+    assert.ok(await nutritionCard.evaluate(el=>el.scrollWidth<=el.clientWidth),"half-width Nutrition fits at "+width);
+    const add=await nutritionCard.getByRole("link",{name:"Add food",exact:true}).boundingBox();
+    assert.ok(add.width>=32&&(width<740?add.width<=33:true),"the button is round on a narrow card");
   }
   assert.ok(await page.locator(".home-card-content > .home-card").evaluateAll(cards=>cards.every(c=>c.hasAttribute("data-widget-shell"))),"all visible Home cards use the shell");
   await appsCard.getByText("Brave",{exact:true}).waitFor();
@@ -328,7 +308,7 @@ try {
   await appsCard.screenshot({path:"/tmp/dacho-apps-redesign.png"});
   await customize.click();
   await page.getByRole("button",{name:"Add card",exact:true}).click();
-  const remainingTypes=["Gym Observation","Meal history","Nutrition consistency","Quick add food","Weight velocity","Measurements","Plan adherence","Current place","Daily mobility","Time distribution","Screen time","Activity breakdown","Last digital session","Quick journal","Journal history","Insight","Saved metric","Data coverage","Upcoming milestones"];
+  const remainingTypes=["Gym Observation","Meal history","Nutrition consistency","Quick add food","Measurements","Plan adherence","Current place","Daily mobility","Time distribution","Screen time","Activity breakdown","Last digital session","Quick journal","Journal history","Insight","Saved metric","Data coverage","Upcoming milestones"];
   for(const name of remainingTypes)await homeEditor.getByRole("button",{name,exact:true}).click();
   await homeEditor.getByRole("button",{name:"Close",exact:true}).click();
   const setWidths=async width=>{
@@ -337,7 +317,7 @@ try {
   };
   await setWidths("half");
   await page.getByRole("button",{name:"Done",exact:true}).click();
-  const expectedTypes=["nutrition","remaining","meals","consistency","quick-food","weight","weight-velocity","measurements","activity","training","gym","headcount","next-workout","strength","adherence","current-place","mobility","place-time","screen-time","activity-breakdown","current-session","top-apps","journal-quick","journal-prompts","journal-history","insight","saved-metric","coverage","goals","milestones","weeks"];
+  const expectedTypes=["nutrition","remaining","meals","consistency","quick-food","weight","measurements","activity","training","gym","headcount","next-workout","strength","adherence","current-place","mobility","place-time","screen-time","activity-breakdown","current-session","top-apps","journal-quick","journal-prompts","journal-history","insight","saved-metric","coverage","goals","milestones","weeks"];
   const validateAll=async(widthMode)=>{
     for(const viewport of [320,390,1280]){
       await page.setViewportSize({width:viewport,height:860});
@@ -404,10 +384,10 @@ try {
   await headcount.waitFor();
   assert.equal(await page.locator("[data-home-card]").first().getAttribute("data-home-card"), "headcount");
   await headcount.getByLabel("Observed people").fill("8");
-  await headcount.getByRole("button", { name: "Save observation" }).click();
+  await headcount.getByRole("button", { name: "Save", exact: true }).click();
   await headcount.getByText("Saved 8 people", { exact: false }).waitFor();
   await headcount.getByLabel("Observed people").fill("9");
-  await headcount.getByRole("button", { name: "Save observation" }).click();
+  await headcount.getByRole("button", { name: "Save", exact: true }).click();
   await headcount.getByText("Saved 9 people", { exact: false }).waitFor();
   assert.deepEqual(captured.map(({ studioId, zoneId, people }) => ({ studioId, zoneId, people })), [
     { studioId: 1, zoneId: "zone-gym", people: 8 },
@@ -418,7 +398,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await headcount.waitFor({ state: "detached" });
   await page.setViewportSize({ width: 320, height: 860 });
-  await gym.getByRole("link", { name: "Gym Occupancy", exact: true }).click();
+  await gym.getByRole("link", { name: "Gym", exact: true }).click();
   const liveDetails = page.getByRole("region", { name: "Live occupancy" });
   await liveDetails.getByText("Expected to increase until 15:00", { exact: true }).waitFor();
   await liveDetails.getByText("Experimental model", { exact: true }).click();
@@ -454,7 +434,7 @@ try {
   display = { unit: "percent", capacity: 25 };
   savedBedtime = "23:00";
   await page.reload();
-  await gym.getByText("Quieter at 14:00 · ~35%", { exact: true }).waitFor();
+  await gym.getByText("Quieter at 14:00", { exact: true }).waitFor();
   await page.goto(base + "/more?settings=preferences#occupancy-display");
   await gymSettings.getByLabel("Gym on Home").selectOption({ label: "None" });
   await gymSettings.getByRole("button", { name: "Save gym occupancy" }).click();

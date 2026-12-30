@@ -9,7 +9,7 @@ import WidgetMetric from "./WidgetMetric.vue";
 import WidgetMetricPair from "./WidgetMetricPair.vue";
 import WidgetStatGrid from "./WidgetStatGrid.vue";
 import WidgetProgress from "./WidgetProgress.vue";
-import WidgetAction from "./WidgetAction.vue";
+import WidgetHeaderAction from "./WidgetHeaderAction.vue";
 import WidgetState from "./WidgetState.vue";
 const props = defineProps<{
   card: HomeCard;
@@ -44,6 +44,11 @@ const definition = computed(() => widgetDefinition(props.card.type)!);
     :refresh-busy="loading"
     @retry="$emit('retry')"
   >
+    <template #controls>
+      <WidgetHeaderAction :href="view.href!" icon="add" label="Add food"
+        >Add</WidgetHeaderAction
+      >
+    </template>
     <WidgetState
       v-if="loading && !view.rows"
       title="Loading intake…"
@@ -63,6 +68,39 @@ const definition = computed(() => widgetDefinition(props.card.type)!);
       description="Record food to see the daily intake."
       icon="nutrition"
     />
+    <div
+      v-else-if="card.type === 'nutrition'"
+      class="widget-body widget-intake widget-intake-day"
+    >
+      <WidgetMetric :value="view.value" :unit="view.unit" large />
+      <div v-if="view.context" class="widget-intake-total">
+        <span>{{ view.context }}</span><span
+          v-if="view.delta"
+          class="widget-intake-share"
+          >{{ view.delta }}</span
+        >
+        <WidgetProgress
+          v-if="view.progress != null"
+          :value="view.progress"
+          label="Energy target progress"
+        />
+      </div>
+      <dl class="widget-macro-grid">
+        <div v-for="row in view.rows" :key="row.label">
+          <dt>{{ row.label }}</dt>
+          <dd>
+            <strong>{{ row.amount }}</strong>{{
+              row.secondary ? " " + row.secondary : ""
+            }}
+          </dd>
+          <WidgetProgress
+            v-if="row.fraction != null"
+            :value="row.fraction"
+            :label="row.label + ' progress'"
+          />
+        </div>
+      </dl>
+    </div>
     <div v-else class="widget-body widget-intake">
       <WidgetMetricPair>
         <WidgetMetric
@@ -86,9 +124,8 @@ const definition = computed(() => widgetDefinition(props.card.type)!);
       />
       <WidgetStatGrid :rows="view.rows" variant="macros" />
     </div>
-    <template #footer>
-      <WidgetAction :href="view.href" icon="add">Add food</WidgetAction>
-      <p v-if="view.note" class="widget-footnote">{{ view.note }}</p>
+    <template v-if="view.note" #footer>
+      <p class="widget-footnote">{{ view.note }}</p>
     </template>
   </WidgetCard>
 </template>

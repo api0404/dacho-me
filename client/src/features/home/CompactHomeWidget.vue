@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import WidgetCard from "./WidgetCard.vue";
 import WidgetStatGrid from "./WidgetStatGrid.vue";
-import WidgetProgress from "./WidgetProgress.vue";
 import WidgetAction from "./WidgetAction.vue";
 import { computed } from "vue";
 import type { HomeCard } from "./layout";
@@ -15,7 +14,7 @@ import WidgetRecordList from "./WidgetRecordList.vue";
 import WidgetCoverage from "./WidgetCoverage.vue";
 import WidgetState from "./WidgetState.vue";
 import WidgetTimeline from "./WidgetTimeline.vue";
-import WidgetWorkoutList from "./WidgetWorkoutList.vue";
+import WidgetPlaceDay from "./WidgetPlaceDay.vue";
 const props = defineProps<{
   card: HomeCard;
   view: WidgetView;
@@ -25,9 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{ configure: []; retry: [] }>();
 const definition = computed(() => widgetDefinition(props.card.type)!);
 const trend = computed(() =>
-  ["weight-velocity", "strength", "measurements", "saved-metric"].includes(
-    props.card.type,
-  ),
+  ["strength", "measurements", "saved-metric"].includes(props.card.type),
 );
 const distribution = computed(() =>
   ["activity-breakdown", "place-time", "screen-time"].includes(props.card.type),
@@ -53,18 +50,27 @@ const needsSetup = computed(
 );
 const rows = computed(() => props.view.rows ?? []);
 const headerContext = computed(() =>
-  ["top-apps", "meals", "journal-history", "coverage", "milestones"].includes(
-    props.card.type,
-  )
+  [
+    "top-apps",
+    "meals",
+    "journal-history",
+    "coverage",
+    "milestones",
+    "adherence",
+  ].includes(props.card.type)
     ? props.view.context
     : undefined,
+);
+/* These explain the values in the body instead of below it. */
+const footnote = computed(() =>
+  props.card.type === "strength" ? undefined : props.view.note,
 );
 const link = computed(() => props.view.href || definition.value.href);
 </script>
 <template>
   <WidgetCard
-    :title="card.label"
-    :icon="definition.icon"
+    :title="view.title ?? card.label"
+    :icon="card.type === 'strength' && view.title ? undefined : definition.icon"
     :href="link"
     :context="headerContext"
     class="home-designed-widget"
@@ -126,10 +132,12 @@ const link = computed(() => props.view.href || definition.value.href);
           v-if="view.segments?.length"
           :segments="view.segments"
         />
-        <WidgetStatGrid
-          v-if="card.type === 'screen-time' && rows.length"
-          :rows="rows"
-        />
+        <dl v-if="rows.length" class="widget-facts widget-facts-end">
+          <div v-for="row in rows" :key="row.label">
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+        </dl>
       </div>
       <!-- Application ranking has no unrelated oversized total on the left. -->
       <div
@@ -153,8 +161,15 @@ const link = computed(() => props.view.href || definition.value.href);
           :values="view.chart"
           :labels="view.chartLabels"
           :unit="view.chartUnit ?? view.unit"
-          :label="view.detail || card.label"
+          :label="view.title || view.detail || card.label"
+          :area="card.type === 'strength'"
         />
+        <p
+          v-if="card.type === 'strength' && view.note"
+          class="widget-metric-label"
+        >
+          {{ view.note }}
+        </p>
       </div>
       <div
         v-else-if="card.type === 'consistency'"
@@ -184,58 +199,73 @@ const link = computed(() => props.view.href || definition.value.href);
         v-else-if="card.type === 'next-workout'"
         class="widget-body widget-workout"
       >
-        <WidgetMetric
-          :value="view.value"
-          :label="view.detail"
-          :context="view.context"
-          text-value
-        />
-        <WidgetWorkoutList
-          v-if="rows.length"
-          :rows="rows"
-          :total="view.totalRows ?? rows.length"
-        />
+        <WidgetMetric :value="view.value" :context="view.detail" text-value />
+        <ul v-if="rows.length" class="widget-exercises">
+          <li v-for="(row, index) in rows" :key="index">
+            <span v-if="row.amount" class="widget-exercise-sets">{{
+              row.amount
+            }}</span>
+            <span class="widget-exercise-name" :title="row.label">{{
+              row.label
+            }}</span>
+            <span v-if="row.value" class="widget-exercise-reps">{{
+              row.value
+            }}</span>
+          </li>
+        </ul>
+        <p
+          v-if="(view.totalRows ?? 0) > rows.length"
+          class="widget-metric-label"
+        >
+          +{{ view.totalRows! - rows.length }} more
+        </p>
       </div>
       <div
         v-else-if="card.type === 'adherence'"
         class="widget-body widget-adherence"
       >
-        <div class="widget-adherence-hero">
+        <svg
+          v-if="view.progress != null"
+          viewBox="0 0 44 44"
+          class="widget-adherence-ring"
+          role="img"
+          :aria-label="view.value + ' ' + view.unit"
+        >
+          <circle
+            cx="22"
+            cy="22"
+            r="18"
+            fill="none"
+            class="widget-ring-track"
+            stroke-width="4"
+          />
+          <circle
+            cx="22"
+            cy="22"
+            r="18"
+            fill="none"
+            class="widget-ring-fill"
+            stroke-width="4"
+            pathLength="100"
+            :stroke-dasharray="view.progress * 100 + ' 100'"
+            transform="rotate(-90 22 22)"
+            stroke-linecap="round"
+          />
+        </svg>
+        <div class="widget-adherence-result">
           <WidgetMetric
             :value="view.value"
+            :unit="view.unit"
             :label="view.detail"
-            :context="view.context"
+            secondary
           />
-          <svg
-            v-if="view.progress != null"
-            viewBox="0 0 44 44"
-            class="widget-adherence-ring"
-            role="img"
-            :aria-label="'Matched ' + view.value"
-          >
-            <circle
-              cx="22"
-              cy="22"
-              r="18"
-              fill="none"
-              class="widget-ring-track"
-              stroke-width="4"
-            />
-            <circle
-              cx="22"
-              cy="22"
-              r="18"
-              fill="none"
-              class="widget-ring-fill"
-              stroke-width="4"
-              pathLength="100"
-              :stroke-dasharray="view.progress * 100 + ' 100'"
-              transform="rotate(-90 22 22)"
-              stroke-linecap="round"
-            />
-          </svg>
+          <dl v-if="rows.length" class="widget-facts">
+            <div v-for="row in rows" :key="row.label">
+              <dt>{{ row.label }}</dt>
+              <dd>{{ row.value }}</dd>
+            </div>
+          </dl>
         </div>
-        <WidgetStatGrid v-if="rows.length" :rows="rows" />
       </div>
       <div
         v-else-if="
@@ -268,6 +298,10 @@ const link = computed(() => props.view.href || definition.value.href);
           :context="view.context"
           text-value
         />
+        <WidgetPlaceDay
+          v-if="view.daySegments?.length"
+          :segments="view.daySegments"
+        />
         <WidgetTimeline
           v-if="view.timeline?.length"
           :events="view.timeline"
@@ -291,12 +325,8 @@ const link = computed(() => props.view.href || definition.value.href);
         v-else-if="card.type === 'insight'"
         class="widget-body widget-insight"
       >
-        <p class="widget-insight-title">{{ view.detail }}</p>
-        <WidgetMetric :value="view.value" :label="view.context" />
-        <div v-if="view.progress != null" class="widget-insight-coverage">
-          <WidgetProgress :value="view.progress" label="Paired data coverage" />
-        </div>
-        <WidgetStatGrid v-if="rows.length" :rows="rows" />
+        <p class="widget-insight-title">{{ view.value }}</p>
+        <p class="widget-metric-label">{{ view.context }}</p>
       </div>
       <p v-else class="widget-empty">No records yet.</p>
     </template>
@@ -304,13 +334,13 @@ const link = computed(() => props.view.href || definition.value.href);
       v-if="
         !needsSetup &&
         (populated || !(error || view.failure)) &&
-        (view.note || view.action)
+        (footnote || view.action)
       "
       #footer
     >
       <p
         v-if="
-          view.note &&
+          footnote &&
           !error &&
           !view.failure &&
           (populated ||
@@ -320,7 +350,7 @@ const link = computed(() => props.view.href || definition.value.href);
         "
         class="widget-footnote"
       >
-        {{ view.note }}
+        {{ footnote }}
       </p>
       <WidgetAction v-if="view.action" :href="link" icon="right">{{
         view.action

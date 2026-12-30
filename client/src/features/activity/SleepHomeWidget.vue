@@ -18,6 +18,17 @@ defineEmits<{ saved: []; retry: [] }>();
 const night = computed(() =>
   props.sleep?.nights.find((item) => item.day === props.day),
 );
+const context = computed(
+  () =>
+    (props.day === props.sleep?.day ? "Last night" : formatDate(props.day)) +
+    (!night.value
+      ? ""
+      : night.value.confirmed
+        ? " · confirmed"
+        : night.value.estimate
+          ? " · estimated"
+          : ""),
+);
 </script>
 
 <template>
@@ -25,7 +36,7 @@ const night = computed(() =>
     title="Sleep"
     icon="sleep"
     href="/training#sleep"
-    :context="day === sleep?.day ? 'Last night' : formatDate(day)"
+    :context="context"
     :aria-busy="loading || undefined"
     :refresh-error="sleep && error ? error : undefined"
     @retry="$emit('retry')"
