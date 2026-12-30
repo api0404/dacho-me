@@ -62,6 +62,8 @@ The calculation in `nutrients.ts` follows these rules:
 - `estimatedPercent` is the share of the amount that comes from estimated mappings.
 - Food macros are compared with those of the components. Differences above 20 % and above 20 kcal or 3 g per 100 g/ml produce a warning and do not block saving.
 
+The food editor shows the mapping read-only. `GET /nutrition/foods/:id/components` returns `{ mapping, macroWarnings }` from the same functions as MCP and is requested only when the editor opens. A food without a mapping returns 200 with `mapping: null`; an unknown food or one of another account returns 404. A component whose code is missing from the current release has `name: null`. The editor compares the mapping's unit with the saved unit of the food, shows no total of the grams, and stays usable if the request fails. Mappings are changed only over MCP.
+
 ### Nutrients view
 
 `GET /nutrition/nutrients?days=7|30|90` returns everything the view shows. `nutrient-view.ts` reuses `computeNutrients`; the client only formats and draws. All verdicts come from `assessNutrients` in `nutrient-assessment.ts`, which `get_nutrients` uses as well, so page and assistant always agree.

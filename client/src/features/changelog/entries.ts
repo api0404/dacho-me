@@ -9,6 +9,11 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Nutrition",
+        "See what a food is made of",
+        "Open a food in Foods to see its components: the BLS name and code, the grams per 100 g or ml, and whether they were estimated or verified. The vitamins, minerals and fatty acids under Nutrients come from these. You also see when a food is not counted yet, when its unit changed, and when the components do not match its calories or macros.",
+      ],
+      [
+        "Nutrition",
         "See your vitamins and minerals",
         "The new Nutrients tab shows what you get on an average complete day over 7, 30 or 90 days, compared with the values of DGE/ÖGE, EFSA or NASEM for your age and sex. What is low or close to an upper limit comes first, with the foods behind it. Tap a nutrient for the last five weeks, its biggest sources and where the target comes from. For vitamin D and omega-3 you can try out what more fish or eggs would change. Enter your date of birth and sex in Settings under Account, and choose the source under Tracking preferences. Without date of birth and sex you see the amounts without a rating. A connected assistant gets the same ratings, but not your date of birth.",
       ],
