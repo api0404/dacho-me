@@ -356,81 +356,190 @@
   max-width: 100%;
   font-size: 0.92rem;
 }
-.home-quick-foods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--home-space-sm);
-  min-width: 0;
+/* One row to swipe. With a mouse, which cannot swipe, it wraps instead. */
+.home-card-content > .home-quick-widget {
+  min-block-size: 0;
 }
-.home-quick-foods > :is(button, a) {
-  box-sizing: border-box;
+.home-quick-widget .home-quick-all {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
   min-height: 40px;
-  padding: 0 12px;
-  font-size: var(--home-secondary-size);
-  white-space: nowrap;
-}
-.home-quick-foods > a {
   color: var(--muted);
+  font-size: var(--home-label-size);
   text-decoration: none;
 }
-.home-quick-foods > button > span {
+.home-quick-foods {
+  display: flex;
+  gap: var(--home-space-sm);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin-inline: calc(-1 * var(--home-card-padding, 16px));
+  padding: 2px var(--home-card-padding, 16px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--home-card-padding, 16px);
+  scrollbar-width: none;
 }
-.home-quick-foods > button > small {
+.home-quick-foods::-webkit-scrollbar {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .home-quick-foods {
+    flex-wrap: wrap;
+  }
+}
+.home-quick-foods > button {
   flex: none;
-  font-size: inherit;
-  color: var(--muted);
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--text) 5%, var(--panel));
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.home-quick-foods
-  > button:is([aria-expanded="true"], [aria-pressed="true"]) {
-  border-color: var(--accent-border);
-  background: var(--accent-surface);
-  color: var(--accent);
+.home-quick-foods > button[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  color: var(--accent-secondary);
 }
 .home-quick-review {
   display: grid;
-  gap: var(--home-space-md);
+  grid-template-rows: 1fr;
   min-width: 0;
-  padding-top: var(--home-space-md);
-  border-top: 1px solid var(--line);
+  margin-inline: calc(-1 * var(--home-card-padding, 16px));
+}
+.home-quick-review > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--home-space-sm) var(--home-card-padding, 16px) 0;
+  overflow: hidden;
+  text-align: center;
+}
+.home-quick-enter-active,
+.home-quick-leave-active {
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s;
+}
+.home-quick-enter-from,
+.home-quick-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
 }
 .home-quick-name {
-  margin: 0;
+  margin: 0 0 var(--home-space-xs);
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.home-quick-amounts {
+/* The number sits on the axis of the scale. The unit hangs beside it. */
+.home-quick-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px;
+}
+/* Never below 16px, so it may skip the rule that keeps iOS from zooming in. */
+.home-page .home-quick-form .home-quick-amount > input[type="text"] {
+  grid-column: 2;
+  box-sizing: content-box;
+  width: calc(var(--digits) * 0.62em);
+  max-width: none;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: clamp(2.2rem, 17cqi, 4rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.home-quick-amount > :is(button, span) {
+  grid-column: 3;
+  justify-self: start;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: clamp(0.92rem, 5.4cqi, 1.25rem);
+  font-weight: 500;
+}
+.home-quick-amount > button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-secondary);
+  text-align: left;
+}
+.home-quick-energy {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--home-space-sm);
+  justify-content: center;
+  gap: 2px 10px;
+  margin: var(--home-space-xs) 0 var(--home-space-lg);
+  font-size: 1rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
-.home-quick-form .home-quick-amounts > label {
+.home-quick-energy > span + span {
+  color: var(--accent-secondary);
+}
+.home-quick-day {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 2px;
+  height: 4px;
+  margin-top: var(--home-space-md);
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 10%, var(--panel));
 }
-.home-quick-form .home-quick-amounts input {
-  width: 6rem;
-  min-height: 40px;
+.home-quick-day > i {
+  flex: none;
+  background: var(--control);
 }
-.home-quick-form .home-quick-warning {
+.home-quick-day > i + i {
+  background: var(--accent-secondary);
+}
+.home-quick-note {
   display: flex;
-  align-items: center;
-  gap: var(--home-space-md);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+  min-height: 1.4em;
+  margin: var(--home-space-md) 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.home-quick-note[role="status"] {
   color: var(--warning);
 }
-.home-quick-form .home-quick-warning input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
+.home-quick-form .home-quick-log {
+  align-self: stretch;
+  justify-content: center;
+  min-height: 50px;
+  margin: var(--home-space-lg) 0 2px;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-quick-enter-active,
+  .home-quick-leave-active {
+    transition: none;
+  }
 }
 .home-quick-form textarea {
   resize: vertical;

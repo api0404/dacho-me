@@ -295,7 +295,8 @@ export function homeReadNeeds(
       (card) => card.visible && card.context?.condition === name,
     );
   const nutritionDay =
-    shown("nutrition", "remaining", "meals") || condition("intake-gap");
+    shown("nutrition", "remaining", "meals", "quick-food") ||
+    condition("intake-gap");
   const nutritionHistory = weeks || coverage || shown("consistency");
   const weight =
     weeks ||

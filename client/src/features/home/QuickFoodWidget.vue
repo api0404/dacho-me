@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import WidgetCard from "./WidgetCard.vue";
-import WidgetStatGrid from "./WidgetStatGrid.vue";
+import AmountScale from "./AmountScale.vue";
 import WidgetAction from "./WidgetAction.vue";
 import WidgetState from "./WidgetState.vue";
 import { ApiError, apiJson } from "../../shared/api";
@@ -13,23 +13,31 @@ import { pendingBooking, confirmBooking } from "../../shared/pendingBooking";
 import {
   amountText,
   baseAmount,
+  caloriesOf,
   entryRequest,
   fullAmount,
   unusualAmount,
-  usualAmounts,
   type Amount,
 } from "../nutrition/log-amount";
 import type { Food, Entry } from "../nutrition/types";
 import { undoEntry } from "../palette/undo";
-import { firstAmount, quickFoods, shortFoodName } from "./quickFood";
+import {
+  amountScale,
+  firstAmount,
+  otherUnit,
+  quickFoods,
+  shortFoodName,
+} from "./quickFood";
 const props = defineProps<{
   day: string;
   foods?: Food[];
+  /** Calories already logged on this day, and the daily goal. */
+  eaten?: number | null;
+  goal?: number | null;
   loading?: boolean;
   error?: string;
 }>();
 const emit = defineEmits<{ saved: []; retry: [] }>();
-const formId = useId();
 const shortcuts = computed(() =>
   quickFoods(props.foods ?? []).map((food) => ({
     food,
@@ -40,13 +48,13 @@ const shortcuts = computed(() =>
 const selection = ref(""),
   choice = ref<Amount>(),
   text = ref(""),
-  accepted = ref(false),
+  /** Kept beside the amount, because an empty field has a unit too. */
+  unit = ref<Amount["unit"]>("base"),
   busy = ref(false),
   failure = ref("");
 const food = computed(
   () => shortcuts.value.find((item) => item.food.id === selection.value)?.food,
 );
-const usual = computed(() => (food.value ? usualAmounts(food.value) : []));
 const quantity = computed(() => {
   if (!food.value || !choice.value) return null;
   const value = baseAmount(food.value, choice.value);
@@ -57,49 +65,82 @@ const warning = computed(() =>
     ? unusualAmount(food.value, quantity.value)
     : undefined,
 );
-const ready = computed(
-  () => quantity.value !== null && (!warning.value || accepted.value),
+// Depends on the unit only: a new scale for every amount would stop a swipe.
+const scale = computed(() =>
+  food.value ? amountScale(food.value, unit.value) : undefined,
 );
-watch(quantity, () => {
-  accepted.value = false;
-});
-const preview = computed(() =>
-  (["kcal", "protein", "carbs", "fat"] as const).map((key) => {
+const calories = computed(() =>
+  food.value?.macros.kcal == null || quantity.value === null
+    ? null
+    : caloriesOf(food.value, quantity.value),
+);
+const share = computed(() =>
+  props.goal && calories.value !== null
+    ? (calories.value / props.goal) * 100
+    : null,
+);
+const shareText = computed(() =>
+  share.value === null
+    ? ""
+    : (share.value > 0 && share.value < 1
+        ? "<1"
+        : formatNumber(share.value, 0)) + "% of daily goal",
+);
+const eatenShare = computed(() =>
+  props.goal ? Math.min(100, ((props.eaten ?? 0) / props.goal) * 100) : 0,
+);
+const macros = computed(() =>
+  (["protein", "carbs", "fat"] as const).map((key) => {
     const per100 = food.value?.macros[key];
     return {
-      label: { kcal: "Energy", protein: "Protein", carbs: "Carbs", fat: "Fat" }[
-        key
-      ],
+      label: { protein: "Protein", carbs: "Carbs", fat: "Fat" }[key],
       value:
         per100 == null || quantity.value === null
           ? "—"
-          : formatNumber(
-              (per100 * quantity.value) / 100,
-              key === "kcal" ? 0 : 1,
-            ) + (key === "kcal" ? " kcal" : " g"),
+          : formatNumber((per100 * quantity.value) / 100) + " g",
     };
   }),
 );
-const same = (a?: Amount, b?: Amount) =>
-  !!a && !!b && a.unit === b.unit && a.value === b.value;
+// Without grouping, so that editing "1.000" cannot turn it into one.
+const plain = new Intl.NumberFormat(undefined, {
+  useGrouping: false,
+  maximumFractionDigits: 2,
+});
 function choose(amount?: Amount) {
-  const base = food.value && amount ? baseAmount(food.value, amount) : null;
   choice.value = amount;
-  text.value = base === null ? "" : String(base);
+  unit.value = amount?.unit ?? "base";
+  text.value = amount ? plain.format(amount.value) : "";
   failure.value = "";
 }
 function typed() {
   const value = decimalValue(text.value);
-  choice.value = value === null ? undefined : { unit: "base", value };
+  choice.value = value === null ? undefined : { unit: unit.value, value };
   failure.value = "";
+}
+/** Arrow keys move one tick, like the scale does for a finger. */
+function nudge(ticks: number) {
+  if (!scale.value) return;
+  const { step } = scale.value;
+  const value = (choice.value?.value ?? 0) + ticks * step;
+  choose({ unit: unit.value, value: Math.max(step, Number(value.toFixed(3))) });
+}
+function swapUnit() {
+  if (!food.value) return;
+  const other = choice.value && otherUnit(food.value, choice.value);
+  if (other) return choose(other);
+  unit.value = unit.value === "base" ? "piece" : "base";
 }
 function close() {
   selection.value = "";
   choose();
 }
 /** Opens the amount below the shortcuts. A second tap closes it again. */
-function toggle(id: string, amount?: Amount) {
+function toggle(id: string, amount: Amount | undefined, event: Event) {
   if (selection.value === id) return close();
+  (event.currentTarget as HTMLElement).scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+  });
   selection.value = id;
   choose(amount);
 }
@@ -109,7 +150,8 @@ async function save() {
     amount = choice.value,
     owner = appUser.value?.id,
     day = props.day;
-  if (!selected || !amount || !ready.value || busy.value || !owner) return;
+  if (!selected || !amount || quantity.value === null || busy.value || !owner)
+    return;
   const values = entryRequest(selected, amount, day);
   const current = () => appUser.value?.id === owner && props.day === day;
   busy.value = true;
@@ -152,7 +194,6 @@ async function save() {
   <WidgetCard
     title="Quick add food"
     icon="foodCapture"
-    :href="'/nutrition?date=' + day + '&action=quick-add#today'"
     class="home-quick-widget"
     :aria-busy="busy || loading || undefined"
     :refresh-error="
@@ -161,9 +202,15 @@ async function save() {
     :refresh-busy="loading"
     @retry="emit('retry')"
   >
+    <template #controls>
+      <a
+        class="home-quick-all"
+        :href="'/nutrition?date=' + day + '&action=quick-add#today'"
+        >All foods</a
+      >
+    </template>
     <form
       v-if="shortcuts.length"
-      :id="formId"
       class="home-quick-form"
       @submit.prevent="save"
     >
@@ -173,71 +220,109 @@ async function save() {
           :key="item.food.id"
           type="button"
           :aria-expanded="selection === item.food.id"
-          :aria-label="
-            item.food.name +
-            (item.amount ? ', ' + amountText(item.amount, item.food) : '')
-          "
+          :aria-label="item.food.name"
           :title="item.food.name"
           :disabled="busy"
-          @click="toggle(item.food.id, item.amount)"
+          @click="toggle(item.food.id, item.amount, $event)"
         >
-          <span>{{ item.name }}</span><small v-if="item.amount">{{
-            amountText(item.amount, item.food)
-          }}</small>
+          {{ item.name }}
         </button>
-        <a :href="'/nutrition?date=' + day + '&action=quick-add#today'"
-          >All foods</a
-        >
       </div>
-      <section
-        v-if="food"
-        class="home-quick-review"
-        :aria-label="'Log ' + food.name"
-      >
-        <p class="home-quick-name">{{ food.name }}</p>
-        <div class="home-quick-amounts">
-          <label
-            ><input
-              v-model="text"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              maxlength="10"
-              :aria-label="'Amount (' + food.unit + ')'"
-              :disabled="busy"
-              @input="typed"
-            /><span aria-hidden="true">{{ food.unit }}</span></label
-          >
-          <div
-            v-if="usual.length > 1"
-            class="home-quick-foods"
-            role="group"
-            aria-label="Usual amounts"
-          >
-            <button
-              v-for="amount in usual"
-              :key="amount.unit + amount.value"
-              type="button"
-              :aria-pressed="same(choice, amount)"
-              :disabled="busy"
-              @click="choose(amount)"
-            >
-              {{ amountText(amount, food) }}
-            </button>
-          </div>
-        </div>
-        <WidgetStatGrid
-          :rows="preview"
-          variant="preview"
-          aria-label="Estimated portion macros"
-        />
-        <label v-if="warning" class="home-quick-warning"
-          ><input v-model="accepted" type="checkbox" :disabled="busy" /><span
-            >{{ warning }} Yes, {{ formatNumber(quantity!, 2) }}
-            {{ food.unit }} is right.</span
-          ></label
+      <Transition name="home-quick">
+        <section
+          v-if="food"
+          class="home-quick-review"
+          :aria-label="'Log ' + food.name"
         >
-      </section>
+          <div>
+            <p class="home-quick-name">{{ food.name }}</p>
+            <div class="home-quick-amount">
+              <input
+                v-model="text"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                maxlength="8"
+                :style="{ '--digits': Math.max(1, text.length) }"
+                :aria-label="
+                  'Amount (' + (unit === 'piece' ? 'pieces' : food.unit) + ')'
+                "
+                :disabled="busy"
+                @input="typed"
+                @focus="($event.target as HTMLInputElement).select()"
+                @keydown.up.prevent="nudge(1)"
+                @keydown.down.prevent="nudge(-1)"
+                @keydown.enter="warning && $event.preventDefault()"
+              />
+              <button
+                v-if="food.amountPerPiece"
+                type="button"
+                :aria-label="
+                  unit === 'piece' ? 'Use ' + food.unit : 'Use pieces'
+                "
+                :disabled="busy"
+                @click="swapUnit"
+              >
+                {{ unit === "piece" ? "pcs" : food.unit }}
+              </button>
+              <span v-else>{{ food.unit }}</span>
+            </div>
+            <p class="home-quick-energy">
+              <span
+                >{{
+                  calories === null ? "—" : formatNumber(calories, 0)
+                }}
+                kcal</span
+              ><span v-if="shareText">{{ shareText }}</span>
+            </p>
+            <AmountScale
+              v-if="scale"
+              :value="choice?.value ?? null"
+              :scale="scale"
+              :disabled="busy"
+              @change="choose({ unit, value: $event })"
+            />
+            <div
+              v-if="goal"
+              class="home-quick-day"
+              role="img"
+              :aria-label="
+                formatNumber((eaten ?? 0) + (calories ?? 0), 0) +
+                ' of ' +
+                formatNumber(goal, 0) +
+                ' kcal with this food'
+              "
+            >
+              <i :style="{ width: eatenShare + '%' }" /><i
+                :style="{ width: Math.min(100, share ?? 0) + '%' }"
+              />
+            </div>
+            <p v-if="warning" class="home-quick-note" role="status">
+              {{ warning }}
+            </p>
+            <p v-else class="home-quick-note">
+              <span v-for="item in macros" :key="item.label"
+                >{{ item.label }} {{ item.value }}</span
+              >
+            </p>
+            <WidgetAction
+              type="submit"
+              class="home-quick-log"
+              :aria-label="
+                (warning ? 'Log anyway' : 'Log') +
+                (choice ? ', ' + amountText(choice, food) : '') +
+                ' ' +
+                food.name
+              "
+              :disabled="quantity === null || busy"
+              primary
+              >{{
+                busy ? "Logging…" : warning ? "Log anyway" : "Log"
+              }}</WidgetAction
+            >
+          </div>
+        </section>
+      </Transition>
     </form>
     <WidgetState
       v-else
@@ -256,22 +341,5 @@ async function save() {
       @action="emit('retry')"
     />
     <p v-if="failure" class="home-note" role="alert">{{ failure }}</p>
-    <template v-if="food" #footer>
-      <WidgetAction :disabled="busy" quiet @click="close">Cancel</WidgetAction>
-      <WidgetAction
-        type="submit"
-        :form="formId"
-        :disabled="!ready || busy"
-        primary
-        icon="add"
-        >{{
-          busy
-            ? "Logging…"
-            : choice && quantity !== null
-              ? "Log " + amountText(choice, food)
-              : "Log"
-        }}</WidgetAction
-      >
-    </template>
   </WidgetCard>
 </template>

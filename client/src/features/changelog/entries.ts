@@ -10,7 +10,7 @@ export const changelog: readonly Period[] = [
       [
         "Home",
         "Quick add shows what you eat most",
-        "The card now lists the foods you logged most in the last 30 days, each with your most common amount. Favorites fill places that are left. Tap a food to change the amount and check calories and macros, then log it. Undo is available for ten seconds, and unusually large amounts need an extra confirmation.",
+        "The card lists the foods you logged most in the last 30 days. Favorites fill places that are left. Tap a food, then slide a scale to the amount or type it. The amounts you log most often are marked on the scale. You see the calories, macros and share of your daily goal before you log. Undo is available for ten seconds, and unusually large amounts show a warning.",
       ],
       [
         "Home",
