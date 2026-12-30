@@ -14,6 +14,7 @@ import WidgetState from "./WidgetState.vue";
 const props = defineProps<{
   card: HomeCard;
   day: string;
+  today: string;
   summary?: Day;
   targets?: Goals;
   loading?: boolean;
@@ -23,7 +24,12 @@ defineEmits<{ retry: [] }>();
 const view = computed(() =>
   nutritionWidgetView(
     props.card.type === "remaining" ? "remaining" : "nutrition",
-    { day: props.day, nutrition: props.summary, targets: props.targets },
+    {
+      day: props.day,
+      today: props.today,
+      nutrition: props.summary,
+      targets: props.targets,
+    },
   ),
 );
 const definition = computed(() => widgetDefinition(props.card.type)!);

@@ -383,7 +383,7 @@ export function widgetOptions(
 }
 export function nutritionWidgetView(
   mode: "nutrition" | "remaining",
-  s: Pick<WidgetSources, "day" | "nutrition" | "targets">,
+  s: Pick<WidgetSources, "day" | "today" | "nutrition" | "targets">,
 ): WidgetView {
   const href = "/nutrition?date=" + s.day + "&action=quick-add#today";
   const summary = s.nutrition,
@@ -401,7 +401,8 @@ export function nutritionWidgetView(
   });
   const shared = {
     progress: gap == null ? undefined : ratio(kcal!, target!),
-    note: summary.partial ? "Partial food log" : undefined,
+    // A day that is still running is always incomplete.
+    note: summary.partial && s.day !== s.today ? "Partial food log" : undefined,
     href,
   };
   const fraction = (used: number | null | undefined, goal?: number) =>
@@ -641,7 +642,8 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           [detail, target?.sets != null ? target.sets + " sets" : undefined]
             .filter(Boolean)
             .join(" · ") || undefined,
-        rows: slots.slice(0, 6).map((slot, i) => ({
+        // "+1 more" would take the line the last exercise needs.
+        rows: slots.slice(0, slots.length === 7 ? 7 : 6).map((slot, i) => ({
           label: names[i],
           value: range(slot.reps),
           amount: slot.sets != null ? slot.sets + " ×" : undefined,
@@ -855,14 +857,17 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
           ) / previous.length
         : undefined;
       const difference = average == null ? undefined : estimated - average;
+      // A running day is compared with whole days only once it exceeds them.
       const context =
         difference == null
           ? undefined
-          : Math.abs(difference) < 30000
-            ? "About average"
-            : duration(Math.abs(difference)) +
-              (difference > 0 ? " above" : " below") +
-              " average";
+          : day === s.today && difference < 30000
+            ? "Average " + duration(average!)
+            : Math.abs(difference) < 30000
+              ? "About average"
+              : duration(Math.abs(difference)) +
+                (difference > 0 ? " above" : " below") +
+                " average";
       const ranks = combinedRanks(r.categories, r.inferredCategories ?? []);
       const late = lateDesktopTime(r);
       return {
@@ -872,7 +877,13 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
         rows: late
           ? [{ label: "After 22:00", value: duration(late) }]
           : undefined,
-        note: ranks.length ? undefined : "No classified activity.",
+        note: ranks.length
+          ? undefined
+          : estimated > 0
+            ? "No classified activity."
+            : day === s.today
+              ? "No activity recorded yet."
+              : "No activity recorded.",
         href,
       };
     }

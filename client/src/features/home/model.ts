@@ -56,13 +56,17 @@ export function weightOverview(
     )
     .at(-1);
   const end = dayNumber(day);
+  const mean = (items: { kg: number }[]) =>
+    items.reduce((sum, item) => sum + item.kg, 0) / items.length;
   // Measured days of the last five weeks, each with the average of its last 7 days.
   const series = points
     .filter((point) => point.x > end - 35)
     .map((point) => ({
       day: new Date(point.x * DAY).toISOString().slice(0, 10),
       kg: point.kg,
-      average: summary(points, point.x).average ?? point.kg,
+      average: mean(
+        points.filter((item) => item.x > point.x - 7 && item.x <= point.x),
+      ),
     }));
   const trend = fitWeightTrend(points, end);
   const projected =
@@ -78,6 +82,8 @@ export function weightOverview(
     series,
     weeklyRate: trend?.weeklyRate ?? recentWeightChange(points, end),
     average,
+    /** A week with fewer than three measured days has no average. */
+    current: average ?? latest?.kg,
     averageDays,
     gap: average != null && target != null ? target - average : null,
     projectedDay:

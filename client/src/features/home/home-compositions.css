@@ -744,10 +744,8 @@
 .widget-exercise-name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow-wrap: break-word;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 @container (max-width:240px) {
   .widget-exercise-reps {

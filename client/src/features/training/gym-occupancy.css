@@ -391,6 +391,14 @@
 .gym-occupancy-home .gym-occupancy-bars li .gym-occupancy-tick {
   display: block;
 }
+@container (max-width: 240px) {
+  .gym-occupancy-home .gym-occupancy-bars {
+    max-block-size: 190px;
+  }
+  .gym-occupancy-home .gym-occupancy-bars li .gym-occupancy-tick.near-now {
+    display: none;
+  }
+}
 .gym-occupancy-home li:first-child .gym-occupancy-tick {
   inset-inline-start: 0;
 }

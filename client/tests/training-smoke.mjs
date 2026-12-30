@@ -74,7 +74,7 @@ await page.route("**/api/training/occupancy/headcounts", route => {
   captured.push(input);
   return route.fulfill({ status: 201, json: { ...input, observedAt: "2026-11-24T12:00:00Z" } });
 });
-let savedStudio, savedBedtime, sparse = false, quieter = false;
+let savedStudio, savedBedtime, sparse = false, quieter = false, nights = false;
 let display = { unit: "percent", capacity: 25 };
 const occupied = { studios: [studio], studio, state: "valid",
   latest: { percentage: 24, sampledAt: Date.parse("2026-11-24T11:58:00Z"), hourEnd: Date.parse("2026-11-24T13:00:00Z") },
@@ -92,6 +92,8 @@ function occupancyView() {
   if (!savedStudio) return { studios: [studio], studio: null, bedtime, display };
   return { ...occupied, bedtime, display, recommendation: sparse ? { kind: "bedtime" } : quieter
     ? { kind: "wait", start: Date.parse("2026-11-24T13:00:00Z"), percentage: 35 } : { kind: "now" },
+    // Open around the clock: empty from midnight, 5% stands for an empty room.
+    ...(nights ? { observed: Array.from({ length: 12 }, (_, hour) => ({ start: Date.parse("2026-11-23T23:00:00Z") + hour * 3_600_000, percentage: hour < 9 ? 5 : 30 })).concat(occupied.observed) } : {}),
     ...(quieter ? { latest: { ...occupied.latest, percentage: 70 }, experimental: { ...occupied.experimental, estimatedPeople: 10.4 } } : {}),
     // Nobody has been counted yet: the provider's figure stays.
     ...(sparse ? { experimental: { ...occupied.experimental, observations: 0 }, observed: [], forecasts: occupied.forecasts.slice(0, 2) } : {}),
@@ -435,6 +437,11 @@ try {
   savedBedtime = "23:00";
   await page.reload();
   await gym.getByText("Quieter at 14:00", { exact: true }).waitFor();
+  nights = true;
+  await page.reload();
+  await gym.getByText("Quieter at 14:00", { exact: true }).waitFor();
+  assert.match(await gym.locator(".gym-occupancy-bars li").first().getAttribute("aria-label"), /^09:00/, "empty night hours are left out");
+  nights = false;
   await page.goto(base + "/more?settings=preferences#occupancy-display");
   await gymSettings.getByLabel("Gym on Home").selectOption({ label: "None" });
   await gymSettings.getByRole("button", { name: "Save gym occupancy" }).click();

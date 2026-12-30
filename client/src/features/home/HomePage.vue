@@ -749,6 +749,7 @@ onUnmounted(() => {
               "
               :card="card"
               :day="day"
+              :today="today()"
               :summary="nutrition"
               :targets="goals"
               :data-width="card.width"

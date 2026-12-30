@@ -199,8 +199,23 @@ const bars = computed(() => {
   // Keep gaps between readings and give short series six hours of context.
   const start = Math.min(firstReading, Math.max(0, lastReading - 5));
   const end = Math.max(lastReading, Math.min(day.length - 1, start + 5));
-  return day.slice(start, end + 1);
+  const shown = day.slice(start, end + 1);
+  return props.standalone ? shown : withoutEmptyEnds(shown);
 });
+/** Home leaves out the empty hours a gym without closing time has at night. */
+function withoutEmptyEnds(day: Bar[]) {
+  const matters = (bar: Bar) =>
+    bar.kind === "live" ||
+    bar.start === quieterStart.value ||
+    (bar.percentage !== null &&
+      (counted.value?.people(bar.percentage) ?? bar.percentage / 10) >= 0.5);
+  const first = day.findIndex(matters);
+  if (first < 0) return day;
+  let last = day.length - 1;
+  while (!matters(day[last])) last--;
+  const start = Math.min(first, Math.max(0, last - 5));
+  return day.slice(start, Math.max(last, start + 5) + 1);
+}
 
 const upcoming = computed(() =>
   predictions.value.filter((slot) => slot.start > clock.value),
@@ -289,6 +304,15 @@ const homeTicks = computed(() => {
     ) as [number, string][],
   );
 });
+/** Narrow cards have no room for the end of the day next to "now". */
+const nearNow = (index: number) => {
+  const now = bars.value.findIndex((bar) => bar.kind === "live");
+  return (
+    now >= 0 &&
+    index !== now &&
+    Math.abs(index - now) < bars.value.length * 0.34
+  );
+};
 function showTick(index: number) {
   const last = bars.value.length - 1;
   const stride = Math.max(2, Math.ceil(last / 4));
@@ -311,7 +335,20 @@ function barValue(bar: Bar) {
       : counted.value.people(bar.percentage),
   );
 }
-const barHeight = (bar: Bar) => fill(bar.percentage!, bar.kind === "live");
+/* Home shows the shape of the day: the busiest hour is the tallest bar, unless
+   the whole day is quiet. */
+const barFill = (bar: Bar) => fill(bar.percentage!, bar.kind === "live");
+const tallest = computed(() =>
+  props.standalone
+    ? 100
+    : Math.max(
+        50,
+        ...bars.value
+          .filter((bar) => bar.percentage !== null)
+          .map((bar) => barFill(bar)),
+      ),
+);
+const barHeight = (bar: Bar) => (barFill(bar) / tallest.value) * 100;
 const barLabel = (bar: Bar) =>
   `${localTime(bar.start)} · ${bar.label}${bar.percentage === null ? "" : ` ${barValue(bar)}`}`;
 
@@ -529,6 +566,7 @@ onUnmounted(stopPolling);
               <span
                 v-if="tickLabel(bar, index)"
                 class="gym-occupancy-tick"
+                :class="{ 'near-now': !standalone && nearNow(index) }"
                 aria-hidden="true"
                 >{{ tickLabel(bar, index) }}</span
               >
@@ -553,7 +591,10 @@ onUnmounted(stopPolling);
       <p
         v-if="gymAdvice"
         class="home-note"
-        :class="{ 'gym-occupancy-quieter': quieterStart !== undefined }"
+        :class="{
+          'gym-occupancy-quieter':
+            quieterStart !== undefined || data.recommendation?.kind === 'now',
+        }"
       >
         <strong>{{ gymAdvice }}</strong>
       </p>

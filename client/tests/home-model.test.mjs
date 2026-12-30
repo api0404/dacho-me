@@ -111,11 +111,15 @@ test("The Weight card plots daily medians with their trailing seven-day average"
   const rows = [75, 79, 81].map((kg, i) => ({ day: i === 2 ? "2026-12-03" : "2026-12-01", kg, time: "", recordedAt: "" }));
   const view = weightOverview(rows, "2026-12-03");
   assert.deepEqual(view.series.map(({ day, kg }) => ({ day, kg })), [{ day: "2026-12-01", kg: 77 }, { day: "2026-12-03", kg: 81 }]);
+  assert.equal(view.series[1].average, 79, "two measured days are averaged, not replaced by the last one");
+  assert.equal(view.average, null);
+  assert.equal(view.current, 81, "the last weight stands in for a missing average");
   const daily = Array.from({ length: 50 }, (_, i) => ({ day: new Date(Date.UTC(2026, 9, 15 + i)).toISOString().slice(0, 10), kg: 70 + i * .1, time: "", recordedAt: "" }));
   const long = weightOverview(daily, "2026-12-03");
   assert.equal(long.series.length, 35, "five weeks");
   assert.ok(Math.abs(long.series.at(-1).average - 74.6) < 1e-9);
   assert.ok(Math.abs(long.series[0].average - 71.2) < 1e-9, "the first average already uses the days before the chart");
+  assert.equal(long.current, long.average);
   assert.ok(Math.abs(long.weeklyRate - .7) < .01);
 });
 
@@ -257,6 +261,8 @@ test("Home widget models preserve estimated activity evidence and use different 
  assert.deepEqual([intake.value,intake.unit,intake.context,intake.delta],["3,800","kcal remaining","450 / 4,250 kcal","11%"]);
  assert.equal(intake.rows[0].value,"7 / 180 g");
  assert.equal(remaining.companion.value,"450");
+ const logged=today=>nutritionWidgetView("nutrition",{day,today,nutrition:{totals:{kcal:450},entries:[],partial:true}}).note;
+ assert.deepEqual([logged(day),logged("2099-01-01")],[undefined,"Partial food log"]);
  assert.deepEqual(intake.rows.map(r=>r.fraction),remaining.rows.map(r=>r.fraction));
  const day2=(kcal,targets)=>nutritionWidgetView("nutrition",{day,nutrition:{totals:{kcal,protein:7,carbs:null,fat:1},entries:[]},targets});
  const goal={kcal:2000,protein:180,carbs:579,fat:135};
@@ -300,6 +306,8 @@ test("Next Workout resolves raw Boostcamp position instead of indexing sorted na
  assert.equal(get(0).value,"Limbs A");
  assert.equal(get(0).rows[0].label,"Squat");
  assert.equal(get(2).rows[0].label,"Leg curl");
+ const exercises=count=>get(0,{training:{sessions:[],program:{source:"boostcamp",nextDay:0,days:[{...days[1],slots:Array.from({length:count},(_,i)=>({name:"Exercise "+i,sets:3,reps:[8,10]}))}]}}}).rows.length;
+ assert.deepEqual([6,7,8].map(exercises),[6,7,6],"a single remaining exercise is listed, not counted");
  assert.equal(get(2).detail,"3 sets","the card title is not repeated above the workout");
  assert.equal(get(5).value,"Torso A");
  assert.equal(get(1).value,"—","missing raw position never falls back to array offset");
@@ -343,7 +351,11 @@ test("Screen time compares recorded prior days and unions late activity in the a
  assert.deepEqual(view.segments.map(x=>x.label),["School","Gaming"]);
  assert.equal(view.segments[0].fraction,70/90);
  assert.equal(widgetView(card,{...base,digital:{...digital,hasObservations:false}}).value,"—");
- assert.equal(widgetView(card,{...base,digital:{...digital,estimatedUnique:0,unique:0}}).value,"0m");
+ const none={...digital,estimatedUnique:0,unique:0,categories:[],inferredCategories:[]};
+ const running=widgetView(card,{...base,digital:none}),past=widgetView(card,{...base,today:"2026-12-15",digital:none});
+ assert.deepEqual([running.value,running.note],["0m","No activity recorded yet."]);
+ assert.match(running.context,/^Average /,"a running day is not below the average of whole days");
+ assert.match(past.context,/ below average$/);
 });
 
 test("Current place shows reverse chronological recorded visits without duplicating the current visit",async()=>{

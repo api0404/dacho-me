@@ -45,19 +45,26 @@ const kilos = new Intl.NumberFormat(undefined, {
 });
 const signed = (value: number) =>
   (value > 0 ? "+" : value < 0 ? "−" : "±") + formatNumber(Math.abs(value), 2);
+const context = computed(() => {
+  const { average, latest } = weight.value ?? {};
+  if (average != null) return "7-day average";
+  return latest?.day === props.today
+    ? "Today"
+    : `On ${shortDate(latest?.day ?? props.day)}`;
+});
 const goal = computed(() => {
-  const average = weight.value?.average,
+  const current = weight.value?.current,
     target = props.settings?.target,
     maximum = props.settings?.activeGoal?.targetMax;
   const gap = weightTargetGap(
-    average,
+    current,
     target,
     maximum,
     props.settings?.direction ?? props.settings?.activeGoal?.direction,
   );
   if (gap == null) return "";
   if (gap === 0) return "At target";
-  return `${kilos.format(Math.abs(gap))} kg to ${formatNumber(weightGoalBoundary(average!, target!, maximum), 1)} kg`;
+  return `${kilos.format(Math.abs(gap))} kg to ${formatNumber(weightGoalBoundary(current!, target!, maximum), 1)} kg`;
 });
 const shortDate = (value: string) =>
   new Intl.DateTimeFormat(undefined, {
@@ -121,12 +128,15 @@ const chart = computed(() => {
       :count="2"
       label="Loading weight…"
     />
-    <div v-else-if="weight?.latest" class="widget-body home-weight-details">
+    <div
+      v-else-if="weight?.current != null"
+      class="widget-body home-weight-details"
+    >
       <div class="home-weight-summary">
         <WidgetMetric
-          :value="weight.average == null ? '—' : kilos.format(weight.average)"
+          :value="kilos.format(weight.current)"
           unit="kg"
-          context="7-day average"
+          :context="context"
         />
         <p v-if="weight.weeklyRate != null" class="widget-metric-label">
           <strong>{{ signed(weight.weeklyRate) }} kg</strong> per week

@@ -25,7 +25,12 @@ export const changelog: readonly Period[] = [
       [
         "Home",
         "One number for the gym",
-        "The Gym card shows how many people are there, corrected by your own headcounts, and the bars of the day use the same scale. Until you have counted once, it shows the occupancy your gym reports.",
+        "The Gym card shows how many people are there, corrected by your own headcounts, and the bars of the day use the same scale. Until you have counted once, it shows the occupancy your gym reports. Empty hours at night are left out.",
+      ],
+      [
+        "Home",
+        "Cards with little data",
+        "Weight shows your last weight when the week has too few entries for an average. Screen time no longer compares a day that is still running with whole days, and Nutrition no longer calls today's food log partial.",
       ],
       [
         "Home",
