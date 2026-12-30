@@ -25,7 +25,11 @@ import JsonExportButton from "../../shared/JsonExportButton.vue";
 import { formatDay, today } from "../nutrition/types";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
 import BodyMeasurements from "./BodyMeasurements.vue";
+import WidgetHeaderAction from "../home/WidgetHeaderAction.vue";
+import { weightOverview } from "../home/model";
 import WeightChart from "./WeightChart.vue";
+import WeightSummary from "./WeightSummary.vue";
+import { weightSummary } from "./summary";
 import {
   byDate,
   dailyValues,
@@ -38,10 +42,8 @@ import {
   ranges,
   rollingTrend,
   startOfRange,
-  summary,
   timeLabel,
   DAY_MS,
-  weightTargetGap,
   weightGoalLabel,
   weightGoalBoundary,
   type Measurement,
@@ -102,7 +104,6 @@ const ordered = computed(() =>
 const days = computed(() => dailyValues(ordered.value));
 const now = computed(() => dayNumber(currentDay.value));
 const latest = computed(() => ordered.value.at(-1));
-const stats = computed(() => summary(days.value, now.value));
 const start = computed(() =>
   startOfRange(range.value, currentDay.value, ordered.value[0]?.day),
 );
@@ -131,38 +132,53 @@ const goalDate = computed(() =>
       )
     : null,
 );
-const goalRate = computed(
-  () => fittedTrend.value?.weeklyRate ?? stats.value.weekly,
-);
 const forecastDate = (value: number) =>
   formatDay(new Date(Math.floor(value) * DAY_MS).toISOString().slice(0, 10));
-const forecastRate = new Intl.NumberFormat(undefined, {
-  signDisplay: "always",
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 2,
-});
-const goalGap = computed(() =>
-  settings.value
-    ? weightTargetGap(
-        stats.value.average,
-        settings.value.target,
-        settings.value.activeGoal?.targetMax,
-        settings.value.direction ?? settings.value.activeGoal?.direction,
-      )
-    : null,
+/** The same numbers, fallbacks and rounding as the Weight card on Home. */
+const overview = computed(() =>
+  weightOverview(measurements.value, currentDay.value, settings.value?.target),
 );
+const facts = computed(() =>
+  weightSummary(
+    overview.value,
+    currentDay.value,
+    currentDay.value,
+    settings.value,
+  ),
+);
+const goalHeadline = computed(() => {
+  if (facts.value.gap === 0) return "Goal reached";
+  return facts.value.goal || `Goal ${kgText(settings.value!.target!)} kg`;
+});
+const goalForecast = computed(() => {
+  if (facts.value.gap === 0 || !measurementsLoaded.value) return "";
+  if (typeof goalDate.value === "number")
+    return `At this rate on ${forecastDate(goalDate.value)}`;
+  if (goalDate.value === "away")
+    return "The recent trend is moving away from your goal.";
+  if (goalDate.value === "beyond")
+    return "At this rate, your goal is more than a year away.";
+  return "Not enough recent measurements for a reliable estimate.";
+});
+const goalContext = computed(() => {
+  const goal = settings.value?.activeGoal;
+  if (!goal) return "";
+  return [
+    "due " + formatDay(goal.deadline),
+    goal.targetMax != null &&
+      `${kgText(goal.target)}–${kgText(goal.targetMax)} kg`,
+    weightGoalLabel(settings.value?.direction ?? goal.direction),
+    goal.achievedAt && "Achieved",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
 const reversed = computed(() => [...ordered.value].reverse());
 // Phones scroll the page itself, so the list grows in steps.
 const listLimit = ref(10);
 const listed = computed(() =>
   mobile.value ? reversed.value.slice(0, listLimit.value) : reversed.value,
 );
-const weeklyLabel = computed(() => {
-  const rate = stats.value.weekly;
-  return rate === null
-    ? "—"
-    : (rate > 0 ? "+" : "") + kgText(Math.abs(rate) < 0.005 ? 0 : rate) + " kg";
-});
 const sourceNames: Record<string, string> = {
   Manuell: "Manual",
   "Smart-Waage": "Smart scale",
@@ -490,251 +506,158 @@ onActivated(() => {
 
       <template v-else>
         <section
-          class="dashboard-panel weight-overview"
+          class="dashboard-panel dashboard-inset weight-overview"
           aria-labelledby="weight-overview-heading"
         >
-          <div class="weight-overview-content">
-            <SectionHeading
-              heading-id="weight-overview-heading"
-              title="Overview"
+          <SectionHeading heading-id="weight-overview-heading" title="Overview"
+            ><WidgetHeaderAction
+              href="/weight?action=log#weight"
+              icon="add"
+              label="Log weight"
+          /></SectionHeading>
+          <p v-if="!latest && measurementsLoaded" class="weight-empty-info">
+            No measurements recorded yet.
+          </p>
+          <div class="weight-overview-body">
+            <WeightSummary
+              v-if="latest"
+              class="weight-current"
+              :summary="facts"
+              large
             >
-            </SectionHeading>
-            <div class="weight-latest">
-              <div>
-                <span>7-day average</span
-                ><strong>{{
-                  stats.average == null ? "—" : kgText(stats.average) + " kg"
-                }}</strong>
-              </div>
-              <div v-if="latest" class="weight-date">
-                <span v-if="latest.source" class="weight-source">{{
-                  sourceNames[latest.source] ?? latest.source
-                }}</span>
+              <p v-if="overview.average != null" class="widget-metric-label">
+                Latest {{ kgText(latest.kg) }} kg ·
                 <time :datetime="latest.stamp"
-                  >Latest · {{ formatDay(latest.day)
+                  >{{ formatDay(latest.day)
                   }}<template v-if="latest.time">
                     · {{ latest.time }}</template
                   ></time
                 >
-              </div>
-            </div>
-            <p v-if="!latest && !error" class="weight-empty-info">
-              No measurements recorded yet.
-            </p>
-            <dl class="weight-stats">
-              <div>
-                <dt>Latest measurement</dt>
-                <dd>{{ latest ? kgText(latest.kg) + " kg" : "—" }}</dd>
-              </div>
-              <div>
-                <dt>Est. weekly change</dt>
-                <dd>{{ weeklyLabel }}</dd>
-              </div>
-              <div>
-                <dt>Target</dt>
-                <dd>
-                  <template v-if="settings.target != null"
-                    >{{ kgText(settings.target)
-                    }}<template v-if="settings.activeGoal?.targetMax"
-                      >–{{ kgText(settings.activeGoal.targetMax) }}</template
-                    >
-                    kg</template
-                  ><template v-else>Not set</template>
-                  <a
-                    v-if="settings.activeGoal"
-                    class="weight-link"
-                    :href="'/goals?goal=' + settings.activeGoal.id"
-                    >View goal</a
-                  ><a v-else class="weight-link" href="/goals">Manage goals</a>
-                </dd>
-              </div>
-              <div v-if="settings.target != null">
-                <dt>
-                  {{
-                    goalGap === null || goalGap === 0
-                      ? "7-day average to target"
-                      : goalGap > 0
-                        ? "7-day average below target"
-                        : "7-day average above target"
-                  }}
-                </dt>
-                <dd>
-                  {{
-                    goalGap === null ? "—" : kgText(Math.abs(goalGap)) + " kg"
-                  }}
-                </dd>
-              </div>
-            </dl>
-            <p v-if="settings.activeGoal" class="weight-goal-context">
-              <a :href="'/goals?goal=' + settings.activeGoal.id">{{
-                settings.activeGoal.milestone || settings.activeGoal.name
-              }}</a>
-              · {{ formatDay(settings.activeGoal.deadline)
-              }}<span
-                v-if="
-                  weightGoalLabel(
-                    settings.direction ?? settings.activeGoal.direction,
-                  )
-                "
-              >
-                ·
+              </p>
+            </WeightSummary>
+            <div class="weight-trend">
+              <WeightChart
+                v-if="shown.length"
+                :measurements="shown"
+                :trend="trend"
+                :start="start"
+                :end="now + 1"
+                :target="settings.target"
+                :projection="projection ?? undefined"
+              />
+              <p v-else-if="measurementsLoaded" class="weight-empty-info">
                 {{
-                  weightGoalLabel(
-                    settings.direction ?? settings.activeGoal.direction,
-                  )
-                }}</span
-              ><span v-if="settings.activeGoal.achievedAt"> · Achieved</span>
-            </p>
-          </div>
-          <div class="weight-log">
-            <div class="dashboard-heading">
-              <h2>Log weight</h2>
-              <button
-                class="weight-link"
-                type="button"
-                :aria-expanded="details"
-                aria-controls="weight-manual-time weight-manual-note"
-                @click="details = !details"
-              >
-                {{ details ? "Remove details" : "Add time or note" }}
-              </button>
+                  measurements.length
+                    ? "No measurements in this range."
+                    : "Your trend will appear after you log your first measurement."
+                }}
+              </p>
+              <div v-if="shown.length" class="weight-projection">
+                <label
+                  ><span id="weight-projection-label">Projection</span>
+                  <select
+                    v-model="horizon"
+                    aria-labelledby="weight-projection-label"
+                  >
+                    <option :value="0">Off</option>
+                    <option
+                      v-for="days in projectionHorizons"
+                      :key="days"
+                      :value="days"
+                    >
+                      {{ days }} days
+                    </option>
+                  </select>
+                </label>
+                <div
+                  v-if="horizon && !projection"
+                  class="weight-projection-note"
+                  role="status"
+                >
+                  Not enough recent trend data for a projection.
+                </div>
+                <div
+                  v-else-if="projection"
+                  class="weight-projection-note"
+                  role="status"
+                >
+                  <strong
+                    >About
+                    {{ kgText(Math.round(projection[1].kg * 10) / 10) }} kg on
+                    {{ forecastDate(projection[1].x) }}</strong
+                  >
+                </div>
+              </div>
             </div>
-            <form
-              class="weight-log-form weight-add-form"
-              :class="{ 'with-time': details }"
-              @submit.prevent="add"
-            >
-              <label
-                >Weight (kg)<DecimalField
-                  v-model="kg"
-                  min="1"
-                  max="1000"
-                  step="any"
-                  placeholder="kg"
-                  required
-              /></label>
-              <label
-                >Date<DatePicker v-model="day" :max="currentDay" required
-              /></label>
-              <label v-show="details" id="weight-manual-time"
-                >{{ timeLabel(day, currentDay)
-                }}<TimePicker v-model="time" :disabled="!details"
-              /></label>
-              <label v-show="details" id="weight-manual-note"
-                >Note (optional)<input
-                  v-model="note"
-                  maxlength="1800"
-                  :disabled="!details"
-                  placeholder="After a long run"
-              /></label>
-              <button
-                type="submit"
-                class="weight-primary"
-                :disabled="busy || loading"
-              >
-                {{ busy ? "Saving…" : "Add" }}
-              </button>
-            </form>
-          </div>
-          <div
-            v-if="settings.target != null"
-            class="weight-target-projection"
-            role="status"
-          >
-            <div class="weight-target-projection-heading">
-              <h3 v-if="goalGap === 0 || typeof goalDate === 'number'">
-                Projected target date
-              </h3>
+            <div class="weight-goal" role="status">
+              <template v-if="settings.target != null">
+                <strong>{{ goalHeadline }}</strong>
+                <p v-if="goalForecast">{{ goalForecast }}</p>
+              </template>
+              <p v-else>No weight goal set.</p>
+              <p v-if="settings.activeGoal" class="weight-goal-context">
+                <a :href="'/goals?goal=' + settings.activeGoal.id">{{
+                  settings.activeGoal.milestone || settings.activeGoal.name
+                }}</a>
+                · {{ goalContext }}
+              </p>
+              <a v-else class="weight-link" href="/goals">Manage goals</a>
             </div>
-            <strong v-if="goalGap === 0">Goal reached</strong>
-            <strong v-else-if="typeof goalDate === 'number'">{{
-              forecastDate(goalDate)
-            }}</strong>
-
-            <p v-if="typeof goalDate === 'number'">
-              Goal: {{ kgText(settings.target)
-              }}<template v-if="settings.activeGoal?.targetMax"
-                >–{{ kgText(settings.activeGoal.targetMax) }}</template
-              >
-              kg<span v-if="goalRate !== null">
-                · Recent rate: {{ forecastRate.format(goalRate) }} kg/week</span
-              >
-            </p>
-            <p v-if="goalGap !== 0 && typeof goalDate !== 'number'">
-              <template v-if="goalDate === 'away'"
-                >The recent trend is moving away from your goal.</template
-              >
-              <template v-else-if="goalDate === 'beyond'"
-                >At this rate, your goal is more than a year away.</template
-              >
-              <template v-else
-                >Not enough recent measurements for a reliable
-                estimate.</template
-              >
-            </p>
           </div>
         </section>
 
         <section
-          class="dashboard-panel weight-trend"
-          aria-labelledby="weight-trend-heading"
+          class="dashboard-panel weight-log"
+          aria-labelledby="weight-log-heading"
         >
-          <header class="dashboard-panel-header">
-            <div class="dashboard-heading">
-              <h2 id="weight-trend-heading">Weight trend</h2>
-            </div>
-          </header>
-          <div class="weight-projection">
-            <label
-              ><span id="weight-projection-label">Projection</span>
-              <select
-                v-model="horizon"
-                aria-labelledby="weight-projection-label"
-              >
-                <option :value="0">Off</option>
-                <option
-                  v-for="days in projectionHorizons"
-                  :key="days"
-                  :value="days"
-                >
-                  {{ days }} days
-                </option>
-              </select>
-            </label>
-            <div
-              v-if="horizon && !projection"
-              class="weight-projection-note"
-              role="status"
+          <div class="dashboard-heading">
+            <h2 id="weight-log-heading">Log weight</h2>
+            <button
+              class="weight-link"
+              type="button"
+              :aria-expanded="details"
+              aria-controls="weight-manual-time weight-manual-note"
+              @click="details = !details"
             >
-              Not enough recent trend data for a projection.
-            </div>
-            <div
-              v-else-if="projection"
-              class="weight-projection-note"
-              role="status"
-            >
-              <strong
-                >About {{ kgText(Math.round(projection[1].kg * 10) / 10) }} kg
-                on {{ forecastDate(projection[1].x) }}</strong
-              >
-            </div>
+              {{ details ? "Remove details" : "Add time or note" }}
+            </button>
           </div>
-          <WeightChart
-            v-if="shown.length"
-            :measurements="shown"
-            :trend="trend"
-            :start="start"
-            :end="now + 1"
-            :target="settings.target"
-            :projection="projection ?? undefined"
-          />
-          <p v-else class="weight-empty-info">
-            {{
-              measurements.length
-                ? "No measurements in this range."
-                : "Your trend will appear after you log your first measurement."
-            }}
-          </p>
+          <form
+            class="weight-log-form weight-add-form"
+            :class="{ 'with-time': details }"
+            @submit.prevent="add"
+          >
+            <label
+              >Weight (kg)<DecimalField
+                v-model="kg"
+                min="1"
+                max="1000"
+                step="any"
+                placeholder="kg"
+                required
+            /></label>
+            <label
+              >Date<DatePicker v-model="day" :max="currentDay" required
+            /></label>
+            <label v-show="details" id="weight-manual-time"
+              >{{ timeLabel(day, currentDay)
+              }}<TimePicker v-model="time" :disabled="!details"
+            /></label>
+            <label v-show="details" id="weight-manual-note"
+              >Note (optional)<input
+                v-model="note"
+                maxlength="1800"
+                :disabled="!details"
+                placeholder="After a long run"
+            /></label>
+            <button
+              type="submit"
+              class="weight-primary"
+              :disabled="busy || loading"
+            >
+              {{ busy ? "Saving…" : "Add" }}
+            </button>
+          </form>
         </section>
 
         <section
@@ -750,11 +673,14 @@ onActivated(() => {
               ></SectionHeading
             >
           </header>
-          <p v-if="!reversed.length" class="weight-empty-info">
+          <p
+            v-if="!reversed.length && measurementsLoaded"
+            class="weight-empty-info"
+          >
             Measurements you log will appear here.
           </p>
           <div
-            v-else
+            v-else-if="reversed.length"
             class="weight-list-scroll"
             role="region"
             aria-label="Recorded measurements"

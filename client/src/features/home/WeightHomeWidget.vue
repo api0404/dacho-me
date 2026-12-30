@@ -2,33 +2,20 @@
 import { computed } from "vue";
 import ChartInspection from "../../shared/ChartInspection.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
-import { formatNumber } from "../../shared/format";
-import {
-  dayNumber,
-  kgText,
-  weightTargetGap,
-  weightGoalBoundary,
-  type Measurement,
-  type WeightGoalDirection,
-} from "../weight/model";
+import { formatDayMonth } from "../../shared/format";
+import { dayNumber, kgText, type Measurement } from "../weight/model";
+import { weightSummary, type WeightGoalSettings } from "../weight/summary";
+import WeightSummary from "../weight/WeightSummary.vue";
 import { weightOverview } from "./model";
 import WidgetCard from "./WidgetCard.vue";
 import WidgetHeaderAction from "./WidgetHeaderAction.vue";
-import WidgetMetric from "./WidgetMetric.vue";
 import WidgetState from "./WidgetState.vue";
 
 const props = defineProps<{
   day: string;
   today: string;
   measurements?: Measurement[];
-  settings?: {
-    target?: number | null;
-    direction?: WeightGoalDirection;
-    activeGoal?: {
-      targetMax?: number | null;
-      direction?: WeightGoalDirection;
-    } | null;
-  };
+  settings?: WeightGoalSettings;
   loading?: boolean;
   error?: string;
 }>();
@@ -39,39 +26,11 @@ const weight = computed(() =>
     ? weightOverview(props.measurements, props.day, props.settings?.target)
     : undefined,
 );
-const kilos = new Intl.NumberFormat(undefined, {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const signed = (value: number) =>
-  (value > 0 ? "+" : value < 0 ? "−" : "±") + formatNumber(Math.abs(value), 2);
-const context = computed(() => {
-  const { average, latest } = weight.value ?? {};
-  if (average != null) return "7-day average";
-  return latest?.day === props.today
-    ? "Today"
-    : `On ${shortDate(latest?.day ?? props.day)}`;
-});
-const goal = computed(() => {
-  const current = weight.value?.current,
-    target = props.settings?.target,
-    maximum = props.settings?.activeGoal?.targetMax;
-  const gap = weightTargetGap(
-    current,
-    target,
-    maximum,
-    props.settings?.direction ?? props.settings?.activeGoal?.direction,
-  );
-  if (gap == null) return "";
-  if (gap === 0) return "At target";
-  return `${kilos.format(Math.abs(gap))} kg to ${formatNumber(weightGoalBoundary(current!, target!, maximum), 1)} kg`;
-});
-const shortDate = (value: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value + "T12:00:00Z"));
+const facts = computed(
+  () =>
+    weight.value &&
+    weightSummary(weight.value, props.day, props.today, props.settings),
+);
 const chart = computed(() => {
   const series = weight.value?.series ?? [];
   if (series.length < 2) return undefined;
@@ -85,7 +44,7 @@ const chart = computed(() => {
     x: (dayNumber(point.day) - first) / days,
     y: y(point.average),
     dot: y(point.kg),
-    label: shortDate(point.day),
+    label: formatDayMonth(point.day),
     values: [
       kgText(point.kg) + " kg",
       kgText(point.average) + " kg 7-day avg.",
@@ -96,8 +55,8 @@ const chart = computed(() => {
     line: points
       .map((point, i) => `${i ? "L" : "M"} ${point.x * 200} ${point.y * 48}`)
       .join(" "),
-    from: shortDate(series[0].day),
-    to: props.day === props.today ? "Today" : shortDate(props.day),
+    from: formatDayMonth(series[0].day),
+    to: props.day === props.today ? "Today" : formatDayMonth(props.day),
   };
 });
 </script>
@@ -132,17 +91,9 @@ const chart = computed(() => {
       v-else-if="weight?.current != null"
       class="widget-body home-weight-details"
     >
-      <div class="home-weight-summary">
-        <WidgetMetric
-          :value="kilos.format(weight.current)"
-          unit="kg"
-          :context="context"
-        />
-        <p v-if="weight.weeklyRate != null" class="widget-metric-label">
-          <strong>{{ signed(weight.weeklyRate) }} kg</strong> per week
-        </p>
-        <p v-if="goal" class="widget-metric-label">{{ goal }}</p>
-      </div>
+      <WeightSummary v-if="facts" :summary="facts">
+        <p v-if="facts.goal" class="widget-metric-label">{{ facts.goal }}</p>
+      </WeightSummary>
       <div v-if="chart" class="home-weight-chart">
         <ChartInspection :points="chart.points" label="Weight, last five weeks">
           <svg

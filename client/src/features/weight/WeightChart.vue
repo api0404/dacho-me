@@ -58,8 +58,8 @@ function draw() {
   const color = (name: string) => styles.getPropertyValue(name).trim();
   const text = color("--text"),
     muted = color("--muted"),
-    surface = color("--bg");
-  const accent = color("--weight-projection-color");
+    surface = color("--panel");
+  const accent = color("--accent");
   const endpoint = props.projection?.[1];
   const origin = props.projection?.[0];
   const todayX = props.end - 0.5;
@@ -118,14 +118,6 @@ function draw() {
     ctx!.stroke();
   }
 
-  if (endpoint) {
-    const shade = ctx.createLinearGradient(x(todayX), 0, right, 0);
-    shade.addColorStop(0, "transparent");
-    shade.addColorStop(1, accent + "23");
-    ctx.fillStyle = shade;
-    ctx.fillRect(x(todayX), top, right - x(todayX), bottom - top);
-  }
-
   ctx.fillStyle = muted;
   ctx.strokeStyle = color("--line");
   ctx.lineWidth = 1;
@@ -158,11 +150,11 @@ function draw() {
   }
 
   if (endpoint) {
-    ctx.strokeStyle = accent + "70";
+    ctx.strokeStyle = color("--control");
     rule(x(todayX), top, x(todayX), bottom);
     ctx.font = "600 11px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillStyle = accent;
+    ctx.fillStyle = muted;
     const todayWidth = ctx.measureText("Today").width;
     ctx.fillText("Today", Math.min(x(todayX), right - todayWidth), top - 12);
   }
@@ -193,16 +185,16 @@ function draw() {
     ctx!.fill();
   }
 
-  line(dots.value, color("--control"), 1);
-  line(props.trend, text, 2.3);
+  line(props.trend, accent, 2);
   if (forecastStart && endpoint) {
-    ctx.setLineDash([6, 5]);
-    line([forecastStart, endpoint], accent, 2.4, Infinity);
+    ctx.setLineDash([5, 5]);
+    line([forecastStart, endpoint], accent, 2, Infinity);
     ctx.setLineDash([]);
     const px = x(endpoint.x),
       py = y(endpoint.kg);
-    dot(px, py, 7, accent + "30");
-    dot(px, py, 3.5, accent);
+    // Hollow, because this point was not measured.
+    dot(px, py, 4.5, accent);
+    dot(px, py, 2.5, surface);
     ctx.font = "600 12px system-ui, sans-serif";
     const label = kgText(Math.round(endpoint.kg * 10) / 10) + " kg";
     const labelWidth = ctx.measureText(label).width + 16;
@@ -216,10 +208,10 @@ function draw() {
     ctx.fillStyle = surface;
     ctx.fill();
     ctx.lineWidth = 1;
-    ctx.strokeStyle = accent + "65";
+    ctx.strokeStyle = color("--control");
     ctx.stroke();
     ctx.textAlign = "center";
-    ctx.fillStyle = accent;
+    ctx.fillStyle = text;
     ctx.fillText(label, labelX + labelWidth / 2, labelY + 11);
   }
 
@@ -233,7 +225,10 @@ function draw() {
   plotted.forEach((point, index) => {
     const selected = index === active.value;
     if (selected) dot(point.x, point.y, 7, surface);
-    dot(point.x, point.y, selected ? 4 : 2.8, selected ? text : muted);
+    // Measurements stay in the background, the average leads, as on Home.
+    ctx.globalAlpha = selected ? 1 : 0.38;
+    dot(point.x, point.y, selected ? 4 : 2.4, accent);
+    ctx.globalAlpha = 1;
   });
 
   if (active.value !== null && plotted[active.value]) {
@@ -345,13 +340,14 @@ watch(
       <span
         v-if="trend.length"
         title="Rolling average across recorded days in the last seven days"
-        ><i class="key-trend"></i>7-day trend</span
+        ><i class="key-trend"></i>7-day average</span
       >
       <span v-if="projection"><i class="key-projection"></i>Projection</span>
       <span v-if="target != null"
         ><i class="key-target"></i
-        >{{ targetOutside ? "Target outside chart" : "Target" }} ·
-        {{ kgText(target) }} kg</span
+        >{{
+          targetOutside ? `Goal ${kgText(target)} kg, outside chart` : "Goal"
+        }}</span
       >
     </div>
   </div>
