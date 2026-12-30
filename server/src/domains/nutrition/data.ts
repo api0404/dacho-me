@@ -387,10 +387,15 @@ export async function findEntry(user: string, rawId: unknown) {
   return presentEntry(row);
 }
 
+/**
+ * With `eatenNow`, an entry for today without a time was eaten now. An earlier
+ * day says nothing about its time.
+ */
 export function createEntry(
   user: string,
   input: Json,
   logged?: LoggedQuantity,
+  { eatenNow = false } = {},
 ) {
   const booking = recordId(input.bookingId),
     foodId = recordId(input.foodId),
@@ -399,8 +404,14 @@ export function createEntry(
   const notes = input.notes === undefined ? "" : str(input.notes, 800);
   return changeNutrition(user, async () => {
     const timezone = await accountTimezone(user);
-    const stamp =
-      input.time === undefined
+    const now = new Date().toISOString();
+    const untimed =
+      eatenNow && input.time === undefined && input.consumedAt === undefined;
+    const stamp = untimed
+      ? dayOf(now, timezone) === day
+        ? now
+        : null
+      : input.time === undefined
         ? entryTime(day, input.consumedAt, timezone)
         : mealTime(day, input.time, timezone);
     const db = postgresConnection();
@@ -419,7 +430,8 @@ export function createEntry(
         current.day !== day ||
         current.quantity !== quantity ||
         current.notes !== notes ||
-        current.consumedAt !== stamp ||
+        // A retry comes later, so the time it would get now cannot match.
+        (!untimed && current.consumedAt !== stamp) ||
         current.quantityStatus !==
           (input.estimated === true ? "Geschätzt" : "Genau")
       )

@@ -126,7 +126,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       user(request),
       object(request.body),
     );
-    return createEntry(user(request), input, recorded);
+    return createEntry(user(request), input, recorded, { eatenNow: true });
   });
   app.patch<{ Params: { id: string } }>(
     "/nutrition/entries/:id",

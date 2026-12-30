@@ -14,6 +14,11 @@ export const changelog: readonly Period[] = [
       ],
       [
         "Nutrition",
+        "Food you add today gets the current time",
+        "Every food you add for today is saved with the time you added it, from Nutrition, Home and the search. Under Quick add, tap Eaten now to choose another time. Food you add to an earlier day has no time unless you set one, and earlier entries do not change.",
+      ],
+      [
+        "Nutrition",
         "The same daily intake on Home and Nutrition",
         "The top of the Nutrition page now looks like the Nutrition card on Home: the calories you have left come first, then what you ate, your goal and the macros. Today is no longer marked as incomplete, because the day is still running.",
       ],

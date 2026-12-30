@@ -206,3 +206,23 @@ test("OFF uses bounded fallback on an unavailable search and distinguishes upstr
   assert.equal(limited.statusCode,429,limited.body);
   assert.equal(calls.length,3,"No fallback after upstream rate limit");
 });
+
+test("food added today without a time was eaten now, also after a retry",async()=>{
+  const call=(method,url,payload)=>app.inject({method,url,headers:owner,payload});
+  const food=(await call("POST","/nutrition/foods",{name:"Fixture bread",brand:"",category:"",unit:"g",source:"Etikett",notes:"",
+    macros:{kcal:240,protein:8,carbs:45,fat:2}})).json();
+  const today=(await call("GET","/nutrition/day")).json().day;
+  const book=async values=>{
+    const response=await call("POST","/nutrition/entries",{day:today,foodId:food.id,quantity:100,bookingId:randomUUID(),...values});
+    assert.equal(response.statusCode,200,response.body);
+    return response.json();
+  };
+  const bookingId=randomUUID(),before=Date.now();
+  const entry=await book({bookingId});
+  assert.ok(Date.parse(entry.consumedAt)>=before&&Date.parse(entry.consumedAt)<=Date.now());
+  assert.deepEqual(await book({bookingId}),entry,"a retry keeps the first time and adds nothing");
+  assert.equal((await book({time:null})).consumedAt,null,"an unknown time can be stated");
+  assert.equal((await book({day:"2026-01-06"})).consumedAt,null,"an earlier day says nothing about the time");
+  const changed=await call("POST","/nutrition/entries",{day:today,foodId:food.id,quantity:100,bookingId,time:"00:00"});
+  assert.equal(changed.statusCode,409,"another time is a different booking");
+});

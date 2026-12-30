@@ -17,7 +17,7 @@ import {
   unusualAmount,
   type Amount,
 } from "./log-amount";
-import { kcal, loggable, searchMatches, type Food } from "./types";
+import { kcal, loggable, searchMatches, today, type Food } from "./types";
 
 export type AddDetails = { time?: string; estimated?: boolean };
 const props = defineProps<{
@@ -252,7 +252,11 @@ function pickTime(event: Event) {
               <div class="quick-food-time" :class="{ 'is-set': time }">
                 <AppIcon name="clock" :size="18" />
                 <span aria-hidden="true">{{
-                  time ? "Eaten " + time : "Eaten at"
+                  time
+                    ? "Eaten " + time
+                    : day === today()
+                      ? "Eaten now"
+                      : "Eaten at"
                 }}</span>
                 <TimePicker
                   v-model="time"

@@ -149,7 +149,10 @@ try {
     assert.equal(await editor.getByRole("button", { name: /^Log/ }).isDisabled(), true);
     await grams.fill("100000");
     await editor.getByRole("button", { name: /^Log anyway/ }).waitFor();
+    const eaten = page.locator(".quick-food-time > span[aria-hidden]");
+    assert.equal(await eaten.textContent(), "Eaten now");
     await page.getByLabel("Eaten at (optional)").fill("08:15");
+    assert.equal(await eaten.textContent(), "Eaten 08:15");
     const time = await page.locator(".quick-food-time").evaluate(el => ({ text: el.querySelector("span").getBoundingClientRect().right, clear: el.querySelector("button svg").getBoundingClientRect().left }));
     assert.ok(time.text <= time.clear, "the time and its clear button do not touch at " + width + "px");
     await page.screenshot({path:`/tmp/dacho-refinement/nutrition-${width}.png`,fullPage:true});
