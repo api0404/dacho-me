@@ -207,6 +207,44 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
 
+  // The number of foods, or a fixed list, is a setting of the card.
+  const shortcuts = card.getByRole("group", { name: /^(Most used|Your) foods$/ }).getByRole("button");
+  const sheet = page.getByRole("dialog");
+  const settings = async change => {
+    await page.getByRole("button", { name: "Customize Home" }).click();
+    await page.getByRole("button", { name: "Visibility settings for Quick add food" }).click();
+    await sheet.waitFor();
+    await change();
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  };
+  await show("full", false);
+  await settings(async () => { await sheet.getByRole("combobox", { name: "Number of foods" }).selectOption("2"); await shot("settings-most"); });
+  assert.deepEqual(await shortcuts.allInnerTexts(), ["Dates", "Orange juice"]);
+  await settings(async () => {
+    await sheet.getByRole("radio", { name: "Fixed list" }).check();
+    const rows = sheet.getByRole("list", { name: "Foods in your list" }).getByRole("listitem");
+    assert.deepEqual(await rows.allInnerTexts(), ["Dates (Fixture)", "Orange juice (fresh)"], "a new list starts with the shown foods");
+    await sheet.getByRole("searchbox").fill("cheese");
+    await sheet.getByRole("button", { name: /^Bio cheese/ }).click();
+    await sheet.getByRole("button", { name: /^Move Bio cheese.* up$/ }).click();
+    await sheet.getByRole("button", { name: /^Move Bio cheese.* up$/ }).click();
+    await sheet.getByRole("button", { name: "Remove Dates (Fixture)" }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Remove Orange juice (fresh)"); // No keyboard on a phone.
+    assert.deepEqual(await rows.allInnerTexts(), ["Bio cheese – Fixture brand with a long name", "Orange juice (fresh)"]);
+    await shot("settings-fixed");
+  });
+  assert.deepEqual(await shortcuts.allInnerTexts(), ["Bio cheese", "Orange juice"], "a food that is never logged can be in the list");
+  await page.reload();
+  await shortcuts.first().waitFor();
+  assert.deepEqual(await shortcuts.allInnerTexts(), ["Bio cheese", "Orange juice"], "the list survives a reload");
+  await shortcuts.first().click();
+  await log("Log, 400 g Bio cheese – Fixture brand with a long name");
+  await shortcuts.first().click();
+  await settings(() => sheet.getByRole("radio", { name: "Most logged" }).check());
+  assert.deepEqual(await shortcuts.allInnerTexts(), ["Dates", "Orange juice"], "the number is kept while a list is used");
+
   // Discovery also returns associations it could not rank. They do not open the card.
   const insight = { id: "curated", label: "Fixture association", spearman: null, pairedSamples: 0, coverage: 0, score: null };
   const insightCard = page.locator("[data-home-card=insight]");

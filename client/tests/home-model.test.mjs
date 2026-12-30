@@ -374,3 +374,13 @@ test("quick add loads the day and the goal it compares an amount with", () => {
   assert.equal(needs.foods, true);
   assert.equal(needs.nutritionDay, true);
 });
+test("the foods of quick add survive a reload, and damaged settings do not", () => {
+  const restore = quickFood => restoreHomeLayout([{ id: "quick-food", visible: true, quickFood }])[0].quickFood;
+  const saved = { source: "fixed", count: 8, foodIds: ["b", "a"] };
+  assert.deepEqual(restore(saved), saved);
+  assert.deepEqual(restore({ source: "most-logged", count: 99, foodIds: ["a", "a", 7, ""] }), { source: "most-logged", foodIds: ["a"] });
+  assert.equal(restore({ source: "fixed", foodIds: Array.from({ length: 20 }, (_, i) => "food" + i) }).foodIds.length, 12);
+  assert.equal(restore({ source: "other" }), undefined);
+  assert.equal(restore(undefined), undefined);
+  assert.equal(restoreHomeLayout([{ id: "weight", visible: true, quickFood: saved }])[0].quickFood, undefined);
+});

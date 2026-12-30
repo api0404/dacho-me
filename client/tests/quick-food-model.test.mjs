@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amountScale, firstAmount, otherUnit, quickFoods, scaleOffset, scaleValue, shortFoodName } from "../src/features/home/quickFood.ts";
+import { amountScale, chosenFoods, firstAmount, otherUnit, quickFoods, scaleOffset, scaleValue, shortFoodName } from "../src/features/home/quickFood.ts";
 
 const make = (name, more) => ({ id: name, name, unit: "g", favorite: false, uses: 0, portions: [], typical: null, suggested: null, amountPerPiece: null,
   macros: { kcal: 100, protein: 1, carbs: 1, fat: 1 }, ...more });
@@ -58,4 +58,14 @@ test("changing the unit keeps the amount and shows exactly what is logged", () =
   assert.deepEqual(otherUnit(date, { unit: "base", value: 140 }), { unit: "piece", value: 16 });
   assert.deepEqual(otherUnit(date, { unit: "base", value: 1 }), { unit: "piece", value: 1 });
   assert.equal(otherUnit(make("butter"), { unit: "base", value: 20 }), undefined);
+});
+test("a card shows the chosen number of foods, or a fixed list in its own order", () => {
+  const foods = Array.from({ length: 14 }, (_, i) => make("Food " + String(i).padStart(2, "0"), { uses: 20 - i }));
+  const ids = choice => chosenFoods(foods, choice).map(food => food.id);
+  assert.equal(ids().length, 5);
+  assert.equal(ids({ source: "most-logged", count: 8 }).length, 8);
+  assert.deepEqual(ids({ source: "most-logged", count: 2, foodIds: ["Food 09"] }), ["Food 00", "Food 01"], "a kept list waits until it is chosen");
+  assert.deepEqual(ids({ source: "fixed", count: 2, foodIds: ["Food 09", "deleted", "Food 00", "Food 03"] }), ["Food 09", "Food 00", "Food 03"]);
+  assert.deepEqual(ids({ source: "fixed" }), ids(), "an empty list falls back to the most logged foods");
+  assert.deepEqual(ids({ source: "fixed", foodIds: ["deleted"] }), []);
 });

@@ -22,3 +22,16 @@ test("client Home registry and shared server/MCP layout contract accept the same
     assert.equal(homeLayout.safeParse([{...original,id:"noncanonical-fixture"}]).success,widget.repeatable===true,widget.type+" custom ID");
   }
 });
+
+test("Quick add accepts a number of foods or a fixed list and rejects anything else",()=>{
+  const widget=widgetRegistry.find(w=>w.type==="quick-food"),id="421c198e-f614-8148-b080-e8e29df69e68";
+  const accepts=quickFood=>homeLayout.safeParse([{...card(widget),quickFood}]).success;
+  assert.equal(accepts({source:"most-logged",count:12}),true);
+  assert.equal(accepts({source:"fixed",count:5,foodIds:[id]}),true);
+  assert.equal(accepts({source:"most-logged",count:0}),false);
+  assert.equal(accepts({source:"most-logged",count:13}),false);
+  assert.equal(accepts({source:"fixed",foodIds:[id,id]}),false);
+  assert.equal(accepts({source:"fixed",foodIds:["dates"]}),false);
+  assert.equal(accepts({source:"other"}),false);
+  assert.equal(accepts({source:"fixed",note:"x"}),false);
+});
