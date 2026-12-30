@@ -15,6 +15,7 @@ import { browserSession } from "../../shared/browserSession";
 import { signInUrl, signOutBrowser } from "../../shared/session";
 import DeleteAccountDialog from "./DeleteAccountDialog.vue";
 import AccountSecurity from "./AccountSecurity.vue";
+import PersonalDetails from "./PersonalDetails.vue";
 import JsonExportButton from "../../shared/JsonExportButton.vue";
 import "./account.css";
 
@@ -369,6 +370,7 @@ onMounted(async () => {
               </button>
             </form>
           </section>
+          <PersonalDetails />
           <section
             id="account-calendar"
             class="dashboard-panel dashboard-inset"

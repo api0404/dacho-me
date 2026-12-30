@@ -48,7 +48,7 @@ export const settingsGroups: SettingsGroup[] = [
       {
         key: "account",
         title: "Account",
-        description: "Profile, time zone and security",
+        description: "Profile, personal details, time zone and security",
         icon: "account",
       },
       {

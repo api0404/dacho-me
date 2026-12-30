@@ -204,7 +204,13 @@ export function tabHref(root: string) {
 }
 export function navigate(
   href: string,
-  options: { replace?: boolean; restore?: boolean; direction?: string } = {},
+  options: {
+    replace?: boolean;
+    restore?: boolean;
+    /** Stay at this position, for a link that changes only part of the page. */
+    keepScroll?: boolean;
+    direction?: string;
+  } = {},
 ) {
   const target = canonicalNavigation(new URL(href, location.href));
   if (target.origin !== location.origin) {
@@ -233,7 +239,13 @@ export function navigate(
       : "pushState"
   ](state, "", target.href);
   document.documentElement.dataset.navigation = options.direction || "forward";
-  publish(options.restore ? savedScroll(target.href) : 0);
+  publish(
+    options.keepScroll
+      ? window.scrollY
+      : options.restore
+        ? savedScroll(target.href)
+        : 0,
+  );
   window.dispatchEvent(new PopStateEvent("popstate", { state }));
 }
 export function switchTab(root: string) {

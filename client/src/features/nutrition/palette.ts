@@ -23,6 +23,19 @@ export const nutritionPalette: PaletteModule = {
       keywords: ["Verlauf", "Ernährungsverlauf"],
     },
     {
+      title: "Nutrients",
+      href: "/nutrition#nutrients",
+      keywords: [
+        "Nährstoffe",
+        "Mikronährstoffe",
+        "Vitamine",
+        "Vitamins",
+        "Mineralstoffe",
+        "Minerals",
+        "Omega-3",
+      ],
+    },
+    {
       title: "Foods",
       href: "/nutrition#foods",
       keywords: ["Lebensmittel", "Katalog", "Catalog", "Produkte", "Products"],

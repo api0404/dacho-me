@@ -9,6 +9,11 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Nutrition",
+        "See your vitamins and minerals",
+        "The new Nutrients tab shows what you get on an average complete day over 7, 30 or 90 days, compared with the values of DGE/ÖGE, EFSA or NASEM for your age and sex. What is low or close to an upper limit comes first, with the foods behind it. Tap a nutrient for the last five weeks, its biggest sources and where the target comes from. For vitamin D and omega-3 you can try out what more fish or eggs would change. Enter your date of birth and sex in Settings under Account, and choose the source under Tracking preferences. Without date of birth and sex you see the amounts without a rating. A connected assistant gets the same ratings, but not your date of birth.",
+      ],
+      [
+        "Nutrition",
         "Vitamins and minerals through an assistant",
         "Connected assistants can now link each of your foods once to the German BLS food database, with several ingredients for a dish. From then on they can read vitamins, minerals, fiber and omega-3 for any period, including food you logged earlier, with the biggest sources and the foods that still need a link. You see how much of your calories the numbers cover and how much rests on estimates. Unknown values stay unknown and do not count as zero. Your calories, macros and entries do not change.",
       ],

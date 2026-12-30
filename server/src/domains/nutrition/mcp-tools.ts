@@ -37,7 +37,7 @@ import {
 } from "./data.js";
 import { mappingStatuses, readMapping, saveComponents } from "./components.js";
 import { searchReferenceFoods } from "./discovery.js";
-import { readNutrients } from "./nutrients.js";
+import { readNutrients } from "./nutrient-report.js";
 import {
   findNutritionFoods,
   readNutritionDayBalance,
@@ -316,6 +316,16 @@ const mappingOutput = {
   macroWarnings: macroWarningsOutput,
 };
 const share = z.number().nullable();
+const assessmentOutput = z.object({
+  averagePerDay: z.number().nullable(),
+  coveragePercent: share,
+  target: z.number().nullable(),
+  upperLimit: z.number().nullable(),
+  guideline: z.number().nullable(),
+  percentOfTarget: z.number().nullable(),
+  status: z.enum(["low", "close", "ok", "near", "above"]).nullable(),
+  reason: z.string().nullable(),
+});
 const nutrientOutput = z.object({
   code: z.string(),
   name: z.string(),
@@ -340,6 +350,7 @@ const nutrientOutput = z.object({
       estimated: z.boolean(),
     }),
   ),
+  assessment: assessmentOutput.nullable(),
 });
 const batchIndex = { index: z.number().int() };
 const averageOutput = z.record(
@@ -644,7 +655,7 @@ export function registerNutritionTools(
       {
         title: "Get vitamins, minerals and other nutrients",
         description:
-          "Calculate nutrients from logged amounts and the reference components of each food, for up to 366 days (default: the last 7 days including today). Null means unknown, never zero. total is the known amount and therefore a minimum while coveragePercent is below 100. coveragePercent is the share of logged calories from entries whose value is fully known; entries without calories do not affect it. completeDays averages days marked complete. estimatedPercent is the share of the amount that comes from estimated mappings. partialEntries and unknownEntries are mapped entries with some or all values missing in the reference. traceEntries contain traces too small to quantify, counted as 0. unmapped lists foods that are not counted, highest calories first; map them with set_food_components. Values are not a medical assessment.",
+          "Calculate nutrients from logged amounts and the reference components of each food, for up to 366 days (default: the last 7 days including today). Null means unknown, never zero. total is the known amount and therefore a minimum while coveragePercent is below 100. coveragePercent is the share of logged calories from entries whose value is fully known; entries without calories do not affect it. completeDays averages days marked complete. estimatedPercent is the share of the amount that comes from estimated mappings. partialEntries and unknownEntries are mapped entries with some or all values missing in the reference. traceEntries contain traces too small to quantify, counted as 0. unmapped lists foods that are not counted, highest calories first; map them with set_food_components. assessment compares each nutrient with the reference values that the user chose in Settings, exactly like the Nutrients page. It uses only complete days before today, so its averagePerDay can differ from completeDays.average. status is low (below 80% of the target after allowing for coverage), close (just below), ok (target reached, or within the guideline), near (at least 80% of the upper limit) or above (over the guideline, sodium only). A null status has a reason. target, upperLimit and guideline are per day in the unit of the nutrient. epaDha is the sum of EPA and DHA, which are rated together. The top-level assessment names source and age group and counts how many of the rated nutrients are covered, always over all of them, also when you select nutrients. Without date of birth or sex every assessment is null and note says why. Values are not a medical assessment.",
         inputSchema: {
           start: day.optional(),
           end: day.optional(),
@@ -674,6 +685,28 @@ export function registerNutritionTools(
           trackedDays: z.number().int(),
           completeDays: z.number().int(),
           nutrients: z.array(nutrientOutput),
+          epaDha: z
+            .object({
+              name: z.string(),
+              unit: z.string(),
+              averagePerDay: z.number().nullable(),
+              coveragePercent: share,
+              assessment: assessmentOutput.nullable(),
+            })
+            .nullable(),
+          assessment: z.object({
+            source: z.string(),
+            ageGroup: z
+              .object({
+                from: z.number().int(),
+                to: z.number().int().nullable(),
+              })
+              .nullable(),
+            completeDays: z.number().int(),
+            covered: z.number().int().nullable(),
+            rated: z.number().int().nullable(),
+            note: z.string().nullable(),
+          }),
           unmapped: z.array(
             z.object({
               ...foodIdentity,

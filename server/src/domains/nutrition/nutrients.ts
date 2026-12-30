@@ -1,13 +1,7 @@
 import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
-import {
-  macroWarnings,
-  readMappings,
-  readValue,
-  type Mapping,
-} from "./components.js";
+import { macroWarnings, readValue, type Mapping } from "./components.js";
 import { nutritionDayComplete, type Entry } from "./data.js";
-import { nutritionDays } from "./queries.js";
 
 // Shown unless the caller names other BLS components. Units come from the data.
 const defaultNutrients: Record<string, string> = {
@@ -45,10 +39,14 @@ const defaultNutrients: Record<string, string> = {
 };
 
 export type Nutrient = { code: string; name: string; unit: string };
-type NutrientDay = { day: string; completeness: string; entries: Entry[] };
+export type NutrientDay = {
+  day: string;
+  completeness: string;
+  entries: Entry[];
+};
 type Reason = "no_food" | "not_mapped" | "unit_mismatch" | "no_quantity";
 
-const precise = (value: number) => Number(value.toPrecision(6));
+export const precise = (value: number) => Number(value.toPrecision(6));
 const percent = (part: number, whole: number) =>
   whole > 0 ? Math.round((part / whole) * 1000) / 10 : null;
 
@@ -247,7 +245,10 @@ export function computeNutrients(
 }
 
 /** Every BLS row lists all components, so one row describes them. */
-async function referenceNutrients(requested?: string[]) {
+export async function referenceNutrients(
+  requested?: string[],
+  skipUnknown = false,
+) {
   const { rows } = await postgresConnection().query<{
     release: string;
     code: string;
@@ -261,7 +262,7 @@ async function referenceNutrients(requested?: string[]) {
   if (!rows.length) return { release: null, nutrients: [] };
   const known = new Map(rows.map((row) => [row.code, row]));
   const unknown = (requested ?? []).filter((code) => !known.has(code));
-  if (unknown.length)
+  if (unknown.length && !skipUnknown)
     throw new HttpError(
       400,
       `Unknown nutrient codes: ${unknown.join(", ")}. Use BLS component codes such as FE, MG or VITB12.`,
@@ -280,42 +281,5 @@ async function referenceNutrients(requested?: string[]) {
         return [{ code, name, unit: row.unit }];
       },
     ),
-  };
-}
-
-export async function readNutrients(
-  user: string,
-  start: string,
-  end: string,
-  options: {
-    nutrients?: string[];
-    sourceLimit: number;
-    unmappedLimit: number;
-  },
-) {
-  const { release, nutrients } = await referenceNutrients(options.nutrients);
-  const days = await nutritionDays(user, start, end);
-  const foodIds = new Set(
-    days.flatMap((day) => day.entries.flatMap((entry) => entry.foodId ?? [])),
-  );
-  const mappings = await readMappings(
-    user,
-    [...foodIds],
-    nutrients.map((nutrient) => nutrient.code),
-  );
-  const { unmapped, ...result } = computeNutrients(
-    days,
-    mappings,
-    nutrients,
-    options.sourceLimit,
-  );
-  return {
-    start,
-    end,
-    // Null until an operator has imported the BLS reference data.
-    referenceRelease: release,
-    ...result,
-    unmapped: unmapped.slice(0, options.unmappedLimit),
-    unmappedCount: unmapped.length,
   };
 }
