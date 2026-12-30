@@ -22,6 +22,8 @@ export function affectedDomains(path?: string): readonly RecordDomain[] {
   const domain =
     recordDomain(path) ??
     (path.startsWith("/api/boostcamp/") ? "training" : undefined);
+  // Nutrition derives its nutrient targets from age and sex.
+  if (path === "/api/account/personal-details") return ["nutrition"];
   if (/^\/api\/(files|collections|bundles)(?:\/|\?|$)/.test(path))
     return ["fitness-media"];
   if (domain === "goals") return ["goals", "weight"];

@@ -48,6 +48,7 @@ import { undoEntry } from "../palette/undo";
 import DailyIntake from "./DailyIntake.vue";
 import { dailyIntake } from "./daily-intake";
 import NutritionHistory from "./NutritionHistory.vue";
+import NutrientsView from "./NutrientsView.vue";
 import {
   completenessLabel,
   entryAmount,
@@ -68,14 +69,16 @@ import {
 import "./tracker.css";
 
 const props = defineProps<{ settingsOnly?: boolean }>();
-const tabs = ["Today", "History", "Foods"] as const;
+const tabs = ["Today", "History", "Nutrients", "Foods"] as const;
 type Tab = (typeof tabs)[number] | "Settings";
 const { url: nutritionUrl } = useLocationUrl();
 const locationHash = computed(() => nutritionUrl.value.hash.slice(1));
 const currentTab = (): Tab =>
   props.settingsOnly
     ? "Settings"
-    : (tabs.find((tab) => tab.toLowerCase() === locationHash.value) ?? "Today");
+    : (tabs.find(
+        (tab) => tab.toLowerCase() === locationHash.value.split(":")[0],
+      ) ?? "Today");
 const tab = ref<Tab>(currentTab());
 let currentDay = today();
 function routeDay() {
@@ -913,6 +916,8 @@ onActivated(() => {
         @select-day="chooseDate"
         @day-options="optionsDate = $event"
       />
+
+      <NutrientsView v-if="tab === 'Nutrients'" />
 
       <section
         class="page-section-flush"

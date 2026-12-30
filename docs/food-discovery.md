@@ -46,7 +46,7 @@ The workbook has no number for some amounts. `-` means that BLS has no informati
 
 ## Food components and nutrients
 
-Each personal food is mapped once to BLS codes. After that, SQL and TypeScript calculate everything; no model is involved. There is no UI yet, only [MCP](mcp-connector.md).
+Each personal food is mapped once to BLS codes. After that, SQL and TypeScript calculate everything; no model is involved. The results are available in Nutrition → Nutrients (see below) and over [MCP](mcp-connector.md).
 
 - `nutrition.food_mappings` holds one header per food: unit (g or ml), status (`estimated` or `verified`) and revision. A verified header without components states that the food adds no nutrients, for example creatine.
 - `nutrition.food_components` holds BLS codes with grams per 100 g or 100 ml of the food. Dishes have several rows, and a code can belong to many foods. The grams include density, so 100 ml of milk are about 103 g, and they do not have to add up to 100.
@@ -62,6 +62,31 @@ The calculation in `nutrients.ts` follows these rules:
 - `estimatedPercent` is the share of the amount that comes from estimated mappings.
 - Food macros are compared with those of the components. Differences above 20 % and above 20 kcal or 3 g per 100 g/ml produce a warning and do not block saving.
 
+### Nutrients view
+
+`GET /nutrition/nutrients?days=7|30|90` returns everything the view shows. `nutrient-view.ts` reuses `computeNutrients`; the client only formats and draws. All verdicts come from `assessNutrients` in `nutrient-assessment.ts`, which `get_nutrients` uses as well, so page and assistant always agree.
+
+- Only complete days before the account's current day count. Today is left out because a running day is complete by default. The amount is the total divided by all complete days.
+- EPA and DHA are one sum. Its coverage is the lower one of the two.
+- The status is decided in this order: sodium above its guideline, at least 80% of an upper limit, target reached, amount divided by coverage below 80% of the target (low), otherwise just below. Without a known amount or any coverage there is no status.
+- Below 95% coverage the view shows `≥`. Selenium, fluoride, chloride and nutrients without a target in the chosen source are never rated.
+- Sentences come from templates in `nutrient-text.ts`. "No fish logged" appears only if no logged food in the period has a fish component. `isFish` covers BLS group T, the dishes in Y6 (without snails) and a reviewed list of dishes in other groups. Check that list when a new BLS release is imported. A food without a mapping cannot be recognized as fish.
+- "What would change it?" calculates its portions from the imported BLS rows and stores nothing.
+- An account without BLS data, complete days or mapped foods gets an explanation instead of numbers.
+
+### Reference values
+
+`nutrient-references.ts` holds the targets, upper limits and guidelines of DGE/ÖGE, EFSA and NASEM by sex and age from 15, with the page of every value and the date it was checked. The version is that date. When you change a value, read the official page again and update both.
+
+- DGE and ÖGE publish no upper limits, so their profile uses those of EFSA. EFSA groups change at 18, also inside the DGE group from 15 to 18.
+- Limits that only cover supplements, added forms or retinol are left out: magnesium, folic acid, niacin, preformed vitamin A and the NASEM limit for vitamin E.
+- For iron and manganese EFSA gives a safe level of intake instead of an upper limit. It is used as the limit and labelled in the detail.
+- DGE gives no fiber value below 19, and no value for EPA and DHA. The latter uses the EFSA value and says so.
+- The NASEM values were read from the tables of Health Canada, because the NASEM pages refuse automated requests.
+- Iron for women changes with menopause. The view assumes 51. Pregnancy and breastfeeding are not covered.
+
+`nutrition.reference_profiles` stores only the chosen source. Date of birth and sex are account details in `identity.personal_details` (`/account/personal-details`, Settings → Account). The age group is calculated from the date of birth and the account's day and never stored. Development sync copies neither table.
+
 BLS values describe average foods. Fortified products and supplements have no matching BLS code, so do not map them to a plain food if the added nutrients matter.
 
 ## Data sources and licenses
@@ -72,6 +97,6 @@ BLS values describe average foods. Fortified products and supplements have no ma
 
 ## Implementation scope
 
-This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration, a UI for micronutrients, intake recommendations, recipes and reusable meals are follow-up work. Importing a BLS food does not map it automatically. The micronutrients in `food_imports.reference_snapshot` are kept for reference; `get_nutrients` reads the current BLS table.
+This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration, recipes and reusable meals are follow-up work. Importing a BLS food does not map it automatically. The micronutrients in `food_imports.reference_snapshot` are kept for reference; `get_nutrients` reads the current BLS table.
 
 Regression fixtures cover missing versus zero nutrients, independent account imports, concurrent retry, reference changes versus historical entries, and mocked OFF barcode, text-search, fallback and rate-limit calls. Live provider availability is not established by these fixtures. Run the repository's full validation and test the actual BLS download and iPhone flow before deployment.

@@ -10,6 +10,8 @@ import {
   withDayTargets,
 } from "./queries.js";
 import { importReference, searchBls, searchOff } from "./discovery.js";
+import { readProfile, saveSource } from "./nutrient-assessment.js";
+import { nutrientPeriods, readNutrientView } from "./nutrient-view.js";
 import {
   catalog,
   createEntry,
@@ -156,4 +158,21 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     const { goals } = await setGoals(user(request), object(request.body));
     return { goals };
   });
+
+  app.get<{ Querystring: { days?: string } }>(
+    "/nutrition/nutrients",
+    (request) => {
+      const period = nutrientPeriods.find(
+        (days) => String(days) === (request.query.days ?? "30"),
+      );
+      if (!period) throw new HttpError(400, "Choose 7, 30 or 90 days.");
+      return readNutrientView(user(request), period);
+    },
+  );
+  app.get("/nutrition/nutrient-profile", (request) =>
+    readProfile(user(request)),
+  );
+  app.put("/nutrition/nutrient-profile", (request) =>
+    saveSource(user(request), object(request.body).source),
+  );
 }

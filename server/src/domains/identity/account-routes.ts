@@ -28,6 +28,12 @@ import { scopeEnabled } from "../integrations/scopes.js";
 import { requireBrowser } from "./authorization.js";
 import { avatarFileName, isProtectedAccount } from "./account-deletion.js";
 import { modulesFor } from "./modules.js";
+import {
+  personalDetails,
+  savePersonalDetails,
+  sexes,
+  type PersonalDetails,
+} from "./personal-details.js";
 import { avatarMime } from "./public-pages.js";
 
 const avatarDir = path.join(dataDir, "avatars");
@@ -112,6 +118,26 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     },
     (request) =>
       setAccountTimezone(request.principal!.id, request.body.timezone),
+  );
+  app.get("/account/personal-details", (request) =>
+    personalDetails(request.principal!.id),
+  );
+  app.put<{ Body: PersonalDetails }>(
+    "/account/personal-details",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["birthDate", "sex"],
+          additionalProperties: false,
+          properties: {
+            birthDate: { type: ["string", "null"], maxLength: 10 },
+            sex: { enum: [...sexes, null] },
+          },
+        },
+      },
+    },
+    (request) => savePersonalDetails(request.principal!.id, request.body),
   );
   app.get("/account/assistant-guide", async (request) => {
     const user = request.principal!.id;

@@ -23,6 +23,7 @@ test("one dependency map covers mutation invalidation for cache and retained vie
  assert.deepEqual(affectedDomains('/api/boostcamp/sync'),['training','goals','fitness-media']);
  assert.deepEqual(affectedDomains('/api/nutrition/entries'),['nutrition']);
  assert.deepEqual(affectedDomains('/api/account/profile'),[]);
+ assert.deepEqual(affectedDomains('/api/account/personal-details'),['nutrition']);
  assert.deepEqual(affectedDomains('/api/files/id'),['fitness-media']);
  assert.deepEqual(affectedDomains('/api/fitness-media/body'),['fitness-media']);
  assert.deepEqual(affectedDomains('/api/journal/entries'),['journal']);

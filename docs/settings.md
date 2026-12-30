@@ -2,8 +2,8 @@
 
 Settings groups follow tasks rather than tracker modules.
 
-- Personal: Account, Appearance, Workspace devices.
-- Configuration: Tracking preferences (nutrition, bedtime and gym display), Places (zones and reconstruction), Activity rules (Places sport suggestions and digital categories), Journal (metrics, defaults and reminders).
+- Personal: Account (profile, date of birth and sex, time zone, security), Appearance, Workspace devices.
+- Configuration: Tracking preferences (nutrition, nutrient targets, bedtime and gym display), Places (zones and reconstruction), Activity rules (Places sport suggestions and digital categories), Journal (metrics, defaults and reminders).
 - System: Integrations (provider connections, device pairing and AI access), Data & privacy (retention, exports and deletion).
 
 Places device, preference and privacy views and Digital Activity device, category and privacy views reuse the same scoped editors as their contextual views. The legacy module settings views remain compatible with existing device pairing and diagnostics links. Journal configuration uses the shared metric and reminder editor. Upload settings no longer repeat the AI assistant panel. Existing settings URLs for nutrition and activity resolve to Tracking preferences, and the old body settings link resolves to Goals.

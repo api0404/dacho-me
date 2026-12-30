@@ -25,6 +25,8 @@ import { requireBrowser } from "./authorization.js";
 import { ownedPublicPages } from "./public-pages.js";
 import { archivedProjects } from "./archived-projects.js";
 import { modulesFor } from "./modules.js";
+import { personalDetails } from "./personal-details.js";
+import { readProfile } from "../nutrition/nutrient-assessment.js";
 
 async function accountData(user: string) {
   const db = postgresConnection();
@@ -85,6 +87,7 @@ async function accountData(user: string) {
   ).rows;
   return {
     profile,
+    personalDetails: await personalDetails(user),
     notion,
     assistantGuide: await readGuide(user),
     journal: await exportJournal(user),
@@ -187,24 +190,27 @@ async function trackerData(user: string, tracker: Tracker) {
       ...weights,
     };
   }
-  const [foods, entries, targets, history, reports] = await Promise.all([
-    catalog(user),
-    range(user, "1900-01-01", "9999-12-31"),
-    readGoals(user),
-    targetHistory(user),
-    postgresConnection().query(
-      `
+  const [foods, entries, targets, history, nutrients, reports] =
+    await Promise.all([
+      catalog(user),
+      range(user, "1900-01-01", "9999-12-31"),
+      readGoals(user),
+      targetHistory(user),
+      readProfile(user),
+      postgresConnection().query(
+        `
       SELECT day::text,name,kcal,protein,carbs,fat,min_kcal,max_kcal,weight_kg,completeness,confidence,notes,source
       FROM nutrition.reported_days WHERE user_id=$1 ORDER BY day,id
     `,
-      [user],
-    ),
-  ]);
+        [user],
+      ),
+    ]);
   return {
     foods,
     entries,
     targets,
     targetHistory: history,
+    nutrientSource: nutrients.source,
     reportedDays: reports.rows,
   };
 }

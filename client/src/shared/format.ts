@@ -37,6 +37,13 @@ const weights = new Intl.NumberFormat(undefined, {
 export const formatWeight = (value: number) => weights.format(value);
 export const formatCalories = (value: number | null | undefined) =>
   formatNumber(value, 0);
+const dayMonths = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+export const formatDayMonth = (day: string) =>
+  dayMonths.format(new Date(day + "T12:00:00Z"));
 export const formatDate = (day: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))
     ? dates.format(new Date(day + "T12:00:00Z"))
