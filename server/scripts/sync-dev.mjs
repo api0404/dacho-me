@@ -32,6 +32,8 @@ const tables = [
   "skiline.days",
   "nutrition.foods",
   "nutrition.food_imports",
+  "nutrition.food_mappings",
+  "nutrition.food_components",
   "nutrition.days",
   "nutrition.entries",
   "nutrition.reported_days",

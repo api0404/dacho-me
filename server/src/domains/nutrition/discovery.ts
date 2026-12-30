@@ -31,6 +31,25 @@ const blsSelect = `b.code AS id, b.name, '' AS brand, 'g' AS unit,
   b.release, 'bls' AS provider, '${blsUrl}' AS "sourceUrl"`;
 
 export async function searchBls(user: string, query: string) {
+  const { foods, available } = await searchReferenceFoods(
+    user,
+    query,
+    24,
+    false,
+  );
+  return {
+    foods: foods.map(({ englishName: _name, foodId: _id, ...food }) => food),
+    available,
+  };
+}
+
+/** Reference foods with the personal food they were imported as, if any. */
+export async function searchReferenceFoods(
+  user: string,
+  query: string,
+  limit: number,
+  includeImported = true,
+) {
   const normalized = normalizeFoodSearch(query)
     .replace(/\brinderfaschiertes\b/g, "rind hackfleisch")
     .replace(/\bfaschiertes\b/g, "hackfleisch")
@@ -42,22 +61,21 @@ export async function searchBls(user: string, query: string) {
   if (normalized.length < 2) return { foods: [], available: true };
   const db = postgresConnection();
   const [results, status] = await Promise.all([
-    db.query<Reference>(
+    db.query<Reference & { englishName: string; foodId: string | null }>(
       `
-      SELECT ${blsSelect}
+      SELECT ${blsSelect}, b.english_name AS "englishName", i.food_id AS "foodId"
       FROM nutrition.bls_foods b
-      WHERE NOT EXISTS (
-        SELECT 1 FROM nutrition.food_imports i
-        WHERE i.user_id=$1 AND i.provider='bls' AND i.external_id=b.code
-      )
+      LEFT JOIN nutrition.food_imports i
+        ON i.user_id=$1 AND i.provider='bls' AND i.external_id=b.code
+      WHERE ($4 OR i.food_id IS NULL)
       AND NOT EXISTS (
         SELECT 1 FROM unnest($2::text[]) term WHERE strpos(b.search_text,term)=0
       )
       ORDER BY (lower(b.name)=$3) DESC, starts_with(b.search_text,$3) DESC,
         (strpos(b.search_text,$3)>0) DESC, length(b.name),b.name,b.code
-      LIMIT 24
+      LIMIT $5
     `,
-      [user, normalized.split(" "), normalized],
+      [user, normalized.split(" "), normalized, includeImported, limit],
     ),
     db.query<{ available: boolean }>(
       "SELECT EXISTS (SELECT 1 FROM nutrition.bls_foods) AS available",

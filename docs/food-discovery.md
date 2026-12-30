@@ -39,7 +39,29 @@ Check after import:
 SELECT release,count(*) FROM nutrition.bls_foods GROUP BY release;
 ```
 
-Expected for the documented BLS 4.0 package: 7,140 food records. The actual downloadable workbook has not yet been exercised in this implementation environment; run and verify the import before marking the feature live.
+Expected for the documented BLS 4.0 package: 7,140 food records. On 2026-12-30 the official workbook was imported into a disposable database: 7,140 foods, with 5,677 trace markers and 110,083 `-` cells kept in `raw`. Run the check above on the live database as well.
+
+The workbook has no number for some amounts. `-` means that BLS has no information. `TR`, `<LOD`, `<LOQ` and `<LOD or <LOQ` mark traces that are too small to quantify. Both kinds have `value: null`; the original text is kept in `raw`. The nutrient analysis reads traces from `raw` as a known amount of about zero and counts them separately. An import made before this analysis existed already contains `raw`, so it does not have to be repeated. The importer also accepts a numeric limit such as `< 0,1` and stops at any other text, so that a new marker cannot silently become a missing value.
+
+## Food components and nutrients
+
+Each personal food is mapped once to BLS codes. After that, SQL and TypeScript calculate everything; no model is involved. There is no UI yet, only [MCP](mcp-connector.md).
+
+- `nutrition.food_mappings` holds one header per food: unit (g or ml), status (`estimated` or `verified`) and revision. A verified header without components states that the food adds no nutrients, for example creatine.
+- `nutrition.food_components` holds BLS codes with grams per 100 g or 100 ml of the food. Dishes have several rows, and a code can belong to many foods. The grams include density, so 100 ml of milk are about 103 g, and they do not have to add up to 100.
+- There is no foreign key to `nutrition.bls_foods`, because the importer empties that table. Codes are checked when a mapping is saved. If a later release drops a code, the mapping stays, its values become unknown and `get_nutrients` lists the code under `warnings`.
+
+The calculation in `nutrients.ts` follows these rules:
+
+- The amount is entry quantity × component grams × BLS value, read live. Nothing is stored with the entry, so correcting a mapping also changes past days. Food macros and entries are never written.
+- An entry counts only if its unit equals the unit of the mapping. After a food changes between g and ml, new entries are listed as `unit_mismatch` until the mapping is saved again in the new unit. Entries in the old unit then drop out.
+- Unknown is null, never 0. If one component of a dish is unknown, the known part is added to the total, but the entry does not count as covered.
+- `coveragePercent` is the share of logged calories from fully known entries. Entries without a food or mapping are not covered. Salt, water and supplements have no calories and barely show up in this number; check `unmapped`, `partialEntries` and `unknownEntries` as well.
+- The average uses days marked complete on which at least one amount is known.
+- `estimatedPercent` is the share of the amount that comes from estimated mappings.
+- Food macros are compared with those of the components. Differences above 20 % and above 20 kcal or 3 g per 100 g/ml produce a warning and do not block saving.
+
+BLS values describe average foods. Fortified products and supplements have no matching BLS code, so do not map them to a plain food if the added nutrients matter.
 
 ## Data sources and licenses
 
@@ -49,6 +71,6 @@ Expected for the documented BLS 4.0 package: 7,140 food records. The actual down
 
 ## Implementation scope
 
-This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration, full entry-level micronutrient snapshots and analytics, recipes and reusable meals are follow-up work. The original source micronutrients are retained with each imported reference but are not yet treated as measured intake.
+This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration, a UI for micronutrients, intake recommendations, recipes and reusable meals are follow-up work. Importing a BLS food does not map it automatically. The micronutrients in `food_imports.reference_snapshot` are kept for reference; `get_nutrients` reads the current BLS table.
 
 Regression fixtures cover missing versus zero nutrients, independent account imports, concurrent retry, reference changes versus historical entries, and mocked OFF barcode, text-search, fallback and rate-limit calls. Live provider availability is not established by these fixtures. Run the repository's full validation and test the actual BLS download and iPhone flow before deployment.

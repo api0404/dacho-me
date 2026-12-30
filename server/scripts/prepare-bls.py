@@ -85,6 +85,22 @@ def number(value):
     return None
 
 
+# BLS 4.0 marks amounts that are too small to quantify as TR, <LOD or <LOQ. Such a
+# trace is not a missing value ("-"). Both stay null here because neither has a
+# number, and the marker is kept in raw so that the nutrient analysis can tell
+# them apart. Also accept a numeric limit such as "< 0,1".
+TRACE = re.compile(r"TR|<\s*(?:LOD|LOQ|\d+(?:[.,]\d+)?)(?:\s+or\s+<\s*(?:LOD|LOQ))?")
+MISSING = "-"
+
+
+def marker(raw):
+    """The text of a cell without a number, or None if the cell is empty."""
+    text = "" if raw is None else str(raw).strip()
+    if text and text != MISSING and not TRACE.fullmatch(text):
+        raise ValueError(f"Unexpected BLS value: {text[:40]!r}")
+    return text or None
+
+
 def parse(data):
     book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
@@ -125,8 +141,9 @@ def parse(data):
                             "origin": "" if origin is None else str(origin),
                             "reference": "" if reference is None else str(reference),
                         }
-                        if value is None and raw not in (None, ""):
-                            nutrients[component]["raw"] = str(raw)
+                        text = marker(raw) if value is None else None
+                        if text:
+                            nutrients[component]["raw"] = text
                     macros = {key: nutrients[component]["value"] for key, component in MACROS.items()}
                     for key, value in macros.items():
                         if value is not None and value > (1000 if key == "kcal" else 100):

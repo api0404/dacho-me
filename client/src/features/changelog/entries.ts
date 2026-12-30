@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-30",
     changes: [
       [
+        "Nutrition",
+        "Vitamins and minerals through an assistant",
+        "Connected assistants can now link each of your foods once to the German BLS food database, with several ingredients for a dish. From then on they can read vitamins, minerals, fiber and omega-3 for any period, including food you logged earlier, with the biggest sources and the foods that still need a link. You see how much of your calories the numbers cover and how much rests on estimates. Unknown values stay unknown and do not count as zero. Your calories, macros and entries do not change.",
+      ],
+      [
         "Home",
         "Quick add shows what you eat most",
         "The card lists the foods you logged most in the last 30 days. Favorites fill places that are left. Tap a food, then slide a scale to the amount or type it. The amounts you log most often are marked on the scale. You see the calories, macros and share of your daily goal before you log. In the widget settings you choose how many foods are shown, or set up a fixed list of up to twelve in your own order. Undo is available for ten seconds, and unusually large amounts show a warning.",
