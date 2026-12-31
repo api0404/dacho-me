@@ -4,12 +4,7 @@ import { z } from "zod";
 import { accountTimezone } from "../../shared/account-calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
-import {
-  failureFields,
-  pageInput,
-  pageOf,
-  toolFailure,
-} from "../integrations/tool-contract.js";
+import { pageInput, pageOf } from "../integrations/tool-contract.js";
 import { changeNutrition } from "./data.js";
 import {
   balances,
@@ -28,19 +23,15 @@ import {
   type NutritionScope,
 } from "./mcp-shared.js";
 import { mealModes } from "./meal-fit.js";
+import { logItems, logMeal, suggestInput, suggestMeals } from "./meal-plans.js";
 import {
   deleteMeal,
   entryIds,
-  fitSavedMeals,
-  fitShare,
-  fitTarget,
   itemsFromEntries,
-  logItems,
-  logMeal,
+  mealEffort,
   mealItems,
   mealName,
   mealNotes,
-  readFitTarget,
   readMeals,
   saveMeal,
   type Meal,
@@ -60,10 +51,12 @@ const mealOutput = z.object({
   name: z.string(),
   // The Notion Command Inbox leaves out saved notes.
   notes: z.string().optional(),
+  effort: mealEffort,
   revision: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
   totals: values.nullable(),
+  macroType: z.enum(["protein", "carbs", "fat"]).nullable(),
   items: z.array(
     z.object({
       position: z.number().int(),
@@ -72,6 +65,7 @@ const mealOutput = z.object({
       brand: z.string(),
       unit,
       foodUnit: unit.nullable(),
+      amountPerPiece: z.number().nullable(),
       macros: macroTotals,
       quantity: z.number(),
       mode: z.enum(mealModes),
@@ -82,44 +76,33 @@ const mealOutput = z.object({
     }),
   ),
 });
-const fitOutput = z.discriminatedUnion("ok", [
-  z.object({
-    ok: z.literal(true),
-    mealId: z.string(),
-    name: z.string(),
-    revision: z.string(),
-    status: z.enum(["fits", "below", "above", "no_calories_left"]),
-    items: z.array(
-      z.object({
-        position: z.number().int(),
-        foodId: z.string(),
-        name: z.string(),
-        unit,
-        quantity: z.number(),
-        savedQuantity: z.number(),
-        limit: z.enum(["minimum", "maximum"]).nullable(),
-      }),
-    ),
-    totals: values,
-    difference: values,
-    exceeding: z.array(
-      z.object({
-        position: z.number().int(),
-        name: z.string(),
-        kcal: z.number(),
-      }),
-    ),
-  }),
-  z.object({
-    ok: z.literal(false),
-    mealId: z.string(),
-    name: z.string().optional(),
-    ...failureFields,
-  }),
-]);
+const planOutput = z.object({
+  mealId: z.string(),
+  name: z.string(),
+  effort: mealEffort,
+  good: z.boolean(),
+  misses: z.array(z.string()),
+  items: z.array(
+    z.object({
+      foodId: z.string(),
+      name: z.string(),
+      unit,
+      quantity: z.number(),
+      pieces: z.number().nullable(),
+      snack: z.boolean(),
+    }),
+  ),
+  totals: values,
+  difference: values,
+});
 
 const content = {
   name: mealName,
+  effort: mealEffort
+    .optional()
+    .describe(
+      "How much work the meal is. New meals are normal; an update without it keeps the saved value.",
+    ),
   items: mealItems
     .optional()
     .describe(
@@ -162,20 +145,6 @@ function matchingMeals(meals: Meal[], query: string) {
   });
 }
 
-async function selectMeals(
-  user: string,
-  { mealIds, query = "" }: { mealIds?: string[]; query?: string },
-) {
-  const meals = matchingMeals(await readMeals(user, mealIds), query);
-  const wanted = mealIds?.map((meal) => meal.toLowerCase()) ?? [];
-  return {
-    meals,
-    missing: [...new Set(wanted)].filter(
-      (meal) => !meals.some((found) => found.id === meal),
-    ),
-  };
-}
-
 type Operation = (
   action: () => Promise<Record<string, unknown>>,
 ) => Promise<CallToolResult>;
@@ -199,7 +168,7 @@ export function registerMealTools(
       {
         title: "List or search saved meals",
         description:
-          "Read saved meals: reusable combinations of catalog foods with amounts, rules and revision, the most recently updated first. query matches words in the meal name and its ingredients. totals are the calories and macros of the saved amounts with the current food profiles; null means that an ingredient cannot be calculated, for example because foodUnit no longer matches unit. A saved meal does not show whether its ingredients are at home. Use fit_meals to calculate amounts for a day.",
+          "Read saved meals: reusable combinations of catalog foods with amounts, rules and revision, the most recently updated first. query matches words in the meal name and its ingredients. totals are the calories and macros of the saved amounts with the current food profiles; null means that an ingredient cannot be calculated, for example because foodUnit no longer matches unit. macroType is the macro the meal is rich in, derived from totals. A saved meal does not show whether its ingredients are at home. Use suggest_meals to answer what to eat.",
         inputSchema: {
           query: z.string().trim().max(120).optional(),
           mealIds: z.array(id).min(1).max(50).optional(),
@@ -213,70 +182,55 @@ export function registerMealTools(
         annotations: readHints,
         _meta: metadata("nutrition:read"),
       },
-      ({ limit, offset, ...selection }) =>
-        read(async () => {
-          const { meals } = await selectMeals(userId, selection);
-          return pageOf(meals, { limit, offset });
-        }),
+      ({ limit, offset, mealIds, query = "" }) =>
+        read(async () =>
+          pageOf(matchingMeals(await readMeals(userId, mealIds), query), {
+            limit,
+            offset,
+          }),
+        ),
     );
     server.registerTool(
-      "fit_meals",
+      "suggest_meals",
       {
-        title: "Fit saved meals to what is left of a day",
+        title: "Suggest what to eat",
         description:
-          "Answer questions such as “What fits today?” in one call: scale saved meals to the calories and macros left on a day (default: all that is left today), to a share of them, or to an explicit target. Selects meals by ID, or up to limit meals matching query, or else the most recently updated. The best fit comes first. Calories count most, then protein, then carbs and fat. The amounts are suggestions within the saved limits, calculated in code, close to the best result but not guaranteed to be it. Nothing is logged, and nothing shows whether an ingredient is at home, so ask before logging. status describes calories only: fits (within 50 kcal or 3%), below, above or no_calories_left, which returns the saved amounts. difference is totals minus target. limit marks ingredients at their minimum or maximum. exceeding names fixed ingredients that alone exceed the target. Pass mealId and items to log_meal, with changed quantities if the user wants others.",
-        inputSchema: {
-          mealIds: z.array(id).min(1).max(10).optional(),
-          query: z.string().trim().max(120).optional(),
-          limit: z.number().int().min(1).max(10).default(10),
-          day: day.optional(),
-          share: fitShare
-            .optional()
-            .describe("Share of what is left, such as 0.5. Default 1."),
-          target: fitTarget
-            .optional()
-            .describe("Explicit target instead of day and share."),
-        },
+          "Answer “What should I eat?” in one call with up to three plans. A plan is one saved meal, adjusted by at most about 20% within its own limits, plus up to two foods marked as snack that fill what is left of the day. Good plans come first, ranked by how often and how recently the meal was logged and by effort; good means within 100 kcal, at most 20 g protein below and 15 g fat above the target. Plans that are not good are the closest ones: tell the user what misses says. Ask how many meals are still to come if it matters. target is what this meal should have. difference is totals minus target. skipped names meals that could not be suggested and why. Nothing is logged, and nothing shows whether an ingredient is at home: if one is missing, call again with its food ID in excludeFoodIds. After the user confirmed what was eaten, pass mealId and items of the plan to log_meal, with their changes.",
+        inputSchema: suggestInput,
         outputSchema: {
-          day: day.nullable(),
+          day,
+          mealsLeft: z.number().int(),
           target: values,
-          results: z.array(fitOutput),
-          total: z
-            .number()
-            .int()
-            .describe("Number of matching meals, including those not fitted."),
+          plans: z.array(planOutput),
+          skipped: z.array(
+            z.object({
+              mealId: z.string(),
+              name: z.string().nullable(),
+              reason: z.string(),
+            }),
+          ),
         },
         annotations: readHints,
         _meta: metadata("nutrition:read"),
       },
-      ({ mealIds, query, limit, ...input }) =>
+      (input) =>
         read(async () => {
-          const { day, target } = await readFitTarget(userId, input);
-          const { meals, missing } = await selectMeals(userId, {
-            mealIds,
-            query,
-          });
-          const { fitted, failed } = await fitSavedMeals(
-            meals.slice(0, limit),
-            target,
-          );
+          const { plans, ...result } = await suggestMeals(userId, input);
           return {
-            day,
-            target,
-            results: [
-              ...fitted.map((fit) => ({ ok: true, ...fit })),
-              ...failed.map(({ error, ...meal }) => ({
-                ok: false,
-                ...meal,
-                ...toolFailure(error),
-              })),
-              ...missing.map((mealId) => ({
-                ok: false,
-                mealId,
-                ...toolFailure(new HttpError(404, "Meal not found.")),
-              })),
-            ],
-            total: meals.length,
+            ...result,
+            plans: plans.map(({ items, ...plan }) => ({
+              ...plan,
+              items: items.map(
+                ({ foodId, name, unit, quantity, pieces, snack }) => ({
+                  foodId,
+                  name,
+                  unit,
+                  quantity,
+                  pieces,
+                  snack,
+                }),
+              ),
+            })),
           };
         }),
     );
@@ -288,7 +242,7 @@ export function registerMealTools(
     {
       title: "Create, edit or delete a saved meal",
       description:
-        "Save a combination of catalog foods as a reusable meal, or change or delete one by ID and revision from get_meals. Supply either items or entryIds, for example the entries of today to save them as a meal in one call. An update replaces the name and all ingredients. Foods must exist in the catalog; create missing ones with save_nutrition_food. Food profiles are read live, so a corrected profile changes the next fit. Logged entries never change, not even when the meal is deleted. This logs nothing.",
+        "Save a combination of catalog foods as a reusable meal, or change or delete one by ID and revision from get_meals. Supply either items or entryIds, for example the entries of today to save them as a meal in one call. An update replaces the name and all ingredients. Foods must exist in the catalog; create missing ones with save_nutrition_food. Food profiles are read live, so a corrected profile changes the next suggestion. Logged entries stay when the meal changes or is deleted. This logs nothing.",
       inputSchema: { change: mealChange },
       outputSchema: {
         meal: mealOutput.optional(),
@@ -303,12 +257,13 @@ export function registerMealTools(
           return {
             deleted: await deleteMeal(userId, change.mealId, change.revision),
           };
-        const { name, notes, items, entryIds } = change;
+        const { name, notes, effort, items, entryIds } = change;
         if (Boolean(items) === Boolean(entryIds))
           throw new HttpError(400, "Supply exactly one of items or entryIds.");
         const input = async () => ({
           name,
           notes,
+          effort,
           items: items ?? (await itemsFromEntries(userId, entryIds!)),
         });
         if (change.action === "update")
@@ -325,7 +280,7 @@ export function registerMealTools(
             userId,
             "nutrition-meal-create",
             change.requestId,
-            { name, notes, items, entryIds },
+            { name, notes, effort, items, entryIds },
             async () => ({ meal: await saveMeal(userId, await input()) }),
           ),
         );
@@ -334,17 +289,15 @@ export function registerMealTools(
   server.registerTool(
     "log_meal",
     {
-      title: "Log a saved meal",
+      title: "Log a meal",
       description:
-        "Log a saved meal as one normal entry per ingredient, all of them or none. Pass the items of fit_meals or your own amounts: exactly these are logged and nothing is fitted again. A quantity of 0, or leaving an ingredient out, skips it. Log only what the user confirmed as eaten. Without day the consumption time or today decides; an omitted consumedAt stays unknown. Reuse the request ID with the same details on retry: it returns the first result. Correct entries afterwards with correct_nutrition_entries.",
+        "Log what was eaten together as one normal entry per food, all of them or none. Pass the items of a suggest_meals plan unchanged or with the user's changes: amounts can differ and foods can be added, left out or replaced by other catalog foods. Exactly these are logged and nothing is calculated again. mealId groups the entries under that saved meal and counts as eating it; omit it for food without a saved meal. A quantity of 0 skips a food. Log only what the user confirmed as eaten. Without day the consumption time or today decides; an omitted consumedAt stays unknown. Reuse the request ID with the same details on retry: it returns the first result. Correct entries afterwards with correct_nutrition_entries.",
       inputSchema: {
         requestId,
-        mealId: id,
+        mealId: id.optional(),
         day: day.optional(),
         consumedAt: consumedAt.optional(),
-        items: logItems.describe(
-          "Position and quantity per ingredient. Include foodId and unit so that a meal changed in between is noticed.",
-        ),
+        items: logItems,
       },
       outputSchema: {
         entries: z.array(entryOutput),
@@ -358,8 +311,7 @@ export function registerMealTools(
         const date = dateFor(day, consumedAt, await accountTimezone(userId));
         const { entries } = await logMeal(
           userId,
-          mealId,
-          { requestId, day: date, items },
+          { requestId, day: date, mealId, items },
           { consumedAt },
         );
         return {

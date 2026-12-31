@@ -42,6 +42,8 @@ type Food = {
   source: string;
   notes: string;
   favorite: boolean;
+  /** May fill up a suggested meal. */
+  snack: boolean;
   typical: number | null;
   mentions: number;
   amountPerPiece: number | null;
@@ -63,6 +65,9 @@ type Entry = {
   loggedQuantity: LoggedQuantity | null;
   consumedAt: string | null;
   bookingId: string | null;
+  /** The saved meal it was logged with, until that meal is deleted. */
+  mealId: string | null;
+  mealName: string | null;
 };
 type Day = { day: string; completeness: string; confidence: string };
 type Json = Record<string, unknown>;
@@ -112,11 +117,13 @@ export function baseQuantity(
 
 const macroColumns =
   "jsonb_build_object('kcal',kcal,'protein',protein,'carbs',carbs,'fat',fat) AS macros";
-const foodColumns = `id,name,brand,category,unit,${macroColumns},source,notes,favorite,typical,mentions,
+const foodColumns = `id,name,brand,category,unit,${macroColumns},source,notes,favorite,snack,typical,mentions,
   amount_per_piece AS "amountPerPiece",revision`;
 const entryColumns = `id,name,food_id AS "foodId",day::text AS day,quantity,unit,${macroColumns},
   quantity_status AS "quantityStatus",source,notes,revision,created_at AS "createdAt",consumed_at AS "consumedAt",
-  booking_id AS "bookingId",CASE WHEN logged_value IS NOT NULL THEN jsonb_build_object('value',logged_value,
+  booking_id AS "bookingId",meal_id AS "mealId",
+  (SELECT meal.name FROM nutrition.meals meal WHERE meal.user_id=entries.user_id AND meal.id=entries.meal_id) AS "mealName",
+  CASE WHEN logged_value IS NOT NULL THEN jsonb_build_object('value',logged_value,
     'unit',logged_unit,'baseAmountPerUnit',logged_multiplier,'estimated',logged_estimated) END AS "loggedQuantity"`;
 
 type EntryRow = Omit<Entry, "createdAt" | "consumedAt"> & {
@@ -219,12 +226,12 @@ export async function saveFood(
     } = await postgresConnection().query<Food>(
       `
       INSERT INTO nutrition.foods (user_id,id,name,brand,category,unit,kcal,protein,carbs,fat,source,notes,
-        favorite,typical,mentions,amount_per_piece,revision)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+        favorite,typical,mentions,amount_per_piece,revision,snack)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
       ON CONFLICT (user_id,id) DO UPDATE SET name=excluded.name,brand=excluded.brand,category=excluded.category,
         unit=excluded.unit,kcal=excluded.kcal,protein=excluded.protein,carbs=excluded.carbs,fat=excluded.fat,
         source=excluded.source,notes=excluded.notes,favorite=excluded.favorite,typical=excluded.typical,
-        amount_per_piece=excluded.amount_per_piece,revision=excluded.revision
+        amount_per_piece=excluded.amount_per_piece,revision=excluded.revision,snack=excluded.snack
       RETURNING ${foodColumns}
     `,
       [
@@ -244,6 +251,9 @@ export async function saveFood(
         current?.mentions ?? 0,
         perPiece,
         randomUUID(),
+        input.snack === undefined
+          ? (current?.snack ?? false)
+          : input.snack === true,
       ],
     );
     return food!;
@@ -384,7 +394,7 @@ export function createEntry(
   user: string,
   input: Json,
   logged?: LoggedQuantity,
-  { eatenNow = false } = {},
+  { eatenNow = false, mealId }: { eatenNow?: boolean; mealId?: string } = {},
 ) {
   const booking = recordId(input.bookingId),
     foodId = recordId(input.foodId),
@@ -442,8 +452,8 @@ export function createEntry(
     } = await db.query<EntryRow>(
       `
       INSERT INTO nutrition.entries (user_id,id,food_id,day,consumed_at,name,quantity,unit,kcal,protein,carbs,fat,
-        quantity_status,source,notes,logged_value,logged_unit,logged_multiplier,logged_estimated,booking_id,revision)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+        quantity_status,source,notes,logged_value,logged_unit,logged_multiplier,logged_estimated,booking_id,revision,meal_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
       RETURNING ${entryColumns}
     `,
       [
@@ -465,6 +475,7 @@ export function createEntry(
         logged?.estimated,
         booking,
         randomUUID(),
+        mealId,
       ],
     );
     // Asked for once: a food without a piece size keeps the one from its first count.

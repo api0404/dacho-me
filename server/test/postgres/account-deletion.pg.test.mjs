@@ -60,7 +60,7 @@ async function state(id, headers) {
   await fixture.pool.query("INSERT INTO nutrition.meals (user_id,id,name,revision) VALUES ($1,$1,'Fixture meal','r')", [id]);
   await fixture.pool.query("INSERT INTO nutrition.meal_items (user_id,meal_id,position,food_id,unit,quantity,mode) VALUES ($1,$1,0,$1,'g',100,'fixed')", [id]);
   await fixture.pool.query("INSERT INTO nutrition.days (user_id,day) VALUES ($1,'2026-01-05')", [id]);
-  await fixture.pool.query("INSERT INTO nutrition.entries (user_id,id,food_id,day,name,quantity,unit,kcal,quantity_status,source,revision) VALUES ($1,$1,$1,'2026-01-05','Fixture food',100,'g',100,'Genau','Manuell','r')", [id]);
+  await fixture.pool.query("INSERT INTO nutrition.entries (user_id,id,food_id,day,name,quantity,unit,kcal,quantity_status,source,revision,meal_id) VALUES ($1,$1,$1,'2026-01-05','Fixture food',100,'g',100,'Genau','Manuell','r',$1)", [id]);
   return { files, grant, upload, uploadId, uploadKey, intake, device };
 }
 

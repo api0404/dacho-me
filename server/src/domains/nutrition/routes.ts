@@ -14,13 +14,8 @@ import { readFoodComponents, resetOverride } from "./food-nutrients.js";
 import { importReference, searchBls, searchOff } from "./discovery.js";
 import { readProfile, saveSource } from "./nutrient-assessment.js";
 import { nutrientPeriods, readNutrientView } from "./nutrient-view.js";
-import {
-  deleteMeal,
-  fitMealById,
-  logMeal,
-  readMeals,
-  saveMeal,
-} from "./meals.js";
+import { deleteMeal, readMeals, saveMeal } from "./meals.js";
+import { adjustMeal, logMeal, suggestMeals } from "./meal-plans.js";
 import {
   catalog,
   createEntry,
@@ -202,16 +197,16 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       return reply.code(204).send();
     },
   );
-  app.post<MealParams>("/nutrition/meals/:id/fit", (request) =>
-    fitMealById(user(request), request.params.id, request.body),
+  app.post("/nutrition/plans/suggest", (request) =>
+    suggestMeals(user(request), request.body),
   );
-  app.post<MealParams>("/nutrition/meals/:id/log", async (request) => {
-    const { entries, day } = await logMeal(
-      user(request),
-      request.params.id,
-      request.body,
-      { eatenNow: true },
-    );
+  app.post("/nutrition/plans/adjust", (request) =>
+    adjustMeal(user(request), request.body),
+  );
+  app.post("/nutrition/plans/log", async (request) => {
+    const { entries, day } = await logMeal(user(request), request.body, {
+      eatenNow: true,
+    });
     return {
       entries,
       balance: await readNutritionDayBalance(user(request), day),

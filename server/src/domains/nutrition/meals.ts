@@ -1,15 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { setImmediate } from "node:timers/promises";
 import { z } from "zod";
-import { accountToday } from "../../shared/account-calendar.js";
-import { validDay } from "../../shared/calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { inputParser } from "../../shared/validation.js";
-import { postgresWriteReceipt } from "../integrations/postgres-receipt.js";
 import {
   changeNutrition,
-  createEntry,
   findEntry,
   findFood,
   macroKeys,
@@ -17,15 +12,16 @@ import {
 } from "./data.js";
 import {
   defaultRules,
-  describeFit,
+  efforts,
+  macroType,
   maxFlexible,
   maxItems,
   mealTotals,
-  type FitItem,
+  type Effort,
+  type MacroType,
   type MealMode,
   type Values,
 } from "./meal-fit.js";
-import { readNutritionDayBalance } from "./queries.js";
 
 const quantity = z.number().min(0.01).max(100_000);
 const ingredient = {
@@ -67,54 +63,16 @@ export const mealItems = z
 export const mealName = z.string().trim().min(1).max(150);
 export const mealNotes = z.string().trim().max(800);
 export const entryIds = z.array(z.uuid()).min(1).max(maxItems);
-const targetAmount = z.number().min(0).max(100_000);
-export const fitTarget = z.object({
-  kcal: targetAmount,
-  protein: targetAmount,
-  carbs: targetAmount,
-  fat: targetAmount,
-});
-export const fitShare = z.number().min(0.05).max(1);
-export const logItems = z
-  .array(
-    z.object({
-      position: z
-        .number()
-        .int()
-        .min(0)
-        .max(maxItems - 1),
-      quantity: z.number().min(0).max(100_000),
-      // Shown to the person. Checked, because the meal may have changed since.
-      foodId: z.uuid().optional(),
-      unit: z.enum(["g", "ml"]).optional(),
-    }),
-  )
-  .min(1)
-  .max(maxItems);
+export const mealEffort = z.enum(efforts);
 
 const parse = inputParser("Check the ingredients and amounts of the meal.");
 const mealInput = z.object({
   name: mealName,
   notes: mealNotes.optional(),
+  effort: mealEffort.optional(),
   items: mealItems,
 });
-const fitInput = z.union([
-  z.strictObject({ target: fitTarget }),
-  z.strictObject({ day: z.iso.date().optional(), share: fitShare.optional() }),
-]);
-const logInput = z.object({
-  requestId: z.uuid(),
-  day: z.iso.date(),
-  time: z.string().nullable().optional(),
-  items: logItems,
-});
 export type MealInput = z.infer<typeof mealInput>;
-export type FitInput = {
-  target?: Values;
-  day?: string;
-  share?: number;
-};
-
 type MealItem = {
   position: number;
   foodId: string;
@@ -123,6 +81,7 @@ type MealItem = {
   /** The unit of the amounts. The food may have another one by now. */
   unit: "g" | "ml";
   foodUnit: "g" | "ml" | null;
+  amountPerPiece: number | null;
   /** Current values of the food per 100 g or ml. */
   macros: Macros;
   quantity: number;
@@ -136,6 +95,7 @@ type MealRow = {
   id: string;
   name: string;
   notes: string;
+  effort: Effort;
   revision: string;
   createdAt: Date;
   updatedAt: Date;
@@ -146,6 +106,8 @@ export type Meal = Omit<MealRow, "createdAt" | "updatedAt"> & {
   updatedAt: string;
   /** Of the saved amounts. Null when an ingredient cannot be calculated. */
   totals: Values | null;
+  /** The macro it is rich in, derived from the totals. */
+  macroType: MacroType | null;
 };
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -155,32 +117,27 @@ const rounded = (values: Values) =>
   ) as Values;
 
 /** Why an ingredient cannot be calculated, naming it. */
-function problem(item: MealItem) {
+export function mealProblem(item: MealItem) {
   if (item.foodUnit !== item.unit)
     return `${item.name} is now measured in ${item.foodUnit ?? "no unit"} instead of ${item.unit}. Save its amount in the meal again.`;
   if (macroKeys.some((key) => item.macros[key] === null))
     return `${item.name} needs all four nutrition values.`;
 }
-function assertUsable(meal: Meal) {
-  for (const item of meal.items) {
-    const reason = problem(item);
-    if (reason) throw new HttpError(422, reason);
-  }
-}
-
 function present(row: MealRow): Meal {
+  const totals = row.items.some(mealProblem)
+    ? null
+    : rounded(
+        mealTotals(
+          row.items as { macros: Values }[],
+          row.items.map((item) => item.quantity),
+        ),
+      );
   return {
     ...row,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    totals: row.items.some(problem)
-      ? null
-      : rounded(
-          mealTotals(
-            row.items as { macros: Values }[],
-            row.items.map((item) => item.quantity),
-          ),
-        ),
+    totals,
+    macroType: macroType(totals),
   };
 }
 
@@ -188,9 +145,9 @@ function present(row: MealRow): Meal {
 export async function readMeals(user: string, ids?: string[]) {
   const { rows } = await postgresConnection().query<MealRow>(
     `
-    SELECT m.id,m.name,m.notes,m.revision,m.created_at AS "createdAt",m.updated_at AS "updatedAt",
+    SELECT m.id,m.name,m.notes,m.effort,m.revision,m.created_at AS "createdAt",m.updated_at AS "updatedAt",
       jsonb_agg(jsonb_build_object('position',i.position,'foodId',i.food_id,'name',f.name,'brand',f.brand,
-        'unit',i.unit,'foodUnit',f.unit,
+        'unit',i.unit,'foodUnit',f.unit,'amountPerPiece',f.amount_per_piece,
         'macros',jsonb_build_object('kcal',f.kcal,'protein',f.protein,'carbs',f.carbs,'fat',f.fat),
         'quantity',i.quantity,'mode',i.mode,'minimum',i.minimum,'maximum',i.maximum,'step',i.step,
         'follows',i.follows) ORDER BY i.position) AS items
@@ -262,10 +219,17 @@ export function saveMeal(
     await checkItems(user, input.items);
     const id = prior?.id ?? randomUUID();
     await db.query(
-      `INSERT INTO nutrition.meals (user_id,id,name,notes,revision) VALUES ($1,$2,$3,$4,$5)
+      `INSERT INTO nutrition.meals (user_id,id,name,notes,revision,effort) VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (user_id,id) DO UPDATE SET name=excluded.name,notes=excluded.notes,
-         revision=excluded.revision,updated_at=CURRENT_TIMESTAMP`,
-      [user, id, input.name, input.notes ?? prior?.notes ?? "", randomUUID()],
+         revision=excluded.revision,effort=excluded.effort,updated_at=CURRENT_TIMESTAMP`,
+      [
+        user,
+        id,
+        input.name,
+        input.notes ?? prior?.notes ?? "",
+        randomUUID(),
+        input.effort ?? prior?.effort ?? "normal",
+      ],
     );
     await db.query(
       "DELETE FROM nutrition.meal_items WHERE user_id=$1 AND meal_id=$2",
@@ -305,7 +269,7 @@ async function matching(
   return meal;
 }
 
-/** Removes the template. Entries logged from it are independent and stay. */
+/** Removes the template. Entries logged from it stay and only lose the link. */
 export function deleteMeal(user: string, id: string, revision: unknown) {
   return changeNutrition(user, async (db) => {
     const meal = await matching(user, { id, revision });
@@ -349,149 +313,4 @@ export async function itemsFromEntries(user: string, ids: string[]) {
     quantity,
     ...rules[index],
   }));
-}
-
-/** The calories and macros to fit to: given ones, or a share of what is left. */
-export async function readFitTarget(user: string, input: FitInput) {
-  if (input.target) {
-    if (input.day !== undefined || input.share !== undefined)
-      throw new HttpError(
-        400,
-        "Choose either a target or a share of what is left of a day.",
-      );
-    return { day: null, target: input.target };
-  }
-  const day = validDay(input.day ?? (await accountToday(user)));
-  const { remaining } = await readNutritionDayBalance(user, day);
-  if (macroKeys.some((key) => remaining[key] === null))
-    throw new HttpError(
-      422,
-      "What is left of this day is unknown because logged food has no nutrition values. Choose a target instead.",
-    );
-  const share = input.share ?? 1;
-  return {
-    day,
-    target: Object.fromEntries(
-      macroKeys.map((key) => [
-        key,
-        round(Math.max(0, remaining[key]! * share)),
-      ]),
-    ) as Values,
-  };
-}
-
-/** Calculates the amounts of a meal for a target. Writes nothing. */
-export function fitSavedMeal(meal: Meal, target: Values) {
-  assertUsable(meal);
-  const fit = describeFit(meal.items as FitItem[], target);
-  return {
-    mealId: meal.id,
-    name: meal.name,
-    revision: meal.revision,
-    status: fit.status,
-    items: meal.items.map((item, index) => ({
-      position: item.position,
-      foodId: item.foodId,
-      name: item.name,
-      unit: item.unit,
-      quantity: fit.amounts[index],
-      savedQuantity: item.quantity,
-      limit: fit.limits[index],
-    })),
-    totals: rounded(fit.totals),
-    difference: rounded(fit.difference),
-    exceeding: fit.exceeding.map(({ index, kcal }) => ({
-      position: meal.items[index].position,
-      name: meal.items[index].name,
-      kcal: round(kcal),
-    })),
-    cost: fit.cost,
-  };
-}
-
-export async function fitMealById(user: string, id: string, value: unknown) {
-  const input: FitInput = parse(fitInput, value);
-  const meal = await findMeal(user, id);
-  const { day, target } = await readFitTarget(user, input);
-  const { cost: _cost, ...fit } = fitSavedMeal(meal, target);
-  return { day, target, ...fit };
-}
-
-/** Fits several meals, the best fit first and those that cannot be fitted last. */
-export async function fitSavedMeals(meals: Meal[], target: Values) {
-  const fitted = [],
-    failed = [];
-  for (const meal of meals) {
-    try {
-      fitted.push(fitSavedMeal(meal, target));
-    } catch (error) {
-      if (!(error instanceof HttpError)) throw error;
-      failed.push({ mealId: meal.id, name: meal.name, error });
-    }
-    // Fitting is synchronous. Let other requests in between two meals.
-    await setImmediate();
-  }
-  fitted.sort((a, b) => a.cost - b.cost);
-  return { fitted: fitted.map(({ cost: _cost, ...fit }) => fit), failed };
-}
-
-/** Logs the given amounts of a meal, all of them or none. */
-export async function logMeal(
-  user: string,
-  id: string,
-  value: unknown,
-  time: { consumedAt?: string } | { eatenNow: true },
-) {
-  const input = parse(logInput, value);
-  const day = validDay(input.day);
-  const amounts = input.items;
-  if (new Set(amounts.map((item) => item.position)).size !== amounts.length)
-    throw new HttpError(400, "List each ingredient only once.");
-  if (!amounts.some((item) => item.quantity > 0))
-    throw new HttpError(422, "Enter an amount for at least one ingredient.");
-  const eatenNow = "eatenNow" in time;
-  const entries = await changeNutrition(user, () =>
-    postgresWriteReceipt(
-      user,
-      "nutrition-meal-log",
-      input.requestId,
-      { mealId: id.toLowerCase(), day, time: input.time, amounts, ...time },
-      async () => {
-        const meal = await findMeal(user, id);
-        assertUsable(meal);
-        const saved = [];
-        for (const { position, quantity, foodId, unit } of amounts) {
-          const item = meal.items[position];
-          if (
-            !item ||
-            (foodId && foodId.toLowerCase() !== item.foodId) ||
-            (unit && unit !== item.unit)
-          )
-            throw new HttpError(
-              409,
-              "The ingredients of this meal changed. Open it again before you log it.",
-            );
-          if (quantity)
-            saved.push(
-              await createEntry(
-                user,
-                {
-                  bookingId: randomUUID(),
-                  foodId: item.foodId,
-                  day,
-                  quantity,
-                  ...(eatenNow
-                    ? { time: input.time }
-                    : { consumedAt: time.consumedAt }),
-                },
-                undefined,
-                { eatenNow },
-              ),
-            );
-        }
-        return saved;
-      },
-    ),
-  );
-  return { entries, day };
 }

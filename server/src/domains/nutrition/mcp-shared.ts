@@ -77,6 +77,9 @@ export const entryOutput = z.object({
       estimated: z.boolean(),
     })
     .nullable(),
+  // Optional, because saved receipts of earlier writes do not have them.
+  mealId: z.string().nullable().optional(),
+  mealName: z.string().nullable().optional(),
 });
 export const balancesOutput = z.array(
   z.union([

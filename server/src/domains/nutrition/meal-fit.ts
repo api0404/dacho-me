@@ -1,35 +1,18 @@
 /**
- * Scales a meal to a calorie and macro target. Pure and free of imports,
- * because the web app uses the types and defaults as well.
+ * Calculates the amounts of a meal for a calorie and macro target. Pure and
+ * free of imports, because the web app uses the types and rules as well.
  */
 export type Macro = "kcal" | "protein" | "carbs" | "fat";
 export type Values = Record<Macro, number>;
 export const mealModes = ["fixed", "flexible", "follows"] as const;
 export type MealMode = (typeof mealModes)[number];
 export const maxItems = 20;
-/** The search takes about 35 ms for six flexible ingredients and grows fast. */
 export const maxFlexible = 6;
 
-export type FitItem = {
-  /** Per 100 g or ml. */
-  macros: Values;
-  quantity: number;
-} & (
-  | { mode: "fixed" }
-  | { mode: "flexible"; minimum: number; maximum: number; step: number }
-  /** Keeps its ratio to the flexible ingredient at this index. */
-  | { mode: "follows"; follows: number }
-);
-export type FitStatus = "fits" | "below" | "above" | "no_calories_left";
+export const efforts = ["quick", "normal", "elaborate"] as const;
+export type Effort = (typeof efforts)[number];
 
 const keys = ["kcal", "protein", "carbs", "fat"] as const;
-// Deviations are compared in calories. Too much protein matters least.
-const energy: Values = { kcal: 1, protein: 4, carbs: 4, fat: 9 };
-const below: Values = { kcal: 6, protein: 3, carbs: 1, fat: 1 };
-const above: Values = { kcal: 6, protein: 0.5, carbs: 1, fat: 2 };
-/** Small pull towards the saved recipe, decides between equally good results. */
-const keepRecipe = 0.0004;
-const jumps = [-16, -8, -4, -2, -1, 1, 2, 4, 8, 16];
 
 /** Removes the noise of adding up steps such as 0.1. */
 const clean = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
@@ -48,46 +31,125 @@ export const mealTotals = (
     ]),
   ) as Values;
 
+/** Within these limits a meal is good enough and closer is not better. */
+const enough = { kcal: 100, proteinShort: 20, fatOver: 15 };
+/** The search stays a little inside, so that rounding does not cross a limit. */
+const margin = 0.95;
+
+/** Plain sentences for everything that is not good enough. */
+export function missesOf(difference: Values) {
+  const amount = (value: number) => Math.ceil(Math.abs(value));
+  return [
+    ...(Math.abs(difference.kcal) > enough.kcal
+      ? [
+          `${amount(difference.kcal)} kcal ${difference.kcal > 0 ? "too much" : "short"}`,
+        ]
+      : []),
+    ...(difference.protein < -enough.proteinShort
+      ? [`${amount(difference.protein)} g protein short`]
+      : []),
+    ...(difference.fat > enough.fatOver
+      ? [`${amount(difference.fat)} g fat too much`]
+      : []),
+  ];
+}
+
 /**
- * Searches the allowed steps from the saved amounts and takes the best move of
- * one or two ingredients until none improves the result. The same input always
- * gives the same amounts. They are close to the best ones, not proven to be.
+ * How far totals are from good enough. What is within the limits counts very
+ * little and only decides between otherwise equal results.
+ */
+export function deviation(
+  kcal: number,
+  protein: number,
+  carbs: number,
+  fat: number,
+) {
+  const off = Math.abs(kcal) / enough.kcal;
+  const short = Math.max(0, -protein) / enough.proteinShort;
+  const over = Math.max(0, fat) / enough.fatOver;
+  let result =
+    0.005 * (off * off + short * short + over * over) +
+    0.000001 * carbs * carbs;
+  for (const value of [off, short, over])
+    if (value > margin) result += 100 * (value - margin) ** 2;
+  return result;
+}
+
+export type AmountRange = { minimum: number; maximum: number; step: number };
+export type FitItem = {
+  /** Per 100 g or ml. */
+  macros: Values;
+  /** The saved amount. A flexible ingredient is pulled towards it a little. */
+  quantity: number;
+} & (
+  | { mode: "fixed" }
+  /** The search begins at start, or at the saved amount. */
+  | ({ mode: "flexible"; start?: number } & AmountRange)
+  /** Keeps its ratio to the flexible ingredient at this index. */
+  | { mode: "follows"; follows: number }
+);
+
+/** Small pull towards the saved recipe, decides between equally good results. */
+const keepRecipe = 0.02;
+const jumps = [-16, -8, -4, -2, -1, 1, 2, 4, 8, 16];
+
+const lastStep = (range: AmountRange) =>
+  Math.floor((range.maximum - range.minimum) / range.step + 1e-9);
+
+/** The nearest amount that lies on a step of the range. */
+export const onStep = (range: AmountRange, amount: number) =>
+  clean(
+    range.minimum +
+      Math.min(
+        lastStep(range),
+        Math.max(0, Math.round((amount - range.minimum) / range.step)),
+      ) *
+        range.step,
+  );
+
+/** The amount of an ingredient that follows another one, as it can be weighed. */
+export const roundFollower = (amount: number) =>
+  amount < 10 ? Math.round(amount * 10) / 10 : Math.round(amount);
+
+/**
+ * Searches the allowed steps and takes the best move of one or two ingredients
+ * until none improves the result. The same input always gives the same amounts.
+ * They are close to the best ones, not proven to be.
  */
 export function fitMeal(items: readonly FitItem[], target: Values) {
   const free = items.flatMap((item, index) =>
     item.mode === "flexible" ? [{ ...item, index }] : [],
   );
-  const quantities = (chosen: number[]) =>
-    items.map((item, index) => {
-      if (item.mode === "fixed") return item.quantity;
-      const lead = item.mode === "follows" ? item.follows : index;
-      const at = free.findIndex((entry) => entry.index === lead);
-      return item.mode === "follows"
-        ? (item.quantity * chosen[at]) / free[at].quantity
-        : chosen[at];
+  const base = keys.map((key) => -target[key]);
+  // What one gram or milliliter changes, including the followers.
+  const each = free.map(() => [0, 0, 0, 0]);
+  items.forEach((item, index) => {
+    const lead = item.mode === "follows" ? item.follows : index;
+    const at = free.findIndex((entry) => entry.index === lead);
+    const amount =
+      item.mode === "follows" ? item.quantity / free[at].quantity : 1;
+    keys.forEach((key, column) => {
+      if (at < 0) base[column] += (item.macros[key] * item.quantity) / 100;
+      else each[at][column] += (item.macros[key] * amount) / 100;
     });
-  const scale = Math.max(target.kcal, 200);
+  });
   const cost = (chosen: number[]) => {
-    const sums = mealTotals(items, quantities(chosen));
-    let result = 0;
-    for (const key of keys) {
-      const off = ((sums[key] - target[key]) * energy[key]) / scale;
-      result += (off < 0 ? below : above)[key] * off * off;
+    let [kcal, protein, carbs, fat] = base;
+    let pull = 0;
+    for (let at = 0; at < free.length; at++) {
+      const amount = chosen[at],
+        item = free[at];
+      kcal += each[at][0] * amount;
+      protein += each[at][1] * amount;
+      carbs += each[at][2] * amount;
+      fat += each[at][3] * amount;
+      const moved = (amount - item.quantity) / (item.maximum - item.minimum);
+      pull += moved * moved;
     }
-    free.forEach((item, at) => {
-      const moved =
-        (chosen[at] - item.quantity) / (item.maximum - item.minimum);
-      result += keepRecipe * moved * moved;
-    });
-    return result;
+    return deviation(kcal, protein, carbs, fat) + keepRecipe * pull;
   };
 
-  let chosen = free.map((item) => {
-    const start = Math.round((item.quantity - item.minimum) / item.step);
-    return (
-      item.minimum + Math.min(lastStep(item), Math.max(0, start)) * item.step
-    );
-  });
+  let chosen = free.map((item) => onStep(item, item.start ?? item.quantity));
   let best = cost(chosen);
   for (let round = 0; round < 200; round++) {
     let next: number[] | undefined;
@@ -120,78 +182,98 @@ export function fitMeal(items: readonly FitItem[], target: Values) {
     if (!next) break;
     chosen = next;
   }
-  const amounts = quantities(chosen.map(clean));
-  return { amounts, totals: mealTotals(items, amounts), cost: best };
+  return items.map((item, index) => {
+    if (item.mode === "fixed") return item.quantity;
+    const lead = item.mode === "follows" ? item.follows : index;
+    const at = free.findIndex((entry) => entry.index === lead);
+    return item.mode === "follows"
+      ? roundFollower((item.quantity * chosen[at]) / free[at].quantity)
+      : clean(chosen[at]);
+  });
 }
 
-const lastStep = (item: { minimum: number; maximum: number; step: number }) =>
-  Math.floor((item.maximum - item.minimum) / item.step + 1e-9);
-
-/** The amount of an ingredient that follows another one, as it can be weighed. */
-export const roundFollower = (amount: number) =>
-  amount < 10 ? Math.round(amount * 10) / 10 : Math.round(amount);
-
-/** Within 50 kcal or 3% of the target counts as a fit. */
-export const kcalTolerance = (target: number) => Math.max(50, target * 0.03);
-
-/** Fits a meal, rounds what can be weighed and says how good the result is. */
-export function describeFit(items: readonly FitItem[], target: Values) {
-  const fitted =
-    target.kcal > 0
-      ? fitMeal(items, target)
-      : { amounts: items.map((item) => item.quantity), cost: 0 };
-  const amounts = fitted.amounts.map((amount, index) => {
-    return items[index].mode === "follows" && target.kcal > 0
-      ? roundFollower(amount)
-      : amount;
-  });
-  const totals = mealTotals(items, amounts);
-  const difference = Object.fromEntries(
-    keys.map((key) => [key, totals[key] - target[key]]),
-  ) as Values;
-  const status: FitStatus =
-    target.kcal <= 0
-      ? "no_calories_left"
-      : Math.abs(difference.kcal) <= kcalTolerance(target.kcal)
-        ? "fits"
-        : difference.kcal < 0
-          ? "below"
-          : "above";
-  const limits = items.map((item, index) => {
-    if (item.mode !== "flexible" || status === "no_calories_left") return null;
-    const steps = Math.round((amounts[index] - item.minimum) / item.step);
-    return steps <= 0
-      ? ("minimum" as const)
-      : steps >= lastStep(item)
-        ? ("maximum" as const)
-        : null;
-  });
-  const kcalOf = (index: number) =>
-    (items[index].macros.kcal * amounts[index]) / 100;
-  const fixed = items.flatMap((item, index) =>
-    item.mode === "fixed" && kcalOf(index) > 0
-      ? [{ index, kcal: kcalOf(index) }]
-      : [],
+/**
+ * How far an ingredient may move for one plan: up to 20% from its saved amount
+ * and always at least one step, within its own limits. Null without any room.
+ */
+export function planRange(
+  quantity: number,
+  range: AmountRange,
+): AmountRange | null {
+  const { minimum, step } = range;
+  const last = lastStep(range);
+  const position = (quantity - minimum) / step;
+  const below = Math.ceil(position - 1e-6) - 1,
+    above = Math.floor(position + 1e-6) + 1;
+  const reach = (quantity * 0.2) / step;
+  const first = Math.max(
+    0,
+    Math.min(below, Math.ceil(position - reach - 1e-6)),
   );
-  const fixedKcal = fixed.reduce((sum, item) => sum + item.kcal, 0);
-  return {
-    status,
-    amounts,
-    totals,
-    difference,
-    limits,
-    /** The fixed ingredients, if they alone exceed the target. */
-    exceeding:
-      status === "above" && fixedKcal > target.kcal
-        ? fixed.sort((a, b) => b.kcal - a.kcal)
-        : [],
-    cost: fitted.cost,
-  };
+  const end = Math.min(
+    last,
+    Math.max(above, Math.floor(position + reach + 1e-6)),
+  );
+  return first < end
+    ? {
+        minimum: clean(minimum + first * step),
+        maximum: clean(minimum + end * step),
+        step,
+      }
+    : null;
 }
 
-export type MealRule =
-  | { mode: "fixed" }
-  | { mode: "flexible"; minimum: number; maximum: number; step: number };
+/** An amount in pieces, if it is a count someone would say. */
+export function piecesIn(quantity: number, size: number | null) {
+  if (!size) return null;
+  const pieces = Math.round((quantity / size) * 4) / 4;
+  return pieces > 0 && Math.abs(pieces * size - quantity) < 0.005
+    ? pieces
+    : null;
+}
+
+export type MacroType = "protein" | "carbs" | "fat";
+/** The macro a meal is rich in by its share of the energy, or null. */
+export function macroType(totals: Values | null): MacroType | null {
+  if (!totals) return null;
+  const energy = {
+    protein: totals.protein * 4,
+    carbs: totals.carbs * 4,
+    fat: totals.fat * 9,
+  };
+  const all = energy.protein + energy.carbs + energy.fat;
+  if (all <= 0) return null;
+  const [[type, excess]] = (
+    [
+      ["protein", energy.protein / all / 0.3],
+      ["carbs", energy.carbs / all / 0.55],
+      ["fat", energy.fat / all / 0.45],
+    ] as [MacroType, number][]
+  ).sort((a, b) => b[1] - a[1]);
+  return excess >= 1 ? type : null;
+}
+
+/** One food of a plan. A plan is a free list and never changes the saved meal. */
+export type PlanItem = {
+  foodId: string;
+  name: string;
+  unit: "g" | "ml";
+  /** Per 100 g or ml. */
+  macros: Values;
+  amountPerPiece: number | null;
+  quantity: number;
+  /** The amount in the saved meal, or the usual one of a snack. */
+  savedQuantity: number;
+  /** Null when the amount only changes by hand. */
+  range: AmountRange | null;
+  /** Index of the food whose ratio is kept. */
+  follows: number | null;
+  snack: boolean;
+  /** Set by hand or always the same. The other amounts are fitted around it. */
+  locked: boolean;
+};
+
+export type MealRule = { mode: "fixed" } | ({ mode: "flexible" } & AmountRange);
 
 /** Half to one and a half times the amount, in steps that can be weighed. */
 export function defaultRange(quantity: number, piece?: number | null) {

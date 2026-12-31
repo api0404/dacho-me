@@ -95,6 +95,12 @@ const profile = z.object({
     .nullable()
     .optional()
     .describe("Known g or ml per piece, in the profile unit. Omit if unknown."),
+  snack: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether suggest_meals may add this food to fill up a meal. New foods are not snacks; omit it to keep the saved value.",
+    ),
 });
 const quantity = z.object({
   value: positive,

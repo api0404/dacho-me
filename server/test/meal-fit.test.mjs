@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultRange, defaultRules, describeFit, fitMeal } from "../dist/src/domains/nutrition/meal-fit.js";
+import { defaultRange, defaultRules, fitMeal, macroType, mealTotals, missesOf, piecesIn, planRange } from "../dist/src/domains/nutrition/meal-fit.js";
 
 const values = ([kcal, protein, carbs, fat]) => ({ kcal, protein, carbs, fat });
 const fixed = (macros, quantity) => ({ macros: values(macros), quantity, mode: "fixed" });
@@ -20,57 +20,57 @@ const pan = [
   flexible([143, 12.6, 0.7, 9.5], 100, 0, 200, 50),
 ];
 
-for (const [name, items, target, amounts, totals, status] of [
-  ["bowl", bowl, [1500, 80, 240, 24], [830, 600, 45, 850], [1501.8, 92.2, 242.2, 19.9], "fits"],
-  ["bowl", bowl, [3500, 180, 500, 80], [1000, 600, 80, 1000], [1803.2, 110, 294, 23.4], "below"],
-  ["pan", pan, [2000, 90, 200, 100], [400, 190, 40, 45, 0], [2011.3, 88.3, 187.3, 101.7], "fits"],
-  ["pan", pan, [2400, 110, 260, 105], [400, 280, 40, 45, 50], [2406.8, 100.9, 259.6, 107.1], "fits"],
-  ["pan", pan, [1000, 60, 120, 30], [400, 100, 20, 22.5, 0], [1611.7, 80.5, 97.6, 100.9], "above"],
+const fit = (items, target) => {
+  const amounts = fitMeal(items, values(target));
+  const totals = mealTotals(items, amounts);
+  const difference = Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, value - values(target)[key]]));
+  return { amounts, misses: missesOf(difference) };
+};
+
+for (const [name, items, target, amounts, misses] of [
+  ["bowl", bowl, [1500, 80, 240, 24], [790, 480, 60, 900], []],
+  ["bowl", bowl, [3500, 180, 500, 80], [1000, 600, 80, 1000], ["1697 kcal short", "70 g protein short"]],
+  ["pan", pan, [2000, 90, 200, 100], [400, 170, 40, 45, 50], []],
+  ["pan", pan, [2400, 110, 260, 105], [400, 250, 45, 51, 100], []],
+  ["pan", pan, [1000, 60, 120, 30], [400, 100, 20, 23, 0], ["612 kcal too much", "71 g fat too much"]],
 ])
   test(`reference result: ${name} for ${target[0]} kcal`, () => {
-    const result = fitMeal(items, values(target));
-    assert.deepEqual(result.amounts, amounts);
-    Object.values(result.totals).forEach((total, index) =>
-      assert.ok(Math.abs(total - totals[index]) <= 0.1, `${total} instead of ${totals[index]}`));
-    assert.equal(describeFit(items, values(target)).status, status);
-    assert.deepEqual(fitMeal(items, values(target)), result, "the same input gives the same result");
+    assert.deepEqual(fit(items, target), { amounts, misses });
+    assert.deepEqual(fit(items, target), { amounts, misses }, "the same input gives the same result");
   });
 
-test("a poor fit names what is responsible", () => {
-  const above = describeFit(pan, values([1000, 60, 120, 30]));
-  assert.deepEqual(above.exceeding.map(item => [item.index, Math.round(item.kcal)]), [[0, 1176]]);
-  assert.deepEqual(above.limits, [null, "minimum", "minimum", null, "minimum"]);
-  assert.equal(above.amounts[3], 23, "followers are rounded to what can be weighed");
-  assert.ok(Math.abs(above.difference.kcal - (above.totals.kcal - 1000)) < 1e-9);
-  const below = describeFit(bowl, values([3500, 180, 500, 80]));
-  assert.deepEqual(below.limits, ["maximum", "maximum", "maximum", "maximum"]);
-  assert.deepEqual(below.exceeding, []);
-  // The minimums, not the fixed ingredients, are too much here.
-  const minimums = describeFit([fixed([100, 0, 0, 0], 100), flexible([400, 0, 100, 0], 200, 100, 300, 10)], values([300, 0, 50, 0]));
-  assert.equal(minimums.status, "above");
-  assert.deepEqual(minimums.exceeding, []);
+test("good enough ends exactly at its limits", () => {
+  assert.deepEqual(missesOf(values([100, -20, 0, 15])), []);
+  assert.deepEqual(missesOf(values([-100, 80, 300, -60])), [], "more protein and less fat never matter");
+  assert.deepEqual(missesOf(values([-100.4, -20.1, 0, 15.1])), ["101 kcal short", "21 g protein short", "16 g fat too much"]);
 });
 
-test("without calories left the saved amounts come back", () => {
-  const result = describeFit(pan, values([0, 20, 0, 0]));
-  assert.equal(result.status, "no_calories_left");
-  assert.deepEqual(result.amounts, [400, 200, 40, 45, 100]);
-  assert.deepEqual(result.limits, [null, null, null, null, null]);
+test("one plan moves an ingredient by a fifth, or at least one step", () => {
+  const range = (quantity, minimum, maximum, step) => planRange(quantity, { minimum, maximum, step });
+  assert.deepEqual(range(200, 100, 300, 10), { minimum: 160, maximum: 240, step: 10 });
+  assert.deepEqual(range(100, 0, 200, 50), { minimum: 50, maximum: 150, step: 50 });
+  assert.deepEqual(range(200, 190, 210, 10), { minimum: 190, maximum: 210, step: 10 }, "its own limits are narrower");
+  assert.deepEqual(range(200, 200, 300, 60), { minimum: 200, maximum: 260, step: 60 }, "no room below");
+  assert.deepEqual(range(45, 0, 80, 20), { minimum: 40, maximum: 60, step: 20 }, "the saved amount is not on a step");
+  assert.equal(range(100, 100, 120, 50), null, "the step does not fit");
+});
+
+test("pieces and the rich macro are only named when they are clear", () => {
+  assert.deepEqual([piecesIn(51, 17), piecesIn(30, 60), piecesIn(50, 17), piecesIn(51, null), piecesIn(0, 17)], [3, 0.5, null, null, null]);
+  assert.deepEqual([[400, 40, 40, 9], [400, 10, 80, 5], [500, 15, 20, 40], [500, 25, 55, 20], [0, 0, 0, 0]].map(item => macroType(values(item))),
+    ["protein", "carbs", "fat", null, null]);
+  assert.equal(macroType(null), null);
 });
 
 test("a meal without flexible ingredients keeps its amounts", () => {
   const items = [fixed([100, 10, 10, 2], 250), fixed([50, 1, 10, 0], 100)];
-  const result = describeFit(items, values([310, 20, 30, 5]));
-  assert.deepEqual(result.amounts, [250, 100]);
-  assert.equal(result.status, "fits");
-  assert.equal(describeFit(items, values([900, 20, 30, 5])).status, "below");
+  assert.deepEqual(fit(items, [310, 20, 30, 5]), { amounts: [250, 100], misses: [] });
+  assert.deepEqual(fit(items, [900, 20, 30, 5]).misses, ["600 kcal short"]);
 });
 
 test("small followers keep one decimal and follow their ingredient", () => {
-  const items = [flexible([400, 0, 100, 0], 100, 0, 300, 10), follows([0, 0, 0, 0], 3, 0)];
-  const result = describeFit(items, values([600, 0, 150, 0]));
-  assert.deepEqual(result.amounts, [150, 4.5]);
-  assert.deepEqual(describeFit(items, values([440, 0, 110, 0])).amounts, [110, 3.3]);
+  const items = [flexible([400, 0, 100, 0], 100, 0, 300, 50), follows([0, 0, 0, 0], 3, 0)];
+  assert.deepEqual(fit(items, [600, 0, 150, 0]).amounts, [150, 4.5]);
 });
 
 test("amounts stay on their step and inside their limits", () => {
@@ -83,7 +83,7 @@ test("amounts stay on their step and inside their limits", () => {
       const maximum = minimum + random(1.5, 40) * step;
       return flexible([random(0, 900), random(0, 50), random(0, 80), random(0, 90)], random(minimum || 0.01, maximum), minimum, maximum, step);
     });
-    const { amounts } = fitMeal(items, values([random(1, 3000), random(0, 200), random(0, 400), random(0, 120)]));
+    const amounts = fitMeal(items, values([random(1, 3000), random(0, 200), random(0, 400), random(0, 120)]));
     amounts.forEach((amount, index) => {
       const { minimum, maximum, step } = items[index], steps = (amount - minimum) / step;
       assert.ok(amount >= minimum - 1e-6 && amount <= maximum + 1e-6, `${amount} outside ${minimum}–${maximum}`);
