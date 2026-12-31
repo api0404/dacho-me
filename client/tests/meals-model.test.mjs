@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changeAmount, draftFromEntries, draftFromMeal, entryProblem, fitMessage, flexibleItems, mealProblem, mealRequest, newItem, releaseFollowers, setMode, setQuantity } from "../src/features/nutrition/meals.ts";
+import { draftFromEntries, draftFromMeal, entryProblem, flexibleItems, mealProblem, mealRequest, newItem, releaseFollowers, setMode, setQuantity } from "../src/features/nutrition/meals.ts";
+import { addItem, adjustable, adjustRequest, draftFromPlan, goalRequest, logRequest, planAmount, planFromMeal, planMisses, planOptions, planTotals, readyItems, removeItem, restoreOptions, setAmount, suggestRequest, swapItem, toggleLock } from "../src/features/nutrition/plans.ts";
+import { entryGroups } from "../src/features/nutrition/types.ts";
 
 const macros = (kcal, protein, carbs, fat) => ({ kcal, protein, carbs, fat });
-const item = (position, name, values, quantity, rule = {}) => ({ position, foodId: "food-" + position, name, brand: "", unit: "g", foodUnit: "g", macros: macros(...values), quantity,
+const item = (position, name, values, quantity, rule = {}) => ({ position, foodId: "food-" + position, name, brand: "", unit: "g", foodUnit: "g", amountPerPiece: null, macros: macros(...values), quantity,
   mode: "fixed", minimum: null, maximum: null, step: null, follows: null, ...rule });
-const pan = { id: "pan", name: "Rice pan", notes: "", revision: "r", totals: null, items: [
+const pan = { id: "pan", name: "Rice pan", notes: "", effort: "quick", revision: "r", totals: null, items: [
   item(0, "Minced beef", [294, 18, 0, 25], 400),
   item(1, "Rice", [360, 7, 80, 0.7], 200, { mode: "flexible", minimum: 100, maximum: 300, step: 10 }),
   item(2, "Honey", [304, 0.3, 82, 0], 40, { mode: "flexible", minimum: 20, maximum: 60, step: 5 }),
@@ -13,20 +15,78 @@ const pan = { id: "pan", name: "Rice pan", notes: "", revision: "r", totals: nul
 const food = (id, values = [100, 5, 10, 4], more = {}) => ({ id, name: "Food " + id, unit: "g", macros: macros(...values), amountPerPiece: null, ...more });
 const entry = (id, foodId, quantity, more = {}) => ({ id, foodId, name: "Entry " + id, quantity, unit: "g", ...more });
 
-test("a poor fit is stated in words", () => {
-  assert.equal(fitMessage(pan, [400, 100, 20, 23], macros(1000, 60, 120, 30)), "612 kcal above your target. Minced beef alone has 1,176 kcal.");
-  assert.equal(fitMessage(pan, [400, 200, 40, 45], macros(1600, 60, 120, 30)), "447 kcal above your target.");
-  assert.equal(fitMessage(pan, [400, 300, 60, 68], macros(4000, 60, 120, 30)), "1,517 kcal below your target. The limits of this meal allow no more.");
-  assert.equal(fitMessage(pan, [400, 200, 40, 45], macros(2500, 60, 120, 30)), "453 kcal below your target.");
-  assert.equal(fitMessage(pan, [400, 200, 40, 45], macros(2060, 60, 120, 30)), "");
-  assert.match(fitMessage(pan, [400, 200, 40, 45], macros(0, 60, 0, 0)), /No calories are left/);
+const items = () => planFromMeal(pan).items;
+const amounts = plan => plan.map(value => value.quantity);
+
+test("a plan starts with the saved amounts and says what is missing", () => {
+  const plan = planFromMeal(pan);
+  assert.deepEqual([plan.mealId, plan.name, amounts(plan.items)], ["pan", "Rice pan", [400, 200, 40, 45]]);
+  assert.deepEqual(plan.items[1].range, { minimum: 160, maximum: 240, step: 10 });
+  assert.equal(Math.round(planTotals(plan.items).kcal), 2047);
+  assert.deepEqual(planMisses(plan.items, macros(1600, 150, 120, 60)), ["448 kcal too much", "62 g protein short", "42 g fat too much"]);
+  assert.deepEqual(planMisses(plan.items, macros(2100, 90, 190, 100)), []);
 });
 
-test("an ingredient that scales follows a changed amount until it is set by hand", () => {
-  assert.deepEqual(changeAmount(pan, [400, 200, 40, 45], new Set([2]), 2, 20), [400, 200, 20, 23]);
-  assert.deepEqual(changeAmount(pan, [400, 200, 40, 45], new Set([2]), 2, 4), [400, 200, 4, 4.5]);
-  assert.deepEqual(changeAmount(pan, [400, 200, 40, 50], new Set([2, 3]), 2, 20), [400, 200, 20, 50]);
-  assert.deepEqual(changeAmount(pan, [400, 200, 40, 45], new Set([2]), 2, null), [400, 200, null, 45]);
+test("an amount set by hand is locked and moves only what scales with it", () => {
+  const changed = setAmount(items(), 2, 20);
+  assert.deepEqual([amounts(changed), changed[2].locked, changed[3].locked], [[400, 200, 20, 23], true, false]);
+  assert.deepEqual(amounts(setAmount(changed, 2, null)), [400, 200, null, 23]);
+  assert.equal(readyItems(setAmount(changed, 2, null)), false);
+  assert.deepEqual(amounts(setAmount(setAmount(items(), 3, 50), 2, 20)), [400, 200, 20, 50]);
+  assert.equal(items()[0].locked, true, "an ingredient that never changes starts locked");
+  const free = toggleLock(items(), 0)[0];
+  assert.deepEqual([free.locked, free.range], [false, { minimum: 320, maximum: 480, step: 10 }]);
+  assert.equal(adjustable(items().map(value => ({ ...value, locked: true }))), false);
+});
+
+test("foods can be added, swapped and removed for one plan", () => {
+  const egg = food("egg", [143, 12, 1, 10], { amountPerPiece: 60, suggested: 120 });
+  const more = addItem(items(), egg);
+  assert.deepEqual([more[4].foodId, more[4].quantity, more[4].locked, more[4].snack], ["egg", 120, true, false]);
+  const without = removeItem(more, 1);
+  assert.deepEqual(without.map(value => value.follows), [null, null, 1, null], "positions move along");
+  const lone = removeItem(items(), 2);
+  assert.deepEqual([lone[2].follows, lone[2].locked, lone[2].quantity], [null, true, 45]);
+  const swapped = swapItem(items(), 2, egg);
+  assert.deepEqual([swapped[2].foodId, swapped[3].follows, swapped[3].locked], ["egg", null, true]);
+  assert.deepEqual(items().length, 4, "nothing is changed in place");
+});
+
+test("amounts are shown and logged in pieces when a food has a piece size", () => {
+  const counted = { ...items()[0], amountPerPiece: 17, quantity: 51 };
+  assert.deepEqual([planAmount(counted), planAmount({ ...counted, quantity: 17 }), planAmount({ ...counted, quantity: 40 }), planAmount(items()[1])],
+    ["3 pieces · 51 g", "1 piece · 17 g", "≈ 2.4 pieces · 40 g", "200 g"]);
+  assert.deepEqual(logRequest([counted, { ...counted, quantity: 40 }]), [{ foodId: "food-0", unit: "g", quantity: 51, pieces: 3 }, { foodId: "food-0", unit: "g", quantity: 40, pieces: null }]);
+  assert.deepEqual(Object.keys(adjustRequest(items())[0]), ["foodId", "unit", "quantity", "savedQuantity", "range", "follows", "snack", "locked"]);
+});
+
+test("options belong to one day, and an own target replaces what is left", () => {
+  const options = { ...planOptions("2026-01-05"), mealsLeft: 2, plannedKcal: 300, effort: "quick", excluded: ["a"] };
+  assert.deepEqual(suggestRequest(options), { day: "2026-01-05", mealsLeft: 2, plannedKcal: 300, effort: "quick", excludeFoodIds: ["a"] });
+  assert.deepEqual(goalRequest("2026-01-05", { ...options, target: 700 }), { day: "2026-01-05", target: 700 });
+  assert.deepEqual(goalRequest("2026-01-04", options), { day: "2026-01-04" });
+  assert.deepEqual(restoreOptions(JSON.parse(JSON.stringify(options)), "2026-01-05"), options);
+  assert.deepEqual(restoreOptions(options, "2026-01-06"), planOptions("2026-01-06"));
+  assert.deepEqual(restoreOptions({ day: "2026-01-05", mealsLeft: 99, target: "x", effort: "no", excluded: 3 }, "2026-01-05"), planOptions("2026-01-05"));
+});
+
+test("a plan becomes a meal without its snacks and keeps the known rules", () => {
+  const egg = food("egg"), snack = { ...items()[0], foodId: "nuts", snack: true };
+  const plan = [...setAmount(items(), 1, 320), snack];
+  const draft = draftFromPlan(addItem(plan, egg), new Map([["egg", egg]]), pan);
+  const { body } = mealRequest(draft);
+  assert.equal(body.effort, "quick");
+  assert.deepEqual(body.items.map(value => [value.foodId, value.mode, value.quantity]),
+    [["food-0", "fixed", 400], ["food-1", "flexible", 320], ["food-2", "flexible", 40], ["food-3", "follows", 45], ["egg", "fixed", 100]]);
+  assert.deepEqual([body.items[1].minimum, body.items[1].maximum], [100, 320], "limits widen to the new amount");
+  const alone = draftFromPlan(removeItem(items(), 2), new Map(), pan);
+  assert.equal(mealRequest(alone).body.items[2].mode, "fixed");
+});
+
+test("entries of one logged meal form a group", () => {
+  const logged = (id, mealId, createdAt, mealName = "Pan") => ({ id, mealId, createdAt, mealName });
+  const groups = entryGroups([logged("a", "m", "1"), logged("b", "m", "1"), logged("c", null, "2"), logged("d", "m", "3"), { id: "old" }]);
+  assert.deepEqual(groups.map(group => [group.name, group.entries.map(value => value.id)]), [["Pan", ["a", "b"]], [null, ["c"]], ["Pan", ["d"]], [null, ["old"]]]);
 });
 
 test("a food that changed its unit is named and has to be entered again", () => {
@@ -49,7 +109,7 @@ test("a meal goes through the editor unchanged, also after an ingredient is remo
   draft.items.splice(1, 1);
   releaseFollowers(draft.items);
   assert.deepEqual(mealRequest(draft).body.items[1], { foodId: "food-3", unit: "ml", quantity: 45, mode: "fixed" });
-  assert.match(mealRequest({ name: "", notes: "", items: [] }).problem, /at least one/);
+  assert.match(mealRequest({ name: "", notes: "", effort: "normal", items: [] }).problem, /at least one/);
 });
 
 test("rules start with usable limits, which follow the amount until they are changed", () => {

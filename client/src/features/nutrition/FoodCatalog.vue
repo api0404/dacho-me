@@ -28,6 +28,7 @@ const origin = (food: Food) =>
   [
     food.category,
     food.favorite ? "Favorite" : "",
+    food.snack ? "Snack" : "",
     sources[food.source] ?? "Source unspecified",
   ]
     .filter(Boolean)

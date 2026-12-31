@@ -307,3 +307,40 @@ export function defaultRules(
       : { mode: "fixed" },
   );
 }
+
+/** The foods of a saved meal with their saved amounts, as the start of a plan. */
+export const planItems = (
+  items: readonly {
+    foodId: string;
+    name: string;
+    unit: "g" | "ml";
+    macros: Record<Macro, number | null>;
+    amountPerPiece: number | null;
+    quantity: number;
+    mode: MealMode;
+    minimum: number | null;
+    maximum: number | null;
+    step: number | null;
+    follows: number | null;
+  }[],
+): PlanItem[] =>
+  items.map((item) => ({
+    foodId: item.foodId,
+    name: item.name,
+    unit: item.unit,
+    macros: item.macros as Values,
+    amountPerPiece: item.amountPerPiece,
+    quantity: item.quantity,
+    savedQuantity: item.quantity,
+    range:
+      item.mode === "flexible"
+        ? planRange(item.quantity, {
+            minimum: item.minimum!,
+            maximum: item.maximum!,
+            step: item.step!,
+          })
+        : null,
+    follows: item.follows,
+    snack: false,
+    locked: item.mode === "fixed",
+  }));

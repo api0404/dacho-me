@@ -99,7 +99,7 @@ BLS values describe average foods. Fortified products and supplements have no ma
 
 ## Meals
 
-A meal is a saved combination of personal foods, stored in `nutrition.meals` and `nutrition.meal_items`. It is a template, not a food: it holds amounts and rules but no nutrition values. Foods are read live, so a corrected profile changes the next fit. Logging creates one normal entry per ingredient, and later changes to the meal never touch entries.
+A meal is a saved combination of personal foods, stored in `nutrition.meals` and `nutrition.meal_items`. It is a template, not a food: it holds amounts, rules and an effort (`quick`, `normal`, `elaborate`) but no nutrition values. Foods are read live, so a corrected profile changes the next suggestion. Whether a meal is high in protein, carbs or fat is derived from its energy (at least 30%, 55% or 45%) and never stored.
 
 | Rule | Meaning |
 | --- | --- |
@@ -107,13 +107,23 @@ A meal is a saved combination of personal foods, stored in `nutrition.meals` and
 | Between … and … (`flexible`) | Free between minimum and maximum in steps, for at most 6 of 20 ingredients |
 | Scales with … (`follows`) | Keeps its ratio to a flexible ingredient of the same meal |
 
-`server/src/domains/nutrition/meal-fit.ts` calculates the amounts without a model. It searches the allowed steps from the saved amounts and compares deviations in calories. Calories count most, then protein, then carbs and fat. The result is deterministic and close to the best one, but not guaranteed to be it. The target is what is left of a day, a share of it, or explicit values over the API. The web app and MCP both use the server for this. The web app imports the same module only for defaults, totals and rounding.
+### What should I eat?
 
-The status describes calories only: within 50 kcal or 3% of the target is a fit. A poor fit is always stated, together with the fixed ingredients if they alone exceed the target. If no calories are left, the saved amounts are returned.
+A suggestion is one saved meal plus up to two foods marked as snack (`foods.snack`). `server/src/domains/nutrition/meal-plan.ts` calculates it without a model, for the web app and MCP alike.
 
-The unit of each ingredient is saved with the meal. If its food changes between g and ml, fitting and logging are refused and name the ingredient until its amount is saved again, because no density is guessed.
+- **Amounts.** A flexible ingredient moves at most 20% from its saved amount within its limits, but always at least one step if the limits allow it. Snack amounts come from the portions logged in the last 90 days (10th to 90th percentile). They are at least one piece, 100 ml or 10 g, and half of what is usual. A snack that is already in the meal is not added.
+- **Search.** Every meal is first compared at five sizes with all pairs of up to 30 snacks in three amounts each. `fitMeal` in `meal-fit.ts` then calculates the exact amounts of the eight best meals. The result is deterministic and close to the best one, but not guaranteed to be it.
+- **Good enough.** Within 100 kcal, at most 20 g protein below and 15 g fat above the target. Good plans are ranked by how often the meal was logged in 90 days, how long ago that was (a meal from yesterday ranks lower) and effort. If fewer than three are good, the closest ones follow and `misses` says what does not fit.
+- **Target.** What is left of the day. `plannedKcal` is taken off calories and carbs only. With `mealsLeft` above 1, meals keep their saved amounts, get no snacks and are compared with an even share. A calorie `target` replaces all of this; its macros follow in the proportion of the daily targets.
+- **Left out.** Meals that contain an excluded food, exceed the chosen effort or cannot be calculated. The unit of each ingredient is saved with the meal. If its food changes between g and ml, the meal is skipped and names the ingredient until its amount is saved again, because no density is guessed.
 
-A log request carries its own `requestId`. All entries are saved together or not at all, and a retry returns the first result.
+The web app keeps the options and the foods that are not available for one day in the browser.
+
+### Changing and logging a plan
+
+A plan is a free list of foods, amounts and locks and never changes the saved meal. `POST /nutrition/plans/adjust` fits everything that is not locked. `POST /nutrition/plans/log` and `log_meal` save exactly the given amounts as one normal entry per food, together or not at all. The request carries its own `requestId`, and a retry returns the first result. An amount in pieces is stored like any other counted portion and marked as estimated.
+
+`entries.meal_id` links the entries to the meal they were logged with. It groups them in Today and counts how often a meal is eaten, and no calculation uses it. Deleting the meal clears it.
 
 ## Data sources and licenses
 

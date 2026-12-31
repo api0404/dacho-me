@@ -2,7 +2,10 @@
 import { errorMessage } from "../../shared/errorMessage";
 import DatePicker from "../../shared/DatePicker.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
-import { useViewPreference } from "../../shared/mobile/preferences";
+import {
+  useAccountPreference,
+  useViewPreference,
+} from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -49,12 +52,17 @@ import { undoEntry } from "../palette/undo";
 import DailyIntake from "./DailyIntake.vue";
 import { dailyIntake } from "./daily-intake";
 import MealsView from "./MealsView.vue";
+import MealSuggestions from "./MealSuggestions.vue";
+import PlanSheet, { type OpenPlan } from "./PlanSheet.vue";
+import type { Meal, Values } from "./meals";
+import { planFromMeal, planOptions, restoreOptions } from "./plans";
 import SaveMealSheet from "./SaveMealSheet.vue";
 import NutritionHistory from "./NutritionHistory.vue";
 import NutrientsView from "./NutrientsView.vue";
 import {
   completenessLabel,
   entryAmount,
+  entryGroups,
   fmt,
   kcal,
   isCompleted,
@@ -136,6 +144,44 @@ const editing = ref<string>();
 const openFoods = ref<string[]>([]);
 const addFailure = ref<{ foodId: string; text: string }>();
 const savingMeal = ref(false);
+const meals = ref<Meal[]>([]);
+const openPlan = ref<OpenPlan>();
+/** For the suggestions of today. A new day starts without any. */
+const mealOptions = useAccountPreference(
+  "nutrition:meal-options",
+  planOptions(today()),
+  (value) => restoreOptions(value, today()),
+);
+/** What is left of the shown day, or null while a total is unknown. */
+const remaining = computed<Values | null>(() => {
+  const { totals, count } = visibleSummary.value ?? {};
+  const goals = dayGoals.value;
+  const keys = ["kcal", "protein", "carbs", "fat"] as const;
+  if (!totals || !goals || (count && keys.some((key) => totals[key] == null)))
+    return null;
+  return Object.fromEntries(
+    keys.map((key) => [key, goals[key] - (totals[key] ?? 0)]),
+  ) as Values;
+});
+/** Suggestions are out of date when the day, the goals or the meals changed. */
+const suggestionState = computed(() =>
+  JSON.stringify([
+    summary.value?.totals,
+    dayGoals.value,
+    meals.value.map((meal) => meal.revision),
+  ]),
+);
+function mealSaved(meal: Meal) {
+  meals.value = [meal, ...meals.value.filter((item) => item.id !== meal.id)];
+}
+function exclude(food: { foodId: string; name: string }) {
+  const { excluded } = mealOptions.value;
+  mealOptions.value = {
+    ...mealOptions.value,
+    excluded: [...new Set([...excluded, food.foodId])],
+  };
+  toast("Suggestions for today leave out " + food.name + ".");
+}
 const pendingFoods = reactive(new Set<string>());
 const pendingEntries = reactive(
   new Map<string, { day: string; entry: Entry }>(),
@@ -161,6 +207,15 @@ const visibleSummary = computed(() => {
     ? withEntries(summary.value, [...summary.value.entries, ...pending])
     : summary.value;
 });
+const groups = computed(() =>
+  entryGroups(visibleSummary.value?.entries ?? []).map((group) => ({
+    ...group,
+    kcal: group.entries.reduce(
+      (sum, entry) => sum + (entry.macros.kcal ?? 0),
+      0,
+    ),
+  })),
+);
 const bookingIds = new Map<string, PendingBooking>();
 const loading = ref(true);
 const goalsLoaded = ref(false);
@@ -279,9 +334,20 @@ async function load(quiet = false, refreshCatalog = false) {
       view === "Settings" || view === "Today" || view === "History"
         ? apiJson<Goals>("/nutrition/goals")
         : Promise.resolve(null),
+      view === "Today"
+        ? apiJson<{ meals: Meal[] }>("/nutrition/meals")
+        : Promise.resolve(null),
     ]);
     if (version !== readVersion) return;
-    const [activeDayResult, pastResult, catalogResult, goalsResult] = results;
+    const [
+      activeDayResult,
+      pastResult,
+      catalogResult,
+      goalsResult,
+      mealsResult,
+    ] = results;
+    if (mealsResult.status === "fulfilled" && mealsResult.value)
+      meals.value = mealsResult.value.meals ?? [];
     const activeDay =
       activeDayResult.status === "fulfilled" ? activeDayResult.value : null;
     const past = pastResult.status === "fulfilled" ? pastResult.value : null;
@@ -341,6 +407,7 @@ function rollover() {
   if (now !== currentDay) {
     const previous = currentDay;
     currentDay = now;
+    mealOptions.value = planOptions(now);
     if (day.value === previous) {
       const target = new URL(location.href);
       target.searchParams.delete("date");
@@ -746,22 +813,33 @@ onActivated(() => {
           :day="day"
         />
         <div class="nutrition-columns dashboard-panels">
-          <QuickAddPanel
-            v-model:search="quickSearch"
-            v-model:open="openFoods"
-            :foods="foods"
-            :catalog-loaded="catalogLoaded"
-            :loading="loading"
-            :ready="!!visibleSummary"
-            :day="day"
-            :eaten="visibleSummary?.totals.kcal"
-            :goal="dayGoals?.kcal"
-            :pending="pendingFoods"
-            :failure="addFailure"
-            :add="quickAdd"
-            @discovered="handleDiscovered"
-            @custom="createCustomFood(quickSearch)"
-          />
+          <div class="dashboard-stack nutrition-add">
+            <MealSuggestions
+              v-if="day === today() && catalogLoaded && summary"
+              v-model:options="mealOptions"
+              :foods="foodsById"
+              :state="suggestionState"
+              @open="(plan, target) => (openPlan = { ...plan, target })"
+            />
+            <QuickAddPanel
+              v-model:search="quickSearch"
+              v-model:open="openFoods"
+              :foods="foods"
+              :meals="meals"
+              :catalog-loaded="catalogLoaded"
+              :loading="loading"
+              :ready="!!visibleSummary"
+              :day="day"
+              :eaten="visibleSummary?.totals.kcal"
+              :goal="dayGoals?.kcal"
+              :pending="pendingFoods"
+              :failure="addFailure"
+              :add="quickAdd"
+              @discovered="handleDiscovered"
+              @custom="createCustomFood(quickSearch)"
+              @meal="openPlan = planFromMeal($event)"
+            />
+          </div>
           <section
             class="nutrition-panel dashboard-panel"
             aria-labelledby="entries-heading"
@@ -803,110 +881,117 @@ onActivated(() => {
               tabindex="0"
             >
               <ul class="nutrition-list">
-                <li
-                  v-for="entry in visibleSummary?.entries"
-                  :key="entry.id"
-                  :aria-busy="entry.id.startsWith('pending:')"
-                >
-                  <div class="nutrition-entry">
-                    <div class="nutrition-food-label">
-                      <strong>{{ entryName(entry) }}</strong><small
-                        v-if="entry.id.startsWith('pending:')"
-                        role="status"
-                        >Saving…</small
+                <template v-for="group in groups" :key="group.key">
+                  <li v-if="group.name" class="nutrition-meal">
+                    <strong>{{ group.name }}</strong>
+                    <span>{{ kcal(group.kcal) }} kcal</span>
+                  </li>
+                  <li
+                    v-for="entry in group.entries"
+                    :key="entry.id"
+                    :class="{ 'is-in-meal': group.name }"
+                    :aria-busy="entry.id.startsWith('pending:')"
+                  >
+                    <div class="nutrition-entry">
+                      <div class="nutrition-food-label">
+                        <strong>{{ entryName(entry) }}</strong><small
+                          v-if="entry.id.startsWith('pending:')"
+                          role="status"
+                          >Saving…</small
+                        >
+                        <small
+                          ><template v-if="mealTime(entry.consumedAt)"
+                            >{{ mealTime(entry.consumedAt) }} · </template
+                          >{{ entryAmount(entry)
+                          }}<template
+                            v-if="
+                              entry.quantityStatus &&
+                              entry.quantityStatus !== 'Genau'
+                            "
+                          >
+                            ·
+                            {{
+                              entry.quantityStatus === "Geschätzt"
+                                ? "Estimated"
+                                : "Unconfirmed"
+                            }}</template
+                          ></small
+                        >
+                      </div>
+                      <div class="nutrition-entry-macros">
+                        <strong>{{ kcal(entry.macros.kcal) }} kcal</strong>
+                        <small
+                          >P {{ fmt(entry.macros.protein) }} · C
+                          {{ fmt(entry.macros.carbs) }} · F
+                          {{ fmt(entry.macros.fat) }}</small
+                        >
+                      </div>
+                      <button
+                        type="button"
+                        class="nutrition-entry-more"
+                        :aria-label="'Details for ' + entryName(entry)"
+                        :aria-expanded="expandedEntry === entry.id"
+                        :aria-controls="'entry-details-' + entry.id"
+                        @click="
+                          expandedEntry =
+                            expandedEntry === entry.id ? undefined : entry.id
+                        "
                       >
-                      <small
-                        ><template v-if="mealTime(entry.consumedAt)"
-                          >{{ mealTime(entry.consumedAt) }} · </template
-                        >{{ entryAmount(entry)
-                        }}<template
+                        <AppIcon name="more" />
+                      </button>
+                    </div>
+                    <div
+                      v-show="expandedEntry === entry.id"
+                      :id="'entry-details-' + entry.id"
+                      class="nutrition-entry-details"
+                    >
+                      <p v-if="entry.notes" class="nutrition-entry-note">
+                        {{ entry.notes }}
+                      </p>
+                      <div class="nutrition-entry-actions">
+                        <button
                           v-if="
                             entry.quantityStatus &&
-                            entry.quantityStatus !== 'Genau'
+                            entry.quantityStatus !== 'Genau' &&
+                            !entry.id.startsWith('pending:')
+                          "
+                          type="button"
+                          :disabled="saving"
+                          @click="confirmAmount(entry)"
+                        >
+                          Confirm amount
+                        </button>
+                        <button
+                          type="button"
+                          :disabled="saving"
+                          @click="
+                            !entry.id.startsWith('pending:') &&
+                            startEditing(entry)
                           "
                         >
-                          ·
-                          {{
-                            entry.quantityStatus === "Geschätzt"
-                              ? "Estimated"
-                              : "Unconfirmed"
-                          }}</template
-                        ></small
-                      >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          class="danger"
+                          :disabled="saving || entry.id.startsWith('pending:')"
+                          :aria-label="'Remove ' + entryName(entry)"
+                          @click="removeEntry(entry)"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
-                    <div class="nutrition-entry-macros">
-                      <strong>{{ kcal(entry.macros.kcal) }} kcal</strong>
-                      <small
-                        >P {{ fmt(entry.macros.protein) }} · C
-                        {{ fmt(entry.macros.carbs) }} · F
-                        {{ fmt(entry.macros.fat) }}</small
-                      >
-                    </div>
-                    <button
-                      type="button"
-                      class="nutrition-entry-more"
-                      :aria-label="'Details for ' + entryName(entry)"
-                      :aria-expanded="expandedEntry === entry.id"
-                      :aria-controls="'entry-details-' + entry.id"
-                      @click="
-                        expandedEntry =
-                          expandedEntry === entry.id ? undefined : entry.id
-                      "
-                    >
-                      <AppIcon name="more" />
-                    </button>
-                  </div>
-                  <div
-                    v-show="expandedEntry === entry.id"
-                    :id="'entry-details-' + entry.id"
-                    class="nutrition-entry-details"
-                  >
-                    <p v-if="entry.notes" class="nutrition-entry-note">
-                      {{ entry.notes }}
-                    </p>
-                    <div class="nutrition-entry-actions">
-                      <button
-                        v-if="
-                          entry.quantityStatus &&
-                          entry.quantityStatus !== 'Genau' &&
-                          !entry.id.startsWith('pending:')
-                        "
-                        type="button"
-                        :disabled="saving"
-                        @click="confirmAmount(entry)"
-                      >
-                        Confirm amount
-                      </button>
-                      <button
-                        type="button"
-                        :disabled="saving"
-                        @click="
-                          !entry.id.startsWith('pending:') &&
-                          startEditing(entry)
-                        "
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        class="danger"
-                        :disabled="saving || entry.id.startsWith('pending:')"
-                        :aria-label="'Remove ' + entryName(entry)"
-                        @click="removeEntry(entry)"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                  <EntryEditor
-                    v-if="editing === entry.id"
-                    :entry="entry"
-                    :day="day"
-                    :foods="foods"
-                    @saved="entrySaved"
-                    @cancel="editing = undefined"
-                  />
-                </li>
+                    <EntryEditor
+                      v-if="editing === entry.id"
+                      :entry="entry"
+                      :day="day"
+                      :foods="foods"
+                      @saved="entrySaved"
+                      @cancel="editing = undefined"
+                    />
+                  </li>
+                </template>
               </ul>
             </div>
           </section>
@@ -920,7 +1005,19 @@ onActivated(() => {
         :foods="foods"
         :foods-by-id="foodsById"
       />
-      <MealsView v-if="tab === 'Meals'" :day="day" :foods="foods" />
+      <PlanSheet
+        v-if="tab === 'Today'"
+        v-model:plan="openPlan"
+        :day="day"
+        :options="mealOptions"
+        :remaining="remaining"
+        :meals="meals"
+        :foods="foods"
+        :foods-by-id="foodsById"
+        @exclude="exclude"
+        @saved="mealSaved"
+      />
+      <MealsView v-if="tab === 'Meals'" :foods="foods" />
 
       <NutritionHistory
         v-if="tab === 'History'"

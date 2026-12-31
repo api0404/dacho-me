@@ -73,6 +73,8 @@ async function mockWorkspace(route) {
     await historyRefreshGate;
     return json({ days: [] });
   }
+  if (path === "/api/nutrition/meals") return json({ meals: [] });
+  if (path === "/api/nutrition/plans/suggest") return json({ target: { kcal: 0, protein: 0, carbs: 0, fat: 0 }, plans: [], skipped: [] });
   if (path === "/api/nutrition/goals") return json(goals);
   if (path === "/api/nutrition/foods") return json({ foods: [food] });
   if (path === "/api/nutrition/day") {

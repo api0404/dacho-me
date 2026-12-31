@@ -14,8 +14,13 @@ export const changelog: readonly Period[] = [
       ],
       [
         "Nutrition",
-        "Meals that fit what is left of your day",
-        "The new Meals tab keeps combinations of foods. Open one to scale its amounts to all or part of the calories and macros you have left, change an amount if you like, and log everything in one step. For each ingredient you decide whether its amount is fixed, may move between two limits, or scales with another one. Save as meal in Today turns logged food into a meal. Your assistant can answer what fits today and log the answer.",
+        "What should I eat?",
+        "Today now suggests up to three of your saved meals for what is left of the day. Amounts change only a little, and foods you mark as snack fill the rest. Before logging you can change, lock, swap, add or remove foods and adjust the rest, without changing the saved meal. Under Options, say how many meals are still to come, what is already planned or how many calories you want. “Don’t have it” leaves a food out for today. Logged meals stay together in the list, and Quick add finds your meals too.",
+      ],
+      [
+        "Nutrition",
+        "Save foods you eat together as a meal",
+        "The new Meals tab keeps combinations of foods with their amounts and effort. For each ingredient you decide whether its amount is fixed, may move between two limits, or scales with another one. Filter by effort or by what a meal is high in. Save as meal in Today turns logged food into a meal. Your assistant can suggest and log meals as well.",
       ],
       [
         "Settings",

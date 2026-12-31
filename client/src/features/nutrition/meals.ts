@@ -1,15 +1,12 @@
 import {
   defaultRange,
   defaultRules,
-  kcalTolerance,
   maxFlexible,
-  mealTotals,
-  roundFollower,
-  type FitStatus,
+  type Effort,
+  type MacroType,
   type MealMode,
   type Values,
 } from "../../../../server/src/domains/nutrition/meal-fit.ts";
-import { formatCalories } from "../../shared/format.ts";
 import type { Entry, Food, Macros } from "./types.ts";
 
 export interface MealItem {
@@ -20,6 +17,7 @@ export interface MealItem {
   /** The unit of the amounts. The food may have another one by now. */
   unit: "g" | "ml";
   foodUnit: "g" | "ml" | null;
+  amountPerPiece: number | null;
   macros: Macros;
   quantity: number;
   mode: MealMode;
@@ -32,23 +30,31 @@ export interface Meal {
   id: string;
   name: string;
   notes: string;
+  effort: Effort;
   revision: string;
   items: MealItem[];
   /** Of the saved amounts. Null when an ingredient cannot be calculated. */
   totals: Values | null;
+  /** The macro it is rich in, or null. */
+  macroType: MacroType | null;
 }
-export interface MealFit {
-  target: Values;
-  status: FitStatus;
-  items: { position: number; quantity: number }[];
-}
-export { maxFlexible, type Values };
+export const effortLabels: Record<Effort, string> = {
+  quick: "Quick",
+  normal: "Normal",
+  elaborate: "Elaborate",
+};
+export const macroTypeLabels: Record<MacroType, string> = {
+  protein: "High protein",
+  carbs: "High carb",
+  fat: "High fat",
+};
+export { maxFlexible, type Effort, type MacroType, type Values };
 export { maxItems } from "../../../../server/src/domains/nutrition/meal-fit.ts";
 
 const complete = (macros: Macros) =>
   Object.values(macros).every((value) => value != null);
 
-/** Why a meal cannot be fitted or logged until it is edited. */
+/** Why a meal cannot be suggested or logged until it is edited. */
 export function mealProblem(meal: Meal) {
   for (const item of meal.items) {
     if (item.foodUnit !== item.unit)
@@ -56,79 +62,6 @@ export function mealProblem(meal: Meal) {
     if (!complete(item.macros))
       return `${item.name} needs all four nutrition values. Complete it in Foods.`;
   }
-}
-
-/** Calories and macros of these amounts. An empty amount counts as none. */
-export const totalsOf = (
-  meal: Pick<Meal, "items">,
-  amounts: readonly (number | null)[],
-) =>
-  mealTotals(
-    meal.items as { macros: Values }[],
-    amounts.map((amount) => amount ?? 0),
-  );
-
-/** Changes one amount. Ingredients that scale with it follow, unless `own`. */
-export function changeAmount(
-  meal: Pick<Meal, "items">,
-  amounts: readonly (number | null)[],
-  own: ReadonlySet<number>,
-  position: number,
-  value: number | null,
-) {
-  return amounts.map((amount, index) => {
-    if (index === position) return value;
-    const item = meal.items[index];
-    return item.follows === position && value !== null && !own.has(index)
-      ? roundFollower((item.quantity * value) / meal.items[position].quantity)
-      : amount;
-  });
-}
-
-const list = (names: string[]) =>
-  names.length < 2
-    ? names.join("")
-    : names.slice(0, -1).join(", ") + " and " + names.at(-1);
-
-/** Says in words how the calories of these amounts miss the target, if they do. */
-export function fitMessage(
-  meal: Pick<Meal, "items">,
-  amounts: readonly (number | null)[],
-  target: Values,
-) {
-  if (target.kcal <= 0)
-    return "No calories are left on this day. These are the saved amounts.";
-  const difference = totalsOf(meal, amounts).kcal - target.kcal;
-  if (Math.abs(difference) <= kcalTolerance(target.kcal)) return "";
-  const distance = formatCalories(Math.abs(difference)) + " kcal ";
-  if (difference < 0)
-    return (
-      distance +
-      "below your target." +
-      (meal.items.every(
-        (item, index) =>
-          item.mode !== "flexible" ||
-          (amounts[index] ?? 0) + item.step! > item.maximum! + 1e-9,
-      )
-        ? " The limits of this meal allow no more."
-        : "")
-    );
-  const fixed = meal.items
-    .map((item, index) => ({
-      name: item.name,
-      mode: item.mode,
-      kcal: ((item.macros.kcal ?? 0) * (amounts[index] ?? 0)) / 100,
-    }))
-    .filter((item) => item.mode === "fixed" && item.kcal > 0)
-    .sort((a, b) => b.kcal - a.kcal);
-  const kcal = fixed.reduce((sum, item) => sum + item.kcal, 0);
-  return (
-    distance +
-    "above your target." +
-    (kcal > target.kcal
-      ? ` ${list(fixed.map((item) => item.name))} alone ${fixed.length === 1 ? "has" : "have"} ${formatCalories(kcal)} kcal.`
-      : "")
-  );
 }
 
 /** An ingredient in the editor. `key` stays when others are removed. */
@@ -152,6 +85,7 @@ export interface DraftItem {
 export interface MealDraft {
   name: string;
   notes: string;
+  effort: Effort;
   items: DraftItem[];
 }
 const noRange = { minimum: null, maximum: null, step: null };
@@ -161,6 +95,7 @@ export function draftFromMeal(meal?: Meal): MealDraft {
   return {
     name: meal?.name ?? "",
     notes: meal?.notes ?? "",
+    effort: meal?.effort ?? "normal",
     items:
       meal?.items.map((item, index) => {
         const unitChanged = item.foodUnit !== item.unit;
@@ -218,6 +153,7 @@ export function draftFromEntries(
   return {
     name: "",
     notes: "",
+    effort: "normal",
     items: logged.map(({ food, quantity }, index) => ({
       ...newItem(food, quantity, false),
       ...rules[index],
@@ -310,6 +246,7 @@ export function mealRequest(draft: MealDraft) {
     body: {
       name: draft.name,
       notes: draft.notes,
+      effort: draft.effort,
       items: draft.items.map(
         ({
           foodId,

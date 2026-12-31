@@ -16,10 +16,14 @@ import {
   type AddDetails,
   type Amount,
 } from "./log-amount";
+import type { Meal } from "./meals";
+import { normalizeSearch } from "../../shared/searchText";
 import { kcal, loggable, searchMatches, type Food } from "./types";
 
 const props = defineProps<{
   foods: Food[];
+  /** Found by name and opened with their saved amounts. */
+  meals: Meal[];
   catalogLoaded: boolean;
   loading: boolean;
   /** False while the day is unknown, because nothing can be logged to it. */
@@ -35,6 +39,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   discovered: [food: Food, amount: number | null, date?: string];
   custom: [];
+  meal: [meal: Meal];
 }>();
 const search = defineModel<string>("search", { required: true });
 /** The foods whose amount is being set. */
@@ -45,6 +50,17 @@ const matching = computed(() =>
     (food) => loggable(food) && searchMatches(food, search.value),
   ),
 );
+const matchingMeals = computed(() => {
+  const terms = normalizeSearch(search.value).split(" ").filter(Boolean);
+  return terms.length
+    ? props.meals
+        .filter((meal) => {
+          const name = normalizeSearch(meal.name);
+          return meal.totals && terms.every((term) => name.includes(term));
+        })
+        .slice(0, 5)
+    : [];
+});
 const rows = computed(() =>
   matching.value
     .slice(0, search.value.trim() ? (mobile.value ? 20 : undefined) : 6)
@@ -121,8 +137,8 @@ function quick(food: Food, usual?: Amount) {
           class="nutrition-panel-meta"
           role="status"
         >
-          {{ matching.length }}
-          {{ matching.length === 1 ? "match" : "matches"
+          {{ matching.length + matchingMeals.length }}
+          {{ matching.length + matchingMeals.length === 1 ? "match" : "matches"
           }}<template v-if="matching.length > rows.length">
             · first {{ rows.length }}</template
           >
@@ -146,11 +162,14 @@ function quick(food: Food, usual?: Amount) {
       class="dashboard-inset"
       label="Loading foods to add…"
     />
-    <p v-else-if="catalogLoaded && !rows.length" class="nutrition-panel-empty">
+    <p
+      v-else-if="catalogLoaded && !rows.length && !matchingMeals.length"
+      class="nutrition-panel-empty"
+    >
       No matching personal foods.
     </p>
     <div
-      v-if="rows.length"
+      v-if="rows.length || matchingMeals.length"
       ref="list"
       class="nutrition-scroll quick-foods"
       :class="{ 'has-open': grows && open.length }"
@@ -159,6 +178,20 @@ function quick(food: Food, usual?: Amount) {
       tabindex="0"
     >
       <ul>
+        <li v-for="meal in matchingMeals" :key="meal.id" class="quick-food">
+          <div class="quick-food-row">
+            <button
+              type="button"
+              class="food-row-name"
+              :disabled="!ready"
+              @click="emit('meal', meal)"
+            >
+              <strong>{{ meal.name }}</strong>
+              <small>Meal · {{ kcal(meal.totals!.kcal) }} kcal</small>
+            </button>
+            <AppIcon class="quick-meal-open" name="right" :size="20" />
+          </div>
+        </li>
         <li
           v-for="{ food, usual, summary } in rows"
           :key="food.id"
@@ -262,6 +295,11 @@ function quick(food: Food, usual?: Amount) {
   .quick-food:not(.is-open) .quick-food-row:hover {
     background: var(--panel-hover);
   }
+}
+.quick-meal-open {
+  flex: none;
+  margin-inline: 12px;
+  color: var(--muted);
 }
 .is-open .food-row-name > strong {
   overflow-wrap: anywhere;

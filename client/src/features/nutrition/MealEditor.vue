@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import DecimalField from "../../shared/DecimalField.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { useAction } from "../../shared/useAction";
+import FoodPicker from "./FoodPicker.vue";
 import {
+  effortLabels,
   flexibleItems,
   maxFlexible,
   maxItems,
@@ -17,19 +19,26 @@ import {
   type Meal,
   type MealDraft,
 } from "./meals";
-import { loggable, searchMatches, type Food } from "./types";
+import type { Food } from "./types";
 
-/** Name, notes and ingredients of a meal with the rule of each ingredient. */
-const props = defineProps<{
-  /** The state to start from. */
-  draft: MealDraft;
-  /** The meal to replace. Without it, a new one is created. */
-  meal?: Meal;
-  foods: Food[];
+/** Name, effort, notes and ingredients of a meal with their rules. */
+const props = withDefaults(
+  defineProps<{
+    /** The state to start from. */
+    draft: MealDraft;
+    /** The meal to replace. Without it, a new one is created. */
+    meal?: Meal;
+    foods: Food[];
+    canDelete?: boolean;
+  }>(),
+  { meal: undefined, canDelete: true },
+);
+const emit = defineEmits<{
+  saved: [meal: Meal];
+  cancel: [];
+  removed: [id: string];
 }>();
-const emit = defineEmits<{ saved: [meal: Meal]; cancel: [] }>();
 const draft = reactive<MealDraft>(JSON.parse(JSON.stringify(props.draft)));
-const search = ref("");
 const { busy, error, run } = useAction("Could not save this meal.");
 
 const before = JSON.stringify(draft);
@@ -45,13 +54,6 @@ function warn(event: BeforeUnloadEvent) {
 onMounted(() => window.addEventListener("beforeunload", warn));
 onBeforeUnmount(() => window.removeEventListener("beforeunload", warn));
 
-const matches = computed(() =>
-  search.value.trim()
-    ? props.foods
-        .filter((food) => loggable(food) && searchMatches(food, search.value))
-        .slice(0, 6)
-    : [],
-);
 function add(food: Food) {
   draft.items.push(
     newItem(
@@ -60,7 +62,6 @@ function add(food: Food) {
       flexibleItems(draft.items).length < maxFlexible,
     ),
   );
-  search.value = "";
 }
 function remove(item: DraftItem) {
   draft.items.splice(draft.items.indexOf(item), 1);
@@ -80,12 +81,38 @@ const save = () =>
     saved = true;
     emit("saved", meal);
   });
+function removeMeal() {
+  const { meal } = props;
+  if (!meal || !confirm("Delete " + meal.name + "? Logged food stays.")) return;
+  void run(async () => {
+    await apiJson(
+      "/nutrition/meals/" +
+        meal.id +
+        "?revision=" +
+        encodeURIComponent(meal.revision),
+      { method: "DELETE" },
+    );
+    saved = true;
+    emit("removed", meal.id);
+  });
+}
 </script>
 <template>
   <form class="food-edit meal-edit" @submit.prevent="save">
     <label
       >Name<input v-model.trim="draft.name" maxlength="150" required
     /></label>
+    <label
+      >Effort<select v-model="draft.effort">
+        <option
+          v-for="(label, value) in effortLabels"
+          :key="value"
+          :value="value"
+        >
+          {{ label }}
+        </option>
+      </select></label
+    >
     <h3>Ingredients</h3>
     <ul v-if="draft.items.length" class="meal-edit-items">
       <li v-for="item in draft.items" :key="item.key">
@@ -175,27 +202,12 @@ const save = () =>
         >
       </li>
     </ul>
-    <template v-if="draft.items.length < maxItems">
-      <label
-        >Add an ingredient<input
-          v-model="search"
-          class="nutrition-search"
-          type="search"
-          placeholder="Food, brand, or barcode"
-          maxlength="120"
-          @keydown.enter.prevent="matches[0] && add(matches[0])"
-      /></label>
-      <ul v-if="matches.length" class="meal-edit-matches">
-        <li v-for="food in matches" :key="food.id">
-          <button type="button" @click="add(food)">
-            {{ food.name }} <small v-if="food.brand">{{ food.brand }}</small>
-          </button>
-        </li>
-      </ul>
-      <p v-else-if="search.trim()" class="meal-edit-note" role="status">
-        No matching personal foods. Add new ones in Foods first.
-      </p>
-    </template>
+    <FoodPicker
+      v-if="draft.items.length < maxItems"
+      label="Add an ingredient"
+      :foods="foods"
+      @select="add"
+    />
     <label
       >Notes<textarea
         v-model.trim="draft.notes"
@@ -211,7 +223,15 @@ const save = () =>
         :disabled="busy"
         @click="emit('cancel')"
       >
-        Cancel
+        Cancel</button
+      ><button
+        v-if="meal && canDelete"
+        type="button"
+        class="danger"
+        :disabled="busy"
+        @click="removeMeal"
+      >
+        Delete
       </button>
     </div>
   </form>
@@ -276,20 +296,5 @@ const save = () =>
   margin: 0;
   color: var(--muted);
   font-size: 0.88rem;
-}
-.meal-edit-matches > li + li {
-  border-top: 1px solid var(--line);
-}
-.nutrition-tracker .meal-edit-matches button {
-  width: 100%;
-  min-height: 44px;
-  padding-inline: 4px;
-  border: 0;
-  background: transparent;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.meal-edit-matches small {
-  color: var(--muted);
 }
 </style>

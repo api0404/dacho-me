@@ -94,7 +94,7 @@ function notifyChanged(path: string) {
 
 /** Sent as POST for their input, but they save nothing. */
 const calculates = (path: string) =>
-  /^\/api\/nutrition\/meals\/[^/]+\/fit$/.test(path);
+  /^\/api\/nutrition\/plans\/(?:suggest|adjust)$/.test(path);
 
 export function requestJson<T>(
   path: string,

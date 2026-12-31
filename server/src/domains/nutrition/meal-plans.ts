@@ -15,7 +15,7 @@ import {
   shiftDay,
   type Food,
 } from "./data.js";
-import { efforts, planRange, type PlanItem, type Values } from "./meal-fit.js";
+import { efforts, planItems, type PlanItem, type Values } from "./meal-fit.js";
 import {
   adjustPlan,
   comparedSnacks,
@@ -284,26 +284,7 @@ export async function suggestMeals(user: string, value: unknown) {
       effort: meal.effort,
       uses: use.get(meal.id)?.uses ?? 0,
       daysAgo: use.get(meal.id)?.daysAgo ?? null,
-      items: meal.items.map((item) => ({
-        foodId: item.foodId,
-        name: item.name,
-        unit: item.unit,
-        macros: item.macros as Values,
-        amountPerPiece: item.amountPerPiece,
-        quantity: item.quantity,
-        savedQuantity: item.quantity,
-        range:
-          item.mode === "flexible"
-            ? planRange(item.quantity, {
-                minimum: item.minimum!,
-                maximum: item.maximum!,
-                step: item.step!,
-              })
-            : null,
-        follows: item.follows,
-        snack: false,
-        locked: item.mode === "fixed",
-      })),
+      items: planItems(meal.items),
     });
   }
   for (const id of new Set(input.mealIds?.map((id) => id.toLowerCase())))

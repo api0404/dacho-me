@@ -50,6 +50,8 @@ async function open(options, modules = { nutrition: true, boostcamp: true }) {
       if (state.loseDelete-- > 0) return route.abort("failed");
       return route.fulfill({ status: 204 });
     }
+    if (path === "/api/nutrition/meals") return json({ meals: [] });
+    if (path === "/api/nutrition/plans/suggest") return json({ target: { kcal: 0, protein: 0, carbs: 0, fat: 0 }, plans: [], skipped: [] });
     if (path === "/api/nutrition/goals") return json({ kcal: 2000, protein: 150, carbs: 200, fat: 70 });
     if (path === "/api/nutrition/history") return json({ days: [] });
     if (path === "/api/nutrition/day") {

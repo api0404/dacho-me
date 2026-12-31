@@ -1,48 +1,41 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { errorMessage } from "../../shared/errorMessage";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
+import { useViewState } from "../../shared/mobile/runtime";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import MealEditor from "./MealEditor.vue";
-import MealView from "./MealView.vue";
 import {
   draftFromMeal,
+  effortLabels,
+  macroTypeLabels,
   mealProblem,
   type Meal,
   type MealDraft,
-  type Values,
 } from "./meals";
-import { fmt, kcal, type Day, type Food } from "./types";
+import { fmt, kcal, type Food } from "./types";
 
-/** The saved meals. Selecting one fits it to what is left of the day. */
-const props = defineProps<{ day: string; foods: Food[] }>();
+/** The saved meals and their editor. Meals are eaten from Today. */
+defineProps<{ foods: Food[] }>();
 const meals = ref<Meal[]>();
-const summary = ref<Day>();
 const loading = ref(true);
 const error = ref("");
-const openId = ref<string>();
-const open = computed(() =>
-  meals.value?.find((meal) => meal.id === openId.value),
+const effort = useViewState<string>("meal-effort", "");
+const macroType = useViewState<string>("meal-macro-type", "");
+const shown = computed(() =>
+  (meals.value ?? []).filter(
+    (meal) =>
+      (!effort.value || meal.effort === effort.value) &&
+      (!macroType.value || meal.macroType === macroType.value),
+  ),
 );
 const editing = ref<{ meal?: Meal; draft: MealDraft }>();
-const viewSheet = ref<InstanceType<typeof AppSheet>>();
 const editorSheet = ref<InstanceType<typeof AppSheet>>();
 const editor = ref<InstanceType<typeof MealEditor>>();
-
-const remaining = computed<Values | null>(() => {
-  const { targets, totals, count } = summary.value ?? {};
-  if (!targets || !totals) return null;
-  const keys = ["kcal", "protein", "carbs", "fat"] as const;
-  // A total that is missing although food was logged is unknown, not zero.
-  if (count && keys.some((key) => totals[key] == null)) return null;
-  return Object.fromEntries(
-    keys.map((key) => [key, targets[key] - (totals[key] ?? 0)]),
-  ) as Values;
-});
 
 let version = 0;
 async function load(quiet = false) {
@@ -50,13 +43,9 @@ async function load(quiet = false) {
     fresh = refresh.freshness.capture();
   if (!quiet) loading.value = true;
   try {
-    const [list, day] = await Promise.all([
-      apiJson<{ meals: Meal[] }>("/nutrition/meals"),
-      apiJson<Day>("/nutrition/day?date=" + props.day),
-    ]);
+    const list = await apiJson<{ meals: Meal[] }>("/nutrition/meals");
     if (current !== version) return;
     meals.value = list.meals;
-    summary.value = day;
     error.value = "";
     refresh.freshness.markFresh(fresh);
   } catch (cause) {
@@ -73,10 +62,6 @@ const refresh = useRecordRefresh({
   load: () => load(true),
 });
 onMounted(() => load());
-watch(
-  () => props.day,
-  () => load(),
-);
 
 function edit(meal?: Meal) {
   editing.value = { meal, draft: draftFromMeal(meal) };
@@ -89,9 +74,16 @@ function saved(meal: Meal) {
   editorSheet.value?.dismiss();
 }
 function removed(id: string) {
-  viewSheet.value?.dismiss();
   meals.value = meals.value?.filter((meal) => meal.id !== id);
+  editorSheet.value?.dismiss();
 }
+const traits = (meal: Meal) =>
+  [
+    meal.effort === "normal" ? "" : effortLabels[meal.effort],
+    meal.macroType ? macroTypeLabels[meal.macroType] : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 </script>
 <template>
   <section class="dashboard-panel meals" aria-labelledby="meals-heading">
@@ -99,6 +91,34 @@ function removed(id: string) {
       <SectionHeading heading-id="meals-heading" title="Meals"
         ><button type="button" @click="edit()">New meal</button></SectionHeading
       >
+      <div v-if="meals?.length" class="meals-filters">
+        <label
+          ><span class="visually-hidden">Effort</span
+          ><select v-model="effort">
+            <option value="">Any effort</option>
+            <option
+              v-for="(label, value) in effortLabels"
+              :key="value"
+              :value="value"
+            >
+              {{ label }}
+            </option>
+          </select></label
+        >
+        <label
+          ><span class="visually-hidden">Macros</span
+          ><select v-model="macroType">
+            <option value="">All macros</option>
+            <option
+              v-for="(label, value) in macroTypeLabels"
+              :key="value"
+              :value="value"
+            >
+              {{ label }}
+            </option>
+          </select></label
+        >
+      </div>
     </header>
     <InlineNotice v-if="error" class="dashboard-inset" tone="error"
       >{{ error }}
@@ -110,12 +130,16 @@ function removed(id: string) {
       label="Loading meals…"
     />
     <p v-else-if="meals && !meals.length" class="nutrition-panel-empty">
-      Save foods you eat together and fit them to what is left of your day.
-      <a href="/nutrition#today">Open today’s log</a>
+      Save foods you eat together. Today then suggests which meal fits what is
+      left of your day. <a href="/nutrition#today">Open today’s log</a>
     </p>
-    <ul v-if="meals?.length">
-      <li v-for="meal in meals" :key="meal.id">
-        <button type="button" class="food-row-name" @click="openId = meal.id">
+    <p v-else-if="meals && !shown.length" class="nutrition-panel-empty">
+      No meals match these filters.
+    </p>
+    <ul v-if="shown.length">
+      <li v-for="meal in shown" :key="meal.id">
+        <button type="button" class="food-row-name" @click="edit(meal)">
+          <span class="visually-hidden">Edit </span>
           <strong>{{ meal.name }}</strong>
           <small v-if="meal.totals"
             ><b>{{ kcal(meal.totals.kcal) }} kcal</b> ·
@@ -123,29 +147,13 @@ function removed(id: string) {
             <span>C {{ fmt(meal.totals.carbs) }}</span> ·
             <span>F {{ fmt(meal.totals.fat) }}</span></small
           >
-          <small v-else class="meals-problem">{{ mealProblem(meal) }}</small>
+          <small v-if="traits(meal)">{{ traits(meal) }}</small>
+          <small v-if="!meal.totals" class="meals-problem">{{
+            mealProblem(meal)
+          }}</small>
         </button>
       </li>
     </ul>
-    <AppSheet
-      ref="viewSheet"
-      class="food-sheet"
-      close-text="Close"
-      :open="!!open"
-      :title="open?.name ?? 'Meal'"
-      @close="openId = undefined"
-    >
-      <MealView
-        v-if="open"
-        :key="open.id"
-        :meal="open"
-        :day="day"
-        :remaining="remaining"
-        @logged="viewSheet?.dismiss()"
-        @edit="edit(open)"
-        @removed="removed(open.id)"
-      />
-    </AppSheet>
     <AppSheet
       ref="editorSheet"
       class="food-sheet"
@@ -162,6 +170,7 @@ function removed(id: string) {
         :meal="editing.meal"
         :foods="foods"
         @saved="saved"
+        @removed="removed"
         @cancel="editorSheet?.leave()"
       />
     </AppSheet>
@@ -172,6 +181,17 @@ function removed(id: string) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.meals-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.nutrition-tracker .meals-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
 }
 .meals li {
   border-top: 1px solid var(--line);

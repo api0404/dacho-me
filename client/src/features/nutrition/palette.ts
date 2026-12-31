@@ -13,6 +13,8 @@ export const nutritionPalette: PaletteModule = {
     "Macros",
     "Protein",
     "Eiweiß",
+    "Was soll ich essen",
+    "What should I eat",
   ],
   sections: [
     {

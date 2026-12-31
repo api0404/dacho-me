@@ -74,6 +74,8 @@ import {
   CalendarCheck,
   Sandwich,
   EqualApproximately,
+  Lock,
+  LockOpen,
 } from "@lucide/vue";
 
 // One Lucide set for Vue views and the existing imperative Files controller.
@@ -93,6 +95,8 @@ export const icons = {
   right: ChevronRight,
   collapse: ChevronUp,
   approximate: EqualApproximately,
+  locked: Lock,
+  unlocked: LockOpen,
   menu: Menu,
   close: X,
   copy: Copy,

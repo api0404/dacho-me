@@ -141,6 +141,30 @@
   flex: none;
   width: 17px;
 }
+.nutrition-tracker .nutrition-list > .nutrition-meal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 12px 4px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.nutrition-meal > strong {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nutrition-meal > span {
+  flex: none;
+}
+.nutrition-list > .is-in-meal {
+  padding-inline-start: 12px;
+}
+.nutrition-meal + .is-in-meal {
+  border-top: 0;
+}
 .nutrition-entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 44px;

@@ -1,5 +1,5 @@
 import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
-import { formatNumber, formatDate } from "../../shared/format";
+import { formatNumber, formatDate } from "../../shared/format.ts";
 import { normalizeSearch } from "../../shared/searchText.ts";
 export type Macros = Record<
   "kcal" | "protein" | "carbs" | "fat",
@@ -16,6 +16,8 @@ export interface Food {
   source: string;
   notes: string;
   favorite: boolean;
+  /** May fill up a suggested meal. Missing from an older server. */
+  snack?: boolean;
   typical: number | null;
   suggested: number | null;
   amountPerPiece?: number | null;
@@ -63,7 +65,11 @@ export interface Entry {
   source: string;
   notes: string;
   revision: string;
+  createdAt?: string;
   consumedAt?: string | null;
+  /** The saved meal it was logged with. */
+  mealId?: string | null;
+  mealName?: string | null;
   loggedQuantity?: { value: number; unit: string } | null;
 }
 export interface EntryDraft {
@@ -104,7 +110,7 @@ export const macroLabels = {
   fat: "Fat",
 } as const;
 
-export { formatCalories as kcal } from "../../shared/format";
+export { formatCalories as kcal } from "../../shared/format.ts";
 export const isCompleted = (day?: Pick<Summary, "completeness">) =>
   !!day &&
   ["Vollständig", "Wahrscheinlich vollständig"].includes(day.completeness);
@@ -163,6 +169,22 @@ export const mealTime = (consumedAt?: string | null) =>
         timeZone: accountTimezone.value,
       }).format(new Date(consumedAt))
     : "";
+/** Entries logged as one meal belong together: they were created at once. */
+export function entryGroups(entries: readonly Entry[]) {
+  const groups: { key: string; name: string | null; entries: Entry[] }[] = [];
+  for (const entry of entries) {
+    const key = entry.mealId ? entry.mealId + "/" + entry.createdAt : entry.id;
+    const last = groups.at(-1);
+    if (last?.key === key) last.entries.push(entry);
+    else
+      groups.push({
+        key,
+        name: entry.mealId ? (entry.mealName ?? "Meal") : null,
+        entries: [entry],
+      });
+  }
+  return groups;
+}
 export const piecesOf = (entry: Entry) =>
   entry.loggedQuantity?.unit === "piece" ? entry.loggedQuantity.value : null;
 export function entryAmount(entry: Entry) {

@@ -20,6 +20,7 @@ const food = reactive({
   source: props.food?.source || "Etikett",
   notes: props.food?.notes ?? "",
   favorite: props.food?.favorite ?? false,
+  snack: props.food?.snack ?? false,
   typical: props.food?.typical ?? null,
   amountPerPiece: props.food?.amountPerPiece ?? null,
   macros: props.food
@@ -135,6 +136,10 @@ async function save() {
     </label>
     <label class="check"
       ><input v-model="food.favorite" type="checkbox" />Favorite</label
+    >
+    <label class="check"
+      ><input v-model="food.snack" type="checkbox" />Snack (can fill up a
+      suggested meal)</label
     >
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="actions">
