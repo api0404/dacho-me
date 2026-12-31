@@ -33,6 +33,24 @@ export interface FoodComponents {
   } | null;
   /** Per 100 g or ml: the food's own value and what its components add up to. */
   macroWarnings: { macro: keyof Macros; food: number; components: number }[];
+  /** Own values per 100 g or ml, which replace those of the components. */
+  overrides: {
+    unit: "g" | "ml";
+    revision: string;
+    nutrients: OwnNutrient[];
+  } | null;
+}
+export interface OwnNutrient {
+  code: string;
+  name: string;
+  /** Null while the reference data is missing. */
+  unit: string | null;
+  /** Null states that the amount is unknown, which is not zero. */
+  value: number | null;
+  source: string;
+  status: "estimated" | "verified";
+  /** What the components give. Incomplete if one of them has no value. */
+  reference: { value: number; complete: boolean } | null;
 }
 export interface Entry {
   id: string;

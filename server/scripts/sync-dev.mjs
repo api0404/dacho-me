@@ -34,6 +34,8 @@ const tables = [
   "nutrition.food_imports",
   "nutrition.food_mappings",
   "nutrition.food_components",
+  "nutrition.food_nutrient_sets",
+  "nutrition.food_nutrients",
   "nutrition.days",
   "nutrition.entries",
   "nutrition.reported_days",

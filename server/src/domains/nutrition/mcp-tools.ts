@@ -36,6 +36,7 @@ import {
   type Food,
 } from "./data.js";
 import { mappingStatuses, readMapping, saveComponents } from "./components.js";
+import { saveOverrides } from "./food-nutrients.js";
 import { searchReferenceFoods } from "./discovery.js";
 import { readNutrients } from "./nutrient-report.js";
 import {
@@ -315,6 +316,20 @@ const mappingOutput = {
   }),
   macroWarnings: macroWarningsOutput,
 };
+const overridesOutput = z.object({
+  unit: z.enum(["g", "ml"]),
+  revision: z.string(),
+  nutrients: z.array(
+    z.object({
+      code: z.string(),
+      name: z.string(),
+      unit: z.string().nullable(),
+      value: z.number().nullable(),
+      source: z.string(),
+      status: z.enum(mappingStatuses),
+    }),
+  ),
+});
 const share = z.number().nullable();
 const assessmentOutput = z.object({
   averagePerDay: z.number().nullable(),
@@ -412,7 +427,7 @@ export function registerNutritionTools(
       {
         title: "Search foods and consumption history",
         description:
-          "Search the catalog for several foods in one call or retrieve known food IDs. Results include per-100 g/ml values, source, typical amount, known piece conversion, and recent logged use. Search by product name, brand, or category; try catalog-language spellings for translated names. nutrientMapping holds the reference components with their revision, or null when none are set. An empty query lists popular foods.",
+          "Search the catalog for several foods in one call or retrieve known food IDs. Results include per-100 g/ml values, source, typical amount, known piece conversion, and recent logged use. Search by product name, brand, or category; try catalog-language spellings for translated names. nutrientMapping holds the reference components with their revision, or null when none are set. nutrientOverrides holds the own nutrient values per 100 g or ml with their revision, or null; they take precedence over the components. An empty query lists popular foods.",
         inputSchema: {
           queries: z.array(z.string().trim().max(120)).max(8).default([]),
           foodIds: z.array(id).max(20).default([]),
@@ -655,7 +670,7 @@ export function registerNutritionTools(
       {
         title: "Get vitamins, minerals and other nutrients",
         description:
-          "Calculate nutrients from logged amounts and the reference components of each food, for up to 366 days (default: the last 7 days including today). Null means unknown, never zero. total is the known amount and therefore a minimum while coveragePercent is below 100. coveragePercent is the share of logged calories from entries whose value is fully known; entries without calories do not affect it. completeDays averages days marked complete. estimatedPercent is the share of the amount that comes from estimated mappings. partialEntries and unknownEntries are mapped entries with some or all values missing in the reference. traceEntries contain traces too small to quantify, counted as 0. unmapped lists foods that are not counted, highest calories first; map them with set_food_components. assessment compares each nutrient with the reference values that the user chose in Settings, exactly like the Nutrients page. It uses only complete days before today, so its averagePerDay can differ from completeDays.average. status is low (below 80% of the target after allowing for coverage), close (just below), ok (target reached, or within the guideline), near (at least 80% of the upper limit) or above (over the guideline, sodium only). A null status has a reason. target, upperLimit and guideline are per day in the unit of the nutrient. epaDha is the sum of EPA and DHA, which are rated together. The top-level assessment names source and age group and counts how many of the rated nutrients are covered, always over all of them, also when you select nutrients. Without date of birth or sex every assessment is null and note says why. Values are not a medical assessment.",
+          "Calculate nutrients from logged amounts and, for each food, its own values (set_food_nutrients) or else its reference components, for up to 366 days (default: the last 7 days including today). Null means unknown, never zero. total is the known amount and therefore a minimum while coveragePercent is below 100. coveragePercent is the share of logged calories from entries whose value is fully known; entries without calories do not affect it. completeDays averages days marked complete. estimatedPercent is the share of the amount that comes from values with the status estimated: that of the own value where one is used, otherwise that of the components. partialEntries and unknownEntries are counted entries with some or all values missing. traceEntries contain traces too small to quantify, counted as 0. unmapped lists foods without usable components, highest calories first; map them with set_food_components. With the reason own_values_only their own values are counted and all other nutrients are unknown. assessment compares each nutrient with the reference values that the user chose in Settings, exactly like the Nutrients page. It uses only complete days before today, so its averagePerDay can differ from completeDays.average. status is low (below 80% of the target after allowing for coverage), close (just below), ok (target reached, or within the guideline), near (at least 80% of the upper limit) or above (over the guideline, sodium only). A null status has a reason. target, upperLimit and guideline are per day in the unit of the nutrient. epaDha is the sum of EPA and DHA, which are rated together. The top-level assessment names source and age group and counts how many of the rated nutrients are covered, always over all of them, also when you select nutrients. Without date of birth or sex every assessment is null and note says why. Values are not a medical assessment.",
         inputSchema: {
           start: day.optional(),
           end: day.optional(),
@@ -714,6 +729,7 @@ export function registerNutritionTools(
               reason: z.enum([
                 "no_food",
                 "not_mapped",
+                "own_values_only",
                 "unit_mismatch",
                 "no_quantity",
               ]),
@@ -945,6 +961,112 @@ export function registerNutritionTools(
               item,
               () =>
                 saveComponents(userId, {
+                  ...item,
+                  foodId: item.foodId.toLowerCase(),
+                }),
+            ),
+          ),
+        );
+        return {
+          results: results.map((result, index) => ({
+            ...result,
+            foodId: items[index].foodId.toLowerCase(),
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "set_food_nutrients",
+    {
+      title: "Set own nutrient values of foods",
+      description:
+        "Set own vitamin, mineral and other nutrient values for up to 20 foods, for example from a label or for fortified products and supplements. An own value replaces what the reference components give for that nutrient; all other nutrients still come from the components, or are unknown without them. Values are per 100 g or 100 ml of the food itself, in the fixed unit of the nutrient code, so convert label values per serving first. Each item replaces all own values of its food: include the existing ones that should stay, and leave one out to return to the components. An empty list removes all. Omit revision for a food without own values; otherwise read nutrientOverrides with search_nutrition_foods and pass its revision. Applies to past and future entries. Food macros and logged entries never change. Check the returned units. Results are per item. Reuse the request ID with the same details on retry.",
+      inputSchema: {
+        items: z
+          .array(
+            z.object({
+              requestId,
+              foodId: id,
+              revision: z.string().min(1).max(100).optional(),
+              unit: z
+                .enum(["g", "ml"])
+                .describe("Must match the unit of the food profile."),
+              nutrients: z
+                .array(
+                  z.object({
+                    code: z
+                      .string()
+                      .trim()
+                      .min(1)
+                      .max(20)
+                      .describe(
+                        "BLS component code such as VITC, VITK or FIBT. Not for calories and macros.",
+                      ),
+                    value: z
+                      .number()
+                      .min(0)
+                      .nullable()
+                      .describe(
+                        "Per 100 g or ml in the unit that get_nutrients shows for the code. 0 is a real zero. null states that the amount is unknown and also hides the value of the components.",
+                      ),
+                    source: z
+                      .string()
+                      .trim()
+                      .min(1)
+                      .max(500)
+                      .describe("Where the value comes from, as text or URL."),
+                    status: z
+                      .enum(mappingStatuses)
+                      .describe(
+                        "Use estimated unless the user or a reliable source confirmed the value.",
+                      ),
+                  }),
+                )
+                .max(100),
+            }),
+          )
+          .min(1)
+          .max(20),
+      },
+      outputSchema: {
+        results: z.array(
+          z.discriminatedUnion("ok", [
+            z.object({
+              ...batchIndex,
+              foodId: id,
+              ok: z.literal(true),
+              overrides: overridesOutput.nullable(),
+            }),
+            z.object({
+              ...batchIndex,
+              foodId: id,
+              ok: z.literal(false),
+              ...failureFields,
+            }),
+          ]),
+        ),
+      },
+      annotations: { ...writeHints, destructiveHint: true },
+      _meta: metadata("nutrition:write"),
+    },
+    ({ items }) =>
+      write(async () => {
+        const ids = items.map((item) => item.requestId.toLowerCase());
+        if (new Set(ids).size !== ids.length)
+          throw new HttpError(
+            400,
+            "Use a distinct request ID for each item in the batch.",
+          );
+        const results = await itemResults(items, (item, index) =>
+          changeNutrition(userId, () =>
+            postgresWriteReceipt(
+              userId,
+              "nutrition-food-nutrients",
+              ids[index],
+              item,
+              () =>
+                saveOverrides(userId, {
                   ...item,
                   foodId: item.foodId.toLowerCase(),
                 }),

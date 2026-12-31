@@ -1,5 +1,5 @@
 import { accountToday } from "../../shared/account-calendar.js";
-import { readMappings } from "./components.js";
+import { readFoodNutrients } from "./food-nutrients.js";
 import {
   assessedCodes,
   assessNutrients,
@@ -72,14 +72,14 @@ export async function readNutrients(
   const foodIds = new Set(
     days.flatMap((day) => day.entries.flatMap((entry) => entry.foodId ?? [])),
   );
-  const mappings = await readMappings(
+  const foods = await readFoodNutrients(
     user,
     [...foodIds],
     [...nutrients, ...assessable.nutrients].map((nutrient) => nutrient.code),
   );
   const { unmapped, ...result } = computeNutrients(
     days,
-    mappings,
+    foods,
     nutrients,
     options.sourceLimit,
   );
@@ -88,7 +88,7 @@ export async function readNutrients(
   const { group } = profile;
   const assessed = assessNutrients(
     days,
-    mappings,
+    foods,
     new Map(assessable.nutrients.map((item) => [item.code, item])),
     stored,
     today,

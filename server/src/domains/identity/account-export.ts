@@ -26,6 +26,7 @@ import { ownedPublicPages } from "./public-pages.js";
 import { archivedProjects } from "./archived-projects.js";
 import { modulesFor } from "./modules.js";
 import { personalDetails } from "./personal-details.js";
+import { presentOverrides } from "../nutrition/food-nutrients.js";
 import { readProfile } from "../nutrition/nutrient-assessment.js";
 
 async function accountData(user: string) {
@@ -205,8 +206,15 @@ async function trackerData(user: string, tracker: Tracker) {
         [user],
       ),
     ]);
+  const overrides = await presentOverrides(
+    user,
+    foods.map((food) => food.id),
+  );
   return {
-    foods,
+    foods: foods.map((food) => ({
+      ...food,
+      nutrientOverrides: overrides.get(food.id) ?? null,
+    })),
     entries,
     targets,
     targetHistory: history,

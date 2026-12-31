@@ -7,10 +7,13 @@ import { computeNutrients } from "../dist/src/domains/nutrition/nutrients.js";
 
 const iron = { code: "FE", name: "Iron", unit: "mg" };
 const component = (grams, values, name = "Reference") => ({ code: "C" + grams, grams, name, values });
-const mapping = (foodId, components, extra = {}) => [foodId, {
+const mapping = (foodId, components, extra = {}) => [foodId, { name: foodId, overrides: null, mapping: {
   foodId, unit: "g", status: "verified", revision: "r", components,
   food: { name: foodId, unit: "g", macros: { kcal: 100, protein: 0, carbs: 0, fat: 0 } }, ...extra,
-}];
+} }];
+const own = (value, status = "verified", code = "FE") => ({ code, value, status, source: "Label" });
+const withOwn = ([foodId, food], nutrients, unit = "g") => [foodId, { ...food, overrides: { foodId, unit, revision: "r", food: { name: foodId }, nutrients } }];
+const ownOnly = (foodId, nutrients, unit) => withOwn([foodId, { name: foodId, mapping: null }], nutrients, unit);
 const entry = (foodId, quantity, kcal, unit = "g") => ({ foodId, name: foodId ?? "Free text", quantity, unit,
   macros: { kcal, protein: null, carbs: null, fat: null } });
 const day = (entries, date = "2026-01-01", completeness = "Vollständig") => ({ day: date, completeness, entries });
@@ -78,9 +81,49 @@ test("units must match, and a verified food without components adds a known zero
   assert.equal(creatine.entries.mapped, 1);
 });
 
+test("an own value comes before the components and is not scaled with their grams", () => {
+  const dish = mapping("a", [component(50, { FE: { value: 4 } }), component(300, { FE: { value: null, raw: "-" } })], { status: "estimated" });
+  const days = [day([entry("a", 200, 400)])];
+  const reference = compute(days, [dish]).iron;
+  assert.deepEqual([reference.total, reference.coveragePercent, reference.estimatedPercent, reference.partialEntries], [4, 0, 100, 1]);
+  const { iron, ...result } = compute(days, [withOwn(dish, [own(7)])]);
+  assert.deepEqual([iron.total, iron.coveragePercent, iron.estimatedPercent, iron.partialEntries], [14, 100, 0, 0]);
+  assert.deepEqual(iron.topSources, [{ foodId: "a", name: "a", amount: 14, estimated: false, percent: 100 }]);
+  assert.equal(result.estimatedKcalPercent, 100, "the components of the food are still estimated");
+  const other = compute(days, [withOwn(dish, [own(7, "verified", "MG")])]).iron;
+  assert.deepEqual([other.total, other.partialEntries], [4, 1], "other nutrients keep the components");
+});
+
+test("an own 0 is a real amount, while null is unknown and hides the components", () => {
+  const read = (value) => compute([day([entry("a", 100, 100)])], [withOwn(mapping("a", [component(100, { FE: { value: 3 } })]), [own(value)])]).iron;
+  const zero = read(0);
+  assert.deepEqual([zero.total, zero.coveragePercent, zero.unknownEntries, zero.traceEntries, zero.completeDays.average], [0, 100, 0, 0, 0]);
+  const unknown = read(null);
+  assert.deepEqual([unknown.total, unknown.coveragePercent, unknown.unknownEntries, unknown.estimatedPercent, unknown.completeDays.average], [null, 0, 1, null, null]);
+});
+
+test("a food without components counts its own values, and the rest lowers the coverage", () => {
+  const magnesium = { code: "MG", name: "Magnesium", unit: "mg" };
+  const { nutrients: [fe, mg], unmapped, entries, mappedKcalPercent } = computeNutrients([day([entry("drink", 250, 100, "ml"), entry("a", 100, 300)])],
+    new Map([ownOnly("drink", [own(2, "estimated")], "ml"), mapping("a", [component(100, { FE: { value: 3 }, MG: { value: 10 } })])]), [iron, magnesium]);
+  assert.deepEqual([fe.total, fe.coveragePercent, fe.unknownEntries, fe.estimatedPercent], [8, 100, 0, 62.5]);
+  assert.deepEqual([mg.total, mg.coveragePercent, mg.unknownEntries, mg.estimatedPercent], [10, 75, 1, 0]);
+  assert.deepEqual(unmapped.map(({ foodId, reason }) => [foodId, reason]), [["drink", "own_values_only"]]);
+  assert.deepEqual([entries.mapped, mappedKcalPercent], [1, 75]);
+});
+
+test("own values and components are checked separately against the unit of the entry", () => {
+  const food = withOwn(mapping("a", [component(100, { FE: { value: 1 } })]), [own(9)], "ml");
+  const { iron: result, unmapped } = compute([day([entry("a", 100, 100, "g"), entry("a", 100, 100, "ml"), entry("a", null, 200, "ml")])], [food]);
+  assert.deepEqual([result.total, result.coveragePercent], [10, 50]);
+  assert.deepEqual(unmapped.map((item) => [item.unit, item.reason, item.entries]), [["ml", "unit_mismatch", 2]]);
+  const stale = compute([day([entry("b", 100, 100, "g")])], [ownOnly("b", [own(9)], "ml")]);
+  assert.deepEqual([stale.iron.total, stale.unmapped[0].reason], [null, "unit_mismatch"]);
+});
+
 test("macro warnings report large differences and skip what cannot be compared", () => {
   const values = (kcal) => ({ ENERCC: { value: kcal }, PROT625: { value: null, raw: "TR" }, CHO: { value: null, raw: "-" }, FAT: { value: 0 } });
-  const warn = (kcal, extra) => macroWarnings(mapping("a", [component(100, values(kcal))], extra)[1]);
+  const warn = (kcal, extra) => macroWarnings(mapping("a", [component(100, values(kcal))], extra)[1].mapping);
   assert.deepEqual(warn(110), []);
   assert.deepEqual(warn(350), [{ macro: "kcal", food: 100, components: 350 }]);
   assert.deepEqual(warn(350, { unit: "ml" }), []);
