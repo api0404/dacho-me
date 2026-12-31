@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-31",
     changes: [
       [
+        "Nutrition",
+        "Own nutrient values for a food",
+        "A food can have its own vitamin and mineral values, for example from the label of a fortified product or supplement. Your assistant sets them per 100 g or ml with a source. They are used instead of the BLS value for past and new entries, also for foods without components. Open the food in Foods to see both values side by side and to return to BLS.",
+      ],
+      [
         "Training",
         "An exercise starts with its chart",
         "The chart now follows the exercise filters directly. Below it you see how the latest workout of that exercise compares with the time before, also when it went down. Recent top sets is gone from there: the exercises that improved in your latest workout are listed under Performance in Training, and each one opens its chart. Links to an exercise now open that exercise instead of always the same one.",

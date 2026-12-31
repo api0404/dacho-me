@@ -51,18 +51,24 @@ Each personal food is mapped once to BLS codes. After that, SQL and TypeScript c
 - `nutrition.food_mappings` holds one header per food: unit (g or ml), status (`estimated` or `verified`) and revision. A verified header without components states that the food adds no nutrients, for example creatine.
 - `nutrition.food_components` holds BLS codes with grams per 100 g or 100 ml of the food. Dishes have several rows, and a code can belong to many foods. The grams include density, so 100 ml of milk are about 103 g, and they do not have to add up to 100.
 - There is no foreign key to `nutrition.bls_foods`, because the importer empties that table. Codes are checked when a mapping is saved. If a later release drops a code, the mapping stays, its values become unknown and `get_nutrients` lists the code under `warnings`.
+- `nutrition.food_nutrient_sets` and `nutrition.food_nutrients` hold own values of a food: nutrient code, value per 100 g or 100 ml of the food, source and status. They do not need a mapping. The header carries unit and revision and exists only while there is at least one value.
 
 The calculation in `nutrients.ts` follows these rules:
 
 - The amount is entry quantity × component grams × BLS value, read live. Nothing is stored with the entry, so correcting a mapping also changes past days. Food macros and entries are never written.
 - An entry counts only if its unit equals the unit of the mapping. After a food changes between g and ml, new entries are listed as `unit_mismatch` until the mapping is saved again in the new unit. Entries in the old unit then drop out.
+- For each nutrient an own value comes first, then the components, otherwise the amount is unknown. An own value is entry quantity × value per 100 g/ml of the food and is never scaled with the grams of the components. An own null states that the amount is unknown and hides the components; an own 0 is a real zero.
+- Own values have their own unit check. An entry whose unit fits only one of the two uses that one.
+- A food with own values but without components counts for those nutrients. All others are `unknownEntries` and lower the coverage. The food stays in `unmapped` with the reason `own_values_only` and is not part of `mapped`.
 - Unknown is null, never 0. If one component of a dish is unknown, the known part is added to the total, but the entry does not count as covered.
 - `coveragePercent` is the share of logged calories from fully known entries. Entries without a food or mapping are not covered. Salt, water and supplements have no calories and barely show up in this number; check `unmapped`, `partialEntries` and `unknownEntries` as well.
 - The average uses days marked complete on which at least one amount is known.
-- `estimatedPercent` is the share of the amount that comes from estimated mappings.
+- `estimatedPercent` is the share of the amount that comes from values with the status `estimated`: the status of the own value where one is used, otherwise that of the mapping.
 - Food macros are compared with those of the components. Differences above 20 % and above 20 kcal or 3 g per 100 g/ml produce a warning and do not block saving.
 
-The food editor shows the mapping read-only. `GET /nutrition/foods/:id/components` returns `{ mapping, macroWarnings }` from the same functions as MCP and is requested only when the editor opens. A food without a mapping returns 200 with `mapping: null`; an unknown food or one of another account returns 404. A component whose code is missing from the current release has `name: null`. The editor compares the mapping's unit with the saved unit of the food, shows no total of the grams, and stays usable if the request fails. Mappings are changed only over MCP.
+The food editor shows the mapping read-only. `GET /nutrition/foods/:id/components` returns `{ mapping, macroWarnings, overrides }` from the same functions as MCP and is requested only when the editor opens. A food without a mapping returns 200 with `mapping: null`; an unknown food or one of another account returns 404. A component whose code is missing from the current release has `name: null`. The editor compares the mapping's unit with the saved unit of the food, shows no total of the grams, and stays usable if the request fails. Mappings are changed only over MCP.
+
+Own values are set over MCP with `set_food_nutrients`, which replaces all own values of a food. The unit of a value is fixed by its code: it is the unit in the imported BLS data and is not stored, so check own values if a future release changes a unit. Calories and macros are rejected because they belong to the food profile. The editor shows each own value next to the BLS value of the components, with source and status. "Reset to BLS" calls `DELETE /nutrition/foods/:id/nutrients/:code?revision=…`. The JSON export of Nutrition contains the own values.
 
 ### Nutrients view
 
@@ -89,7 +95,7 @@ The food editor shows the mapping read-only. `GET /nutrition/foods/:id/component
 
 `nutrition.reference_profiles` stores only the chosen source. Date of birth and sex are account details in `identity.personal_details` (`/account/personal-details`, Settings → Account). The age group is calculated from the date of birth and the account's day and never stored. Development sync copies neither table.
 
-BLS values describe average foods. Fortified products and supplements have no matching BLS code, so do not map them to a plain food if the added nutrients matter.
+BLS values describe average foods. Fortified products and supplements have no matching BLS code. Set the values of their label as own values, converted to 100 g or 100 ml.
 
 ## Data sources and licenses
 

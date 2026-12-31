@@ -1,7 +1,8 @@
 import { accountToday } from "../../shared/account-calendar.js";
 import { shift } from "../../shared/calendar.js";
 import { postgresConnection } from "../../shared/postgres.js";
-import { readMappings, readValue } from "./components.js";
+import { readValue } from "./components.js";
+import { readFoodNutrients } from "./food-nutrients.js";
 import {
   amounts,
   assessedCodes,
@@ -108,17 +109,17 @@ export async function readNutrientView(user: string, period: number) {
     day.entries.flatMap((entry) => entry.foodId ?? []),
   );
   const known = new Map(nutrients.map((item) => [item.code, item]));
-  const mappings = await readMappings(
+  const foods = await readFoodNutrients(
     user,
     [...new Set(foodIds)],
     [...known.keys()],
   );
-  const assessed = assessNutrients(inPeriod, mappings, known, stored, today);
+  const assessed = assessNutrients(inPeriod, foods, known, stored, today);
   const complete = assessed.completeDays;
   const linked = new Set(
     complete.flatMap((day) =>
       day.entries.flatMap((entry) =>
-        entry.foodId && mappings.has(entry.foodId) ? entry.foodId : [],
+        entry.foodId && foods.has(entry.foodId) ? entry.foodId : [],
       ),
     ),
   );
@@ -142,16 +143,16 @@ export async function readNutrientView(user: string, period: number) {
       start: first,
       end: last,
       days: days.length,
-      read: amounts(days, mappings, known),
+      read: amounts(days, foods, known),
     };
   });
   const fishLogged = inPeriod.some((day) =>
     day.entries.some(
       (entry) =>
         entry.foodId &&
-        mappings
+        foods
           .get(entry.foodId)
-          ?.components.some((component) => isFish(component.code)),
+          ?.mapping?.components.some((component) => isFish(component.code)),
     ),
   );
   const items = assessed.items.map(

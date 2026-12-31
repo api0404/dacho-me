@@ -70,6 +70,8 @@ const log = async (foodId, value, unit = "g", date = day) => {
   return result.entry;
 };
 const set = async (...items) => (await owner("set_food_components", { items: items.map(item => ({ requestId: randomUUID(), unit: "g", status: "verified", ...item })) })).results;
+const own = async (...items) => (await owner("set_food_nutrients", { items: items.map(item => ({ requestId: randomUUID(), unit: "g", ...item })) })).results;
+const value = (code, amount, status = "verified", source = "Label") => ({ code, value: amount, status, source });
 const read = async (args = {}) => {
   const result = await owner("get_nutrients", { start: day, end: day, ...args });
   return { ...result, by: Object.fromEntries(result.nutrients.map(item => [item.code, item])) };
@@ -229,4 +231,65 @@ test("retries replay the saved result, and a new food, its components and entry 
   assert.deepEqual((await owner("log_nutrition", booking)).results[0], saved);
   assert.equal(await count(), 1);
   assert.equal((await read({ nutrients: ["FASAT"] })).by.FASAT.total, 1.03);
+});
+
+test("own values replace the components for past entries, without touching foods or entries", async () => {
+  await reset();
+  const rice = await createFood("Fixture enriched rice", "g", [350, 7, 78, 1]);
+  await set({ foodId: rice.id, status: "estimated", components: [{ code: "C100000", grams: 50 }] });
+  await log(rice.id, 200);
+  const before = await snapshot();
+  assert.deepEqual([(await read()).by.FE.total, (await read()).by.FE.estimatedPercent], [2, 100]);
+  const [saved] = await own({ foodId: rice.id, nutrients: [value("FE", 10), value("VITC", null)] });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(saved.overrides.nutrients, [{ ...value("FE", 10), name: "Iron", unit: "mg" }, { ...value("VITC", null), name: "Vitamin C", unit: "mg" }]);
+  const { by } = await read({ nutrients: ["FE", "VITC", "FASAT"] });
+  assert.deepEqual([by.FE.total, by.FE.estimatedPercent, by.FE.coveragePercent], [20, 0, 100]);
+  assert.deepEqual([by.VITC.total, by.VITC.unknownEntries], [null, 1]);
+  assert.deepEqual([by.FASAT.total, by.FASAT.estimatedPercent], [1, 100]);
+  const { retrieved: [found] } = await owner("search_nutrition_foods", { foodIds: [rice.id] });
+  assert.deepEqual(found.nutrientOverrides, saved.overrides);
+  assert.equal(found.nutrientMapping.components.length, 1);
+  assert.deepEqual(await snapshot(), before);
+
+  const [cleared] = await own({ foodId: rice.id, revision: saved.overrides.revision, nutrients: [] });
+  assert.equal(cleared.overrides, null);
+  assert.equal((await read()).by.FE.total, 2);
+  assert.equal((await owner("search_nutrition_foods", { foodIds: [rice.id] })).retrieved[0].nutrientOverrides, null);
+});
+
+test("own values work without components, and missing nutrients lower the coverage", async () => {
+  await reset();
+  const drink = await createFood("Fixture vitamin drink", "ml", [20, 0, 5, 0]);
+  await log(drink.id, 500, "ml");
+  await own({ foodId: drink.id, unit: "ml", nutrients: [value("VITC", 16, "estimated")] });
+  const { by, unmapped } = await read({ nutrients: ["FE", "VITC"] });
+  assert.deepEqual([by.VITC.total, by.VITC.coveragePercent, by.VITC.estimatedPercent], [80, 100, 100]);
+  assert.deepEqual([by.FE.total, by.FE.coveragePercent, by.FE.unknownEntries], [null, 0, 1]);
+  assert.deepEqual(unmapped.map(item => [item.foodId, item.reason]), [[drink.id, "own_values_only"]]);
+});
+
+test("own value batches validate per item, keep accounts apart and replay retries", async () => {
+  const food = await createFood("Fixture label", "g", [350, 7, 78, 1]);
+  const results = await own(
+    { foodId: food.id, nutrients: [value("NOPE", 1)] },
+    { foodId: food.id, unit: "ml", nutrients: [value("FE", 1)] },
+    { foodId: food.id, nutrients: [value("FE", 1), value("FE", 2)] },
+    { foodId: food.id, nutrients: [value("ENERCC", 1)] },
+    { foodId: food.id, nutrients: [value("FASAT", 101)] },
+    { foodId: food.id, nutrients: [value("FE", 1), value("FASAT", 100)] },
+    { foodId: food.id, nutrients: [value("FE", 2)] });
+  assert.deepEqual(results.map(result => result.ok || result.status), [422, 422, 400, 400, 400, true, 409]);
+  assert.equal((await call("set_food_nutrients", { items: [{ requestId: randomUUID(), foodId: food.id, unit: "g", nutrients: [value("FE", -1)] }] })).isError, true);
+
+  const input = { items: [{ requestId: randomUUID(), foodId: food.id, unit: "g", revision: results[5].overrides.revision, nutrients: [value("FE", 3)] }] };
+  const first = await owner("set_food_nutrients", input);
+  assert.equal(first.results[0].ok, true, JSON.stringify(first));
+  assert.deepEqual(await owner("set_food_nutrients", input), first);
+  const changed = structuredClone(input);
+  changed.items[0].nutrients[0].value = 4;
+  assert.equal((await owner("set_food_nutrients", changed)).results[0].status, 409);
+  assert.equal((await foreign("set_food_nutrients", { items: [{ ...input.items[0], requestId: randomUUID() }] })).structuredContent.results[0].status, 404);
+  const denied = await readOnly("set_food_nutrients", input);
+  assert.ok(denied.isError || denied.error, JSON.stringify(denied));
 });

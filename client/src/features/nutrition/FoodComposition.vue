@@ -8,20 +8,24 @@ import {
   macroLabels,
   type Food,
   type FoodComponents,
+  type OwnNutrient,
 } from "./types";
 
-/** Which reference foods the vitamins and minerals of a food come from. */
+/** Where the vitamins and minerals of a food come from. */
 const props = defineProps<{ food: Food }>();
 const data = ref<FoodComponents>();
 const loading = ref(false);
 const error = ref("");
+const resetting = ref(false);
+const resetError = ref("");
+const path = computed(
+  () => "/nutrition/foods/" + encodeURIComponent(props.food.id),
+);
 async function load() {
   loading.value = true;
   error.value = "";
   try {
-    data.value = await apiJson<FoodComponents>(
-      "/nutrition/foods/" + encodeURIComponent(props.food.id) + "/components",
-    );
+    data.value = await apiJson<FoodComponents>(path.value + "/components");
   } catch (cause) {
     error.value =
       cause instanceof Error ? cause.message : "Components are unavailable.";
@@ -32,12 +36,55 @@ async function load() {
 onMounted(load);
 
 const mapping = computed(() => data.value?.mapping);
+const own = computed(() => data.value?.overrides);
+async function reset(item: OwnNutrient) {
+  if (
+    resetting.value ||
+    !own.value ||
+    !confirm(
+      `Remove your value for ${item.name}? ` +
+        (item.reference
+          ? "The BLS value counts again."
+          : "The amount is then unknown."),
+    )
+  )
+    return;
+  resetting.value = true;
+  resetError.value = "";
+  try {
+    data.value = await apiJson<FoodComponents>(
+      `${path.value}/nutrients/${encodeURIComponent(item.code)}?revision=${encodeURIComponent(own.value.revision)}`,
+      { method: "DELETE" },
+    );
+  } catch (cause) {
+    resetError.value =
+      cause instanceof Error ? cause.message : "Could not reset this value.";
+    // Another device may have changed the values in the meantime.
+    await load();
+  } finally {
+    resetting.value = false;
+  }
+}
+const amount = (value: number | null, unit: string | null) =>
+  value === null ? "Unknown" : [fmt(value, 6), unit].filter(Boolean).join(" ");
+const referenceAmount = ({ reference, unit }: OwnNutrient) =>
+  reference
+    ? (reference.complete ? "" : "≥ ") +
+      amount(Number(reference.value.toPrecision(3)), unit)
+    : "Unknown";
+const resetLabel = ({ reference }: OwnNutrient) =>
+  reference ? "Reset to BLS" : "Remove";
+const isLink = (source: string) => /^https?:\/\/\S+$/i.test(source);
 const statuses = { estimated: "Estimated", verified: "Verified" } as const;
 const notes = computed(() => {
   const link = mapping.value;
   if (!data.value) return [];
   if (!link)
-    return ["No components yet, so this food is not counted in Nutrients."];
+    return [
+      own.value
+        ? "No components yet. Only the own values below are counted in Nutrients, all others are unknown."
+        : "No components yet, so this food is not counted in Nutrients.",
+    ];
   const result: string[] = [];
   if (!link.components.length)
     result.push(
@@ -108,6 +155,53 @@ const notes = computed(() => {
         </li>
       </ul>
     </template>
+    <template v-if="own">
+      <h5 id="own-nutrients-heading">Own values</h5>
+      <p class="food-composition-basis">
+        Per 100 {{ own.unit }}, used instead of the BLS value
+      </p>
+      <p v-if="own.unit !== food.unit">
+        This food is
+        {{
+          food.unit ? `now measured in ${food.unit}` : "saved without a unit"
+        }}. New entries do not use these values until they are updated.
+      </p>
+      <ul aria-labelledby="own-nutrients-heading">
+        <li v-for="item in own.nutrients" :key="item.code" class="own-nutrient">
+          <strong>{{ item.name }}</strong>
+          <button
+            type="button"
+            :disabled="resetting"
+            :aria-label="resetLabel(item) + ': ' + item.name"
+            @click="reset(item)"
+          >
+            {{ resetLabel(item) }}
+          </button>
+          <dl>
+            <div>
+              <dt>BLS</dt>
+              <dd class="muted">{{ referenceAmount(item) }}</dd>
+            </div>
+            <div>
+              <dt>Own value</dt>
+              <dd>{{ amount(item.value, item.unit) }}</dd>
+            </div>
+          </dl>
+          <small
+            >{{ statuses[item.status] }} ·
+            <a
+              v-if="isLink(item.source)"
+              :href="item.source"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ item.source }}</a><template v-else>{{
+              item.source
+            }}</template></small
+          >
+        </li>
+      </ul>
+    </template>
+    <p v-if="resetError" role="alert">{{ resetError }}</p>
   </section>
 </template>
 
@@ -177,5 +271,41 @@ const notes = computed(() => {
 }
 .food-composition small {
   white-space: nowrap;
+}
+.food-composition h5 {
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.food-composition .own-nutrient {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+.own-nutrient button {
+  min-height: 44px;
+}
+.own-nutrient :is(dl, small) {
+  grid-column: 1 / -1;
+}
+.own-nutrient dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.own-nutrient dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.own-nutrient dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.food-composition .own-nutrient small {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

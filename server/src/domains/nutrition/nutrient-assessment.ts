@@ -4,8 +4,8 @@ import { accountToday } from "../../shared/account-calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { personalDetails, type Sex } from "../identity/personal-details.js";
-import type { Mapping } from "./components.js";
 import { changeNutrition, nutritionDayComplete } from "./data.js";
+import type { FoodNutrients } from "./food-nutrients.js";
 import {
   references,
   referenceSources,
@@ -205,12 +205,12 @@ type Amounts = {
 /** Averages over all given days. A sum is only as well known as its worst part. */
 export function amounts(
   days: NutrientDay[],
-  mappings: Map<string, Mapping>,
+  foods: Map<string, FoodNutrients>,
   known: Map<string, Nutrient>,
 ) {
   const { nutrients } = computeNutrients(
     days,
-    mappings,
+    foods,
     [...known.values()],
     Infinity,
   );
@@ -253,7 +253,7 @@ export const isCompleteDay = (day: NutrientDay) =>
 
 export function assessNutrients(
   days: (NutrientDay & { totals: { kcal: number | null } })[],
-  mappings: Map<string, Mapping>,
+  foods: Map<string, FoodNutrients>,
   known: Map<string, Nutrient>,
   profile: Pick<Profile, "source" | "birthDate" | "sex">,
   today: string,
@@ -261,7 +261,7 @@ export function assessNutrients(
   const { source, sex, birthDate, group } = describeProfile(profile, today);
   // A running day counts as complete by default, so it is never included.
   const complete = days.filter((day) => day.day < today && isCompleteDay(day));
-  const average = amounts(complete, mappings, known);
+  const average = amounts(complete, foods, known);
   const kcal = complete.flatMap((day) => day.totals.kcal ?? []);
   const kcalPerDay = kcal.length
     ? kcal.reduce((sum, value) => sum + value, 0) / kcal.length

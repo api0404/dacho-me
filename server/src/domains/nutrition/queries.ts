@@ -20,6 +20,7 @@ import {
   type Food,
 } from "./data.js";
 import { presentMapping, readMappings } from "./components.js";
+import { presentOverrides } from "./food-nutrients.js";
 
 function groupBy<T>(items: T[], keyFor: (item: T) => string) {
   const groups = new Map<string, T[]>();
@@ -175,18 +176,23 @@ export async function findNutritionFoods(
     });
     return { query, total: matches.length, items: matches.slice(0, limit) };
   });
-  const mappings = await readMappings(user, [
+  const found = [
     ...new Set(
       [...retrieved, ...searches.flatMap((search) => search.items)].map(
         (food) => food.id,
       ),
     ),
+  ];
+  const [mappings, overrides] = await Promise.all([
+    readMappings(user, found),
+    presentOverrides(user, found),
   ]);
   const withMapping = (food: (typeof foods)[number]) => {
     const mapping = mappings.get(food.id);
     return {
       ...food,
       nutrientMapping: mapping ? presentMapping(mapping) : null,
+      nutrientOverrides: overrides.get(food.id) ?? null,
     };
   };
   return {

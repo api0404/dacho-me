@@ -118,16 +118,6 @@ export async function readMapping(user: string, foodId: string) {
   };
 }
 
-/** What the food editor shows. A food without a mapping is not an error there. */
-export async function readFoodComponents(user: string, foodId: string) {
-  const food = await findFood(user, foodId);
-  const mapping = (await readMappings(user, [food.id])).get(food.id);
-  return {
-    mapping: mapping ? presentMapping(mapping) : null,
-    macroWarnings: mapping ? macroWarnings(mapping) : [],
-  };
-}
-
 async function assertCodes(components: ComponentInput[]) {
   const codes = components.map((component) => component.code);
   if (new Set(codes).size !== codes.length)

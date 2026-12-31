@@ -2,6 +2,7 @@ import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { macroWarnings, readValue, type Mapping } from "./components.js";
 import { nutritionDayComplete, type Entry } from "./data.js";
+import type { FoodNutrients, OverrideInput } from "./food-nutrients.js";
 
 // Shown unless the caller names other BLS components. Units come from the data.
 const defaultNutrients: Record<string, string> = {
@@ -44,24 +45,59 @@ export type NutrientDay = {
   completeness: string;
   entries: Entry[];
 };
-type Reason = "no_food" | "not_mapped" | "unit_mismatch" | "no_quantity";
+type Reason =
+  | "no_food"
+  | "not_mapped"
+  | "own_values_only"
+  | "unit_mismatch"
+  | "no_quantity";
 
 export const precise = (value: number) => Number(value.toPrecision(6));
 const percent = (part: number, whole: number) =>
   whole > 0 ? Math.round((part / whole) * 1000) / 10 : null;
 
+/** Why the components of an entry are not counted. Own values still can be. */
 function uncoveredReason(
   entry: Entry,
-  mapping: Mapping | undefined,
+  food: FoodNutrients | undefined,
 ): Reason | null {
   if (!entry.foodId) return "no_food";
-  if (!mapping) return "not_mapped";
-  if (entry.unit !== mapping.unit) return "unit_mismatch";
-  return entry.quantity === null ? "no_quantity" : null;
+  if (!food) return "not_mapped";
+  const { unit } = (food.mapping ?? food.overrides)!;
+  if (entry.unit !== unit) return "unit_mismatch";
+  if (entry.quantity === null) return "no_quantity";
+  return food.mapping ? null : "own_values_only";
 }
 
-/** What one entry adds. Known parts count even when another component is unknown. */
-function contribution(quantity: number, mapping: Mapping, code: string) {
+/**
+ * What one entry adds. An own value counts per 100 g or ml of the food and
+ * replaces the components. Of those, known parts count even when another
+ * component is unknown.
+ */
+export function contribution(
+  quantity: number,
+  mapping: Mapping | null,
+  own: OverrideInput | undefined,
+  code: string,
+) {
+  if (own) {
+    const known = own.value !== null;
+    return {
+      amount: (quantity / 100) * (own.value ?? 0),
+      trace: false,
+      complete: known,
+      any: known,
+      estimated: own.status === "estimated",
+    };
+  }
+  if (!mapping)
+    return {
+      amount: 0,
+      trace: false,
+      complete: false,
+      any: false,
+      estimated: false,
+    };
   let amount = 0,
     known = 0,
     trace = false;
@@ -73,12 +109,18 @@ function contribution(quantity: number, mapping: Mapping, code: string) {
     amount += (((quantity / 100) * component.grams) / 100) * reading.amount;
   }
   const complete = known === mapping.components.length;
-  return { amount, trace, complete, any: complete || known > 0 };
+  return {
+    amount,
+    trace,
+    complete,
+    any: complete || known > 0,
+    estimated: mapping.status === "estimated",
+  };
 }
 
 export function computeNutrients(
   days: NutrientDay[],
-  mappings: Map<string, Mapping>,
+  foods: Map<string, FoodNutrients>,
   nutrients: Nutrient[],
   sourceLimit = 3,
 ) {
@@ -86,14 +128,23 @@ export function computeNutrients(
     const complete =
       day.entries.length > 0 && nutritionDayComplete(day.completeness);
     return day.entries.map((entry) => {
-      const mapping = entry.foodId ? mappings.get(entry.foodId) : undefined;
+      const food = entry.foodId ? foods.get(entry.foodId) : undefined;
+      // Values per 100 g say nothing about an amount in ml, and vice versa.
+      const usable = <T extends { unit: string }>(part?: T | null) =>
+        part && entry.quantity !== null && part.unit === entry.unit
+          ? part
+          : null;
       return {
         entry,
-        mapping,
+        food,
+        mapping: usable(food?.mapping),
+        own: new Map(
+          usable(food?.overrides)?.nutrients.map((item) => [item.code, item]),
+        ),
         day: day.day,
         complete,
         kcal: entry.macros.kcal ?? 0,
-        reason: uncoveredReason(entry, mapping),
+        reason: uncoveredReason(entry, food),
       };
     });
   });
@@ -102,6 +153,7 @@ export function computeNutrients(
   const totalKcal = energy(entries),
     completeKcal = energy(entries.filter((item) => item.complete));
   const mapped = entries.filter((item) => item.reason === null);
+  const counted = entries.filter((item) => item.mapping || item.own.size);
 
   const results = nutrients.map((nutrient) => {
     let total: number | null = null,
@@ -116,8 +168,13 @@ export function computeNutrients(
       string,
       { foodId: string; name: string; amount: number; estimated: boolean }
     >();
-    for (const { entry, mapping, day, complete, kcal } of mapped) {
-      const part = contribution(entry.quantity!, mapping!, nutrient.code);
+    for (const { entry, food, mapping, own, day, complete, kcal } of counted) {
+      const part = contribution(
+        entry.quantity!,
+        mapping,
+        own.get(nutrient.code),
+        nutrient.code,
+      );
       if (part.complete) {
         coveredKcal += kcal;
         if (complete) coveredCompleteKcal += kcal;
@@ -126,14 +183,15 @@ export function computeNutrients(
       if (!part.any) continue;
       if (part.trace) traceEntries++;
       total = (total ?? 0) + part.amount;
-      if (mapping!.status === "estimated") estimated += part.amount;
+      if (part.estimated) estimated += part.amount;
       if (complete) byDay.set(day, (byDay.get(day) ?? 0) + part.amount);
       const source = sources.get(entry.foodId!) ?? {
         foodId: entry.foodId!,
-        name: mapping!.food.name,
+        name: food!.name,
         amount: 0,
-        estimated: mapping!.status === "estimated",
+        estimated: false,
       };
+      source.estimated ||= part.estimated;
       source.amount += part.amount;
       sources.set(entry.foodId!, source);
     }
