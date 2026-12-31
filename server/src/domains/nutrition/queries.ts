@@ -144,7 +144,7 @@ export async function nutritionDays(
   return days;
 }
 
-const normalize = (value: string) =>
+export const normalize = (value: string) =>
   value
     .normalize("NFKD")
     .replace(/\p{Diacritic}/gu, "")

@@ -56,6 +56,11 @@ async function state(id, headers) {
   await ok("POST", "/links", headers, { target: "https://example.test/fixture", slug: "fixture-" + id }, 201);
   await fixture.pool.query("INSERT INTO integrations.connections (user_id,provider,next_run) VALUES ($1,'boostcamp',now()+interval '1 day')", [id]);
   await fixture.pool.query("INSERT INTO integrations.sync_runs (id,user_id,provider,started_at,trigger) VALUES ($1,$1,'boostcamp',now(),'manual')", [id]);
+  await fixture.pool.query("INSERT INTO nutrition.foods (user_id,id,name,unit,kcal,protein,carbs,fat,source,revision) VALUES ($1,$1,'Fixture food','g',100,5,10,4,'Etikett','r')", [id]);
+  await fixture.pool.query("INSERT INTO nutrition.meals (user_id,id,name,revision) VALUES ($1,$1,'Fixture meal','r')", [id]);
+  await fixture.pool.query("INSERT INTO nutrition.meal_items (user_id,meal_id,position,food_id,unit,quantity,mode) VALUES ($1,$1,0,$1,'g',100,'fixed')", [id]);
+  await fixture.pool.query("INSERT INTO nutrition.days (user_id,day) VALUES ($1,'2026-01-05')", [id]);
+  await fixture.pool.query("INSERT INTO nutrition.entries (user_id,id,food_id,day,name,quantity,unit,kcal,quantity_status,source,revision) VALUES ($1,$1,$1,'2026-01-05','Fixture food',100,'g',100,'Genau','Manuell','r')", [id]);
   return { files, grant, upload, uploadId, uploadKey, intake, device };
 }
 
@@ -87,6 +92,7 @@ test("R4 enforces actual passwords and ownership, deletes account data and revok
     ["identity.account", '"userId"'], ["identity.apikey", '"referenceId"'], ["core.mcp_oauth_grants", "user_id"],
     ["places.events", "user_id"], ["places.devices", "user_id"], ["integrations.sync_runs", "user_id"],
     ["integrations.connections", "user_id"], ["library.files", "user_id"], ["library.collections", "user_id"],
+    ["nutrition.foods", "user_id"], ["nutrition.entries", "user_id"], ["nutrition.meals", "user_id"], ["nutrition.meal_items", "user_id"],
     ["library.pending_uploads", "user_id"], ["library.short_links", "user_id"],
   ];
   for (const [table, column] of ownership) {

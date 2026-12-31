@@ -92,11 +92,16 @@ function notifyChanged(path: string) {
   );
 }
 
+/** Sent as POST for their input, but they save nothing. */
+const calculates = (path: string) =>
+  /^\/api\/nutrition\/meals\/[^/]+\/fit$/.test(path);
+
 export function requestJson<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
   const read = !options.method || options.method.toUpperCase() === "GET";
+  const changes = !read && !calculates(path);
   const area = domain(path);
   const generation = area ? generations.get(area) || 0 : 0;
   const key = JSON.stringify([
@@ -112,7 +117,7 @@ export function requestJson<T>(
     return Promise.resolve(copy(snapshot.value) as T);
   if (read && !options.signal && reads.has(key))
     return reads.get(key) as Promise<T>;
-  if (!read) pendingMutations.value++;
+  if (changes) pendingMutations.value++;
   const request = fetchJson<T>(path, options)
     .then((result) => {
       if (cacheable && generation === (generations.get(area!) || 0)) {
@@ -120,7 +125,7 @@ export function requestJson<T>(
           snapshots.delete(snapshots.keys().next().value!);
         snapshots.set(key, { path, value: copy(result), at: Date.now() });
       }
-      if (!read) notifyChanged(path);
+      if (changes) notifyChanged(path);
       return result;
     })
     .catch((error) => {
@@ -133,8 +138,9 @@ export function requestJson<T>(
       throw error;
     })
     .finally(() => {
-      if (!read) pendingMutations.value--;
-      else if (!options.signal && reads.get(key) === request) reads.delete(key);
+      if (changes) pendingMutations.value--;
+      if (read && !options.signal && reads.get(key) === request)
+        reads.delete(key);
     });
   if (read && !options.signal) reads.set(key, request);
   return request;

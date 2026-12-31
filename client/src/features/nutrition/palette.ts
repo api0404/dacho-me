@@ -7,8 +7,6 @@ export const nutritionPalette: PaletteModule = {
   keywords: [
     "Ernährung",
     "Essen",
-    "Mahlzeiten",
-    "Meals",
     "Kalorien",
     "Calories",
     "Makros",
@@ -17,6 +15,11 @@ export const nutritionPalette: PaletteModule = {
     "Eiweiß",
   ],
   sections: [
+    {
+      title: "Meals",
+      href: "/nutrition#meals",
+      keywords: ["Mahlzeiten", "Gerichte", "Rezepte", "Recipes"],
+    },
     {
       title: "History",
       href: "/nutrition#history",

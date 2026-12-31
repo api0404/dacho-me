@@ -8,6 +8,16 @@ export const changelog: readonly Period[] = [
     to: "2026-12-31",
     changes: [
       [
+        "Account",
+        "Accounts with logged food can be deleted",
+        "Deleting an account failed as soon as it had logged a food from its own catalog. It now works, and removes that data with the account.",
+      ],
+      [
+        "Nutrition",
+        "Meals that fit what is left of your day",
+        "The new Meals tab keeps combinations of foods. Open one to scale its amounts to all or part of the calories and macros you have left, change an amount if you like, and log everything in one step. For each ingredient you decide whether its amount is fixed, may move between two limits, or scales with another one. Save as meal in Today turns logged food into a meal. Your assistant can answer what fits today and log the answer.",
+      ],
+      [
         "Settings",
         "Your widget devices at a glance",
         "Under iOS Widgets, every widget on a device now takes one line with its name and whether it uses the stable or the development version. Copy ID, switching the version and Remove are behind the three dots. A widget that waits for your approval stands first with its button. Disconnect is at the end of the device.",

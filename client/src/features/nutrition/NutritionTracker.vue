@@ -48,6 +48,8 @@ import {
 import { undoEntry } from "../palette/undo";
 import DailyIntake from "./DailyIntake.vue";
 import { dailyIntake } from "./daily-intake";
+import MealsView from "./MealsView.vue";
+import SaveMealSheet from "./SaveMealSheet.vue";
 import NutritionHistory from "./NutritionHistory.vue";
 import NutrientsView from "./NutrientsView.vue";
 import {
@@ -70,7 +72,7 @@ import {
 import "./tracker.css";
 
 const props = defineProps<{ settingsOnly?: boolean }>();
-const tabs = ["Today", "History", "Nutrients", "Foods"] as const;
+const tabs = ["Today", "Meals", "History", "Nutrients", "Foods"] as const;
 type Tab = (typeof tabs)[number] | "Settings";
 const { url: nutritionUrl } = useLocationUrl();
 const locationHash = computed(() => nutritionUrl.value.hash.slice(1));
@@ -133,6 +135,7 @@ const editing = ref<string>();
 /** The food in Quick add whose amount is being set. */
 const openFoods = ref<string[]>([]);
 const addFailure = ref<{ foodId: string; text: string }>();
+const savingMeal = ref(false);
 const pendingFoods = reactive(new Set<string>());
 const pendingEntries = reactive(
   new Map<string, { day: string; entry: Entry }>(),
@@ -267,7 +270,7 @@ async function load(quiet = false, refreshCatalog = false) {
             "/nutrition/history?days=" + historyDays.value,
           )
         : Promise.resolve(null),
-      (view === "Foods" || view === "Today") &&
+      ["Foods", "Today", "Meals"].includes(view) &&
       (!catalogLoaded.value ||
         refreshCatalog ||
         Date.now() - lastCatalog > 45_000)
@@ -771,6 +774,13 @@ onActivated(() => {
                 <span v-if="visibleSummary?.count"
                   >{{ visibleSummary.count }} logged</span
                 >
+                <button
+                  v-if="summary?.count && catalogLoaded"
+                  type="button"
+                  @click="savingMeal = true"
+                >
+                  Save as meal
+                </button>
               </SectionHeading>
             </header>
             <LoadingSkeleton
@@ -902,6 +912,15 @@ onActivated(() => {
           </section>
         </div>
       </template>
+
+      <SaveMealSheet
+        v-if="tab === 'Today' && summary"
+        v-model:open="savingMeal"
+        :entries="summary.entries"
+        :foods="foods"
+        :foods-by-id="foodsById"
+      />
+      <MealsView v-if="tab === 'Meals'" :day="day" :foods="foods" />
 
       <NutritionHistory
         v-if="tab === 'History'"

@@ -6,6 +6,7 @@ import {
   foodUsage,
   nutritionDays,
   rankFoods,
+  readNutritionDayBalance,
   withUsualPortions,
   withDayTargets,
 } from "./queries.js";
@@ -13,6 +14,13 @@ import { readFoodComponents, resetOverride } from "./food-nutrients.js";
 import { importReference, searchBls, searchOff } from "./discovery.js";
 import { readProfile, saveSource } from "./nutrient-assessment.js";
 import { nutrientPeriods, readNutrientView } from "./nutrient-view.js";
+import {
+  deleteMeal,
+  fitMealById,
+  logMeal,
+  readMeals,
+  saveMeal,
+} from "./meals.js";
 import {
   catalog,
   createEntry,
@@ -169,6 +177,46 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       return reply.code(204).send();
     },
   );
+
+  type MealParams = { Params: { id: string } };
+  app.get("/nutrition/meals", async (request) => ({
+    meals: await readMeals(user(request)),
+  }));
+  app.post("/nutrition/meals", (request) =>
+    saveMeal(user(request), request.body),
+  );
+  app.put<MealParams>("/nutrition/meals/:id", (request) =>
+    saveMeal(user(request), request.body, {
+      id: request.params.id,
+      revision: object(request.body).revision,
+    }),
+  );
+  app.delete<MealParams & { Querystring: { revision?: string } }>(
+    "/nutrition/meals/:id",
+    async (request, reply) => {
+      await deleteMeal(
+        user(request),
+        request.params.id,
+        request.query.revision,
+      );
+      return reply.code(204).send();
+    },
+  );
+  app.post<MealParams>("/nutrition/meals/:id/fit", (request) =>
+    fitMealById(user(request), request.params.id, request.body),
+  );
+  app.post<MealParams>("/nutrition/meals/:id/log", async (request) => {
+    const { entries, day } = await logMeal(
+      user(request),
+      request.params.id,
+      request.body,
+      { eatenNow: true },
+    );
+    return {
+      entries,
+      balance: await readNutritionDayBalance(user(request), day),
+    };
+  });
   app.get("/nutrition/goals", (request) => readGoals(user(request)));
   app.put("/nutrition/goals", async (request) => {
     const { goals } = await setGoals(user(request), object(request.body));

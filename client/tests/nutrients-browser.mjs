@@ -62,7 +62,7 @@ const overflow = page => page.evaluate(() => document.documentElement.scrollWidt
 try {
   for (const width of [320, 390]) {
     const { page, requests, errors } = await open("/nutrition#nutrients", width, {}, 640);
-    assert.deepEqual(await page.getByRole("navigation", { name: "Nutrition", exact: true }).getByRole("link").allTextContents(), ["Today", "History", "Nutrients", "Foods"]);
+    assert.deepEqual(await page.getByRole("navigation", { name: "Nutrition", exact: true }).getByRole("link").allTextContents(), ["Today", "Meals", "History", "Nutrients", "Foods"]);
     await page.getByRole("heading", { name: "10 of 13 covered" }).waitFor();
     assert.equal(await overflow(page), 0);
     const attention = page.getByRole("region", { name: "Worth a look" });

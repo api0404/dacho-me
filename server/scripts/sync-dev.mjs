@@ -31,6 +31,8 @@ const tables = [
   "skiline.passes",
   "skiline.days",
   "nutrition.foods",
+  "nutrition.meals",
+  "nutrition.meal_items",
   "nutrition.food_imports",
   "nutrition.food_mappings",
   "nutrition.food_components",

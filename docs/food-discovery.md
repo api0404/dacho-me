@@ -97,6 +97,24 @@ Own values are set over MCP with `set_food_nutrients`, which replaces all own va
 
 BLS values describe average foods. Fortified products and supplements have no matching BLS code. Set the values of their label as own values, converted to 100 g or 100 ml.
 
+## Meals
+
+A meal is a saved combination of personal foods, stored in `nutrition.meals` and `nutrition.meal_items`. It is a template, not a food: it holds amounts and rules but no nutrition values. Foods are read live, so a corrected profile changes the next fit. Logging creates one normal entry per ingredient, and later changes to the meal never touch entries.
+
+| Rule | Meaning |
+| --- | --- |
+| Always this amount (`fixed`) | The saved amount |
+| Between … and … (`flexible`) | Free between minimum and maximum in steps, for at most 6 of 20 ingredients |
+| Scales with … (`follows`) | Keeps its ratio to a flexible ingredient of the same meal |
+
+`server/src/domains/nutrition/meal-fit.ts` calculates the amounts without a model. It searches the allowed steps from the saved amounts and compares deviations in calories. Calories count most, then protein, then carbs and fat. The result is deterministic and close to the best one, but not guaranteed to be it. The target is what is left of a day, a share of it, or explicit values over the API. The web app and MCP both use the server for this. The web app imports the same module only for defaults, totals and rounding.
+
+The status describes calories only: within 50 kcal or 3% of the target is a fit. A poor fit is always stated, together with the fixed ingredients if they alone exceed the target. If no calories are left, the saved amounts are returned.
+
+The unit of each ingredient is saved with the meal. If its food changes between g and ml, fitting and logging are refused and name the ingredient until its amount is saved again, because no density is guessed.
+
+A log request carries its own `requestId`. All entries are saved together or not at all, and a retry returns the first result.
+
 ## Data sources and licenses
 
 - Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank. Karlsruhe. DOI: https://doi.org/10.25826/Data20251217-134202-0. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/. Data normalized by dacho.me; all source nutrition values are per 100 g edible portion.
@@ -105,6 +123,6 @@ BLS values describe average foods. Fortified products and supplements have no ma
 
 ## Implementation scope
 
-This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration, recipes and reusable meals are follow-up work. Importing a BLS food does not map it automatically. The micronutrients in `food_imports.reference_snapshot` are kept for reference; `get_nutrients` reads the current BLS table.
+This is the first vertical slice: reference storage/import, REST search/import, personal ranking, Quick add and catalog integration, branded search and manual barcode lookup. Camera decoding on iOS, USDA integration and recipes with cooking steps are follow-up work. Reusable meals are described under [Meals](#meals). Importing a BLS food does not map it automatically. The micronutrients in `food_imports.reference_snapshot` are kept for reference; `get_nutrients` reads the current BLS table.
 
 Regression fixtures cover missing versus zero nutrients, independent account imports, concurrent retry, reference changes versus historical entries, and mocked OFF barcode, text-search, fallback and rate-limit calls. Live provider availability is not established by these fixtures. Run the repository's full validation and test the actual BLS download and iPhone flow before deployment.

@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 const props = withDefaults(
-  defineProps<{ open: boolean; title: string; closeText?: string }>(),
-  { closeText: "Done" },
+  defineProps<{
+    open: boolean;
+    title: string;
+    closeText?: string;
+    /** Asked before the person closes the sheet. False keeps it open. */
+    mayClose?: () => boolean;
+  }>(),
+  { closeText: "Done", mayClose: undefined },
 );
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
@@ -10,14 +16,29 @@ let opener: HTMLElement | null = null;
 let overflow = "";
 let ownsHistory = false;
 const key = crypto.randomUUID();
+/** The person closes the sheet, which `mayClose` can refuse. */
+function leave() {
+  if (props.mayClose?.() !== false) dismiss();
+}
 function dismiss() {
   if (ownsHistory && history.state?.dachoSheet === key) history.back();
   ownsHistory = false;
   emit("close");
 }
-defineExpose({ dismiss });
+defineExpose({ dismiss, leave });
+function holdHistory() {
+  history.pushState({ ...history.state, dachoSheet: key }, "", location.href);
+}
+/** A browser closes a dialog on the second Escape, even if asked not to. */
+function onClosed() {
+  if (props.open && props.mayClose) dialog.value?.showModal();
+}
 function onBack() {
   if (props.open && history.state?.dachoSheet !== key) {
+    if (props.mayClose?.() === false) {
+      holdHistory();
+      return;
+    }
     ownsHistory = false;
     emit("close");
   }
@@ -34,11 +55,7 @@ watch(
           : null;
       overflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
-      history.pushState(
-        { ...history.state, dachoSheet: key },
-        "",
-        location.href,
-      );
+      holdHistory();
       ownsHistory = true;
       window.addEventListener("popstate", onBack);
       dialog.value?.showModal();
@@ -63,16 +80,17 @@ onBeforeUnmount(() => {
     ref="dialog"
     class="site-dialog app-sheet"
     :aria-label="title"
-    @cancel.prevent="dismiss"
+    @cancel.prevent="leave"
+    @close="onClosed"
     @click="
       (event) => {
-        if (event.target === dialog) dismiss();
+        if (event.target === dialog) leave();
       }
     "
   >
     <header class="app-sheet-heading">
       <h2>{{ title }}</h2>
-      <button type="button" aria-label="Close" autofocus @click="dismiss">
+      <button type="button" aria-label="Close" autofocus @click="leave">
         {{ closeText }}
       </button>
     </header>

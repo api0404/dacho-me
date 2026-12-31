@@ -1,4 +1,3 @@
-import { appOrigin } from "../../shared/origins.js";
 import {
   accountTimezone,
   accountToday,
@@ -7,7 +6,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { dayOf, today, validDay } from "../../shared/calendar.js";
+import { dayOf, validDay } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
 import {
@@ -25,40 +24,37 @@ import {
   createEntry,
   deleteEntry,
   editEntry,
-  entryTime,
   findEntry,
   findFood,
   quantityUnits,
   saveFood,
   setDayComplete,
   setGoals,
-  type Entry,
   type Food,
 } from "./data.js";
+import {
+  balances,
+  balancesOutput,
+  consumedAt,
+  dateFor,
+  day,
+  entryOutput,
+  entryResult,
+  id,
+  macroTotals,
+  metadata,
+  readHints,
+  requestId,
+  writeHints,
+  type NutritionScope,
+} from "./mcp-shared.js";
+import { registerMealTools } from "./meal-tools.js";
 import { mappingStatuses, readMapping, saveComponents } from "./components.js";
 import { saveOverrides } from "./food-nutrients.js";
 import { searchReferenceFoods } from "./discovery.js";
 import { readNutrients } from "./nutrient-report.js";
-import {
-  findNutritionFoods,
-  readNutritionDayBalance,
-  readNutrition,
-} from "./queries.js";
+import { findNutritionFoods, readNutrition } from "./queries.js";
 
-const id = z.uuid().describe("ID returned by this service.");
-const requestId = z
-  .uuid()
-  .describe(
-    "Client-generated UUID for this item. Reuse it with unchanged inputs on retry.",
-  );
-const day = z.iso
-  .date()
-  .describe("Calendar date in the account time zone (YYYY-MM-DD).");
-const consumedAt = z.iso
-  .datetime({ offset: true })
-  .describe(
-    "Actual consumption time in ISO 8601 with timezone; omit when unknown.",
-  );
 const notes = z.string().trim().max(800);
 const positive = z.number().min(0.01).max(100_000);
 const macros = z
@@ -194,7 +190,6 @@ const correction = z.discriminatedUnion("action", [
 ]);
 
 type Profile = z.infer<typeof profile>;
-type NutritionScope = "nutrition:read" | "nutrition:write";
 type Run = (
   scope: NutritionScope,
   operation: () => Promise<Record<string, unknown>>,
@@ -215,81 +210,6 @@ function profileFields(input: Profile) {
   return { ...input, macros, source: sourceNames[input.source] };
 }
 
-function dateFor(
-  explicit: string | undefined,
-  stamp: string | null | undefined,
-  timezone: string,
-  fallback = today(timezone),
-) {
-  const result = validDay(
-    explicit ?? (stamp ? dayOf(stamp, timezone) : fallback),
-  );
-  entryTime(result, stamp, timezone);
-  return result;
-}
-
-const metadata = (scope: NutritionScope) => ({
-  securitySchemes: [{ type: "oauth2", scopes: [scope] }],
-});
-const readHints = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-};
-const writeHints = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-};
-const entryResult = ({ bookingId: _booking, ...entry }: Entry) => entry;
-const macroTotals = z.object({
-  kcal: z.number().nullable(),
-  protein: z.number().nullable(),
-  carbs: z.number().nullable(),
-  fat: z.number().nullable(),
-});
-const entryOutput = z.object({
-  id: z.string(),
-  name: z.string(),
-  foodId: z.string().nullable(),
-  day,
-  quantity: z.number().nullable(),
-  unit: z.string(),
-  macros: macroTotals,
-  quantityStatus: z.string(),
-  source: z.string(),
-  notes: z.string(),
-  revision: z.string(),
-  createdAt: z.string(),
-  consumedAt: z.string().nullable(),
-  loggedQuantity: z
-    .object({
-      value: z.number(),
-      unit: z.enum(quantityUnits),
-      baseAmountPerUnit: z.number(),
-      estimated: z.boolean(),
-    })
-    .nullable(),
-});
-const balancesOutput = z.array(
-  z.union([
-    z.object({
-      day,
-      count: z.number().int(),
-      totals: macroTotals,
-      completeness: z.string(),
-      confidence: z.string(),
-      partial: z.boolean(),
-      remaining: macroTotals.nullable(),
-      targets: macroTotals.nullable(),
-      targetSource: z.enum(["current", "recorded", "current_reference"]),
-      url: z.string(),
-    }),
-    z.object({ day, error: z.string() }),
-  ]),
-);
 const macroWarningsOutput = z
   .array(
     z.object({
@@ -378,28 +298,6 @@ function itemError(error: unknown) {
   if (!(error instanceof HttpError))
     console.error("Nutrition batch item failed", error);
   return { ok: false as const, ...toolFailure(error) };
-}
-
-async function balances(user: string, dates: Set<string>) {
-  const days = [];
-  for (const date of [...dates].sort()) {
-    try {
-      const balance = await inSavepoint(() =>
-        readNutritionDayBalance(user, date),
-      );
-      days.push({
-        ...balance,
-        url: `${appOrigin}/nutrition?date=${date}`,
-      });
-    } catch {
-      days.push({
-        day: date,
-        error:
-          "The updated balance could not be read. The item results report the save outcome.",
-      });
-    }
-  }
-  return days;
 }
 
 export function registerNutritionTools(
@@ -756,6 +654,8 @@ export function registerNutritionTools(
           return readNutrients(userId, range.start, range.end, options);
         }),
     );
+
+  registerMealTools(server, userId, { read, write, permitted });
 
   if (!permitted("nutrition:write")) return;
   server.registerTool(

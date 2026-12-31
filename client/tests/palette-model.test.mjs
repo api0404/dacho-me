@@ -44,7 +44,8 @@ test("German and English words find the same page, with or without umlauts", () 
   for (const query of ["Übungen", "ubungen", "exercises"]) assert.equal(search(query)[0], "Activity › Exercises", query);
   assert.equal(search("activity")[0], "Activity");
   assert.deepEqual(search("training").slice(0, 2), ["Activity › Training", "Activity"], "the tab with that name, then its page");
-  for (const [query, page] of [["ernahrung", "Nutrition"], ["lebensmittel", "Nutrition › Foods"], ["gewicht", "Body › Weight"],
+  for (const [query, page] of [["ernahrung", "Nutrition"], ["lebensmittel", "Nutrition › Foods"],
+    ["mahlzeiten", "Nutrition › Meals"], ["meals", "Nutrition › Meals"], ["gerichte", "Nutrition › Meals"], ["rezepte", "Nutrition › Meals"], ["recipes", "Nutrition › Meals"], ["gewicht", "Body › Weight"],
     ["maße", "Body › Measurements"], ["masse", "Body › Measurements"], ["orte", "Places"], ["ziele", "Goals"],
     ["einstellungen", "Settings"], ["dark mode", "Settings › Appearance"], ["auslastung", "Activity › Gym occupancy"]])
     assert.equal(search(query)[0], page, query);
