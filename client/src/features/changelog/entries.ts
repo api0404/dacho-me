@@ -4,6 +4,22 @@ type Period = { from: string; to: string; changes: readonly Change[] };
 
 export const changelog: readonly Period[] = [
   {
+    from: "2026-12-31",
+    to: "2026-12-31",
+    changes: [
+      [
+        "Training",
+        "An exercise starts with its chart",
+        "The chart now follows the exercise filters directly. Below it you see how the latest workout of that exercise compares with the time before, also when it went down. Recent top sets is gone from there: the exercises that improved in your latest workout are listed under Performance in Training, and each one opens its chart. Links to an exercise now open that exercise instead of always the same one.",
+      ],
+      [
+        "App",
+        "Date and time fields line up on iPhone",
+        "The value in a date or time field is meant to sit in the middle of the field again. Dates in Training are written like everywhere else.",
+      ],
+    ],
+  },
+  {
     from: "2026-12-30",
     to: "2026-12-30",
     changes: [

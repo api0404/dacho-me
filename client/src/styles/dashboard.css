@@ -447,7 +447,7 @@ body.app-surface {
   :is(
     .dashboard-heading > a:not(.widget-header-action),
     .training-section-title > a,
-    .training-preview-meta > a,
+    .training-latest a,
     .training-session h3 > a,
     .weight-goal-context > a,
     a.weight-link

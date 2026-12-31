@@ -137,7 +137,9 @@ export interface Point {
 
 const date = (stamp: string) =>
   new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
     timeZone: /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? "UTC" : accountTimezone.value,
   }).format(new Date(stamp));
 export function periodStart(days: number) {
@@ -315,57 +317,70 @@ function compareSets(
   };
 }
 
-export function latestSetImprovements(
-  sessions: Session[],
-  histories: History[],
-  strategy: "volume" | "strength" = "volume",
-) {
-  const latest = sessions[0];
-  let compared = false;
-  const improvements: {
-    exercise: Exercise;
-    order: number;
-    current: SetEntry;
-    previous: SetEntry;
-    previousSession: Session;
-    change: number;
-    metric: string;
-  }[] = [];
-  if (!latest) return { improvements, compared };
+export interface SetComparison {
+  history: History;
+  order: number;
+  current: SetEntry;
+  previous: SetEntry;
+  previousSession: Session;
+  change: number;
+  metric: string;
+}
 
-  for (const exercise of latest.exercises) {
-    const prior = histories
-      .find((history) => history.id === exercise.series)
-      ?.entries.find((entry) => entry.session.id !== latest.id);
-    if (!prior) continue;
+/**
+ * The most improved set of an exercise's latest workout against the same set
+ * the time before. Load × reps only counts when no set matches in reps, load
+ * or effort.
+ */
+export function latestComparison(history: History): SetComparison | null {
+  const latest = history.entries[0]?.session;
+  const prior = history.entries.find(
+    ({ session }) => session.id !== latest?.id,
+  );
+  if (!latest || !prior) return null;
 
-    const previousSets = numberedSets(prior.sets);
-    for (const [order, current] of numberedSets(exercise.sets)) {
+  const previousSets = numberedSets(prior.sets);
+  const matched = history.entries
+    .filter(({ session }) => session.id === latest.id)
+    .flatMap(({ sets }) => [...numberedSets(sets)])
+    .flatMap(([order, current]) => {
       const previous = previousSets.get(order);
-      if (!current || !previous) continue;
-
-      if (
-        strategy === "strength" &&
-        (current.setType === "warmup" || previous.setType === "warmup")
-      )
-        continue;
-      const result = compareSets(current, previous, exercise.mode, strategy);
-      if (!result) continue;
-      compared = true;
-      if (result.change > 0) {
-        improvements.push({
-          exercise,
-          order,
-          current,
-          previous,
-          previousSession: prior.session,
-          ...result,
-        });
-      }
-    }
+      return current &&
+        previous &&
+        current.setType !== "warmup" &&
+        previous.setType !== "warmup"
+        ? [{ order, current, previous }]
+        : [];
+    });
+  for (const strategy of ["strength", "volume"] as const) {
+    const [best] = matched
+      .flatMap((sets) => {
+        const result = compareSets(
+          sets.current,
+          sets.previous,
+          history.mode,
+          strategy,
+        );
+        return result ? [{ ...sets, ...result }] : [];
+      })
+      // Equal gains can differ by rounding noise; the earlier set then leads.
+      .sort((a, b) => Number((b.change - a.change).toFixed(9)));
+    if (best) return { history, previousSession: prior.session, ...best };
   }
-  improvements.sort((a, b) => b.change - a.change);
-  return { improvements, compared };
+  return null;
+}
+
+/** Exercises of the latest workout that improved, strongest first. */
+export function latestImprovements(sessions: Session[], histories: History[]) {
+  const comparisons = histories
+    .filter(({ entries }) => entries[0]?.session.id === sessions[0]?.id)
+    .flatMap((history) => latestComparison(history) ?? []);
+  return {
+    improvements: comparisons
+      .filter(({ change }) => change > 0)
+      .sort((a, b) => b.change - a.change),
+    compared: comparisons.length > 0,
+  };
 }
 
 export function setLabel(set: Pick<SetEntry, "load">, mode: Mode) {

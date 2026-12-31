@@ -35,7 +35,8 @@ import {
   dateLabel,
   eligible,
   exerciseHistory,
-  latestSetImprovements,
+  latestComparison,
+  latestImprovements,
   loadType,
   metricLabel,
   metricUnit,
@@ -54,6 +55,7 @@ import {
   type History,
   type Metric,
   type Session,
+  type SetComparison,
   type SetEntry,
   type Slot,
 } from "./model";
@@ -357,44 +359,24 @@ const updatedPlan = computed(() =>
     .sort()
     .at(-1),
 );
-const comparison = computed(() =>
-  latestSetImprovements(sessions.value, series.value),
+const improvements = computed(() =>
+  latestImprovements(sessions.value, series.value),
 );
-const strengthComparison = computed(() => {
-  const result = latestSetImprovements(
-    sessions.value,
-    series.value,
-    "strength",
-  );
-  const seen = new Set<string>();
-  return result.improvements
-    .filter((item) => {
-      if (seen.has(item.exercise.series)) return false;
-      seen.add(item.exercise.series);
-      return true;
-    })
-    .slice(0, 3);
-});
-const improvementIndex = ref(0);
-const selectedImprovement = computed(
-  () => comparison.value.improvements[improvementIndex.value],
+const comparison = computed(
+  () => focused.value && latestComparison(focused.value),
 );
-function moveImprovement(direction: number) {
-  const count = comparison.value.improvements.length;
-  improvementIndex.value = (improvementIndex.value + direction + count) % count;
-}
 const improvementPercent = new Intl.NumberFormat(undefined, {
   style: "percent",
   signDisplay: "always",
   maximumFractionDigits: 2,
 });
-const comparedSetLabel = (set: SetEntry, exercise: Exercise) => {
-  const reps = `${number(set.reps)} reps${exercise.perSide ? " / side" : ""}`;
-  const load = setLabel(set, exercise.mode);
-  return exercise.mode === "bodyweight"
-    ? `${reps} at bodyweight`
-    : `${load} × ${reps}`;
+const comparedSetLabel = (set: SetEntry, { mode, perSide }: History) => {
+  const reps = `${number(set.reps)} reps${perSide ? " / side" : ""}`;
+  const load = setLabel(set, mode);
+  return mode === "bodyweight" ? `${reps} at bodyweight` : `${load} × ${reps}`;
 };
+const changeLabel = ({ change, metric }: SetComparison) =>
+  change ? `${improvementPercent.format(change)} ${metric}` : "Same as before";
 const filteredHistory = computed(() => {
   if (!focused.value) return undefined;
   const start = dateRange.value ? periodStart(dateRange.value) : null;
@@ -528,12 +510,11 @@ watch(
     () => url.value.searchParams.get("session"),
     () => url.value.searchParams.get("day"),
   ],
-  ([, , exercise]) => {
+  ([, exercise]) => {
     if (exercise) seriesId.value = exercise;
     limit.value = 15;
     referenceChoice.value = undefined;
     compareDays.value = false;
-    improvementIndex.value = 0;
     void load();
   },
   { immediate: true },
@@ -705,16 +686,19 @@ onMounted(() => {
             </option>
           </select>
         </label>
-        <PeriodSelector
-          v-model="dateRange"
-          label="Date range"
-          :options="chartRanges"
-          @update:model-value="
-            limit = 15;
-            referenceChoice = undefined;
-          "
-          toolbar
-        />
+        <label class="exercise-range"
+          >Date range
+          <PeriodSelector
+            v-model="dateRange"
+            label="Date range"
+            :options="chartRanges"
+            @update:model-value="
+              limit = 15;
+              referenceChoice = undefined;
+            "
+            toolbar
+          />
+        </label>
       </PageToolbar>
       <template v-if="settings">
         <section id="activity-settings" class="dashboard-panel dashboard-inset">
@@ -742,99 +726,6 @@ onMounted(() => {
         label="Loading training data…"
       />
       <template v-else>
-        <section
-          v-if="active === 'Exercises' && sessions.length"
-          class="dashboard-panel dashboard-inset training-preview"
-          aria-labelledby="top-sets-heading"
-        >
-          <div class="training-section-title">
-            <h2 id="top-sets-heading">Recent top sets</h2>
-            <div v-if="selectedImprovement" class="training-preview-meta">
-              <span
-                v-if="comparison.improvements.length > 1"
-                class="training-preview-position"
-                >{{ improvementIndex + 1 }} /
-                {{ comparison.improvements.length }}</span
-              >
-              <a
-                :href="exerciseHref(selectedImprovement.exercise.series)"
-                @click="follow"
-                >Analyze exercise</a
-              >
-            </div>
-          </div>
-          <div
-            v-if="selectedImprovement"
-            class="training-set-layout"
-            :class="{ 'has-arrows': comparison.improvements.length > 1 }"
-          >
-            <button
-              v-if="comparison.improvements.length > 1"
-              class="training-set-arrow"
-              type="button"
-              aria-label="Previous improved set"
-              @click="moveImprovement(-1)"
-            >
-              <AppIcon name="back" :size="18" />
-            </button>
-            <div
-              class="training-set-comparison"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              <p class="training-preview-label">
-                <strong
-                  >{{ selectedImprovement.exercise.name }} · Set
-                  {{ selectedImprovement.order }}</strong
-                >
-              </p>
-              <p class="training-preview-label">
-                <strong>{{
-                  comparedSetLabel(
-                    selectedImprovement.current,
-                    selectedImprovement.exercise,
-                  )
-                }}</strong>
-                · {{ improvementPercent.format(selectedImprovement.change) }}
-                {{ selectedImprovement.metric }}
-              </p>
-              <p class="training-preview-label muted">
-                Previously
-                {{
-                  comparedSetLabel(
-                    selectedImprovement.previous,
-                    selectedImprovement.exercise,
-                  )
-                }}
-                on
-                <a
-                  :href="sessionHref(selectedImprovement.previousSession.id)"
-                  @click="follow"
-                  >{{
-                    dateLabel(sessionDay(selectedImprovement.previousSession))
-                  }}</a
-                >
-              </p>
-            </div>
-            <button
-              v-if="comparison.improvements.length > 1"
-              class="training-set-arrow"
-              type="button"
-              aria-label="Next improved set"
-              @click="moveImprovement(1)"
-            >
-              <AppIcon name="right" :size="18" />
-            </button>
-          </div>
-          <p v-else class="training-preview-label training-preview-empty muted">
-            {{
-              comparison.compared
-                ? "No set improved in the latest workout."
-                : "No comparable sets from a previous workout yet."
-            }}
-          </p>
-        </section>
-
         <section
           v-if="active === 'Exercises'"
           class="dashboard-panel dashboard-inset training-progression"
@@ -921,6 +812,30 @@ onMounted(() => {
                 </dd>
               </div>
             </dl>
+            <div v-if="comparison" class="training-record training-latest">
+              <span
+                >Latest workout, set {{ comparison.order }}
+                <strong>{{
+                  comparedSetLabel(comparison.current, focused)
+                }}</strong>
+                · {{ changeLabel(comparison) }}</span
+              >
+              <span
+                >Previously
+                <strong>{{
+                  comparedSetLabel(comparison.previous, focused)
+                }}</strong>
+                ·
+                <a
+                  :href="sessionHref(comparison.previousSession.id)"
+                  @click="follow"
+                  >{{ dateLabel(sessionDay(comparison.previousSession)) }}</a
+                ></span
+              >
+            </div>
+            <p v-else class="training-record">
+              No comparable sets from a previous workout yet.
+            </p>
           </template>
           <p v-else class="muted">
             Exercise analysis will appear when logged sets are available.
@@ -1087,16 +1002,18 @@ onMounted(() => {
                   ></SectionHeading
                 >
                 <a
-                  v-for="item in strengthComparison"
-                  :key="item.exercise.series + ':' + item.order"
-                  :href="exerciseHref(item.exercise.series)"
+                  v-for="item in improvements.improvements"
+                  :key="item.history.id"
+                  :href="exerciseHref(item.history.id)"
                   class="activity-session-link"
                   @click="follow"
                 >
                   <div>
-                    <strong>{{ item.exercise.name }}</strong><small>{{
-                      comparedSetLabel(item.current, item.exercise)
-                    }}</small>
+                    <strong>{{ item.history.name }}</strong><small
+                      >{{ comparedSetLabel(item.current, item.history) }},
+                      previously
+                      {{ comparedSetLabel(item.previous, item.history) }}</small
+                    >
                   </div>
                   <small class="training-row-value"
                     ><strong>{{
@@ -1105,8 +1022,12 @@ onMounted(() => {
                     {{ item.metric }}</small
                   >
                 </a>
-                <p v-if="!strengthComparison.length" class="muted">
-                  No recent comparable strength improvements.
+                <p v-if="!improvements.improvements.length" class="muted">
+                  {{
+                    improvements.compared
+                      ? "No exercise improved in the latest workout."
+                      : "No comparable sets from a previous workout yet."
+                  }}
                 </p>
               </section>
               <section
