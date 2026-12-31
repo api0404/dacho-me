@@ -77,6 +77,9 @@
 .training-record strong {
   color: var(--text);
 }
+.training-latest {
+  row-gap: 0;
+}
 .training-page .training-chart-note {
   margin: 6px 0;
   font-size: 0.8rem;
@@ -208,68 +211,6 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-.training-preview-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  font-size: 0.875rem;
-}
-.training-preview-position {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.training-set-layout {
-  display: grid;
-  align-items: center;
-  gap: clamp(6px, 1.5vw, 16px);
-  margin-block-start: 6px;
-}
-.training-set-layout.has-arrows {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.training-preview .training-set-arrow {
-  display: grid;
-  place-items: center;
-  width: var(--control-height);
-  padding: 0;
-  font-size: 1.1rem;
-}
-.training-set-comparison {
-  display: grid;
-  gap: 2px 16px;
-  min-width: 0;
-}
-.training-preview .training-preview-label {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.training-preview .training-preview-empty {
-  margin-block-start: 6px;
-}
-.training-preview-label strong {
-  color: var(--text);
-}
-@media (max-width: 420px) {
-  .training-preview .training-section-title {
-    column-gap: 8px;
-  }
-  .training-preview-meta {
-    gap: 6px;
-    font-size: 0.78rem;
-  }
-}
-@media (min-width: 860px) {
-  .training-set-comparison {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.15fr);
-    align-items: baseline;
-  }
-  .training-set-comparison > :last-child {
-    text-align: end;
-  }
-}
 .training-page .training-compare {
   display: flex;
   align-items: center;
@@ -352,7 +293,7 @@
   align-items: end;
   justify-content: flex-start;
 }
-.exercise-toolbar .page-toolbar-controls > label:not(.date-filter) {
+.exercise-toolbar .page-toolbar-controls > label {
   display: grid;
   gap: 3px;
   min-inline-size: 0;
@@ -361,13 +302,13 @@
 .exercise-toolbar .page-toolbar-controls > label:first-child {
   flex: 1 1 11rem;
 }
-.exercise-toolbar .page-toolbar-controls > label:not(.date-filter) select {
+.exercise-toolbar .page-toolbar-controls > label select {
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: var(--toolbar-control-height);
   text-overflow: ellipsis;
 }
-.exercise-toolbar .date-filter {
+.exercise-toolbar .exercise-range {
   flex: none;
   margin-inline-start: auto;
 }
@@ -381,26 +322,15 @@
   .exercise-toolbar .exercise-reference {
     flex: 0 1 5.5rem;
   }
-  .dashboard-page .exercise-toolbar .date-filter {
-    display: grid;
-    gap: 3px;
+  .exercise-toolbar .exercise-range {
     flex: 1 1 0;
     margin-inline-start: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    overflow: visible;
+  }
+  .page-toolbar.exercise-toolbar .date-filter {
+    inline-size: 100%;
   }
   .exercise-toolbar .date-filter > .app-icon {
     display: none;
-  }
-  .exercise-toolbar .date-filter-label {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    clip-path: none;
   }
   .dashboard-page .exercise-toolbar .date-filter select {
     min-block-size: var(--toolbar-control-height);

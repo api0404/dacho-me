@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { durationLabel, exerciseHistory, latestSetImprovements, programSlotSeries, programTargetLabel } from "../src/features/training/model.ts";
+import { durationLabel, exerciseHistory, latestComparison, latestImprovements, programSlotSeries, programTargetLabel } from "../src/features/training/model.ts";
 
 const set = (order, load, reps) => ({ id: String(order), order, load, reps, rir: null, note: "" });
 const exercise = (series, mode, ...sets) => ({ series, name: series, mode, perSide: false, target: null, sets });
 const workout = (day, ...exercises) => ({ id: day, day, exercises });
-const compare = (...sessions) => latestSetImprovements(sessions, exerciseHistory(sessions));
+const compare = (...sessions) => latestImprovements(sessions, exerciseHistory(sessions));
 
-test("finds the most improved set in the latest workout using the last performance of each exercise", () => {
+test("lists each improved exercise of the latest workout with its best set, using the last performance of each exercise", () => {
   const latest = workout("29", exercise("Pull-up", "bodyweight", set(1, null, 8), set(3, null, 6)),
     exercise("Chest press", "equipment", set(1, 15, 12), set(2, 15, 11)));
   const unrelated = workout("27", exercise("Squat", "barbell", set(1, 140, 8)));
@@ -17,24 +17,24 @@ test("finds the most improved set in the latest workout using the last performan
 
   const { improvements, compared } = compare(latest, unrelated, lastPerformance, older);
   const [best] = improvements;
-  assert.deepEqual(improvements.map(item => [item.exercise.series, item.order]),
-    [["Pull-up", 3], ["Pull-up", 1], ["Chest press", 2], ["Chest press", 1]]);
+  assert.deepEqual(improvements.map(item => [item.history.id, item.order]),
+    [["Pull-up", 3], ["Chest press", 2]]);
   assert.equal(compared, true);
-  assert.equal(best.exercise.series, "Pull-up");
+  assert.equal(best.history.id, "Pull-up");
   assert.equal(best.order, 3);
   assert.equal(best.previousSession, lastPerformance);
   assert.equal(best.change, 0.5);
   assert.equal(best.metric, "reps");
 });
 
-test("ranks loaded sets by load times reps and compares matching set numbers", () => {
+test("compares matching set numbers and prefers a like-for-like set", () => {
   const { improvements: [best] } = compare(
     workout("29", exercise("Incline bench", "barbell", set(1, 45, 8), set(2, 40, 9))),
     workout("22", exercise("Incline bench", "barbell", set(2, 40, 8), set(1, 40, 10))),
   );
   assert.equal(best.order, 2);
   assert.equal(best.change, 0.125);
-  assert.equal(best.metric, "load × reps");
+  assert.equal(best.metric, "reps at same load");
 });
 
 test("handles lower assistance for equal reps and skips incomparable entries", () => {
@@ -44,7 +44,7 @@ test("handles lower assistance for equal reps and skips incomparable entries", (
     workout("22", exercise("Assisted", "assisted", set(1, 20, 8), set(2, 30, 7)),
       exercise("Press", "equipment", set(1, 10, 8), set(2, 0, 0), set(null, 10, 8))),
   );
-  assert.equal(best.exercise.series, "Assisted");
+  assert.equal(best.history.id, "Assisted");
   assert.equal(best.order, 1);
   assert.equal(best.change, 0.25);
   assert.equal(best.metric, "less assistance");
@@ -69,18 +69,33 @@ test("formats recorded workout duration and keeps missing durations unknown", ()
     assert.equal(durationLabel(value), "—");
 });
 
-test("strength summary uses matched-effort estimates and avoids volume comparisons", () => {
+test("compares strength at matched effort and falls back to load × reps", () => {
   const a = { ...set(1, 100, 8), rir: 1 };
   const b = { ...set(1, 90, 8), rir: 1 };
   const latest = workout("29", exercise("Squat", "barbell", a), exercise("Press", "equipment", set(1, 25, 12)));
   const prior = workout("22", exercise("Squat", "barbell", b), exercise("Press", "equipment", set(1, 20, 10)));
-  const sessions = [latest, prior];
-  const result = latestSetImprovements(sessions, exerciseHistory(sessions), "strength");
-  assert.equal(result.improvements.length, 1);
-  assert.equal(result.improvements[0].metric, "est. 1RM");
-  assert.ok(Math.abs(result.improvements[0].change - 1/9) < 1e-10);
+  const { improvements } = compare(latest, prior);
+  assert.deepEqual(improvements.map(item => [item.history.id, item.metric]), [["Press", "load × reps"], ["Squat", "est. 1RM"]]);
+  assert.ok(Math.abs(improvements[1].change - 1/9) < 1e-10);
   b.rir = 3;
-  assert.equal(latestSetImprovements(sessions, exerciseHistory(sessions), "strength").improvements.length, 0);
+  assert.equal(compare(latest, prior).improvements[1].metric, "load × reps");
+  a.setType = "warmup";
+  assert.deepEqual(compare(latest, prior).improvements.map(item => item.history.id), ["Press"]);
+});
+
+test("the selected exercise compares its own latest two workouts, declines included", () => {
+  const sessions = [
+    workout("29", exercise("Row", "equipment", set(1, 50, 10))),
+    workout("27", exercise("Curl", "equipment", set(1, 10, 9))),
+    workout("22", exercise("Curl", "equipment", set(1, 10, 10))),
+  ];
+  const histories = exerciseHistory(sessions);
+  const comparison = id => latestComparison(histories.find(item => item.id === id));
+  assert.equal(comparison("Row"), null);
+  assert.equal(comparison("Curl").previousSession, sessions[2]);
+  assert.ok(Math.abs(comparison("Curl").change + 0.1) < 1e-10);
+  assert.deepEqual(latestImprovements(sessions, histories), { improvements: [], compared: false });
+  assert.deepEqual(latestImprovements([], []), { improvements: [], compared: false });
 });
 
 test("plan links resolve only an unambiguous series and retain varied targets", () => {

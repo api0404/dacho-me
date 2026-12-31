@@ -496,12 +496,31 @@ try {
     await page.setViewportSize({ width: 320, height: 860 });
   }
   await nav.getByRole("link", { name: "Training", exact: true }).click();
-  await page.getByRole("link", { name: "All exercises" }).click();
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-  const topSets = page.locator(".training-preview");
-  await topSets.getByRole("heading", { name: "Recent top sets" }).waitFor();
-  await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
-  await topSets.getByText("+12.5% load × reps").waitFor();
+  const performanceCard = page.locator(".training-rows").filter({ has: page.getByRole("heading", { name: "Performance", exact: true }) });
+  const improved = performanceCard.locator(".activity-session-link");
+  await improved.first().waitFor();
+  assert.deepEqual((await improved.allTextContents()).map(text => text.replace(/\s+/g, " ").trim()), [
+    "High-Bar Squat (Barbell)90 kg × 9 reps, previously 80 kg × 9 reps+12.5% load at same reps",
+    "Pull-up11 reps at bodyweight, previously 10 reps at bodyweight+10% reps",
+  ]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await improved.filter({ hasText: "Pull-up" }).click();
+  await page.waitForURL(url => url.searchParams.get("exercise") === "pull-up" && url.hash === "#exercises");
+  const latest = page.locator(".training-latest");
+  await latest.getByText(/Latest workout, set 1/).waitFor();
+  await latest.getByText("11 reps at bodyweight", { exact: true }).waitFor();
+  await latest.getByText(/\+10% reps/).waitFor();
+  await page.goBack();
+  await page.getByRole("link", { name: "All exercises" }).click();
+  assert.equal(await page.getByLabel("Exercise", { exact: true }).inputValue(), "pull-up", "the last exercise stays selected");
+  await page.getByLabel("Exercise", { exact: true }).selectOption("squat-barbell");
+  await latest.getByText("90 kg × 9 reps", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "Recent top sets" }).count(), 0);
+  assert.ok(await page.evaluate(() => {
+    const top = selector => document.querySelector(selector).getBoundingClientRect().top;
+    return top(".exercise-toolbar") < top(".training-chart") && top(".training-chart") < top(".training-latest");
+  }), "the chart follows the filters and the comparison follows the chart");
   await page.setViewportSize({ width: 1280, height: 860 });
   const filters = await page.locator(".exercise-toolbar").evaluate(element => {
     const toolbar = element.getBoundingClientRect();
@@ -511,11 +530,13 @@ try {
       leftInset: exercise.left - toolbar.left,
       rightInset: toolbar.right - range.right,
       baselineOffset: exercise.bottom - range.bottom,
+      topOffset: exercise.top - range.top,
     };
   });
   assert.ok(Math.abs(filters.leftInset) < 1, "exercise picker starts at the left edge");
   assert.ok(Math.abs(filters.rightInset) < 1, "date range ends at the right edge");
-  assert.ok(Math.abs(filters.baselineOffset) < 1, "desktop filters share one baseline");
+  assert.ok(Math.abs(filters.baselineOffset) < 1 && Math.abs(filters.topOffset) < 1, "desktop filters share one line");
+  assert.equal(await page.locator(".exercise-range").evaluate(label => label.firstChild.textContent.trim()), "Date range");
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 860 });
     const mobileFilters = await page.locator(".exercise-toolbar").evaluate(element => {
@@ -525,7 +546,8 @@ try {
       ].map(selector => element.querySelector(selector).getBoundingClientRect());
       return {
         fullWidth: Math.abs(exercise.width - row.width) < 1,
-        aligned: Math.abs(measure.bottom - range.bottom) < 1 && Math.abs(reference.bottom - range.bottom) < 1,
+        aligned: Math.abs(measure.bottom - range.bottom) < 1 && Math.abs(reference.bottom - range.bottom) < 1
+          && Math.abs(measure.top - range.top) < 1,
         ordered: measure.right <= reference.left && reference.right <= range.left && range.right <= row.right + 1,
       };
     });
@@ -533,40 +555,13 @@ try {
   }
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 860 });
-    const layout = await topSets.evaluate(card => {
-      const [left, right] = [...card.querySelectorAll(".training-set-arrow")].map(node => node.getBoundingClientRect());
-      const content = card.querySelector(".training-set-comparison").getBoundingClientRect();
-      const bounds = card.getBoundingClientRect();
-      const previous = card.querySelector(".training-set-comparison > :last-child").getBoundingClientRect();
-      return {
-        leftInset: left.left - bounds.left,
-        rightInset: bounds.right - right.right,
-        contentBetweenArrows: left.right <= content.left && content.right <= right.left,
-        arrowsAligned: left.top === right.top,
-        comparisonInline: Math.abs(previous.top - content.top) < 1,
-      };
-    });
-    assert.ok(layout.leftInset <= 18 && layout.rightInset <= 18, `arrows at card edges at ${width}px`);
-    assert.ok(layout.contentBetweenArrows && layout.arrowsAligned, `comparison between the arrows at ${width}px`);
-    assert.equal(layout.comparisonInline, width === 1280);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
   await page.setViewportSize({ width: 320, height: 860 });
-  await topSets.getByRole("button", { name: "Next improved set" }).press("Enter");
-  await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
-  await topSets.getByText("2 / 2", { exact: true }).waitFor();
-  assert.equal(await topSets.getByRole("link", { name: "Analyze exercise" }).getAttribute("href"), "/training?exercise=pull-up#exercises");
-  await topSets.getByRole("button", { name: "Next improved set" }).click();
-  await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
-  await topSets.getByRole("button", { name: "Previous improved set" }).click();
-  await topSets.getByText("Pull-up · Set 1", { exact: true }).waitFor();
-  await topSets.getByRole("button", { name: "Previous improved set" }).click();
-  await topSets.getByText("90 kg × 9 reps", { exact: true }).waitFor();
-  assert.equal(await topSets.getByRole("link", { name: /2026/ }).getAttribute("href"), "/training?session=workout%3A20#sessions");
+  assert.equal(await latest.getByRole("link", { name: /2026/ }).getAttribute("href"), "/training?session=workout%3A20#sessions");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.getByRole("heading", { name: "Sync status" }).count(), 0);
   assert.equal(await page.getByLabel("Measure").count(), 1);
-  await page.getByRole("link", { name: "Analyze exercise" }).click();
   await page.getByLabel("Exercise", { exact: true }).waitFor();
   await page.getByLabel("Compare recorded training days").check();
   assert.equal(await page.locator(".training-day-comparison dt").allTextContents().then(items => items.join(",")), "Limbs A,Limbs B");
