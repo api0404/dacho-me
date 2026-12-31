@@ -8,6 +8,11 @@ export const changelog: readonly Period[] = [
     to: "2026-12-31",
     changes: [
       [
+        "Settings",
+        "Your widget devices at a glance",
+        "Under iOS Widgets, every widget on a device now takes one line with its name and whether it uses the stable or the development version. Copy ID, switching the version and Remove are behind the three dots. A widget that waits for your approval stands first with its button. Disconnect is at the end of the device.",
+      ],
+      [
         "Nutrition",
         "The amount scale uses the width on a computer",
         "On wide cards the ticks of the amount scale stand further apart, so the scale fills more of the card and is easier to hit with a mouse. On a phone it stays as it was.",

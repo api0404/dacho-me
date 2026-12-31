@@ -4,6 +4,7 @@ import { appUser } from "../../shared/mobile/access";
 import WidgetStudio from "./WidgetStudio.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
+import RowMenu from "../../shared/RowMenu.vue";
 import { apiJson } from "../../shared/api";
 
 type Widget = {
@@ -114,6 +115,11 @@ function needsApproval(grant: Grant) {
     )
   );
 }
+/** Widgets that wait for the person come first, the others keep their order. */
+const sortedGrants = (device: Device) =>
+  [...device.grants].sort(
+    (a, b) => Number(needsApproval(b)) - Number(needsApproval(a)),
+  );
 async function refresh() {
   const [library, paired, old] = await Promise.all([
     apiJson<{ widgets: Widget[] }>("/widgets/library", { cache: "no-store" }),
@@ -425,75 +431,66 @@ onMounted(load);
         :key="device.id"
         class="device-card"
       >
-        <header class="device-heading">
-          <div class="device-name">
-            <AppIcon name="account" :size="22" />
-            <div>
-              <strong>{{ device.label }}</strong><small
-                >{{ status(device) }} ·
-                {{
-                  device.pairedAt
-                    ? "Expires " + date(device.expiresAt)
-                    : "Code expires " + time(device.pairExpiresAt)
-                }}</small
+        <header class="device-name">
+          <AppIcon name="phone" :size="22" />
+          <div>
+            <strong>{{ device.label }}</strong><small
+              >{{ status(device) }} ·
+              {{
+                device.pairedAt
+                  ? "Expires " + date(device.expiresAt)
+                  : "Code expires " + time(device.pairExpiresAt)
+              }}</small
+            >
+          </div>
+        </header>
+        <ul v-if="device.grants.length" class="widget-grants">
+          <li v-for="item in sortedGrants(device)" :key="item.widget">
+            <div class="widget-grant-name">
+              <strong>{{ nameFor(item.widget) }}</strong><small
+                v-if="needsApproval(item)"
+                >Access changed</small
               >
             </div>
-          </div>
-          <button
-            type="button"
-            class="danger"
-            :disabled="busy"
-            @click="revoke(device)"
-          >
-            Disconnect
-          </button>
-        </header>
-        <div
-          v-for="item in device.grants"
-          :key="item.widget"
-          class="device-grant"
-        >
-          <div>
-            <strong>{{ nameFor(item.widget) }}</strong><small
-              >{{ item.widget }} ·
-              {{ item.development ? "Development" : "Stable"
-              }}<span v-if="needsApproval(item)">
-                · Approval needed</span
-              ></small
-            >
-          </div>
-          <div class="device-actions">
-            <button
-              type="button"
-              @click="copy(item.widget, 'Widget parameter copied.')"
-            >
-              Copy ID
-            </button>
             <button
               v-if="needsApproval(item)"
               type="button"
+              class="dashboard-primary"
+              :aria-label="'Approve changes for ' + nameFor(item.widget)"
               :disabled="busy"
               @click="grant(device, item.widget, item.development)"
             >
-              Approve changes
+              Approve
             </button>
-            <button
-              v-if="admin && widgetFor(item.widget)?.builtIn"
-              type="button"
-              :disabled="busy"
-              @click="grant(device, item.widget, !item.development)"
-            >
-              {{ item.development ? "Use stable" : "Enable development" }}
-            </button>
-            <button
-              type="button"
-              :disabled="busy"
-              @click="remove(device, item)"
-            >
-              Remove
-            </button>
-          </div>
-        </div>
+            <span v-else class="widget-grant-channel">{{
+              item.development ? "Dev" : "Stable"
+            }}</span>
+            <RowMenu :label="'Actions for ' + nameFor(item.widget)">
+              <button
+                type="button"
+                @click="copy(item.widget, 'Widget ID copied.')"
+              >
+                Copy ID
+              </button>
+              <button
+                v-if="admin && widgetFor(item.widget)?.builtIn"
+                type="button"
+                :disabled="busy"
+                @click="grant(device, item.widget, !item.development)"
+              >
+                {{ item.development ? "Use stable" : "Use development" }}
+              </button>
+              <button
+                type="button"
+                class="danger"
+                :disabled="busy"
+                @click="remove(device, item)"
+              >
+                Remove
+              </button>
+            </RowMenu>
+          </li>
+        </ul>
         <div v-if="additions(device).length" class="add-grant">
           <select
             v-model="selectedGrant[device.id]"
@@ -522,6 +519,14 @@ onMounted(load);
             Authorize
           </button>
         </div>
+        <button
+          type="button"
+          class="danger device-disconnect"
+          :disabled="busy"
+          @click="revoke(device)"
+        >
+          Disconnect {{ device.label }}
+        </button>
       </article>
       <details v-if="activeLegacy.length" class="device-disclosure">
         <summary>
@@ -718,6 +723,45 @@ onMounted(load);
 }
 .device-grant button {
   font-size: 0.8rem;
+}
+.widget-grants {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.widget-grants li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 52px;
+  border-top: 1px solid var(--line);
+}
+.widget-grant-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.widget-grant-name strong {
+  font-size: 0.92rem;
+}
+.widget-grant-name small {
+  display: block;
+  color: var(--warning);
+  font-size: 0.78rem;
+}
+.widget-grants li > .dashboard-primary {
+  flex: none;
+  width: auto;
+  font-size: 0.82rem;
+}
+.widget-grant-channel {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.device-disconnect {
+  justify-self: start;
+  width: auto;
+  font-size: 0.86rem;
 }
 .add-grant {
   display: flex;

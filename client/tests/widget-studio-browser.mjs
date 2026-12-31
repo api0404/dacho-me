@@ -49,8 +49,41 @@ try{
     await page.getByText("12345 67890 abcde f1234",{exact:true}).waitFor();
     assert.equal(input.grants.length,4);assert.ok(input.grants.every(g=>g.development));
     assert.equal(await page.getByRole("link",{name:"Download loader"}).getAttribute("href"),"/api/widgets/download/loader.js");
-    await page.getByRole("button",{name:"Copy ID",exact:true}).first().waitFor();
-    assert.equal(await page.getByRole("button",{name:"Copy ID",exact:true}).count(),4);
+    const rows=page.locator(".widget-grants li");
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),4);
+    assert.equal(await page.getByRole("button",{name:/^Approve changes/}).count(),0);
+    // Every row has the same height and keeps its actions behind the menu.
+    const heights=await rows.evaluateAll(items=>items.map(item=>item.getBoundingClientRect().height));
+    assert.ok(Math.max(...heights)-Math.min(...heights)<=1,"even rows "+heights);
+    assert.equal(await page.getByRole("button",{name:"Copy ID",exact:true}).count(),0);
+    for(const {name} of widgets){
+      await page.getByRole("button",{name:"Actions for "+name,exact:true}).click();
+      for(const action of ["Copy ID","Use stable","Remove"])assert.equal(await page.getByRole("button",{name:action,exact:true}).count(),1);
+      await page.keyboard.press("Escape");
+    }
+    // A changed binding brings its widget to the top with the approval in sight.
+    const gym=widgets.find(w=>w.widget==="gym-occupancy"),before=gym.configuration;
+    gym.configuration={...before,bindings:[{key:"gym",source:"get_gym_forecast",args:{},select:{state:"/state"}}]};
+    await page.getByRole("button",{name:"Refresh",exact:true}).click();
+    const approve=page.getByRole("button",{name:"Approve changes for Gym Occupancy",exact:true});
+    await approve.waitFor();
+    assert.match(await rows.first().innerText(),/Gym Occupancy[\s\S]*Access changed/);
+    assert.ok((await approve.boundingBox()).height>=44||width===1280);
+    if(width>=390)assert.ok((await rows.first().boundingBox()).height<=72,"approval stays compact");
+    await page.screenshot({path:screenshots+"/approval-"+width+".png",fullPage:true});
+    let granted;
+    page.once("dialog",dialog=>dialog.accept());
+    await page.route("**/api/widgets/devices/device/grants",route=>{
+      granted=route.request().postDataJSON().grant;
+      paired[0].grants=paired[0].grants.map(g=>g.widget===granted.widget?{widget:g.widget,approvedBindings:granted.bindings,development:granted.development}:g);
+      return route.fulfill({json:{}});
+    });
+    await approve.click();
+    await approve.waitFor({state:"detached"});
+    assert.deepEqual(granted,{widget:"gym-occupancy",bindings:gym.configuration.bindings,development:true});
+    gym.configuration=before;
+    await page.getByRole("button",{name:"Actions for Nutrition",exact:true}).click();
     assert.ok(await page.locator(".device-panel").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.screenshot({path:screenshots+"/devices-"+width+".png",fullPage:true});
     assert.deepEqual(errors,[]);
