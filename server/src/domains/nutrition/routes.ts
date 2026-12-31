@@ -26,7 +26,7 @@ import {
   saveFood,
   setDayComplete,
   setGoals,
-  shift,
+  shiftDay,
   validDay,
 } from "./data.js";
 
@@ -44,8 +44,8 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
     const end = await accountToday(user(request));
     const [foods, recent, portions] = await Promise.all([
       catalog(user(request)),
-      range(user(request), shift(end, -29), end),
-      loggedPortions(user(request), shift(end, -89), end),
+      range(user(request), shiftDay(end, -29), end),
+      loggedPortions(user(request), shiftDay(end, -89), end),
     ]);
     return {
       foods: withUsualPortions(
@@ -128,7 +128,7 @@ export async function registerNutritionRoutes(app: FastifyInstance) {
       const days =
         request.query.days === "7" ? 7 : request.query.days === "98" ? 98 : 30;
       const end = await accountToday(user(request)),
-        start = shift(end, 1 - days);
+        start = shiftDay(end, 1 - days);
       const history = await nutritionDays(user(request), start, end);
       return {
         days: await withDayTargets(

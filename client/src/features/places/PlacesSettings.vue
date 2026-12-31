@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { downloadFile } from "../../shared/download";
+import { copyText } from "../../shared/clipboard";
 import PlacesPrivacySettings from "./PlacesPrivacySettings.vue";
 import {
   computed,
@@ -15,6 +18,9 @@ import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import type { Config, Device, HistoryDeletion, Settings } from "./model";
 import { coordinate, stampLabel, defaultReconstruction } from "./model";
+const { busy, error, notice, run } = useAction(
+  "The request could not be completed.",
+);
 
 const props = defineProps<{
   config: Config;
@@ -45,9 +51,6 @@ const sourceKind = ref<Device["sourceKind"]>("owntracks");
 const linkedDeviceId = ref("");
 const detailed = ref(false),
   bundleZones = ref(false);
-const busy = ref(false),
-  error = ref(""),
-  notice = ref("");
 const persisted = ref(props.config.settings);
 watch(
   () => props.config.settings,
@@ -217,22 +220,6 @@ onUnmounted(() => {
   setup.value = undefined;
 });
 
-async function run(action: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await action();
-  } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "The request could not be completed.";
-  } finally {
-    busy.value = false;
-  }
-}
 const json = (method: string, value?: unknown) => ({
   method,
   ...(value === undefined ? {} : { body: JSON.stringify(value) }),
@@ -342,24 +329,16 @@ async function sync(
 }
 function download() {
   if (!setup.value) return;
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(setup.value.configuration, null, 2)], {
-      type: "application/octet-stream",
-    }),
+  downloadFile(
+    JSON.stringify(setup.value.configuration, null, 2),
+    "owntracks.otrc",
+    "application/octet-stream",
   );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "owntracks.otrc";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function copy(value: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    notice.value = "Copied.";
-  } catch {
-    notice.value = "Select the field to copy it manually.";
-  }
+  notice.value = (await copyText(value))
+    ? "Copied."
+    : "Select the field to copy it manually.";
 }
 async function save(field: "streetMap" | "retentionDays" | "reconstruction") {
   if (

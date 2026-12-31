@@ -11,7 +11,7 @@ import {
   nutritionDayComplete,
   range,
   readGoals,
-  shift,
+  shiftDay,
   summarize,
   targetHistory,
   type loggedPortions,
@@ -137,7 +137,7 @@ export async function nutritionDays(
   );
   const dailyLogs = new Map(logs.map((record) => [record.day, record]));
   const days = [];
-  for (let day = end; day >= start; day = shift(day, -1)) {
+  for (let day = end; day >= start; day = shiftDay(day, -1)) {
     const items = entries.get(day) ?? [];
     days.push({ ...summarize(day, items, dailyLogs.get(day)), entries: items });
   }
@@ -159,7 +159,7 @@ export async function findNutritionFoods(
   const end = await accountToday(user);
   const [pages, recent] = await Promise.all([
     catalog(user),
-    range(user, shift(end, -29), end),
+    range(user, shiftDay(end, -29), end),
   ]);
   const usage = foodUsage(recent, true);
   const foods = rankFoods(pages, usage).map((food) => ({
@@ -363,13 +363,13 @@ export async function readNutrition(
 ) {
   validDay(start);
   validDay(end);
-  if (start > end || end > shift(start, 365))
+  if (start > end || end > shiftDay(start, 365))
     throw new HttpError(
       400,
       "Choose an inclusive date range of up to 366 days.",
     );
   const recentEnd = await accountToday(user),
-    recentStart = shift(recentEnd, -29);
+    recentStart = shiftDay(recentEnd, -29);
   const recentEntries = options.includeFrequent
     ? range(user, recentStart, recentEnd)
     : undefined;
@@ -427,7 +427,7 @@ export async function readNutrition(
   const tracked = daily.filter((day) => day.count > 0);
   // Long histories are mostly empty days for new accounts. Counts still report them.
   const omitUntracked = !(
-    options.includeUntrackedDays ?? end <= shift(start, 30)
+    options.includeUntrackedDays ?? end <= shiftDay(start, 30)
   );
   const completed = tracked.filter((day) =>
     nutritionDayComplete(day.completeness),

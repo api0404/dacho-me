@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetAction from "../home/WidgetAction.vue";
 import { computed, ref, watch } from "vue";
@@ -70,8 +72,7 @@ async function save() {
       pending.value = null;
     }
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not save observation.";
+    error.value = errorMessage(cause, "Could not save observation.");
   } finally {
     busy.value = false;
   }
@@ -120,12 +121,7 @@ async function save() {
     <p class="widget-metric-label">Include yourself.</p>
     <p v-if="saved" class="home-note" role="status">
       Saved {{ saved.people }} people ·
-      {{
-        new Date(saved.observedAt).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      }}
+      {{ formatTime(saved.observedAt) }}
     </p>
     <p v-if="error" class="home-note" role="alert">{{ error }}</p>
   </WidgetCard>

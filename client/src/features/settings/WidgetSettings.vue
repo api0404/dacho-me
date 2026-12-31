@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { copyText } from "../../shared/clipboard";
+import { formatDateOf, formatTime } from "../../shared/format";
 import { computed, onMounted, ref } from "vue";
 import { appUser } from "../../shared/mobile/access";
 import WidgetStudio from "./WidgetStudio.vue";
@@ -6,6 +9,7 @@ import InlineNotice from "../../shared/InlineNotice.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import RowMenu from "../../shared/RowMenu.vue";
 import { apiJson } from "../../shared/api";
+const { busy, error, notice, run: task } = useAction();
 
 type Widget = {
   widget: string;
@@ -39,9 +43,6 @@ const tab = ref<"studio" | "devices">(admin.value ? "studio" : "devices");
 const devices = ref<Device[]>([]),
   widgets = ref<Widget[]>([]),
   legacy = ref<Legacy[]>([]);
-const busy = ref(false),
-  error = ref(""),
-  notice = ref("");
 const pairing = ref(false),
   label = ref("iPhone"),
   selected = ref<string[]>([]),
@@ -83,13 +84,8 @@ const pairWidgets = computed(() =>
       (w.builtIn || enableDevelopment.value),
   ),
 );
-const date = (value: string | null) =>
-  value ? new Date(value).toLocaleDateString() : "";
-const time = (value: string) =>
-  new Date(value).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const date = (value: string | null) => (value ? formatDateOf(value) : "");
+const time = (value: string) => formatTime(value);
 const widgetFor = (id: string) => widgets.value.find((w) => w.widget === id);
 const nameFor = (id: string) => widgetFor(id)?.name ?? id;
 const endpoint = "/widgets/devices";
@@ -140,19 +136,6 @@ async function refresh() {
     notice.value = "Device paired.";
   }
 }
-async function task(operation: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await operation();
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "Request failed.";
-  } finally {
-    busy.value = false;
-  }
-}
 function load() {
   void task(refresh);
 }
@@ -195,12 +178,7 @@ function createPair() {
   });
 }
 async function copy(value: string, message: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    notice.value = message;
-  } catch {
-    notice.value = "Copy the value manually.";
-  }
+  notice.value = (await copyText(value)) ? message : "Copy the value manually.";
 }
 function grant(device: Device, id: string, development: boolean) {
   const widget = widgetFor(id);

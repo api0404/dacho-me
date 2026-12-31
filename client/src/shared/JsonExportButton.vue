@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "./errorMessage";
 import {
   onMounted,
   onUnmounted,
@@ -9,7 +10,7 @@ import {
 } from "vue";
 import { exportActions } from "./mobile/pageActions";
 import { apiJson } from "./api";
-import { downloadJson } from "./downloadJson";
+import { downloadJson } from "./download";
 
 const props = defineProps<{
   scope: "account" | "nutrition" | "weight" | "body" | "training" | "activity";
@@ -43,8 +44,7 @@ async function download() {
       "dacho-" + scope + "-" + data.exportedAt.slice(0, 10) + ".json",
     );
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not export your data.";
+    error.value = errorMessage(cause, "Could not export your data.");
   } finally {
     busy.value = false;
   }

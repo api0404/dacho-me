@@ -1,3 +1,4 @@
+import { shiftDay, weekStart } from "../../shared/calendar.ts";
 import { formatDuration } from "../../shared/format.ts";
 
 interface SessionSummary {
@@ -9,12 +10,6 @@ interface SessionSummary {
 export const sessionTitle = (session: { title: string; sport: string }) =>
   session.title || session.sport;
 
-const DAY = 86_400_000;
-const mondayOf = (day: string) => {
-  const stamp = Date.parse(day + "T12:00:00Z");
-  const weekday = (new Date(stamp).getUTCDay() + 6) % 7;
-  return new Date(stamp - weekday * DAY).toISOString().slice(0, 10);
-};
 const range = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "short",
@@ -33,17 +28,13 @@ export function sessionWeeks<T extends SessionSummary>(
 ) {
   const weeks = new Map<string, T[]>();
   for (const session of sessions) {
-    const start = mondayOf(session.day);
+    const start = weekStart(session.day);
     const week = weeks.get(start);
     if (week) week.push(session);
     else weeks.set(start, [session]);
   }
-  const current = mondayOf(today);
-  const previous = mondayOf(
-    new Date(Date.parse(current + "T12:00:00Z") - DAY)
-      .toISOString()
-      .slice(0, 10),
-  );
+  const current = weekStart(today);
+  const previous = shiftDay(current, -7);
   return [...weeks].map(([start, items], index) => {
     const from = new Date(start + "T12:00:00Z");
     const known = items.filter((item) => item.durationSeconds !== null);
@@ -59,7 +50,10 @@ export function sessionWeeks<T extends SessionSummary>(
           ? "This week"
           : start === previous
             ? "Last week"
-            : range.formatRange(from, new Date(from.getTime() + 6 * DAY)),
+            : range.formatRange(
+                from,
+                new Date(from.getTime() + 6 * 86_400_000),
+              ),
       sessions: items,
       summary:
         more && index === weeks.size - 1

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageTabs from "../../shared/PageTabs.vue";
@@ -147,7 +148,7 @@ async function load() {
       } catch {}
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Analytics unavailable.";
+    error.value = errorMessage(e, "Analytics unavailable.");
   } finally {
     loading.value = false;
   }
@@ -287,8 +288,7 @@ async function run(next = 0, fromApplied = false) {
     applied.value = snapshot;
     offset.value = next;
   } catch (e) {
-    if (id === serial)
-      error.value = e instanceof Error ? e.message : "Analysis failed.";
+    if (id === serial) error.value = errorMessage(e, "Analysis failed.");
   } finally {
     if (id === serial) busy.value = false;
   }

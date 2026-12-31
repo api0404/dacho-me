@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -27,8 +28,7 @@ async function load() {
   try {
     data.value = await apiJson<FoodComponents>(path.value + "/components");
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Components are unavailable.";
+    error.value = errorMessage(cause, "Components are unavailable.");
   } finally {
     loading.value = false;
   }
@@ -57,8 +57,7 @@ async function reset(item: OwnNutrient) {
       { method: "DELETE" },
     );
   } catch (cause) {
-    resetError.value =
-      cause instanceof Error ? cause.message : "Could not reset this value.";
+    resetError.value = errorMessage(cause, "Could not reset this value.");
     // Another device may have changed the values in the meantime.
     await load();
   } finally {

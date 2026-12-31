@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -63,7 +65,7 @@ const studioLabel = (studio: DirectoryStudio) =>
 const editingCredentials = ref(false);
 const credentials = ref({ username: "", password: "" });
 const when = (value: number | null) =>
-  value === null ? "Never" : new Date(value).toLocaleString();
+  value === null ? "Never" : formatDateTime(value);
 const human = (value: string) => value.replaceAll("-", " ");
 
 async function run(
@@ -91,10 +93,7 @@ async function run(
       editing.value = false;
     }
   } catch (error) {
-    status.value =
-      error instanceof Error
-        ? error.message
-        : "Could not update gym occupancy.";
+    status.value = errorMessage(error, "Could not update gym occupancy.");
   } finally {
     busy.value = false;
   }
@@ -116,10 +115,10 @@ async function addStudio() {
       )
     ).studios;
   } catch (error) {
-    directoryError.value =
-      error instanceof Error
-        ? error.message
-        : "Could not load the studio directory.";
+    directoryError.value = errorMessage(
+      error,
+      "Could not load the studio directory.",
+    );
   } finally {
     loadingDirectory.value = false;
   }

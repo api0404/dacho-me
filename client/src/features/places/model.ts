@@ -1,4 +1,4 @@
-import { formatDuration } from "../../shared/format.ts";
+import { formatDuration, formatDateTime } from "../../shared/format.ts";
 export type Coordinate = { lat: number; lon: number };
 export type Device = {
   id: string;
@@ -176,19 +176,10 @@ export type Measurement = {
   region: string | null;
 };
 export const emptyGeometry: Geometry = { points: [], segments: [] };
-export const daysAfter = (day: string, delta: number) =>
-  new Date(Date.parse(day + "T00:00:00Z") + delta * 86400_000)
-    .toISOString()
-    .slice(0, 10);
 export const duration = (ms: number) => formatDuration(ms / 1000);
 export const coordinate = ({ lat, lon }: Coordinate) =>
   `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-export const stampLabel = (stamp: number, timezone: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    timeZone: timezone,
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(stamp);
+export const stampLabel = formatDateTime;
 
 export function reconstructedTime(visit: Visit) {
   return (visit.reconstructed ?? []).reduce(

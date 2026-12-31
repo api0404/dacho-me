@@ -1,7 +1,6 @@
-import { appHostname } from "../../shared/origins.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { requireAnyModule } from "../identity/authorization.js";
+import { requireAppHost, requireAnyModule } from "../identity/authorization.js";
 import {
   parse,
   entryInput,
@@ -16,7 +15,7 @@ import * as journal from "./store.js";
 
 export async function registerJournalRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (r, reply) => {
-    if (r.hostname !== appHostname) return reply.code(404).send();
+    await requireAppHost(r);
     await requireAnyModule("journal")(r);
     reply.header("Referrer-Policy", "no-referrer");
   });

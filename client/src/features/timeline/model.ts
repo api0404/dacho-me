@@ -63,15 +63,6 @@ export type Report = {
   sources: { source: Source; status: "ok" | "error" }[];
   days: Day[];
 };
-export function shift(day: string, n: number) {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-export function weekStart(day: string) {
-  const d = new Date(day + "T12:00:00Z");
-  return shift(day, -((d.getUTCDay() + 6) % 7));
-}
 export type DaySection = { event: TimelineEvent; related: TimelineEvent[] };
 
 export function timeBounds(event: TimelineEvent) {

@@ -1,5 +1,5 @@
+import { inputParser } from "../../shared/validation.js";
 import { z } from "zod";
-import { HttpError } from "../../shared/errors.js";
 
 export const category = z.enum(["photo", "recording", "analysis"]);
 export type Category = z.infer<typeof category>;
@@ -41,16 +41,8 @@ export const filters = z.strictObject({
   limit: z.coerce.number().int().min(1).max(48).default(24),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
-export function validated<T>(schema: z.ZodType<T>, value: unknown): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new HttpError(
-      400,
-      issue.path.length
-        ? `Invalid ${issue.path.join(".")}.`
-        : "Invalid fitness media request.",
-    );
-  }
-  return parsed.data;
-}
+export const validated = inputParser(([issue]) =>
+  issue.path.length
+    ? `Invalid ${issue.path.join(".")}.`
+    : "Invalid fitness media request.",
+);

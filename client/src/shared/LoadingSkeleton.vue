@@ -11,7 +11,7 @@ withDefaults(
 
 <template>
   <div class="loading-skeleton" :data-layout="layout" role="status">
-    <span class="skeleton-status">{{ label }}</span>
+    <span class="visually-hidden">{{ label }}</span>
     <div class="skeleton-content" aria-hidden="true">
       <template v-if="layout === 'profile'">
         <div class="skeleton-profile-copy">

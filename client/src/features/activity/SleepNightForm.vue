@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, ref, watch } from "vue";
 import TimePicker from "../../shared/TimePicker.vue";
 import WidgetAction from "../home/WidgetAction.vue";
@@ -63,8 +64,7 @@ async function save() {
     emit("saved");
   } catch (cause) {
     if (owner === appUser.value?.id)
-      error.value =
-        cause instanceof Error ? cause.message : "Could not save this night.";
+      error.value = errorMessage(cause, "Could not save this night.");
   } finally {
     busy.value = false;
   }

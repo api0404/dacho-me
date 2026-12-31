@@ -1,5 +1,6 @@
+import { dayOf, resolvedTimezone } from "../../shared/calendar.js";
+import { inputParser } from "../../shared/validation.js";
 import { z } from "zod";
-import { HttpError } from "../../shared/errors.js";
 const sportNames: Record<string, string> = {
   ski: "Alpine skiing",
   skiing: "Alpine skiing",
@@ -40,12 +41,9 @@ export const manualInput = z
         code: "custom",
         message: "Supply both interval boundaries.",
       });
-    if (v.timezone)
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: v.timezone });
-      } catch {
-        ctx.addIssue({ code: "custom", message: "Invalid timezone." });
-      }
+    const zone = v.timezone && resolvedTimezone(v.timezone);
+    if (v.timezone && !zone)
+      ctx.addIssue({ code: "custom", message: "Invalid timezone." });
     if (v.startedAt && v.completedAt) {
       const seconds =
         (Date.parse(v.completedAt) - Date.parse(v.startedAt)) / 1000;
@@ -64,33 +62,15 @@ export const manualInput = z
           code: "custom",
           message: "An interval requires a timezone.",
         });
-      else
-        try {
-          const parts = new Intl.DateTimeFormat("en-CA", {
-            timeZone: v.timezone,
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).formatToParts(new Date(v.startedAt));
-          const values = Object.fromEntries(
-            parts.map((p) => [p.type, p.value]),
-          );
-          if (v.day !== values.year + "-" + values.month + "-" + values.day)
-            ctx.addIssue({
-              code: "custom",
-              message: "Activity date must match local start.",
-            });
-        } catch {
-          /* invalid timezone is reported above */
-        }
+      else if (zone && dayOf(v.startedAt, zone) !== v.day)
+        ctx.addIssue({
+          code: "custom",
+          message: "Activity date must match local start.",
+        });
     }
   });
 export type ManualInput = z.infer<typeof manualInput>;
-export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new HttpError(400, "Invalid activity input.");
-  return result.data;
-}
+export const parse = inputParser("Invalid activity input.");
 
 // User-owned annotations are independent of provider-owned session fields.
 export const annotationInput = z.strictObject({

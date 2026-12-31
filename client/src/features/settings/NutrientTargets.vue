@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -63,10 +64,7 @@ async function load() {
       }),
     );
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not load nutrient targets.";
+    error.value = errorMessage(cause, "Could not load nutrient targets.");
   }
 }
 async function save() {
@@ -80,10 +78,7 @@ async function save() {
       }),
     );
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not save nutrient targets.";
+    error.value = errorMessage(cause, "Could not save nutrient targets.");
   } finally {
     busy.value = false;
   }

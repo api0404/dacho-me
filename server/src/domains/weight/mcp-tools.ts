@@ -6,7 +6,7 @@ import type { Scope } from "../integrations/oauth.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import { recordsChanged } from "../../shared/record-events.js";
 import { serialize } from "../../shared/serialize.js";
 import { effectiveWeightSettings } from "../goals/service.js";
@@ -109,7 +109,7 @@ export async function bodyReport(
 ) {
   const { start, end } = dates(input, 90, await accountToday(user));
   const [weight, body, target] = await Promise.all([
-    readWeights(user, shift(start, -27), end),
+    readWeights(user, shiftDay(start, -27), end),
     readBodyRows(user, start, end),
     effectiveWeightSettings(user),
   ]);
@@ -180,7 +180,7 @@ export function registerBodyTools(
   const trends = async () => {
     try {
       const body = await bodyReport(user, {
-        start: shift(await accountToday(user), -29),
+        start: shiftDay(await accountToday(user), -29),
         includeRaw: false,
         limit: 1,
         offset: 0,

@@ -36,6 +36,11 @@ test("Boostcamp retains Python JSON-based identifiers and ordered normalized set
   const reports=[];assert.deepEqual(prepareWorkouts(duplicate,day,[],code=>reports.push(code),now),[]);
   assert.equal(reports.filter(code=>code==="workout_identity_collision").length,2);
 });
+test("The import cutoff is a day in the account calendar",()=>{
+  const late={[day]:[{...workout(),finished_at:"2026-11-29T02:00:00Z"}]};
+  assert.equal(prepareWorkouts(late,day,[],()=>{},now).length,1);
+  assert.equal(prepareWorkouts(late,day,[],()=>{},now,"America/New_York").length,0);
+});
 test("A per-side note only splits exercises that can be done one side at a time",()=>{
   const noted=(name,notes)=>({...exercise(name),notes});
   const [w]=prepareWorkouts({[day]:[{...workout(),records:[

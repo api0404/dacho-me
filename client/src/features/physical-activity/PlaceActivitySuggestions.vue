@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { formatDuration } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
+import { formatDuration, formatTime } from "../../shared/format";
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
@@ -65,13 +66,7 @@ watch(
   },
 );
 onMounted(load);
-function time(instant: string, timezone: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    timeZone: timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(instant));
-}
+const time = formatTime;
 async function decide(
   chosen: Suggestion[],
   decision: "confirmed" | "dismissed",
@@ -89,8 +84,7 @@ async function decide(
       items.value = items.value.filter((item) => item.key !== key);
     }
   } catch (e) {
-    error.value =
-      e instanceof Error ? e.message : "Could not update suggestion.";
+    error.value = errorMessage(e, "Could not update suggestion.");
   } finally {
     busy.value = "";
     await load();

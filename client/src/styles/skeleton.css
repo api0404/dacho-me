@@ -5,14 +5,6 @@
   height: var(--site-header-height);
   border-bottom: 1px solid var(--line);
 }
-.skeleton-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .skeleton-content {
   display: grid;
   gap: 10px;

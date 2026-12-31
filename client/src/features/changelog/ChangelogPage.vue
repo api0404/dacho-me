@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeSearch } from "../../shared/searchText";
 import { computed } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
 import PageToolbar from "../../shared/PageToolbar.vue";
@@ -14,11 +15,7 @@ const areas = [
   ),
 ].sort();
 const visible = computed(() => {
-  const terms = query.value
-    .toLocaleLowerCase()
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const terms = normalizeSearch(query.value).split(" ");
   return changelog
     .map((period) => ({
       ...period,
@@ -26,7 +23,7 @@ const visible = computed(() => {
         (change) =>
           (!area.value || area.value === change[0]) &&
           terms.every((term) =>
-            change.join(" ").toLocaleLowerCase().includes(term),
+            normalizeSearch(change.join(" ")).includes(term),
           ),
       ),
     }))

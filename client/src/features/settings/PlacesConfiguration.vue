@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -18,10 +19,7 @@ async function load() {
       cache: "no-store",
     });
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not load Places configuration.";
+    error.value = errorMessage(cause, "Could not load Places configuration.");
   }
 }
 onMounted(load);

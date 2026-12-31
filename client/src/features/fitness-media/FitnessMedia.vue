@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
@@ -155,8 +156,7 @@ async function load(more = false, quiet = false) {
     refresh.freshness.markFresh(revision);
   } catch (cause) {
     if (!request.signal.aborted)
-      error.value =
-        cause instanceof Error ? cause.message : "Could not load media.";
+      error.value = errorMessage(cause, "Could not load media.");
   } finally {
     if (!request.signal.aborted) loading.value = false;
   }
@@ -222,8 +222,7 @@ async function loadAnalyses(parent: Item, more = false) {
     analysesNext.value = result.nextOffset;
   } catch (cause) {
     if (!request.signal.aborted)
-      analysesError.value =
-        cause instanceof Error ? cause.message : "Could not load analyses.";
+      analysesError.value = errorMessage(cause, "Could not load analyses.");
   } finally {
     if (!request.signal.aborted) analysesLoading.value = false;
   }

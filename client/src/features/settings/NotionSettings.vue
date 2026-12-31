@@ -1,6 +1,16 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { formatDateTime } from "../../shared/format";
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
+const {
+  busy,
+  error,
+  notice: message,
+  run,
+} = useAction(undefined, async () => {
+  if (state.value) await load().catch(() => {});
+});
 type State = {
   guide?: { pageId: string; created: boolean } | null;
   guideError?: string | null;
@@ -28,10 +38,7 @@ type State = {
     error: string | null;
   };
 };
-const state = ref<State | null>(null),
-  busy = ref(false),
-  error = ref(""),
-  message = ref("");
+const state = ref<State | null>(null);
 const token = ref(""),
   parentId = ref(""),
   consent = ref(false);
@@ -176,8 +183,7 @@ watch(panels, (available) => {
 });
 const ms = (value: number | null) =>
   value === null ? "—" : Math.round(value) + " ms";
-const stamp = (value: string | null) =>
-  value ? new Date(value).toLocaleString() : "—";
+const stamp = (value: string | null) => (value ? formatDateTime(value) : "—");
 const selectedScopes = ref<string[]>([]);
 watch(
   () => state.value?.permissions,
@@ -207,20 +213,6 @@ async function savePermissions() {
 }
 async function load() {
   state.value = await apiJson<State>("/notion-adapter", { cache: "no-store" });
-}
-async function run(action: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  message.value = "";
-  try {
-    await action();
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "Request failed.";
-    if (state.value) await load().catch(() => {});
-  } finally {
-    busy.value = false;
-  }
 }
 function post<T>(path: string, body: unknown) {
   return apiJson<T>("/notion-adapter" + path, {

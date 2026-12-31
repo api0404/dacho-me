@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, ref, watch } from "vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import { apiJson } from "../../shared/api";
@@ -83,8 +84,7 @@ async function load() {
     );
     refresh.freshness.markFresh(capture);
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not load steps.";
+    error.value = errorMessage(cause, "Could not load steps.");
   } finally {
     loading.value = false;
   }

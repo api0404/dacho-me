@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -28,8 +29,7 @@ async function load() {
   try {
     apply(await apiJson<Goals>("/nutrition/goals", { cache: "no-store" }));
   } catch (e) {
-    error.value =
-      e instanceof Error ? e.message : "Could not load nutrition targets.";
+    error.value = errorMessage(e, "Could not load nutrition targets.");
   }
 }
 async function save() {
@@ -43,7 +43,7 @@ async function save() {
     apply(result.goals);
     message.value = "Targets saved.";
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not save targets.";
+    error.value = errorMessage(e, "Could not save targets.");
   } finally {
     busy.value = false;
   }

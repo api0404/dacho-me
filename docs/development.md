@@ -72,6 +72,7 @@ Home loads widget data and handles record refreshes in `client/src/features/home
 
 ## Server conventions
 
+- **Shared helpers:** Parse input with `inputParser` from `server/src/shared/validation.ts` and count days with `shiftDay` from `calendar.ts`. Work out a user's day with `accountTimezone`. Recurring jobs use `startPoller`, and app-only routes use `requireAppHost`.
 - **Database connections:** `inTransaction` holds a pooled connection until it returns. Receive request bodies and call other services before opening it. Work that outlives a transaction uses the pool again.
 - **Rate limits:** The server only sees the local proxy as the peer. Use `clientAddress` or `accountOrAddress` from `server/src/shared/client-address.ts` as the key.
 - **MCP scopes:** `server/src/domains/integrations/scopes.ts` has one rule per scope. A scope without a rule does not compile.
@@ -79,6 +80,18 @@ Home loads widget data and handles record refreshes in `client/src/features/home
 - **Profile names:** `shared-policies.test.mjs` fails if an application route is not reserved in `profile-slugs.ts`.
 
 ## Client conventions
+
+Use the shared helpers before writing a local version:
+
+| Need | Use |
+| --- | --- |
+| Calendar days, weeks, wall-clock times | `client/src/shared/calendar.ts` |
+| Show numbers, days, times | `client/src/shared/format.ts`. Times follow the account calendar, not the device. Pass a zone only if the record has its own. |
+| One request at a time with `busy`, `error` and `notice` | `useAction` |
+| Text of a caught error | `errorMessage` |
+| Copy or download | `clipboard.ts`, `download.ts` |
+| Compare search text | `normalizeSearch` |
+| Text only for screen readers | the class `visually-hidden` |
 
 **Search palette:** Each module registers its page, sections and German and English synonyms in its own `palette.ts`, and `client/src/features/palette/register.ts` lists the modules. When you add or rename a page or tab, update that file. Permissions come from `page.ts` and `settings.ts`. `client/src/shared/palette.ts` holds ranking, dates and recent pages without any UI. Only page ids and visit counts are stored, per account on the device. `openPalette()` has to run directly in the tap handler, because iPhone Safari opens the keyboard only for a synchronous `focus()`.
 

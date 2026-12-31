@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { copyText } from "../../shared/clipboard";
+import { formatDateTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, nextTick, onMounted, ref } from "vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -116,7 +119,7 @@ async function run(action: () => Promise<void>, done: string) {
     status.value = done;
     return true;
   } catch (error) {
-    status.value = error instanceof Error ? error.message : "Request failed.";
+    status.value = errorMessage(error, "Request failed.");
     failed.value = true;
     return false;
   } finally {
@@ -176,15 +179,10 @@ async function createInvite() {
   }
 }
 async function copyInvite() {
-  try {
-    await navigator.clipboard.writeText(inviteUrl.value);
+  if (await copyText(inviteUrl.value, inviteLink.value)) {
     status.value = "Invite link copied.";
     failed.value = false;
-  } catch {
-    inviteLink.value?.focus();
-    inviteLink.value?.select();
-    status.value = "Select and copy the link manually.";
-  }
+  } else status.value = "Select and copy the link manually.";
 }
 function revokeInvite(id: string) {
   if (!confirm("Revoke this invite link?")) return;
@@ -238,8 +236,7 @@ onMounted(async () => {
     await refresh();
   } catch (error) {
     failed.value = true;
-    status.value =
-      error instanceof Error ? error.message : "Could not load admin data.";
+    status.value = errorMessage(error, "Could not load admin data.");
   } finally {
     loading.value = false;
   }
@@ -365,9 +362,7 @@ onMounted(async () => {
         <div v-for="invite in invites" :key="invite.id" class="invite-row">
           <div>
             <strong>{{ invite.use_count }} / {{ invite.max_uses }} used</strong
-            ><small
-              >Expires {{ new Date(invite.expires_at).toLocaleString() }}</small
-            >
+            ><small>Expires {{ formatDateTime(invite.expires_at) }}</small>
           </div>
           <div class="admin-module-summary">
             <span v-for="label in inviteGrants(invite)" :key="label">{{

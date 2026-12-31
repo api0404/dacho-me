@@ -1,9 +1,8 @@
-import { appHostname } from "../../shared/origins.js";
 import { activeWidgetAdmin } from "../widgets/studio.js";
 import { activeReleaseAccess } from "../integrations/release-access.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { requireBrowser } from "../identity/authorization.js";
+import { requireAppHost, requireBrowser } from "../identity/authorization.js";
 import { assertNotionAccount, notionGrants } from "./authorization.js";
 import {
   defaultNotionScopes,
@@ -25,7 +24,7 @@ import {
   type Trigger,
 } from "./diagnostics.js";
 import { HttpError } from "../../shared/errors.js";
-import { object } from "../../shared/calendar.js";
+import { object } from "../../shared/validation.js";
 import { NotionClient, NotionThrottle, notionId, textValue } from "./remote.js";
 import { notionCommandFailure } from "./timing.js";
 import {
@@ -139,8 +138,7 @@ async function enableCommands(user: string) {
 
 export async function registerNotionRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
-    if (request.hostname !== appHostname)
-      throw new HttpError(404, "Not found.");
+    await requireAppHost(request);
     await requireBrowser(request);
     await assertNotionAccount(request.principal!.id);
   });

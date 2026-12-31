@@ -1,4 +1,9 @@
-import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
+import { formatNumber } from "../../shared/format.ts";
+import {
+  accountTimezone,
+  calendarDay,
+  shiftDay,
+} from "../../shared/calendar.ts";
 import { epley } from "../../../../server/src/domains/training/strength.ts";
 type Range = readonly [number | null, number | null];
 export interface Slot {
@@ -143,8 +148,7 @@ const date = (stamp: string) =>
     timeZone: /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? "UTC" : accountTimezone.value,
   }).format(new Date(stamp));
 export function periodStart(days: number) {
-  const today = Date.parse(calendarDay());
-  return new Date(today - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  return shiftDay(calendarDay(), 1 - days);
 }
 export const sessionDay = (session: Session) =>
   session.day ||
@@ -155,9 +159,7 @@ const time = (stamp: string) =>
     timeZone: accountTimezone.value,
   }).format(new Date(stamp));
 export const number = (value: number | null | undefined) =>
-  value == null
-    ? "—"
-    : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  formatNumber(value, 2);
 export const dateLabel = (stamp: string | null) =>
   stamp ? date(stamp) : "Date unavailable";
 export const sessionLabel = (session: Session) =>

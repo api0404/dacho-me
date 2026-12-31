@@ -1,3 +1,4 @@
+import { resolvedTimezone } from "../../shared/calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
@@ -351,14 +352,7 @@ export const studioConfig = z.object({
   timeZone: z
     .string()
     .max(80)
-    .refine((zone) => {
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: zone });
-        return true;
-      } catch {
-        return false;
-      }
-    }),
+    .refine((zone) => !!resolvedTimezone(zone)),
   enabled: z.boolean(),
   shared: z.boolean(),
 });

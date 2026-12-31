@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import { appGrants } from "../../shared/mobile/access";
@@ -69,8 +70,7 @@ async function loadAssets() {
       await apiJson<{ items: { id: string }[] }>(path())
     ).items.map((i) => i.id);
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not load page images.";
+    error.value = errorMessage(cause, "Could not load page images.");
   }
 }
 async function upload(event: Event, image: PageImage) {
@@ -106,8 +106,7 @@ async function store(image: PageImage, read: () => Promise<string>) {
     image.assetId = asset.id;
     return true;
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Image upload failed.";
+    error.value = errorMessage(cause, "Image upload failed.");
   } finally {
     busy.value = false;
   }
@@ -137,8 +136,7 @@ async function deleteAsset(id: string) {
     await apiJson(path() + "/" + encodeURIComponent(id), { method: "DELETE" });
     assets.value = assets.value.filter((a) => a !== id);
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not delete image.";
+    error.value = errorMessage(cause, "Could not delete image.");
   } finally {
     busy.value = false;
   }

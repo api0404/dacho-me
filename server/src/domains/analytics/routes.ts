@@ -1,9 +1,9 @@
-import { appHostname } from "../../shared/origins.js";
+import { inputParser } from "../../shared/validation.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
-import { requireBrowser } from "../identity/authorization.js";
+import { requireAppHost, requireBrowser } from "../identity/authorization.js";
 import {
   activeMcpUser,
   scopeEnabled,
@@ -19,15 +19,9 @@ import {
 import { discoveryInput, discoverInsights } from "./discovery.js";
 import { studios } from "../occupancy/storage.js";
 
-function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success)
-    throw new HttpError(
-      400,
-      "Invalid analytics request: " + result.error.issues[0]?.message,
-    );
-  return result.data;
-}
+const parse = inputParser(
+  (issues) => "Invalid analytics request: " + issues[0]?.message,
+);
 async function access(r: FastifyRequest) {
   await requireBrowser(r);
   const user = r.principal!.id,
@@ -40,7 +34,7 @@ async function access(r: FastifyRequest) {
 }
 export async function registerAnalyticsRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (r, reply) => {
-    if (r.hostname !== appHostname) return reply.code(404).send();
+    await requireAppHost(r);
     await requireBrowser(r);
     reply.header("Referrer-Policy", "no-referrer");
     reply.header("Cache-Control", "no-store");

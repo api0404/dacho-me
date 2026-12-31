@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { calendarDay } from "../../shared/calendar";
@@ -30,10 +31,7 @@ async function load() {
   try {
     apply(await apiJson<Details>("/account/personal-details"));
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not load personal details.";
+    error.value = errorMessage(cause, "Could not load personal details.");
   }
 }
 async function save() {
@@ -51,10 +49,7 @@ async function save() {
     );
     message.value = "Personal details saved.";
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not save personal details.";
+    error.value = errorMessage(cause, "Could not save personal details.");
   } finally {
     busy.value = false;
   }

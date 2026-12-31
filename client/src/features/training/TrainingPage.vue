@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
-import { navigate } from "../../shared/navigation";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -28,7 +28,7 @@ import SetTable from "./SetTable.vue";
 import FitnessMedia from "../fitness-media/FitnessMedia.vue";
 import { exerciseRef, sessionRef, type Context } from "../fitness-media/model";
 import WorkoutDetail from "./WorkoutDetail.vue";
-import { contextualBack } from "../../shared/navigation";
+import { navigate, contextualBack } from "../../shared/navigation";
 import { appUser, appGrants } from "../../shared/mobile/access";
 import {
   bestPoint,
@@ -499,8 +499,7 @@ async function load(force = false) {
     refresh.freshness.markFresh(freshnessVersion);
   } catch (cause) {
     if (version === readVersion)
-      error.value =
-        cause instanceof Error ? cause.message : "Could not load Training.";
+      error.value = errorMessage(cause, "Could not load Training.");
   }
 }
 watch(

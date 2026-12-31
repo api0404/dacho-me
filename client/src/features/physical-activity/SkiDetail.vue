@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatNumber } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -36,16 +38,12 @@ watch(
       }
     } catch (e) {
       if (props.id === id)
-        error.value =
-          e instanceof Error ? e.message : "Could not load ski data.";
+        error.value = errorMessage(e, "Could not load ski data.");
     }
   },
   { immediate: true },
 );
-const n = (x: number | undefined) =>
-  x === undefined
-    ? "—"
-    : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(x);
+const n = (x: number | undefined) => formatNumber(x);
 function profile(g: Graph) {
   if (
     g.graphData.length < 2 ||

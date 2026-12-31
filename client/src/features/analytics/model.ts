@@ -1,4 +1,5 @@
-import { calendarDay } from "../../shared/calendar.ts";
+import { formatNumber } from "../../shared/format.ts";
+import { calendarDay, shiftDay } from "../../shared/calendar.ts";
 export type Grain = "day" | "week" | "month" | "training_session";
 export type Mode = "query" | "correlate" | "discover";
 export type Operation = "sum" | "avg" | "min" | "max";
@@ -152,18 +153,9 @@ export type DiscoveryResult = {
   warnings: string[];
 };
 export const format = (value: number | null | undefined, digits = 2) =>
-  value == null
-    ? "—"
-    : new Intl.NumberFormat(undefined, {
-        maximumFractionDigits: digits,
-      }).format(value);
+  formatNumber(value, digits);
 export const percent = (value: number) => format(value * 100, 0) + "%";
-export function dateAt(offset = 0) {
-  const current = calendarDay();
-  const d = new Date(current + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
+export const dateAt = (offset = 0) => shiftDay(calendarDay(), offset);
 export function normalizeExpression(e: Expression): Expression {
   const filters = Object.fromEntries(
     Object.entries(e.filters ?? {}).filter(

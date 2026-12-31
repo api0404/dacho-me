@@ -1,4 +1,8 @@
-import { formatDuration } from "../../shared/format";
+import {
+  formatDuration,
+  displayDay,
+  formatDateTime,
+} from "../../shared/format";
 import type { Day } from "./types";
 
 export const inferredTime = (day: Pick<Day, "inferredDeviceTime">) =>
@@ -36,17 +40,6 @@ export function distinctColors(names: string[]): Map<string, string> {
   }
   return colors;
 }
-export const displayDay = (
-  day: string,
-  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
-) =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(
-    new Date(day + "T00:00:00Z"),
-  );
+export { displayDay };
 export const dateTime = (value: string | null) =>
-  value
-    ? new Date(value).toLocaleString(undefined, {
-        dateStyle: "short",
-        timeStyle: "short",
-      })
-    : "Never";
+  value ? formatDateTime(value) : "Never";

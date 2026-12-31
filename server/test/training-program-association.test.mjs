@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { associateProgram, assignPrescriptions } from "../dist/src/domains/training/program-association.js";
+import { calendarFor } from "../dist/src/shared/calendar.js";
 
 const workout = (day, name, ids) => ({
   id: String(day), week: 0, day, name,
@@ -31,4 +32,14 @@ test("duplicate exercise IDs do not assign an arbitrary prescription", () => {
   const mapping = assignPrescriptions(slots, ["press"]);
   assert.deepEqual(mapping.assignments, [null]);
   assert.deepEqual([...mapping.ambiguous], ["one", "two"]);
+});
+
+test("the version boundary is a day in the account calendar", () => {
+  // Observed on 3 January in Vienna, but still on 2 January in New York.
+  const late = { ...version, observed_at: new Date("2026-01-03T02:00:00Z") };
+  const provenance = (day, zone) =>
+    associateProgram({ ...record, day }, ["squat"], [late], calendarFor(zone)).association.provenance;
+  assert.equal(provenance("2026-01-03", "Europe/Vienna"), "unknown");
+  assert.notEqual(provenance("2026-01-03", "America/New_York"), "unknown");
+  assert.equal(provenance("2026-01-02", "America/New_York"), "unknown");
 });

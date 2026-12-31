@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import DecimalField from "../../shared/DecimalField.vue";
@@ -43,7 +44,7 @@ let controller: AbortController | undefined;
 let offController: AbortController | undefined;
 let active = true;
 const message = (error: unknown) =>
-  error instanceof Error ? error.message : "Food discovery failed.";
+  errorMessage(error, "Food discovery failed.");
 const complete = (food: ReferenceFood) =>
   Object.values(food.macros).every((value) => value !== null);
 const same = (a: ReferenceFood, b?: ReferenceFood) =>

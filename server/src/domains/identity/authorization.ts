@@ -1,3 +1,4 @@
+import { appHostname } from "../../shared/origins.js";
 import type { FastifyRequest } from "fastify";
 import { HttpError } from "../../shared/errors.js";
 import type { Principal, Session } from "../../shared/types.js";
@@ -10,6 +11,11 @@ export async function requirePrincipal(request: FastifyRequest) {
 export async function requireBrowser(request: FastifyRequest) {
   if (!request.principal || request.headers["x-api-key"])
     throw new HttpError(401, "Sign in to continue.");
+}
+
+/** Workspace routes answer only on the app host, not on the public site. */
+export async function requireAppHost(request: FastifyRequest) {
+  if (request.hostname !== appHostname) throw new HttpError(404, "Not found.");
 }
 
 export async function requireAdmin(request: FastifyRequest) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -195,10 +196,7 @@ async function save() {
     emit("saved");
   } catch (cause) {
     if (!disposed)
-      error.value =
-        cause instanceof Error
-          ? cause.message
-          : "Could not save this attachment.";
+      error.value = errorMessage(cause, "Could not save this attachment.");
   } finally {
     busy.value = false;
     status.value = "";
@@ -212,10 +210,7 @@ async function remove() {
     await apiJson(`${base}/items/${item.id}`, { method: "DELETE" });
     emit("removed");
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not remove this attachment.";
+    error.value = errorMessage(cause, "Could not remove this attachment.");
   } finally {
     busy.value = false;
   }

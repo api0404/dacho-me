@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyText } from "../../shared/clipboard";
+import { errorMessage } from "../../shared/errorMessage";
 import { nextTick, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -29,23 +31,18 @@ async function issue() {
     await nextTick();
     tokenField.value?.focus();
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not create the key.";
+    error.value = errorMessage(cause, "Could not create the key.");
   } finally {
     busy.value = false;
   }
 }
 async function copyToken() {
-  try {
-    await navigator.clipboard.writeText(token.value);
+  if (!(await copyText(token.value, tokenField.value)))
+    notice.value = "Selected for copying.";
+  else
     notice.value = props.address
       ? "Setup code copied."
       : "Activity key copied.";
-  } catch {
-    tokenField.value?.focus();
-    tokenField.value?.select();
-    notice.value = "Selected for copying.";
-  }
 }
 function hide() {
   token.value = "";

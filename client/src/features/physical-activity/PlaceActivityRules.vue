@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
@@ -39,7 +40,7 @@ async function load() {
   try {
     config.value = await apiJson<Config>(base);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not load rules.";
+    error.value = errorMessage(e, "Could not load rules.");
   }
 }
 watch(
@@ -72,7 +73,7 @@ async function change(work: () => Promise<unknown>, failure: string) {
     draft.value = undefined;
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : failure;
+    error.value = errorMessage(e, failure);
   } finally {
     busy.value = false;
   }

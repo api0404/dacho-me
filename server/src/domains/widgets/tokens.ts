@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
+import { tokenHash } from "../../shared/security.js";
+import { randomBytes } from "node:crypto";
 import {
   inTransaction,
   postgresConnection,
@@ -15,8 +16,6 @@ import {
 } from "./bindings.js";
 import { widgetDefinition } from "./studio.js";
 import { authorizePairedWidget } from "./devices.js";
-const digest = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 export const widgetTokenPattern = /^dw1_[a-f0-9]{64}$/;
 export function parseWidgetBearer(header: string | undefined) {
   const match = /^Bearer (dw1_[a-f0-9]{64})$/.exec(header ?? "");
@@ -80,7 +79,7 @@ export async function createWidgetToken(
         user,
         label,
         widget,
-        digest(token),
+        tokenHash(token),
         JSON.stringify(def.configuration.bindings),
       ],
     );
@@ -140,7 +139,7 @@ export async function authorizeWidget(
     development_enabled: boolean;
   }>(
     "SELECT user_id,widget,approved_bindings,development_enabled FROM identity.widget_tokens WHERE digest=$1 AND revoked_at IS NULL AND expires_at>now()",
-    [digest(token)],
+    [tokenHash(token)],
   );
   if (!record)
     throw new HttpError(401, "Invalid or expired widget credential.");

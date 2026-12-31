@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/errorMessage.ts";
 import { reactive, shallowRef } from "vue";
 import { apiJson, pendingMutations } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
@@ -153,10 +154,7 @@ async function runNext() {
   } catch (cause) {
     if (!current()) return;
     transfer.phase = "failed";
-    transfer.error =
-      cause instanceof Error
-        ? cause.message
-        : "Could not save this attachment.";
+    transfer.error = errorMessage(cause, "Could not save this attachment.");
   } finally {
     pendingMutations.value--;
     uploading = false;

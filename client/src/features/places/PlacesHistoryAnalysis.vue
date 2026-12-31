@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import PlacesDistribution from "./PlacesDistribution.vue";
@@ -58,10 +59,7 @@ watch(
       if (!controller.signal.aborted) training.value = result;
     } catch (cause) {
       if (!controller.signal.aborted)
-        error.value =
-          cause instanceof Error
-            ? cause.message
-            : "Could not compare workouts.";
+        error.value = errorMessage(cause, "Could not compare workouts.");
     } finally {
       if (!controller.signal.aborted) busy.value = false;
     }
@@ -178,7 +176,7 @@ function dayLabel(day: string) {
           ></span>
         </div>
         <strong>{{ duration(row.known) }}</strong>
-        <span class="places-period-accessible" v-if="days.length <= 31"
+        <span class="visually-hidden" v-if="days.length <= 31"
           >{{ duration(row.movement) }} estimated movement,
           {{ duration(row.unclassified) }} unclassified,
           {{ duration(row.uncertain) }} insufficient evidence,

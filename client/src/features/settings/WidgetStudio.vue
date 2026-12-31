@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { downloadFile } from "../../shared/download";
+import { copyText } from "../../shared/clipboard";
+import { formatDateTime } from "../../shared/format";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -6,6 +10,7 @@ import PageToolbar from "../../shared/PageToolbar.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import WidgetCodeEditor from "./WidgetCodeEditor.vue";
+const { busy, error, notice, run: task } = useAction();
 
 type Version = {
   id: string;
@@ -49,10 +54,7 @@ const source = ref(""),
   title = ref(""),
   loadedSource = ref(""),
   loadedTitle = ref("");
-const loadedVersion = ref<string | null>(null),
-  busy = ref(false),
-  error = ref(""),
-  notice = ref("");
+const loadedVersion = ref<string | null>(null);
 const stylesheet = ref<{
   source: string;
   digest: string;
@@ -118,22 +120,6 @@ const selected = computed(() =>
   state.value?.history.find((v) => v.id === selectVersion.value),
 );
 const endpoint = "/widgets/studio";
-function report(e: unknown) {
-  error.value = e instanceof Error ? e.message : "Request failed.";
-}
-async function task(operation: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await operation();
-  } catch (e) {
-    report(e);
-  } finally {
-    busy.value = false;
-  }
-}
 function apply(next: State) {
   state.value = next;
   displayName.value = next.name;
@@ -188,14 +174,11 @@ function loadStylesheet() {
   });
 }
 async function copyStylesheetMarker() {
-  try {
-    await navigator.clipboard.writeText(
-      stylesheet.value?.marker ?? "// @dacho-widget-ui",
-    );
-    notice.value = "Stylesheet marker copied.";
-  } catch {
-    notice.value = "Copy the marker manually.";
-  }
+  notice.value = (await copyText(
+    stylesheet.value?.marker ?? "// @dacho-widget-ui",
+  ))
+    ? "Stylesheet marker copied."
+    : "Copy the marker manually.";
 }
 function saveStyle(reset = false) {
   if (
@@ -417,23 +400,17 @@ function exportScript() {
       method: "POST",
       body: JSON.stringify({ source: source.value }),
     });
-    const url = URL.createObjectURL(
-      new Blob([compiled.source], { type: "text/javascript" }),
+    downloadFile(
+      compiled.source,
+      (state.value?.widget ?? "widget") + ".js",
+      "text/javascript",
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = (state.value?.widget ?? "widget") + ".js";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 }
 async function copySource() {
-  try {
-    await navigator.clipboard.writeText(source.value);
-    notice.value = "Script copied.";
-  } catch {
-    notice.value = "Clipboard unavailable. Select the source manually.";
-  }
+  notice.value = (await copyText(source.value))
+    ? "Script copied."
+    : "Clipboard unavailable. Select the source manually.";
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   if (dirty.value || configurationDirty.value) {
@@ -711,8 +688,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", beforeUnload));
               :key="version.id"
               :value="version.id"
             >
-              {{ version.label }} ·
-              {{ new Date(version.createdAt).toLocaleString()
+              {{ version.label }} · {{ formatDateTime(version.createdAt)
               }}{{
                 !version.gateway
                   ? " · Archived"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from "../../shared/clipboard";
 import { publicOrigin } from "../../shared/hosts";
 import { computed, onMounted, ref } from "vue";
 import { ApiError, apiJson } from "../../shared/api";
@@ -51,12 +52,7 @@ async function pageAction(event: MouseEvent) {
     .closest(".typed-code")
     ?.querySelector("pre code")?.textContent;
   if (code === undefined || code === null) return;
-  try {
-    await navigator.clipboard.writeText(code);
-    button.textContent = "Copied";
-  } catch {
-    button.textContent = "Copy failed";
-  }
+  button.textContent = (await copyText(code)) ? "Copied" : "Copy failed";
 }
 const hasPortrait = computed(
   () => !imageFailed.value && !!(profile.value?.image || profile.value?.root),

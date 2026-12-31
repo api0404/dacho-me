@@ -1,4 +1,5 @@
-import { addDays, timetableKinds } from "./model.js";
+import { shiftDay } from "../../shared/calendar.js";
+import { timetableKinds } from "./model.js";
 export type FeedItem = {
   source: string;
   kind: string;
@@ -83,7 +84,7 @@ export function renderCalendar(items: FeedItem[], name = "School") {
       ...(item.day
         ? [
             "DTSTART;VALUE=DATE:" + item.day.replaceAll("-", ""),
-            "DTEND;VALUE=DATE:" + addDays(item.day, 1).replaceAll("-", ""),
+            "DTEND;VALUE=DATE:" + shiftDay(item.day, 1).replaceAll("-", ""),
           ]
         : ["DTSTART:" + stamp(item.startsAt), "DTEND:" + stamp(item.endsAt)]),
       "SUMMARY:" + escape(item.title),

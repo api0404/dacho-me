@@ -1,7 +1,7 @@
 import { accountToday } from "../../shared/account-calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import { inSavepoint } from "../../shared/postgres.js";
 import { dates, localDays } from "../integrations/tool-contract.js";
 import type { Scope } from "../integrations/oauth.js";
@@ -113,18 +113,18 @@ function curated(defs: Definition[], exercise?: string): Candidate[] {
   return out.slice(0, discoveryPolicy.maxCurated);
 }
 function rangeFor(input: DiscoveryInput, localToday: string) {
-  const yesterday = shift(localToday, -1);
+  const yesterday = shiftDay(localToday, -1);
   const r =
     "lastDays" in input.range
       ? dates({
-          start: shift(yesterday, 1 - input.range.lastDays),
+          start: shiftDay(yesterday, 1 - input.range.lastDays),
           end: yesterday,
         })
       : dates(input.range);
   if (
     r.end > yesterday ||
-    r.end < shift(r.start, 29) ||
-    r.end > shift(r.start, 89)
+    r.end < shiftDay(r.start, 29) ||
+    r.end > shiftDay(r.start, 89)
   )
     throw new HttpError(
       400,

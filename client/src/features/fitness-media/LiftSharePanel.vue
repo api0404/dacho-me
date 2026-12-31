@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { copyText } from "../../shared/clipboard";
+import { formatDateTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -65,10 +68,6 @@ const shownDate = computed(() =>
 const shownCaption = computed(
   () => share.value?.details.caption ?? caption.value.trim(),
 );
-const dateAndTime = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 let controller: AbortController | undefined;
 
 async function load() {
@@ -95,10 +94,7 @@ async function load() {
     }
   } catch (cause) {
     if (!request.signal.aborted)
-      error.value =
-        cause instanceof Error
-          ? cause.message
-          : "Could not load sharing details.";
+      error.value = errorMessage(cause, "Could not load sharing details.");
   } finally {
     if (!request.signal.aborted) {
       loading.value = false;
@@ -132,10 +128,7 @@ async function publish() {
     draft.value = undefined;
     notice.value = "Share link created.";
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not create the share link.";
+    error.value = errorMessage(cause, "Could not create the share link.");
   } finally {
     busy.value = false;
   }
@@ -143,14 +136,9 @@ async function publish() {
 
 async function copy() {
   if (!share.value) return;
-  try {
-    await navigator.clipboard.writeText(share.value.url);
-    notice.value = "Link copied.";
-  } catch {
-    linkField.value?.focus();
-    linkField.value?.select();
-    notice.value = "Select the link to copy it.";
-  }
+  notice.value = (await copyText(share.value.url, linkField.value))
+    ? "Link copied."
+    : "Select the link to copy it.";
 }
 
 async function shareLink() {
@@ -180,10 +168,7 @@ async function revoke() {
     notice.value = "Share link revoked.";
     await load();
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not revoke the share link.";
+    error.value = errorMessage(cause, "Could not revoke the share link.");
   } finally {
     busy.value = false;
   }
@@ -289,7 +274,7 @@ async function revoke() {
           @focus="($event.target as HTMLInputElement).select()"
       /></label>
       <p v-if="share.expiresAt" class="muted">
-        Expires {{ dateAndTime.format(share.expiresAt) }}
+        Expires {{ formatDateTime(share.expiresAt) }}
       </p>
       <div class="fitness-actions">
         <button v-if="canShare" type="button" @click="shareLink">Share</button>

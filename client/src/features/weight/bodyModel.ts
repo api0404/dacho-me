@@ -1,3 +1,4 @@
+import { formatNumber } from "../../shared/format.ts";
 export interface BodyRow {
   id: string;
   day: string;
@@ -109,7 +110,7 @@ const anatomicalReading = (row: BodyRow, field: string) =>
     (value) => canonicalField(value.field) === canonicalField(field),
   )?.value;
 export const formatValue = (value: number, digits = 2) =>
-  value.toLocaleString(undefined, { maximumFractionDigits: digits });
+  formatNumber(value, digits);
 
 export function ratioReading(row: BodyRow, ratio: (typeof ratios)[number]) {
   const a = anatomicalReading(row, ratio.a),

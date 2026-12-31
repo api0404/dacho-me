@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { formatDuration, formatWeight } from "../../shared/format";
 import { computed, ref, watch } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -6,16 +7,19 @@ import PageToolbar from "../../shared/PageToolbar.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { apiJson } from "../../shared/api";
-import { calendarDay, accountTimezone } from "../../shared/calendar";
+import {
+  calendarDay,
+  accountTimezone,
+  shiftDay,
+  weekStart,
+} from "../../shared/calendar";
 import { locationUrl, navigate } from "../../shared/navigation";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
 import { appUser } from "../../shared/mobile/access";
 import TimelineDay from "./TimelineDay.vue";
 import {
   labels,
-  shift,
   sourceIcons,
-  weekStart,
   type Day,
   type Report,
   type Source,
@@ -38,7 +42,7 @@ const from = computed(() =>
   mode.value === "week" ? weekStart(day.value) : day.value,
 );
 const to = computed(() =>
-  mode.value === "week" ? shift(from.value, 6) : from.value,
+  mode.value === "week" ? shiftDay(from.value, 6) : from.value,
 );
 const report = ref<Report>();
 const loading = ref(false);
@@ -78,8 +82,7 @@ async function load() {
   } catch (cause) {
     if (token === generation) {
       report.value = undefined;
-      error.value =
-        cause instanceof Error ? cause.message : "Could not load timeline.";
+      error.value = errorMessage(cause, "Could not load timeline.");
     }
   } finally {
     if (token === generation) loading.value = false;
@@ -192,7 +195,7 @@ const weeklySummaryFields = computed(() =>
         <button
           type="button"
           aria-label="Previous period"
-          @click="go(shift(day, mode === 'week' ? -7 : -1))"
+          @click="go(shiftDay(day, mode === 'week' ? -7 : -1))"
         >
           ‹
         </button>
@@ -205,7 +208,7 @@ const weeklySummaryFields = computed(() =>
         <button
           type="button"
           aria-label="Next period"
-          @click="go(shift(day, mode === 'week' ? 7 : 1))"
+          @click="go(shiftDay(day, mode === 'week' ? 7 : 1))"
         >
           ›
         </button>

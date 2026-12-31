@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
@@ -121,7 +122,7 @@ async function save(path: string, payload: unknown, method = "POST") {
     emit("changed");
     return true;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not save settings.";
+    error.value = errorMessage(e, "Could not save settings.");
     return false;
   } finally {
     busy.value = false;

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import RowMenu from "../../shared/RowMenu.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import PageHeader from "../../shared/PageHeader.vue";
@@ -293,7 +295,7 @@ async function loadList(append = false) {
   } catch (e) {
     if (token === serial) {
       loadFailed.value = true;
-      error.value = e instanceof Error ? e.message : "Could not load Journal.";
+      error.value = errorMessage(e, "Could not load Journal.");
     }
   }
 }
@@ -359,7 +361,7 @@ async function load() {
     }
   } catch (e) {
     loadFailed.value = true;
-    error.value = e instanceof Error ? e.message : "Could not load Journal.";
+    error.value = errorMessage(e, "Could not load Journal.");
   } finally {
     if (allowed.value && !draft.value) resetDraft();
     loading.value = false;
@@ -442,7 +444,7 @@ async function save() {
     await Promise.all([loadList(), loadSettings()]);
     resetDraft();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not save reflection.";
+    error.value = errorMessage(e, "Could not save reflection.");
   } finally {
     busy.value = false;
   }
@@ -461,8 +463,7 @@ async function remove(entry: Entry) {
     if (draft.value?.id === entry.id) resetDraft();
     await loadList();
   } catch (e) {
-    error.value =
-      e instanceof Error ? e.message : "Could not delete reflection.";
+    error.value = errorMessage(e, "Could not delete reflection.");
   } finally {
     busy.value = false;
   }
@@ -478,7 +479,7 @@ async function dismiss(prompt: Prompt) {
     pending.value = undefined;
     await loadSettings();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not dismiss.";
+    error.value = errorMessage(e, "Could not dismiss.");
   } finally {
     busy.value = false;
   }
@@ -1034,11 +1035,7 @@ onMounted(load);
                 <header>
                   <small>{{
                     entry.effectiveAt
-                      ? new Date(entry.effectiveAt).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          timeZone: entry.timezone,
-                        })
+                      ? formatTime(entry.effectiveAt, entry.timezone)
                       : "Reflection"
                   }}</small>
                   <RowMenu label="Entry actions">

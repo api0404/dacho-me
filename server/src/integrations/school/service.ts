@@ -1,4 +1,5 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { tokenHash } from "../../shared/security.js";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { HttpError } from "../../shared/errors.js";
@@ -224,8 +225,6 @@ export async function syncSchool(
   }
 }
 
-const hash = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 async function newFeed(db: PoolClient, user: string, replace: boolean) {
   const token = randomBytes(32).toString("base64url");
   await db.query(
@@ -233,7 +232,7 @@ async function newFeed(db: PoolClient, user: string, replace: boolean) {
       (replace
         ? "DO UPDATE SET token_hash=excluded.token_hash,token_secret=excluded.token_secret"
         : "DO NOTHING"),
-    [user, hash(token), seal(user, secretField("feed"), token)],
+    [user, tokenHash(token), seal(user, secretField("feed"), token)],
   );
 }
 export async function replaceFeed(user: string) {
@@ -286,7 +285,7 @@ export async function schoolFeed(token: string, examsOnly = false) {
   } = await db.query<{ user_id: string }>(
     `SELECT f.user_id FROM school.feeds f JOIN identity."user" u ON u.id=f.user_id
     WHERE f.token_hash=$1 AND u.role='admin'`,
-    [hash(token)],
+    [tokenHash(token)],
   );
   if (!feed) throw new HttpError(404, "Not found");
   const { rows } = await db.query<FeedItem>(

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { normalizeSearch } from "../../shared/searchText";
 import {
   computed,
   defineAsyncComponent,
@@ -25,6 +27,9 @@ import {
   type Zone,
   type ZoneDraft,
 } from "./model";
+const { busy, error, notice, run } = useAction(
+  "The request could not be completed.",
+);
 
 const props = defineProps<{ config: Config; seed?: Coordinate | null }>();
 const emit = defineEmits<{ refresh: []; clearSeed: [] }>();
@@ -99,9 +104,6 @@ watch(
     (button ?? zonesHeading.value)?.focus({ preventScroll: true });
   },
 );
-const error = ref(""),
-  notice = ref(""),
-  busy = ref(false);
 const newCategory = ref("");
 type Suggestion = Coordinate & { days: number };
 const suggested = ref<Suggestion[]>();
@@ -151,14 +153,14 @@ watch(
   { immediate: true },
 );
 const filteredZones = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase();
+  const term = normalizeSearch(search.value);
   return props.config.zones
     .filter(
       (zone) =>
         (!categoryFilter.value || zone.category === categoryFilter.value) &&
         (!term ||
           [zone.name, zone.address, zone.category].some((value) =>
-            value?.toLocaleLowerCase().includes(term),
+            normalizeSearch(value ?? "").includes(term),
           )),
     )
     .sort(
@@ -287,22 +289,6 @@ function choose(result: Coordinate & { name: string; address: string }) {
     draft.value.name = name;
   suggestedName = name;
   place(result, result.address);
-}
-async function run(action: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await action();
-  } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "The request could not be completed.";
-  } finally {
-    busy.value = false;
-  }
 }
 async function save() {
   if (!draft.value || !position.value) return;

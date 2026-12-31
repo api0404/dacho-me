@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import {
   currentProgramSlots,
@@ -28,7 +29,8 @@ export async function trainingAnalytics(
   range?: { start: string; end: string },
 ) {
   const db = postgresConnection();
-  const [plan, log, imported] = await Promise.all([
+  const [timezone, plan, log, imported] = await Promise.all([
+    accountTimezone(user, db),
     db.query<PlanRow>(
       `
       SELECT id,name,alias,split AS day,weekday,position AS "order",sets,reps_min AS "repsMin",reps_max AS "repsMax",
@@ -92,6 +94,7 @@ export async function trainingAnalytics(
     })),
     legacy,
     imported.rows,
+    timezone,
   );
   return {
     program,

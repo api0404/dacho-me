@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import { defaultTimezone } from "../../shared/calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
@@ -105,15 +106,9 @@ export type MetricInput = z.infer<typeof metricInput>;
 export type RuleInput = z.infer<typeof ruleInput>;
 export type Reference = z.infer<typeof reference>;
 export type ListInput = z.infer<typeof listInput>;
-export function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
-  const result = schema.safeParse(raw);
-  if (!result.success)
-    throw new HttpError(
-      400,
-      "Invalid Journal input: " + result.error.issues[0]?.message,
-    );
-  return result.data;
-}
+export const parse = inputParser(
+  (issues) => "Invalid Journal input: " + issues[0]?.message,
+);
 export function normalizeZone(value: string) {
   return activityZone(value);
 }

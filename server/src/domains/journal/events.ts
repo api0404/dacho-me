@@ -1,3 +1,4 @@
+import { startPoller } from "../../integrations/runtime/poller.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { inTransaction, postgresPool } from "../../shared/postgres.js";
@@ -122,22 +123,12 @@ export async function tickJournal(now = new Date()) {
   });
 }
 export function startJournalScheduler() {
-  let running: Promise<unknown> | undefined,
-    stopped = false;
-  const tick = () => {
-    if (!stopped && !running)
-      running = tickJournal()
-        .catch(() => console.error("Journal reminder check failed"))
-        .finally(() => {
-          running = undefined;
-        });
-  };
-  const timer = setInterval(tick, 60000);
-  timer.unref();
-  tick();
-  return async () => {
-    stopped = true;
-    clearInterval(timer);
-    await running;
-  };
+  return startPoller({
+    intervalMs: 60_000,
+    immediate: true,
+    poll: async () => {
+      await tickJournal();
+    },
+    errorMessage: "Journal reminder check failed",
+  });
 }

@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -23,11 +24,7 @@ import {
   widgetName,
 } from "./studio.js";
 
-const input = <T>(schema: z.ZodType<T>, raw: unknown): T => {
-  const result = schema.safeParse(raw);
-  if (!result.success) throw new HttpError(400, "Invalid widget device input.");
-  return result.data;
-};
+const input = inputParser("Invalid widget device input.");
 export async function registerWidgetDeviceRoutes(app: FastifyInstance) {
   const browser = { onRequest: requireBrowser, bodyLimit: 160_000 };
   const rate = { rateLimit: { max: 30, timeWindow: "1 minute" } };

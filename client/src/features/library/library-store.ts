@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/errorMessage.ts";
 import {
   inject,
   provide,
@@ -33,7 +34,7 @@ export interface QrItem {
   url: string;
 }
 export const failure = (error: unknown) =>
-  error instanceof Error ? error.message : "Could not update Files.";
+  errorMessage(error, "Could not update Files.");
 export const send = <T>(path: string, method: string, body?: object) =>
   apiJson<T>(path, {
     method,

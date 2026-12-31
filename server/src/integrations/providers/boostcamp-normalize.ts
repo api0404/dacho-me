@@ -1,3 +1,4 @@
+import { calendarFor, defaultTimezone } from "../../shared/calendar.js";
 import { createHash } from "node:crypto";
 import type { Workout } from "../../domains/training/import-contract.js";
 import {
@@ -237,13 +238,6 @@ function add(map: Map<string, Set<string>>, key: string, value: string) {
   if (!map.has(key)) map.set(key, new Set());
   map.get(key)!.add(value);
 }
-const dayAt = (date: Date) =>
-  new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Europe/Vienna",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
 const coord = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 500 ? v : null;
 export function prepareWorkouts(
@@ -252,7 +246,9 @@ export function prepareWorkouts(
   learnedRows: { providerId: string; name: string }[],
   report: Report = () => {},
   now = Date.now(),
+  timezone = defaultTimezone,
 ): Workout[] {
+  const { dayAt } = calendarFor(timezone);
   const options = new Map<string, Set<string>>(),
     learned = new Map<string, Set<string>>();
   for (const item of learnedRows) {
@@ -290,7 +286,7 @@ export function prepareWorkouts(
       }
       const start = new Date(ms),
         started = start.toISOString();
-      if (dayAt(start) < cutoff) continue;
+      if (dayAt(ms) < cutoff) continue;
       if (ms > now) {
         report("future_completion_time");
         continue;

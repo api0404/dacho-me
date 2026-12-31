@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { releaseRevision } from "../../shared/release-revision.js";
+import { tokenHash } from "../../shared/security.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { HttpError } from "../../shared/errors.js";
@@ -24,22 +23,6 @@ export const diagnosticSchema = {
   Replay: "checkbox",
   "Server version": "rich_text",
 } as const;
-const hash = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
-function releaseVersion() {
-  // The production release switch uses /srv/dacho-releases/<commit>-<suffix>/server.
-  // Local and test builds must not invent a revision.
-  try {
-    return (
-      /\/srv\/dacho-releases\/([a-f0-9]{40})-[a-z0-9_]{8}\//.exec(
-        realpathSync(fileURLToPath(import.meta.url)),
-      )?.[1] ?? null
-    );
-  } catch {
-    return null;
-  }
-}
-const serverVersion = releaseVersion();
 function partial(data: unknown) {
   const results =
     data && typeof data === "object"
@@ -88,7 +71,7 @@ export function measuredNativeTracker(
               await postgresConnection().query(
                 `INSERT INTO core.notion_native_attempts(user_id,action,started_at,execution_ms,status,server_version)
             SELECT user_id,$2,$3,$4,$5,$6 FROM core.notion_connections WHERE user_id=$1`,
-                [user, name, startedAt, duration, status, serverVersion],
+                [user, name, startedAt, duration, status, releaseRevision],
               );
             } catch {
               console.warn("Native tracker diagnostics could not be recorded.");
@@ -141,7 +124,7 @@ export async function recentCommandAttempts(
      FROM core.notion_command_attempts
      WHERE user_id=$1 AND source_id=$2 AND page_id=$3 AND args_hash=$4
      ORDER BY id DESC LIMIT $5`,
-    [user, sourceId, pageId, hash(args), limit],
+    [user, sourceId, pageId, tokenHash(args), limit],
   );
   return rows;
 }
@@ -163,7 +146,7 @@ export async function recordAttempt(a: Attempt) {
     status = a.message === undefined ? "Transport error" : outcome(a.message);
   const bytes =
       a.message === undefined ? null : Buffer.byteLength(a.message, "utf8"),
-    argsHash = hash(a.args);
+    argsHash = tokenHash(a.args);
   let id: string | null = null,
     attempts: number | null = null;
   try {
@@ -179,7 +162,7 @@ export async function recordAttempt(a: Attempt) {
         requestId,
         action,
         argsHash,
-        a.message === undefined ? null : hash(a.message),
+        a.message === undefined ? null : tokenHash(a.message),
         a.trigger,
         a.startedAt,
         a.executionMs,
@@ -188,7 +171,7 @@ export async function recordAttempt(a: Attempt) {
         status,
         a.errorCode ?? null,
         bytes,
-        serverVersion,
+        releaseRevision,
       ],
     );
     id = result.rows[0].id;
@@ -239,7 +222,7 @@ export function diagnosticProperties(
     "Result bytes": { number: a.bytes },
     "Error code": { number: a.errorCode },
     Replay: { checkbox: a.replay },
-    "Server version": { rich_text: richText(serverVersion ?? "") },
+    "Server version": { rich_text: richText(releaseRevision ?? "") },
   };
   return Object.fromEntries(
     Object.entries(values).filter(
@@ -422,8 +405,9 @@ export async function cleanupCommands(
       const props = record(page.properties);
       if (
         record(props.Submitted).checkbox !== false ||
-        hash(textValue(record(props.Arguments).rich_text)) !== row.args_hash ||
-        hash(textValue(record(props.Result).rich_text)) !== row.result_hash
+        tokenHash(textValue(record(props.Arguments).rich_text)) !==
+          row.args_hash ||
+        tokenHash(textValue(record(props.Result).rich_text)) !== row.result_hash
       )
         continue;
       await client.request("PATCH", "/pages/" + row.page_id, {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, ref, watch } from "vue";
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetState from "../home/WidgetState.vue";
@@ -35,7 +36,7 @@ async function load() {
   } catch (e) {
     if (token === serial) {
       report.value = undefined;
-      error.value = e instanceof Error ? e.message : "Could not load timeline.";
+      error.value = errorMessage(e, "Could not load timeline.");
     }
   } finally {
     if (token === serial) loading.value = false;

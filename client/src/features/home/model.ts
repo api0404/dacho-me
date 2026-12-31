@@ -1,3 +1,4 @@
+import { shiftDay, weekdayIndex, weekStart } from "../../shared/calendar.ts";
 import { completeDay, type ActivityDay } from "../activity/model";
 import { isCompleted, type Summary } from "../nutrition/types";
 import {
@@ -10,10 +11,6 @@ import {
 } from "../weight/model";
 import { sessionDay, type Analytics, type Session } from "../training/model";
 const DAY = 86400000;
-export const dateAt = (day: string, offset: number) =>
-  new Date(Date.parse(day + "T12:00:00Z") + offset * DAY)
-    .toISOString()
-    .slice(0, 10);
 
 /** Discovery excludes today; use the server's elapsed-day range for today's dashboard. */
 export function homeDiscoveryRange(
@@ -22,7 +19,7 @@ export function homeDiscoveryRange(
 ): { lastDays: number } | { start: string; end: string } {
   return day >= currentDay
     ? { lastDays: 60 }
-    : { start: dateAt(day, -59), end: day };
+    : { start: shiftDay(day, -59), end: day };
 }
 /** Discovery also returns associations it could not rank. Those have no score. */
 export const rankedInsight = <T extends { score: number | null }>(
@@ -116,7 +113,7 @@ const weekday = (value: string) =>
     english.indexOf(value.toLowerCase()),
   );
 export function trainingOverview(data: Analytics, day: string) {
-  const rank = (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const rank = weekdayIndex(day);
   const days = data.program.days;
   const scheduled =
     days.length > 0 && days.every((item) => weekday(item.weekday) >= 0);
@@ -131,13 +128,13 @@ export function trainingOverview(data: Analytics, day: string) {
         (item) => weekday(item.weekday) === (rank + offset) % 7,
       );
       if (item) {
-        next = { name: item.name, day: dateAt(day, offset) };
+        next = { name: item.name, day: shiftDay(day, offset) };
         break;
       }
     }
   const recorded = new Set(data.sessions.map((session) => sessionDay(session)));
   const week = Array.from({ length: 7 }, (_, index) => {
-    const date = dateAt(day, index - rank);
+    const date = shiftDay(day, index - rank);
     return { day: date, logged: recorded.has(date), future: date > day };
   });
   return {
@@ -164,18 +161,15 @@ export function weeklyOverview(
   sessions?: Session[],
   weeks = 12,
 ) {
-  const monday = dateAt(
-    day,
-    -(new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7,
-  );
+  const monday = weekStart(day);
   const weights = dailyValues(measurements);
   const mean = (values: number[]) =>
     values.length
       ? values.reduce((sum, value) => sum + value, 0) / values.length
       : null;
   return Array.from({ length: weeks + 1 }, (_, index) => {
-    const start = dateAt(monday, -7 * (index + 1)),
-      end = dateAt(start, 6);
+    const start = shiftDay(monday, -7 * (index + 1)),
+      end = shiftDay(start, 6);
     const inside = (value: string | null) =>
       value != null && value >= start && value <= end;
     const food = nutrition.filter(
@@ -192,7 +186,7 @@ export function weeklyOverview(
       (item) => item.x >= dayNumber(start) && item.x <= dayNumber(end),
     );
     const workouts = sessions?.filter((item) => inside(sessionDay(item)));
-    const thursday = new Date(dateAt(start, 3) + "T12:00:00Z");
+    const thursday = new Date(shiftDay(start, 3) + "T12:00:00Z");
     const year = thursday.getUTCFullYear();
     const week = Math.ceil(
       ((thursday.getTime() - Date.UTC(year, 0, 1, 12)) / DAY + 1) / 7,

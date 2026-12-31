@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { formatDuration, formatNumber } from "../../shared/format";
@@ -75,8 +76,7 @@ async function load() {
     overview.value = await apiJson<SleepOverview>("/activity/sleep?days=90");
     refresh.freshness.markFresh(capture);
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not load sleep.";
+    error.value = errorMessage(cause, "Could not load sleep.");
   } finally {
     loading.value = false;
   }

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { copyText } from "../../shared/clipboard";
+import { shiftDay } from "../../shared/calendar";
+import { errorMessage } from "../../shared/errorMessage";
 import "./digital-activity.css";
 import DigitalTimeDistribution from "./DigitalTimeDistribution.vue";
 import DigitalDeviceCoverage from "./DigitalDeviceCoverage.vue";
@@ -42,9 +46,10 @@ import {
   withRule,
   type Basis,
 } from "./activity-model";
-import { isPastDay, shift, useHistoryRange } from "./history-range";
+import { isPastDay, useHistoryRange } from "./history-range";
 import { dateTime, displayDay, duration } from "./report-format";
 import type { Config, Device, Report, Rule, Span } from "./types";
+const { busy, error, notice, run: action } = useAction();
 const props = defineProps<{
   settingsSection?: "devices" | "rules" | "privacy";
 }>();
@@ -52,10 +57,7 @@ const showSettingsSection = (section: "devices" | "rules" | "privacy") =>
   !props.settingsSection || props.settingsSection === section;
 const config = ref<Config>(),
   report = ref<Report>(),
-  busy = ref(false),
-  loading = ref(false),
-  error = ref(""),
-  notice = ref("");
+  loading = ref(false);
 const access = ref(false),
   checkingAccess = ref(true);
 const root = "/more?view=digital-activity";
@@ -152,9 +154,7 @@ async function saveCategory(
       await loadReport();
       notice.value = "Category saved for past and future activity.";
     } catch (e) {
-      categorySheet.value?.fail(
-        e instanceof Error ? e.message : "Could not save category.",
-      );
+      categorySheet.value?.fail(errorMessage(e, "Could not save category."));
     }
   });
 }
@@ -241,7 +241,7 @@ async function loadReport() {
   try {
     const signal = controller.signal;
     const weekly = new URLSearchParams({
-      from: shift(today.value, -6),
+      from: shiftDay(today.value, -6),
       to: today.value,
     });
     const [data, week] = await Promise.all([
@@ -262,7 +262,7 @@ async function loadReport() {
     }
   } catch (e) {
     if (version === requestVersion)
-      error.value = e instanceof Error ? e.message : "Could not load activity.";
+      error.value = errorMessage(e, "Could not load activity.");
   } finally {
     if (version === requestVersion) loading.value = false;
   }
@@ -286,23 +286,9 @@ async function initialize() {
     if (!props.settingsSection) await loadPairing();
     await loadReport();
   } catch (e) {
-    error.value =
-      e instanceof Error ? e.message : "Could not open Digital Activity.";
+    error.value = errorMessage(e, "Could not open Digital Activity.");
   } finally {
     checkingAccess.value = false;
-  }
-}
-async function action(work: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await work();
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "Request failed.";
-  } finally {
-    busy.value = false;
   }
 }
 async function loadPairing() {
@@ -322,8 +308,7 @@ async function loadPairing() {
     if (active && location.hash === "#pair:" + match[1])
       pairRequest.value = details;
   } catch (e) {
-    notice.value =
-      e instanceof Error ? e.message : "Could not load the pairing request.";
+    notice.value = errorMessage(e, "Could not load the pairing request.");
   }
 }
 function clearPairing() {
@@ -447,12 +432,9 @@ async function erase() {
 }
 async function copy() {
   if (!issued.value) return;
-  try {
-    await navigator.clipboard.writeText(issued.value.token);
-    notice.value = "Token copied.";
-  } catch {
-    notice.value = "Select and copy the token manually.";
-  }
+  notice.value = (await copyText(issued.value.token))
+    ? "Token copied."
+    : "Select and copy the token manually.";
 }
 let active = false;
 function refresh() {
@@ -460,8 +442,7 @@ function refresh() {
     void loadConfig()
       .then(loadReport)
       .catch((e) => {
-        error.value =
-          e instanceof Error ? e.message : "Could not refresh activity.";
+        error.value = errorMessage(e, "Could not refresh activity.");
       });
   }
 }

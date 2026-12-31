@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { workspaceLabels } from "../pageTitle";
+import { errorMessage } from "../errorMessage";
 import { settingsEntry, settingsParent, settingsUrl } from "../settings";
 import { pageForPath } from "../page";
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
@@ -85,17 +87,7 @@ const label = computed(() =>
           ? "Digital Activity"
           : (
               {
-                goals: "Goals",
-                home: "Home",
-                more: "More",
-                changelog: "Changelog",
-                places: "Places",
-                pages: "Pages",
-                admin: "Admin",
-                library: "Files",
-                nutrition: "Nutrition",
-                weight: "Body",
-                boostcamp: "Activity",
+                ...workspaceLabels,
                 account:
                   locationUrl.value.pathname === "/pages"
                     ? "Pages"
@@ -359,10 +351,7 @@ async function runToastAction() {
   try {
     await action?.run();
   } catch (cause) {
-    toast(
-      cause instanceof Error ? cause.message : "Could not finish that action.",
-      "error",
-    );
+    toast(errorMessage(cause, "Could not finish that action."), "error");
   }
 }
 </script>

@@ -1,3 +1,4 @@
+import { shiftDay } from "./calendar.ts";
 import type { IconName } from "./icons";
 import { formatWeight } from "./format.ts";
 import { normalizePath, routeForPath } from "./page.ts";
@@ -382,11 +383,6 @@ export function restoreVisits(
   return result;
 }
 
-const DAY = 86_400_000;
-const shift = (day: string, days: number) =>
-  new Date(Date.parse(day + "T12:00:00Z") + days * DAY)
-    .toISOString()
-    .slice(0, 10);
 const relativeDays: Record<string, number> = {
   heute: 0,
   today: 0,
@@ -452,7 +448,7 @@ export function parseDay(
   if (!/^\p{Letter}{3,}$/u.test(text)) return undefined;
   const word = Object.keys(relativeDays).find((name) => name.startsWith(text));
   if (word)
-    return { day: shift(today, relativeDays[word]), exact: word === text };
+    return { day: shiftDay(today, relativeDays[word]), exact: word === text };
   const weekday = weekdays.findIndex((names) =>
     names.some((name) => name.startsWith(text)),
   );
@@ -460,7 +456,7 @@ export function parseDay(
   const now = new Date(today + "T12:00:00Z").getUTCDay();
   // On a Monday, "Monday" means a week ago; today has its own word.
   return {
-    day: shift(today, -((now - weekday + 6) % 7) - 1),
+    day: shiftDay(today, -((now - weekday + 6) % 7) - 1),
     exact: weekdays[weekday].includes(text),
   };
 }

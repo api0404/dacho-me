@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import {
   computed,
   defineAsyncComponent,
@@ -62,8 +64,7 @@ async function run(action: () => Promise<BoostcampStatus>, done = "") {
       message.value = done;
     }
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not update Boostcamp.";
+    error.value = errorMessage(cause, "Could not update Boostcamp.");
   } finally {
     busy.value = false;
   }
@@ -103,7 +104,7 @@ onUnmounted(() => {
     <template v-if="status"
       ><ConnectionStatus :label="health" :failed="!!status.error" />
       <p v-if="status.lastSuccess" class="muted">
-        Last synced {{ new Date(status.lastSuccess).toLocaleString() }}
+        Last synced {{ formatDateTime(status.lastSuccess) }}
       </p>
       <p v-if="status.error" role="alert">{{ status.error }}</p>
       <div v-if="status.boostcampConnected" class="actions">

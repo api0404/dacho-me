@@ -1,7 +1,6 @@
 import { accountTimezone } from "../../shared/account-calendar.js";
 import { HttpError } from "../../shared/errors.js";
 import { postgresConnection } from "../../shared/postgres.js";
-import { shift } from "../../shared/calendar.js";
 import { activityCalendar, defaultActivityZone } from "../activity/model.js";
 import {
   sleepObservations,
@@ -48,7 +47,7 @@ export type Series = {
   unit: string;
   warnings: string[];
 };
-import { defaultTimezone } from "../../shared/calendar.js";
+import { shiftDay, defaultTimezone } from "../../shared/calendar.js";
 const sample = (
   day: string,
   value: number,
@@ -57,7 +56,7 @@ const sample = (
 ): Sample => ({ day, value, complete, key });
 const mean = (a: number[]) => aggregate(a, "avg");
 const requireShortRange = (start: string, end: string) => {
-  if (end > shift(start, 30))
+  if (end > shiftDay(start, 30))
     throw new HttpError(
       400,
       "This source allows at most 31 days including lookback.",
@@ -367,7 +366,7 @@ export async function readSeries(
     const calendar = activityCalendar(places.timezone);
     for (const day of localDays(start, end)) {
       const first = calendar.startOfDay(day),
-        last = Math.min(calendar.startOfDay(shift(day, 1)), places.end);
+        last = Math.min(calendar.startOfDay(shiftDay(day, 1)), places.end);
       if (last <= first) continue;
       const observed = places.periods.daily.find((d) => d.day === day);
       if (

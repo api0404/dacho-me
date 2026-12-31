@@ -127,18 +127,7 @@ export function eventOnDay(
     ...(evidenceSegments ? { evidenceSegments } : {}),
   };
 }
-export function unionIntervals(items: { start: number; end: number }[]) {
-  const result: { start: number; end: number }[] = [];
-  for (const item of [...items].sort(
-    (a, b) => a.start - b.start || a.end - b.end,
-  )) {
-    if (item.end <= item.start) continue;
-    const last = result.at(-1);
-    if (last && item.start <= last.end) last.end = Math.max(last.end, item.end);
-    else result.push({ ...item });
-  }
-  return result;
-}
+export { unionIntervals } from "../../shared/intervals.js";
 export function eventOrder(a: TimelineEvent, b: TimelineEvent) {
   const stamp = (e: TimelineEvent) =>
     e.time.kind === "interval"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { appOrigin } from "../../shared/hosts";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import { ref } from "vue";
@@ -44,8 +45,7 @@ async function submit(kind: "password" | "email") {
         "Check your current inbox to approve the change, then verify the new address.";
     }
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not update your account.";
+    error.value = errorMessage(cause, "Could not update your account.");
   } finally {
     saving.value = undefined;
   }

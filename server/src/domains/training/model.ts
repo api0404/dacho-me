@@ -1,3 +1,4 @@
+import { calendarFor, defaultTimezone } from "../../shared/calendar.js";
 import type { StoredPlan } from "./boostcamp-program.js";
 import {
   associateProgram,
@@ -144,7 +145,9 @@ export function sessionsFrom(
   rows: TrainingSet[],
   program: Program,
   versions: StoredPlan[] = [],
+  timezone = defaultTimezone,
 ) {
+  const calendar = calendarFor(timezone);
   const sessions = [...groupBy(rows, (row) => row.session)]
     .map(([id, rows]) => {
       const groups = [...groupBy(rows, (row) => row.series)];
@@ -202,6 +205,7 @@ export function sessionsFrom(
         rows[0],
         groups.map(([, sets]) => sets[0].exerciseSourceId),
         versions,
+        calendar,
       );
       const { assignments, used, ambiguous } = assignPrescriptions(
         slots,

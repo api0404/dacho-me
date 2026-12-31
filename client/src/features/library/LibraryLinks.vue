@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from "../../shared/format";
 import { reactive, ref, watch } from "vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import type { ShortLinkRecord } from "../../shared/types";
@@ -40,7 +41,7 @@ const expiryText = (link: ShortLinkRecord) =>
   linkExpiry(link) === "expired"
     ? "expired"
     : link.expiresAt
-      ? `expires ${new Date(link.expiresAt).toLocaleString()}`
+      ? `expires ${formatDateTime(link.expiresAt)}`
       : "never expires";
 const update = (link: ShortLinkRecord, body: object, message: string) =>
   change(async () => {
@@ -139,7 +140,7 @@ async function remove(link: ShortLinkRecord) {
                 · {{ expiryText(link)
                 }}{{
                   link.lastAccessedAt
-                    ? ` · last used ${new Date(link.lastAccessedAt).toLocaleString()}`
+                    ? ` · last used ${formatDateTime(link.lastAccessedAt)}`
                     : ""
                 }}
               </div>

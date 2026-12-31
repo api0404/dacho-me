@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatNumber } from "../../shared/format";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { appearanceRevision } from "../../shared/theme";
 import {
@@ -93,8 +94,7 @@ function draw() {
   const tick = intervals.find((step) => step >= spread / 4) ?? 1000;
   const low = Math.floor((center - spread / 2) / tick) * tick;
   const high = Math.ceil((center + spread / 2) / tick) * tick;
-  const axisNumber = (value: number) =>
-    value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const axisNumber = (value: number) => formatNumber(value, 2);
   const left = Math.max(
     44,
     Math.max(

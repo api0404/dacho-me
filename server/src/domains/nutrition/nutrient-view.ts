@@ -1,5 +1,5 @@
 import { accountToday } from "../../shared/account-calendar.js";
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import { postgresConnection } from "../../shared/postgres.js";
 import { readValue } from "./components.js";
 import { readFoodNutrients } from "./food-nutrients.js";
@@ -96,12 +96,12 @@ export async function readNutrientView(user: string, period: number) {
   ]);
   const profile = describeProfile(stored, today);
   // A running day counts as complete by default, so it is never included.
-  const end = shift(today, -1),
-    start = shift(end, 1 - period);
+  const end = shiftDay(today, -1),
+    start = shiftDay(end, 1 - period);
   const base = { period, start, end, referenceRelease: release, profile };
   const recorded = await nutritionDays(
     user,
-    shift(end, 1 - Math.max(period, weekCount * 7)),
+    shiftDay(end, 1 - Math.max(period, weekCount * 7)),
     end,
   );
   const inPeriod = recorded.filter((day) => day.day >= start);
@@ -134,8 +134,8 @@ export async function readNutrientView(user: string, period: number) {
     return { ...base, ...counts, nutrients: [], unrated: [], portions: [] };
 
   const weeks = Array.from({ length: weekCount }, (_, index) => {
-    const last = shift(end, -7 * (weekCount - 1 - index)),
-      first = shift(last, -6);
+    const last = shiftDay(end, -7 * (weekCount - 1 - index)),
+      first = shiftDay(last, -6);
     const days = recorded.filter(
       (day) => day.day >= first && day.day <= last && isCompleteDay(day),
     );

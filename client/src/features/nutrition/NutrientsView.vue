@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -52,8 +53,7 @@ async function load(quiet = false) {
     refresh.freshness.markFresh(fresh);
   } catch (cause) {
     if (current === version)
-      error.value =
-        cause instanceof Error ? cause.message : "Could not load nutrients.";
+      error.value = errorMessage(cause, "Could not load nutrients.");
   } finally {
     if (current === version) loading.value = false;
   }

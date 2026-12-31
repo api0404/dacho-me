@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import { startPoller } from "../runtime/poller.js";
 import { claimConnectionRun } from "../runtime/runs.js";
 import {
@@ -178,6 +179,7 @@ export const boostcampLifecycle: LifecycleAdapter<
       {
         operation: "sync",
         cutoff: config.cutoff,
+        timezone: await accountTimezone(user),
         refreshToken: unseal(user, "boostcamp", config.refresh_secret!),
         exercises,
         probeProgram,

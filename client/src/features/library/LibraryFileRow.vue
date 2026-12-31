@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from "../../shared/format";
 import { computed, ref } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { FileRecord } from "../../shared/types";
@@ -21,7 +22,7 @@ const details = computed(() =>
     formatBytes(props.file.size),
     props.file.visibility,
     props.file.expiresAt
-      ? "expires " + new Date(props.file.expiresAt).toLocaleString()
+      ? "expires " + formatDateTime(props.file.expiresAt)
       : "",
   ]
     .filter(Boolean)

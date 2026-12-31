@@ -1,3 +1,5 @@
+import { formatDayMonth, formatNumber } from "../../shared/format.ts";
+import { shiftDay } from "../../shared/calendar.ts";
 import {
   completenessLabel,
   isCompleted,
@@ -27,7 +29,7 @@ import {
 import { journalHref, type Entry } from "../journal/model";
 import { daysLabel, type Overview } from "../goals/model";
 import type { DiscoveryResult, QueryResult, Saved } from "../analytics/model";
-import { dateAt, rankedInsight, trainingOverview } from "./model";
+import { rankedInsight, trainingOverview } from "./model";
 import type { HomeCard } from "./layout";
 import { widgetDefinition } from "./widgetRegistry";
 export type Ranked = { name: string; milliseconds: number };
@@ -146,11 +148,7 @@ export type WidgetView = {
   action?: string;
 };
 const num = (v: number | null | undefined, digits = 0) =>
-  v == null || !Number.isFinite(v)
-    ? "—"
-    : new Intl.NumberFormat(undefined, {
-        maximumFractionDigits: digits,
-      }).format(v);
+  formatNumber(v, digits);
 const signed = (v: number, digits = 1) => (v > 0 ? "+" : "") + num(v, digits);
 const ratio = (a: number, b: number) =>
   b > 0 ? Math.max(0, Math.min(1, a / b)) : 0;
@@ -220,12 +218,7 @@ function distribution(items: Ranked[]) {
     accent: palette[i],
   }));
 }
-const shortDay = (day: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(day + "T12:00:00Z"));
+const shortDay = formatDayMonth;
 const timeLabel = (stamp: number, zone?: string) =>
   new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
@@ -489,7 +482,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       };
     case "consistency": {
       const days = (s.nutritionHistory ?? []).filter(
-        (d) => d.day >= dateAt(day, -6) && d.day <= day && d.count > 0,
+        (d) => d.day >= shiftDay(day, -6) && d.day <= day && d.count > 0,
       );
       const completed = days.filter(isCompleted);
       const target = s.targets?.kcal;
@@ -501,7 +494,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
                 Math.abs(d.totals.kcal - target) <= target * 0.1,
             ).length
           : null;
-      const dates = Array.from({ length: 7 }, (_, i) => dateAt(day, -6 + i));
+      const dates = Array.from({ length: 7 }, (_, i) => shiftDay(day, -6 + i));
       return {
         value: s.nutritionHistory ? num(completed.length) + "/7" : "—",
         detail: "Complete days",
@@ -817,7 +810,7 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       const previous = (r.previousDaily ?? []).filter(
         (d) =>
           d.day < day &&
-          d.day >= dateAt(day, -7) &&
+          d.day >= shiftDay(day, -7) &&
           (d.deviceTime > 0 || d.afk > 0 || (d.unknown ?? 0) > 0),
       );
       const average = previous.length
@@ -993,10 +986,10 @@ export function widgetView(card: HomeCard, s: WidgetSources): WidgetView {
       };
     }
     case "coverage": {
-      const start = dateAt(day, -6),
+      const start = shiftDay(day, -6),
         inside = (d: string | null) => !!d && d >= start && d <= day;
       const coverage: NonNullable<WidgetView["coverage"]> = [];
-      const dates = Array.from({ length: 7 }, (_, i) => dateAt(start, i));
+      const dates = Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
       const add = (label: string, days: string[]) => {
         const seen = new Set(days);
         coverage.push({ label, days: dates.map((d) => seen.has(d)) });

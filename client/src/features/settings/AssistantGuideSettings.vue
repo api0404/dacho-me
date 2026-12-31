@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { guideParts, type LiveValue } from "../../shared/assistant-guide";
@@ -41,8 +42,7 @@ async function load() {
     values.value = result.values;
     limit.value = result.limit;
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not load the guide.";
+    error.value = errorMessage(cause, "Could not load the guide.");
   }
 }
 
@@ -77,8 +77,7 @@ async function save() {
     content.value = result.content;
     message.value = result.content ? "Guide saved." : "Guide removed.";
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not save the guide.";
+    error.value = errorMessage(cause, "Could not save the guide.");
   } finally {
     busy.value = false;
   }

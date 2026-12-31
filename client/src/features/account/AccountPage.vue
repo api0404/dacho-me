@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { appOrigin } from "../../shared/hosts";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -56,8 +58,7 @@ async function saveTimezone() {
     setCalendarTimezone(saved.timezone);
     timezoneNotice.value = "Time zone saved.";
   } catch (error) {
-    timezoneNotice.value =
-      error instanceof Error ? error.message : "Could not save time zone.";
+    timezoneNotice.value = errorMessage(error, "Could not save time zone.");
   } finally {
     timezoneBusy.value = false;
   }
@@ -127,7 +128,7 @@ const run = async (action: () => Promise<void>, done = "Done.") => {
     await action();
     status.value = done;
   } catch (error) {
-    status.value = error instanceof Error ? error.message : "Request failed.";
+    status.value = errorMessage(error, "Request failed.");
   } finally {
     busy.value = false;
   }
@@ -270,8 +271,7 @@ onMounted(async () => {
   try {
     await loadAccount();
   } catch (error) {
-    status.value =
-      error instanceof Error ? error.message : "Could not load account.";
+    status.value = errorMessage(error, "Could not load account.");
   } finally {
     accountLoading.value = false;
   }
@@ -412,9 +412,7 @@ onMounted(async () => {
               <div v-for="item in sessions" :key="item.token" class="row">
                 <span
                   >{{ item.userAgent || "Unknown client"
-                  }}<small>{{
-                    new Date(item.createdAt).toLocaleString()
-                  }}</small></span
+                  }}<small>{{ formatDateTime(item.createdAt) }}</small></span
                 >
                 <button
                   type="button"

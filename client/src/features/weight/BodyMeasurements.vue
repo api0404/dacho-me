@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import DatePicker from "../../shared/DatePicker.vue";
 import TimePicker from "../../shared/TimePicker.vue";
 import MeasurementSeries from "./MeasurementSeries.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
-import { useAccountPreference } from "../../shared/mobile/preferences";
 import MeasurementOverview from "./MeasurementOverview.vue";
 import MeasurementHistory from "./MeasurementHistory.vue";
-import { useViewPreference } from "../../shared/mobile/preferences";
+import {
+  useAccountPreference,
+  useViewPreference,
+} from "../../shared/mobile/preferences";
 import PageToolbar from "../../shared/PageToolbar.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -319,10 +322,7 @@ async function run(action: () => Promise<void>) {
   try {
     await action();
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not load body measurements.";
+    error.value = errorMessage(cause, "Could not load body measurements.");
   } finally {
     busy.value = false;
   }

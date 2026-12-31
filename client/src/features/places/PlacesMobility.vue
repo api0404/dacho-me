@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatNumber } from "../../shared/format";
 import { duration, type Mobility } from "./model";
 defineProps<{ data: Mobility; compact?: boolean }>();
 </script>
@@ -10,9 +11,7 @@ defineProps<{ data: Mobility; compact?: boolean }>();
         {{
           data.observedMeters === null
             ? "—"
-            : (data.observedMeters / 1000).toLocaleString(undefined, {
-                maximumFractionDigits: 2,
-              }) + " km"
+            : formatNumber(data.observedMeters / 1000, 2) + " km"
         }}
       </dd>
     </div>

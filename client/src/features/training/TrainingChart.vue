@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { formatNumber } from "../../shared/format";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { appearanceRevision } from "../../shared/theme";
-import { dateLabel, number, type Point } from "./model";
+import { dateLabel, type Point } from "./model";
 
 const props = defineProps<{
   points: Point[];
@@ -10,10 +11,7 @@ const props = defineProps<{
   minSpan?: number;
   digits?: number;
 }>();
-const chartNumber = (value: number) =>
-  props.digits === undefined
-    ? number(value)
-    : value.toLocaleString(undefined, { maximumFractionDigits: props.digits });
+const chartNumber = (value: number) => formatNumber(value, props.digits ?? 2);
 const canvas = ref<HTMLCanvasElement>();
 const selected = ref<number | null>(null);
 const active = computed(

@@ -1,3 +1,5 @@
+import { ApiError } from "./api";
+
 export interface PendingBooking {
   id: string;
   storageKey?: string;
@@ -80,3 +82,7 @@ export async function confirmBooking(booking: PendingBooking) {
   for (const [key, value] of memory)
     if ((await value).id === booking.id) memory.delete(key);
 }
+/** What to show when a booking failed. Its ID stays the same for a retry. */
+export const bookingFailure = (cause: unknown) =>
+  (cause instanceof ApiError ? cause.message : "Could not confirm the save.") +
+  " Trying again will not log it twice.";

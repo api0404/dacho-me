@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
-import { ApiError, apiJson } from "../../shared/api";
+import { apiJson } from "../../shared/api";
 import { calendarDay } from "../../shared/calendar";
 import { formatDate, formatWeight } from "../../shared/format";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import { appUser } from "../../shared/mobile/access";
 import { toast } from "../../shared/mobile/toast";
-import { confirmBooking, pendingBooking } from "../../shared/pendingBooking";
+import {
+  bookingFailure,
+  confirmBooking,
+  pendingBooking,
+} from "../../shared/pendingBooking";
 import {
   latestWeight,
   unusualWeight,
@@ -82,11 +86,7 @@ async function log() {
     });
     emit("logged");
   } catch (cause) {
-    error.value =
-      (cause instanceof ApiError
-        ? cause.message
-        : "Could not confirm the save.") +
-      " Trying again will not log it twice.";
+    error.value = bookingFailure(cause);
   } finally {
     busy.value = false;
   }

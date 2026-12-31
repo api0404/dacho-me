@@ -1,14 +1,13 @@
-import { appHostname } from "../../shared/origins.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { requireBrowser } from "../identity/authorization.js";
+import { requireAppHost, requireBrowser } from "../identity/authorization.js";
 import { activeMcpUser, scopeEnabled } from "../integrations/oauth.js";
 import { timelineInput } from "./model.js";
 import { readTimeline } from "./service.js";
 export async function registerTimelineRoutes(app: FastifyInstance) {
   app.get("/timeline", async (r, reply) => {
-    if (r.hostname !== appHostname) return reply.code(404).send();
+    await requireAppHost(r);
     await requireBrowser(r);
     const user = r.principal!.id,
       account = await activeMcpUser(user);

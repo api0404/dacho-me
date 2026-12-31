@@ -1,3 +1,4 @@
+import { escapeHtml } from "../../shared/html.js";
 import { appOrigin } from "../../shared/origins.js";
 import { releaseAccess } from "./release-access.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -89,14 +90,6 @@ function clientForRedirect(id: string, redirectUri: string | undefined) {
 const validResource = (value: string | undefined, client: string) =>
   value === resource || (value === undefined && client === claudeClientId);
 const secret = () => randomBytes(32).toString("base64url");
-const escape = (value: string) =>
-  value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        char
-      ]!,
-  );
 function params(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new HttpError(400, "Invalid parameters.");
@@ -139,7 +132,7 @@ function completeConsent(
   request: Authorization,
   values: Record<string, string>,
 ) {
-  const url = escape(callbackUrl(request, values));
+  const url = escapeHtml(callbackUrl(request, values));
   // Some browsers apply form-action to redirects from a POST. Return a
   // document first so the cross-origin callback is a separate navigation.
   const label = clients.get(request.client_id)!.name;
@@ -417,7 +410,7 @@ export async function registerOAuth(app: FastifyInstance) {
       ],
     );
     const originalQuery = new URLSearchParams(query).toString();
-    const retry = originalQuery.length <= 4096 ? escape(originalQuery) : "";
+    const retry = originalQuery.length <= 4096 ? escapeHtml(originalQuery) : "";
     const options = (authRequest.optional ?? [])
       .map(
         (scope) =>
@@ -427,13 +420,13 @@ export async function registerOAuth(app: FastifyInstance) {
     return html(
       reply,
       "Connect",
-      `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escape(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope
+      `<h1>Connect ${client.name} to dacho.me</h1><p>Signed in as <strong>${escapeHtml(session.user.name)}</strong>.</p><p>Allow ${client.name} to:</p><ul>${authRequest.scope
         .split(" ")
         .filter(Boolean)
         .map((scope) => `<li>${scopeLabels[scope as Scope]}</li>`)
         .join(
           "",
-        )}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${options}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escape(authRequest.redirect_uri)}</small></p>`,
+        )}</ul><p>This connection lasts up to 30 days. You can revoke it in your account.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${consent}"><input type="hidden" name="retry" value="${retry}">${options}<button name="decision" value="allow">Allow connection</button><button name="decision" value="deny">Cancel</button></form><p><small>Return address: ${escapeHtml(authRequest.redirect_uri)}</small></p>`,
     );
   });
   app.post("/oauth/authorize", async (request, reply) => {
@@ -456,7 +449,7 @@ export async function registerOAuth(app: FastifyInstance) {
       !clientForRedirect(authRequest.client_id, authRequest.redirect_uri)
     ) {
       const retry = body.retry
-        ? `<p><a href="/oauth/authorize?${escape(body.retry)}">Review connection again</a></p>`
+        ? `<p><a href="/oauth/authorize?${escapeHtml(body.retry)}">Review connection again</a></p>`
         : "";
       return html(
         reply.code(400),
@@ -658,10 +651,10 @@ export async function registerOAuth(app: FastifyInstance) {
           0,
         );
         const day = (value: Date) => new Date(value).toISOString().slice(0, 10);
-        return `<article class="app-card"><header class="app-heading"><span class="app-mark" aria-hidden="true">${client === "Claude" ? "C" : "AI"}</span><div><h2>${escape(client)}</h2><small>MCP authorization</small></div><span class="state">Active</span></header>
+        return `<article class="app-card"><header class="app-heading"><span class="app-mark" aria-hidden="true">${client === "Claude" ? "C" : "AI"}</span><div><h2>${escapeHtml(client)}</h2><small>MCP authorization</small></div><span class="state">Active</span></header>
         <dl class="meta"><div><dt>Connected</dt><dd>${day(grant.created_at)}</dd></div><div><dt>Expires</dt><dd>${day(grant.expires_at)}</dd></div><div><dt>Permissions</dt><dd>${count} granted</dd></div></dl>
-        <details><summary>View granted permissions (${count})</summary><div class="permission-list">${groups.map((group) => `<div class="permission-group"><h3>${escape(group.name)}</h3><ul>${group.scopes.map((scope) => `<li>${escape(scopeLabels[scope])}</li>`).join("")}</ul></div>`).join("")}</div></details>
-        <footer class="card-footer"><small>Revoking access disconnects this authorization. It does not delete your tracked data.</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escape(grant.id)}"><button>Revoke connection</button></form></footer></article>`;
+        <details><summary>View granted permissions (${count})</summary><div class="permission-list">${groups.map((group) => `<div class="permission-group"><h3>${escapeHtml(group.name)}</h3><ul>${group.scopes.map((scope) => `<li>${escapeHtml(scopeLabels[scope])}</li>`).join("")}</ul></div>`).join("")}</div></details>
+        <footer class="card-footer"><small>Revoking access disconnects this authorization. It does not delete your tracked data.</small><form method="post" action="/oauth/connections/revoke"><input type="hidden" name="id" value="${escapeHtml(grant.id)}"><button>Revoke connection</button></form></footer></article>`;
       })
       .join("");
     return html(

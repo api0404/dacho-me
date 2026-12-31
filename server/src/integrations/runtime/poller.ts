@@ -6,6 +6,8 @@ export function startPoller(options: {
   poll: () => Promise<void>;
   drain?: () => Promise<void>;
   errorMessage: string;
+  /** Provider errors can hold private data, so only ask for details of own jobs. */
+  logError?: boolean;
 }) {
   let active: Promise<void> | undefined;
   let closed = false;
@@ -13,8 +15,9 @@ export function startPoller(options: {
     if (closed || active) return;
     active = Promise.resolve()
       .then(options.poll)
-      .catch(() => {
-        console.error(options.errorMessage);
+      .catch((error) => {
+        if (options.logError) console.error(options.errorMessage, error);
+        else console.error(options.errorMessage);
       })
       .finally(() => {
         active = undefined;

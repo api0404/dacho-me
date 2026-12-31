@@ -1,3 +1,4 @@
+import { resolvedTimezone } from "../../shared/calendar.js";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { fingerprint } from "../../shared/intent.js";
@@ -10,15 +11,8 @@ import {
   type SkiSnapshot,
   type SkiSummary,
 } from "../../integrations/providers/skiline-model.js";
-function zone(value: string | undefined) {
-  if (!value) return null;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return value;
-  } catch {
-    return null;
-  }
-}
+const zone = (value: string | undefined) =>
+  value && resolvedTimezone(value) ? value : null;
 async function projectSession(
   client: PoolClient,
   user: string,

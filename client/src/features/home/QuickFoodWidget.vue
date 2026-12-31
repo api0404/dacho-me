@@ -4,10 +4,8 @@ import WidgetCard from "./WidgetCard.vue";
 import FoodAmount from "../nutrition/FoodAmount.vue";
 import WidgetAction from "./WidgetAction.vue";
 import WidgetState from "./WidgetState.vue";
-import { ApiError, apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
-import { toast } from "../../shared/mobile/toast";
-import { pendingBooking, confirmBooking } from "../../shared/pendingBooking";
+import { bookingFailure } from "../../shared/pendingBooking";
 import {
   amountText,
   entryRequest,
@@ -17,8 +15,8 @@ import {
   type Amount,
 } from "../nutrition/log-amount";
 import type { QuickFoodChoice } from "./layout";
-import type { Food, Entry } from "../nutrition/types";
-import { undoEntry } from "../palette/undo";
+import type { Food } from "../nutrition/types";
+import { logEntry } from "../nutrition/log-entry";
 import { firstAmount } from "../nutrition/amount-scale";
 import { chosenFoods, shortFoodName } from "./quickFood";
 const props = defineProps<{
@@ -85,34 +83,12 @@ async function save() {
   busy.value = true;
   failure.value = "";
   try {
-    // The same booking ID for every retry, so a lost answer cannot log twice.
-    const booking = await pendingBooking("nutrition", values, owner);
-    if (appUser.value?.id !== owner) return;
-    const entry = await apiJson<Entry>("/nutrition/entries", {
-      method: "POST",
-      body: JSON.stringify({ ...values, bookingId: booking.id }),
-    });
-    if (!entry?.id || !entry.macros)
-      throw new Error("The save could not be confirmed.");
-    await confirmBooking(booking);
-    if (appUser.value?.id !== owner) return;
-    toast(
-      "Logged " + selected.name + " · " + fullAmount(amount, selected) + ".",
-      "neutral",
-      {
-        label: "Undo",
-        run: () => undoEntry("/nutrition/entries", entry, selected.name),
-      },
-    );
+    const amountLabel = fullAmount(amount, selected);
+    if (!(await logEntry(selected.name, amountLabel, values, owner))) return;
     if (current()) close();
     emit("saved");
   } catch (cause) {
-    if (current())
-      failure.value =
-        (cause instanceof ApiError
-          ? cause.message
-          : "Could not confirm the save.") +
-        " Trying again will not log it twice.";
+    if (current()) failure.value = bookingFailure(cause);
   } finally {
     busy.value = false;
   }

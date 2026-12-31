@@ -1,3 +1,4 @@
+import { calendarFor, defaultTimezone } from "../../shared/calendar.js";
 import { workoutSlots, type StoredPlan } from "./boostcamp-program.js";
 import type { TrainingSet, TrainingSlot } from "./model.js";
 import { normalize } from "./names.js";
@@ -10,15 +11,12 @@ export type ProgramContext = {
 };
 
 const weekDay = /^week\s+(\d+)\s*[·,:–—-]\s*day\s+(\d+)$/i;
-const calendar = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Vienna",
-  dateStyle: "short",
-});
 
 export function associateProgram(
   row: TrainingSet,
   exerciseIds: string[],
   versions: StoredPlan[],
+  { dayAt } = calendarFor(defaultTimezone),
 ) {
   const unknown = {
     provenance: "unknown" as const,
@@ -68,8 +66,8 @@ export function associateProgram(
     (time !== null && !Number.isFinite(time)) ||
     (time === null &&
       (!row.day ||
-        calendar.format(baseline.observed_at) === row.day ||
-        timeline.some((item) => calendar.format(item.since) === row.day)))
+        dayAt(baseline.observed_at.getTime()) === row.day ||
+        timeline.some((item) => dayAt(item.since.getTime()) === row.day)))
   )
     return {
       association: { ...unknown, programId },
@@ -78,13 +76,13 @@ export function associateProgram(
   const beforeImport =
     time !== null
       ? time < baseline.observed_at.getTime()
-      : row.day! < calendar.format(baseline.observed_at);
+      : row.day! < dayAt(baseline.observed_at.getTime());
   const effective = beforeImport
     ? undefined
     : timeline.find((item) =>
         time !== null
           ? item.since.getTime() <= time
-          : calendar.format(item.since) < row.day!,
+          : dayAt(item.since.getTime()) < row.day!,
       );
   const plan = effective?.plan ?? baseline;
   const provenance = !effective

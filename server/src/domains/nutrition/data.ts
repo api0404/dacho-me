@@ -4,14 +4,8 @@ import {
 } from "../../shared/account-calendar.js";
 import { journalEvent } from "../journal/events.js";
 import { randomUUID } from "node:crypto";
-import {
-  amount,
-  dayOf,
-  object,
-  str,
-  validDay,
-  wallClock,
-} from "../../shared/calendar.js";
+import { dayOf, validDay, wallClock } from "../../shared/calendar.js";
+import { amount, object, str } from "../../shared/validation.js";
 import { HttpError } from "../../shared/errors.js";
 import {
   inTransaction,
@@ -19,13 +13,8 @@ import {
   postgresPool,
 } from "../../shared/postgres.js";
 
-export {
-  dayOf,
-  object,
-  shift,
-  today,
-  validDay,
-} from "../../shared/calendar.js";
+export { dayOf, shiftDay, today, validDay } from "../../shared/calendar.js";
+export { object } from "../../shared/validation.js";
 export const macroKeys = ["kcal", "protein", "carbs", "fat"] as const;
 export type Macros = Record<(typeof macroKeys)[number], number | null>;
 export const quantityUnits = [

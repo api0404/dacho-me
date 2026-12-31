@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { HttpError } from "../../shared/errors.js";
 import { inSavepoint } from "../../shared/postgres.js";
-import { shift, today } from "../../shared/calendar.js";
+import { shiftDay, today } from "../../shared/calendar.js";
 import type { Scope } from "./oauth.js";
 
 export type RunTool = (
@@ -126,8 +126,8 @@ export function dates(
   localToday = today(),
 ) {
   const end = input.end ?? localToday;
-  const start = input.start ?? shift(end, 1 - length);
-  if (start > end || end > shift(start, 365))
+  const start = input.start ?? shiftDay(end, 1 - length);
+  if (start > end || end > shiftDay(start, 365))
     throw new HttpError(
       400,
       "Choose an inclusive date range of up to 366 days.",
@@ -136,7 +136,8 @@ export function dates(
 }
 export function localDays(start: string, end: string) {
   const result = [];
-  for (let date = start; date <= end; date = shift(date, 1)) result.push(date);
+  for (let date = start; date <= end; date = shiftDay(date, 1))
+    result.push(date);
   return result;
 }
 export function pageOf<T>(

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 
@@ -35,8 +36,7 @@ async function submit() {
     });
     emit("deleted");
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not delete the account.";
+    error.value = errorMessage(cause, "Could not delete the account.");
   } finally {
     busy.value = false;
   }

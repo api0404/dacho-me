@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, nextTick, onMounted, ref } from "vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import DecimalField from "../../shared/DecimalField.vue";
@@ -91,8 +92,7 @@ async function save() {
     });
     emit("saved", draft.value.day);
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not save this entry.";
+    error.value = errorMessage(cause, "Could not save this entry.");
   } finally {
     busy.value = false;
   }

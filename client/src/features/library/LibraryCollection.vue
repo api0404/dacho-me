@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from "../../shared/format";
 import { computed, ref, watch } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import type { CollectionRecord } from "../../shared/types";
@@ -113,7 +114,7 @@ async function changeExpiry(select: HTMLSelectElement) {
           · {{ bundle.visibility
           }}{{
             bundle.expiresAt
-              ? ` · expires ${new Date(bundle.expiresAt).toLocaleString()}`
+              ? ` · expires ${formatDateTime(bundle.expiresAt)}`
               : ""
           }}
         </div>

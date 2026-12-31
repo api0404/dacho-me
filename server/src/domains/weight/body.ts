@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import { accountToday } from "../../shared/account-calendar.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -46,15 +47,9 @@ const createWeightBody = z.object({
 const editWeight = z.object({ ...stamp, kg, notes, revision });
 const repository = () => bodyRepository(postgresPool());
 
-function input<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success)
-    throw new HttpError(
-      400,
-      result.error.issues[0]?.message ?? "Invalid measurement.",
-    );
-  return result.data;
-}
+const input = inputParser(
+  (issues) => issues[0]?.message ?? "Invalid measurement.",
+);
 
 export const readWeightTarget = (user: string) => repository().target(user);
 export const saveWeightTarget = (user: string, value: unknown) =>

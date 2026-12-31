@@ -1,3 +1,4 @@
+import { accountTimezone } from "../../shared/account-calendar.js";
 import type { Scope } from "../integrations/oauth.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -172,6 +173,7 @@ export function registerGoalTools(
     load: ReturnType<typeof loadPerformance>,
   ) {
     const data = await load();
+    const timezone = await accountTimezone(user);
     const milestone = (await readMilestones(user)).find(
       (row) => row.id === record.milestone,
     );
@@ -179,7 +181,14 @@ export function registerGoalTools(
       history: _history,
       records: _records,
       ...result
-    } = evaluateGoal(record, milestone, data.weights, data.sessions, today());
+    } = evaluateGoal(
+      record,
+      milestone,
+      data.weights,
+      data.sessions,
+      today(timezone),
+      timezone,
+    );
     return { ...publicGoal(result), revision: record.revision };
   }
   async function summary() {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { publicOrigin } from "../../shared/hosts";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -100,8 +101,6 @@ const addressFor = (page: Page) =>
   page.slug === ""
     ? "Homepage · dacho.me"
     : urlFor(page).replace("https://", "");
-const errorMessage = (cause: unknown, fallback: string) =>
-  cause instanceof Error ? cause.message : fallback;
 
 function existingLinks(page: Page) {
   const links: Link[] = [];
@@ -242,10 +241,7 @@ async function readImage(read: () => Promise<string>) {
     return true;
   } catch (cause) {
     if (selection === imageSelection)
-      imageError.value =
-        cause instanceof Error
-          ? cause.message
-          : "That image could not be opened.";
+      imageError.value = errorMessage(cause, "That image could not be opened.");
   } finally {
     if (selection === imageSelection) imageReading.value = false;
   }
@@ -809,7 +805,7 @@ onBeforeUnmount(() => {
           :disabled="busy"
         />
         <div class="pages-side">
-          <span id="page-item-reorder-help" class="links-sr-only"
+          <span id="page-item-reorder-help" class="visually-hidden"
             >Use the arrow keys to move the item, or Home and End to move it to
             either end.</span
           >
@@ -822,7 +818,7 @@ onBeforeUnmount(() => {
             <p v-if="draft.links.some((link) => link.pinned)" class="muted">
               Pinned links appear first on your public page.
             </p>
-            <span class="links-sr-only" role="status">{{
+            <span class="visually-hidden" role="status">{{
               linkOrderStatus
             }}</span>
             <ul
@@ -914,7 +910,7 @@ onBeforeUnmount(() => {
             aria-labelledby="page-featured-title"
           >
             <legend id="page-featured-title">Featured items</legend>
-            <span class="links-sr-only" role="status">{{
+            <span class="visually-hidden" role="status">{{
               featuredOrderStatus
             }}</span>
             <ul
@@ -1416,16 +1412,6 @@ onBeforeUnmount(() => {
 .links-add span {
   margin-inline-end: 4px;
   font-size: 1.1em;
-}
-.links-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 @media (max-width: 600px) {
   .link-row {

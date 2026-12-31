@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { ref } from "vue";
 import { signOutBrowser } from "../../shared/session";
 
@@ -10,8 +11,7 @@ async function signOut() {
   try {
     await signOutBrowser();
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not sign out.";
+    error.value = errorMessage(cause, "Could not sign out.");
     busy.value = false;
   }
 }

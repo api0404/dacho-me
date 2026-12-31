@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
@@ -63,8 +64,7 @@ async function load(more = false) {
     }
   } catch (cause) {
     if (!request.signal.aborted)
-      error.value =
-        cause instanceof Error ? cause.message : "Could not load measurements.";
+      error.value = errorMessage(cause, "Could not load measurements.");
   } finally {
     if (!request.signal.aborted) busy.value = false;
   }

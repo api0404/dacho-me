@@ -1,3 +1,4 @@
+import { shiftDay, weekStart } from "../../shared/calendar.ts";
 import { formatDuration } from "../../shared/format.ts";
 
 export interface SleepTimes {
@@ -50,11 +51,6 @@ export const sleepTime = (time: string | null) =>
 export const sleepRange = (times: SleepTimes) =>
   sleepTime(times.bedtime) + " – " + sleepTime(times.wake);
 
-const DAY = 86_400_000;
-const shiftDay = (day: string, count: number) =>
-  new Date(Date.parse(day + "T00:00:00Z") + count * DAY)
-    .toISOString()
-    .slice(0, 10);
 /** Minutes after the noon before the night, so evenings sort before mornings. */
 const sinceNoon = (time: string) => (minutesOf(time) + 720) % 1440;
 const fromNoon = (minutes: number) => {
@@ -147,17 +143,15 @@ export function sleepChart(nights: readonly SleepNight[]) {
 
 /** Weekly means from the first confirmed week on; empty weeks stay empty. */
 export function sleepWeeks(overview: SleepOverview, count = 12) {
-  const weekOf = (day: string) =>
-    shiftDay(day, -((new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7));
   const values = new Map<string, number[]>();
   for (const night of overview.nights) {
     if (!night.confirmed) continue;
-    const week = weekOf(night.day);
+    const week = weekStart(night.day);
     values.set(week, [...(values.get(week) ?? []), night.confirmed.minutes!]);
   }
   const first = [...values.keys()].sort()[0];
   if (!first) return [];
-  const latest = weekOf(overview.day);
+  const latest = weekStart(overview.day);
   return Array.from({ length: count }, (_, index) =>
     shiftDay(latest, (index + 1 - count) * 7),
   )

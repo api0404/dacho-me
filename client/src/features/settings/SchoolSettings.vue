@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { accountTimezone } from "../../shared/calendar";
+import { copyText } from "../../shared/clipboard";
+import { formatDateTime, formatDateOf, displayDay } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -85,7 +89,7 @@ async function act(action: () => Promise<Status>, done = "") {
     status.value = await action();
     notice.value = done;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "School request failed.";
+    error.value = errorMessage(e, "School request failed.");
   } finally {
     busy.value = false;
   }
@@ -151,12 +155,8 @@ async function savePreferences() {
 }
 async function copyFeed(url: string) {
   error.value = notice.value = "";
-  try {
-    await navigator.clipboard.writeText(url);
-    notice.value = "Calendar link copied.";
-  } catch {
-    error.value = "Could not copy. Select the link and copy it manually.";
-  }
+  if (await copyText(url)) notice.value = "Calendar link copied.";
+  else error.value = "Could not copy. Select the link and copy it manually.";
 }
 async function replaceFeed() {
   if (
@@ -172,12 +172,13 @@ async function replaceFeed() {
 }
 const when = (item: Status["upcoming"][number]) =>
   item.day
-    ? new Date(item.day + "T12:00:00").toLocaleDateString([], {
+    ? displayDay(item.day, {
         weekday: "short",
         day: "numeric",
         month: "short",
       })
     : new Date(item.startsAt).toLocaleString([], {
+        timeZone: accountTimezone.value,
         weekday: "short",
         day: "numeric",
         month: "short",
@@ -224,7 +225,7 @@ const when = (item: Status["upcoming"][number]) =>
       <p v-if="row.state?.lastError" role="status">{{ row.state.lastError }}</p>
       <p v-if="row.state" class="muted">
         Last successful sync ·
-        {{ new Date(row.state.lastSuccess).toLocaleString() }}
+        {{ formatDateTime(row.state.lastSuccess) }}
       </p>
       <div class="page-toolbar-controls">
         <button
@@ -333,8 +334,8 @@ const when = (item: Status["upcoming"][number]) =>
       <SectionHeading title="Coming up" />
       <p v-if="status.timetable" class="muted">
         Timetable: {{ status.timetable.lessons }} lesson blocks until
-        {{ new Date(status.timetable.until).toLocaleDateString() }}. Regular
-        lessons are only in the calendar feed.
+        {{ formatDateOf(status.timetable.until) }}. Regular lessons are only in
+        the calendar feed.
       </p>
       <p v-if="!status.total" class="muted">
         No exams, deadlines or changes coming up.

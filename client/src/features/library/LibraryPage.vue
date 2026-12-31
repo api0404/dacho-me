@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyText } from "../../shared/clipboard";
+import { errorMessage } from "../../shared/errorMessage";
 import { navigate } from "../../shared/navigation";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { mobile } from "../../shared/mobile/runtime";
@@ -9,13 +11,13 @@ import { browserSession } from "../../shared/browserSession";
 import { signInUrl } from "../../shared/session";
 import { usePageRefresh } from "../../shared/pageRefresh";
 import { useLocationHash } from "../../shared/useLocationHash";
-import { toast as appToast } from "../../shared/mobile/toast";
+import { toast } from "../../shared/mobile/toast";
 import LibraryCollections from "./LibraryCollections.vue";
 import LibraryFiles from "./LibraryFiles.vue";
 import LibraryLinks from "./LibraryLinks.vue";
 import LibraryQrDialog from "./LibraryQrDialog.vue";
 import LibraryUpload from "./LibraryUpload.vue";
-import { failure, provideLibrary, useLibraryStore } from "./library-store";
+import { provideLibrary, useLibraryStore } from "./library-store";
 import "./library.css";
 import "./files-layout.css";
 
@@ -34,30 +36,15 @@ const view = computed(() =>
     ? "upload"
     : (tabs.find((tab) => tab.id === hash.value)?.id ?? "library"),
 );
-const toastText = ref("");
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-function toast(text: string) {
-  if (mobile.value) {
-    appToast(text);
-    return;
-  }
-  toastText.value = text;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toastText.value = ""), 1800);
-}
 const qrDialog = ref<InstanceType<typeof LibraryQrDialog>>();
 const store = useLibraryStore(toast);
 provideLibrary({
   store,
   toast,
   async copy(text, fallback) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast("Copied");
-    } catch (error) {
-      if (fallback) fallback();
-      else toast(failure(error));
-    }
+    if (await copyText(text)) toast("Copied");
+    else if (fallback) fallback();
+    else toast("Could not copy. Select the text and copy it manually.");
   },
   showQr: (kind, item) => void qrDialog.value?.open(kind, item),
 });
@@ -95,12 +82,7 @@ onMounted(async () => {
     };
     openView();
   } catch (error) {
-    if (mounted)
-      toast(
-        error instanceof Error
-          ? error.message
-          : "Could not check your session.",
-      );
+    if (mounted) toast(errorMessage(error, "Could not check your session."));
   } finally {
     sessionPending.value = false;
   }
@@ -117,7 +99,6 @@ usePageRefresh(
 onBeforeUnmount(() => {
   mounted = false;
   store.dispose();
-  clearTimeout(toastTimer);
 });
 </script>
 
@@ -168,9 +149,6 @@ onBeforeUnmount(() => {
         <LibraryLinks :hidden="view !== 'links'" :active="view === 'links'" />
       </div>
     </main>
-    <div v-show="toastText" id="toast" class="toast" role="status">
-      {{ toastText }}
-    </div>
     <LibraryQrDialog ref="qrDialog" />
   </div>
 </template>

@@ -1,7 +1,7 @@
 import { accountTimezone } from "../../shared/account-calendar.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift, today } from "../../shared/calendar.js";
+import { shiftDay, today } from "../../shared/calendar.js";
 import type { Scope } from "../integrations/oauth.js";
 import {
   dates,
@@ -75,7 +75,10 @@ export function resolveRange(
 ) {
   const result =
     "lastDays" in input
-      ? dates({ start: shift(localToday, 1 - input.lastDays), end: localToday })
+      ? dates({
+          start: shiftDay(localToday, 1 - input.lastDays),
+          end: localToday,
+        })
       : dates(input, 30, localToday);
   if (result.end > localToday)
     throw new HttpError(400, "Analytics cannot include future dates.");
@@ -136,8 +139,8 @@ function makePoint(
     if (value !== null) values.push(value);
   } else {
     for (const day of anchor.days) {
-      const last = shift(day, dayOffset(expr)),
-        first = shift(last, 1 - (expr.window?.days ?? 1));
+      const last = shiftDay(day, dayOffset(expr)),
+        first = shiftDay(last, 1 - (expr.window?.days ?? 1));
       const days = localDays(first, last);
       expected += days.length;
       const window: number[] = [];
@@ -171,7 +174,7 @@ function makePoint(
 }
 function periodKey(day: string, grain: Grain) {
   if (grain === "week")
-    return shift(day, -((new Date(day + "T12:00Z").getUTCDay() + 6) % 7));
+    return shiftDay(day, -((new Date(day + "T12:00Z").getUTCDay() + 6) % 7));
   if (grain === "month") return day.slice(0, 7) + "-01";
   return day;
 }
@@ -275,8 +278,11 @@ export async function plan(
     sourceEnd: string;
   }[] = [];
   for (const { expr, metric } of resolved) {
-    const first = shift(start, dayOffset(expr) + 1 - (expr.window?.days ?? 1));
-    const last = shift(end, dayOffset(expr));
+    const first = shiftDay(
+      start,
+      dayOffset(expr) + 1 - (expr.window?.days ?? 1),
+    );
+    const last = shiftDay(end, dayOffset(expr));
     const journalSession =
       session && metric.source === "journal" && !expr.window && !expr.lagDays;
     const sourceEnd = last > localToday ? localToday : last;
@@ -286,7 +292,7 @@ export async function plan(
         "Requested alignment has no elapsed source dates.",
       );
     const chunked = isChunked(metric);
-    if (chunked && sourceEnd > shift(first, chunkedRangeDays - 1))
+    if (chunked && sourceEnd > shiftDay(first, chunkedRangeDays - 1))
       throw new HttpError(
         400,
         `Place and digital sources allow at most ${chunkedRangeDays} days including lookback.`,
@@ -294,8 +300,8 @@ export async function plan(
     let series: Series | undefined;
     for (let cursor = first; cursor <= sourceEnd;) {
       const bound =
-        chunked && shift(cursor, 29) < sourceEnd
-          ? shift(cursor, 29)
+        chunked && shiftDay(cursor, 29) < sourceEnd
+          ? shiftDay(cursor, 29)
           : sourceEnd;
       const part = await readSeries(
         user,
@@ -316,7 +322,7 @@ export async function plan(
         series.samples.push(...part.samples);
         series.warnings = [...new Set([...series.warnings, ...part.warnings])];
       }
-      cursor = shift(bound, 1);
+      cursor = shiftDay(bound, 1);
     }
     if (!series) throw new HttpError(400, "No source range.");
     if (series.samples.length > 5000)

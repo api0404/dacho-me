@@ -5,7 +5,7 @@ import {
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import { activityCalendar, defaultActivityZone } from "../activity/model.js";
 import {
   activityDiagnostics,
@@ -92,7 +92,7 @@ function buckets(start: string, end: string, granularity: Granularity) {
     const weekday = new Date(day + "T12:00Z").getUTCDay();
     const key =
       granularity === "week"
-        ? shift(day, -((weekday + 6) % 7))
+        ? shiftDay(day, -((weekday + 6) % 7))
         : granularity === "month"
           ? day.slice(0, 7) + "-01"
           : day;
@@ -361,7 +361,7 @@ export function registerTrackerTools(
             14,
             activityCalendar(timezone).dayAt(Date.now()),
           );
-          if (input.includeHours && end > shift(start, 30))
+          if (input.includeHours && end > shiftDay(start, 30))
             throw new HttpError(
               400,
               "Hour buckets are available for up to 31 days per call.",
@@ -535,9 +535,9 @@ export function registerTrackerTools(
             const diagnostic = await activityDiagnostics(user);
             const timezone = await activityZone(user);
             const localToday = activityCalendar(timezone).dayAt(Date.now());
-            const day = input.day ?? shift(localToday, -1);
+            const day = input.day ?? shiftDay(localToday, -1);
             const [recent, requested] = await Promise.allSettled([
-              readActivityDays(user, shift(localToday, -29), localToday),
+              readActivityDays(user, shiftDay(localToday, -29), localToday),
               readActivityDays(user, day, day),
             ]);
             const latest =
@@ -582,7 +582,7 @@ export function registerTrackerTools(
           tasks.nutrition = async () => {
             const days = await nutritionDays(
               user,
-              shift(await accountToday(user), -29),
+              shiftDay(await accountToday(user), -29),
               await accountToday(user),
             );
             return {

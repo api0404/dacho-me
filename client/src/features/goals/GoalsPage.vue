@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import DatePicker from "../../shared/DatePicker.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRecordRefresh } from "../../shared/useRecordRefresh";
@@ -121,10 +122,7 @@ async function loadVersions(event: Event, goal: EvaluatedGoal) {
     );
     versions.value = { goal: goal.id, items };
   } catch (cause) {
-    toast(
-      cause instanceof Error ? cause.message : "Could not load versions.",
-      "error",
-    );
+    toast(errorMessage(cause, "Could not load versions."), "error");
   }
 }
 const milestoneDraft = ref({ id: "", name: "", deadline: "", booking: "" });
@@ -158,8 +156,7 @@ async function load() {
     });
     refresh.freshness.markFresh(version);
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not load goals.";
+    error.value = errorMessage(cause, "Could not load goals.");
   } finally {
     loading.value = false;
   }
@@ -174,8 +171,7 @@ async function run(action: () => Promise<unknown>, message: string) {
     toast(message);
     await load();
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not save your change.";
+    error.value = errorMessage(cause, "Could not save your change.");
     toast(error.value, "error");
   } finally {
     busy.value = false;

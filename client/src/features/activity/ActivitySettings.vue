@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { formatDateTime } from "../../shared/format";
 import { publicOrigin } from "../../shared/hosts";
 import ActivityKeyForm from "./ActivityKeyForm.vue";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
@@ -11,6 +13,9 @@ import {
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
+const { busy, error, notice, run } = useAction(
+  "Could not update Activity settings.",
+);
 
 interface Key {
   id: string;
@@ -54,9 +59,6 @@ function saveShortcut() {
   }
 }
 const keyForm = ref<InstanceType<typeof ActivityKeyForm>>();
-const busy = ref(false);
-const error = ref("");
-const notice = ref("");
 const activeKeys = computed(
   () => settings.value?.keys.filter((key) => !key.revokedAt) ?? [],
 );
@@ -64,30 +66,10 @@ const previousKeys = computed(
   () => settings.value?.keys.filter((key) => key.revokedAt) ?? [],
 );
 const endpoint = publicOrigin + "/api/activity/sync";
-const dateTime = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-const stamp = (iso: string) => dateTime.format(Date.parse(iso));
+const stamp = (iso: string) => formatDateTime(iso);
 
 async function read() {
   settings.value = await apiJson<Settings>("/activity/settings");
-}
-
-async function run(action: () => Promise<void>) {
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await action();
-  } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not update Activity settings.";
-  } finally {
-    busy.value = false;
-  }
 }
 
 const revoke = (key: Key) => {

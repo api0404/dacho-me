@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import DatePicker from "../../shared/DatePicker.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
 import { useViewPreference } from "../../shared/mobile/preferences";
@@ -192,7 +193,7 @@ const optionsDay = computed(() =>
   history.value?.find((item) => item.day === optionsDate.value),
 );
 const errorText = (cause: unknown) =>
-  cause instanceof Error ? cause.message : "Could not load nutrition data.";
+  errorMessage(cause, "Could not load nutrition data.");
 
 watch(locationHash, changeTab);
 watch(

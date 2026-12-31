@@ -1,3 +1,4 @@
+import { calendarFor } from "../../shared/calendar.js";
 export type SourceId = "webuntis" | "moodle";
 export type SchoolItem = {
   id: string;
@@ -64,9 +65,4 @@ export function schoolTime(day: string, time = "00:00"): Date {
   return new Date(wall - offset(wall - offset(wall)));
 }
 export const schoolDay = (at: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: schoolZone }).format(at);
-export function addDays(day: string, days: number) {
-  const next = new Date(day + "T00:00:00Z");
-  next.setUTCDate(next.getUTCDate() + days);
-  return next.toISOString().slice(0, 10);
-}
+  calendarFor(schoolZone).dayAt(at.getTime());

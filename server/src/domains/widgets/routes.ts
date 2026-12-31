@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import { accountOrAddress } from "../../shared/client-address.js";
 import { registerWidgetDeviceRoutes } from "./device-routes.js";
 import { registerWidgetStudioRoutes } from "./studio-routes.js";
@@ -37,11 +38,7 @@ export async function registerWidgetRoutes(app: FastifyInstance) {
   });
   const browser = { onRequest: requireBrowser };
   const rate = { rateLimit: { max: 30, timeWindow: "1 minute" } };
-  const input = <T>(schema: z.ZodType<T>, raw: unknown): T => {
-    const result = schema.safeParse(raw);
-    if (!result.success) throw new HttpError(400, "Invalid widget input.");
-    return result.data;
-  };
+  const input = inputParser("Invalid widget input.");
   app.get<{ Params: { widget: string } }>(
     "/widgets/v1/data/:widget",
     { config: rate },

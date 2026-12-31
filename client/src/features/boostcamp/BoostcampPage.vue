@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateOf, formatDateTime, formatTime } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -40,22 +42,9 @@ const results = {
   review: "Needs review",
   failed: "Failed",
 };
-const clock = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-});
-const calendar = new Intl.DateTimeFormat(undefined, {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-const dateAndTime = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-const time = (value: string) => clock.format(new Date(value));
-const date = (value: string) => calendar.format(new Date(value));
-const timestamp = (value: string) => dateAndTime.format(new Date(value));
+const time = (value: string) => formatTime(value);
+const date = (value: string) => formatDateOf(value);
+const timestamp = (value: string) => formatDateTime(value);
 const reviewReasons: Record<string, string> = {
   exercise_identity_conflict:
     "The exercise could not be matched to its existing training records.",
@@ -118,8 +107,7 @@ async function syncNow() {
     });
     statusUnavailable.value = false;
   } catch (error) {
-    message.value =
-      error instanceof Error ? error.message : "Could not start sync.";
+    message.value = errorMessage(error, "Could not start sync.");
   } finally {
     starting.value = false;
   }

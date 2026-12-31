@@ -1,3 +1,5 @@
+import { accountTimezone } from "./calendar.ts";
+
 // English interface labels; numbers and calendar dates follow the browser locale.
 const numbers = new Map<number, Intl.NumberFormat>();
 const dates = new Intl.DateTimeFormat(undefined, {
@@ -48,3 +50,32 @@ export const formatDate = (day: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))
     ? dates.format(new Date(day + "T12:00:00Z"))
     : "No date";
+/** A calendar day in a chosen style, such as "Monday, 4 May". */
+export const displayDay = (
+  day: string,
+  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
+) =>
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(
+    new Date(day + "T00:00:00Z"),
+  );
+
+// Instants follow the account calendar, not the time zone of this device.
+type Instant = string | number | Date;
+export const formatTime = (value: Instant, zone = accountTimezone.value) =>
+  new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: zone,
+  }).format(new Date(value));
+export const formatDateTime = (value: Instant, zone = accountTimezone.value) =>
+  new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: zone,
+  }).format(new Date(value));
+/** The date of an instant. Use formatDate for a calendar day. */
+export const formatDateOf = (value: Instant, zone = accountTimezone.value) =>
+  new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeZone: zone,
+  }).format(new Date(value));

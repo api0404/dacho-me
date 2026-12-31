@@ -5,7 +5,7 @@ import { disposablePostgres } from "../../scripts/fixtures/disposable-postgres.m
 import { browser, seedAccount, signIn } from "./accounts.mjs";
 import { oauth, rpc } from "./oauth.mjs";
 
-let fixture, pool, app, headers, others, today, shift, token;
+let fixture, pool, app, headers, others, today, shiftDay, token;
 const user = "nutrient-view-owner";
 const value = (amount, unit) => ({ value: amount, unit, ...(amount === null && { raw: "-" }) });
 const reference = (vitaminD, epa, dha, b6) => ({ VITD: value(vitaminD, "µg"), "F20:5CN3": value(epa, "g"),
@@ -72,7 +72,7 @@ before(async () => {
   app = await fixture.startApp();
   ({ headers } = await signIn(app, await seedAccount(pool, user, { nutrition: true })));
   ({ headers: others } = await signIn(app, await seedAccount(pool, "nutrient-view-none", {})));
-  ({ shift } = await import("../../dist/src/shared/calendar.js"));
+  ({ shiftDay } = await import("../../dist/src/shared/calendar.js"));
   ({ today } = await get("nutrient-profile"));
   ({ access_token: token } = await oauth(app).connect(headers, "nutrition:read"));
 });
@@ -85,14 +85,14 @@ test("the profile starts empty, is validated and never stores the age group", as
   assert.equal((await setSource("who")).statusCode, 400);
   const blank = await app.inject({ url: "/account/personal-details", headers });
   assert.deepEqual(blank.json(), { birthDate: null, sex: null });
-  for (const change of [{ sex: "x" }, { sex: undefined }, { birthDate: "2020-02-30" }, { birthDate: shift(today, 1) }, { birthDate: "1800-01-01" }])
+  for (const change of [{ sex: "x" }, { sex: undefined }, { birthDate: "2020-02-30" }, { birthDate: shiftDay(today, 1) }, { birthDate: "1800-01-01" }])
     assert.equal((await put("/account/personal-details", { birthDate: "2000-01-01", sex: "male", ...change })).statusCode, 400, JSON.stringify(change));
   const group = async birthDate => {
     assert.deepEqual((await setPerson(birthDate, "male")).json(), { birthDate, sex: "male" });
     return (await get("nutrient-profile")).group;
   };
   const birthday = Number(today.slice(0, 4)) - 19 + today.slice(4);
-  const eve = Number(today.slice(0, 4)) - 19 + shift(today, 1).slice(4);
+  const eve = Number(today.slice(0, 4)) - 19 + shiftDay(today, 1).slice(4);
   if (!today.endsWith("12-31") && !/02-2[89]$/.test(today)) {
     assert.deepEqual(await group(eve), { from: 15, to: 18 });
     assert.deepEqual(await group(birthday), { from: 19, to: 24 });
@@ -134,17 +134,17 @@ test("accounts without reference data, complete days or links get a reason inste
   await log(today, oats, 100);
   const running = await view();
   assert.deepEqual([running.referenceRelease, running.completeDays, running.nutrients], ["4.0", 0, []], "today is never included");
-  await log(shift(today, -8), unlinked, 100);
+  await log(shiftDay(today, -8), unlinked, 100);
   assert.deepEqual([(await view(30)).completeDays, (await view(30)).linkedFoods], [1, 0]);
 });
 
 test("amounts, sums, weeks, sources and texts come from complete days before today", async () => {
   await setSource("efsa");
   await setPerson("1990-05-05", "male");
-  await log(shift(today, -1), oats, 200);
-  await log(shift(today, -2), oats, 400);
-  await log(shift(today, -3), oats, 5000);
-  await app.inject({ method: "PUT", url: "/nutrition/day/completion", headers: { ...browser, ...headers }, payload: { day: shift(today, -3), complete: false } });
+  await log(shiftDay(today, -1), oats, 200);
+  await log(shiftDay(today, -2), oats, 400);
+  await log(shiftDay(today, -3), oats, 5000);
+  await app.inject({ method: "PUT", url: "/nutrition/day/completion", headers: { ...browser, ...headers }, payload: { day: shiftDay(today, -3), complete: false } });
   const first = await view();
   assert.equal(first.completeDays, 2);
   const { VITD, VITB6, EPADHA } = first.by;
@@ -160,14 +160,14 @@ test("amounts, sums, weeks, sources and texts come from complete days before tod
   assert.equal(first.unrated.find(item => item.name === "Fluoride").reason, "Only 0% has values, tap water is missing");
 
   assert.equal(VITD.weeks.length, 5);
-  assert.deepEqual([VITD.weeks[4].end, VITD.weeks[4].amount, VITD.weeks[4].days], [shift(today, -1), 3, 2]);
-  assert.equal(VITD.weeks[0].start, shift(today, -35));
+  assert.deepEqual([VITD.weeks[4].end, VITD.weeks[4].amount, VITD.weeks[4].days], [shiftDay(today, -1), 3, 2]);
+  assert.equal(VITD.weeks[0].start, shiftDay(today, -35));
   assert.deepEqual([VITD.weeks[0].amount, VITD.weeks[3].amount], [null, null], "no entries and no links both stay unknown");
 
   assert.deepEqual(first.portions.map(portion => portion.code), ["T410100", "T102100"], "an unknown value hides the portion");
   assert.deepEqual(first.portions[0].adds, { VITD: 6, EPADHA: 2250 });
 
-  await log(shift(today, -4), fish, 100);
+  await log(shiftDay(today, -4), fish, 100);
   const second = await view();
   assert.equal(second.by.VITD.text.includes("No fish"), false);
   assert.deepEqual(second.by.EPADHA.sources.map(source => source.foodId), [fish, oats]);
@@ -195,7 +195,7 @@ test("amounts, sums, weeks, sources and texts come from complete days before tod
   assert.deepEqual([bare.epaDha.averagePerDay, bare.epaDha.assessment], [rated.epaDha.averagePerDay, null]);
   assert.deepEqual([bare.assessment.source, bare.assessment.ageGroup, bare.assessment.covered, bare.assessment.rated], ["EFSA", null, null, null]);
   assert.match(bare.assessment.note, /Date of birth and sex are missing/);
-  await setPerson(shift(today, -365 * 10), "female");
+  await setPerson(shiftDay(today, -365 * 10), "female");
   assert.match((await tool()).assessment.note, /no group for this age/);
   await setPerson(null, null);
   const unrated = await view();

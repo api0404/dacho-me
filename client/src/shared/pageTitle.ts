@@ -1,7 +1,7 @@
 import { normalizePath, pageForPath } from "./page.ts";
 import { settingsEntry } from "./settings.ts";
 
-const workspaceLabels = {
+export const workspaceLabels = {
   home: "Home",
   goals: "Goals",
   more: "More",

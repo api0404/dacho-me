@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatNumber } from "../../shared/format";
 import { computed } from "vue";
 import { lineSegments } from "../analytics/model";
 import WidgetPlot from "./WidgetPlot.vue";
@@ -22,11 +23,7 @@ const points = computed(() =>
             label: props.labels?.[i] || props.label,
             startsSegment: i === 0 || all[i - 1] == null,
             selected: props.area && i === all.length - 1,
-            values: [
-              new Intl.NumberFormat(undefined, {
-                maximumFractionDigits: 2,
-              }).format(v) + (props.unit ? " " + props.unit : ""),
-            ],
+            values: [formatNumber(v, 2) + (props.unit ? " " + props.unit : "")],
           },
         ],
   ),

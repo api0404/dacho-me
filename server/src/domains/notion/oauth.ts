@@ -1,5 +1,6 @@
+import { tokenHash } from "../../shared/security.js";
 import { appOrigin } from "../../shared/origins.js";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { postgresConnection } from "../../shared/postgres.js";
 import { seal, unseal } from "../../shared/credential-seal.js";
 import { HttpError } from "../../shared/errors.js";
@@ -9,8 +10,6 @@ export const notionOAuthCallback =
   appOrigin + "/api/notion-adapter/oauth/callback";
 const tokenEndpoint = "https://api.notion.com/v1/oauth/";
 const oauthVersion = "2026-03-11";
-const hash = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
 
 export function notionOAuthConfig() {
   const clientId = process.env.DACHO_NOTION_OAUTH_CLIENT_ID;
@@ -165,7 +164,7 @@ export async function oauthConnection(user: string) {
 }
 function fingerprint(connection: OAuthConnection | undefined) {
   return connection
-    ? hash(
+    ? tokenHash(
         JSON.stringify([
           connection.parent_id,
           connection.token_sealed,
@@ -190,8 +189,8 @@ export async function beginNotionOAuth(
         connection_fingerprint=excluded.connection_fingerprint,enable_commands=excluded.enable_commands,expires_at=excluded.expires_at`,
     [
       user,
-      hash(nonce),
-      hash(session),
+      tokenHash(nonce),
+      tokenHash(session),
       fingerprint(existing),
       enableCommands && !existing,
     ],
@@ -214,7 +213,7 @@ export async function consumeNotionOAuth(
       `DELETE FROM core.notion_oauth_attempts
        WHERE user_id=$1 AND state_hash=$2 AND session_hash=$3 AND expires_at>now()
        RETURNING connection_fingerprint,enable_commands`,
-      [user, hash(state), hash(session)],
+      [user, tokenHash(state), tokenHash(session)],
     )
   ).rows[0];
   if (!attempt)

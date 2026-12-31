@@ -1,4 +1,4 @@
-import { accountTimezone } from "../../shared/calendar.ts";
+import { accountTimezone, calendarDay } from "../../shared/calendar.ts";
 import { formatDate } from "../../shared/format.ts";
 export type Kind =
   "workout" | "nutrition_day" | "calendar_day" | "calendar_week";
@@ -122,13 +122,7 @@ export const scaleText = (
     .filter(Boolean)
     .join(" · ");
 export const timezone = () => accountTimezone.value;
-export const today = () =>
-  new Intl.DateTimeFormat("sv-SE", {
-    timeZone: timezone(),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+export const today = () => calendarDay();
 export function journalHref(
   kind?: Kind,
   target?: string,

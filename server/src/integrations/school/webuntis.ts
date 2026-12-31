@@ -1,3 +1,4 @@
+import { shiftDay } from "../../shared/calendar.js";
 // Read-only WebUntis access through the mobile app's QR login. The request
 // shapes follow the MIT-licensed homeassistant-WebUntis and SchoolUtils/WebUntis
 // projects. The API is unofficial.
@@ -5,7 +6,6 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type { Http } from "./http.js";
 import {
-  addDays,
   schoolDay,
   schoolTime,
   timetableKinds,
@@ -184,7 +184,7 @@ export function readHomework(value: unknown): SchoolItem[] {
         "Homework: " +
         (lessons?.find((l) => l.id === item.lessonId)?.subject || "School"),
       startsAt: schoolTime(item.dueDate),
-      endsAt: schoolTime(addDays(item.dueDate, 1)),
+      endsAt: schoolTime(shiftDay(item.dueDate, 1)),
       day: item.dueDate,
       detail: item.text,
     }));
@@ -402,11 +402,11 @@ export async function pullWebuntis(
   };
 
   const today = schoolDay(now),
-    from = addDays(today, -7),
+    from = shiftDay(today, -7),
     compact = (day: string) => day.replaceAll("-", "");
   const range = {
     startDate: compact(from),
-    endDate: compact(addDays(today, 120)),
+    endDate: compact(shiftDay(today, 120)),
   };
   const kinds: Pulled["kinds"] = {},
     unavailable: string[] = [];
@@ -450,13 +450,13 @@ export async function pullWebuntis(
     const lessons = new Map<string, Lesson>();
     // Large ranges are slow. Requests share a boundary day so none is missed.
     for (let part = 0; part < 3; part++) {
-      const start = addDays(from, part * 30);
+      const start = shiftDay(from, part * 30);
       try {
         for (const lesson of readTimetable(
           parseJson(
             await get("api/rest/view/v1/timetable/entries", {
               start,
-              end: addDays(start, 30),
+              end: shiftDay(start, 30),
               format: "4",
               resourceType: "STUDENT",
               resources: String(elemId),

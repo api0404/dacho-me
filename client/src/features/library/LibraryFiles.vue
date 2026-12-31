@@ -193,7 +193,7 @@ onUnmounted(() => {
 
 <template>
   <section id="library" class="section">
-    <h2 class="files-visually-hidden" tabindex="-1">Library</h2>
+    <h2 class="visually-hidden" tabindex="-1">Library</h2>
     <p
       id="storage-warning"
       class="storage-warning"

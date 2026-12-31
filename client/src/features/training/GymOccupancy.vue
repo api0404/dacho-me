@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { calendarDay } from "../../shared/calendar";
 import WidgetCard from "../home/WidgetCard.vue";
 import WidgetState from "../home/WidgetState.vue";
 import WidgetMetric from "../home/WidgetMetric.vue";
@@ -96,9 +97,7 @@ const timeFormatter = computed(
       hourCycle: "h23",
     }),
 );
-const dayFormatter = computed(
-  () => new Intl.DateTimeFormat("en-CA", { timeZone: timeZone.value }),
-);
+const localDay = (time: number) => calendarDay(time, timeZone.value);
 const localTime = (time: number) => timeFormatter.value.format(time);
 const latest = computed(() => data.value?.latest);
 const live = computed(() => {
@@ -173,14 +172,10 @@ const bars = computed(() => {
     data.value?.observed?.at(-1)?.start;
   if (anchor === undefined) return [];
 
-  const date = dayFormatter.value.format(anchor);
+  const date = localDay(anchor);
   let first = anchor;
-  while (dayFormatter.value.format(first - hour) === date) first -= hour;
-  for (
-    let start = first;
-    dayFormatter.value.format(start) === date;
-    start += hour
-  ) {
+  while (localDay(first - hour) === date) first -= hour;
+  for (let start = first; localDay(start) === date; start += hour) {
     if (!slots.has(start) && localTime(start).endsWith(":00"))
       slots.set(start, {
         start,
@@ -190,7 +185,7 @@ const bars = computed(() => {
       });
   }
   const day = [...slots.values()]
-    .filter((bar) => dayFormatter.value.format(bar.start) === date)
+    .filter((bar) => localDay(bar.start) === date)
     .sort((a, b) => a.start - b.start);
   const firstReading = day.findIndex((bar) => bar.percentage !== null);
   if (firstReading < 0) return [];
@@ -272,9 +267,7 @@ const gymAdvice = computed(() => {
     case "wait":
     case "forecast": {
       if (quieterStart.value === undefined) return "";
-      const tomorrow =
-        dayFormatter.value.format(advice.start) !==
-        dayFormatter.value.format(clock.value);
+      const tomorrow = localDay(advice.start) !== localDay(clock.value);
       return `${advice.kind === "wait" ? "Quieter at" : "Quiet forecast at"} ${localTime(advice.start)}${tomorrow ? " tomorrow" : ""}${props.standalone ? ` · ~${formatOccupancy(advice.percentage)}` : ""}`;
     }
   }

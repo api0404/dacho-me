@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -18,10 +19,7 @@ async function load() {
     ]);
     data.value = { ...metrics, ...rules };
   } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not load Journal settings.";
+    error.value = errorMessage(cause, "Could not load Journal settings.");
   }
 }
 onMounted(load);

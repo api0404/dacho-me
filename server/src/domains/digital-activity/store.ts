@@ -1,5 +1,6 @@
+import { tokenHash } from "../../shared/security.js";
 import { accountTimezone } from "../../shared/account-calendar.js";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   postgresConnection,
   postgresPool,
@@ -20,8 +21,6 @@ import {
 } from "./model.js";
 import { HOUR } from "../activity/model.js";
 
-const hash = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 const columns =
   'id,label,browser_enabled AS "browserEnabled",created_at AS "createdAt",revoked_at AS "revokedAt",last_contact_at AS "lastContactAt",last_success_at AS "lastSuccessAt",agent_version AS "agentVersion",source_version AS "sourceVersion"';
@@ -86,7 +85,7 @@ export async function createDevice(
 ) {
   const secret = token();
   const id = await inTransaction(postgresPool(), () =>
-    insertDevice(user, label, browserEnabled, hash(secret)),
+    insertDevice(user, label, browserEnabled, tokenHash(secret)),
   );
   return { id, token: secret };
 }
@@ -98,7 +97,7 @@ export async function startPairing(
   const code = token();
   await postgresConnection().query(
     "INSERT INTO digital_activity.pairing_requests(code_hash,token_hash,browser_enabled) VALUES($1,$2,$3) ON CONFLICT(token_hash) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, browser_enabled=excluded.browser_enabled",
-    [hash(code), credentialHash, browserEnabled],
+    [tokenHash(code), credentialHash, browserEnabled],
   );
   return { code };
 }
@@ -108,7 +107,7 @@ export async function pairingDetails(code: string) {
     rows: [request],
   } = await postgresConnection().query<{ browserEnabled: boolean }>(
     'SELECT browser_enabled AS "browserEnabled" FROM digital_activity.pairing_requests WHERE code_hash=$1 AND expires_at>now()',
-    [hash(code)],
+    [tokenHash(code)],
   );
   if (!request)
     throw new HttpError(
@@ -128,7 +127,7 @@ export async function approvePairing(
       rows: [request],
     } = await db.query<{ token_hash: string; browser_enabled: boolean }>(
       "DELETE FROM digital_activity.pairing_requests WHERE code_hash=$1 AND expires_at>now() RETURNING token_hash,browser_enabled",
-      [hash(code)],
+      [tokenHash(code)],
     );
     if (!request)
       throw new HttpError(
@@ -148,7 +147,7 @@ export async function rotate(user: string, id: string) {
   const secret = token();
   const result = await postgresConnection().query(
     "UPDATE digital_activity.devices SET token_hash=$3 WHERE user_id=$1 AND id=$2 AND revoked_at IS NULL",
-    [user, id, hash(secret)],
+    [user, id, tokenHash(secret)],
   );
   if (!result.rowCount) throw new HttpError(404, "Device unavailable.");
   return { id, token: secret };
@@ -206,7 +205,7 @@ async function withDevice<T>(
 ) {
   const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? "");
   if (!match) throw new HttpError(401, "Invalid device credential.");
-  const credential = hash(match[1]);
+  const credential = tokenHash(match[1]);
   const {
     rows: [candidate],
   } = await postgresConnection().query<{ user_id: string; id: string }>(
@@ -389,7 +388,7 @@ export async function ingest(
         results.push({ index, status: "rejected", code: "deleted_range" });
         continue;
       }
-      const digest = hash(JSON.stringify(p));
+      const digest = tokenHash(JSON.stringify(p));
       const {
         rows: [prior],
       } = await db.query<{ revision: string; payload_hash: string }>(

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { normalizeSearch } from "../../shared/searchText";
+import { accountTimezone, zonedInstant } from "../../shared/calendar";
+import { errorMessage } from "../../shared/errorMessage";
 import { formatDuration } from "../../shared/format";
 import { computed, onMounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
@@ -68,9 +71,7 @@ const visibleSessions = computed(() =>
     (s) =>
       linkedDay.value ||
       [s.title, s.sport, s.location, s.day].some((value) =>
-        value
-          ?.toLocaleLowerCase()
-          .includes(search.value.trim().toLocaleLowerCase()),
+        normalizeSearch(value ?? "").includes(normalizeSearch(search.value)),
       ),
   ),
 );
@@ -180,7 +181,7 @@ async function load(offset = 0) {
     refresh.freshness.markFresh(capture);
   } catch (e) {
     if (version === readVersion)
-      error.value = e instanceof Error ? e.message : "Could not load sessions.";
+      error.value = errorMessage(e, "Could not load sessions.");
   } finally {
     if (version === readVersion) loading.value = false;
   }
@@ -242,7 +243,7 @@ const timeLabel = (s: Session) => {
   const fmt = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
     minute: "2-digit",
-    ...(s.timezone ? { timeZone: s.timezone } : {}),
+    timeZone: s.timezone ?? accountTimezone.value,
   });
   return (
     fmt.format(new Date(s.startedAt)) +
@@ -318,9 +319,7 @@ async function save() {
           : {
               start: start.value,
               end: end.value,
-              timezone:
-                editing.value.timezone ??
-                Intl.DateTimeFormat().resolvedOptions().timeZone,
+              timezone: editing.value.timezone ?? accountTimezone.value,
             }
         : undefined;
       await apiJson(base + "/" + editing.value.id + "/annotations", {
@@ -343,16 +342,20 @@ async function save() {
     }
     if (Boolean(start.value) !== Boolean(end.value))
       throw Error("Enter both start and end.");
+    const startedAt = zonedInstant(day.value, start.value),
+      completedAt = zonedInstant(day.value, end.value);
+    if (start.value && end.value && !(startedAt && completedAt))
+      throw Error("This time is skipped by the clock change on that day.");
     const interval: {
       startedAt?: string;
       completedAt?: string;
       timezone?: string;
     } =
-      start.value && end.value
+      startedAt && completedAt
         ? {
-            startedAt: new Date(day.value + "T" + start.value).toISOString(),
-            completedAt: new Date(day.value + "T" + end.value).toISOString(),
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            startedAt: startedAt.toISOString(),
+            completedAt: completedAt.toISOString(),
+            timezone: accountTimezone.value,
           }
         : originalInterval.value &&
             day.value === editing.value?.day &&
@@ -384,8 +387,7 @@ async function save() {
     close();
     await load();
   } catch (e) {
-    editError.value =
-      e instanceof Error ? e.message : "Could not save activity.";
+    editError.value = errorMessage(e, "Could not save activity.");
   } finally {
     saving.value = false;
   }
@@ -397,7 +399,7 @@ async function remove(s: Session) {
     navigate("/training#all-sessions");
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not delete activity.";
+    error.value = errorMessage(e, "Could not delete activity.");
   }
 }
 const selected = ref<Session>();
@@ -413,8 +415,7 @@ watch(
       if (detailId.value === id) selected.value = s;
     } catch (e) {
       if (detailId.value === id)
-        detailError.value =
-          e instanceof Error ? e.message : "Activity unavailable.";
+        detailError.value = errorMessage(e, "Activity unavailable.");
     }
   },
   { immediate: true },
@@ -685,10 +686,7 @@ watch(editor, (open) => {
                 Manual times retained on sync.
               </template>
               Skiline duration is unchanged. ·
-              {{
-                editing?.timezone ??
-                Intl.DateTimeFormat().resolvedOptions().timeZone
-              }}
+              {{ editing?.timezone ?? accountTimezone }}
             </p>
             <label
               >Start<TimePicker

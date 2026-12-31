@@ -9,7 +9,7 @@ import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import { shiftDay } from "../activity/model.js";
-import { requireAnyModule } from "../identity/authorization.js";
+import { requireAppHost, requireAnyModule } from "../identity/authorization.js";
 import { modulesFor } from "../identity/modules.js";
 import { trainingAnalytics } from "../training/service.js";
 import {
@@ -180,7 +180,7 @@ export async function registerOwnTracks(app: FastifyInstance) {
 
 export async function registerPlacesRoutes(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
-    if (request.hostname !== appHostname) return reply.code(404).send();
+    await requireAppHost(request);
     await requireAnyModule("places")(request);
     reply.header("Referrer-Policy", "no-referrer");
   });

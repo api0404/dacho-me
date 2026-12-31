@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -32,11 +33,7 @@ import {
   testWidgetBindings,
 } from "./studio.js";
 
-const input = <T>(schema: z.ZodType<T>, value: unknown): T => {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new HttpError(400, "Invalid widget studio input.");
-  return parsed.data;
-};
+const input = inputParser("Invalid widget studio input.");
 const admin = async (request: FastifyRequest) => {
   await requireAdmin(request);
   await assertWidgetAdmin(request.principal!.id);

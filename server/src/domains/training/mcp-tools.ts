@@ -6,7 +6,7 @@ import {
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import {
   dateRange,
   dates,
@@ -457,7 +457,7 @@ export function registerTrainingTools(
         ];
         const next =
           Array.from({ length: 7 }, (_, index) =>
-            shift(window.end, index + 1),
+            shiftDay(window.end, index + 1),
           ).flatMap((day) =>
             program.days
               .filter(

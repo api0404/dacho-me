@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { formatDateTime } from "../../shared/format";
 import { onMounted, onUnmounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import ConnectionStatus from "./ConnectionStatus.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
+const { busy, error, notice, run: act } = useAction("RENPHO request failed.");
 type Status = {
   state: string;
   connected: boolean;
@@ -21,9 +24,6 @@ type Status = {
   };
 };
 const status = ref<Status>(),
-  error = ref(""),
-  busy = ref(false),
-  notice = ref(""),
   managing = ref(false);
 const email = ref(""),
   password = ref(""),
@@ -41,19 +41,6 @@ async function load() {
       }),
     );
   status.value = next;
-}
-async function act(action: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await action();
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "RENPHO request failed.";
-  } finally {
-    busy.value = false;
-  }
 }
 onMounted(() => {
   void act(load);
@@ -160,7 +147,7 @@ async function disconnect() {
       </p>
       <p v-if="status.lastSuccess">
         Last successful sync ·
-        {{ new Date(status.lastSuccess).toLocaleString() }}
+        {{ formatDateTime(status.lastSuccess) }}
       </p>
       <p v-if="status.lastError" role="status">
         {{

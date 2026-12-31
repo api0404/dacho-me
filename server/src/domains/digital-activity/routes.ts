@@ -8,7 +8,7 @@ import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
-import { requireAnyModule } from "../identity/authorization.js";
+import { requireAppHost, requireAnyModule } from "../identity/authorization.js";
 import {
   batchSchema,
   deviceInput,
@@ -118,7 +118,7 @@ export async function registerDigitalIntake(app: FastifyInstance) {
 }
 export async function registerDigitalActivity(app: FastifyInstance) {
   app.addHook("onRequest", async (r, reply) => {
-    if (r.hostname !== appHostname) return reply.code(404).send();
+    await requireAppHost(r);
     await requireAnyModule("digital_activity")(r);
     reply.header("Referrer-Policy", "no-referrer");
   });

@@ -1,3 +1,4 @@
+import { calendarDay, weekdayIndex, weekStart } from "../../shared/calendar.ts";
 import { formatDate } from "../../shared/format";
 import type { Session } from "../training/model";
 
@@ -90,7 +91,7 @@ export function heatmap(days: ActivityDay[], timezone: string) {
     Array.from({ length: 24 }, () => ({ total: 0, count: 0 })),
   );
   for (const day of days) {
-    const index = (new Date(dayStamp(day.day)).getUTCDay() + 6) % 7;
+    const index = weekdayIndex(day.day);
     for (const bucket of day.buckets) {
       if (!bucket.complete || bucket.steps === null) continue;
       const cell =
@@ -108,17 +109,11 @@ export function heatmap(days: ActivityDay[], timezone: string) {
 }
 
 export function trainingDays(sessions: Session[], timezone: string) {
-  const calendar = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
   return new Set(
     sessions.flatMap((session) => {
       const stamp = Date.parse(session.startedAt ?? session.completedAt ?? "");
       return Number.isFinite(stamp)
-        ? [calendar.format(stamp)]
+        ? [calendarDay(stamp, timezone)]
         : session.day
           ? [session.day]
           : [];
@@ -166,13 +161,8 @@ export function stepPeriods(
   history: ActivityHistory,
   period: "weekly" | "monthly",
 ) {
-  const key = (day: string) => {
-    if (period === "monthly") return day.slice(0, 7);
-    const stamp = dayStamp(day);
-    return new Date(stamp - ((new Date(stamp).getUTCDay() + 6) % 7) * DAY)
-      .toISOString()
-      .slice(0, 10);
-  };
+  const key = (day: string) =>
+    period === "monthly" ? day.slice(0, 7) : weekStart(day);
   const groups = new Map<string, ActivityDay[]>();
   for (const date of daysInRange(history.from, history.to))
     groups.set(key(date), []);

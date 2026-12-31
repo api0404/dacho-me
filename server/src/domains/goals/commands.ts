@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import {
   accountTimezone,
   accountToday,
@@ -43,15 +44,9 @@ const goalInput = z.object({
     .nullish(),
 });
 
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success)
-    throw new HttpError(
-      400,
-      parsed.error.issues[0]?.message ?? "Invalid goal details.",
-    );
-  return parsed.data;
-}
+const parse = inputParser(
+  (issues) => issues[0]?.message ?? "Invalid goal details.",
+);
 async function permission(user: string, type: Goal["type"]) {
   if (!supported(await modulesFor(user), type))
     throw new HttpError(403, "This goal type is not enabled for your account.");

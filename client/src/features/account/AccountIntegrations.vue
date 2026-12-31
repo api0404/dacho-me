@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { downloadFile } from "../../shared/download";
+import { copyText } from "../../shared/clipboard";
+import { formatDateOf } from "../../shared/format";
+import { errorMessage } from "../../shared/errorMessage";
 import { publicOrigin } from "../../shared/hosts";
 import { computed, nextTick, ref, watch } from "vue";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
@@ -53,13 +57,12 @@ async function loadKeys() {
     ).apiKeys;
     loaded.value = true;
   } catch (error) {
-    message.value =
-      error instanceof Error ? error.message : "Could not load upload keys.";
+    message.value = errorMessage(error, "Could not load upload keys.");
   } finally {
     keysLoading.value = false;
   }
 }
-const date = (value: number) => new Date(value).toLocaleDateString();
+const date = (value: number) => formatDateOf(value);
 
 function downloadShareX(key: IssuedKey) {
   const suffix = key.id.slice(0, 6);
@@ -82,16 +85,11 @@ function downloadShareX(key: IssuedKey) {
     URL: "{json:url}",
     ErrorMessage: "{json:error}",
   };
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(config, null, 2)], { type: "application/json" }),
+  downloadFile(
+    JSON.stringify(config, null, 2),
+    `dacho-${key.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${suffix}.sxcu`,
+    "application/json",
   );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `dacho-${key.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${suffix}.sxcu`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 async function createKey() {
@@ -117,10 +115,7 @@ async function createKey() {
     }
     await loadKeys();
   } catch (error) {
-    setupError.value =
-      error instanceof Error
-        ? error.message
-        : "Could not create the upload key.";
+    setupError.value = errorMessage(error, "Could not create the upload key.");
   } finally {
     busy.value = false;
   }
@@ -128,15 +123,10 @@ async function createKey() {
 
 async function copyKey() {
   if (!issued.value) return;
-  try {
-    await navigator.clipboard.writeText(issued.value.token);
+  if (await copyText(issued.value.token, tokenInput.value)) {
     setupError.value = "";
     message.value = "Key copied.";
-  } catch {
-    tokenInput.value?.focus();
-    tokenInput.value?.select();
-    setupError.value = "Select and copy the key manually.";
-  }
+  } else setupError.value = "Select and copy the key manually.";
 }
 
 async function revoke(key: ApiKeyRecord) {
@@ -150,8 +140,7 @@ async function revoke(key: ApiKeyRecord) {
     message.value = "Upload key revoked.";
     await loadKeys();
   } catch (error) {
-    message.value =
-      error instanceof Error ? error.message : "Could not revoke the key.";
+    message.value = errorMessage(error, "Could not revoke the key.");
   } finally {
     busy.value = false;
   }

@@ -1,7 +1,7 @@
+import { shiftDay } from "../../shared/calendar.js";
 // Reads Moodle's own calendar export link; no API token or password needed.
 import type { Http } from "./http.js";
 import {
-  addDays,
   schoolTime,
   SchoolError,
   type Pulled,
@@ -76,7 +76,7 @@ export function readMoodleCalendar(source: string): SchoolItem[] {
           endsAt: from.day
             ? to > from.at
               ? to
-              : schoolTime(addDays(from.day, 1))
+              : schoolTime(shiftDay(from.day, 1))
             : to > from.at
               ? to
               : from.at,

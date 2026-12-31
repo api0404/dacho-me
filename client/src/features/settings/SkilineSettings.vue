@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAction } from "../../shared/useAction";
+import { formatDateTime } from "../../shared/format";
 import { onMounted, onUnmounted, ref, computed } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -6,6 +8,12 @@ import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
 import SectionHeading from "../../shared/SectionHeading.vue";
 import ConnectionStatus from "../settings/ConnectionStatus.vue";
 import AppSheet from "../../shared/mobile/AppSheet.vue";
+const {
+  busy,
+  error,
+  notice,
+  run: act,
+} = useAction("Could not complete the action.");
 
 type Status = {
   state: string;
@@ -24,10 +32,7 @@ type Status = {
   };
 };
 const base = "/training/sports";
-const status = ref<Status>(),
-  busy = ref(false),
-  error = ref(""),
-  notice = ref("");
+const status = ref<Status>();
 const email = ref(""),
   code = ref(""),
   codeSent = ref(false),
@@ -75,20 +80,6 @@ async function loadStatus() {
       changed();
   } finally {
     loading = false;
-  }
-}
-async function act(action: () => Promise<void>) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await action();
-  } catch (e) {
-    error.value =
-      e instanceof Error ? e.message : "Could not complete the action.";
-  } finally {
-    busy.value = false;
   }
 }
 onMounted(() => {
@@ -253,12 +244,12 @@ async function disconnect() {
           </p>
           <p v-if="progress.lastCompletedAt" class="muted">
             History checked ·
-            {{ new Date(progress.lastCompletedAt).toLocaleString() }}
+            {{ formatDateTime(progress.lastCompletedAt) }}
           </p>
         </template>
         <p v-if="status.lastSuccess" class="muted">
           Last successful sync ·
-          {{ new Date(status.lastSuccess).toLocaleString() }}
+          {{ formatDateTime(status.lastSuccess) }}
         </p>
       </template>
       <a href="/training#all-sessions">View activity history</a>

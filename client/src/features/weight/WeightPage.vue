@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import RowMenu from "../../shared/RowMenu.vue";
 import DatePicker from "../../shared/DatePicker.vue";
 import PeriodSelector from "../../shared/PeriodSelector.vue";
@@ -186,7 +187,7 @@ const sourceNames: Record<string, string> = {
   Import: "Import",
 };
 const failure = (cause: unknown) =>
-  cause instanceof Error ? cause.message : "Could not update Weight.";
+  errorMessage(cause, "Could not update Weight.");
 
 async function load(quiet = false, refreshSettings = false) {
   const request = ++requestId,
@@ -359,10 +360,7 @@ async function syncRenphoOnPull() {
     if (stillOnWeight()) toast("RENPHO sync queued.");
   } catch (cause) {
     if (stillOnWeight())
-      toast(
-        cause instanceof Error ? cause.message : "Could not queue RENPHO sync.",
-        "error",
-      );
+      toast(errorMessage(cause, "Could not queue RENPHO sync."), "error");
   }
 }
 

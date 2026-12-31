@@ -2,7 +2,7 @@ import {
   accountTimezone,
   accountToday,
 } from "../../shared/account-calendar.js";
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import { sleepObservations } from "../activity/sleep-store.js";
 import { observations, type Metric } from "../analytics/daily.js";
 import type { Goal } from "../goals/model.js";
@@ -39,8 +39,8 @@ const weekly =
     const { values, failures } = await observations(
       user,
       [metric],
-      shift(today, -WEEK),
-      shift(today, -1),
+      shiftDay(today, -WEEK),
+      shiftDay(today, -1),
     );
     const failure = Object.values(failures)[0];
     if (failure) throw new Error(failure);
@@ -86,7 +86,7 @@ export const liveValues = {
     label: "Latest weight",
     scope: "body:read",
     read: async ({ user, today }) => {
-      const latest = (await weights(user, shift(today, -365), today)).at(-1);
+      const latest = (await weights(user, shiftDay(today, -365), today)).at(-1);
       return latest ? `${number(latest.kg, 2)} kg (${latest.day})` : null;
     },
   },
@@ -94,7 +94,7 @@ export const liveValues = {
     label: "Weight, 7-day average",
     scope: "body:read",
     read: async ({ user, today }) => {
-      const days = await weights(user, shift(today, 1 - WEEK), today);
+      const days = await weights(user, shiftDay(today, 1 - WEEK), today);
       return days.length
         ? `${number(mean(days.map((day) => day.kg)), 1)} kg (${days.length} of ${WEEK} days)`
         : null;
@@ -130,7 +130,7 @@ export const liveValues = {
       const nights = await sleepObservations(
         user,
         "sleep.duration",
-        shift(today, 1 - WEEK),
+        shiftDay(today, 1 - WEEK),
         today,
       );
       if (!nights.length) return null;
@@ -143,7 +143,7 @@ export const liveValues = {
     scope: "training:read",
     read: async ({ user, today }) => {
       const { sessions } = await trainingHistory(user, {
-        start: shift(today, -365),
+        start: shiftDay(today, -365),
         end: today,
       });
       const last = sessions

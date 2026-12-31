@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { reactive, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import FoodComposition from "./FoodComposition.vue";
@@ -48,8 +49,7 @@ async function save() {
     );
     emit("saved");
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not save this food.";
+    error.value = errorMessage(cause, "Could not save this food.");
   } finally {
     busy.value = false;
   }

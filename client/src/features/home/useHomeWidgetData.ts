@@ -1,3 +1,5 @@
+import { shiftDay } from "../../shared/calendar.ts";
+import { errorMessage } from "../../shared/errorMessage.ts";
 import { reactive, ref, watch, type Ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { appUser, loadAccess } from "../../shared/mobile/access";
@@ -27,7 +29,7 @@ import type { Measurement, WeightSettings } from "../weight/model";
 import type { ActivityHistory } from "../activity/model";
 import type { SleepOverview } from "../activity/sleep";
 import type { Analytics } from "../training/model";
-import { dateAt, homeDiscoveryRange } from "./model";
+import { homeDiscoveryRange } from "./model";
 import { homeReadSourceKeys, type homeReadNeeds } from "./layout";
 import type { HomeExtraData, DigitalReport } from "./widgetModels";
 
@@ -157,10 +159,7 @@ export function useHomeWidgetData(
       } catch (cause) {
         if (version === revision) {
           sourceReady[key] = false;
-          errors[key] =
-            cause instanceof Error
-              ? cause.message
-              : "Could not refresh this summary.";
+          errors[key] = errorMessage(cause, "Could not refresh this summary.");
         }
       } finally {
         if (version === revision) {
@@ -208,7 +207,7 @@ export function useHomeWidgetData(
         ? card("placesCoverage", async () => {
             const report = await apiJson<PlacesAnalysis>(
               "/places/history?from=" +
-                dateAt(selectedDay, -6) +
+                shiftDay(selectedDay, -6) +
                 "&to=" +
                 selectedDay,
               { cache: "no-store" },
@@ -225,7 +224,7 @@ export function useHomeWidgetData(
         ? card("digitalCoverage", async () => {
             const report = await apiJson<DigitalReport>(
               "/digital-activity/overview?from=" +
-                dateAt(selectedDay, -6) +
+                shiftDay(selectedDay, -6) +
                 "&to=" +
                 selectedDay,
               { cache: "no-store" },
@@ -242,7 +241,7 @@ export function useHomeWidgetData(
         ? card("journalCoverage", async () => {
             const data = await apiJson<{ items: JournalEntry[] }>(
               "/journal/entries?start=" +
-                dateAt(selectedDay, -6) +
+                shiftDay(selectedDay, -6) +
                 "&end=" +
                 selectedDay +
                 "&limit=30",
@@ -310,9 +309,9 @@ export function useHomeWidgetData(
               options.showScreenTime()
                 ? apiJson<DigitalReport>(
                     "/digital-activity/overview?from=" +
-                      dateAt(selectedDay, -7) +
+                      shiftDay(selectedDay, -7) +
                       "&to=" +
-                      dateAt(selectedDay, -1),
+                      shiftDay(selectedDay, -1),
                     { cache: "no-store" },
                   ).catch(() => undefined)
                 : Promise.resolve(undefined),

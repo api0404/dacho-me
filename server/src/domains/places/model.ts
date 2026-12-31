@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import { appOrigin } from "../../shared/origins.js";
 import { z } from "zod";
 import { activityCalendar, calendarDate, shiftDay } from "../activity/model.js";
@@ -190,11 +191,7 @@ export type Event = {
   transition: "enter" | "leave" | null;
   radius: number | null;
 };
-export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new HttpError(400, "Invalid Places data.");
-  return result.data;
-}
+export const parse = inputParser("Invalid Places data.");
 
 export function dateRange(
   timezone: string,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from "./clipboard";
 import AppIcon from "./mobile/AppIcon.vue";
 import { nextTick, onBeforeUnmount, ref } from "vue";
 const props = defineProps<{ url: string }>();
@@ -11,14 +12,13 @@ onBeforeUnmount(() => clearTimeout(resetCopy));
 async function copy() {
   clearTimeout(resetCopy);
   copied.value = false;
-  try {
-    await navigator.clipboard.writeText(props.url);
+  if (await copyText(props.url)) {
     fallback.value = false;
     copied.value = true;
     resetCopy = setTimeout(() => {
       copied.value = false;
     }, 1800);
-  } catch {
+  } else {
     fallback.value = true;
     await nextTick();
     field.value?.focus();
@@ -38,7 +38,7 @@ async function copy() {
     >
       <AppIcon :name="copied ? 'check' : 'copy'" :size="18" />
     </button>
-    <span class="copy-sr-only" role="status">{{
+    <span class="visually-hidden" role="status">{{
       copied ? "Link copied." : ""
     }}</span>
     <input
@@ -68,13 +68,5 @@ async function copy() {
   height: var(--page-action-size, 40px);
   min-height: var(--page-action-size, 40px);
   padding: 0;
-}
-.copy-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 </style>

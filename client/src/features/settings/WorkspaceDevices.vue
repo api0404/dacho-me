@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { onMounted, ref } from "vue";
 import { apiJson } from "../../shared/api";
 import { appUser } from "../../shared/mobile/access";
@@ -44,7 +45,7 @@ async function rename(device: Device) {
     });
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "Could not rename device.";
+    error.value = errorMessage(e, "Could not rename device.");
   } finally {
     busy.value = "";
   }

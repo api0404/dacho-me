@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { calendarDay, shiftDay } from "../../shared/calendar";
+import { errorMessage } from "../../shared/errorMessage";
 import { formatDuration } from "../../shared/format";
 import "./gym-occupancy-history.css";
 import ChartInspection from "../../shared/ChartInspection.vue";
@@ -6,7 +8,7 @@ import DatePicker from "../../shared/DatePicker.vue";
 import DateRangePicker from "../../shared/DateRangePicker.vue";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
-import { downloadJson } from "../../shared/downloadJson";
+import { downloadJson } from "../../shared/download";
 import AppIcon from "../../shared/mobile/AppIcon.vue";
 import InlineNotice from "../../shared/InlineNotice.vue";
 import LoadingSkeleton from "../../shared/LoadingSkeleton.vue";
@@ -26,10 +28,6 @@ const props = defineProps<{
   display?: OccupancyDisplay;
 }>();
 const timeZone = props.studio.timeZone;
-const calendar = new Intl.DateTimeFormat("sv-SE", {
-  timeZone,
-  dateStyle: "short",
-});
 const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone,
   hour: "2-digit",
@@ -42,7 +40,7 @@ const clockWithZone = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
   timeZoneName: "shortOffset",
 });
-const date = ref(calendar.format(Date.now()));
+const date = ref(calendarDay(Date.now(), timeZone));
 const firstDate = ref<string>();
 const today = ref(date.value);
 const lead = ref(55);
@@ -272,9 +270,7 @@ function chooseDate(event: Event) {
 }
 
 function moveDay(step: number) {
-  const target = new Date(Date.parse(date.value) + step * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  const target = shiftDay(date.value, step);
   if (target <= today.value && (!firstDate.value || target >= firstDate.value))
     date.value = target;
 }
@@ -295,10 +291,10 @@ async function exportRange() {
     });
     downloadJson(data, `dacho-occupancy-${from}-to-${to}.json`);
   } catch (cause) {
-    exportError.value =
-      cause instanceof Error
-        ? cause.message
-        : "Could not export occupancy history.";
+    exportError.value = errorMessage(
+      cause,
+      "Could not export occupancy history.",
+    );
   } finally {
     exporting.value = false;
   }

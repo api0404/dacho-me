@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { computed, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import type { Expression, Metric, Operation, Filters } from "./model";
@@ -46,8 +47,7 @@ async function loadOptions() {
     );
     if (id === serial) options.value = result.options;
   } catch (e) {
-    if (id === serial)
-      error.value = e instanceof Error ? e.message : "Options unavailable.";
+    if (id === serial) error.value = errorMessage(e, "Options unavailable.");
   } finally {
     if (id === serial) busy.value = false;
   }

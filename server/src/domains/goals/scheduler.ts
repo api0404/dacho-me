@@ -1,3 +1,4 @@
+import { startPoller } from "../../integrations/runtime/poller.js";
 import { postgresPool } from "../../shared/postgres.js";
 import { onRecordsChanged } from "../../shared/record-events.js";
 import { withAccountWrite } from "../identity/account-deletion.js";
@@ -42,25 +43,16 @@ export function startGoalScheduler() {
       ).rows.map((row) => row.user_id),
     (user) => withAccountWrite(user, () => reconcileGoals(user)),
   );
-  let running: Promise<void> | undefined;
-  let stopped = false;
   const unsubscribe = onRecordsChanged((user) => schedule.changed(user));
-  const tick = () => {
-    if (stopped || running) return;
-    running = schedule
-      .tick()
-      .catch((error) => console.error("Goal synchronization failed", error))
-      .finally(() => {
-        running = undefined;
-      });
-  };
-  const timer = setInterval(tick, 10_000);
-  timer.unref();
-  tick();
+  const stop = startPoller({
+    intervalMs: 10_000,
+    immediate: true,
+    poll: () => schedule.tick(),
+    errorMessage: "Goal synchronization failed",
+    logError: true,
+  });
   return async () => {
-    stopped = true;
-    clearInterval(timer);
     unsubscribe();
-    await running;
+    await stop();
   };
 }

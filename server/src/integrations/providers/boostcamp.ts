@@ -241,6 +241,7 @@ export async function syncBoostcamp(
         }
       },
       now,
+      text(input.timezone) || undefined,
     );
     return outcomeSchema.parse({
       ok: true,

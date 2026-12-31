@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { organizeDay, weekStart } from "../src/features/timeline/model.ts";
+import { organizeDay } from "../src/features/timeline/model.ts";
 
 const day = "2026-12-16";
 const at = (hours) => day + "T" + hours + ":00Z";
@@ -11,7 +11,6 @@ const instant = (id, time, basis) => ({
   id, source: "nutrition", evidence: "reported", time: { kind: "instant", at: at(time), basis },
 });
 
-test("week starts Monday", () => assert.equal(weekStart(day), "2026-12-14"));
 
 test("visits group only contained records and preserve logged and date-only times", () => {
   const logged = instant("logged", "07:15", "created");

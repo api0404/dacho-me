@@ -1,5 +1,5 @@
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { startPoller } from "../../integrations/runtime/poller.js";
+import { releaseRevision } from "../../shared/release-revision.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { HttpError } from "../../shared/errors.js";
@@ -147,19 +147,6 @@ function formatRun(run: Run | undefined) {
       }
     : null;
 }
-function resolveServerSha() {
-  try {
-    return (
-      /\/srv\/dacho-releases\/([a-f0-9]{40})-[a-z0-9_]{8}\//.exec(
-        realpathSync(fileURLToPath(import.meta.url)),
-      )?.[1] ?? null
-    );
-  } catch {
-    return null;
-  }
-}
-// Capture the revision of this running process, not a later filesystem switch.
-const runningServerSha = resolveServerSha();
 async function assertAccess(user: string) {
   if (!(await activeReleaseAccess(user)))
     throw new HttpError(
@@ -190,7 +177,7 @@ export async function releaseStatus(user: string) {
     workflow,
     branch: "main",
     mainSha: sha,
-    runningServerSha,
+    runningServerSha: releaseRevision,
     mainChecks: formatRun(checks[0]),
     deploymentRequest: request,
     deploymentRun: formatRun(
@@ -228,8 +215,8 @@ export async function deploymentStatus(user: string, sha: string) {
     run: formatRun(run),
     jobs,
     promotionSucceeded: promotion?.conclusion === "success",
-    runningServerSha: runningServerSha,
-    runningRequestedCommit: runningServerSha === sha,
+    runningServerSha: releaseRevision,
+    runningRequestedCommit: releaseRevision === sha,
     note:
       request?.state === "queued"
         ? "Waiting for exact main checks outside GitHub Actions."
@@ -281,7 +268,7 @@ export async function advanceQueuedRelease(
     return finish("blocked", "Queued approval expired");
   if ((await mainSha()) !== sha)
     return finish("superseded", "Main changed after approval");
-  if (runningServerSha === sha)
+  if (releaseRevision === sha)
     return finish("superseded", "Commit already running");
   const check = (await workflowRuns(sha, "push"))[0];
   if (check?.status === "completed" && check.conclusion !== "success")
@@ -344,12 +331,11 @@ export async function advanceQueuedRelease(
 }
 
 export function startReleaseScheduler() {
-  let stopped = false,
-    running: Promise<void> | undefined;
-  function tick() {
-    if (stopped || running || process.env.DACHO_RELEASE_MCP_ENABLED !== "true")
-      return;
-    running = (async () => {
+  return startPoller({
+    intervalMs: 15_000,
+    immediate: true,
+    poll: async () => {
+      if (process.env.DACHO_RELEASE_MCP_ENABLED !== "true") return;
       const owner = process.env.DACHO_RELEASE_OWNER_ID;
       if (!owner) return;
       const { rows } = await postgresPool().query<{ request_id: string }>(
@@ -365,20 +351,9 @@ export function startReleaseScheduler() {
           );
         }
       }
-    })()
-      .catch(() => console.warn("Release queue unavailable"))
-      .finally(() => {
-        running = undefined;
-      });
-  }
-  const timer = setInterval(tick, 15_000);
-  timer.unref();
-  tick();
-  return async () => {
-    stopped = true;
-    clearInterval(timer);
-    await running;
-  };
+    },
+    errorMessage: "Release queue unavailable",
+  });
 }
 
 export async function deployRelease(user: string, sha: string) {
@@ -403,7 +378,7 @@ export async function deployRelease(user: string, sha: string) {
       409,
       "The exact main commit has an unsuccessful push workflow. Resolve it before deployment.",
     );
-  if (runningServerSha === sha)
+  if (releaseRevision === sha)
     return { sha, alreadyRunning: true, duplicate: false };
   const existing = (await workflowRuns(sha, "workflow_dispatch")).find(
     (run) => run.display_title === title(sha),

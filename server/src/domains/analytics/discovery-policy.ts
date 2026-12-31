@@ -1,4 +1,4 @@
-import { shift } from "../../shared/calendar.js";
+import { shiftDay } from "../../shared/calendar.js";
 import { pearson, spearman, type Pair } from "./statistics.js";
 
 type DatedPair = Pair & { day: string };
@@ -25,7 +25,7 @@ export function assess(
   calendar = true,
 ) {
   const ordered = [...pairs].sort((a, b) => a.day.localeCompare(b.day));
-  const split = shift(
+  const split = shiftDay(
     start,
     Math.floor((Date.parse(end) - Date.parse(start)) / 172800000),
   );
@@ -39,7 +39,7 @@ export function assess(
   // First differences are a sensitivity check, not an independence correction.
   const changes = ordered.slice(1).flatMap((p, i) => {
     const prior = ordered[i];
-    return p.day > prior.day && (!calendar || p.day === shift(prior.day, 1))
+    return p.day > prior.day && (!calendar || p.day === shiftDay(prior.day, 1))
       ? [{ x: p.x - prior.x, y: p.y - prior.y }]
       : [];
   });

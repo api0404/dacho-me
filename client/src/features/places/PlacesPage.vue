@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { displayDay, formatTime } from "../../shared/format";
+import { calendarDay, shiftDay, weekStart } from "../../shared/calendar";
+import { errorMessage } from "../../shared/errorMessage";
 import PlacesHistoryFilters from "./PlacesHistoryFilters.vue";
 import {
   computed,
@@ -30,7 +33,6 @@ import PlacesZones from "./PlacesZones.vue";
 import PlacesSettings from "./PlacesSettings.vue";
 import {
   coordinate,
-  daysAfter,
   duration,
   emptyGeometry,
   stampLabel,
@@ -42,8 +44,10 @@ import {
   type Overview,
   type Point,
   type Visit,
+  ongoingVisit,
+  canCreateZoneAt,
+  reconstructedTime,
 } from "./model";
-import { ongoingVisit, canCreateZoneAt, reconstructedTime } from "./model";
 import { hasContent, type PlaceDays } from "./day-history";
 import "../../shared/tracker-layout.css";
 import "./places.css";
@@ -105,17 +109,9 @@ const zoneName = (id: string) => zoneFor(id)?.name ?? "Unknown zone";
 const stamp = (value: number) =>
   stampLabel(value, config.value?.settings.timezone ?? "UTC");
 const time = (value: number) =>
-  new Intl.DateTimeFormat(undefined, {
-    timeZone: config.value?.settings.timezone,
-    timeStyle: "short",
-  }).format(value);
+  formatTime(value, config.value?.settings.timezone);
 function recentVisitStart(value: number) {
-  const localDay = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: config.value?.settings.timezone ?? "UTC",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(value);
+  const localDay = calendarDay(value, config.value?.settings.timezone ?? "UTC");
   return localDay === config.value?.today ? time(value) : stamp(value);
 }
 const query = computed(
@@ -176,13 +172,6 @@ function overviewVisitDuration(visit: Visit) {
 function historyPath(path: string) {
   return path + "?" + query.value.toString();
 }
-const displayDay = (
-  day: string,
-  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
-) =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).format(
-    new Date(day + "T00:00:00Z"),
-  );
 const rangeLabel = computed(() => {
   if (!from.value || !to.value) return "";
   if (preset.value === "month")
@@ -209,11 +198,8 @@ function range() {
       .slice(0, 10);
     to.value = end < today ? end : today;
   } else if (preset.value === "week") {
-    from.value = daysAfter(
-      day,
-      -((new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7),
-    );
-    const end = daysAfter(from.value, 6);
+    from.value = weekStart(day);
+    const end = shiftDay(from.value, 6);
     to.value = end < today ? end : today;
   } else from.value = to.value = day;
 }
@@ -238,7 +224,7 @@ function moveRange(direction: number) {
         )
           .toISOString()
           .slice(0, 10)
-      : daysAfter(day, direction * (preset.value === "week" ? 7 : 1));
+      : shiftDay(day, direction * (preset.value === "week" ? 7 : 1));
   anchor.value = next > config.value.today ? config.value.today : next;
   range();
   void history();
@@ -299,8 +285,7 @@ async function refresh() {
     if (tab.value === "History") await history();
   } catch (cause) {
     if (!controller.signal.aborted)
-      error.value =
-        cause instanceof Error ? cause.message : "Could not load Places.";
+      error.value = errorMessage(cause, "Could not load Places.");
   } finally {
     if (!controller.signal.aborted) loading.value = false;
   }
@@ -329,14 +314,13 @@ async function history() {
     if (historyMap.value) void viewport();
   } catch (cause) {
     if (version === filterVersion.value)
-      historyError.value =
-        cause instanceof Error ? cause.message : "Could not load history.";
+      historyError.value = errorMessage(cause, "Could not load history.");
   }
 }
 function fetchMap(bounds?: Bounds, signal?: AbortSignal) {
   const coordinates =
     tab.value === "Overview" && config.value
-      ? { from: daysAfter(config.value.today, -2), to: config.value.today }
+      ? { from: shiftDay(config.value.today, -2), to: config.value.today }
       : Object.fromEntries(query.value);
   return apiJson<Geometry>("/places/map", {
     method: "POST",
@@ -367,10 +351,7 @@ async function viewport(bounds?: Bounds) {
     }
   } catch (cause) {
     if (!controller.signal.aborted)
-      mapError.value =
-        cause instanceof Error
-          ? cause.message
-          : "Could not load this map area.";
+      mapError.value = errorMessage(cause, "Could not load this map area.");
   } finally {
     if (!controller.signal.aborted) mapBusy.value = false;
   }
@@ -404,8 +385,7 @@ async function earlierDays() {
       };
   } catch (cause) {
     if (version === filterVersion.value)
-      historyError.value =
-        cause instanceof Error ? cause.message : "Could not load earlier days.";
+      historyError.value = errorMessage(cause, "Could not load earlier days.");
   } finally {
     if (version === filterVersion.value) daysBusy.value = false;
   }

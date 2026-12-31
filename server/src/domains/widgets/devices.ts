@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
+import { tokenHash } from "../../shared/security.js";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "../../shared/errors.js";
 import {
@@ -16,8 +17,6 @@ import {
 } from "./bindings.js";
 import { widgetDefinition, widgetName, assertWidgetAdmin } from "./studio.js";
 
-const digest = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
 export const deviceTokenPattern = /^dw2_[a-f0-9]{64}$/;
 export const pairingPath = "/widgets/v2/pair";
 export const grantInput = z.strictObject({
@@ -125,7 +124,7 @@ export async function createPairing(
       rows: [device],
     } = await db.query<{ id: string; pairExpiresAt: Date }>(
       `INSERT INTO identity.widget_devices(user_id,label,pair_digest) VALUES($1,$2,$3) RETURNING id,pair_expires_at AS "pairExpiresAt"`,
-      [user, input.label, digest(code)],
+      [user, input.label, tokenHash(code)],
     );
     for (const grant of input.grants) await writeGrant(device.id, grant);
     return { device, code };
@@ -137,14 +136,14 @@ export async function redeemPairing(code: string) {
       rows: [device],
     } = await db.query<DeviceRow>(
       "SELECT id,user_id FROM identity.widget_devices WHERE pair_digest=$1 AND pair_expires_at>now() AND paired_at IS NULL AND revoked_at IS NULL FOR UPDATE",
-      [digest(code)],
+      [tokenHash(code)],
     );
     if (!device) throw new HttpError(401, "Invalid or expired pairing code.");
     await requireActive(device.user_id);
     const token = "dw2_" + randomBytes(32).toString("hex");
     await db.query(
       "UPDATE identity.widget_devices SET token_digest=$2,pair_digest=NULL,paired_at=now(),expires_at=now()+interval '90 days' WHERE id=$1",
-      [device.id, digest(token)],
+      [device.id, tokenHash(token)],
     );
     return { token };
   });
@@ -207,7 +206,7 @@ async function authenticatedDevice(header: string | undefined) {
     rows: [device],
   } = await postgresConnection().query<DeviceRow>(
     "SELECT id,user_id FROM identity.widget_devices WHERE token_digest=$1 AND revoked_at IS NULL AND expires_at>now()",
-    [digest(token)],
+    [tokenHash(token)],
   );
   if (!device)
     throw new HttpError(401, "Invalid or expired device credential.");

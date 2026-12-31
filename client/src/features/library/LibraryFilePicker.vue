@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { apiJson } from "../../shared/api";
 import InlineNotice from "../../shared/InlineNotice.vue";
@@ -35,10 +36,7 @@ async function load(more = false) {
     offset.value = data.nextOffset;
   } catch (cause) {
     if (!request.signal.aborted)
-      error.value =
-        cause instanceof Error
-          ? cause.message
-          : "Could not load Library files.";
+      error.value = errorMessage(cause, "Could not load Library files.");
   } finally {
     if (!request.signal.aborted) loading.value = false;
   }

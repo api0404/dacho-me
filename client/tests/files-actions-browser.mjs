@@ -75,7 +75,7 @@ await page.route("**/api/**", async route => {
 });
 
 const button = (name, scope = page) => scope.getByRole("button", { name, exact: true });
-const toast = text => page.locator("#toast").getByText(text, { exact: true }).waitFor();
+const toast = text => page.locator(".app-toast").getByText(text, { exact: true }).waitFor();
 const select = (label, scope) => scope.locator(".field").filter({ hasText: label }).locator("select");
 try {
   await page.goto(base + "/files");

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessage } from "../../shared/errorMessage";
 import { appOrigin } from "../../shared/hosts";
 import {
   privacyHtml,
@@ -46,8 +47,7 @@ async function submit() {
     sent.value = true;
     details.value = "";
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Could not send your message.";
+    error.value = errorMessage(cause, "Could not send your message.");
   } finally {
     loading.value = false;
   }

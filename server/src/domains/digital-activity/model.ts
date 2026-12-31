@@ -1,3 +1,4 @@
+import { inputParser } from "../../shared/validation.js";
 import { z } from "zod";
 import { domainToASCII } from "node:url";
 import { isIP } from "node:net";
@@ -129,12 +130,7 @@ export function validPartition(
       Date.parse(i.start) < Date.parse(i.end),
   );
 }
-export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success)
-    throw new HttpError(400, "Invalid digital activity request.");
-  return result.data;
-}
+export const parse = inputParser("Invalid digital activity request.");
 export function range(input: unknown, zone: string, maxDays = 31) {
   const { from, to, device } = parse(
     z.strictObject({
