@@ -79,6 +79,17 @@ export function amountScale(food: Measured, unit: Amount["unit"]): Scale {
     marks,
   };
 }
+/** On a wide card the ticks move apart until the scale fills it. Phones keep the finger-sized gap. */
+export function fitScale(scale: Scale, width: number): Scale {
+  if (width < 560) return scale;
+  const fill = Math.floor((width * scale.step) / scale.max);
+  // Labels further apart than this no longer read as one scale.
+  const gap = Math.max(
+    scale.gap,
+    Math.min(fill, Math.floor(240 / scale.major)),
+  );
+  return gap === scale.gap ? scale : { ...scale, gap };
+}
 export const scaleOffset = (scale: Scale, value: number) =>
   (Math.min(Math.max(value, 0), scale.max) / scale.step) * scale.gap;
 /** The amount at a position. A mark wins over the tick beside it. */

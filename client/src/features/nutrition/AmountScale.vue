@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import { formatNumber } from "../../shared/format";
-import { scaleOffset, scaleValue, type Scale } from "./amount-scale";
+import { fitScale, scaleOffset, scaleValue, type Scale } from "./amount-scale";
 /** Slide or tap to set an amount. The text field beside it is the accessible control. */
 const props = defineProps<{
   value: number | null;
@@ -9,17 +16,19 @@ const props = defineProps<{
   disabled?: boolean;
 }>();
 const emit = defineEmits<{ change: [value: number] }>();
-const el = ref<HTMLElement>();
-const track = computed(() => scaleOffset(props.scale, props.scale.max));
+const el = ref<HTMLElement>(),
+  width = ref(0);
+const scale = computed(() => fitScale(props.scale, width.value));
+const track = computed(() => scaleOffset(scale.value, scale.value.max));
 const labels = computed(() => {
-  const every = props.scale.step * props.scale.major;
+  const every = scale.value.step * scale.value.major;
   return Array.from(
-    { length: Math.round(props.scale.max / every) + 1 },
+    { length: Math.round(scale.value.max / every) + 1 },
     (_, index) => index * every,
   );
 });
 const at = (value: number) =>
-  "calc(50% + " + (scaleOffset(props.scale, value) - track.value / 2) + "px)";
+  "calc(50% + " + (scaleOffset(scale.value, value) - track.value / 2) + "px)";
 // Only a person's own movement sets the amount, not the scale following it.
 let byHand = false,
   sent: number | null = null,
@@ -27,13 +36,23 @@ let byHand = false,
 function place() {
   if (!el.value) return;
   byHand = false;
-  el.value.scrollLeft = scaleOffset(props.scale, props.value ?? 0);
+  el.value.scrollLeft = scaleOffset(scale.value, props.value ?? 0);
 }
-onMounted(place);
+const measure = () => {
+  width.value = el.value?.clientWidth ?? 0;
+};
+let resize: ResizeObserver | undefined;
+onMounted(() => {
+  measure();
+  place();
+  resize = new ResizeObserver(measure);
+  resize.observe(el.value!);
+});
+onBeforeUnmount(() => resize?.disconnect());
 watch(
-  () => [props.value, props.scale] as const,
-  ([value, scale], [, before]) => {
-    if (scale === before && value === sent) return;
+  () => [props.value, scale.value] as const,
+  ([value, now], [, before]) => {
+    if (now === before && value === sent) return;
     sent = null;
     void nextTick(place);
   },
@@ -44,7 +63,7 @@ function send(value: number) {
   emit("change", value);
 }
 function slide() {
-  if (byHand && el.value) send(scaleValue(props.scale, el.value.scrollLeft));
+  if (byHand && el.value) send(scaleValue(scale.value, el.value.scrollLeft));
 }
 function hold() {
   byHand = true;
@@ -72,7 +91,7 @@ function tap(event: MouseEvent) {
   const box = el.value.getBoundingClientRect();
   const offset = el.value.scrollLeft + event.clientX - box.left - box.width / 2;
   if (offset < 0 || offset > track.value) return;
-  emit("change", scaleValue(props.scale, offset));
+  emit("change", scaleValue(scale.value, offset));
 }
 </script>
 <template>
@@ -112,6 +131,11 @@ function tap(event: MouseEvent) {
   position: relative;
   margin-inline: calc(-1 * var(--amount-inset, 0px));
   mask-image: linear-gradient(90deg, #0000, #000 30% 70%, #0000);
+}
+@container (min-width: 560px) {
+  .amount-scale {
+    mask-image: linear-gradient(90deg, #0000, #000 12% 88%, #0000);
+  }
 }
 .amount-scale::after {
   content: "";
