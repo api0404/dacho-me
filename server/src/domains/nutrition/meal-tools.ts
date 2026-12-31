@@ -77,9 +77,10 @@ const mealOutput = z.object({
   ),
 });
 const planOutput = z.object({
-  mealId: z.string(),
+  meals: z.array(
+    z.object({ mealId: z.string(), name: z.string(), effort: mealEffort }),
+  ),
   name: z.string(),
-  effort: mealEffort,
   good: z.boolean(),
   misses: z.array(z.string()),
   items: z.array(
@@ -90,6 +91,7 @@ const planOutput = z.object({
       quantity: z.number(),
       pieces: z.number().nullable(),
       snack: z.boolean(),
+      mealId: z.string().nullable(),
     }),
   ),
   totals: values,
@@ -195,12 +197,13 @@ export function registerMealTools(
       {
         title: "Suggest what to eat",
         description:
-          "Answer “What should I eat?” in one call with up to three plans. A plan is one saved meal, adjusted by at most about 20% within its own limits, plus up to two foods marked as snack that fill what is left of the day. Good plans come first, ranked by how often and how recently the meal was logged and by effort; good means within 100 kcal, at most 20 g protein below and 15 g fat above the target. Plans that are not good are the closest ones: tell the user what misses says. Ask how many meals are still to come if it matters. target is what this meal should have. difference is totals minus target. skipped names meals that could not be suggested and why. Nothing is logged, and nothing shows whether an ingredient is at home: if one is missing, call again with its food ID in excludeFoodIds. After the user confirmed what was eaten, pass mealId and items of the plan to log_meal, with their changes.",
+          "Answer “What should I eat?” in one call with up to three plans. A plan is one saved meal, adjusted by at most about 20% within its own limits, plus up to three foods marked as snack, at most one of them a drink, in the snack portion of the food. If a meal stays more than 100 kcal short, two saved meals with different main ingredients are tried together; meals then names both. Each item has the mealId it belongs to, null for what two meals share. Good plans come first, ranked by how often and how recently the meal was logged, by effort and by few snacks; good means within 100 kcal, at most 20 g protein below and 15 g fat above the target. Plans that are not good are the closest ones: tell the user what misses says. If no calories are left there are no plans and note says so; suggest nothing then unless the user names a target. Ask how many meals are still to come if it matters. target is what this meal should have. difference is totals minus target. skipped names meals that could not be suggested and why. Nothing is logged, and nothing shows whether an ingredient is at home: if one is missing, call again with its food ID in excludeFoodIds. If the user wants a certain amount of a food, call again with it in lockedFoods. After the user confirmed what was eaten, pass the items of the plan to log_meal, with their changes.",
         inputSchema: suggestInput,
         outputSchema: {
           day,
           mealsLeft: z.number().int(),
           target: values,
+          note: z.string().optional(),
           plans: z.array(planOutput),
           skipped: z.array(
             z.object({
@@ -221,13 +224,14 @@ export function registerMealTools(
             plans: plans.map(({ items, ...plan }) => ({
               ...plan,
               items: items.map(
-                ({ foodId, name, unit, quantity, pieces, snack }) => ({
+                ({ foodId, name, unit, quantity, pieces, snack, mealId }) => ({
                   foodId,
                   name,
                   unit,
                   quantity,
                   pieces,
                   snack,
+                  mealId,
                 }),
               ),
             })),
@@ -291,7 +295,7 @@ export function registerMealTools(
     {
       title: "Log a meal",
       description:
-        "Log what was eaten together as one normal entry per food, all of them or none. Pass the items of a suggest_meals plan unchanged or with the user's changes: amounts can differ and foods can be added, left out or replaced by other catalog foods. Exactly these are logged and nothing is calculated again. mealId groups the entries under that saved meal and counts as eating it; omit it for food without a saved meal. A quantity of 0 skips a food. Log only what the user confirmed as eaten. Without day the consumption time or today decides; an omitted consumedAt stays unknown. Reuse the request ID with the same details on retry: it returns the first result. Correct entries afterwards with correct_nutrition_entries.",
+        "Log what was eaten together as one normal entry per food, all of them or none. Pass the items of a suggest_meals plan unchanged or with the user's changes: amounts can differ and foods can be added, left out or replaced by other catalog foods. Exactly these are logged and nothing is calculated again. The mealId of an item groups its entry under that saved meal and counts as eating it, so a plan of two meals is logged as both. mealId of the call applies to items without their own; omit both for food without a saved meal. A quantity of 0 skips a food. Log only what the user confirmed as eaten. Without day the consumption time or today decides; an omitted consumedAt stays unknown. Reuse the request ID with the same details on retry: it returns the first result. Correct entries afterwards with correct_nutrition_entries.",
       inputSchema: {
         requestId,
         mealId: id.optional(),

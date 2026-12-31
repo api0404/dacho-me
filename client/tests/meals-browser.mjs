@@ -24,17 +24,21 @@ const pan = () => present("pan", "Rice pan with a rather long name for a narrow 
   { foodId: "egg", unit: "g", quantity: 100, mode: "flexible", minimum: 0, maximum: 200, step: 50 }], "Fry the beef first.", "quick", "fat");
 const broken = () => present("broken", "Changed unit", "m1", [{ foodId: "soy", unit: "g", quantity: 20, mode: "fixed" }]);
 const planItem = (foodId, quantity, more = {}) => ({ foodId, name: byId[foodId].name, unit: byId[foodId].unit, macros: byId[foodId].macros, amountPerPiece: byId[foodId].amountPerPiece,
-  quantity, savedQuantity: quantity, range: null, follows: null, snack: false, locked: false, ...more });
-const planned = (mealId, name, items, misses = []) => ({ mealId, name, effort: "normal", good: !misses.length, misses, items, totals: sums(items), difference: macros(0, 0, 0, 0) });
+  quantity, savedQuantity: quantity, range: null, follows: null, snack: false, mealId: "pan", locked: false, ...more });
+const planned = (mealId, name, items, misses = []) => ({ meals: [{ mealId, name, effort: "normal" }], name, good: !misses.length, misses, items, totals: sums(items), difference: macros(0, 0, 0, 0) });
 const panPlan = () => planned("pan", pan().name, [planItem("beef", 400, { locked: true }), planItem("rice", 210, { savedQuantity: 200, range: { minimum: 160, maximum: 240, step: 10 } }),
   planItem("honey", 40, { range: { minimum: 30, maximum: 50, step: 5 } }), planItem("soy", 45, { follows: 2 }), planItem("egg", 120, { range: { minimum: 60, maximum: 180, step: 60 } }),
   planItem("bar", 51, { snack: true, range: { minimum: 34, maximum: 68, step: 17 } })]);
 const eggPlan = () => planned("eggs", "Eggs with honey", [planItem("egg", 180, { range: { minimum: 120, maximum: 240, step: 60 } }), planItem("honey", 20)], ["2,000 kcal short", "130 g protein short"]);
+const bowl = () => present("bowl", "Honey eggs", "m1", [{ foodId: "egg", unit: "g", quantity: 180, mode: "flexible", minimum: 60, maximum: 300, step: 60 }, { foodId: "honey", unit: "g", quantity: 20, mode: "fixed" }]);
+const pairPlan = () => ({ ...planned("pan", `${pan().name} + Honey eggs`, [...panPlan().items.slice(0, 3), planItem("egg", 240, { mealId: "bowl", savedQuantity: 180, range: { minimum: 120, maximum: 240, step: 60 } }),
+  planItem("honey", 20, { mealId: "bowl", locked: true }), planItem("juice", 300, { mealId: null, snack: true, range: { minimum: 200, maximum: 500, step: 50 } })]),
+  meals: [{ mealId: "pan", name: pan().name, effort: "quick" }, { mealId: "bowl", name: "Honey eggs", effort: "normal" }] });
 const entry = (id, foodId, quantity, more = {}) => ({ id, foodId, name: byId[foodId]?.name ?? "Snack from a stand", quantity, unit: byId[foodId]?.unit ?? "g", revision: "e1", notes: "", source: "Manuell",
   quantityStatus: "Genau", consumedAt: null, loggedQuantity: null, macros: byId[foodId] ? Object.fromEntries(Object.entries(byId[foodId].macros).map(([key, value]) => [key, value * quantity / 100])) : macros(200, 5, 20, 10), ...more });
 const goals = macros(2600, 160, 308, 81);
 
-async function open(width, hash, { meals = [], entries = [] } = {}) {
+async function open(width, hash, { meals = [], entries = [], plans } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "en-GB", serviceWorkers: "block" });
   const state = { meals, entries, errors: [], writes: [], suggests: [], adjusts: [], dialogs: [], accept: true, failLog: false };
   page.on("pageerror", error => state.errors.push(error.message));
@@ -47,19 +51,19 @@ async function open(width, hash, { meals = [], entries = [] } = {}) {
     const body = request.postDataJSON?.() ?? null;
     if (endpoint === "plans" && id === "suggest") {
       state.suggests.push(body);
-      const plans = state.meals.length ? [panPlan(), eggPlan()].filter(plan => !plan.items.some(item => body.excludeFoodIds?.includes(item.foodId))) : [];
+      const suggested = state.meals.length ? (plans ?? [panPlan(), eggPlan()]).filter(plan => !plan.items.some(item => body.excludeFoodIds?.includes(item.foodId))) : [];
       const left = body.target ?? Math.max(0, 2600 - share(state.entries.map(item => ({ macros: item.macros, quantity: 100 })), "kcal") - (body.plannedKcal ?? 0)) / (body.mealsLeft ?? 1);
-      return route.fulfill({ json: { day: body.day, mealsLeft: body.mealsLeft ?? 1, target: { ...goals, kcal: left }, plans, skipped: body.excludeFoodIds ? [{ mealId: "x", name: "X", reason: "Contains it." }] : [] } });
+      return route.fulfill({ json: { day: body.day, mealsLeft: body.mealsLeft ?? 1, target: { ...goals, kcal: left }, plans: left > 0 ? suggested : [], ...(left <= 0 && { note: "No calories are left for this day." }), skipped: body.excludeFoodIds ? [{ mealId: "x", name: "X", reason: "Contains it." }] : [] } });
     }
     if (endpoint === "plans" && id === "adjust") {
       state.adjusts.push(body);
-      return route.fulfill({ json: { target: goals, items: body.items.map(item => ({ ...item, ...planItem(item.foodId, item.locked ? item.quantity : item.range ? item.range.maximum : item.quantity), savedQuantity: item.savedQuantity, range: item.range, follows: item.follows, snack: item.snack, locked: item.locked })) } });
+      return route.fulfill({ json: { target: goals, items: body.items.map(item => ({ ...item, ...planItem(item.foodId, item.locked ? item.quantity : item.range ? item.range.maximum : item.quantity), savedQuantity: item.savedQuantity, range: item.range, follows: item.follows, snack: item.snack, mealId: item.mealId, locked: item.locked })) } });
     }
     if (method !== "GET") state.writes.push([method, endpoint, id, action, body, url.searchParams.get("revision")]);
     if (endpoint === "plans") {
       if (state.failLog) { state.failLog = false; return route.abort(); }
       const entries = body.items.filter(item => item.quantity).map((item, index) => entry("logged-" + index, item.foodId, item.quantity,
-        { mealId: body.mealId, mealName: "Rice pan", createdAt: "2026-01-05T12:00:00.000Z", ...(item.pieces && { loggedQuantity: { value: item.pieces, unit: "piece" }, quantityStatus: "Geschätzt" }) }));
+        { mealId: item.mealId, mealName: state.meals.find(meal => meal.id === item.mealId)?.name ?? null, createdAt: "2026-01-05T12:00:00.000Z", ...(item.pieces && { loggedQuantity: { value: item.pieces, unit: "piece" }, quantityStatus: "Geschätzt" }) }));
       state.entries = [...state.entries, ...entries];
       return route.fulfill({ json: { entries, balance: {} } });
     }
@@ -190,17 +194,94 @@ async function planFlow(width) {
   const logs = state.writes.filter(write => write[1] === "plans").map(write => write[4]);
   assert.equal(logs.length, 2);
   assert.deepEqual(logs[0], logs[1]);
-  assert.deepEqual([logs[0].mealId, logs[0].items.map(item => [item.foodId, item.unit, item.quantity, item.pieces])],
-    ["created", [["beef", "g", 400, null], ["rice", "g", 110, null], ["juice", "ml", 200, null], ["egg", "g", 60, 1], ["bar", "g", 68, 4], ["honey", "g", 15, null]]]);
+  assert.deepEqual([[...new Set(logs[0].items.map(item => item.mealId))], logs[0].items.map(item => [item.foodId, item.unit, item.quantity, item.pieces])],
+    [["created"], [["beef", "g", 400, null], ["rice", "g", 110, null], ["juice", "ml", 200, null], ["egg", "g", 60, 1], ["bar", "g", 68, 4], ["honey", "g", 15, null]]]);
   const log = page.getByRole("region", { name: "Logged food entries" });
   await log.locator(".nutrition-meal").waitFor();
-  assert.match(await log.locator(".nutrition-meal").innerText(), /Rice pan\s+[\d,]+ kcal/);
+  assert.match(await log.locator(".nutrition-meal").innerText(), /Juicy pan\s+[\d,]+ kcal/);
   assert.equal(await log.locator(".is-in-meal").count(), 6);
   await log.locator(".nutrition-meal").scrollIntoViewIfNeeded();
   await fits(); await shot("logged");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByText(/^Removed Juicy pan/).waitFor();
   assert.deepEqual(state.entries.map(item => item.id), ["e1"], "only the entries of the meal are removed");
+  assert.deepEqual(state.errors, []);
+  await page.close();
+}
+
+/** Two meals in one plan: each has its own heading, menu and entries. */
+async function pairFlow(width) {
+  const { page, state, sheet, amount, fits, shot } = await open(width, "today", { meals: [pan(), bowl()], plans: [pairPlan(), eggPlan()] });
+  const card = page.getByRole("region", { name: "What should I eat?" });
+  await card.getByRole("button", { name: /^Rice pan.*\+ Honey eggs/ }).waitFor();
+  const title = card.getByText(/\+ Honey eggs$/);
+  assert.equal(await title.evaluate(element => element.scrollWidth <= element.clientWidth), true, "both meals can be read");
+  await fits(); await shot("pair-today");
+  await card.getByRole("button", { name: /^Rice pan.*\+ Honey eggs/ }).click();
+  const eggs = sheet.getByRole("group", { name: "Honey eggs" });
+  await eggs.waitFor();
+  assert.deepEqual(await sheet.getByRole("heading", { level: 3 }).allInnerTexts(), [pan().name, "Honey eggs", "Snacks"]);
+  assert.deepEqual([await eggs.getByRole("listitem").count(), await sheet.getByRole("group", { name: "Snacks" }).getByRole("listitem").count()], [2, 1]);
+  assert.equal(await sheet.getByRole("button", { name: "More for Honey eggs" }).count(), 0);
+  await fits(); await shot("pair-plan");
+  await eggs.getByRole("spinbutton", { name: /^Amount of Honey/ }).fill("30");
+  assert.equal(await sheet.getByRole("spinbutton", { name: /^Amount of Honey/ }).first().inputValue(), "40", "the honey of the other meal stays");
+  assert.equal(await sheet.getByRole("button", { name: "Update meal", exact: true }).count(), 0, "each meal has its own menu");
+  await sheet.getByRole("button", { name: "More for Honey eggs" }).click();
+  await sheet.getByRole("button", { name: "Save as variant" }).click();
+  await sheet.getByRole("heading", { name: "Save as variant" }).waitFor();
+  await sheet.getByRole("button", { name: "Save meal" }).click();
+  await sheet.getByRole("heading", { name: "Honey eggs (variant)", level: 3 }).waitFor();
+  assert.deepEqual(state.writes[0][4].items.map(item => [item.foodId, item.quantity]), [["egg", 240], ["honey", 30]], "only the foods of that meal");
+  await sheet.getByLabel("Add a food").fill("oat");
+  await sheet.getByRole("button", { name: "Oat bar", exact: true }).click();
+  await amount("Oat bar").waitFor();
+  await sheet.getByRole("group", { name: "With both" }).waitFor();
+  await fits(); await shot("pair-changed");
+  await sheet.getByRole("button", { name: "Adjust the rest" }).click();
+  await amount("Fixture juice").and(page.locator("[aria-valuenow='500']")).waitFor();
+  await sheet.getByRole("button", { name: "Log meal" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  const { items } = state.writes.at(-1)[4];
+  assert.deepEqual(items.map(item => [item.foodId, item.mealId]), [["beef", "pan"], ["rice", "pan"], ["honey", "pan"], ["egg", "created"], ["honey", "created"], ["juice", null], ["bar", null]]);
+  const log = page.getByRole("region", { name: "Logged food entries" });
+  await log.locator(".nutrition-meal").nth(1).waitFor();
+  assert.equal(await log.locator(".nutrition-meal").count(), 2, "every meal groups its own entries");
+  await log.locator(".nutrition-meal").first().scrollIntoViewIfNeeded();
+  await fits(); await shot("pair-logged");
+
+  // Nothing is left of the day, so there is nothing to suggest.
+  state.entries = [entry("e1", "beef", 1200)];
+  await page.reload();
+  await card.getByText("No calories are left for this day.").waitFor();
+  assert.equal(await card.getByRole("listitem").count(), 0);
+  await fits(); await shot("no-calories");
+  assert.deepEqual(state.errors, []);
+  await page.close();
+}
+
+/** The portion of a snack: the default is shown until a limit is entered. */
+async function portionFlow(width) {
+  const { page, state, fits, shot } = await open(width, "foods");
+  await page.getByRole("button", { name: /Add food|New food/ }).first().click();
+  const form = page.locator("form.food-edit");
+  await form.waitFor();
+  const least = form.getByLabel(/^At least/), most = form.getByLabel(/^At most/);
+  assert.equal(await least.count(), 0);
+  await form.getByLabel("Name").fill("Fixture wafer");
+  for (const [name, value] of [["Calories", "500"], ["Protein", "6"], ["Carbs", "60"], ["Fat", "26"]]) await form.getByLabel(new RegExp("^" + name)).fill(value);
+  await form.getByLabel(/^Snack/).check();
+  const shown = () => Promise.all([least, most].map(field => field.getAttribute("placeholder")));
+  assert.deepEqual(await shown(), ["20", "50"]);
+  await form.getByLabel(/^One piece/).fill("20");
+  assert.deepEqual(await shown(), ["20", "40"], "whole pieces");
+  await most.fill("60");
+  await most.scrollIntoViewIfNeeded();
+  await fits(); await shot("portion");
+  await form.getByRole("button", { name: "Save food" }).click();
+  await form.waitFor({ state: "detached" });
+  const body = state.writes[0][4];
+  assert.deepEqual([body.snack, body.snackMinimum, body.snackMaximum], [true, null, 60]);
   assert.deepEqual(state.errors, []);
   await page.close();
 }
@@ -352,5 +433,6 @@ try {
   for (const width of [320, 390, 800, 1280]) {
     await Promise.all([planFlow(width), editorFlow(width)]);
     await Promise.all([excludeFlow(width), todayFlow(width)]);
+    await Promise.all([pairFlow(width), portionFlow(width)]);
   }
 } finally { await browser.close(); }

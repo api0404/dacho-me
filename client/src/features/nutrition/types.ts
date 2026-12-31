@@ -18,6 +18,9 @@ export interface Food {
   favorite: boolean;
   /** May fill up a suggested meal. Missing from an older server. */
   snack?: boolean;
+  /** Its portion as a snack, in the unit. Null while the default applies. */
+  snackMinimum?: number | null;
+  snackMaximum?: number | null;
   typical: number | null;
   suggested: number | null;
   amountPerPiece?: number | null;
@@ -169,13 +172,16 @@ export const mealTime = (consumedAt?: string | null) =>
         timeZone: accountTimezone.value,
       }).format(new Date(consumedAt))
     : "";
-/** Entries logged as one meal belong together: they were created at once. */
+/**
+ * Entries logged as one meal belong together: they were created at once. Two
+ * meals of one plan share that time, so their entries can be mixed up.
+ */
 export function entryGroups(entries: readonly Entry[]) {
   const groups: { key: string; name: string | null; entries: Entry[] }[] = [];
   for (const entry of entries) {
     const key = entry.mealId ? entry.mealId + "/" + entry.createdAt : entry.id;
-    const last = groups.at(-1);
-    if (last?.key === key) last.entries.push(entry);
+    const group = entry.mealId && groups.find((group) => group.key === key);
+    if (group) group.entries.push(entry);
     else
       groups.push({
         key,

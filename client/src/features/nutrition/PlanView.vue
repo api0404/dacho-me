@@ -25,6 +25,7 @@ import {
   logRequest,
   maxPlanItems,
   planAmount,
+  planGroups,
   planMisses,
   planTotals,
   readyItems,
@@ -33,13 +34,14 @@ import {
   swapItem,
   toggleLock,
   type PlanItem,
+  type PlanMeal,
   type PlanOptions,
 } from "./plans";
 import { fmt, formatDay, kcal, today, type Entry, type Food } from "./types";
 
 /** One plan before it is logged. Everything here is for this time only. */
 const props = defineProps<{
-  mealId: string;
+  meals: PlanMeal[];
   name: string;
   items: PlanItem[];
   /** Without one, the plan was opened with its saved amounts. */
@@ -53,13 +55,36 @@ const props = defineProps<{
 const emit = defineEmits<{
   logged: [];
   exclude: [item: PlanItem];
-  /** The saved meal is replaced, or a new one is made. */
-  save: [items: PlanItem[], variant: boolean];
+  /** One of the saved meals is replaced, or a new one is made from it. */
+  save: [mealId: string, items: PlanItem[], variant: boolean];
 }>();
 const items = ref<PlanItem[]>(props.items);
 const target = ref(props.target);
 const swapping = ref<number>();
 const edited = ref(false);
+const groups = computed(() => planGroups(props.meals, items.value));
+/** Foods added by hand belong to the meal, but not to one of two. */
+const only = computed(() =>
+  props.meals.length === 1 ? props.meals[0].mealId : null,
+);
+const save = (mealId: string, variant: boolean) =>
+  emit(
+    "save",
+    mealId,
+    items.value.filter((item) => item.mealId === mealId),
+    variant,
+  );
+defineExpose({
+  /** Foods of one meal belong to the one it was saved as. */
+  moveMeal(from: string, to: string) {
+    for (const { mealId, foodId, savedQuantity } of props.items)
+      if (mealId === from && saved.has(from + foodId))
+        saved.set(to + foodId, savedQuantity);
+    items.value = items.value.map((item) =>
+      item.mealId === from ? { ...item, mealId: to } : item,
+    );
+  },
+});
 /** Foods whose amount is entered in the other unit than first shown. */
 const switched = ref(new Set<string>());
 const { busy, error, run } = useAction("Could not calculate this meal.");
@@ -92,17 +117,20 @@ const shown = (item: PlanItem) =>
 const saved = new Map(
   props.items
     .filter((item) => !item.snack)
-    .map((item) => [item.foodId, item.savedQuantity]),
+    .map((item) => [item.mealId + item.foodId, item.savedQuantity]),
 );
+const savedAmount = (item: PlanItem) => saved.get(item.mealId + item.foodId);
 /** What the field does not show. */
-const note = (item: PlanItem) =>
-  [
+const note = (item: PlanItem) => {
+  const amount = savedAmount(item);
+  return [
     ...(item.snack ? ["Snack"] : []),
     ...(item.amountPerPiece ? [planAmount(item)] : []),
-    ...(saved.has(item.foodId) && item.quantity !== saved.get(item.foodId)
-      ? ["saved " + fmt(saved.get(item.foodId)!) + " " + item.unit]
+    ...(amount !== undefined && item.quantity !== amount
+      ? ["saved " + fmt(amount) + " " + item.unit]
       : []),
   ].join(" · ");
+};
 const enter = (index: number, value: number | null) => {
   const item = items.value[index];
   const swap = swapping.value;
@@ -171,8 +199,8 @@ const ready = computed(() => readyItems(items.value));
 const log = () =>
   run(async () => {
     const owner = appUser.value?.id;
-    const { mealId, name, day } = props;
-    const values = { day, mealId, items: logRequest(items.value) };
+    const { name, day } = props;
+    const values = { day, items: logRequest(items.value) };
     // The same request ID for every retry, so a lost answer cannot log twice.
     const booking = await pendingBooking("nutrition-meal", values, owner);
     let entries: Entry[];
@@ -206,69 +234,99 @@ const log = () =>
 </script>
 <template>
   <form class="plan-view" @submit.prevent="log">
-    <ul>
-      <li v-for="(item, index) in items" :key="index + item.foodId">
-        <span class="plan-name">
-          <strong>{{ item.name }}</strong>
-          <small v-if="note(item)">{{ note(item) }}</small>
-        </span>
-        <span class="plan-amount"
-          ><DecimalField
-            :model-value="shown(item)"
-            :aria-label="`Amount of ${item.name} (${inPieces(item) ? 'pieces' : item.unit})`"
-            min="0"
-            max="100000"
-            required
-            :disabled="busy"
-            @update:model-value="enter(index, $event)"
-          /><button
-            v-if="item.amountPerPiece"
-            type="button"
-            class="plan-unit"
-            :aria-label="`Enter ${item.name} in ${inPieces(item) ? item.unit : 'pieces'}`"
-            @click="switchUnit(item)"
-          >
-            {{ inPieces(item) ? "pcs" : item.unit }}</button
-          ><span v-else class="plan-unit">{{ item.unit }}</span></span
+    <div
+      class="plan-group"
+      :role="group.name ? 'group' : undefined"
+      v-for="group in groups"
+      :key="group.name"
+      :aria-label="group.name || undefined"
+    >
+      <header v-if="group.name">
+        <h3>{{ group.name }}</h3>
+        <RowMenu
+          v-if="edited && group.mealId"
+          :label="'More for ' + group.name"
         >
-        <button
-          type="button"
-          class="plan-lock"
-          :aria-label="'Keep the amount of ' + item.name"
-          :aria-pressed="item.locked"
-          :disabled="busy"
-          @click="update(toggleLock(items, index))"
-        >
-          <AppIcon :name="item.locked ? 'locked' : 'unlocked'" :size="18" />
-        </button>
-        <RowMenu :label="'More for ' + item.name">
-          <button type="button" @click="swapping = index">Swap</button>
           <button
-            v-if="day === today()"
             type="button"
-            @click="emit('exclude', item)"
+            :disabled="busy || !ready"
+            @click="save(group.mealId, false)"
           >
-            Don’t have it
+            Update meal
           </button>
           <button
-            v-if="items.length > 1"
             type="button"
-            class="danger"
-            @click="update(removeItem(items, index))"
+            :disabled="busy || !ready"
+            @click="save(group.mealId, true)"
           >
-            Remove
+            Save as variant
           </button>
         </RowMenu>
-        <div v-if="swapping === index" class="plan-swap">
-          <FoodPicker
-            :label="`Instead of ${item.name}`"
-            :foods="foods"
-            @select="update(swapItem(items, index, $event))"
-          />
-          <button type="button" @click="swapping = undefined">Cancel</button>
-        </div>
-      </li>
-    </ul>
+      </header>
+      <ul>
+        <li v-for="{ item, index } in group.rows" :key="index + item.foodId">
+          <span class="plan-name">
+            <strong>{{ item.name }}</strong>
+            <small v-if="note(item)">{{ note(item) }}</small>
+          </span>
+          <span class="plan-amount"
+            ><DecimalField
+              :model-value="shown(item)"
+              :aria-label="`Amount of ${item.name} (${inPieces(item) ? 'pieces' : item.unit})`"
+              min="0"
+              max="100000"
+              required
+              :disabled="busy"
+              @update:model-value="enter(index, $event)"
+            /><button
+              v-if="item.amountPerPiece"
+              type="button"
+              class="plan-unit"
+              :aria-label="`Enter ${item.name} in ${inPieces(item) ? item.unit : 'pieces'}`"
+              @click="switchUnit(item)"
+            >
+              {{ inPieces(item) ? "pcs" : item.unit }}</button
+            ><span v-else class="plan-unit">{{ item.unit }}</span></span
+          >
+          <button
+            type="button"
+            class="plan-lock"
+            :aria-label="'Keep the amount of ' + item.name"
+            :aria-pressed="item.locked"
+            :disabled="busy"
+            @click="update(toggleLock(items, index))"
+          >
+            <AppIcon :name="item.locked ? 'locked' : 'unlocked'" :size="18" />
+          </button>
+          <RowMenu :label="'More for ' + item.name">
+            <button type="button" @click="swapping = index">Swap</button>
+            <button
+              v-if="day === today()"
+              type="button"
+              @click="emit('exclude', item)"
+            >
+              Don’t have it
+            </button>
+            <button
+              v-if="items.length > 1"
+              type="button"
+              class="danger"
+              @click="update(removeItem(items, index))"
+            >
+              Remove
+            </button>
+          </RowMenu>
+          <div v-if="swapping === index" class="plan-swap">
+            <FoodPicker
+              :label="`Instead of ${item.name}`"
+              :foods="foods"
+              @select="update(swapItem(items, index, $event))"
+            />
+            <button type="button" @click="swapping = undefined">Cancel</button>
+          </div>
+        </li>
+      </ul>
+    </div>
     <button
       type="button"
       class="plan-adjust"
@@ -281,7 +339,7 @@ const log = () =>
       v-if="items.length < maxPlanItems"
       label="Add a food"
       :foods="foods"
-      @select="update(addItem(items, $event))"
+      @select="update(addItem(items, $event, only))"
     />
     <p v-if="misses.length" class="plan-misses" role="status">
       {{ misses.join(" · ") }}
@@ -313,18 +371,18 @@ const log = () =>
       >
         {{ day === today() ? "Log meal" : "Log meal for " + formatDay(day) }}
       </button>
-      <template v-if="edited">
+      <template v-if="edited && only">
         <button
           type="button"
           :disabled="busy || !ready"
-          @click="emit('save', items, false)"
+          @click="save(only, false)"
         >
           Update meal
         </button>
         <button
           type="button"
           :disabled="busy || !ready"
-          @click="emit('save', items, true)"
+          @click="save(only, true)"
         >
           Save as variant
         </button>
@@ -340,12 +398,12 @@ const log = () =>
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
-.plan-view > ul {
+.plan-group > ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.plan-view > ul > li {
+.plan-group > ul > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 44px 44px;
   align-items: center;
@@ -353,6 +411,21 @@ const log = () =>
   min-height: 60px;
   padding-block: 6px;
   border-bottom: 1px solid var(--line);
+}
+.plan-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+.plan-view h3 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 550;
 }
 .plan-name {
   min-width: 0;
@@ -449,7 +522,7 @@ const log = () =>
 }
 /* The name gets its own line, so that it stays readable on a phone. */
 @media (max-width: 520px) {
-  .plan-view > ul > li {
+  .plan-group > ul > li {
     grid-template-columns: minmax(0, 1fr) 44px 44px;
   }
   .plan-name {

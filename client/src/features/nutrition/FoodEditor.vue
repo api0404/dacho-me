@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "../../shared/errorMessage";
-import { reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
+import { defaultSnackPortion } from "../../../../server/src/domains/nutrition/meal-fit";
 import { apiJson } from "../../shared/api";
 import FoodComposition from "./FoodComposition.vue";
 import type { Food } from "./types";
@@ -21,12 +22,26 @@ const food = reactive({
   notes: props.food?.notes ?? "",
   favorite: props.food?.favorite ?? false,
   snack: props.food?.snack ?? false,
+  snackMinimum: props.food?.snackMinimum ?? null,
+  snackMaximum: props.food?.snackMaximum ?? null,
   typical: props.food?.typical ?? null,
   amountPerPiece: props.food?.amountPerPiece ?? null,
   macros: props.food
     ? { ...props.food.macros }
     : { kcal: null, protein: null, carbs: null, fat: null },
 });
+/** Follows the calories and the piece size until a limit is entered. */
+const usual = computed(() =>
+  defaultSnackPortion({
+    unit: food.unit,
+    kcal: food.macros.kcal || null,
+    amountPerPiece: food.amountPerPiece || null,
+  }),
+);
+watch(
+  () => food.unit,
+  () => (food.snackMinimum = food.snackMaximum = null),
+);
 const nutrients = {
   kcal: "Calories (kcal)",
   protein: "Protein (g)",
@@ -45,6 +60,8 @@ async function save() {
           ...food,
           typical: food.typical || null,
           amountPerPiece: food.amountPerPiece || null,
+          snackMinimum: food.snackMinimum || null,
+          snackMaximum: food.snackMaximum || null,
         }),
       },
     );
@@ -141,6 +158,28 @@ async function save() {
       ><input v-model="food.snack" type="checkbox" />Snack (can fill up a
       suggested meal)</label
     >
+    <fieldset v-if="food.snack" class="nutrient-inputs snack-portion">
+      <legend>Portion as a snack</legend>
+      <label
+        >At least ({{ food.unit }})<input
+          v-model.number="food.snackMinimum"
+          type="number"
+          inputmode="decimal"
+          min="0.01"
+          max="100000"
+          step="any"
+          :placeholder="String(usual.minimum)" /></label
+      ><label
+        >At most ({{ food.unit }})<input
+          v-model.number="food.snackMaximum"
+          type="number"
+          inputmode="decimal"
+          :min="food.snackMinimum || 0.01"
+          max="100000"
+          step="any"
+          :placeholder="String(usual.maximum)"
+      /></label>
+    </fieldset>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="actions">
       <button type="submit" :disabled="busy">
@@ -154,3 +193,15 @@ async function save() {
     </div>
   </form>
 </template>
+<style scoped>
+.food-edit .snack-portion {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.snack-portion > legend {
+  padding: 0 0 6px;
+  font-weight: 550;
+}
+</style>

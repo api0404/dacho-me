@@ -101,6 +101,16 @@ const profile = z.object({
     .describe(
       "Whether suggest_meals may add this food to fill up a meal. New foods are not snacks; omit it to keep the saved value.",
     ),
+  snackMinimum: positive
+    .nullable()
+    .optional()
+    .describe(
+      "Smallest portion as a snack, in the profile unit. Omit it to keep the saved value. A new snack without a portion gets up to about 250 kcal, at most 500 ml or 200 g, in whole pieces if amountPerPiece is known. null for both restores that default.",
+    ),
+  snackMaximum: positive
+    .nullable()
+    .optional()
+    .describe("Largest portion as a snack, in the profile unit."),
 });
 const quantity = z.object({
   value: positive,

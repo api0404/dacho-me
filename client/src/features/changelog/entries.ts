@@ -14,6 +14,11 @@ export const changelog: readonly Period[] = [
       ],
       [
         "Nutrition",
+        "Better snacks and two meals in one suggestion",
+        "Each snack now has its own portion, which you set in the food editor. A suggestion uses up to three snacks, at most one of them a drink, and no more than it needs. If one meal is not enough for what is left of the day, two are suggested together, and each keeps its own entries when you log them. When no calories are left, the card says so. Your assistant can plan around foods and amounts you name.",
+      ],
+      [
+        "Nutrition",
         "What should I eat?",
         "Today now suggests up to three of your saved meals for what is left of the day. Amounts change only a little, and foods you mark as snack fill the rest. Before logging you can change, lock, swap, add or remove foods and adjust the rest, without changing the saved meal. Under Options, say how many meals are still to come, what is already planned or how many calories you want. “Don’t have it” leaves a food out for today. Logged meals stay together in the list, and Quick add finds your meals too.",
       ],

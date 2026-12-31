@@ -6,9 +6,7 @@ import {
   missesOf,
   onStep,
   piecesIn,
-  planRange,
   roundFollower,
-  type AmountRange,
   type Effort,
   type FitItem,
   type PlanItem,
@@ -25,59 +23,26 @@ export type PlanMeal = {
   uses: number;
   daysAgo: number | null;
 };
-export type Portions = { low: number; middle: number; high: number };
 
 export const planCount = 3;
-const maxSnacks = 2;
+const maxSnacks = 3;
 /** More snacks than these are not compared; the most used come first. */
-export const comparedSnacks = 30;
-/** So many meals are fitted exactly. */
+export const comparedSnacks = 20;
+/** So many meals, and so many pairs of meals, are fitted exactly. */
 const finalists = 8;
+/** So many pairs of meals are compared with snacks. */
+const comparedPairs = 40;
 const scales = [1, 0.9, 1.1, 0.8, 1.2];
 /** A snack has to improve a plan by this much. */
 const snackCost = 0.03;
+/** Between good plans, a snack counts like logging the meal less often. */
+const snackRank = 0.5;
 /** A coarse result this close to good enough can still become good. */
 const nearlyGood = 30;
+/** A meal that is further below the target is also tried with a second one. */
+const shortKcal = 100;
 
 const round = (value: number) => Math.round(value * 100) / 100;
-
-/**
- * The amounts a snack is suggested in, from its usual portions. Never less than
- * a sensible portion: one piece, 100 ml or 10 g, and half of what is usual.
- */
-export function snackPortion(food: {
-  unit: "g" | "ml";
-  amountPerPiece: number | null;
-  typical: number | null;
-  portions: Portions | null;
-}): { quantity: number; range: AmountRange } {
-  const { unit, amountPerPiece: piece, typical, portions } = food;
-  const usual =
-    portions?.middle ?? typical ?? piece ?? (unit === "ml" ? 200 : 30);
-  const step =
-    piece ?? (unit === "ml" ? 50 : usual <= 40 ? 5 : usual <= 150 ? 10 : 25);
-  const least = piece ?? Math.max(step, unit === "ml" ? 100 : 10);
-  const whole = (amount: number, to: (value: number) => number) =>
-    round(Math.max(1, to(round(amount / step))) * step);
-  const lowest = Math.max(
-    least,
-    whole(Math.max(portions?.low ?? usual, usual / 2), Math.ceil),
-  );
-  const quantity = Math.max(least, whole(usual, Math.round));
-  const highest = whole(portions?.high ?? usual, Math.floor);
-  if (highest > lowest)
-    return {
-      quantity: Math.min(highest, Math.max(lowest, quantity)),
-      range: { minimum: lowest, maximum: highest, step },
-    };
-  // One known portion: as much room as an ingredient of a meal.
-  const range = planRange(quantity, {
-    minimum: least,
-    maximum: round(quantity * 2),
-    step,
-  })!;
-  return { quantity, range };
-}
 
 const totalsOf = (items: readonly PlanItem[]) =>
   mealTotals(
@@ -170,49 +135,177 @@ const portionsOf = (snack: PlanItem): Portion[] =>
     return { item, totals: totalsOf([item]) };
   });
 
-/** The best start for a meal: one factor for all amounts and up to two snacks. */
-function coarse(meal: PlanMeal, snacks: Portion[][], target: Values) {
-  const allowed = snacks.filter(
-    ([{ item }]) => !meal.items.some((own) => own.foodId === item.foodId),
+type SnackSet = {
+  items: PlanItem[];
+  totals: Values;
+  /** One bit for each snack in it. */
+  foods: number;
+};
+const plus = (a: Values, b: Values): Values => ({
+  kcal: a.kcal + b.kcal,
+  protein: a.protein + b.protein,
+  carbs: a.carbs + b.carbs,
+  fat: a.fat + b.fat,
+});
+const isDrink = (item: PlanItem) => item.snack && item.unit === "ml";
+
+/**
+ * All sets of up to three snacks with at most one drink, grouped by their
+ * size. Snacks the person asked for count as well.
+ */
+function snackSets(snacks: readonly PlanItem[], wanted: readonly PlanItem[]) {
+  const room = maxSnacks - wanted.filter((item) => item.snack).length;
+  const portions = snacks.map(portionsOf);
+  const sets: SnackSet[][] = [[{ items: [], totals: totalsOf([]), foods: 0 }]];
+  const add = (from: number, set: SnackSet, drink: boolean) => {
+    const count = set.items.length + 1;
+    if (count > room) return;
+    for (let next = from; next < portions.length; next++) {
+      const drinks = isDrink(snacks[next]);
+      if (drink && drinks) continue;
+      for (const { item, totals } of portions[next]) {
+        const larger = {
+          items: [...set.items, item],
+          totals: plus(set.totals, totals),
+          foods: set.foods | (1 << next),
+        };
+        (sets[count] ??= []).push(larger);
+        add(next + 1, larger, drink || drinks);
+      }
+    }
+  };
+  add(0, sets[0][0], wanted.some(isDrink));
+  return sets;
+}
+
+/** One saved meal, or two that are eaten together. */
+type Combination = { meals: PlanMeal[]; items: PlanItem[] };
+type Start = { cost: number; items: PlanItem[]; kcal: number };
+
+/**
+ * The best start for each number of snacks: one factor for all amounts of the
+ * meal and one set of snacks that are not in it already.
+ */
+function coarse(
+  { items: own }: Combination,
+  snacks: readonly PlanItem[],
+  sets: readonly SnackSet[][],
+  target: Values,
+): Start[] {
+  const taken = snacks.reduce(
+    (bits, snack, index) =>
+      own.some((item) => item.foodId === snack.foodId)
+        ? bits | (1 << index)
+        : bits,
+    0,
   );
-  let best: { cost: number; items: PlanItem[]; added: Portion[] } | undefined;
+  const best: (
+    { cost: number; items: PlanItem[]; set: SnackSet } | undefined
+  )[] = sets.map(() => undefined);
   const seen = new Set<string>();
   for (const factor of scales) {
-    const items = scaled(meal.items, factor);
+    const items = scaled(own, factor);
     const key = items.map((item) => item.quantity).join();
     if (seen.has(key)) continue;
     seen.add(key);
-    const own = totalsOf(items);
-    const visit = (from: number, sums: Values, added: Portion[]) => {
-      const cost =
-        deviation(
-          sums.kcal - target.kcal,
-          sums.protein - target.protein,
-          sums.carbs - target.carbs,
-          sums.fat - target.fat,
-        ) +
-        snackCost * added.length;
-      if (!best || cost < best.cost - 1e-12) best = { cost, items, added };
-      if (added.length === maxSnacks) return;
-      for (let next = from; next < allowed.length; next++)
-        for (const portion of allowed[next])
-          visit(
-            next + 1,
-            {
-              kcal: sums.kcal + portion.totals.kcal,
-              protein: sums.protein + portion.totals.protein,
-              carbs: sums.carbs + portion.totals.carbs,
-              fat: sums.fat + portion.totals.fat,
-            },
-            [...added, portion],
-          );
-    };
-    visit(0, own, []);
+    const { kcal, protein, carbs, fat } = totalsOf(items);
+    sets.forEach((group, count) => {
+      let cost = best[count]?.cost ?? Infinity;
+      for (const set of group) {
+        if (set.foods & taken) continue;
+        const value = deviation(
+          kcal + set.totals.kcal - target.kcal,
+          protein + set.totals.protein - target.protein,
+          carbs + set.totals.carbs - target.carbs,
+          fat + set.totals.fat - target.fat,
+        );
+        if (value < cost - 1e-12) {
+          cost = value;
+          best[count] = { cost, items, set };
+        }
+      }
+    });
+  }
+  return best.flatMap((start, count) =>
+    start
+      ? [
+          {
+            cost: start.cost + snackCost * count,
+            items: [...start.items, ...start.set.items],
+            kcal: totalsOf(start.items).kcal + start.set.totals.kcal,
+          },
+        ]
+      : [],
+  );
+}
+const closest = (starts: readonly Start[]) =>
+  starts.reduce((best, start) => (start.cost < best.cost ? start : best));
+
+const costOf = ({ difference }: { difference: Values }) =>
+  deviation(
+    difference.kcal,
+    difference.protein,
+    difference.carbs,
+    difference.fat,
+  );
+
+/** The exact amounts with as few snacks as a good result needs. */
+function fitFewest(starts: readonly Start[], target: Values) {
+  const near = starts.filter((start) => start.cost < nearlyGood);
+  let best: { cost: number; plan: ReturnType<typeof rate> } | undefined;
+  for (const { items } of near.length ? near : [closest(starts)]) {
+    const plan = adjustPlan(items, target);
+    if (plan.good) return plan;
+    const cost =
+      costOf(plan) + snackCost * items.filter((item) => item.snack).length;
+    if (!best || cost < best.cost) best = { cost, plan };
+  }
+  return best!.plan;
+}
+
+/** The food with the most calories. Two meals built on it are not combined. */
+const mainFood = (items: readonly PlanItem[]) =>
+  items.reduce((main, item) =>
+    item.macros.kcal * item.savedQuantity >
+    main.macros.kcal * main.savedQuantity
+      ? item
+      : main,
+  ).foodId;
+
+/**
+ * Meals as one list of foods. A food with a wanted amount gets it, wherever it
+ * is, and is added if no meal has it.
+ */
+function combine(
+  meals: PlanMeal[],
+  locked: readonly PlanItem[] = [],
+): Combination {
+  const items: PlanItem[] = [];
+  for (const meal of meals) {
+    const offset = items.length;
+    const given = new Set<string>();
+    for (const item of meal.items) {
+      const wanted = locked.find((food) => food.foodId === item.foodId);
+      items.push({
+        ...item,
+        follows: item.follows === null ? null : item.follows + offset,
+        // A food that is in the meal twice gets the whole amount once.
+        ...(wanted && {
+          quantity: given.has(item.foodId) ? 0 : wanted.quantity,
+          locked: true,
+        }),
+      });
+      given.add(item.foodId);
+    }
   }
   return {
-    meal,
-    cost: best!.cost,
-    items: [...best!.items, ...best!.added.map((portion) => portion.item)],
+    meals,
+    items: [
+      ...items,
+      ...locked.filter(
+        (food) => !items.some((item) => item.foodId === food.foodId),
+      ),
+    ],
   };
 }
 
@@ -228,71 +321,182 @@ export const habit = ({ uses, daysAgo, effort }: Omit<PlanMeal, "items">) =>
   effortBonus[effort];
 
 /**
- * Up to three plans with different meals, the good ones first. Several meals
- * still to come keep their normal size and get no snacks.
+ * Pairs that could reach the target, the most promising first. Judged by the
+ * least and the most both meals can have, with the most snacks can add.
+ */
+function promisingPairs(
+  meals: readonly PlanMeal[],
+  short: ReadonlySet<PlanMeal>,
+  locked: readonly PlanItem[],
+  sets: readonly SnackSet[][],
+  target: Values,
+) {
+  const most = (key: "kcal" | "protein") =>
+    sets.flat().reduce((max, set) => Math.max(max, set.totals[key]), 0);
+  const added = { kcal: most("kcal"), protein: most("protein") };
+  const facts = meals.map((meal) => {
+    const { items } = combine([meal]);
+    return {
+      meal,
+      main: mainFood(items),
+      low: totalsOf(scaled(items, 0.8)),
+      high: totalsOf(scaled(items, 1.2)),
+      locked: locked.filter((food) =>
+        items.some((item) => item.foodId === food.foodId),
+      ),
+    };
+  });
+  const pairs: { meals: PlanMeal[]; cost: number; habit: number }[] = [];
+  facts.forEach((a, index) => {
+    for (const b of facts.slice(index + 1)) {
+      if (!short.has(a.meal) && !short.has(b.meal)) continue;
+      // An amount that was asked for cannot belong to both meals.
+      if (a.main === b.main || a.locked.some((food) => b.locked.includes(food)))
+        continue;
+      const low = plus(a.low, b.low),
+        high = plus(a.high, b.high);
+      pairs.push({
+        meals: [a.meal, b.meal],
+        cost: deviation(
+          Math.max(0, low.kcal - target.kcal) +
+            Math.max(0, target.kcal - high.kcal - added.kcal),
+          Math.min(0, high.protein + added.protein - target.protein),
+          0,
+          Math.max(0, low.fat - target.fat),
+        ),
+        habit: habit(a.meal) + habit(b.meal),
+      });
+    }
+  });
+  return pairs
+    .sort((a, b) => a.cost - b.cost || b.habit - a.habit)
+    .slice(0, comparedPairs)
+    .map((pair) => pair.meals);
+}
+
+/**
+ * Up to three plans, the good ones first and preferably without the same meal
+ * twice. Several meals still to come keep their normal size and get no snacks.
+ * Without calories left there is no plan.
  */
 export async function suggestPlans(
   meals: readonly PlanMeal[],
-  snacks: readonly PlanItem[],
+  allSnacks: readonly PlanItem[],
   target: Values,
   {
     lastMeal,
+    locked = [],
     pause = async () => {},
-  }: { lastMeal: boolean; pause?: () => Promise<unknown> },
+  }: {
+    lastMeal: boolean;
+    /** Foods with the amounts the person wants, in a meal or not. */
+    locked?: readonly PlanItem[];
+    pause?: () => Promise<unknown>;
+  },
 ) {
-  const byHabit = (a: { meal: PlanMeal }, b: { meal: PlanMeal }) =>
-    habit(b.meal) - habit(a.meal);
-  const byName = (a: { meal: PlanMeal }, b: { meal: PlanMeal }) =>
-    a.meal.name.localeCompare(b.meal.name) ||
-    a.meal.id.localeCompare(b.meal.id);
-  const present = ({ meal, items }: { meal: PlanMeal; items: PlanItem[] }) => ({
-    mealId: meal.id,
-    name: meal.name,
-    effort: meal.effort,
-    ...rate(items, target),
-  });
-  const costOf = ({ difference }: { difference: Values }) =>
-    deviation(
-      difference.kcal,
-      difference.protein,
-      difference.carbs,
-      difference.fat,
-    );
+  if (target.kcal <= 0) return [];
+  type Candidate = { meals: PlanMeal[] };
+  const habitOf = ({ meals }: Candidate) =>
+    meals.reduce((sum, meal) => sum + habit(meal), 0) / meals.length;
+  const nameOf = ({ meals }: Candidate) =>
+    meals.map((meal) => meal.name).join(" + ");
+  const idOf = ({ meals }: Candidate) => meals.map((meal) => meal.id).join();
+  const byName = (a: Candidate, b: Candidate) =>
+    nameOf(a).localeCompare(nameOf(b)) || idOf(a).localeCompare(idOf(b));
 
-  let candidates: { meal: PlanMeal; items: PlanItem[] }[];
+  const singles = meals.map((meal) => combine([meal], locked));
+  let rated: { meals: PlanMeal[]; plan: ReturnType<typeof rate> }[];
   if (lastMeal) {
-    const portions = snacks.slice(0, comparedSnacks).map(portionsOf);
-    const starts = [];
-    for (const meal of meals) {
-      starts.push(coarse(meal, portions, target));
-      // The search is synchronous. Let other requests in between two meals.
-      await pause();
-    }
-    starts.sort((a, b) => {
-      const near = Number(b.cost < nearlyGood) - Number(a.cost < nearlyGood);
-      return (
-        near ||
-        (a.cost < nearlyGood ? byHabit(a, b) : 0) ||
-        a.cost - b.cost ||
-        byName(a, b)
-      );
-    });
-    candidates = [];
-    for (const { meal, items } of starts.slice(0, finalists)) {
-      candidates.push({ meal, items: fitted(items, target) });
-      await pause();
-    }
-  } else candidates = meals.map((meal) => ({ meal, items: meal.items }));
+    const snacks = allSnacks
+      .filter((snack) => !locked.some((food) => food.foodId === snack.foodId))
+      .slice(0, comparedSnacks);
+    const sets = snackSets(snacks, locked);
+    /** Compares all combinations roughly and calculates the best ones. */
+    const search = async (combinations: readonly Combination[]) => {
+      const found = [];
+      for (const combination of combinations) {
+        const starts = coarse(combination, snacks, sets, target);
+        found.push({ meals: combination.meals, starts, best: closest(starts) });
+        // The search is synchronous. Let other requests in between two meals.
+        await pause();
+      }
+      found.sort((a, b) => {
+        const near =
+          Number(b.best.cost < nearlyGood) - Number(a.best.cost < nearlyGood);
+        return (
+          near ||
+          (a.best.cost < nearlyGood ? habitOf(b) - habitOf(a) : 0) ||
+          a.best.cost - b.best.cost ||
+          byName(a, b)
+        );
+      });
+      const plans = [];
+      for (const { meals, starts } of found.slice(0, finalists)) {
+        plans.push({ meals, plan: fitFewest(starts, target) });
+        await pause();
+      }
+      return { plans, others: found.slice(finalists) };
+    };
+    const single = await search(singles);
+    const short = new Set(
+      [
+        ...single.plans.map(({ meals, plan }) => ({
+          meals,
+          kcal: plan.totals.kcal,
+        })),
+        ...single.others.map(({ meals, best }) => ({ meals, kcal: best.kcal })),
+      ]
+        .filter(({ kcal }) => target.kcal - kcal > shortKcal)
+        .map(({ meals: [meal] }) => meal),
+    );
+    const pairs = short.size
+      ? promisingPairs(meals, short, locked, sets, target)
+      : [];
+    rated = [
+      ...single.plans,
+      ...(await search(pairs.map((pair) => combine(pair, locked)))).plans,
+    ];
+  } else
+    rated = singles.map(({ meals, items }) => ({
+      meals,
+      plan: locked.length ? adjustPlan(items, target) : rate(items, target),
+    }));
 
-  return candidates
-    .map((candidate) => ({ ...candidate, plan: present(candidate) }))
-    .sort(
-      (a, b) =>
-        Number(b.plan.good) - Number(a.plan.good) ||
-        (a.plan.good ? byHabit(a, b) : 0) ||
-        costOf(a.plan) - costOf(b.plan) ||
-        byName(a, b),
-    )
-    .slice(0, planCount)
-    .map(({ plan }) => plan);
+  const rank = (candidate: (typeof rated)[number]) =>
+    habitOf(candidate) -
+    snackRank * candidate.plan.items.filter((item) => item.snack).length;
+  rated.sort(
+    (a, b) =>
+      Number(b.plan.good) - Number(a.plan.good) ||
+      (a.plan.good ? rank(b) - rank(a) : 0) ||
+      costOf(a.plan) - costOf(b.plan) ||
+      byName(a, b),
+  );
+  const chosen: typeof rated = [];
+  const fresh = ({ meals }: Candidate) =>
+    !chosen.some((other) => other.meals.some((meal) => meals.includes(meal)));
+  for (const allowed of [
+    (candidate: (typeof rated)[number]) =>
+      candidate.plan.good && fresh(candidate),
+    (candidate: (typeof rated)[number]) => candidate.plan.good,
+    fresh,
+    () => true,
+  ])
+    for (const candidate of rated)
+      if (
+        chosen.length < planCount &&
+        !chosen.includes(candidate) &&
+        allowed(candidate)
+      )
+        chosen.push(candidate);
+  return chosen.map(({ meals, plan }) => ({
+    meals: meals.map(({ id, name, effort }) => ({ mealId: id, name, effort })),
+    name: nameOf({ meals }),
+    ...plan,
+    items: plan.items.map((item) => ({
+      ...item,
+      // Two meals share their snacks, one meal has its own.
+      mealId: item.mealId ?? (meals.length === 1 ? meals[0].id : null),
+    })),
+  }));
 }

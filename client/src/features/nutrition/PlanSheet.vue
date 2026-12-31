@@ -14,7 +14,7 @@ import {
 import type { Food } from "./types";
 
 /** A plan to log, and the editor when it should become a saved meal. */
-export type OpenPlan = Pick<Plan, "mealId" | "name" | "items"> & {
+export type OpenPlan = Pick<Plan, "meals" | "name" | "items"> & {
   target?: Values;
 };
 const props = defineProps<{
@@ -30,25 +30,31 @@ const plan = defineModel<OpenPlan>("plan");
 const sheet = ref<InstanceType<typeof AppSheet>>();
 const editorSheet = ref<InstanceType<typeof AppSheet>>();
 const editor = ref<InstanceType<typeof MealEditor>>();
-const editing = ref<{ draft: MealDraft; meal?: Meal }>();
+const view = ref<InstanceType<typeof PlanView>>();
+const editing = ref<{ draft: MealDraft; mealId: string; meal?: Meal }>();
 watch(
   () => props.day,
   () => (plan.value = undefined),
 );
 
-function save(items: PlanItem[], variant: boolean) {
-  const meal = props.meals.find((item) => item.id === plan.value?.mealId);
+function save(mealId: string, items: PlanItem[], variant: boolean) {
+  const meal = props.meals.find((item) => item.id === mealId);
   if (!meal) return toast("This meal changed. Open it again.", "error");
   const draft = draftFromPlan(items, props.foodsById, meal);
   editing.value = variant
-    ? { draft: { ...draft, name: meal.name + " (variant)" } }
-    : { draft, meal };
+    ? { mealId, draft: { ...draft, name: meal.name + " (variant)" } }
+    : { mealId, draft, meal };
 }
 function saved(meal: Meal) {
   // The plan stays as it is and now belongs to the meal it was saved as.
-  if (plan.value) {
-    plan.value.mealId = meal.id;
-    plan.value.name = meal.name;
+  const before = editing.value?.mealId;
+  if (plan.value && before) {
+    const meals = plan.value.meals.map((item) =>
+      item.mealId === before ? { mealId: meal.id, name: meal.name } : item,
+    );
+    view.value?.moveMeal(before, meal.id);
+    plan.value.meals = meals;
+    plan.value.name = meals.map((item) => item.name).join(" + ");
   }
   emit("saved", meal);
   editorSheet.value?.dismiss();
@@ -70,7 +76,8 @@ function exclude(item: PlanItem) {
   >
     <PlanView
       v-if="plan"
-      :meal-id="plan.mealId"
+      ref="view"
+      :meals="plan.meals"
       :name="plan.name"
       :items="plan.items"
       :target="plan.target"

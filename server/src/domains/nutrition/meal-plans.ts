@@ -15,21 +15,26 @@ import {
   shiftDay,
   type Food,
 } from "./data.js";
-import { efforts, planItems, type PlanItem, type Values } from "./meal-fit.js";
+import {
+  defaultSnackPortion,
+  efforts,
+  planItems,
+  snackAmounts,
+  type PlanItem,
+  type Values,
+} from "./meal-fit.js";
 import {
   adjustPlan,
   comparedSnacks,
-  snackPortion,
   suggestPlans,
   type PlanMeal,
-  type Portions,
 } from "./meal-plan.js";
 import { findMeal, mealEffort, mealProblem, readMeals } from "./meals.js";
 import { readNutritionDayBalance } from "./queries.js";
 
-/** A plan can hold more foods than a saved meal: snacks and added ones. */
-export const maxPlanItems = 30;
-/** How far back habits and usual portions are read. */
+/** A plan can hold two saved meals, snacks and added foods. */
+export const maxPlanItems = 60;
+/** How far back habits are read. */
 const habitDays = 90;
 
 const amount = z.number().min(0).max(100_000);
@@ -85,6 +90,24 @@ export const suggestInput = {
     .max(50)
     .optional()
     .describe("Only these saved meals."),
+  lockedFoods: z
+    .array(
+      z.object({
+        foodId: z.uuid(),
+        quantity: step.describe("The exact amount in the unit."),
+        unit: z
+          .enum(["g", "ml", "piece"])
+          .describe(
+            "g or ml as in the food profile, or piece if the profile has a piece size.",
+          ),
+      }),
+    )
+    .min(1)
+    .max(10)
+    .optional()
+    .describe(
+      "Foods the user wants with exactly these amounts. One that is an ingredient of a meal gets this amount there; any other is added to every plan. Everything else is fitted around them, also with mealsLeft above 1.",
+    ),
 };
 export const logItems = z
   .array(
@@ -103,6 +126,13 @@ export const logItems = z
           "The same amount in pieces. Omit it when you change the quantity.",
         ),
       snack: z.boolean().optional().describe("Ignored when logging."),
+      mealId: z
+        .uuid()
+        .nullable()
+        .optional()
+        .describe(
+          "The saved meal this food is logged under. null for none; omit it to use the mealId of the call.",
+        ),
     }),
   )
   .min(1)
@@ -131,6 +161,7 @@ const adjustSchema = z.object({
           .max(maxPlanItems - 1)
           .nullable(),
         snack: z.boolean(),
+        mealId: z.uuid().nullable().default(null),
         locked: z.boolean(),
       }),
     )
@@ -193,41 +224,34 @@ async function readTarget(user: string, input: z.infer<typeof goalSchema>) {
 
 const habitRange = (day: string) => [shiftDay(day, 1 - habitDays), day];
 
-/** Snack foods with usual portions, the most used first. */
+/** Snack foods with their portions, the most used first. */
 async function readSnacks(user: string, day: string, excluded: string[]) {
   const { rows } = await postgresConnection().query<
-    Pick<Food, "id" | "name" | "typical" | "amountPerPiece"> & {
-      unit: "g" | "ml";
-      macros: Values;
-      portions: number[] | null;
-    }
+    Pick<
+      Food,
+      "id" | "name" | "amountPerPiece" | "snackMinimum" | "snackMaximum"
+    > & { unit: "g" | "ml"; macros: Values }
   >(
     `
-    SELECT f.id,f.name,f.unit,f.typical,f.amount_per_piece AS "amountPerPiece",
-      jsonb_build_object('kcal',f.kcal,'protein',f.protein,'carbs',f.carbs,'fat',f.fat) AS macros,logged.portions
+    SELECT f.id,f.name,f.unit,f.amount_per_piece AS "amountPerPiece",
+      f.snack_minimum AS "snackMinimum",f.snack_maximum AS "snackMaximum",
+      jsonb_build_object('kcal',f.kcal,'protein',f.protein,'carbs',f.carbs,'fat',f.fat) AS macros
     FROM nutrition.foods f
-    LEFT JOIN LATERAL (
-      SELECT count(*) AS uses,percentile_disc(ARRAY[0.1,0.5,0.9]) WITHIN GROUP (ORDER BY e.quantity) AS portions
-      FROM nutrition.entries e
-      WHERE e.user_id=f.user_id AND e.food_id=f.id AND e.unit=f.unit AND e.quantity>0 AND e.day BETWEEN $2 AND $3
-    ) logged ON true
     WHERE f.user_id=$1 AND f.snack AND f.unit IS NOT NULL AND f.id<>ALL($4)
       AND f.kcal>0 AND f.protein IS NOT NULL AND f.carbs IS NOT NULL AND f.fat IS NOT NULL
-    ORDER BY logged.uses DESC,f.name,f.id LIMIT $5
+    ORDER BY (
+      SELECT count(*) FROM nutrition.entries e WHERE e.user_id=f.user_id AND e.food_id=f.id AND e.day BETWEEN $2 AND $3
+    ) DESC,f.name,f.id LIMIT $5
   `,
     [user, ...habitRange(day), excluded, comparedSnacks],
   );
-  return rows.map(({ id, typical, portions, ...food }): PlanItem => {
-    const usual: Portions | null = portions && {
-      low: portions[0],
-      middle: portions[1],
-      high: portions[2],
-    };
-    const { quantity, range } = snackPortion({
-      ...food,
-      typical,
-      portions: usual,
-    });
+  return rows.map(({ id, snackMinimum, snackMaximum, ...food }): PlanItem => {
+    const { quantity, range } = snackAmounts(
+      snackMinimum !== null && snackMaximum !== null
+        ? { minimum: snackMinimum, maximum: snackMaximum }
+        : defaultSnackPortion({ ...food, kcal: food.macros.kcal }),
+      food,
+    );
     return {
       foodId: id,
       ...food,
@@ -236,7 +260,41 @@ async function readSnacks(user: string, day: string, excluded: string[]) {
       range,
       follows: null,
       snack: true,
+      mealId: null,
       locked: false,
+    };
+  });
+}
+
+/** Foods with the amounts the person asked for. */
+async function readLocked(
+  user: string,
+  wanted: NonNullable<z.infer<typeof suggestSchema>["lockedFoods"]>,
+  excluded: string[],
+) {
+  const ids = wanted.map((food) => food.foodId.toLowerCase());
+  if (new Set(ids).size < ids.length)
+    throw new HttpError(400, "Name each locked food once.");
+  if (ids.some((id) => excluded.includes(id)))
+    throw new HttpError(400, "A food cannot be both locked and excluded.");
+  const foods = await planFoods(user, wanted);
+  return foods.map(({ id, unit, snack, ...food }, index): PlanItem => {
+    const { quantity, unit: given } = wanted[index];
+    const { value } = baseQuantity(
+      { ...food, unit },
+      { value: quantity, unit: given },
+    );
+    return {
+      ...food,
+      foodId: id,
+      unit,
+      quantity: value,
+      savedQuantity: value,
+      range: null,
+      follows: null,
+      snack,
+      mealId: null,
+      locked: true,
     };
   });
 }
@@ -257,11 +315,14 @@ async function readMealUse(user: string, day: string) {
   return new Map(rows.map((row) => [row.mealId, row]));
 }
 
+const noCalories = "No calories are left for this day.";
+
 /** Three plans for “What should I eat?”. Writes nothing. */
 export async function suggestMeals(user: string, value: unknown) {
   const input = parse(suggestSchema, value);
   const { day, mealsLeft, target } = await readTarget(user, input);
   const excluded = (input.excludeFoodIds ?? []).map((id) => id.toLowerCase());
+  const locked = await readLocked(user, input.lockedFoods ?? [], excluded);
   const saved = await readMeals(user, input.mealIds);
   const snacks = mealsLeft > 1 ? [] : await readSnacks(user, day, excluded);
   const use = await readMealUse(user, day);
@@ -284,7 +345,7 @@ export async function suggestMeals(user: string, value: unknown) {
       effort: meal.effort,
       uses: use.get(meal.id)?.uses ?? 0,
       daysAgo: use.get(meal.id)?.daysAgo ?? null,
-      items: planItems(meal.items),
+      items: planItems(meal.items, meal.id),
     });
   }
   for (const id of new Set(input.mealIds?.map((id) => id.toLowerCase())))
@@ -294,8 +355,11 @@ export async function suggestMeals(user: string, value: unknown) {
     day,
     mealsLeft,
     target,
+    /** Why there are no plans, if it is not about the meals. */
+    ...(target.kcal <= 0 && { note: noCalories }),
     plans: await suggestPlans(meals, snacks, target, {
       lastMeal: mealsLeft === 1,
+      locked,
       pause: () => setImmediate(),
     }),
     /** Meals that could not be suggested. */
@@ -306,13 +370,13 @@ export async function suggestMeals(user: string, value: unknown) {
 /** Current profiles of the foods of a plan, refusing what cannot be calculated. */
 async function planFoods(
   user: string,
-  items: { foodId: string; unit: "g" | "ml" }[],
+  items: { foodId: string; unit: "g" | "ml" | "piece" }[],
 ) {
   const { rows } = await postgresConnection().query<
-    Pick<Food, "id" | "name" | "unit" | "macros" | "amountPerPiece">
+    Pick<Food, "id" | "name" | "unit" | "macros" | "amountPerPiece" | "snack">
   >(
     `
-    SELECT id,name,unit,amount_per_piece AS "amountPerPiece",
+    SELECT id,name,unit,snack,amount_per_piece AS "amountPerPiece",
       jsonb_build_object('kcal',kcal,'protein',protein,'carbs',carbs,'fat',fat) AS macros
     FROM nutrition.foods WHERE user_id=$1 AND id=ANY($2)
   `,
@@ -322,14 +386,20 @@ async function planFoods(
   return items.map((item) => {
     const food = foods.get(item.foodId.toLowerCase());
     if (!food) throw new HttpError(404, "Food not found.");
-    if (food.unit !== item.unit)
+    if (item.unit === "piece") {
+      if (!food.unit || !food.amountPerPiece)
+        throw new HttpError(
+          422,
+          `${food.name} has no piece size. Give its amount in ${food.unit ?? "g or ml"}.`,
+        );
+    } else if (food.unit !== item.unit)
       throw new HttpError(
         422,
         `${food.name} is now measured in ${food.unit ?? "no unit"} instead of ${item.unit}. Enter its amount again.`,
       );
     if (macroKeys.some((key) => food.macros[key] === null))
       throw new HttpError(422, `${food.name} needs all four nutrition values.`);
-    return { ...food, unit: item.unit, macros: food.macros as Values };
+    return { ...food, unit: food.unit!, macros: food.macros as Values };
   });
 }
 
@@ -374,12 +444,18 @@ export async function logMeal(
   const input = parse(logSchema, value);
   const day = validDay(input.day);
   const mealId = input.mealId?.toLowerCase();
-  const items = input.items.map(({ foodId, unit, quantity, pieces }) => ({
-    foodId: foodId.toLowerCase(),
-    unit,
-    quantity,
-    pieces: pieces ?? null,
-  }));
+  const items = input.items.map(
+    ({ foodId, unit, quantity, pieces, mealId }) => ({
+      foodId: foodId.toLowerCase(),
+      unit,
+      quantity,
+      pieces: pieces ?? null,
+      // Left out when it is not given, as in requests from before it existed.
+      ...(mealId !== undefined && { mealId: mealId && mealId.toLowerCase() }),
+    }),
+  );
+  const mealOf = (item: (typeof items)[number]) =>
+    item.mealId === undefined ? mealId : (item.mealId ?? undefined);
   if (!items.some((item) => item.quantity > 0))
     throw new HttpError(422, "Enter an amount for at least one food.");
   const eatenNow = "eatenNow" in time;
@@ -390,10 +466,12 @@ export async function logMeal(
       input.requestId,
       { mealId, day, time: input.time, items, ...time },
       async () => {
-        if (mealId) await findMeal(user, mealId);
+        for (const id of new Set([mealId, ...items.map(mealOf)]))
+          if (id) await findMeal(user, id);
         const foods = await planFoods(user, items);
         const saved = [];
-        for (const [index, { foodId, quantity, pieces }] of items.entries()) {
+        for (const [index, item] of items.entries()) {
+          const { foodId, quantity, pieces } = item;
           if (!quantity) continue;
           const food = foods[index];
           // Counted pieces are an estimate, because their size is an average.
@@ -423,7 +501,7 @@ export async function logMeal(
                   : { consumedAt: time.consumedAt }),
               },
               counted?.recorded,
-              { eatenNow, mealId },
+              { eatenNow, mealId: mealOf(item) },
             ),
           );
         }

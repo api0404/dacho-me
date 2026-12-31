@@ -182,7 +182,8 @@ const amounts = (plan: Plan, snack: boolean) =>
       label="Looking for meals…"
     />
     <p v-else-if="!result.plans.length" class="nutrition-panel-empty">
-      <template v-if="result.skipped.length || options.effort"
+      <template v-if="result.note">{{ result.note }}</template>
+      <template v-else-if="result.skipped.length || options.effort"
         >None of your meals is possible with these options.</template
       >
       <template v-else
@@ -191,7 +192,10 @@ const amounts = (plan: Plan, snack: boolean) =>
       >
     </p>
     <ul v-else :aria-busy="loading">
-      <li v-for="plan in result.plans" :key="plan.mealId">
+      <li
+        v-for="plan in result.plans"
+        :key="plan.meals.map((meal) => meal.mealId).join()"
+      >
         <button
           type="button"
           class="food-row-name"
@@ -238,6 +242,12 @@ const amounts = (plan: Plan, snack: boolean) =>
   .nutrition-tracker .suggestions .food-row-name:hover {
     background: var(--panel-hover);
   }
+}
+/* The second of two meals has to stay readable. */
+.suggestions .food-row-name > strong {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .suggestions .food-row-name b {
   color: var(--text);

@@ -119,12 +119,12 @@ test("web and MCP suggest the same plans and write nothing", async () => {
   assert.deepEqual([web.day, web.mealsLeft, web.target], [day, 1, macros([2400, 110, 260, 105])], "a day without entries has its whole target left");
   assert.equal(web.plans.length, 1);
   const [plan] = web.plans;
-  assert.deepEqual([plan.mealId, plan.good, plan.misses, plan.items.map(item => item.name)],
-    [meal.id, true, [], ["Minced beef", "Rice, dry", "Honey", "Soy sauce", "Egg"]]);
+  assert.deepEqual([plan.meals, plan.good, plan.misses, plan.items.map(item => item.name)],
+    [[{ mealId: meal.id, name: "Rice pan", effort: "normal" }], true, [], ["Minced beef", "Rice, dry", "Honey", "Soy sauce", "Egg"]]);
   assert.deepEqual(plan.items[1].range, { minimum: 160, maximum: 240, step: 10 });
   assert.deepEqual([plan.items[0].locked, plan.items[1].locked, plan.items[3].follows], [true, false, 2]);
   const viaMcp = await tool("suggest_meals", { day });
-  assert.deepEqual(viaMcp.plans, web.plans.map(plan => ({ ...plan, items: plan.items.map(({ foodId, name, unit, quantity, pieces, snack }) => ({ foodId, name, unit, quantity, pieces, snack })) })));
+  assert.deepEqual(viaMcp.plans, web.plans.map(plan => ({ ...plan, items: plan.items.map(({ foodId, name, unit, quantity, pieces, snack, mealId }) => ({ foodId, name, unit, quantity, pieces, snack, mealId })) })));
   assert.deepEqual(viaMcp.target, web.target);
   assert.deepEqual(await entries(), []);
   assert.equal((await pool.query("SELECT 1 FROM nutrition.days WHERE user_id=$1", [user])).rowCount, 0);
@@ -153,8 +153,10 @@ test("the target follows meals still to come, planned calories or an own number"
   // More was eaten than planned, or it is not known how much.
   await ok("POST", "/nutrition/entries", { bookingId: randomUUID(), foodId: foods.rice, day, quantity: 1000 });
   const over = await suggest();
-  assert.deepEqual([over.target.kcal, over.target.carbs, over.plans[0].good], [0, 0, false]);
-  assert.match(over.plans[0].misses[0], /kcal too much/);
+  assert.deepEqual([over.target.kcal, over.target.carbs, over.plans, over.note], [0, 0, [], "No calories are left for this day."]);
+  const viaMcp = await tool("suggest_meals", { day });
+  assert.deepEqual([viaMcp.plans, viaMcp.note], [[], over.note], "rule 4: no plans, and the answer says why");
+  assert.ok(!("note" in await suggest({ target: 600 })));
   await pool.query("UPDATE nutrition.entries SET fat=NULL WHERE user_id=$1", [user]);
   assert.match(await refused(422, "POST", "/nutrition/plans/suggest", { day }), /unknown/);
   assert.equal((await suggest({ target: 600 })).target.kcal, 600, "an own number does not need the rest of the day");
@@ -174,7 +176,7 @@ test("exclusions, effort, chosen meals and snacks decide what is suggested", asy
   const kept = await ok("PUT", "/nutrition/meals/" + quick.id, { name: "Quick rice", revision: quick.revision, items: quick.items });
   assert.equal(kept.effort, "quick", "an update without effort keeps it");
   const names = ({ plans }) => plans.map(plan => plan.name).sort();
-  assert.deepEqual(names(await suggest()), ["Quick rice", "Slow eggs"]);
+  assert.deepEqual(names(await suggest()), ["Quick rice", "Quick rice + Slow eggs", "Slow eggs"]);
   assert.deepEqual(names(await suggest({ effort: "normal" })), ["Quick rice"]);
   assert.deepEqual(names(await suggest({ mealIds: [long.id] })), ["Slow eggs"]);
   const without = await suggest({ excludeFoodIds: [foods.egg.toUpperCase(), nuts] });
@@ -184,10 +186,12 @@ test("exclusions, effort, chosen meals and snacks decide what is suggested", asy
   const all = [...(await suggest()).plans, ...without.plans];
   for (const plan of all) {
     assert.equal(new Set(plan.items.map(item => item.foodId)).size, plan.items.length, "a snack is never in the meal already");
-    assert.ok(plan.items.filter(item => item.snack).length <= 2);
+    assert.ok(plan.items.filter(item => item.snack).length <= 3);
   }
-  const poured = all.flatMap(plan => plan.items).find(item => item.foodId === juice);
-  assert.deepEqual([poured.range, poured.savedQuantity], [{ minimum: 150, maximum: 300, step: 50 }, 250], "usual portions of 90 days, but no tiny one");
+  const poured = async () => { const { range, savedQuantity } = (await suggest()).plans.flatMap(plan => plan.items).find(item => item.foodId === juice); return [range, savedQuantity]; };
+  assert.deepEqual(await poured(), [{ minimum: 200, maximum: 500, step: 50 }, 350], "the default portion, whatever was logged");
+  await pool.query("UPDATE nutrition.foods SET snack_minimum=300,snack_maximum=400 WHERE id=$1", [juice]);
+  assert.deepEqual(await poured(), [{ minimum: 300, maximum: 400, step: 50 }, 350], "rule 1: the portion of the food");
   await pool.query("UPDATE nutrition.foods SET snack=false WHERE user_id=$1", [user]);
   await pool.query("DELETE FROM nutrition.days WHERE user_id=$1", [user]);
 });
@@ -334,7 +338,7 @@ test("an assistant saves logged food as a meal and logs a suggestion unchanged",
   await reset();
   const { plans: [fit] } = await tool("suggest_meals", { mealIds: [meal.id], day, target: 1500 });
   assert.deepEqual(fit.items.filter(item => item.foodId === foods.egg).map(item => item.pieces === null ? item.quantity % 5 : item.pieces % 1), [0, 0], "counted food stays in whole pieces");
-  const { entries: saved, balances } = await tool("log_meal", { requestId: randomUUID(), mealId: fit.mealId, day, items: fit.items });
+  const { entries: saved, balances } = await tool("log_meal", { requestId: randomUUID(), day, items: fit.items });
   assert.deepEqual(saved.map(entry => [entry.foodId, entry.quantity, entry.unit]), fit.items.filter(item => item.quantity).map(item => [item.foodId, item.quantity, item.unit]));
   assert.ok(Math.abs(balances[0].totals.kcal - fit.totals.kcal) < 0.1);
   const { meal: renamed } = await tool("save_meal", { change: { action: "update", mealId: meal.id, revision: meal.revision, name: "Renamed", items: meal.items } });
@@ -374,4 +378,69 @@ test("a snack is marked in the catalog and stays marked", async () => {
   assert.equal((await ok("POST", "/nutrition/foods", profile)).snack, false);
   const { food: viaMcp } = await tool("save_nutrition_food", { change: { action: "create", requestId: randomUUID(), profile: { ...profile, name: "MCP bar", source: "label", snack: true } } });
   assert.equal(viaMcp.snack, true);
+});
+
+test("rule 1: the snack portion is saved with the food in the web app and over MCP", async () => {
+  const profile = { name: "Fixture wafer", unit: "g", macros: macros([500, 6, 60, 26]), source: "Etikett", brand: "", category: "", notes: "", amountPerPiece: 20 };
+  const portion = food => [food.snack, food.snackMinimum, food.snackMaximum];
+  const plain = await ok("POST", "/nutrition/foods", profile);
+  assert.deepEqual(portion(plain), [false, null, null]);
+  const url = "/nutrition/foods/" + plain.id;
+  const save = (more, status) => status ? refused(status, "PATCH", url, { ...profile, ...more }) : ok("PATCH", url, { ...profile, ...more });
+  assert.deepEqual(portion(await save({ snack: true })), [true, 20, 40], "two pieces are the most below 250 kcal");
+  assert.deepEqual(portion(await save({ snackMinimum: 40, snackMaximum: 100 })), [true, 40, 100]);
+  assert.deepEqual(portion(await save({})), [true, 40, 100], "an older client keeps it");
+  assert.deepEqual(portion(await save({ snackMaximum: 60 })), [true, 40, 60]);
+  assert.match(await save({ snackMinimum: 80 }, 422), /smallest snack portion/);
+  await save({ snackMinimum: 0 }, 400);
+  assert.deepEqual(portion(await save({ snackMinimum: null, snackMaximum: null })), [true, 20, 40], "back to the default");
+  assert.deepEqual(portion(await save({ unit: "ml", amountPerPiece: null })), [true, 50, 50], "another unit starts over");
+  const { food: viaMcp } = await tool("save_nutrition_food", { change: { action: "create", requestId: randomUUID(), profile: { ...profile, name: "MCP wafer", source: "label", snack: true, snackMinimum: 60, snackMaximum: 80 } } });
+  assert.deepEqual(portion(viaMcp), [true, 60, 80]);
+  assert.equal((await mcp("save_nutrition_food", { change: { action: "create", requestId: randomUUID(), profile: { ...profile, name: "MCP wafer 2", source: "label", snackMinimum: 90, snackMaximum: 80 } } })).isError, true);
+  await assert.rejects(pool.query("UPDATE nutrition.foods SET snack_maximum=NULL WHERE id=$1", [viaMcp.id]), /foods_snack_portion_check/);
+  await pool.query("UPDATE nutrition.foods SET snack=false WHERE user_id=$1", [user]);
+});
+
+test("rule 3: two meals of one plan are logged under their own meal", async () => {
+  await reset();
+  await clear();
+  const oats = await food("Fixture oats", [370, 13, 59, 7]);
+  const rice = await create("Rice bowl", [flexible(foods.rice, 150, 100, 200, 10), fixed(foods.beef, 100)]);
+  const porridge = await create("Porridge", [flexible(oats, 100, 50, 150, 10), fixed(foods.honey, 20)]);
+  const { plans: [plan] } = await tool("suggest_meals", { day, target: 1300 });
+  assert.deepEqual(plan.meals.map(meal => meal.mealId).sort(), [rice.id, porridge.id].sort());
+  const input = { requestId: randomUUID(), day, items: [...plan.items, { ...amount(foods.egg, 60), mealId: null }] };
+  const { entries: saved } = await tool("log_meal", input);
+  const mealOf = Object.fromEntries(saved.map(entry => [entry.foodId, entry.mealName]));
+  assert.deepEqual(mealOf, { [foods.rice]: "Rice bowl", [foods.beef]: "Rice bowl", [oats]: "Porridge", [foods.honey]: "Porridge", [foods.egg]: null });
+  assert.deepEqual((await tool("log_meal", input)).entries.map(entry => entry.id), saved.map(entry => entry.id));
+  const day0 = await ok("GET", "/nutrition/day?date=" + day);
+  assert.equal(new Set(day0.entries.map(entry => entry.createdAt)).size, 1);
+  const uses = await pool.query("SELECT meal_id,count(DISTINCT created_at)::int AS uses FROM nutrition.entries WHERE user_id=$1 AND meal_id IS NOT NULL GROUP BY 1", [user]);
+  assert.deepEqual(uses.rows.map(row => row.uses), [1, 1], "both meals count as eaten once");
+  await refused(404, "POST", "/nutrition/plans/log", { requestId: randomUUID(), day, items: [amount(foods.egg, 60), { ...amount(foods.rice, 50), mealId: randomUUID() }] });
+  const web = await log({ mealId: rice.id, items: [amount(foods.rice, 100), { ...amount(foods.egg, 60), mealId: null }] });
+  assert.deepEqual(web.entries.map(entry => entry.mealId), [rice.id, null], "the meal of the request is only the default");
+  await reset();
+});
+
+test("rule 5: locked foods over MCP, in a meal or not", async () => {
+  await reset();
+  await clear();
+  const meal = await create();
+  await pool.query("UPDATE nutrition.foods SET amount_per_piece=60 WHERE id=$1", [foods.egg]);
+  const bread = await food("Fixture toast", [250, 8, 48, 2]);
+  const locked = (...lockedFoods) => ({ day, target: 2000, lockedFoods });
+  const { plans: [plan] } = await tool("suggest_meals", locked(amount(foods.rice, 90), { foodId: foods.egg, quantity: 4, unit: "piece" }, amount(bread, 70)));
+  assert.deepEqual(plan.items.map(item => [item.name, item.quantity, item.mealId]).filter(([name]) => ["Rice, dry", "Egg", "Fixture toast"].includes(name)),
+    [["Rice, dry", 90, meal.id], ["Egg", 240, meal.id], ["Fixture toast", 70, meal.id]]);
+  const refusedFor = async input => { const result = await mcp("suggest_meals", input); assert.equal(result.isError, true); return JSON.stringify(result.content); };
+  assert.match(await refusedFor(locked(amount(foods.rice, 90, "ml"))), /measured in g/);
+  assert.match(await refusedFor(locked({ foodId: foods.rice, quantity: 1, unit: "piece" })), /no piece size/);
+  assert.match(await refusedFor(locked(amount(foods.foreign, 90))), /Food not found/);
+  assert.match(await refusedFor(locked(amount(foods.rice, 90), amount(foods.rice, 80))), /once/);
+  assert.match(await refusedFor({ ...locked(amount(foods.rice, 90)), excludeFoodIds: [foods.rice] }), /both locked and excluded/);
+  assert.deepEqual((await ok("GET", "/nutrition/meals")).meals[0].items[1].quantity, 200, "the saved meal is unchanged");
+  await pool.query("UPDATE nutrition.foods SET amount_per_piece=NULL WHERE id=$1", [foods.egg]);
 });

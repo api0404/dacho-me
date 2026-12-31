@@ -109,12 +109,16 @@ A meal is a saved combination of personal foods, stored in `nutrition.meals` and
 
 ### What should I eat?
 
-A suggestion is one saved meal plus up to two foods marked as snack (`foods.snack`). `server/src/domains/nutrition/meal-plan.ts` calculates it without a model, for the web app and MCP alike.
+A suggestion is one saved meal, or two if one is not enough, plus up to three foods marked as snack (`foods.snack`). `server/src/domains/nutrition/meal-plan.ts` calculates it without a model, for the web app and MCP alike.
 
-- **Amounts.** A flexible ingredient moves at most 20% from its saved amount within its limits, but always at least one step if the limits allow it. Snack amounts come from the portions logged in the last 90 days (10th to 90th percentile). They are at least one piece, 100 ml or 10 g, and half of what is usual. A snack that is already in the meal is not added.
-- **Search.** Every meal is first compared at five sizes with all pairs of up to 30 snacks in three amounts each. `fitMeal` in `meal-fit.ts` then calculates the exact amounts of the eight best meals. The result is deterministic and close to the best one, but not guaranteed to be it.
-- **Good enough.** Within 100 kcal, at most 20 g protein below and 15 g fat above the target. Good plans are ranked by how often the meal was logged in 90 days, how long ago that was (a meal from yesterday ranks lower) and effort. If fewer than three are good, the closest ones follow and `misses` says what does not fit.
-- **Target.** What is left of the day. `plannedKcal` is taken off calories and carbs only. With `mealsLeft` above 1, meals keep their saved amounts, get no snacks and are compared with an even share. A calorie `target` replaces all of this; its macros follow in the proportion of the daily targets.
+- **Amounts.** A flexible ingredient moves at most 20% from its saved amount within its limits, but always at least one step if the limits allow it.
+- **Snack portions.** A snack stays between `foods.snack_minimum` and `foods.snack_maximum`, set in the food editor or with `save_nutrition_food`. Logged amounts do not matter, because a food can also be eaten as a meal. A food marked as snack without a portion gets the default: up to about 250 kcal, at most 200 g or 500 ml, from about 40% of that, and in whole pieces if it has a piece size (at least one). Snacks from before migration 0058 have no stored portion and use the default until they are saved again. A changed unit resets the portion.
+- **Snacks per plan.** At most three, and at most one drink (unit `ml`). The fewest snacks that make a meal good enough are used. A snack that is already in the meal is not added.
+- **Two meals.** If a meal with snacks stays more than 100 kcal below the target, it is also tried together with another saved meal. Two meals whose food with the most calories is the same are not combined; this compares catalog foods, so two different rice products count as different. A plan names its meals in `meals`, and each item has the `mealId` it is logged under. What two meals share, such as snacks, has none. Plans without a repeated meal are preferred.
+- **Locked foods.** `lockedFoods` of `suggest_meals` sets exact amounts in g, ml or pieces. An ingredient gets its amount in the meal, even outside its limits, and any other food is added to every plan. The rest is fitted around them, also with `mealsLeft` above 1. Locked snacks count towards the limits above.
+- **Search.** Every meal is first compared at five sizes with all sets of up to three of the 20 most used snacks, in three amounts each. `fitMeal` in `meal-fit.ts` then calculates the exact amounts of the eight best meals. For pairs, the 40 most promising are compared and the best eight calculated. The result is deterministic and close to the best one, but not guaranteed to be it.
+- **Good enough.** Within 100 kcal, at most 20 g protein below and 15 g fat above the target. Good plans are ranked by how often the meal was logged in 90 days, how long ago that was (a meal from yesterday ranks lower), effort and few snacks. If fewer than three are good, the closest ones follow and `misses` says what does not fit.
+- **Target.** What is left of the day. `plannedKcal` is taken off calories and carbs only. With `mealsLeft` above 1, meals keep their saved amounts, get no snacks and are compared with an even share. A calorie `target` replaces all of this; its macros follow in the proportion of the daily targets. If no calories are left there are no plans, and `note` says so in the web app and over MCP.
 - **Left out.** Meals that contain an excluded food, exceed the chosen effort or cannot be calculated. The unit of each ingredient is saved with the meal. If its food changes between g and ml, the meal is skipped and names the ingredient until its amount is saved again, because no density is guessed.
 
 The web app keeps the options and the foods that are not available for one day in the browser.
@@ -123,7 +127,7 @@ The web app keeps the options and the foods that are not available for one day i
 
 A plan is a free list of foods, amounts and locks and never changes the saved meal. `POST /nutrition/plans/adjust` fits everything that is not locked. `POST /nutrition/plans/log` and `log_meal` save exactly the given amounts as one normal entry per food, together or not at all. The request carries its own `requestId`, and a retry returns the first result. An amount in pieces is stored like any other counted portion and marked as estimated.
 
-`entries.meal_id` links the entries to the meal they were logged with. It groups them in Today and counts how often a meal is eaten, and no calculation uses it. Deleting the meal clears it.
+`entries.meal_id` links the entries to the meal they were logged with. Two meals of one plan each get their own entries. The link groups them in Today and counts how often a meal is eaten, and no calculation uses it. Deleting the meal clears it.
 
 ## Data sources and licenses
 

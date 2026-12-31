@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { dayOf, validDay, wallClock } from "../../shared/calendar.js";
 import { amount, object, str } from "../../shared/validation.js";
 import { HttpError } from "../../shared/errors.js";
+import { defaultSnackPortion } from "./meal-fit.js";
 import {
   inTransaction,
   postgresConnection,
@@ -44,6 +45,9 @@ type Food = {
   favorite: boolean;
   /** May fill up a suggested meal. */
   snack: boolean;
+  /** Its portion as a snack, in the unit. Null while the default applies. */
+  snackMinimum: number | null;
+  snackMaximum: number | null;
   typical: number | null;
   mentions: number;
   amountPerPiece: number | null;
@@ -118,7 +122,7 @@ export function baseQuantity(
 const macroColumns =
   "jsonb_build_object('kcal',kcal,'protein',protein,'carbs',carbs,'fat',fat) AS macros";
 const foodColumns = `id,name,brand,category,unit,${macroColumns},source,notes,favorite,snack,typical,mentions,
-  amount_per_piece AS "amountPerPiece",revision`;
+  amount_per_piece AS "amountPerPiece",snack_minimum AS "snackMinimum",snack_maximum AS "snackMaximum",revision`;
 const entryColumns = `id,name,food_id AS "foodId",day::text AS day,quantity,unit,${macroColumns},
   quantity_status AS "quantityStatus",source,notes,revision,created_at AS "createdAt",consumed_at AS "consumedAt",
   booking_id AS "bookingId",meal_id AS "mealId",
@@ -177,6 +181,41 @@ export async function catalog(user: string) {
   ).rows;
 }
 
+/**
+ * The portion a food is suggested in as a snack. What is left out keeps its
+ * saved value, and a food that becomes a snack without one gets the default.
+ */
+function snackPortion(
+  input: Json,
+  food: {
+    unit: "g" | "ml";
+    kcal: number | null;
+    amountPerPiece: number | null;
+  },
+  saved: Pick<Food, "snackMinimum" | "snackMaximum"> | undefined,
+  snack: boolean,
+) {
+  const given = (value: unknown, current: number | null | undefined) =>
+    value === undefined
+      ? (current ?? null)
+      : value === null
+        ? null
+        : amount(value, 100_000, 0.01);
+  let minimum = given(input.snackMinimum, saved?.snackMinimum),
+    maximum = given(input.snackMaximum, saved?.snackMaximum);
+  if (minimum === null && maximum === null && !snack)
+    return { minimum, maximum };
+  const usual = defaultSnackPortion(food);
+  minimum ??= Math.min(usual.minimum, maximum ?? Infinity);
+  maximum ??= Math.max(usual.maximum, minimum);
+  if (minimum > maximum)
+    throw new HttpError(
+      422,
+      "The smallest snack portion cannot be larger than the largest one.",
+    );
+  return { minimum, maximum };
+}
+
 export async function saveFood(
   user: string,
   input: Json,
@@ -221,17 +260,32 @@ export async function saveFood(
         : input.amountPerPiece === null
           ? null
           : amount(input.amountPerPiece, 100_000, 0.01);
+    const snack =
+      input.snack === undefined
+        ? (current?.snack ?? false)
+        : input.snack === true;
+    const portion = snackPortion(
+      input,
+      {
+        unit: input.unit as "g" | "ml",
+        kcal: values[0],
+        amountPerPiece: perPiece,
+      },
+      sameUnit ? current : undefined,
+      snack,
+    );
     const {
       rows: [food],
     } = await postgresConnection().query<Food>(
       `
       INSERT INTO nutrition.foods (user_id,id,name,brand,category,unit,kcal,protein,carbs,fat,source,notes,
-        favorite,typical,mentions,amount_per_piece,revision,snack)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+        favorite,typical,mentions,amount_per_piece,revision,snack,snack_minimum,snack_maximum)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
       ON CONFLICT (user_id,id) DO UPDATE SET name=excluded.name,brand=excluded.brand,category=excluded.category,
         unit=excluded.unit,kcal=excluded.kcal,protein=excluded.protein,carbs=excluded.carbs,fat=excluded.fat,
         source=excluded.source,notes=excluded.notes,favorite=excluded.favorite,typical=excluded.typical,
-        amount_per_piece=excluded.amount_per_piece,revision=excluded.revision,snack=excluded.snack
+        amount_per_piece=excluded.amount_per_piece,revision=excluded.revision,snack=excluded.snack,
+        snack_minimum=excluded.snack_minimum,snack_maximum=excluded.snack_maximum
       RETURNING ${foodColumns}
     `,
       [
@@ -251,9 +305,9 @@ export async function saveFood(
         current?.mentions ?? 0,
         perPiece,
         randomUUID(),
-        input.snack === undefined
-          ? (current?.snack ?? false)
-          : input.snack === true,
+        snack,
+        portion.minimum,
+        portion.maximum,
       ],
     );
     return food!;

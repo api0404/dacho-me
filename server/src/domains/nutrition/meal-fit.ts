@@ -269,9 +269,80 @@ export type PlanItem = {
   /** Index of the food whose ratio is kept. */
   follows: number | null;
   snack: boolean;
+  /** The saved meal it is logged under. Null for what two meals share. */
+  mealId: string | null;
   /** Set by hand or always the same. The other amounts are fitted around it. */
   locked: boolean;
 };
+
+export type SnackPortion = { minimum: number; maximum: number };
+/** A default portion stays within all of these, but is at least one piece. */
+const snackLimits = { kcal: 250, g: 200, ml: 500 };
+
+/** Between these limits a food is suggested as a snack until they are changed. */
+export function defaultSnackPortion(food: {
+  unit: "g" | "ml";
+  kcal: number | null;
+  amountPerPiece?: number | null;
+}): SnackPortion {
+  const { unit, kcal, amountPerPiece: piece } = food;
+  const most = Math.min(
+    snackLimits[unit],
+    kcal ? (snackLimits.kcal / kcal) * 100 : Infinity,
+  );
+  if (piece)
+    return {
+      minimum: piece,
+      maximum: clean(Math.max(1, Math.floor(most / piece + 1e-6)) * piece),
+    };
+  const step = snackStep(unit, most);
+  const maximum = Math.max(1, Math.floor(most / step + 1e-6)) * step;
+  const least = unit === "ml" ? 100 : 10;
+  return {
+    minimum: Math.min(
+      maximum,
+      Math.max(least, Math.round((maximum * 0.4) / step) * step),
+    ),
+    maximum,
+  };
+}
+
+const snackStep = (unit: "g" | "ml", most: number) =>
+  unit === "ml"
+    ? most < 100
+      ? 10
+      : 50
+    : most <= 40
+      ? 5
+      : most <= 150
+        ? 10
+        : 25;
+
+/**
+ * The amounts a snack is suggested in: whole pieces if one lies within its
+ * portion. The usual amount is in the middle, and the range is null when only
+ * one amount is possible.
+ */
+export function snackAmounts(
+  { minimum, maximum }: SnackPortion,
+  { unit, amountPerPiece: piece }: Pick<PlanItem, "unit" | "amountPerPiece">,
+): { quantity: number; range: AmountRange | null } {
+  const range = { minimum, maximum, step: 0 };
+  const first = piece ? Math.max(1, Math.ceil(minimum / piece - 1e-6)) : 0,
+    last = piece ? Math.floor(maximum / piece + 1e-6) : -1;
+  if (piece && last >= first) {
+    range.minimum = clean(first * piece);
+    range.maximum = clean(last * piece);
+    range.step = piece;
+  } else range.step = Math.min(snackStep(unit, maximum), maximum - minimum);
+  if (range.maximum - range.minimum < 0.01)
+    return { quantity: range.minimum, range: null };
+  range.maximum = clean(range.minimum + lastStep(range) * range.step);
+  return {
+    quantity: onStep(range, (range.minimum + range.maximum) / 2),
+    range,
+  };
+}
 
 export type MealRule = { mode: "fixed" } | ({ mode: "flexible" } & AmountRange);
 
@@ -323,6 +394,7 @@ export const planItems = (
     step: number | null;
     follows: number | null;
   }[],
+  mealId: string,
 ): PlanItem[] =>
   items.map((item) => ({
     foodId: item.foodId,
@@ -342,5 +414,6 @@ export const planItems = (
         : null,
     follows: item.follows,
     snack: false,
+    mealId,
     locked: item.mode === "fixed",
   }));

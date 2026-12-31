@@ -24,10 +24,14 @@ import { fmt, type Food } from "./types.ts";
 export type PlanItem = Omit<SharedItem, "quantity"> & {
   quantity: number | null;
 };
-export interface Plan {
+export interface PlanMeal {
   mealId: string;
   name: string;
-  effort: Effort;
+}
+export interface Plan {
+  /** One saved meal, or two that are eaten together. */
+  meals: PlanMeal[];
+  name: string;
   good: boolean;
   /** What is not good enough, in plain words. */
   misses: string[];
@@ -36,10 +40,12 @@ export interface Plan {
 }
 export interface Suggestions {
   target: Values;
+  /** Why there are no plans, if it is not about the meals. */
+  note?: string;
   plans: Plan[];
   skipped: { mealId: string; name: string | null; reason: string }[];
 }
-export const maxPlanItems = 30;
+export const maxPlanItems = 60;
 
 /** What the person said about one day. It starts over on the next one. */
 export interface PlanOptions {
@@ -195,7 +201,7 @@ export const removeItem = (
   );
 
 /** A food chosen by hand, with its usual amount. */
-function chosen(food: Food): PlanItem {
+function chosen(food: Food, mealId: string | null): PlanItem {
   const quantity = food.suggested ?? food.typical ?? food.amountPerPiece ?? 100;
   return {
     foodId: food.id,
@@ -208,13 +214,16 @@ function chosen(food: Food): PlanItem {
     range: null,
     follows: null,
     snack: false,
+    mealId,
     locked: true,
   };
 }
-export const addItem = (items: readonly PlanItem[], food: Food) => [
-  ...items,
-  chosen(food),
-];
+/** `mealId` is the meal it is logged under, or null for none. */
+export const addItem = (
+  items: readonly PlanItem[],
+  food: Food,
+  mealId: string | null,
+) => [...items, chosen(food, mealId)];
 export const swapItem = (
   items: readonly PlanItem[],
   index: number,
@@ -222,7 +231,7 @@ export const swapItem = (
 ): PlanItem[] =>
   items.map((item, at) =>
     at === index
-      ? chosen(food)
+      ? chosen(food, item.mealId)
       : item.follows === index
         ? { ...item, follows: null, locked: true }
         : item,
@@ -245,6 +254,7 @@ export const adjustRequest = (items: readonly PlanItem[]) =>
       range,
       follows,
       snack,
+      mealId,
       locked,
     }) => ({
       foodId,
@@ -254,28 +264,54 @@ export const adjustRequest = (items: readonly PlanItem[]) =>
       range,
       follows,
       snack,
+      mealId,
       locked,
     }),
   );
 export const logRequest = (items: readonly PlanItem[]) =>
-  items.map(({ foodId, unit, quantity, amountPerPiece }) => ({
+  items.map(({ foodId, unit, quantity, amountPerPiece, mealId }) => ({
     foodId,
     unit,
     quantity,
     pieces: piecesIn(quantity ?? 0, amountPerPiece),
+    mealId,
   }));
 
 /** A saved meal as it is, for example from Quick add. */
 export const planFromMeal = (
   meal: Meal,
-): Pick<Plan, "mealId" | "name" | "items"> => ({
-  mealId: meal.id,
+): Pick<Plan, "meals" | "name" | "items"> => ({
+  meals: [{ mealId: meal.id, name: meal.name }],
   name: meal.name,
-  items: planItems(meal.items),
+  items: planItems(meal.items, meal.id),
 });
 
+/** The foods of a plan by meal, with their index. What two meals share is last. */
+export function planGroups(
+  meals: readonly PlanMeal[],
+  items: readonly PlanItem[],
+) {
+  const rows = items.map((item, index) => ({ item, index }));
+  if (meals.length < 2) return [{ mealId: null, name: "", rows }];
+  const shared = rows.filter(
+    ({ item }) => !meals.some((meal) => meal.mealId === item.mealId),
+  );
+  return [
+    ...meals.map(({ mealId, name }) => ({
+      mealId,
+      name,
+      rows: rows.filter(({ item }) => item.mealId === mealId),
+    })),
+    {
+      mealId: null,
+      name: shared.every(({ item }) => item.snack) ? "Snacks" : "With both",
+      rows: shared,
+    },
+  ].filter((group) => group.rows.length);
+}
+
 /**
- * The editor for a meal with the foods of a plan. Foods that the meal had keep
+ * The editor for a meal with its foods of a plan. Foods that the meal had keep
  * their rules, and suggested snacks are not part of it.
  */
 export function draftFromPlan(

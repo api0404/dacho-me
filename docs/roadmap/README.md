@@ -26,7 +26,7 @@ Each package is a bounded Codex handoff, not a promise that it fits one usage wi
 | 11 | [Unified Timeline: cross-domain read model](11-unified-timeline.md) | P1 | Implementation candidate; verification pending |
 | 12 | [Semantic Analytics: generic metrics and dimensions](12-semantic-analytics.md) | P2 (strategic) | 12A–12E initial scope released; extensions and benchmarks open |
 | 13 | [Provider adapters and physical activity](13-provider-adapters-and-physical-activity.md) | P1 | Proposed; audit and implementation plan documented |
-| 14 | [Meals and suggestions](14-meals-and-macro-fitting.md) | P2 | Meals deployed; suggestions implemented and verified locally, not deployed |
+| 14 | [Meals and suggestions](14-meals-and-macro-fitting.md) | P2 | Meals and suggestions deployed with `9d26914`; snack rules (migration 0058) implemented and verified locally |
 
 ## Gates and parallel work
 
