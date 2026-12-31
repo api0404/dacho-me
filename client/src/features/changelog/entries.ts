@@ -9,6 +9,11 @@ export const changelog: readonly Period[] = [
     changes: [
       [
         "Nutrition",
+        "The amount scale uses the width on a computer",
+        "On wide cards the ticks of the amount scale stand further apart, so the scale fills more of the card and is easier to hit with a mouse. On a phone it stays as it was.",
+      ],
+      [
+        "Nutrition",
         "Own nutrient values for a food",
         "A food can have its own vitamin and mineral values, for example from the label of a fortified product or supplement. Your assistant sets them per 100 g or ml with a source. They are used instead of the BLS value for past and new entries, also for foods without components. Open the food in Foods to see both values side by side and to return to BLS.",
       ],

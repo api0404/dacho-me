@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chosenFoods, quickFoods, shortFoodName } from "../src/features/home/quickFood.ts";
-import { amountScale, firstAmount, otherUnit, scaleOffset, scaleValue } from "../src/features/nutrition/amount-scale.ts";
+import { amountScale, firstAmount, fitScale, otherUnit, scaleOffset, scaleValue } from "../src/features/nutrition/amount-scale.ts";
 
 const make = (name, more) => ({ id: name, name, unit: "g", favorite: false, uses: 0, portions: [], typical: null, suggested: null, amountPerPiece: null,
   macros: { kcal: 100, protein: 1, carbs: 1, fat: 1 }, ...more });
@@ -69,4 +69,13 @@ test("a card shows the chosen number of foods, or a fixed list in its own order"
   assert.deepEqual(ids({ source: "fixed", count: 2, foodIds: ["Food 09", "deleted", "Food 00", "Food 03"] }), ["Food 09", "Food 00", "Food 03"]);
   assert.deepEqual(ids({ source: "fixed" }), ids(), "an empty list falls back to the most logged foods");
   assert.deepEqual(ids({ source: "fixed", foodIds: ["deleted"] }), []);
+});
+test("a wide card spreads the ticks, a phone keeps them", () => {
+  const juice = amountScale(make("juice", { unit: "ml", portions: [{ quantity: 1000 }] }), "base");
+  assert.equal(fitScale(juice, 350), juice);
+  const wide = fitScale(juice, 1246);
+  assert.deepEqual(wide, { ...juice, gap: 31 });
+  assert.equal(scaleValue(wide, scaleOffset(wide, 750)), 750);
+  const banana = amountScale(make("banana", { amountPerPiece: 120, portions: [{ pieces: 1 }] }), "piece");
+  assert.equal(fitScale(banana, 1246).gap, 120, "few ticks do not drift apart without limit");
 });

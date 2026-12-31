@@ -205,7 +205,25 @@ try {
       await closedAgain();
     }
   }
+  // On a desktop the scale fills the card, and still follows the amount.
+  await show("full", false);
+  await foods.nth(1).click();
+  await review.waitFor();
+  await page.waitForTimeout(350);
+  const spread = () => view.evaluate(el => (el.scrollWidth - el.clientWidth) / el.clientWidth);
+  assert.ok(await spread() > 0.9 && await spread() <= 1, "the scale fills a wide card, not " + await spread());
+  const centred = () => view.evaluate(el => Math.abs(el.scrollLeft / (el.scrollWidth - el.clientWidth) - 0.5) < 0.01);
+  assert.ok(await centred(), "1000 of 2000 is in the middle");
+  await shot("juice-1280");
+  const wide = await view.boundingBox();
+  await page.mouse.click(wide.x + wide.width / 4, wide.y + 16);
+  assert.equal(await amount.inputValue(), "500", "a tap takes the amount under it");
+  await amount.fill("1000");
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector(".amount-scale-view").scrollLeft === 200);
+  assert.equal(await amount.inputValue(), "1000", "resizing keeps the amount");
+  await foods.nth(1).click();
+  await closedAgain();
 
   // The number of foods, or a fixed list, is a setting of the card.
   const shortcuts = card.getByRole("group", { name: /^(Most used|Your) foods$/ }).getByRole("button");
